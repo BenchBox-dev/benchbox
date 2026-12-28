@@ -53,16 +53,3 @@ def test_datafusion_pyarrow_fallback_keeps_null_looking_text(tmp_path):
     assert table.column("a").to_pylist() == TOKENS
     assert table.column("b").to_pylist() == ["NA", "nan", "null"]
     assert table.column("c").to_pylist() == ["x", None, "y"]
-
-
-def test_sorted_parquet_source_reader_keeps_null_looking_text(tmp_path):
-    from benchbox.core.data_organization.sorting import SortedParquetWriter
-
-    path = tmp_path / "t.tbl"
-    path.write_text(ROWS)
-
-    table = SortedParquetWriter(config=None)._read_tbl_files([path], COLUMNS)
-
-    assert table.column("a").to_pylist() == TOKENS
-    assert table.column("b").to_pylist() == ["NA", "nan", "null"]
-    assert table.column("c").to_pylist() == ["x", None, "y"]

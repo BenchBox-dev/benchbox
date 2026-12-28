@@ -1,5 +1,46 @@
 # Corpus Generation Notes - 2026-04-03
 
+## Wrong Trino and DataFusion query plans removed, December 2026
+
+Twelve plan companions showed wrong plans and are removed from `results-data/bundles`. Most
+Trino plans stop at the first exchange and show no table scan. DataFusion joins carry the wrong
+join type. The companions hold no raw plan text, so they cannot be repaired.
+
+| cell | bundles whose `.plans.json` companion is removed |
+|---|---|
+| DataFusion SSB SF 0.01 | `19926ade` |
+| DataFusion SSB SF 0.1 | `65ff8cdc` |
+| Trino SSB SF 0.01 | `0d7f8ae7` |
+| DataFusion TPC-H SF 0.01 | `bf29d14c`, `2f5029cd`, `ca86d5fd`, `40093193` |
+| DataFusion TPC-H SF 0.1 | `35023301`, `48ce74b3`, `680c7bdb` |
+| Trino TPC-H SF 0.01 | `c37840ec`, `96acf4b3` |
+
+Every result and its timings stay. Manifests that recorded a removed companion's hash drop that
+entry. The corpus inventory is regenerated. The owner released the A0 deletion restriction for
+these paths on 2026-12-24 (see `docs/internal/results-phase-2-runbook.md`). Git history keeps
+the removed files.
+
+## Stale Polars query plans removed, December 2026
+
+Five Polars DataFrame plan companions failed the plan verifier and are removed from
+`results-data/bundles`. They predate stable Polars plan text and run-qualified plan keys.
+Four December companions (the two SF 0.01 and two SF 0.1 runs below) show fingerprint
+history without plan bodies under `Q10#0:power`. The fifth, from 11 November, has a
+fingerprint that does not match its shown text.
+
+| cell | bundle | removed |
+|---|---|---|
+| Polars TPC-H SF 0.01 | `10152ebd`, `07e6939d` | `.plans.json` companion only; the result stays |
+| Polars TPC-H SF 0.1 | `b96766cf`, `b12c174d` | `.plans.json` companion only; the result stays |
+| Polars TPC-H SF 0.1 | `3d7d3e84` (11 November) | bundle, `.manifest.json` and `.plans.json` |
+
+The 11 November result is withdrawn whole because its manifest records the removed companion's
+hash. Fresh Polars SF 0.01 and SF 0.1 results with valid plans are already published
+beside the removed December runs. The corpus inventory, compliance snapshot and ledger seed
+are regenerated. The owner released the A0 deletion restriction for these paths on 2026-12-20
+(see `docs/internal/results-phase-2-runbook.md`), and the files also leave `published-results`.
+Git history keeps the removed files.
+
 ## TPC-DI DuckDB scale factor 5 replacement, December 2026
 
 The CustomerMgmt.xml ingest step now selects actions with `/*/*[local-name()='Action']`
@@ -360,6 +401,26 @@ text and operator platform metadata and redacts local paths) and
 `make corpus-stage-local` anonymized the result with an internal manifest.
 The publish step rewrites companion keys from `Q<id>#<stream>:<test_type>` to
 the bare query id; the plan content and fingerprints are unchanged.
+
+## LakeSail Sail versions inferred (2026-12-27)
+
+Six LakeSail SQL bundles recorded `platform.version` as 4.2.0 or 4.1.1. That is the Spark
+version the Sail server reports, not the Sail version. No bundle, sidecar or retained run
+artifact records the Sail version. The owner decided on 2026-12-26 to fill in the likely
+version, say that it was inferred afterwards, and keep the bundles ranked.
+
+`platform.version` and `platform.engine_version` now hold the version pinned in
+`docker/lakesail` on `develop` at the run's date (PySail 0.7.1, or 0.6.2 for the 2026-08-25
+run), with `platform.engine_version_source: inferred`. The note on `a1896614` above also names
+PySail 0.7.1. This is an inference: a run that used a locally installed server could have used
+another version. `platform.client_version` keeps the Spark client version.
+
+`_project/scripts/results_lakesail_sail_version_correction.py` made the edit and records every
+old and new value, SHA-256 and result ID in
+`bundles/lakesail-sail-version-correction.manifest.json`. All six result IDs changed. The four
+TPC-DS OBT digests in the retained-archive lists of `benchbox/core/results/corpus_rule.py`
+were replaced with the digests of the corrected bytes. No timing, query, validation, class or
+rank changed; the LakeSail identity medians are now keyed by the Sail versions.
 
 ## TPC-DS OBT at SF 0.01 and SF 0.1 (2026-11-11)
 
@@ -823,6 +884,17 @@ localhost, records `local_process` and is not selected.
 The first command lists the sidecars it would change; the second writes them. The
 already-published `tpcds_obt_sf1_clickhouse_local_sql_20261026_132451_e8646728` bundle
 has the same environment and carries the attestation; it is unranked, so no cohort moves.
+
+## Table-mode identity
+
+A run over external files is a different result from a run over native tables, so a ranking
+identity also carries the table mode and the file format the run read. A bundle whose
+`config.table_mode` is `external` gets a `!external-<format>` suffix from
+`config.external_format`, placed before any `^container` suffix (`duckdb!external-parquet`), and
+its Explorer label reads `DuckDB (external Parquet)`. The suffix is `!external` when no format was
+recorded. A bundle with no recorded table mode is native and keeps the plain identity, so no
+historical identity moves. Local rankings place external results in their own lanes, and
+local comparison, trends and regression baselines never mix them with native results.
 
 ## Zero-query DataFrame withdrawal (2026-08-24)
 

@@ -13,6 +13,9 @@ This directory contains complete, production-ready examples demonstrating how to
 
 ## Available Use Cases
 
+[Vector Search experiments](vector_search.md) show how to inspect nearest neighbors,
+check metadata filters and compare exact and indexed DuckDB results.
+
 ### 1. CI/CD Regression Testing ([ci_regression_test.py](ci_regression_test.py))
 **Problem:** Automatically detect performance regressions in pull requests
 

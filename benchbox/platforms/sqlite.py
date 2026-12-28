@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -53,6 +52,9 @@ def _split_sqlite_script(sql: str) -> list[str]:
     if tail:
         statements.append(tail)
     return [statement for statement in statements if statement.strip("; \t\r\n")]
+
+
+_BENCHBOX_APPLICATION_ID = int.from_bytes(b"BBox", "big")
 
 
 class _SQLiteScriptConnection(_ScriptConnectionBase):
@@ -234,6 +236,11 @@ class SQLiteAdapter(PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
+    database_marker_write_sql = f"PRAGMA application_id = {_BENCHBOX_APPLICATION_ID}"
+    database_marker_replaceable_sql = (
+        f"SELECT application_id = {_BENCHBOX_APPLICATION_ID} OR NOT EXISTS (SELECT 1 FROM sqlite_master) "
+        "FROM pragma_application_id"
+    )
 
     @property
     def platform_name(self) -> str:
@@ -405,7 +412,8 @@ class SQLiteAdapter(PlatformAdapter):
         _register_sqlite_compatibility_functions(conn)
 
         conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
+        if not getattr(self, "_validating_database", False):
+            conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("PRAGMA synchronous = NORMAL")
         conn.execute("PRAGMA cache_size = 10000")
         conn.execute("PRAGMA temp_store = MEMORY")
@@ -452,8 +460,6 @@ class SQLiteAdapter(PlatformAdapter):
 
         db_path = self.get_database_path(**connection_config)
         self.log_very_verbose(f"SQLite database path: {db_path}")
-
-        sqlite3.register_adapter(Decimal, float)
 
         conn = self._open_connection(db_path)
 
@@ -638,15 +644,22 @@ class SQLiteAdapter(PlatformAdapter):
     def _build_ctas_sort_sql(self, table_name: str, sort_columns: list[TuningColumn]) -> str | None:
         return None
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from .base.validation import SchemaValidator
+
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT type, name FROM sqlite_master "
+            "WHERE type IN ('view', 'trigger') AND name NOT LIKE 'sqlite!_%' ESCAPE '!'"
+        )
+        objects = cursor.fetchall()
+        views = SchemaValidator(self, {}).unrelated_tables({name.lower() for kind, name in objects if kind == "view"})
+        return [f"{kind} {name}" for kind, name in objects if kind == "trigger" or name.lower() in views]
+
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            cursor = connection.cursor()
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            result = cursor.fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        cursor = connection.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!'")
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         if benchmark_type == "olap":
@@ -670,6 +683,9 @@ class SQLiteAdapter(PlatformAdapter):
             rows = cursor.fetchall()
             return _format_sqlite_query_plan(rows) if rows else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get SQLite query plan: {e}")
             return None
         finally:

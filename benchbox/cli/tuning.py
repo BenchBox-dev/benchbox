@@ -235,6 +235,8 @@ def _run_simple_wizard(
         config.enable_all_constraints()
         console.print("[cyan]→ Enabling balanced optimizations[/cyan]")
 
+    _leave_out_unapplied_constraints(config, platform)
+
     if platform == "databricks" and defaults.get("enable_z_ordering"):
         if Confirm.ask("Enable Z-Ordering for improved query performance?", default=True):
             config.enable_platform_optimization(TuningType.Z_ORDERING)
@@ -269,17 +271,16 @@ def _run_advanced_wizard(
     console.print("\n[bold cyan]Step 2: Schema Constraints[/bold cyan]")
     console.print("Constraints can improve query performance but may slow data loading.")
 
-    if Confirm.ask("Enable primary keys?", default=True):
-        config.enable_primary_keys()
-        console.print("[green]✓ Primary keys enabled[/green]")
-
-    if Confirm.ask("Enable foreign keys?", default=True):
-        config.enable_foreign_keys()
-        console.print("[green]✓ Foreign keys enabled[/green]")
-
-    if Confirm.ask("Enable unique constraints?", default=False):
-        config.unique_constraints.enabled = True
-        console.print("[green]✓ Unique constraints enabled[/green]")
+    for constraint, tuning_type, label, default in (
+        (config.primary_keys, TuningType.PRIMARY_KEYS, "primary keys", True),
+        (config.foreign_keys, TuningType.FOREIGN_KEYS, "foreign keys", True),
+        (config.unique_constraints, TuningType.UNIQUE_CONSTRAINTS, "unique constraints", False),
+    ):
+        if Confirm.ask(f"Enable {label}?", default=default):
+            constraint.enabled = True
+            if config.applies_constraint(platform, tuning_type):
+                console.print(f"[green]✓ {label.capitalize()} enabled[/green]")
+    _leave_out_unapplied_constraints(config, platform)
 
     console.print("\n[bold cyan]Step 3: Platform-Specific Optimizations[/bold cyan]")
 
@@ -303,6 +304,12 @@ def _run_advanced_wizard(
     render_tuning_summary(config, platform)
 
     return config
+
+
+def _leave_out_unapplied_constraints(config: UnifiedTuningConfiguration, platform: str) -> None:
+    left_out = config.disable_unapplied_constraints(platform)
+    if left_out:
+        console.print(f"[yellow]⚠ Left out, not applied on {platform}: {', '.join(left_out)}[/yellow]")
 
 
 def _apply_table_layout(
@@ -414,6 +421,7 @@ def _apply_defaults_to_config(
     benchmark: str = "tpch",
 ) -> UnifiedTuningConfiguration:
     config.enable_all_constraints()
+    _leave_out_unapplied_constraints(config, platform)
 
     if platform == "databricks":
         config.enable_platform_optimization(TuningType.Z_ORDERING)

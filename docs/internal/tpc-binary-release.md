@@ -79,16 +79,33 @@ TPC-DS 4.0.0 tools from tpc.org and apply the patches as described in
 
 ## Bundled binary checks
 
-Two hosted workflows run the bundled binaries on hosted runners.
+`tpcds-platform-identity.yml` generates TPC-DS data and `dsqgen` parameters at
+scale factor 0.01 on the hosted Linux and Windows runners (linux-x86_64,
+linux-arm64, windows-x86_64, windows-arm64) and compares the manifests. The two
+Linux cells must agree. The Windows cells are advisory. The windows-arm64 pair
+are x86-64 binaries running under emulation.
 
-- `tpch-dbgen-intel-macos.yml` runs the bundled `darwin-x86_64` `dbgen` on an
-  Intel macOS runner at scale factor 0.01 and compares the supplier and customer
-  output hashes with the canonical values in
-  `tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py`.
-- `tpcds-platform-identity.yml` generates TPC-DS data and `dsqgen` parameters at
-  scale factor 0.01 on every bundled platform (linux-x86_64, linux-arm64,
-  darwin-arm64, darwin-x86_64, windows-x86_64, windows-arm64) and compares the
-  manifests. The Linux and macOS cells must agree. The Windows cells are
-  advisory. The windows-arm64 pair are x86-64 binaries running under emulation.
+GitHub-hosted macOS runners are not used. Check the darwin binaries on the
+maintainer's Apple silicon Mac before releasing a binary change. The
+darwin-x86_64 binaries run there only under Rosetta
+(`softwareupdate --install-rosetta --agree-to-license`); without it they are
+skipped, not checked.
+
+```bash
+uv run -- pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py -n 0 -v -m 'unit or slow'
+uv run -- python scripts/tpcds_platform_identity.py manifest --out manifest-macOS-ARM64.json
+uv run -- python scripts/tpcds_platform_identity.py compare manifest-Linux-*.json manifest-macOS-ARM64.json
+```
+
+`test_all_runnable_bundled_binaries_generate_canonical_addresses` runs every
+bundled TPC-H binary the host can execute against the canonical supplier and
+customer hashes. Compare the macOS
+manifest with a Linux manifest downloaded from the latest
+`tpcds-platform-identity.yml` run.
 
 Owner decision (2026-10-04): the Windows cells (x86_64 and arm64) stay advisory.
+
+Owner decision (2026-12-17): GitHub-hosted macOS runners are not used anywhere
+in CI, including the framing gate, platform identity and the release install
+matrix. The darwin binaries and macOS installs have no automated gate; the
+local checks above replace them, and the owner accepted that gap.

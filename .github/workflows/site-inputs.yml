@@ -160,7 +160,7 @@ jobs:
         if: vars.SITE_BRIDGE_ENABLED == 'true' && inputs.core_sha == ''
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
         with:
-          app-id: ${{ secrets.SITE_BRIDGE_APP_ID }}
+          client-id: ${{ secrets.SITE_BRIDGE_CLIENT_ID }}
           private-key: ${{ secrets.SITE_BRIDGE_PRIVATE_KEY }}
           owner: BenchBox-dev
           repositories: benchbox-site

@@ -11,7 +11,6 @@ on:
       - "scripts/pr_arm.py"
       - "scripts/local_review.py"
       - "scripts/changelog_fragments.py"
-      - "scripts/ci_text_edit_verdict.py"
       - "scripts/make_timing_shell.sh"
       - "scripts/worktree_lifecycle.sh"
       - "scripts/worktree_lifecycle_metadata.py"

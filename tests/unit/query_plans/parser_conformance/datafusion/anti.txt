@@ -1,0 +1,11 @@
+logical_plan | Projection: o.o_id
+             |   LeftAnti Join: o.o_cust = __correlated_sq_1.c_id
+             |     SubqueryAlias: o
+             |       TableScan: orders projection=[o_id, o_cust]
+             |     SubqueryAlias: __correlated_sq_1
+             |       SubqueryAlias: c
+             |         TableScan: customers projection=[c_id]
+physical_plan | HashJoinExec: mode=CollectLeft, join_type=RightAnti, on=[(c_id@0, o_cust@1)], projection=[o_id@0]
+              |   DataSourceExec: file_groups={1 group: [[data/customers.parquet]]}, projection=[c_id], file_type=parquet
+              |   DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id, o_cust], file_type=parquet
+              |

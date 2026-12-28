@@ -1,6 +1,8 @@
 FROM apache/spark:4.0.2-scala2.13-java17-python3-ubuntu@sha256:87e5d6062e955a045b68376bbf97487d5057ecd8f4f896fb0590339981645de3
 
 ARG GLUTEN_VERSION=1.6.0
+ARG SPARK_CONNECT_VERSION=4.0.2
+ARG SPARK_CONNECT_SHA1=1a1a440ef06d278e050fd1129c769307734ce9db
 ARG TARGETARCH
 
 LABEL org.opencontainers.image.title="BenchBox Velox"
@@ -11,18 +13,15 @@ USER root
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
 
+COPY docker/velox/fetch-spark-connect.sh /tmp/fetch-spark-connect.sh
 RUN set -eux; \
     SPARK_VER="$(grep '__version__' "${SPARK_HOME}/python/pyspark/version.py" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"; \
     [ -n "${SPARK_VER}" ] || { echo "FATAL: could not detect Spark version from PySpark"; exit 1; }; \
+    [ "${SPARK_VER}" = "${SPARK_CONNECT_VERSION}" ] || { echo "FATAL: base image Spark ${SPARK_VER} needs SPARK_CONNECT_VERSION and SPARK_CONNECT_SHA1 updated"; exit 1; }; \
     echo "${SPARK_VER}" > /opt/spark/SPARK_VERSION; \
     echo "Detected Spark ${SPARK_VER}"; \
-    SC_BASE_URL="https://repo1.maven.org/maven2/org/apache/spark/spark-connect_2.13/${SPARK_VER}"; \
-    SC_JAR="spark-connect_2.13-${SPARK_VER}.jar"; \
-    cd /opt/spark/jars; \
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "${SC_BASE_URL}/${SC_JAR}" -o "${SC_JAR}"; \
-    curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 "${SC_BASE_URL}/${SC_JAR}.sha1" -o "${SC_JAR}.sha1"; \
-    echo "$(cat "${SC_JAR}.sha1")  ${SC_JAR}" | sha1sum -c -; \
-    rm -f "${SC_JAR}.sha1"
+    sh /tmp/fetch-spark-connect.sh "${SPARK_VER}" "${SPARK_CONNECT_SHA1}" /opt/spark/jars; \
+    rm -f /tmp/fetch-spark-connect.sh
 
 RUN set -eux; \
     if [ "${TARGETARCH}" != "amd64" ]; then \

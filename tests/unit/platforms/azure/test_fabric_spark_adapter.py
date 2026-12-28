@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_livy_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -303,7 +304,7 @@ class TestFabricSparkAdapterDataLoading:
             patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging") as mock_staging,
         ):
             staging = MagicMock()
-            staging.tables_exist.return_value = True
+            staging.stage_dataset.return_value = {"orders": "abfss://staging/fp/orders/"}
             mock_staging.from_uri.return_value = staging
 
             from benchbox.platforms.azure import FabricSparkAdapter
@@ -312,8 +313,37 @@ class TestFabricSparkAdapterDataLoading:
             adapter._execute_statement = MagicMock(side_effect=RuntimeError("table create failed"))
             benchmark = MagicMock(tables={"orders": None})
 
-            with pytest.raises(RuntimeError, match="Failed to create Fabric Spark table orders"):
+            with pytest.raises(RuntimeError, match="table create failed"):
                 adapter.load_data(benchmark, None, tmp_path)
+
+    @pytest.mark.parametrize(
+        ("files", "expected"),
+        [
+            (["orders.parquet"], "parquet"),
+            (["orders/part-0.parquet", "orders/_SUCCESS"], "parquet"),
+            (["orders/part-0.parquet", "orders/_delta_log/0.json"], "delta"),
+        ],
+    )
+    def test_load_data_registers_uploaded_parquet_as_parquet(self, files, expected, tmp_path):
+        for name in files:
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / name).write_text("x")
+        with (
+            patch("benchbox.platforms.azure.fabric_spark_adapter.AZURE_IDENTITY_AVAILABLE", True),
+            patch("benchbox.platforms.azure.fabric_spark_adapter.DefaultAzureCredential", MagicMock()),
+            patch("benchbox.platforms.azure.fabric_spark_adapter.CloudSparkStaging"),
+        ):
+            from benchbox.platforms.azure import FabricSparkAdapter
+
+            adapter = FabricSparkAdapter(workspace_id="workspace-abc", lakehouse_id="lakehouse-xyz")
+            benchmark = MagicMock(tables={"orders": None})
+            with (
+                patch.object(adapter, "stage_and_register_tables", return_value=({}, {})) as register,
+                patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts({"orders": 15000})),
+            ):
+                adapter.load_data(benchmark, None, tmp_path)
+
+        assert register.call_args.args[5] == expected
 
     def test_load_data_skips_when_exists(self):
 
@@ -358,12 +388,14 @@ class TestFabricSparkAdapterDataLoading:
                 mock_benchmark = MagicMock()
                 mock_benchmark.tables = {"lineitem": None, "orders": None}
 
+                counts = {"lineitem": 60175, "orders": 15000}
                 with tempfile.TemporaryDirectory() as tmpdir:
                     from pathlib import Path
 
-                    with patch.object(adapter, "_execute_statement", return_value={}):
-                        adapter.load_data(mock_benchmark, None, Path(tmpdir))
+                    with patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts(counts)):
+                        stats, _, _ = adapter.load_data(mock_benchmark, None, Path(tmpdir))
 
+                    assert stats == counts
                     mock_staging_instance.upload_tables.assert_not_called()
 
     def test_load_data_falls_back_to_table_discovery_for_placeholder_tables(self):
@@ -408,18 +440,16 @@ class TestFabricSparkAdapterDataLoading:
                 mock_benchmark = MagicMock()
                 mock_benchmark.tables = {"lineitem": None, "orders": None}
 
+                counts = {"lineitem": 60175, "orders": 15000}
                 with tempfile.TemporaryDirectory() as tmpdir:
                     from pathlib import Path
 
-                    with patch.object(adapter, "_execute_statement", return_value={}):
+                    with patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts(counts)):
                         adapter.load_data(mock_benchmark, None, Path(tmpdir))
 
-                    mock_staging_instance.upload_tables.assert_called_once_with(
-                        tables=["lineitem", "orders"],
-                        source_dir=Path(tmpdir),
-                        file_format="parquet",
-                    )
-                    mock_staging_instance.upload_data_files.assert_not_called()
+                    call = mock_staging_instance.stage_dataset.call_args
+                    assert call.args == (["lineitem", "orders"], Path(tmpdir))
+                    assert call.kwargs["data_files"] is None
 
 
 class TestFabricSparkAdapterTuning:

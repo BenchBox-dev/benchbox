@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,33 @@ def git(root: Path, *args: str) -> str:
     ).strip()
 
 
+OVERLAY = ".github/review-omp-config.yml"
+BRANCH = "chore/omp-pin-18.16.0"
+
+
+def write(path: Path, text: str) -> None:
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def policy_text(version: str, classifier: str, *, consumer: str = OVERLAY) -> str:
+    omp = f"omp:\n  builds:\n    darwin-arm64: mac-build\n    linux-x64: linux-build\n  version: {version}\n"
+    return f"consumer:\n  omp_config: {consumer}\n{omp}classifier:\n  mode: {classifier}\n"
+
+
+def change_develop(lifecycle: tuple[Path, Path, dict[str, str]], files: dict[str, str]) -> None:
+    checkout, _, environment = lifecycle
+    for name, text in files.items():
+        write(checkout / name, text)
+    git(checkout, "add", *files)
+    git(checkout, "commit", "-m", "Move develop")
+    git(checkout, "push", "origin", "develop")
+    environment["PREPARED_BASE"] = git(checkout, "rev-parse", "HEAD")
+
+
+def remote_head(checkout: Path) -> str:
+    return git(checkout, "ls-remote", "origin", BRANCH).split()[0]
+
+
 @pytest.fixture
 def lifecycle(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     skip_without_posix_shell()
@@ -102,29 +130,27 @@ def lifecycle(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     git(checkout, "checkout", "-b", "develop")
     policy = checkout / ".github" / "review.yml"
     policy.parent.mkdir()
-    policy.write_text("omp:\n  version: 18.13.3\nclassifier:\n  mode: previous\n", encoding="utf-8", newline="\n")
-    git(checkout, "add", ".github/review.yml")
+    write(policy, policy_text("18.13.3", "previous"))
+    write(checkout / OVERLAY, "modelRoles: previous\n")
+    git(checkout, "add", ".github")
     git(checkout, "commit", "-m", "Initial policy")
     git(checkout, "push", "origin", "develop")
     git(checkout, "checkout", "-b", "chore/omp-pin-18.16.0")
-    policy.write_text("omp:\n  version: 18.16.0\nclassifier:\n  mode: previous\n", encoding="utf-8", newline="\n")
+    write(policy, policy_text("18.16.0", "previous"))
     git(checkout, "commit", "-am", "Candidate")
     git(checkout, "push", "origin", "HEAD")
     git(checkout, "checkout", "develop")
     git(checkout, "branch", "-D", "chore/omp-pin-18.16.0")
-    policy.write_text(
-        "omp:\n  version: 18.13.3\nclassifier:\n  mode: current\npromotion:\n  enabled: true\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-    git(checkout, "commit", "-am", "Update classifier and promotion")
+    write(policy, policy_text("18.13.3", "current"))
+    git(checkout, "commit", "-am", "Update classifier")
     git(checkout, "push", "origin", "develop")
     artifacts.mkdir()
-    (artifacts / "policy.yml").write_text(
-        policy.read_text(encoding="utf-8").replace("18.13.3", "18.16.0"), encoding="utf-8", newline="\n"
-    )
-    (artifacts / "pr-body.md").write_text("Validated candidate", encoding="utf-8", newline="\n")
+    write(artifacts / "policy.yml", policy_text("18.16.0", "current"))
+    write(artifacts / "pr-body.md", "Validated candidate\n")
     bin_dir.mkdir()
+    python = bin_dir / "python3"
+    python.write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "$@"\n', encoding="utf-8", newline="\n")
+    python.chmod(0o755)
     gh = bin_dir / "gh"
     gh.write_text(
         "#!/usr/bin/env python3\n"
@@ -144,6 +170,7 @@ def lifecycle(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
         "        print('')\n"
         "    elif endpoint.endswith('/pulls') and 'POST' in args:\n"
         "        state['pulls'].append(state['candidate'])\n"
+        "        state['body'] = Path(next(a for a in args if a.startswith('body=@'))[6:]).read_text()\n"
         "        state['created'] = state.get('created', 0) + 1\n"
         "        print(state['candidate']['number'])\n"
         "    elif '/pulls?' in endpoint:\n"
@@ -211,32 +238,36 @@ def run_opener(lifecycle: tuple[Path, Path, dict[str, str]]) -> subprocess.Compl
     )
 
 
-def test_existing_candidate_imports_current_policy_without_changing_its_pin_and_gets_a_new_review(lifecycle) -> None:
+def assert_refreshed(lifecycle: tuple[Path, Path, dict[str, str]], files: dict[str, str], validated: str) -> str:
     checkout, state_path, environment = lifecycle
-    previous = git(checkout, "rev-parse", "origin/chore/omp-pin-18.16.0")
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    state["reported_head"] = previous
-    state_path.write_text(json.dumps(state), encoding="utf-8", newline="\n")
+    policy = ".github/review.yml"
+    change_develop(lifecycle, files)
+    write(Path(environment["OUT_DIR"], "policy.yml"), validated)
+    previous = remote_head(checkout)
     result = run_opener(lifecycle)
     assert result.returncode == 0, result.stderr
-    head = git(checkout, "rev-parse", "HEAD")
-    policy = ".github/review.yml"
-    expected = Path(environment["OUT_DIR"], "policy.yml").read_text(encoding="utf-8")
-    assert git(checkout, "show", f"HEAD:{policy}") == expected.strip()
+    head = remote_head(checkout)
+    assert head == git(checkout, "rev-parse", "HEAD") != previous
+    assert git(checkout, "show", f"HEAD:{policy}") == validated.strip()
     assert git(checkout, "diff", "--name-only", environment["PREPARED_BASE"], "HEAD") == policy
     assert git(checkout, "merge-base", previous, head) == previous
-    assert git(checkout, "ls-remote", "origin", "chore/omp-pin-18.16.0").split()[0] == head
     assert git(checkout, "ls-remote", "origin", "develop").split()[0] == environment["PREPARED_BASE"]
     assert json.loads(state_path.read_text(encoding="utf-8"))["reviews"] == [f"head={head}"]
+    return head
+
+
+def test_existing_candidate_imports_current_policy_without_changing_its_pin_and_gets_a_new_review(lifecycle) -> None:
+    checkout, state_path, _ = lifecycle
+    head = assert_refreshed(lifecycle, {OVERLAY: "modelRoles: current\n"}, policy_text("18.16.0", "current"))
     git(checkout, "checkout", "develop")
-    git(checkout, "branch", "-D", "chore/omp-pin-18.16.0")
+    git(checkout, "branch", "-D", BRANCH)
     state = json.loads(state_path.read_text(encoding="utf-8"))
     state["pulls"][0]["head"]["sha"] = head
     state["verdict"] = True
     state_path.write_text(json.dumps(state), encoding="utf-8", newline="\n")
     result = run_opener(lifecycle)
     assert result.returncode == 0, result.stderr
-    assert git(checkout, "rev-parse", "HEAD") == head
+    assert remote_head(checkout) == head
     assert json.loads(state_path.read_text(encoding="utf-8"))["reviews"] == [f"head={head}"]
 
 
@@ -263,12 +294,27 @@ def test_new_candidate_closes_only_older_unheld_automation_prs_across_pages(life
     assert git(checkout, "ls-remote", "origin", "develop").split()[0] == environment["PREPARED_BASE"]
     assert git(checkout, "diff", "--name-only", environment["PREPARED_BASE"], "HEAD") == ".github/review.yml"
     assert state["reviews"] == [f"head={git(checkout, 'rev-parse', 'HEAD')}"]
+    assert state["body"].startswith("Validated candidate\n")
+    assert "**Approve workflows to run**" in state["body"]
+    assert "not qualified or ready" in state["body"]
 
 
-@pytest.mark.parametrize(
-    "failure", ["held", "closed", "edited", "extra-file", "advanced-base", "conflict", "changed-head"]
-)
-def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecycle, failure: str) -> None:
+EDITED = "Candidate differs from the validated pin-only change"
+REFUSAL_MESSAGES = {
+    "held": "Refusing to refresh a held or non-automation pull request.",
+    "closed": "A closed pull request",
+    "edited": EDITED,
+    "edited-comment": EDITED,
+    "omp-comment": EDITED,
+    "omp-duplicate": EDITED,
+    "extra-file": EDITED,
+    "advanced-base": "develop changed after candidate validation",
+    "conflict": EDITED,
+    "changed-head": "Candidate changed during refresh",
+}
+
+
+def assert_refused(lifecycle: tuple[Path, Path, dict[str, str]], failure: str) -> None:
     checkout, state_path, environment = lifecycle
     state = json.loads(state_path.read_text(encoding="utf-8"))
     candidate = state["pulls"][0]
@@ -278,34 +324,73 @@ def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecyc
         candidate["state"] = "closed"
     elif failure == "changed-head":
         candidate["head"]["sha"] = "0" * 40
-    elif failure in {"edited", "conflict", "extra-file"}:
-        git(checkout, "checkout", "chore/omp-pin-18.16.0")
+    elif failure != "advanced-base":
+        omp_comment = policy_text("18.16.0", "previous").replace("  version:", "  # Hand note\n  version:")
+        git(checkout, "checkout", BRANCH)
         if failure == "extra-file":
-            (checkout / "unexpected.txt").write_text("Unrelated candidate edit\n", encoding="utf-8")
+            write(checkout / "unexpected.txt", "Unrelated candidate edit\n")
             git(checkout, "add", "unexpected.txt")
         else:
-            policy = checkout / ".github" / "review.yml"
-            policy.write_text(
-                policy.read_text(encoding="utf-8").replace("18.16.0", "18.16.1")
-                if failure == "edited"
-                else "invalid policy\n",
-                encoding="utf-8",
-                newline="\n",
+            write(
+                checkout / ".github" / "review.yml",
+                {
+                    "edited": policy_text("18.16.1", "previous"),
+                    "edited-comment": omp_comment,
+                    "omp-comment": omp_comment,
+                    "omp-duplicate": policy_text("18.16.0", "previous") + "omp:\n  version: 18.16.0\n",
+                    "conflict": "invalid policy\n",
+                }[failure],
             )
         git(checkout, "commit", "-am", "Manual candidate changes")
         git(checkout, "push", "origin", "HEAD")
         candidate["head"]["sha"] = git(checkout, "rev-parse", "HEAD")
         git(checkout, "checkout", "develop")
-        git(checkout, "branch", "-D", "chore/omp-pin-18.16.0")
+        git(checkout, "branch", "-D", BRANCH)
     else:
         environment["PREPARED_BASE"] = git(checkout, "rev-parse", "HEAD~1")
     state_path.write_text(json.dumps(state), encoding="utf-8", newline="\n")
-    previous = git(checkout, "ls-remote", "origin", "chore/omp-pin-18.16.0").split()[0]
+    previous = remote_head(checkout)
     result = run_opener(lifecycle)
     assert result.returncode == (0 if failure == "closed" else 1), result.stderr
-    assert git(checkout, "ls-remote", "origin", "chore/omp-pin-18.16.0").split()[0] == previous
+    assert REFUSAL_MESSAGES[failure] in (result.stdout if failure == "closed" else result.stderr)
+    assert remote_head(checkout) == previous
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert not state.get("closed") and not state.get("reviews") and not state.get("created")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["held", "closed", "edited", "edited-comment", "extra-file", "advanced-base", "conflict", "changed-head"],
+)
+def test_refused_candidates_do_not_push_close_other_prs_or_start_reviews(lifecycle, failure: str) -> None:
+    change_develop(lifecycle, {OVERLAY: "modelRoles: current\n"})
+    assert_refused(lifecycle, failure)
+
+
+def test_ci_waiting_for_approval_is_never_reported_as_a_qualified_candidate(tracker, tmp_path: Path) -> None:
+    track(tracker, "red")
+    track(tracker, "ready")
+    (comment,) = issues(tracker)[0]["comments"]
+    assert "not qualified" in comment and "approved and has passed" in comment
+    assert "ready" not in comment
+    summary = tmp_path / "summary.md"
+    result = run_posix_shell(
+        steps()["Report the candidate"]["run"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "OUT_DIR": str(tmp_path / "detail"),
+            "STATE": "ready",
+            "VERSION": "18.16.0",
+            "GITHUB_STEP_SUMMARY": str(summary),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    heading = summary.read_text(encoding="utf-8").splitlines()[0]
+    assert "not qualified" in heading and "ready" not in heading
 
 
 def test_the_only_secret_the_job_reads_is_the_job_token() -> None:
@@ -443,7 +528,7 @@ def test_a_candidate_that_is_no_longer_red_closes_the_issue_and_later_red_opens_
     track(tracker, "red")
     track(tracker, state)
     (issue,) = issues(tracker)
-    assert not issue["open"] and state in issue["comments"][0]
+    assert not issue["open"] and issue["comments"]
     track(tracker, "red")
     assert [i["open"] for i in issues(tracker)] == [False, True]
 

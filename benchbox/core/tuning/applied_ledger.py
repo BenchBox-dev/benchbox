@@ -271,7 +271,7 @@ class AppliedTuningLedger:
             return FAILED
         if self.tuning_statements:
             return APPLIED_UNVERIFIED
-        if any(s.status == STATEMENT_FAILED for s in self.statements):
+        if any(s.status == STATEMENT_FAILED and s.mechanism != HARNESS_DEFAULT for s in self.statements):
             return FAILED
         return NOOP
 
@@ -574,6 +574,20 @@ class RecordingConnection(_RecordingProxy):
 
     def execute(self, statement: Any, *args: Any, **kwargs: Any) -> Any:
         return self._run(self._conn.execute, statement, args, kwargs)
+
+    def execute_setting(self, statement: str, name: str, *, required: bool) -> None:
+        try:
+            self._conn.execute(statement)
+        except Exception as exc:
+            self._base.record(
+                f"SET {name}",
+                self._phase,
+                status=STATEMENT_FAILED,
+                mechanism=HARNESS_DEFAULT if self._harness and not required else self._mechanism,
+                error=type(exc).__name__,
+            )
+            raise
+        self._ledger.record(statement, self._phase)
 
     def cursor(self, *args: Any, **kwargs: Any) -> Any:
         return _RecordingCursor(

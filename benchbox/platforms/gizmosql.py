@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.metadata
-import json
 import logging
 import os
 import re
@@ -14,6 +13,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import ExecutionEngineReceipt, platform_default_receipt
 from benchbox.core.manifest.file_headers import table_file_headers
+from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
@@ -29,6 +29,7 @@ from .base.sql_execution import execute_sql_query
 logger = logging.getLogger(__name__)
 
 GIZMOSQL_DIALECT = "duckdb"
+_NAMED_PARAMETER_OR_QUOTED = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|\$([A-Za-z_]\w*)")
 GIZMOSQL_DRIVER_PACKAGE = "adbc-driver-gizmosql"
 GIZMOSQL_DEFAULT_PORT = 31337
 GIZMOSQL_MIN_SERVER_VERSION = (1, 37)
@@ -187,22 +188,6 @@ def setting_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def extract_explain_json(rows: Any) -> str | None:
-    for row in rows or []:
-        if row is None or len(row) < 2:
-            continue
-        value = row[1]
-        if isinstance(value, (dict, list)):
-            return json.dumps(value)
-        if isinstance(value, str):
-            try:
-                json.loads(value)
-            except ValueError:
-                continue
-            return value
-    return None
-
-
 def _leading_keyword(sql: str) -> str | None:
     match = _LEADING_KEYWORD_PATTERN.match(sql)
     return match.group(1).upper() if match else None
@@ -247,6 +232,23 @@ def _scope_changes_server(sql: str) -> bool:
 
 def make_timer(interval: float, function: Any) -> threading.Timer:
     return threading.Timer(interval, function)
+
+
+def bind_by_position(operation: str, parameters: Mapping[str, Any]) -> tuple[str, list[Any] | None]:
+    values: list[Any] = []
+
+    def positional(match: re.Match[str]) -> str:
+        name = match[1]
+        if name is None:
+            return match[0]
+        value = parameters[name]
+        if isinstance(value, (list, tuple)):
+            values.extend(value)
+            return f"[{', '.join('?' * len(value))}]"
+        values.append(value)
+        return "?"
+
+    return _NAMED_PARAMETER_OR_QUOTED.sub(positional, operation), values or None
 
 
 class GizmoSQLCursor:
@@ -308,6 +310,8 @@ class GizmoSQLCursor:
     def execute(self, operation: str, parameters: Any = None) -> GizmoSQLCursor:
         self._connection.guard(operation)
         self._arm()
+        if isinstance(parameters, Mapping):
+            operation, parameters = bind_by_position(operation, parameters)
         args = (operation,) if parameters is None else (operation, parameters)
         self._guarded(self._raw.execute, *args)
         if getattr(self._raw, "description", None) is None:
@@ -452,6 +456,7 @@ def _fetch_arrow_table(cursor: Any) -> Any:
 class GizmoSQLAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
+    reads_duckdb_path_patterns = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
@@ -539,7 +544,7 @@ class GizmoSQLAdapter(PlatformAdapter):
         self._driver = None if self.dry_run else load_gizmosql_driver()
 
     def _validate_configuration(self) -> None:
-        from benchbox.platforms.gizmosql_loading import MAX_INGEST_BATCH_BYTES, MIN_INGEST_BATCH_BYTES
+        from benchbox.platforms.base.arrow_ingest import MAX_INGEST_BATCH_BYTES, MIN_INGEST_BATCH_BYTES
 
         if self.password and self.auth_token:
             raise ValueError("Set either password or auth_token for GizmoSQL, not both")
@@ -714,6 +719,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                         f"Schema '{self.schema}' does not exist on the read-only GizmoSQL server. Set the schema "
                         "option to the schema that holds the preloaded benchmark tables (for example main)."
                     )
+                self._check_pending_load()
                 target = self._namespace_target()
                 self._run_statement(connection, f"CREATE SCHEMA IF NOT EXISTS {target}")
                 connection.commit()
@@ -872,8 +878,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         )
 
     def _source_row_counts(self) -> dict[str, int] | None:
+        from benchbox.platforms.base.arrow_ingest import count_source_rows
         from benchbox.platforms.base.data_loading import resolve_adapter_data_source, resolve_csv_dialect
-        from benchbox.platforms.gizmosql_loading import count_source_rows
         from benchbox.utils.file_format import is_parquet_format
 
         benchmark = getattr(self, "benchmark", None)
@@ -895,6 +901,11 @@ class GizmoSQLAdapter(PlatformAdapter):
         except Exception as exc:
             self.logger.debug("GizmoSQL source row counts unavailable: %s", type(exc).__name__)
             return None
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.gizmosql_tpcdi import GizmoSQLTPCDIHooks
+
+        return GizmoSQLTPCDIHooks(self)
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection
@@ -984,8 +995,13 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.close()
 
     def load_table_files(self, loader: Any, table: str, files: list[Path], benchmark: Any, data_source: Any) -> int:
+        from benchbox.platforms.base.arrow_ingest import (
+            count_source_rows,
+            file_batches,
+            stream_reader,
+            with_file_header,
+        )
         from benchbox.platforms.base.data_loading import resolve_csv_dialect
-        from benchbox.platforms.gizmosql_loading import count_source_rows, file_batches, stream_reader, with_file_header
         from benchbox.utils.file_format import is_parquet_format
 
         quoted = quote_identifier(table)
@@ -1160,6 +1176,9 @@ class GizmoSQLAdapter(PlatformAdapter):
             cursor.execute(f"EXPLAIN ({options}) {query}")
             return extract_explain_json(cursor.fetchall())
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(self._redact(str(exc)))
             self.logger.warning("Could not get GizmoSQL query plan: %s", self._redact(str(exc)))
             return None
         finally:
@@ -1199,6 +1218,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             {key: value for key, value in requested_configuration.items() if value is not None},
             redact_usernames=True,
         )
+        configuration["sql_engine"] = "DuckDB"
         platform_info.update(
             {
                 "platform_type": "gizmosql",
@@ -1298,7 +1318,7 @@ def _as_bool(value: Any, default: bool) -> bool:
 
 
 def _default_ingest_batch_bytes() -> int:
-    from benchbox.platforms.gizmosql_loading import DEFAULT_INGEST_BATCH_BYTES
+    from benchbox.platforms.base.arrow_ingest import DEFAULT_INGEST_BATCH_BYTES
 
     return DEFAULT_INGEST_BATCH_BYTES
 

@@ -42,15 +42,24 @@ class DatagenBackendSelection:
     backend_version: str | None = None
 
 
+PARQUET_CODECS: tuple[str, ...] = ("snappy", "gzip", "zstd", "none")
+
+
 @dataclass(frozen=True)
 class BoundDatagenBackend:
     name: str | None = None
     version: str | None = None
     is_default: bool = False
+    table_format: str | None = None
+    parquet_codec: str | None = None
 
     @property
     def is_native(self) -> bool:
         return manifest_backend_name(self.name) == NATIVE_BACKEND_NAME
+
+    @property
+    def writes_parquet(self) -> bool:
+        return self.is_native and self.table_format == "parquet"
 
 
 TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
@@ -64,9 +73,23 @@ TPCH_DERIVED_BENCHMARKS: tuple[str, ...] = (
 
 TPCDS_DERIVED_BENCHMARKS: tuple[str, ...] = ("tpcds_obt",)
 
-NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt"})
+NATIVE_ONLY_BENCHMARKS: frozenset[str] = frozenset({"tpcds_obt", "tpcdi", "vector_search"})
 
 LAST_RELEASE_WITH_SOURCE_BUILD = "0.5.1"
+LAST_RELEASE_WITH_PYTHON_TPCDI = "0.5.1"
+LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH = "0.5.1"
+
+_NATIVE_ONLY_REMOVALS: Mapping[str, str] = MappingProxyType(
+    {
+        "tpcds_obt": f"the dsdgen and DuckDB build was removed after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}",
+        "tpcdi": f"the built-in Python TPC-DI generator was removed after BenchBox {LAST_RELEASE_WITH_PYTHON_TPCDI}",
+        "vector_search": (
+            f"the NumPy vector generator was removed after BenchBox {LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH}"
+        ),
+    }
+)
+
+_GENERATION_ORDER_ONLY_BENCHMARKS = frozenset({"tpcds_obt"})
 
 NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
     "coffeeshop",
@@ -77,6 +100,25 @@ NATIVE_SYNTHETIC_BENCHMARKS: tuple[str, ...] = (
 )
 
 NATIVE_SOURCE_BENCHMARKS: tuple[str, ...] = ("nyctaxi", "flightdata")
+
+STAGED_FROM_TPCH_BENCHMARKS: frozenset[str] = frozenset({"write_primitives", "transaction_primitives", "datavault"})
+
+DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
+    {
+        "tpch",
+        "tpcds",
+        "ssb",
+        "tpch_skew",
+        "h2odb",
+        "vector_search",
+        "tpchavoc",
+        "read_primitives",
+        "ai_primitives",
+        *STAGED_FROM_TPCH_BENCHMARKS,
+        *NATIVE_SYNTHETIC_BENCHMARKS,
+        *NATIVE_SOURCE_BENCHMARKS,
+    }
+)
 
 FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR = 0.1
 
@@ -100,14 +142,15 @@ DEFAULT_DATAGEN_BACKENDS: Mapping[str, DatagenBackend] = MappingProxyType(
     }
 )
 
-_NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS = frozenset({"tpcdi"})
 
-
-def require_native_organization_support(benchmark: str) -> None:
-    if benchmark in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS:
+def require_native_benchmark_options(benchmark: str, options: Mapping[str, Any] | None) -> None:
+    if benchmark != "vector_search" or not options or "dimensions" not in options:
+        return
+    dimensions = options["dimensions"]
+    if type(dimensions) is not int or not 1 <= dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS:
         raise DatagenBackendError(
-            f"--datagen-backend native does not support data organization for {benchmark}; "
-            "remove the organization options or use --datagen-backend legacy."
+            f"Vector Search supports 1 to {NATIVE_MAX_VECTOR_DIMENSIONS:,} dimensions, got {dimensions}; "
+            "set the width with --benchmark-option dimensions=N."
         )
 
 
@@ -160,13 +203,6 @@ NATIVE_BACKEND_SPECS: Mapping[str, NativeBackendSpec] = MappingProxyType(
 )
 
 
-def native_benchmark_options_supported(benchmark: str | None, options: Mapping[str, Any] | None) -> bool:
-    if benchmark != "vector_search":
-        return True
-    dimensions = (options or {}).get("dimensions")
-    return not isinstance(dimensions, int) or dimensions <= NATIVE_MAX_VECTOR_DIMENSIONS
-
-
 def normalize_datagen_backend(value: str) -> DatagenBackend:
     normalized = str(value).strip().lower()
     if normalized == "auto":
@@ -186,8 +222,6 @@ def get_default_datagen_backend(
     benchmark: str | None,
     *,
     scale_factor: float | None = None,
-    data_organization: bool = False,
-    native_options_supported: bool = True,
     platform_system: str | None = None,
     platform_machine: str | None = None,
     platform_libc: tuple[str, str] | None = None,
@@ -195,14 +229,12 @@ def get_default_datagen_backend(
     if not benchmark:
         return "legacy"
     key = str(benchmark).strip().lower()
+    if key in NATIVE_ONLY_BENCHMARKS:
+        return "native"
     if DEFAULT_DATAGEN_BACKENDS.get(key, "legacy") != "native":
         return "legacy"
     spec = NATIVE_BACKEND_SPECS.get(key)
-    if (
-        spec is None
-        or not native_options_supported
-        or (data_organization and key in _NATIVE_ORGANIZATION_UNSUPPORTED_BENCHMARKS)
-    ):
+    if spec is None:
         return "legacy"
     below = NATIVE_DEFAULT_BELOW_SCALE_FACTOR.get(key)
     if below is not None and (scale_factor is None or float(scale_factor) >= below):
@@ -228,6 +260,15 @@ def resolve_effective_backend(
     return get_default_datagen_backend(benchmark, scale_factor=scale_factor)
 
 
+def reject_legacy_backend_request(benchmark: str, requested: str | None) -> None:
+    key = str(benchmark).strip().lower()
+    if manifest_backend_name(requested) == "legacy":
+        raise DatagenBackendError(
+            f"Benchmark '{key}' is generated by benchbox-datagen only: {_NATIVE_ONLY_REMOVALS[key]}. "
+            "Omit --datagen-backend or pass --datagen-backend native."
+        )
+
+
 def require_native_only_backend(
     benchmark: str,
     *,
@@ -241,12 +282,8 @@ def require_native_only_backend(
 ) -> None:
     key = str(benchmark).strip().lower()
     spec = NATIVE_BACKEND_SPECS[key]
-    if requested is not None and normalize_datagen_backend(requested) == "legacy":
-        raise DatagenBackendError(
-            f"Benchmark '{key}' is generated by benchbox-datagen only: the dsdgen and DuckDB build was removed "
-            f"after BenchBox {LAST_RELEASE_WITH_SOURCE_BUILD}. Omit --datagen-backend or pass --datagen-backend native."
-        )
-    if data_organization:
+    reject_legacy_backend_request(key, requested)
+    if data_organization and key in _GENERATION_ORDER_ONLY_BENCHMARKS:
         raise DatagenBackendError(
             f"Benchmark '{key}' does not support data organization (sorting, partitioning, clustering): "
             "benchbox-datagen writes the table in generation order. Remove the data organization settings."
@@ -336,6 +373,16 @@ def resolve_installed_package_version(package_name: str) -> str | None:
         return importlib.metadata.version(package_name)
     except importlib.metadata.PackageNotFoundError:
         return None
+
+
+def required_datagen_range() -> str:
+    from packaging.requirements import Requirement
+
+    for line in importlib.metadata.requires("benchbox") or ():
+        requirement = Requirement(line)
+        if requirement.name == NATIVE_BACKEND_NAME:
+            return str(requirement.specifier)
+    raise LookupError(f"benchbox does not require {NATIVE_BACKEND_NAME}")
 
 
 def is_native_module_available(
@@ -438,18 +485,14 @@ def resolve_datagen_backend(
     version_resolver: Callable[[str], str | None] | None = None,
 ) -> DatagenBackendSelection:
     benchmark_key = str(benchmark).strip().lower() if benchmark else ""
+    explicit = None if requested is None else normalize_datagen_backend(requested)
+    require_native_benchmark_options(benchmark_key, benchmark_options)
 
-    backend = (
-        get_default_datagen_backend(
-            benchmark_key,
-            scale_factor=scale_factor,
-            data_organization=data_organization,
-            native_options_supported=native_benchmark_options_supported(benchmark_key, benchmark_options),
-            platform_system=platform_system,
-            platform_machine=platform_machine,
-        )
-        if requested is None
-        else normalize_datagen_backend(requested)
+    backend = explicit or get_default_datagen_backend(
+        benchmark_key,
+        scale_factor=scale_factor,
+        platform_system=platform_system,
+        platform_machine=platform_machine,
     )
     source: Literal["default", "explicit"] = "default" if requested is None else "explicit"
 
@@ -483,8 +526,6 @@ def resolve_datagen_backend(
         raise DatagenBackendError(
             "--datagen-backend native requires a benchmark name. Specify --benchmark or use --datagen-backend legacy."
         )
-    if data_organization:
-        require_native_organization_support(benchmark_key)
 
     spec, version = _validate_native_request(
         benchmark_key,
@@ -509,19 +550,13 @@ def resolve_backend_output_dir(
     *,
     backend: str | None,
     scale_factor: float | None = None,
-    backend_version: str | None = None,
     parquet_writer: str | None = None,
 ) -> Path:
     if backend is None or str(backend).strip().lower() == "legacy":
         return base_dir
-    from benchbox.utils.datagen_version import is_byte_identical_backend_output
+    from benchbox.utils.datagen_version import is_benchbox_parquet_writer, is_current_output_byte_identical
 
-    if is_byte_identical_backend_output(
-        benchmark,
-        backend_version=backend_version,
-        parquet_writer=parquet_writer,
-        scale_factor=scale_factor,
-    ):
+    if is_benchbox_parquet_writer(parquet_writer) and is_current_output_byte_identical(benchmark, scale_factor):
         return base_dir
     backend_slug = str(backend).strip().lower()
     return base_dir.parent / f"{base_dir.name}__backend_{backend_slug}"
@@ -529,6 +564,11 @@ def resolve_backend_output_dir(
 
 __all__ = [
     "DEFAULT_DATAGEN_BACKENDS",
+    "STAGED_FROM_TPCH_BENCHMARKS",
+    "DIRECT_PARQUET_BENCHMARKS",
+    "PARQUET_CODECS",
+    "LAST_RELEASE_WITH_PYTHON_TPCDI",
+    "LAST_RELEASE_WITH_LEGACY_VECTOR_SEARCH",
     "LAST_RELEASE_WITH_SOURCE_BUILD",
     "NATIVE_BACKEND_NAME",
     "NATIVE_BACKEND_SPECS",
@@ -551,6 +591,8 @@ __all__ = [
     "resolve_bound_backend",
     "resolve_datagen_backend",
     "resolve_effective_backend",
+    "reject_legacy_backend_request",
     "require_native_only_backend",
+    "required_datagen_range",
     "resolve_installed_package_version",
 ]

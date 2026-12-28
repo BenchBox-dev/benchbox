@@ -3,8 +3,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
+from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
+from benchbox.platforms.base.external_objects import TABLE
 from benchbox.platforms.base.models import DatabaseValidationResult
 from benchbox.utils.tpcds_row_counts import TPCDS_LINEAR_TABLES, TPCDS_ROW_COUNTS, tpcds_spec_row_count
 
@@ -16,6 +20,9 @@ class ValidationResult:
     warnings: list[str] = field(default_factory=list)
     database_empty: bool = False
     foreign_tables: set[str] = field(default_factory=set)
+    holds_tables: bool = True
+    object_type_issue: str | None = None
+    check_error: str | None = None
 
     def add_error(self, error: str) -> None:
         self.errors.append(error)
@@ -83,6 +90,9 @@ class TuningValidator(BaseValidator):
 class SchemaValidator(BaseValidator):
     def validate(self, connection: Any) -> ValidationResult:
         result = ValidationResult(is_valid=True)
+        if not getattr(self.adapter, "benchmark_instance", None):
+            result.add_warning("Schema validation skipped: benchmark_instance not set on adapter")
+            return result
 
         try:
             expected_tables = self._get_expected_tables()
@@ -91,6 +101,7 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
+            result.holds_tables = bool(existing_tables - {DATABASE_MARKER})
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables
@@ -104,52 +115,106 @@ class SchemaValidator(BaseValidator):
                 if extra_tables:
                     result.foreign_tables = set(extra_tables)
                     with suppress(Exception):
-                        result.foreign_tables = self._without_benchbox_owned(extra_tables)
+                        result.foreign_tables = self._without_benchbox_owned(extra_tables, existing_tables)
                     result.add_warning(f"Extra tables found: {', '.join(sorted(extra_tables))}")
 
-        except ValueError as e:
-            result.add_warning(f"Schema validation skipped: {str(e)}")
         except Exception as e:
             result.add_warning(f"Table validation failed: {str(e)}")
+            result.check_error = str(e) or type(e).__name__
+
+        names = created_table_names(self.adapter.benchmark_instance)
+        if names:
+            self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
 
         return result
 
+    def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
+        external = getattr(self.adapter, "table_mode", "native") == "external"
+        try:
+            kinds = self.adapter.relation_kinds(connection, names)
+        except Exception as e:
+            message = f"Could not check whether existing tables are native or external: {e}"
+            if external:
+                result.object_type_issue = message
+                result.add_error(message)
+            else:
+                result.add_warning(message)
+            return
+        if external:
+            found = sorted(name for name, kind in kinds.items() if kind == TABLE)
+            label = "Existing real (non-external) tables"
+        else:
+            found = sorted(f"{name} ({kind})" for name, kind in kinds.items() if kind != TABLE)
+            label = "Not native tables"
+        if found:
+            result.object_type_issue = f"{label}: {', '.join(found)}"
+            result.add_error(result.object_type_issue)
+
     def _get_expected_tables(self) -> set[str]:
-        benchmark_instance = getattr(self.adapter, "benchmark_instance", None)
-        if not benchmark_instance:
-            raise ValueError("benchmark_instance not set on adapter - cannot validate schema")
-
-        if not hasattr(benchmark_instance, "get_schema"):
-            raise ValueError(f"benchmark_instance {type(benchmark_instance).__name__} has no get_schema method")
-
-        schema = benchmark_instance.get_schema()
-        if not isinstance(schema, dict):
-            raise ValueError(f"benchmark schema is not a dict: {type(schema)}")
-
-        tables = {t.lower() for t in schema}
-        return tables
+        benchmark = getattr(self.adapter, "benchmark_instance", None)
+        return set(expected_table_names(benchmark) or created_table_names(benchmark))
 
     def _get_existing_tables(self, connection: Any) -> set[str]:
         existing_table_list = self.adapter._get_existing_tables(connection)
         return {t.lower() for t in existing_table_list}
 
-    def _without_benchbox_owned(self, tables: set[str]) -> set[str]:
+    def _tpcdi_staging_names(self) -> frozenset[str]:
+        from benchbox.core.benchmark_table_ownership import benchmark_family_of, tpcdi_staging_tables
+
+        family = benchmark_family_of(self._benchmark())
+        return tpcdi_staging_tables() if family == "tpcdi" else frozenset()
+
+    def _without_benchbox_owned(self, tables: set[str], existing: set[str]) -> set[str]:
         from benchbox.core.benchmark_table_ownership import (
             benchmark_family_of,
             is_benchbox_staging_table,
             tables_owned_by_benchmark_family,
+            without_working_suffix,
         )
 
-        family = benchmark_family_of(getattr(self.adapter, "benchmark_instance", None))
-        owned = tables_owned_by_benchmark_family(family) if family else frozenset()
-        return {t for t in tables if t not in owned and not is_benchbox_staging_table(t)}
+        benchmark = self._benchmark()
+        family = benchmark_family_of(benchmark)
+        created = created_table_names(benchmark)
+        owned = created | (tables_owned_by_benchmark_family(family) if family else frozenset())
+        staging = self._tpcdi_staging_names()
+        if (created - staging) - existing:
+            owned -= staging
+        suffix = getattr(self.adapter, "load_staging_suffix", "")
+        if suffix:
+            owned = owned | {f"{name}{suffix}" for name in owned}
+        return {t for t in tables if without_working_suffix(t) not in owned and not is_benchbox_staging_table(t)}
+
+    def _benchmark(self) -> Any:
+        return getattr(self.adapter, "benchmark_instance", None) or getattr(self.adapter, "benchmark", None)
+
+    def unrelated_tables(self, existing: set[str]) -> set[str]:
+        return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
-        system_tables = {
-            "benchbox_tuning_metadata",
-            "sqlite_sequence",
-        }
-        return tables - system_tables
+        return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+
+
+def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:
+    objects = set(adapter.unlisted_objects_in_database(connection))
+    prefix = f"{getattr(adapter, 'schema', '')}."
+    names = {o: o.removeprefix(prefix).lower() for o in objects if o.startswith(prefix)}
+    if not names:
+        return objects
+    validator = SchemaValidator(adapter, {})
+    leftovers: set[str] = set()
+    with suppress(Exception):
+        candidates = set(names.values()) - created_table_names(validator._benchmark())
+        leftovers = candidates - validator._without_benchbox_owned(candidates, candidates)
+    return {o for o in objects if names.get(o) not in leftovers}
+
+
+def unrelated_storage_entries(adapter: Any, directory: Path) -> list[str]:
+    if not directory.exists():
+        return []
+    entries = [entry for entry in directory.iterdir() if entry.name != ".DS_Store"]
+    tables = {entry.stem.lower(): entry.name for entry in entries if entry.suffix == ".parquet"}
+    unrelated = SchemaValidator(adapter, {}).unrelated_tables(set(tables))
+    return sorted([entry.name for entry in entries if entry.suffix != ".parquet"] + [tables[t] for t in unrelated])
 
 
 class RowCountStrategy(ABC):
@@ -186,11 +251,12 @@ class TPCHRowCountStrategy(RowCountStrategy):
         if name in _TPCH_FIXED_ROWS:
             rows = float(_TPCH_FIXED_ROWS[name])
             return (rows, rows)
+        scale = self.scale_factor if self.scale_factor >= 1 else int(1000 * self.scale_factor) / 1000
         if name in _TPCH_EXACT_ROWS_PER_SCALE:
-            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * self.scale_factor))
+            rows = float(round(_TPCH_EXACT_ROWS_PER_SCALE[name] * scale))
             return (rows, rows)
         if name == "lineitem":
-            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * self.scale_factor
+            expected = _TPCH_LINEITEM_ROWS_PER_SCALE * scale
             return (expected * (1 - _TPCH_LINEITEM_TOLERANCE), expected * (1 + _TPCH_LINEITEM_TOLERANCE))
         return None
 
@@ -254,6 +320,19 @@ class GenericRowCountStrategy(RowCountStrategy):
         return None
 
 
+def row_count_strategy(benchmark: Any, scale: float) -> RowCountStrategy:
+    benchmark_name = getattr(benchmark, "__class__", type(benchmark)).__name__.lower()
+    if "tpch" in benchmark_name:
+        return TPCHRowCountStrategy(scale)
+    if "tpcds" in benchmark_name:
+        return TPCDSRowCountStrategy(scale)
+    if "ssb" in benchmark_name:
+        return SSBRowCountStrategy(scale)
+    if benchmark_name == "joinorderbenchmark":
+        return JoinOrderRowCountStrategy(scale, benchmark)
+    return GenericRowCountStrategy(scale)
+
+
 class RowCountValidator(BaseValidator):
     def validate(self, connection: Any, expected_tables: set[str]) -> ValidationResult:
         result = ValidationResult(is_valid=True)
@@ -285,23 +364,7 @@ class RowCountValidator(BaseValidator):
         if not benchmark_instance:
             raise ValueError("benchmark_instance not set on adapter - cannot determine row count strategy")
 
-        scale = getattr(self.adapter, "scale_factor", 1.0)
-        benchmark_name = getattr(
-            benchmark_instance,
-            "__class__",
-            type(benchmark_instance),
-        ).__name__.lower()
-
-        if "tpch" in benchmark_name:
-            return TPCHRowCountStrategy(scale)
-        elif "tpcds" in benchmark_name:
-            return TPCDSRowCountStrategy(scale)
-        elif "ssb" in benchmark_name:
-            return SSBRowCountStrategy(scale)
-        elif benchmark_name == "joinorderbenchmark":
-            return JoinOrderRowCountStrategy(scale, benchmark_instance)
-        else:
-            return GenericRowCountStrategy(scale)
+        return row_count_strategy(benchmark_instance, getattr(self.adapter, "scale_factor", 1.0))
 
     def _validate_table_row_count(
         self, connection: Any, table: str, strategy: RowCountStrategy, result: ValidationResult
@@ -345,6 +408,13 @@ class DatabaseValidator:
         self.schema_validator = SchemaValidator(adapter, connection_config)
         self.row_count_validator = RowCountValidator(adapter, connection_config)
 
+    def find_unrelated_tables(self) -> tuple[str, ...]:
+        with self.connection_validator.create_temporary_connection() as connection:
+            existing = self.schema_validator._get_existing_tables(connection)
+            foreign = self.schema_validator.unrelated_tables(existing)
+            foreign.update(unrelated_unlisted_objects(self.adapter, connection))
+        return tuple(sorted(foreign))
+
     def validate(self) -> DatabaseValidationResult:
         self.adapter.log_operation_start(
             "Database compatibility validation", "Checking schema, data, and tuning compatibility"
@@ -364,6 +434,9 @@ class DatabaseValidator:
         database_empty = False
         refreshed = False
         foreign_tables: set[str] = set()
+        holds_tables = True
+        object_type_issue = None
+        check_error = None
 
         try:
             with self.connection_validator.create_temporary_connection() as connection:
@@ -376,14 +449,14 @@ class DatabaseValidator:
                 tables_valid = schema_result.is_valid
                 database_empty = schema_result.database_empty
                 foreign_tables = schema_result.foreign_tables
+                holds_tables = schema_result.holds_tables
+                object_type_issue = schema_result.object_type_issue
+                check_error = schema_result.check_error
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
 
                 if tables_valid:
-                    try:
-                        expected_tables = self.schema_validator._get_expected_tables()
-                    except ValueError:
-                        expected_tables = set()
+                    expected_tables = self.schema_validator._get_expected_tables()
                     row_count_result = self.row_count_validator.validate(connection, expected_tables)
                     row_counts_valid = row_count_result.is_valid
                     issues.extend(row_count_result.errors)
@@ -393,6 +466,9 @@ class DatabaseValidator:
                         refreshed = True
                         issues.append(refresh_issue)
 
+                if issues:
+                    foreign_tables = foreign_tables | unrelated_unlisted_objects(self.adapter, connection)
+
         except Exception as e:
             issues.append(f"Database validation failed: {str(e)}")
             return DatabaseValidationResult(
@@ -401,6 +477,7 @@ class DatabaseValidator:
                 issues=issues,
                 warnings=warnings,
                 foreign_tables=tuple(sorted(foreign_tables)),
+                check_error=str(e) or type(e).__name__,
             )
 
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
@@ -422,8 +499,11 @@ class DatabaseValidator:
             tables_valid=tables_valid,
             row_counts_valid=row_counts_valid,
             database_empty=database_empty,
+            holds_tables=holds_tables,
+            object_type_issue=object_type_issue,
             foreign_tables=tuple(sorted(foreign_tables)),
             refreshed=refreshed,
+            check_error=check_error,
         )
 
     def _refresh_issue(self, connection: Any) -> str | None:

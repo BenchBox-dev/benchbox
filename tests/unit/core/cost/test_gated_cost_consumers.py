@@ -103,6 +103,7 @@ class TestPerQueryCostGatedAtStamp:
         assert "cost_status" not in stamped
         assert results.cost_summary["normalized_cost"]["cost_status"] == "unavailable"
 
+    @pytest.mark.usefixtures("fresh_pricing")
     def test_verified_region_stamps_per_query_cost(self) -> None:
         results = add_cost_estimation_to_results(_athena_results("us-east-1"))
 

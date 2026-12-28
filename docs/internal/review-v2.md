@@ -50,9 +50,11 @@ BenchBox keeps the consumer side:
 - `.github/workflows/review-verdict.yml` and `review-gate.yml`: thin callers of
   the SHA-pinned Theseus reusable workflows. Each caller job passes every
   `review` environment secret the callee uses by name (`NAME: ${{ secrets.NAME }}`):
-  seven for the review workflow, `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` for
+  seven for the review workflow, `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` for
   the gate. The callee declares them under `on.workflow_call.secrets` as
   required, so a missing mapping fails at startup instead of resolving empty.
+  `REVIEW_CLIENT_ID` is the exception: a job that receives no App identifier
+  fails at its first step.
   `secrets: inherit` is not used: it does not cross owners (this repository is
   owned by an organization, Theseus by a user), and against these callees,
   which declare the secrets as required, it fails at startup with "Secret … is
@@ -269,8 +271,9 @@ environment is an owner action, and an agent never takes it.
    runs from the secrets: for `pull_request_target` it is evaluated against
    the default branch, so those runs reach them.
 3. Add these `review` environment secrets:
-   - `REVIEW_APP_ID`, `REVIEW_APP_PRIVATE_KEY`: only the `review` job's `Mint
-     the App token` step, after the attempt loop and the redaction check.
+   - `REVIEW_CLIENT_ID` (the App's client ID), `REVIEW_APP_PRIVATE_KEY`: only
+     the `review` job's `Mint the App token` step, after the attempt loop and
+     the redaction check.
    - `TYPESAFE_API_KEY`: only the classify step (TypeSafe's Jev model classifies
      the change), the recovery steps between loop steps (Jev classifies an
      invalid attempt), the three disk scans and the redaction step.
@@ -401,7 +404,9 @@ review; the attempt is absent.
 rotating and moving the gateway host, and the Tailscale OAuth client and
 tailnet policy the job needs.
 
-Without `REVIEW_APP_ID`, the job logs the result and succeeds.
+Without `REVIEW_CLIENT_ID`, the job fails at its first step. `REVIEW_APP_ID` stays
+in the `infra` section of `.github/review.yml`, where `theseus infra` uses the
+numeric id to check the private key.
 
 ## How a run works
 
@@ -446,6 +451,10 @@ sweep and health jobs. Steps:
    `chore/seed-corpus-*` branch) to have succeeded, having matched every added file, plans
    included, byte for byte with the artifacts of a `seed-corpus.yml` run on `develop`, from
    the schedule or a dispatch and on any attempt; the guard waits up to 15 minutes for it.
+   Changing a manifest that claimed `ci`, deleting it while its bundle stays, or deleting a
+   `.plans.json` it still lists, needs the same proof. The one exception: a pull request may delete a `.plans.json` companion and remove
+   only that file's `companion_hashes` entry, with the primary bundle and every other manifest
+   field unchanged.
    The guard also fails when an added manifest carries a field or value the stager does not stamp (for example
    `cpu_attestation`, a `funding` other than `unspecified`, or `known_defects` without producer `ci`) or records a `result_source` other than `internal` or `community` (vendor results keep the full review, and any unread addition with a `vendor` path segment is refused), because those values change a published result and the reviewer does not read them.
    A `manual` bundle needs no proof, and its data is attested by the structural validators
@@ -503,10 +512,20 @@ sweep and health jobs. Steps:
    except OMP's built-in defaults, so the checkout's `AGENTS.md`,
    `.omp/AGENTS.md`, `CLAUDE.md`, editor rule files and plugins do not load. OMP
    reads any file named by an `@` mention in the prompt before a tool call
-   (relative paths from the working directory), so in the change data and file
-   priority the brief puts a zero-width space before every `@` followed by a
-   character other than whitespace or another `@`; an `@` after that character
-   starts no mention. None of this confines the file tools (see Accepted risk).
+   (relative paths from the working directory), so in the change data, file
+   priority and reviewer guidance the brief puts a zero-width space before an `@`
+   that could name a file outside OMP's empty working directory; an `@` after
+   that character starts no mention. A plain dotted name, such as `@cache` or
+   `@pytest.mark.parametrize(`, is left as it is. The reviewer can report the
+   inserted character as a defect in the file. `consumer.verify_invisible_claims`
+   is on, so Theseus withholds one form of that claim, at any severity, and names
+   it in the summary: a finding that says only that the character before a
+   decorator makes a Python file invalid, when the file has that decorator and is
+   printable ASCII of at most 256 KiB that Python parses. The same
+   claim in other words still blocks and needs a dispute, because such a finding
+   can also report a real defect. A dispute may contain `@`: Theseus drops the
+   inserted character before it compares the reviewer's restatement. None of this
+   confines the file tools (see Accepted risk).
    PR code never runs.
 7. Disk scan (C4); `drive finalize`, which counts the attempts, re-validates
    this run's artifacts, replays selection and runs the redaction check (C5).
@@ -763,15 +782,20 @@ disputes stay data. Each keyed disputed finding needs an explicit disposition:
 - **Withdraw**, citing an examined head-commit file and line that refutes it.
   Withdrawing grants the rebuttal, so concedes must be set; withdrawing without
   conceding is invalid.
-- **Maintain** as not fixed: restate one shown rebuttal reply exactly, set
-  concedes to the JSON boolean true or false according to whether the rebuttal
-  holds, and cite an examined head-commit file and line that answers it, or an
-  examined reproduction script as `repro: path`. Conceding while keeping the
-  defect not fixed is invalid.
+- **Maintain** as not fixed: set concedes to the JSON boolean true or false
+  according to whether the rebuttal holds, and cite an examined head-commit file
+  and line that answers it, or an examined reproduction script as `repro: path`.
+  Conceding while keeping the defect not fixed is invalid.
+
+Both also name the rebuttal they answer in `claim`. When several replies are
+shown, `claim` must restate one of them exactly. When only one is shown and the
+disposition gives evidence, `claim` may be empty or cut short, but any text in it
+must match the start of that reply, so a rebuttal planted in the change is still
+rejected.
 
 The response template shows concedes as null, correct for an undisputed defect;
 a disputed defect left null is malformed, as is a missing disposition or a claim
-matching no shown reply. A malformed disposition invalidates only a verdict that
+that breaks the rule above. A malformed disposition invalidates only a verdict that
 would ship, and that attempt is classified by Jev (see Rounds). On any other verdict the defect is kept
 open, the problem is published as the defect's evidence, and the decision stands. A maintain or fixed
 disposition whose citation does not verify is not invalid: the defect stays open
@@ -893,7 +917,9 @@ larger bucket), then takes larger buckets' reviewers in size order, skipping any
 whose harness, model and effort match one already in the chain: `trivial` and
 `small` share `@smol`, so a run never spends slots on both. A reviewer absent as
 `incomplete`, `empty` or `error` runs once more before the chain advances, so at
-most two attempts per reviewer and `max_attempts` per run. An `invalid` attempt
+most two counted attempts per reviewer and `max_attempts` per run. An attempt
+that failed on the provider the reviewer was sent to is not counted (see below).
+An `invalid` attempt
 (a reply that fails validation or the dispute contract) is not retried by a fixed
 rule: after it, Jev (TypeSafe `jev-1.14.0`, the session that classifies the
 change) answers one choice question as `retry`, `stop` or `escalate`. Its state
@@ -915,12 +941,14 @@ confidence, or the fallback reason, are stored on the attempt artifact
 contradicts it. The Jev call counts against no reviewer slot. In CI the loop
 holds no judgment key, so it stops after an invalid attempt, a keyed step
 (`recover`) records the recovery, and the loop resumes; locally one process does
-both. A recovery never makes a decision pass. Never retried: a decision; `quota`,
-`auth` or `timeout` absences; a reviewer job that
+both. A recovery never makes a decision pass. A `quota`, `auth` or `error` absence
+from the provider the reviewer was sent to reruns that reviewer on its next
+provider and does not count as one of its two attempts. Never retried: a
+decision; any other `quota` or `auth` absence; a `timeout`; a reviewer job that
 did not finish (`ensure-attempt` records it with the fixed `JOB_FAILURE_DETAIL`
 detail); a reviewer selection would skip (disabled, out of quota, or unable to
 take the brief). Selection and artifact replay share this rule, so a third
-attempt of one reviewer, or any attempt after a decision, is rejected. If every
+counted attempt of one reviewer, or any attempt after a decision, is rejected. If every
 reviewer is absent or skipped, the run stays pending. A SHIP from the first
 reviewer that answers ends the run like any decision.
 
@@ -1016,17 +1044,32 @@ each primary model to its fallback chain (`retry.fallbackChains`). Chains are
 keyed by primary model id, not role: on the pinned OMP build a role-keyed chain
 makes every `--model @role` walk the `default` chain, while a key containing `/`
 matches by model and restores each role's chain. `retry.fallbackOn` is
-`usage-limit`, so only a usage limit walks the chain; a revoked token,
-out-of-scope model or outage fails the attempt rather than silently switching
-model family. Roles and chains change by PR to that file, which must keep one
-chain per primary model and no role-name keys (a test checks). An empty `effort`
-takes the role's thinking level.
+`usage-limit`, so within an attempt OMP walks the chain only on a usage limit; a
+revoked token, out-of-scope model or outage fails the attempt. Theseus walks the
+same chain between attempts: when the provider the reviewer was sent to fails
+with a usage limit, an authentication error or an outage, the reviewer's next
+attempt starts on the next provider in the chain, and the attempt artifact
+records the model it was sent to. Roles and chains change by PR to that file, which must not use
+role-name keys. A model has at most one chain for its bare id and one for each
+effort. A key that names an effort, such as `anthropic/claude-opus-5-6:max` for
+`@slow`, wins over the key for the bare model, both in OMP and in Theseus's
+provider-loss selection. An empty `effort` takes the role's thinking level.
 
 `@smol` maps to `openai-codex/gpt-6-luna:xhigh`, first usage-limit fallback
-`anthropic/claude-sonnet-5-5:medium`. `trivial` and `small` are in the `codex`
+`anthropic/claude-sonnet-5-6:medium`. `trivial` and `small` are in the `codex`
 pool, all other reviewers in `claude`, so a quota absence on one provider leaves
 the other's reviewers available. Rationale, including dropping Claude Haiku:
 `_project/decisions/oracle-small-reviewer-model-2026-10-23.md`.
+
+Other repositories can read these settings instead of keeping copies. A
+repository whose review policy sets `consumer.omp_source` to this repository's
+`develop` branch and `.github/review.yml` uses the `omp` section of that file and
+`.github/review-omp-config.yml` from its next review on. Theseus,
+`benchbox-datagen` and `benchbox-sqlglot` do this. A model change is then
+one pull request here, but a bad one affects every such repository at once. To
+undo it, revert the pull request here, then rerun the gateway host's `gateway`
+step if the set of models changed. An `omp` change still needs the owner's
+candidate evidence on its pull request.
 
 Reviews record the policy's reviewer name, not the answering model. They do not
 exclude the author's model family: the owner chose role-based selection with OMP
@@ -1508,7 +1551,7 @@ and posts nothing to GitHub.
   every finding becomes a prior defect of that first round with the id it had
   locally, and every finding with a rebuttal, a local withdrawal or an adjudication
   becomes a disputed finding, so the CI verdict needs an explicit disposition for it
-  and must restate the claim. Rebuttal text and the adjudication instruction carry as claims. A finding
+  that follows the `claim` rule for disputed findings. Rebuttal text and the adjudication instruction carry as claims. A finding
   the owner maintained, or that was maintained in the escalation limit of local
   rounds, stays a prior defect but is not replayed as a dispute, so it cannot be
   re-argued to a new CI reviewer. The record's status never closes a
@@ -1598,8 +1641,10 @@ which never pass. A quota is the terminal event's structured `errorStatus` 429
 and an authentication failure is `errorStatus` 401; the message text of that
 event never classifies a failure, and the `CALIBRATED_*_PATTERNS` tables apply
 to stderr only. A quota absence records the `provider` of the terminal event,
-which may be a fallback provider. It skips the reviewer's whole pool for the rest
-of the run. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
+which may be a fallback provider. If it is the provider the reviewer was sent to,
+only that provider's models in the reviewer's chain are skipped; otherwise the
+whole chain is. A fallback provider's quota never replaces or extends the block
+of the pool's primary provider. In later runs the block lasts at most one hour (`QUOTA_BACKOFF` in
 `selection.py`), and a parsed reset time from the pool's own primary provider
 (`POOL_PROVIDERS`) ends it sooner. Once the hour has passed the next review
 tries the pool again: a quota error records a new block from that moment, and
@@ -1658,18 +1703,29 @@ and the `--help` difference from the previous build. A red candidate opens
 no pull request: the old pin stands, the run fails with the suite output in its
 summary, and a separate job opens one `omp pin bump candidate red` issue (label
 `omp-pin-bump-red`) naming the candidate, the run and the failing check lines.
-Later red runs refresh that issue; a `ready` or `current` run closes it. The workflow's preparation step is `theseus omp-bump prepare`, run
+Later red runs refresh that issue; a `ready` or `current` run closes it. `ready`
+means only that the suite passed, not that the candidate is qualified. The
+workflow's preparation step is `theseus omp-bump prepare`, run
 through the verified Theseus install that `scripts/theseus_cli.py` resolves;
 running that step's command locally repeats the preparation.
 
 Preparation records the `develop` commit it validated. The opener refuses to
-publish if its checkout no longer matches that commit. For an existing open
-automation candidate, it merges that base into the candidate branch without
-rewriting history, then requires the resulting policy to match the validated
-artifact exactly and all other tracked files to match that base before pushing.
-Conflicts, candidate edits, changed pins, concurrent head changes, and the
-`no-auto-merge` label stop the refresh. Refreshing the head invalidates any
-previous owner evidence.
+publish if its checkout no longer matches that commit.
+
+GitHub holds CI on the opened pull request until a maintainer presses
+**Approve workflows to run** on its page, and again after every new head. Press it before
+judging the candidate: CI that is waiting for approval has not run, so the
+candidate is neither qualified nor ready to merge.
+
+A new head discards the owner's evidence, so an open automation candidate is
+left behind `develop` unless, since their merge base, `develop` changed the
+`omp:` section, `consumer.omp_config`, `consumer.omp_source` or the overlay file,
+or the two no longer merge cleanly. Either way the candidate must differ from the
+merge base only in its `omp:` section, which must equal the validated pin. To
+refresh it, the opener merges the validated base without rewriting history,
+takes the validated policy, and requires all other tracked files to match that
+base before pushing. Candidate edits, changed pins, concurrent head changes and
+the `no-auto-merge` label stop the refresh, and a closed proposal stays closed.
 
 Once the candidate is published or refreshed, the opener closes older stable
 `chore/omp-pin-<version>` pull requests opened by GitHub Actions in this
@@ -1704,13 +1760,18 @@ head commit. The check prints the line (ending `result=releasable`: the suite
 passed on that host and every other platform's build hashed to the pin, though
 the report itself stays `partial`) only from a clean worktree, naming `HEAD`,
 so a later push invalidates the evidence and the owner reruns the check on the
-new head. They also refuse one that
+new head. The line must say `contract=3`; one printed by a Theseus release
+before 0.3.15 is refused. They also refuse one that
 changes anything besides the pin section and the captured `*.jsonl` fixture
 streams. The same decision is enforced server-side: the required `review-gate`
 (run from `develop`'s copy, so the bump cannot weaken it) holds a pull request
 that changes the `omp:` section, reading the base and head policy through the
 contents API, until that evidence is present, so enabling auto-merge by hand
-cannot bypass it. A pull request whose file list the API returns incomplete is
+cannot bypass it. The merge base decides what the pull request changed, and the
+current `develop` tip supplies the settings it is checked against. If `develop`
+changed the pin, its source or the overlay after the branch left it, the branch
+must be updated first. For the pin and its source, that applies to any pull
+request that changes `.github/review.yml`. A pull request whose file list the API returns incomplete is
 held whenever the pin changes, evidence or not. The helpers keep the early refusal for fast feedback; both
 share `oracle_reviewers/omp_bump_gate.py`. A comment carrying the
 `Omp candidate check: ` prefix retriggers the gate like a stand-in attestation.
@@ -1909,13 +1970,11 @@ absence, an oversize brief, a refusal, and a head held because an App review
 was edited, even if that head's earlier verdict had open findings.
 
 The merge digest applies the same window to merged history and files a
-`soundness-review-gap` issue for any commit it cannot account for. An attester's
-comment closes such an issue if it starts with `External review: codex`, `muse`
-or `agy`, has a line beginning `Verified clean`, and lists no `**Critical**: `,
-`**High**: `, `**Medium**: ` or `**Low**: ` finding. A later digest run
-self-closes only an issue opened because a commit had no review signal, once it
-finds one; issues opened for a reviewer thread, or several reasons, close only
-on an attester's review.
+`soundness-review-gap` issue for any commit it cannot account for. Fix it in a
+pull request that says `Fixes #<this issue>`, or close the issue with a comment
+linking the evidence that it is already fixed or was not a defect. A later digest
+run also closes an issue opened only because a commit had no review signal, once
+it finds one.
 
 `review-gate` runs `develop`'s gate and checker, both accepting only the reviewer
 signal. `tests/unit/scripts/oracle_reviewers/test_policy.py` fails if the live
@@ -2111,7 +2170,7 @@ its in-repo names to match. In BenchBox:
   `tailscale_tag: tag:review-ci`, the tag the tailnet policy and OAuth client use;
   cloud builder sessions join with the same tag. The secrets block passes each callee
   secret by name from the `review` environment:
-  `REVIEW_APP_ID: ${{ secrets.REVIEW_APP_ID }}`, and the same for
+  `REVIEW_CLIENT_ID: ${{ secrets.REVIEW_CLIENT_ID }}`, and the same for
   `REVIEW_APP_PRIVATE_KEY`, `REVIEW_GATEWAY_TOKEN` and `REVIEW_GATEWAY_URL`. The
   GitHub App is `benchbox-review`.
 - Environment variables read by Theseus or by BenchBox's scripts use the

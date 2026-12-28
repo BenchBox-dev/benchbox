@@ -3,11 +3,11 @@ from __future__ import annotations
 import os
 import stat
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from benchbox.core.tpch import generator
 from benchbox.core.tpch.generator import (
     _TPCH_BASE_ROW_COUNTS,
     _TPCH_TABLE_CODES,
@@ -18,6 +18,32 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+def test_buffered_dbgen_writes_generate_files_without_starting_host_flush(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dbgen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    (tmp_path / "dists.dss").write_text("distributions", encoding="utf-8")
+    dbgen.dbgen_path = tmp_path
+    dbgen._dbgen_exe = tmp_path / "dbgen"
+    runs = []
+
+    def run_dbgen(*args, cwd: Path, **kwargs) -> None:
+        (Path(cwd) / "nation.tbl").write_text("1|NATION|0|comment|\n", encoding="utf-8")
+        runs.append("dbgen")
+
+    def flush(**kwargs) -> None:
+        runs.append("sync")
+
+    monkeypatch.setattr(generator, "run_child", run_dbgen)
+    monkeypatch.setattr(generator, "flush_filesystem", flush)
+    with generator.buffered_dbgen_writes():
+        dbgen._run_dbgen_native(tmp_path)
+        assert (tmp_path / "nation.tbl").read_text(encoding="utf-8") == "1|NATION|0|comment|\n"
+        assert runs == ["dbgen"]
+    dbgen._run_dbgen_native(tmp_path)
+    assert runs == ["dbgen", "dbgen", "sync"]
 
 
 class TestTPCHGeneratorInit:
@@ -209,14 +235,17 @@ class TestDataOrganizationConfig:
         assert gen._data_organization_config is None
 
     def test_from_kwargs(self, tmp_path: Path):
-        mock_config = SimpleNamespace(format="parquet")
-        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=mock_config)
-        assert gen._data_organization_config is mock_config
+        from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
+
+        config = DataOrganizationConfig(table_configs={"LINEITEM": [SortColumn("l_shipdate")]})
+        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True, data_organization=config)
+        assert gen._data_organization_config.get_sort_columns_for_table("lineitem") == [SortColumn("l_shipdate")]
 
     def test_from_env_var_invalid_json(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv("BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON", "not-json")
-        gen = TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
-        assert gen._data_organization_config is None
+        with pytest.raises(ValueError, match="invalid BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"):
+            TPCHDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+        assert not list(tmp_path.iterdir())
 
 
 class TestDbgenExeProperty:

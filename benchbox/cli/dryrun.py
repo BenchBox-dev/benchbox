@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import click
@@ -12,7 +13,7 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from benchbox.core.dryrun import DryRunExecutor as CoreDryRunExecutor, DryRunQueryExtractionError
+from benchbox.core.dryrun import DryRunError, DryRunExecutor as CoreDryRunExecutor
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, generation_estimate_messages
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig, DryRunResult, SystemProfile
@@ -22,6 +23,12 @@ if TYPE_CHECKING:
     from rich.console import Console
 
 console: Any = quiet_console
+
+
+@dataclass(frozen=True)
+class DataLayoutFlags:
+    presort: str | None = None
+    file_layout: str | None = None
 
 
 def generate_cli_command(
@@ -53,7 +60,7 @@ def generate_cli_command(
     verbose: int = 0,
     platform_options: dict[str, str] | None = None,
     plan_config: str | None = None,
-    presort: str | None = None,
+    data_layout: DataLayoutFlags | None = None,
     sorted_ingestion_mode: str | None = None,
     sorted_ingestion_method: str | None = None,
     global_cache: bool = False,
@@ -87,6 +94,7 @@ def generate_cli_command(
         if value and value != skip:
             parts.append(f"{flag} {','.join(value)}")
 
+    data_layout = data_layout or DataLayoutFlags()
     _VALUE_PARAMS = [
         (tuning, "--tuning", "notuning"),
         (seed, "--seed", None),
@@ -103,7 +111,8 @@ def generate_cli_command(
         (force, "--force", None),
         (validation, "--validation", None),
         (plan_config, "--plan-config", None),
-        (presort, "--presort", None),
+        (data_layout.presort, "--presort", None),
+        (data_layout.file_layout, "--file-layout", None),
         (sorted_ingestion_mode, "--sorted-ingestion-mode", "off"),
         (sorted_ingestion_method, "--sorted-ingestion-method", None),
         (funding, "--funding", None),
@@ -176,20 +185,33 @@ def _format_compression_str(
     return comp_str
 
 
+def _table_format_label(options: dict[str, Any]) -> str | None:
+    table_format = options.get("table_format")
+    if not table_format:
+        return None
+    codec = options.get("table_format_compression")
+    return f"{table_format.capitalize()} ({codec})" if codec else table_format.capitalize()
+
+
 def _resolve_cli_table_format(options: dict[str, Any]) -> str | None:
     table_format = options.get("table_format")
     if not table_format:
         return None
     fmt_compression = options.get("table_format_compression")
-    if fmt_compression and fmt_compression != "snappy":
-        table_format = f"{table_format}:{fmt_compression}"
-    return table_format
+    return f"{table_format}:{fmt_compression}" if fmt_compression else table_format
 
 
 def _phase_estimate_messages(benchmark: str, scale: float, phases: list[str] | None) -> list[str]:
     lifecycle = resolve_lifecycle_phases(phases)
     kinds = (DATA_GENERATION, QUERY_GENERATION) if lifecycle.execute else (DATA_GENERATION,)
     return generation_estimate_messages(benchmark, scale, kinds)
+
+
+def _platform_label(database_config: DatabaseConfig) -> str:
+    label = database_config.type.upper()
+    if hasattr(database_config, "execution_mode") and database_config.execution_mode:
+        label += f" ({database_config.execution_mode} mode)"
+    return label
 
 
 def display_interactive_preview(
@@ -233,10 +255,7 @@ def display_interactive_preview(
     table.add_column("Setting", style="cyan", min_width=18)
     table.add_column("Value", style="white")
 
-    platform_display = database_config.type.upper()
-    if hasattr(database_config, "execution_mode") and database_config.execution_mode:
-        platform_display += f" ({database_config.execution_mode} mode)"
-    table.add_row("Platform:", platform_display)
+    table.add_row("Platform:", _platform_label(database_config))
 
     table.add_row("Benchmark:", f"{benchmark_config.display_name} at scale {benchmark_config.scale_factor}")
 
@@ -249,7 +268,6 @@ def display_interactive_preview(
         table.add_row("Queries:", str(num_queries) if num_queries != "all" else "All")
 
     options = getattr(benchmark_config, "options", {})
-    table_fmt = options.get("table_format")
     optional_rows: list[tuple[str, str | None]] = [
         ("Tuning:", tuning),
         ("Seed:", str(seed) if seed is not None else None),
@@ -264,11 +282,9 @@ def display_interactive_preview(
                 default_type="zstd",
             ),
         ),
-        (
-            "Table Format:",
-            f"{table_fmt.capitalize()} ({options.get('table_format_compression', 'snappy')})" if table_fmt else None,
-        ),
+        ("Table Format:", _table_format_label(options)),
         ("Pre-sort:", presort),
+        ("File layout:", options.get("file_layout")),
         (
             "Sorted Ingestion:",
             sorted_ingestion_mode if sorted_ingestion_mode and sorted_ingestion_mode != "off" else None,
@@ -299,7 +315,7 @@ def display_interactive_preview(
 
     table_format = _resolve_cli_table_format(options)
     compression_str = _format_compression_str(
-        benchmark_config.compress_data,
+        benchmark_config.compress_data and options.get("table_format") != "parquet",
         benchmark_config.compression_type,
         benchmark_config.compression_level,
     )
@@ -335,7 +351,7 @@ def display_interactive_preview(
         verbose=verbose,
         platform_options=platform_options,
         plan_config=plan_config,
-        presort=presort,
+        data_layout=DataLayoutFlags(presort, options.get("file_layout")),
         sorted_ingestion_mode=sorted_ingestion_mode,
         sorted_ingestion_method=sorted_ingestion_method,
         global_cache=global_cache,
@@ -746,6 +762,8 @@ class DryRunDisplay:
 
     def _display_resource_estimates(self, estimates: dict[str, Any]):
         self.console.print("\n[bold]Resource Estimates[/bold]")
+        if note := estimates.get("note"):
+            self.console.print(f"[yellow]{note}[/yellow]")
 
         table = Table(show_header=True, header_style="bold blue")
         table.add_column("Resource", style="cyan")
@@ -867,19 +885,10 @@ class DryRunExecutor(CoreDryRunExecutor):
         benchmark_config: BenchmarkConfig,
         system_profile: SystemProfile,
         database_config: DatabaseConfig | None,
-        *,
-        preview_platform: str | None = None,
-        preview_platform_note: str | None = None,
     ) -> DryRunResult:
         try:
-            return super().execute_dry_run(
-                benchmark_config,
-                system_profile,
-                database_config,
-                preview_platform=preview_platform,
-                preview_platform_note=preview_platform_note,
-            )
-        except DryRunQueryExtractionError as exc:
+            return super().execute_dry_run(benchmark_config, system_profile, database_config)
+        except DryRunError as exc:
             raise click.ClickException(str(exc)) from exc
 
     def display_dry_run_results(self, result: DryRunResult):

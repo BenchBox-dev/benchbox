@@ -290,7 +290,9 @@ def test_load_only_mode_runs_statistics_phase_when_requested(tmp_path):
 
 @pytest.mark.unit
 def test_load_only_mode_uses_dataframe_adapter_path(tmp_path):
-    cfg = BenchmarkConfig(name="tpch", display_name="TPC-H", test_execution_type="standard")
+    cfg = BenchmarkConfig(
+        name="tpch", display_name="TPC-H", test_execution_type="standard", options={"ignore_memory_warnings": True}
+    )
     db = DatabaseConfig(type="datafusion", name="test")
     bench = MagicMock()
     bench.output_dir = tmp_path
@@ -390,8 +392,8 @@ def test_load_only_external_mode_reports_platform_specific_unsupported_errors(
     tmp_path, database_type: str, platform_name: str
 ):
     cfg = BenchmarkConfig(
-        name="tpch",
-        display_name="TPC-H",
+        name="ssb",
+        display_name="SSB",
         test_execution_type="load_only",
         options={"table_mode": "external"},
     )
@@ -430,7 +432,8 @@ def test_load_only_external_mode_reports_platform_specific_unsupported_errors(
 
 
 @pytest.mark.unit
-def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_path):
+@pytest.mark.parametrize("attaches", [False, True])
+def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_path, attaches):
     cfg = BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
@@ -457,7 +460,7 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
             test_execution_type="load_only",
         )
 
-    bench.create_enhanced_benchmark_result = _create_enhanced
+    bench.create_enhanced_benchmark_result = MagicMock(side_effect=_create_enhanced)
 
     class DummyAdapter:
         platform_name = "duckdb"
@@ -487,6 +490,7 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
             return {"table1": 10}, 0.2, None
 
     adapter_instance = DummyAdapter()
+    adapter_instance.attaches_external_tables = attaches
 
     with patch("benchbox.core.runner.runner.get_platform_adapter", return_value=adapter_instance):
         res = run_benchmark_lifecycle(
@@ -502,6 +506,8 @@ def test_load_only_external_mode_invokes_adapter_runtime_validation_hook(tmp_pat
     assert adapter_instance.validated_external is True
     assert adapter_instance.external_created is True
     assert isinstance(res, BenchmarkResults)
+    phases = bench.create_enhanced_benchmark_result.call_args.kwargs["phases"]
+    assert phases["data_generation"]["status"] == ("SKIPPED" if attaches else "COMPLETED")
 
 
 @pytest.mark.unit
@@ -947,17 +953,12 @@ def test_manifest_reuse_accepts_data_source_alias(tmp_path):
         **current_datagen_stamp("tpch"),
         "scale_factor": 0.1,
         "tables": {
-            "customer": {
+            table: {
                 "formats": {
-                    "tbl": [
-                        {
-                            "path": "customer.tbl",
-                            "size_bytes": customer_path.stat().st_size,
-                            "row_count": 1,
-                        }
-                    ]
+                    "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}]
                 }
             }
+            for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem")
         },
     }
     (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
@@ -1016,17 +1017,10 @@ def test_no_regenerate_respects_alias_manifest(tmp_path):
         **current_datagen_stamp("tpch"),
         "scale_factor": 0.1,
         "tables": {
-            "orders": {
-                "formats": {
-                    "tbl": [
-                        {
-                            "path": "orders.tbl",
-                            "size_bytes": orders_path.stat().st_size,
-                            "row_count": 1,
-                        }
-                    ]
-                }
+            table: {
+                "formats": {"tbl": [{"path": "orders.tbl", "size_bytes": orders_path.stat().st_size, "row_count": 1}]}
             }
+            for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem")
         },
     }
     (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
@@ -1438,7 +1432,7 @@ def test_standard_path_propagates_conversion_settings_to_adapter(tmp_path: Path)
 
     assert adapter.kwargs is not None
     assert adapter.kwargs.get("table_format") == "parquet"
-    assert adapter.kwargs.get("table_format_compression") == "zstd"
+    assert adapter.kwargs.get("table_format_compression") is None
     assert adapter.kwargs.get("table_format_partition_cols") == ["region"]
 
 

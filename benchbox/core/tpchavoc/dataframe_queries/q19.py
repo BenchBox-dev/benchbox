@@ -11,6 +11,7 @@ from benchbox.core.tpch.dataframe_queries import (
     q19_pandas_impl as _q19_pandas_base,
 )
 from benchbox.core.tpchavoc.dataframe_queries.loader import build_variants
+from benchbox.core.tpchavoc.revenue import Q19_BRANCHES
 
 VariantImpl = Callable[[DataFrameContext], Any]
 
@@ -27,20 +28,9 @@ _DESCRIPTIONS = [
     "Branch-first ordering: branch OR filter applied before common filters",
 ]
 
-_SM = ["SM CASE", "SM BOX", "SM PACK", "SM PKG"]
-_MED = ["MED BAG", "MED BOX", "MED PKG", "MED PACK"]
-_LG = ["LG CASE", "LG BOX", "LG PACK", "LG PKG"]
 _SHIP_MODES = ["AIR", "AIR REG"]
 _NEEDED_LINEITEM = ["l_partkey", "l_quantity", "l_extendedprice", "l_discount", "l_shipmode", "l_shipinstruct"]
 _NEEDED_PART = ["p_partkey", "p_brand", "p_container", "p_size"]
-
-
-def _q19_branches() -> tuple[tuple[str, list[str], str, int, int], ...]:
-    return (
-        ("brand1", _SM, "quantity1", 1, 5),
-        ("brand2", _MED, "quantity2", 1, 10),
-        ("brand3", _LG, "quantity3", 1, 15),
-    )
 
 
 def _q19_expr_common(col: Any, lit: Any) -> Any:
@@ -68,7 +58,7 @@ def _q19_expr_revenue(col: Any, lit: Any, *, commuted: bool = False) -> Any:
 
 def _q19_expr_sum(joined: Any, col: Any, lit: Any, params: dict[str, Any], *, commuted: bool = False) -> Any:
     common = _q19_expr_common(col, lit)
-    branches = [_q19_expr_branch(col, lit, params, spec) for spec in _q19_branches()]
+    branches = [_q19_expr_branch(col, lit, params, spec) for spec in Q19_BRANCHES]
     combined = branches[0] | branches[1] | branches[2]
     return joined.filter(common & combined).select(_q19_expr_revenue(col, lit, commuted=commuted)).sum()
 
@@ -81,7 +71,7 @@ def _make_q19_expression_impl(variant: int) -> VariantImpl:
         col = ctx.col
         lit = ctx.lit
         params = get_tpch_parameters(19)
-        branches = [_q19_expr_branch(col, lit, params, spec) for spec in _q19_branches()]
+        branches = [_q19_expr_branch(col, lit, params, spec) for spec in Q19_BRANCHES]
         combined = branches[0] | branches[1] | branches[2]
         common = _q19_expr_common(col, lit)
 
@@ -99,7 +89,7 @@ def _make_q19_expression_impl(variant: int) -> VariantImpl:
             part = ctx.get_table("part")
             lineitem = ctx.get_table("lineitem")
             frames = []
-            for brand_key, containers, _qty_key, size_lo, size_hi in _q19_branches():
+            for brand_key, containers, _qty_key, size_lo, size_hi in Q19_BRANCHES:
                 part_branch = part.filter(
                     (col("p_brand") == lit(params[brand_key]))
                     & col("p_container").is_in(containers)
@@ -153,7 +143,7 @@ def _make_q19_expression_impl(variant: int) -> VariantImpl:
 def _q19_pandas_masks(joined: Any, params: dict[str, Any]) -> Any:
     common = joined["l_shipmode"].isin(_SHIP_MODES) & (joined["l_shipinstruct"] == "DELIVER IN PERSON")
     conds = []
-    for brand_key, containers, qty_key, size_lo, size_hi in _q19_branches():
+    for brand_key, containers, qty_key, size_lo, size_hi in Q19_BRANCHES:
         qty = params[qty_key]
         conds.append(
             (joined["p_brand"] == params[brand_key])
@@ -206,7 +196,7 @@ def _make_q19_pandas_impl(variant: int) -> VariantImpl:
 
         if variant == 4:
             frames = []
-            for brand_key, containers, _qty_key, size_lo, size_hi in _q19_branches():
+            for brand_key, containers, _qty_key, size_lo, size_hi in Q19_BRANCHES:
                 part_branch = part[
                     (part["p_brand"] == params[brand_key])
                     & part["p_container"].isin(containers)

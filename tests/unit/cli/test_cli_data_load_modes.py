@@ -374,7 +374,7 @@ class TestCLIDataLoadModes:
                     "--seed",
                     "99",
                     "--compression",
-                    "gzip:6",
+                    "gzip",
                     "--presort",
                     "parquet-sorted",
                 ],
@@ -392,11 +392,12 @@ class TestCLIDataLoadModes:
         assert config.test_execution_type == "throughput"
         assert config.compress_data is True
         assert config.compression_type == "gzip"
-        assert config.compression_level == 6
+        assert config.compression_level is None
         assert config.options["seed"] == 99
         assert config.options["tuning_enabled"] is False
         assert config.options["unified_tuning_configuration"] is not None
         assert config.options["data_organization"]["table_configs"]
+        assert config.options["data_organization"]["compression"] == "gzip"
         assert "df_tuning_config" not in config.options
         assert database_config is mocks["db_mgr"].return_value.create_config.return_value
         assert mocks["db_mgr"].return_value.create_config.call_args.args[0] == "duckdb"
@@ -455,6 +456,86 @@ class TestCLIDataLoadModes:
             execution_context.compression_type,
             execution_context.compression_level,
         ) == (enabled, compression_type, level)
+
+    @pytest.mark.parametrize("table_codec", [None, "snappy", "zstd"])
+    def test_quick_restart_of_a_tpcdi_run_saved_without_compression(self, table_codec):
+        saved = {
+            "database": "duckdb",
+            "benchmark": "tpcdi",
+            "scale": 0.01,
+            "phases": ["generate", "load", "power"],
+            "tuning_mode": "notuning",
+            "table_mode": "native",
+            "compress_data": False,
+            "compression_type": "none",
+            **({"table_codec": table_codec} if table_codec is not None else {}),
+        }
+
+        with _mock_quick_restart(saved) as mocks:
+            result = self.runner.invoke(cli, ["run"])
+
+        assert result.exit_code == 0, result.output
+        config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
+        assert (config.name, config.compress_data) == ("tpcdi", False)
+        assert not config.options.get("data_organization")
+
+    @pytest.mark.parametrize(
+        ("table_format", "codec"),
+        [("parquet", "zstd"), ("parquet:snappy", "snappy")],
+    )
+    def test_quick_restart_keeps_the_parquet_codec_of_the_command_line(self, table_format, codec):
+        saved = {
+            "database": "duckdb",
+            "benchmark": "tpch",
+            "scale": 0.01,
+            "phases": ["load", "power"],
+            "tuning_mode": "notuning",
+            "table_mode": "native",
+            "mode": "sql",
+            "compress_data": False,
+            "compression_type": "none",
+        }
+
+        with _mock_quick_restart(saved) as mocks:
+            result = self.runner.invoke(cli, ["run", "--table-format", table_format])
+
+        assert result.exit_code == 0, result.output
+        config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
+        assert config.options["table_format_compression"] == codec
+
+    @pytest.mark.parametrize(
+        ("args", "saved_codec", "codec", "noted"),
+        [
+            ((), {"table_codec": "gzip"}, "gzip", False),
+            (("--compression", "gzip"), {"table_codec": "snappy"}, "gzip", False),
+            ((), {"table_codec": None}, None, False),
+            ((), {}, None, True),
+        ],
+        ids=["saved", "command-line-wins", "saved-default", "older-run"],
+    )
+    def test_quick_restart_of_a_tuned_run_keeps_its_table_codec(self, args, saved_codec, codec, noted, monkeypatch):
+        monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
+        saved = {
+            "database": "duckdb",
+            "benchmark": "tpch",
+            "scale": 0.01,
+            "phases": ["load", "power"],
+            "tuning_mode": "tuned",
+            "table_mode": "native",
+            "mode": "sql",
+            "compress_data": False,
+            "compression_type": "none",
+            **saved_codec,
+        }
+
+        with _mock_quick_restart(saved) as mocks:
+            result = self.runner.invoke(cli, ["run", *args])
+
+        assert result.exit_code == 0, result.output
+        config = mocks["orchestrator"].return_value.execute_benchmark.call_args.args[0]
+        assert config.options["data_organization"].get("compression") == codec
+        assert result.output.count("did not record the table codec") == int(noted)
+        assert mocks["save_last_run"].call_args.kwargs["additional_options"]["table_codec"] == (codec or None)
 
     def test_quick_restart_saved_power_iterations_reach_execution_config(self):
         saved = {
@@ -901,7 +982,7 @@ class TestDryRunDataLoadModes:
         from benchbox.core.schemas import SystemProfile
 
         executor = DryRunExecutor()
-        config = BenchmarkConfig(name="test", display_name="Test", scale_factor=0.01)
+        config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01, test_execution_type="data_only")
         system_profile = SystemProfile(
             os_name="Linux",
             os_version="6.6",
@@ -916,13 +997,8 @@ class TestDryRunDataLoadModes:
             timestamp=datetime.now(),
         )
 
-        mock_benchmark = Mock()
-        mock_benchmark._name = "test"
-        mock_benchmark.get_query_list.return_value = ["Q1", "Q2"]
-        mock_benchmark.get_query.return_value = "SELECT 1"
-
-        with patch.object(executor, "_get_benchmark_instance", return_value=mock_benchmark):
-            result = executor.execute_dry_run(config, system_profile, None)
+        result = executor.execute_dry_run(config, system_profile, None)
+        assert not result.queries
 
         assert result.database_config["type"] == "data_only"
         assert result.platform_config == {"data_only": True}

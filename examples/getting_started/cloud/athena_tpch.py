@@ -44,7 +44,7 @@ def _build_configs(scale_factor: float) -> tuple[BenchmarkConfig, DatabaseConfig
             "database": os.getenv("ATHENA_DATABASE", "benchbox"),
             "aws_profile": os.getenv("AWS_PROFILE"),
             "default_format": "PARQUET",
-            "compression": "SNAPPY",
+            "compression": "ZSTD",
         },
     )
 

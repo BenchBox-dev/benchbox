@@ -16,7 +16,11 @@ MOVED_STEPS = {
         "Run the required local-engine cases",
         "Run TPC-Havoc DataFusion variant-equivalence sample and .tbl load regression",
     ),
-    "b": ("Run in-process plan-capture gate", "Run the polars-df smoke and cross-surface gates on Polars 2.0.0"),
+    "b": (
+        "Run in-process plan-capture gate",
+        "Load generated Delta and Iceberg tables on Spark 4.1",
+        "Run the polars-df smoke and cross-surface gates on Polars 2.0.0",
+    ),
 }
 HEAVY_CONDITION = "${{ needs.ci-paths.outputs.heavy-needed == 'true' }}"
 
@@ -69,7 +73,7 @@ def test_heavy_checks_run_last_in_their_partition_even_after_a_failure() -> None
             assert step["if"] == f"${{{{ !cancelled() && matrix.partition == '{partition}' }}}}"
             assert step["timeout-minutes"] > 0
     assert [step["name"] for step in _moved(job) if step.get("continue-on-error")] == [MOVED_STEPS["a"][1]]
-    assert names[-1] == MOVED_STEPS["b"][1]
+    assert names[-1] == MOVED_STEPS["b"][-1]
     polars = job["steps"][-1]["run"]
     assert polars.index('uv pip install "polars==2.0.0"') < polars.index("make polars-df-compat-check")
 
@@ -220,37 +224,6 @@ def test_heavy_payload_uses_at_most_nine_standard_linux_runners() -> None:
     assert count == 9
 
 
-def test_native_binary_framing_remains_required_before_merge() -> None:
-    jobs = _jobs("ci.yml")
-    native = jobs["tpch-binary-framing"]
-    assert native["needs"] == "ci-paths"
-    framing_condition = (
-        "${{ needs.ci-paths.outputs.heavy-needed == 'true' || needs.ci-paths.outputs.framing-needed == 'true' }}"
-    )
-    assert native["if"] == framing_condition
-    assert native["runs-on"] == "${{ matrix.os }}"
-    assert native["timeout-minutes"] == 15
-    assert native["strategy"] == {
-        "fail-fast": False,
-        "matrix": {"os": ["macos-latest", "windows-latest"]},
-    }
-    framing = next(
-        step for step in native["steps"] if step["name"] == "Verify bundled dbgen binaries emit clean framing"
-    )
-    assert framing["run"] == (
-        "uv run -- python -m pytest tests/unit/core/tpch/test_tpch_dbgen_framing_binaries.py"
-        " -m 'unit or slow' -v --timeout=120 -n 0"
-    )
-    assert framing["timeout-minutes"] == 5
-    assert not native.get("continue-on-error")
-    assert not framing.get("continue-on-error")
-    assert "tpch-binary-framing" in jobs["core"]["needs"]
-    core_text = "\n".join(step.get("run", "") for step in jobs["core"]["steps"])
-    expectation = framing_condition.removeprefix("${{ ").removesuffix(" }}")
-    assert f"--expect tpch-binary-framing=${{{{ {expectation} }}}}" in core_text
-    assert "framing-needed" in _jobs("ci.yml")["ci-paths"]["outputs"]
-
-
 def test_package_smoke_runs_the_first_command_on_any_package_source_change() -> None:
     jobs = _jobs("ci.yml")
     condition = (
@@ -265,9 +238,9 @@ def test_package_smoke_runs_the_first_command_on_any_package_source_change() -> 
     assert "Run the README first command from the built wheel" in steps
 
 
-def test_three_os_nightly_cells_retain_raw_framing_guard() -> None:
+def test_nightly_cells_retain_raw_framing_guard() -> None:
     matrix = _jobs("nightly-v2.yml")["matrix"]
-    assert set(matrix["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    assert set(matrix["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
     framing = next(
         step for step in matrix["steps"] if step["name"] == "Verify bundled dbgen binaries emit clean framing"
     )

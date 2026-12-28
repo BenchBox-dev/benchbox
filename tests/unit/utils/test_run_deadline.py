@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -259,3 +260,31 @@ def test_without_process_groups_the_direct_child_is_still_ended(monkeypatch) -> 
             assert child.wait(10) != 0
         finally:
             disarm()
+
+
+def test_stop_diagnostics_share_one_time_budget_and_each_owner_registers_once(monkeypatch) -> None:
+    import io
+
+    monkeypatch.setattr(run_deadline, "STOP_DIAGNOSTIC_SECONDS", 0.2)
+    release = threading.Event()
+    adapter, stuck_owner, late_owner, failing_owner = object(), object(), object(), object()
+    deadline = RunDeadline(5)
+    deadline.register_diagnostic(adapter, "cluster", lambda: "two workers paused")
+    deadline.register_diagnostic(adapter, "cluster again", lambda: "registered twice")
+    deadline.register_diagnostic(failing_owner, "failing", lambda: str(1 / 0))
+    deadline.register_diagnostic(stuck_owner, "stuck", lambda: str(release.wait()))
+    deadline.register_diagnostic(late_owner, "late", lambda: "never asked")
+    stream = io.StringIO()
+
+    began = time.monotonic()
+    deadline.write_stop_diagnostics(stream)
+    took = time.monotonic() - began
+    release.set()
+
+    text = stream.getvalue()
+    assert "## cluster\ntwo workers paused" in text
+    assert "cluster again" not in text
+    assert "## failing\nfailed: ZeroDivisionError" in text
+    assert "## stuck\nnot finished within the 0.2-second diagnostic budget" in text
+    assert "## late\nskipped: not finished within the 0.2-second diagnostic budget" in text
+    assert took < 1.0

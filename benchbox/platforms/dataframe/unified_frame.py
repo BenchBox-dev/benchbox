@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
     from datafusion import DataFrame as DataFusionDataFrame, Expr as DataFusionExpr
     from pyspark.sql import Column as PySparkColumn, DataFrame as PySparkDataFrame
 
+    from benchbox.core.dataframe.window_spec import CalendarAggregate
     from benchbox.platforms.dataframe.expression_family import ExpressionFamilyAdapter
     from benchbox.platforms.dataframe.protocol import LazyFrameLike
 
@@ -214,6 +216,13 @@ def _bind_datafusion_arguments(operation: Callable[..., Any]) -> Callable[..., A
     return apply
 
 
+def datafusion_average(expr: Any, **kwargs: Any) -> Any:
+    import pyarrow as pa
+    from datafusion import functions as df_f
+
+    return df_f.avg(expr.cast(pa.float64()), **kwargs)
+
+
 def _datafusion_division(numerator: Any, denominator: Any) -> UnifiedExpr:
     from datafusion import lit as df_lit
 
@@ -229,10 +238,12 @@ def _datafusion_division(numerator: Any, denominator: Any) -> UnifiedExpr:
         right = native(denominator if frame is None else _resolve_datafusion_value(denominator, frame))
         divisor = df_f.nullif(right, df_f.cast_to_type(df_lit(0), right))
         quotient = left / divisor
-        if frame is not None and pa.types.is_integer(
-            frame.select(quotient.alias("__division_type__")).schema()[0].type
-        ):
-            quotient = left.cast(pa.float64()) / divisor
+        if frame is not None:
+            quotient_type = frame.select(quotient.alias("__division_type__")).schema()[0].type
+            if pa.types.is_integer(quotient_type):
+                quotient = left.cast(pa.float64()) / divisor
+            elif pa.types.is_decimal(quotient_type):
+                quotient = left.cast(pa.float64()) / divisor.cast(pa.float64())
         return UnifiedExpr(quotient)
 
     result = build()
@@ -339,6 +350,64 @@ class UnifiedStrExpr(_DataFusionDeferredOperations):
             sep = separator if _is_datafusion_expr(separator) else df_lit(separator)
             return UnifiedListExpr(df_f.string_to_array(self._expr, sep), is_datafusion=True)
         return UnifiedListExpr(self._expr.str.split(separator), is_polars=True)
+
+    def _trim(self, chars: str, trailing_only: bool) -> UnifiedExpr:
+        if not chars:
+            return UnifiedExpr(self._expr)
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            char_class = "[" + "".join(rf"\x{{{ord(char):x}}}" for char in chars) + "]+"
+            pattern = char_class + r"\z"
+            if not trailing_only:
+                pattern = r"\A" + char_class + "|" + pattern
+            return UnifiedExpr(F.regexp_replace(self._expr, pattern, ""))
+        if self._is_datafusion:
+            from datafusion import functions as df_f
+
+            trim = df_f.rtrim if trailing_only else df_f.btrim
+            return UnifiedExpr(trim(self._expr, chars))
+        trim = self._expr.str.strip_chars_end if trailing_only else self._expr.str.strip_chars
+        return UnifiedExpr(trim(chars))
+
+    def trim(self, chars: str = " ") -> UnifiedExpr:
+        return self._trim(chars, trailing_only=False)
+
+    def rtrim(self, chars: str = " ") -> UnifiedExpr:
+        return self._trim(chars, trailing_only=True)
+
+    def position(self, substr: str) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.instr(self._expr, substr))
+        if self._is_datafusion:
+            from datafusion import functions as df_f
+
+            return UnifiedExpr(df_f.strpos(self._expr, substr))
+        import polars as pl
+
+        if not substr:
+            return UnifiedExpr(pl.when(self._expr.is_not_null()).then(1))
+        parts = self._expr.str.splitn(substr, 2)
+        position = pl.when(parts.struct.field("field_1").is_not_null()).then(
+            parts.struct.field("field_0").str.len_chars() + 1
+        )
+        return UnifiedExpr(pl.when(self._expr.is_not_null()).then(position.fill_null(0)))
+
+    def regex_find(self, pattern: str) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            position = F.regexp_instr(self._expr, F.lit(pattern))
+            utf16_prefix = F.substr(F.encode(self._expr, "UTF-16LE"), F.lit(1), (position - 1) * 2)
+            return UnifiedExpr(F.when(position > 0, F.length(F.decode(utf16_prefix, "UTF-16LE"))))
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            return UnifiedExpr(df_f.nullif(df_f.regexp_instr(self._expr, pattern), df_lit(0)) - 1)
+        prefix = self._expr.str.extract(rf"(?s:\A(.*?))(?:{pattern})", 1)
+        return UnifiedExpr(prefix.str.len_chars())
 
     def len_chars(self) -> UnifiedExpr:
         if self._is_pyspark:
@@ -574,6 +643,31 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
             return UnifiedExpr(df_f.date_part(part, self._expr))
         return UnifiedExpr(getattr(self._expr.dt, part)())
 
+    def offset_days(self, days: int | UnifiedExpr) -> UnifiedExpr:
+        native = UnifiedExpr._unwrap(days)
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.date_add(self._expr, native if isinstance(native, int) else native.cast("int")))
+        if self._is_datafusion:
+            return UnifiedExpr(self._expr + native)
+        import polars as pl
+
+        duration = f"{native}d" if isinstance(native, int) else pl.format("{}d", native)
+        return UnifiedExpr(self._expr.dt.offset_by(duration))
+
+    def offset_years(self, years: int) -> UnifiedExpr:
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            return UnifiedExpr(F.add_months(self._expr, years * 12))
+        if self._is_datafusion:
+            import pyarrow as pa
+            from datafusion import lit as df_lit
+
+            return UnifiedExpr(self._expr + df_lit(pa.scalar((years * 12, 0, 0), type=pa.month_day_nano_interval())))
+        return UnifiedExpr(self._expr.dt.offset_by(f"{years}y"))
+
     def year(self) -> UnifiedExpr:
         return self._extract_date_part("year")
 
@@ -615,18 +709,21 @@ class UnifiedDtExpr(_DataFusionDeferredOperations):
 
     def total_seconds(self) -> UnifiedExpr:
         if self._is_pyspark:
-            return UnifiedExpr(self._expr.cast("long"))
+            return UnifiedExpr(self._pyspark_interval_seconds())
         if self._is_datafusion:
             from datafusion import functions as df_f
 
             return UnifiedExpr(df_f.extract("epoch", self._expr))
         return UnifiedExpr(self._expr.dt.total_seconds())
 
+    def _pyspark_interval_seconds(self) -> Any:
+        return self._expr.cast("interval day to second").cast("long")
+
     def total_days(self) -> UnifiedExpr:
         if self._is_pyspark:
             from pyspark.sql import functions as F
 
-            return UnifiedExpr((self._expr.cast("long") / F.lit(86400)).cast("long"))
+            return UnifiedExpr((self._pyspark_interval_seconds() / F.lit(86400)).cast("long"))
         if self._is_datafusion:
             return self._datafusion_total_days()
         return UnifiedExpr(self._expr.dt.total_days())
@@ -793,6 +890,36 @@ class UnifiedExpr(_DataFusionDeferredOperations):
             return _datafusion_division(other, self)
         return UnifiedExpr(self._unwrap(other) / self._expr)
 
+    def floordiv(self, other: Any) -> UnifiedExpr:
+        divisor = self._unwrap(other)
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            divisor = divisor if _is_datafusion_expr(divisor) else df_lit(divisor)
+            borrow = (self._expr % divisor != df_lit(0)) & ((self._expr < df_lit(0)) != (divisor < df_lit(0)))
+            return UnifiedExpr(self._expr / divisor - df_f.when(borrow, df_lit(1)).otherwise(df_lit(0)))
+        if self._is_pyspark:
+            from pyspark.sql import functions as F
+
+            numerator = self._expr.cast("decimal(20,0)")
+            denominator = (divisor if _is_pyspark_column(divisor) else F.lit(divisor)).cast("decimal(20,0)")
+            remainder = numerator % denominator
+            borrow = (remainder != 0) & ((numerator < 0) != (denominator < 0))
+            truncated = ((numerator - remainder) / denominator).cast("long")
+            return UnifiedExpr(truncated - F.when(borrow, 1).otherwise(0))
+        return UnifiedExpr(self._expr // divisor)
+
+    def eq_null_safe(self, other: Any) -> UnifiedExpr:
+        native = self._unwrap(other)
+        if self._is_pyspark:
+            return UnifiedExpr(self._expr.eqNullSafe(native))
+        if self._is_datafusion:
+            from datafusion import functions as df_f, lit as df_lit
+
+            operand = native if _is_datafusion_expr(native) else df_lit(native)
+            return UnifiedExpr(df_f.coalesce(self._expr == operand, self._expr.is_null() & operand.is_null()))
+        return UnifiedExpr(self._expr.eq_missing(native))
+
     def __eq__(self, other: Any) -> UnifiedExpr:
         other_expr = other._expr if isinstance(other, UnifiedExpr) else other
         result = UnifiedExpr(self._expr == other_expr)
@@ -851,7 +978,8 @@ class UnifiedExpr(_DataFusionDeferredOperations):
         if self._is_datafusion:
             from datafusion import functions as df_f
 
-            return UnifiedExpr(getattr(df_f, datafusion_name)(self._expr))
+            aggregate = datafusion_average if datafusion_name == "avg" else getattr(df_f, datafusion_name)
+            return UnifiedExpr(aggregate(self._expr))
         return UnifiedExpr(getattr(self._expr, polars_name)())
 
     def sum(self) -> UnifiedExpr:
@@ -1420,7 +1548,8 @@ class _DataFusionDeferredFilter(UnifiedExpr):
     def _apply_filtered_agg(self, name: str, *args: Any, **kwargs: Any) -> UnifiedExpr:
         from datafusion import functions as df_f
 
-        return UnifiedExpr(getattr(df_f, name)(self._unfiltered_expr, *args, filter=self._filter_condition, **kwargs))
+        aggregate = datafusion_average if name == "avg" else getattr(df_f, name)
+        return UnifiedExpr(aggregate(self._unfiltered_expr, *args, filter=self._filter_condition, **kwargs))
 
     def sum(self) -> UnifiedExpr:
         return self._apply_filtered_agg("sum")
@@ -2412,10 +2541,8 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         elif _is_polars_df(self._df):
             result = self._df.mean()
         elif _is_datafusion_df(self._df):
-            from datafusion import functions as df_f
-
             schema_fields = [field.name for field in self._df.schema()]
-            mean_exprs = [df_f.avg(df_col(c)).alias(c) for c in schema_fields]
+            mean_exprs = [datafusion_average(df_col(c)).alias(c) for c in schema_fields]
             result = self._df.aggregate([], mean_exprs)
         else:
             result = self._df.mean()
@@ -2660,6 +2787,8 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             if not batches:
                 return None
             combined = pa.Table.from_batches(batches)
+            if not combined.column(col)[row].is_valid:
+                return None
             return combined.to_pandas().iloc[row, col]
         else:
             collected = self._df.collect() if hasattr(self._df, "collect") else self._df
@@ -2672,6 +2801,19 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
             result = self._df.drop(*datafusion_identifiers(columns))
         else:
             result = self._df.drop(*columns)
+        return UnifiedLazyFrame(result, self._adapter)
+
+    def with_calendar_window(
+        self,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> UnifiedLazyFrame:
+        result = self._adapter.with_calendar_window(
+            self._df, partition_by=partition_by, order_by=order_by, months=months, aggregates=aggregates
+        )
         return UnifiedLazyFrame(result, self._adapter)
 
 

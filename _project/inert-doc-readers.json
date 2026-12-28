@@ -69,7 +69,8 @@
     "tests/unit/scripts/test_generate_changelog_entry.py",
     "tests/unit/scripts/test_release_flow.py",
     "tests/unit/scripts/test_release_line_carried_tests.py",
-    "tests/unit/test_release_infrastructure.py"
+    "tests/unit/test_release_infrastructure.py",
+    "tests/unit/workflows/test_pr_hold_gates.py"
   ],
   "CONTRIBUTING.md": [
     "tests/unit/test_contributing_pr_open_auto_merge_docs.py"
@@ -83,6 +84,7 @@
     "tests/unit/core/test_benchmark_dependency_errors.py",
     "tests/unit/core/test_platform_registry.py",
     "tests/unit/core/test_tpc_notices.py",
+    "tests/unit/core/tpcdi/test_scale_limits.py",
     "tests/unit/docs/test_readme_quickstart_installs_what_it_uses.py",
     "tests/unit/scripts/test_doc_contracts.py",
     "tests/unit/scripts/test_docs_ownership.py",
@@ -137,9 +139,6 @@
   ],
   "_sources/tpc-h/PATCHES.md": [
     "tests/unit/scripts/test_comment_cleanup_scope.py"
-  ],
-  "benchbox/_binaries/tpc-di/tools/SOURCING.md": [
-    "tests/unit/core/tpcdi/test_tools_bundle.py"
   ],
   "benchbox/core/cost/README.md": [
     "tests/unit/cli/test_shipped_docs_urls.py"
@@ -330,7 +329,6 @@
     "tests/unit/scripts/test_pr_refresh_certification.py",
     "tests/unit/test_release_infrastructure.py",
     "tests/unit/test_ruleset_drift.py",
-    "tests/unit/workflows/test_ci_text_edit_skip.py",
     "tests/unit/workflows/test_nightly_t3_workflow.py",
     "tests/unit/workflows/test_pr_hold_workflow.py"
   ],
@@ -375,6 +373,9 @@
   "docs/reference/threat-model.md": [
     "tests/unit/docs/test_publication_architecture.py",
     "tests/unit/scripts/test_soundness_manifest.py"
+  ],
+  "quality/tpcdi-scope-table.md": [
+    "tests/unit/core/tpcdi/test_scope_table.py"
   ],
   "results-data/CORPUS_NOTES.md": [
     "tests/unit/core/results/test_tpcdi_bundle_refusal.py",

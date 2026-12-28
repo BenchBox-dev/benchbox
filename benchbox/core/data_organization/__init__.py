@@ -1,23 +1,15 @@
-from benchbox.core.data_organization.clustering import (
-    HilbertClusterer,
-    ZOrderClusterer,
-    hilbert_index_2d,
-    z_order_key,
-)
+from __future__ import annotations
+
 from benchbox.core.data_organization.config import (
     DataOrganizationConfig,
     SortColumn,
     SortOrder,
 )
-from benchbox.core.data_organization.sorting import SortedParquetWriter
+from benchbox.core.data_organization.validation import resolve_data_organization
 
 __all__ = [
     "DataOrganizationConfig",
     "SortColumn",
     "SortOrder",
-    "SortedParquetWriter",
-    "ZOrderClusterer",
-    "HilbertClusterer",
-    "z_order_key",
-    "hilbert_index_2d",
+    "resolve_data_organization",
 ]

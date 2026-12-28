@@ -1,0 +1,143 @@
+{
+ "plan":{
+  "operator":"planroot",
+  "physicalOperator":"planroot",
+  "cardinality":1,
+  "operatorId":1,
+  "input":{
+   "operator":"sort",
+   "physicalOperator":"sort",
+   "cardinality":1,
+   "operatorId":2,
+   "input":{
+    "operator":"join",
+    "physicalOperator":"singletonjoin",
+    "cardinality":1,
+    "operatorId":3,
+    "left":{
+     "operator":"groupby",
+     "physicalOperator":"ungroupedaggregation",
+     "cardinality":1,
+     "operatorId":4,
+     "input":{
+      "operator":"pipelinebreakerscan",
+      "physicalOperator":"tempscan",
+      "cardinality":1,
+      "operatorId":5,
+      "pipelineBreaker":{
+       "operator":"temp",
+       "physicalOperator":"temp",
+       "cardinality":1,
+       "operatorId":6,
+       "input":{
+        "operator":"join",
+        "physicalOperator":"hashjoin",
+        "cardinality":1,
+        "operatorId":7,
+        "left":{
+         "operator":"tablescan",
+         "physicalOperator":"tablescan",
+         "cardinality":1,
+         "operatorId":8,
+         "attributes":[{"name":"n_nationkey", "iu":"n_nationkey", "column":0}, {"name":"n_name", "iu":"n_name", "column":1}, {"name":"n_regionkey", "iu":"n_regionkey", "column":2}, {"name":"n_comment", "iu":"n_comment", "column":3}],
+         "restrictions":[{"attribute":1, "mode":"=", "value":{"expression":"const", "value":{"type":{"type":"char", "precision":25}, "value":"GERMANY"}}, "estimatedSelectivity":0, "collate":""}],
+         "residuals":[],
+         "tid":"tid",
+         "tableoid":"tableoid",
+         "rowstate":"rowstate",
+         "table":{"type":"table", "id":3},
+         "tableSize":1,
+         "tablename":"nation"
+        },
+        "right":{
+         "operator":"join",
+         "physicalOperator":"hashjoin",
+         "cardinality":1,
+         "operatorId":9,
+         "left":{
+          "operator":"tablescan",
+          "physicalOperator":"tablescan",
+          "cardinality":1,
+          "operatorId":10,
+          "attributes":[{"name":"s_suppkey", "iu":"s_suppkey", "column":0}, {"name":"s_name", "iu":"s_name", "column":1}, {"name":"s_address", "iu":"s_address", "column":2}, {"name":"s_nationkey", "iu":"s_nationkey", "column":3}, {"name":"s_phone", "iu":"s_phone", "column":4}, {"name":"s_acctbal", "iu":"s_acctbal", "column":5}, {"name":"s_comment", "iu":"s_comment", "column":6}],
+          "restrictions":[{"attribute":3, "mode":"joinfilter", "value":{"expression":"const", "value":{"type":{"type":"bool"}, "value":false}}, "upper":{"expression":"const", "value":{"type":{"type":"bool"}, "value":true}}, "op":7, "estimatedSelectivity":0.05, "collate":""}],
+          "residuals":[],
+          "tid":"tid15",
+          "tableoid":"tableoid16",
+          "rowstate":"rowstate17",
+          "table":{"type":"table", "id":4},
+          "tableSize":1,
+          "tablename":"supplier"
+         },
+         "right":{
+          "operator":"tablescan",
+          "physicalOperator":"tablescan",
+          "cardinality":1,
+          "operatorId":11,
+          "attributes":[{"name":"ps_partkey", "iu":"ps_partkey", "column":0}, {"name":"ps_suppkey", "iu":"ps_suppkey", "column":1}, {"name":"ps_availqty", "iu":"ps_availqty", "column":2}, {"name":"ps_supplycost", "iu":"ps_supplycost", "column":3}, {"name":"ps_comment", "iu":"ps_comment", "column":4}],
+          "restrictions":[],
+          "residuals":[],
+          "tid":"tid23",
+          "tableoid":"tableoid24",
+          "rowstate":"rowstate25",
+          "table":{"type":"table", "id":6},
+          "tableSize":1,
+          "tablename":"partsupp"
+         },
+         "condition":{"expression":"compare", "left":{"expression":"iuref", "iu":"ps_suppkey"}, "right":{"expression":"iuref", "iu":"s_suppkey"}, "direction":"=", "collate":""},
+         "type":"inner"
+        },
+        "condition":{"expression":"compare", "left":{"expression":"iuref", "iu":"s_nationkey"}, "right":{"expression":"iuref", "iu":"n_nationkey"}, "direction":"=", "collate":""},
+        "type":"inner",
+        "filter":true
+       }
+      },
+      "scannedOperator":6,
+      "output":[{"originalIU":"ps_availqty", "iu":"ps_availqty26"}, {"originalIU":"ps_supplycost", "iu":"ps_supplycost27"}]
+     },
+     "values":[{"expression":"mul", "left":{"expression":"iuref", "iu":"ps_supplycost27"}, "right":{"expression":"cast", "input":{"expression":"iuref", "iu":"ps_availqty26"}, "type":{"type":"numeric", "precision":10}}}],
+     "key":[],
+     "groupingmode":"regular",
+     "aggregates":[{"op":"sum", "arg":0, "collate":"", "iu":"sum()", "distinctkeys":[]}],
+     "orders":[],
+     "groupingsets":[],
+     "considerspooling":false,
+     "hasminspoolinglimit":true
+    },
+    "right":{
+     "operator":"groupby",
+     "physicalOperator":"groupby",
+     "cardinality":1,
+     "operatorId":12,
+     "input":{
+      "operator":"pipelinebreakerscan",
+      "physicalOperator":"tempscan",
+      "cardinality":1,
+      "operatorId":13,
+      "scannedOperator":6,
+      "output":[{"originalIU":"ps_partkey", "iu":"ps_partkey29"}, {"originalIU":"ps_availqty", "iu":"ps_availqty30"}, {"originalIU":"ps_supplycost", "iu":"ps_supplycost31"}]
+     },
+     "values":[{"expression":"iuref", "iu":"ps_partkey29"}, {"expression":"mul", "left":{"expression":"iuref", "iu":"ps_supplycost31"}, "right":{"expression":"cast", "input":{"expression":"iuref", "iu":"ps_availqty30"}, "type":{"type":"numeric", "precision":10}}}],
+     "key":[{"arg":0, "iu":"ps_partkey32", "collate":""}],
+     "groupingmode":"regular",
+     "aggregates":[{"op":"sum", "arg":1, "collate":"", "iu":"sum()33", "distinctkeys":[]}],
+     "orders":[],
+     "groupingsets":[],
+     "considerspooling":false,
+     "hasminspoolinglimit":true
+    },
+    "condition":{"expression":"compare", "left":{"expression":"iuref", "iu":"sum()33"}, "right":{"expression":"mul", "left":{"expression":"iuref", "iu":"sum()"}, "right":{"expression":"const", "value":{"type":{"type":"bignumeric", "precision":11, "scale":10}, "value":1000000, "value2":0}}}, "direction":">", "collate":""},
+    "type":"inner"
+   },
+   "order":[{"value":{"expression":"iuref", "iu":"sum()33"}, "collate":"", "descending":true}],
+   "type":"sort"
+  },
+  "output":[{"name":"ps_partkey", "value":{"expression":"iuref", "iu":"ps_partkey32"}}, {"name":"value", "value":{"expression":"iuref", "iu":"sum()33"}}]
+ },
+ "ius":[{"iu":"ps_partkey32", "outerNull":false, "type":{"type":"int32"}}, {"iu":"sum()33", "outerNull":false, "type":{"type":"bignumeric", "precision":38, "scale":2}}, {"iu":"ps_partkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_suppkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_availqty", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_supplycost", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}, {"iu":"ps_comment", "outerNull":false, "type":{"type":"text", "precision":199}}, {"iu":"tid23", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid24", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate25", "outerNull":false, "type":{"type":"int64"}}, {"iu":"s_suppkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"s_name", "outerNull":false, "type":{"type":"char", "precision":25}}, {"iu":"s_address", "outerNull":false, "type":{"type":"text", "precision":40}}, {"iu":"s_nationkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"s_phone", "outerNull":false, "type":{"type":"char", "precision":15}}, {"iu":"s_acctbal", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}, {"iu":"s_comment", "outerNull":false, "type":{"type":"text", "precision":101}}, {"iu":"tid15", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid16", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate17", "outerNull":false, "type":{"type":"int64"}}, {"iu":"n_nationkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"n_name", "outerNull":false, "type":{"type":"char", "precision":25}}, {"iu":"n_regionkey", "outerNull":false, "type":{"type":"int32"}}, {"iu":"n_comment", "outerNull":false, "type":{"type":"text", "precision":152, "nullable":true}}, {"iu":"tid", "outerNull":false, "type":{"type":"int64"}}, {"iu":"tableoid", "outerNull":false, "type":{"type":"int32"}}, {"iu":"rowstate", "outerNull":false, "type":{"type":"int64"}}, {"iu":"sum()", "outerNull":false, "type":{"type":"bignumeric", "precision":38, "scale":2}}, {"iu":"ps_availqty26", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_supplycost27", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}, {"iu":"ps_partkey29", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_availqty30", "outerNull":false, "type":{"type":"int32"}}, {"iu":"ps_supplycost31", "outerNull":false, "type":{"type":"numeric", "precision":15, "scale":2}}],
+ "type":"select",
+ "query":true,
+ "hasParameters":false,
+ "queryOptimized":true,
+ "permissions":{"planPermissions":[{"object":{"type":"table", "id":3}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"table", "id":6}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"table", "id":4}, "role":16384, "permissions":{"value":2, "grantMask":0}}, {"object":{"type":"schema", "id":4}, "role":16384, "permissions":{"value":256, "grantMask":0}}], "fileReaders":[], "fileWriters":[], "objectsToLock":[]}
+}

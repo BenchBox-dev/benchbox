@@ -11,7 +11,7 @@ Superseded in part:
 
 Supersedes:
 
-- [`docs/internal/merge-queue-governance.md`](../merge-queue-governance.md)
+- [`docs/internal/merge-and-trunk-governance.md`](../merge-and-trunk-governance.md)
 - [`docs/internal/pr-base-branch-policy.md`](../pr-base-branch-policy.md)
 - [`docs/internal/adr/adr-independent-publication-authorities.md`](adr-independent-publication-authorities.md) (per decision D2)
 - Version-branch release flow in [`docs/internal/release-guide.md`](../release-guide.md)
@@ -40,10 +40,9 @@ Amended 2026-10-03: the merge queue and the strict up-to-date rule on `develop` 
 retired, and a pull request merges by auto-merge once its required checks pass on its
 own head. The queue's failures were mostly its own machinery: 38 of the 40 most recent
 failed merge-group runs, with no confirmed cross-PR integration failure. A post-merge
-workflow, `.github/workflows/trunk.yml`, runs every `develop` push independently in a
-per-SHA concurrency group (amended 2026-11-06; see Amendment 2026-11-06 item 7 below,
-which reversed the 2026-10-30 latest-waiting-push-only rule) and produces verified
-release distributions.
+workflow, `.github/workflows/trunk.yml`, runs on `develop` pushes under
+[the latest-head trunk decision](../../../_project/decisions/trunk-latest-head-runs-2026-10-30.md)
+and produces verified release distributions.
 A red trunk is reverted first. The sections below describe the replacement;
 dated queue decisions remain historical. See
 `_project/decisions/merge-queue-retirement-2026-10-03.md`.
@@ -310,13 +309,14 @@ The gate envelope is the set of platform x benchmark x scale cells a gate blocks
 6. Exclusions, with no exception: no timeout change, no memory-limit change, no validator
    or floor change, and no pruning of the last gated scale. These need an owner decision.
 
-### Amendment 2026-11-06: every push is tested, and patch lines are supported
+### Amendment 2026-11-06: patch lines are supported
 
 Owner decisions after the dev-loop v2 retrospective:
 
-7. **Every `develop` push gets its own completed trunk run.** A later push neither cancels
-   nor replaces an earlier run, and a release requires a green run on the tagged commit.
-   Merging continues while a run is in progress.
+7. **A release requires a green trunk run on the tagged commit.** Merging continues while
+   a run is in progress. The per-commit runs this item also introduced were withdrawn on
+   2026-12-23 by
+   [the latest-head trunk decision](../../../_project/decisions/trunk-latest-head-runs-2026-10-30.md).
 8. **Patch releases on an older line are a requirement.** On-demand `release/X.Y.x`
    branches are cut from a release tag and gated by the same `release-v2` checks as
    `develop`. This amends D1: the release lines are `develop` and those branches. The
@@ -328,6 +328,37 @@ Owner decisions after the dev-loop v2 retrospective:
 9. **A release also requires a fresh green release canary** (at most 48 hours old) on an
    ancestor commit of the release commit. `release-v2.yml` enforces it in `admit` for
    every tag, on both the evidence-reuse and the full-UAT paths.
+
+### Amendment 2026-12-18: release qualification on develop
+
+A release candidate was tied to the newest `develop` commit: trunk UAT had no
+commit input and tested the newest releasable commit, so `develop` was held
+while a candidate was tested, and the two-run qualification rule was restated
+for each release. The owner decided, for tags on `develop` (maintenance lines
+and finals that reuse a release candidate's evidence are unchanged):
+
+10. **Qualification.** A tag qualifies after two consecutive executed green
+    trunk UAT runs. The entry run is dispatched on the commit that completes the
+    required work, and the last run is pinned to the candidate. Every executed
+    run on the candidate or its ancestors counts, scheduled or dispatched, and a
+    red one resets the streak. Dispatching an unchanged commit again after a red
+    run needs the owner's approval. This amends decision 1 of the 2026-11-05
+    amendment ("a release checks that evidence") and the owner decision of
+    2026-12-08 that only scheduled runs count.
+11. **Entry order.** Release preparation starts only after all required work
+    has merged and the entry run is green. Starting earlier is an owner waiver
+    recorded with its reason; a scope hold is an exception, not the default.
+12. **Pinned trunk UAT.** `trunk-uat.yml` takes an optional `source_sha`
+    dispatch input. `scripts/trunk_uat.py plan` tests that commit when
+    `scripts/release_releasable.py` accepts it and refuses any other commit by
+    name. A pinned run on a commit older than the current skip baseline's never
+    becomes the baseline. A release relies on a pinned run only after one
+    pinned run on a releasable commit that is not the newest has been accepted
+    by a read-only `scripts/release_reuse_uat_evidence.py decide`; if reuse is
+    refused at release time, the fallback is the full UAT inside the release.
+
+The release driver's steps are in "The flow" in
+`docs/internal/release-guide.md`.
 
 ## Standing Administrative Approvals
 

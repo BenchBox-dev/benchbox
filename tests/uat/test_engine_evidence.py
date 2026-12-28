@@ -167,6 +167,40 @@ def test_cedardb_capture_collects_logs_events_state_and_memory_redacted(tmp_path
     assert any(".State" in " ".join(argv) and "inspect" in argv for argv in calls)
 
 
+@pytest.mark.parametrize(
+    ("platform", "server_line"),
+    [
+        ("questdb", "http connection disconnected [fd=42] password=hidden-value"),
+        ("lakesail", "memory limit reached, killing worker password=hidden-value"),
+    ],
+)
+def test_questdb_and_lakesail_capture_collect_logs_events_state_and_memory_redacted(tmp_path, platform, server_line):
+    spec = docker_assets.docker_platform_spec(platform)
+    calls = []
+
+    def runner(argv, **kwargs):
+        calls.append(argv)
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "abc123" if "-q" in argv else server_line, "")
+
+    failures = engine_evidence.capture_engine_evidence(
+        platform, spec, "evidence-test", log_dir=tmp_path, runner=runner, env={}
+    )
+    destination = tmp_path / f"{platform}-evidence"
+    assert failures == ()
+    assert {path.name for path in destination.iterdir()} == {
+        "host.json",
+        "containers.txt",
+        "container-state.json",
+        "container.log",
+        "events.txt",
+        "memory.txt",
+        "manifest.json",
+    }
+    assert server_line.split(" password")[0] in (destination / "container.log").read_text(encoding="utf-8")
+    assert "hidden-value" not in "".join(path.read_text(encoding="utf-8") for path in destination.iterdir())
+    assert any("events" in argv and "container=abc123" in argv for argv in calls)
+
+
 def test_pg_mooncake_capture_collects_logs_events_state_and_memory_redacted(tmp_path):
     spec = docker_assets.docker_platform_spec("pg-mooncake")
     calls = []

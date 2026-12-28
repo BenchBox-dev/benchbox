@@ -17,17 +17,24 @@ from benchbox.core.ssb.schema import TABLES
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_manifest import require_manifest_files, resolve_compression_metadata
+from benchbox.utils.datagen_manifest import (
+    require_manifest_files,
+    resolve_compression_metadata,
+    write_generated_manifest,
+)
 from benchbox.utils.file_format import detect_compression, validate_tbl_compression_consistency
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
     generate_native_benchmark_tables,
+    table_path_strings,
 )
 
 SSB_TABLES = ("date", "customer", "supplier", "part", "lineorder")
 
 
 class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    schemas = TABLES
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -106,9 +113,10 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
 
         self._ship_modes = ["REG AIR", "AIR", "RAIL", "SHIP", "TRUCK", "MAIL", "FOB"]
 
-    def generate_data(self, tables: list[str] | None = None) -> dict[str, str]:
+    def generate_data(self, tables: list[str] | None = None) -> dict[str, str | list[str]]:
+        self.refuse_legacy_organization()
 
-        def local_generate_func(output_dir: Path) -> dict[str, Path]:
+        def local_generate_func(output_dir: Path) -> dict[str, Path | list[Path]]:
             return self._generate_data_local(output_dir, tables)
 
         result = self._handle_cloud_or_local_generation(
@@ -117,9 +125,9 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             verbose=True,
         )
 
-        return {k: str(v) for k, v in result.items()}
+        return table_path_strings(result)
 
-    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path, tables: list[str] | None) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "ssb",
@@ -130,7 +138,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
             schemas=TABLES,
         )
 
-    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path]:
+    def _generate_data_local(self, output_dir: Path, tables: list[str] | None = None) -> dict[str, Path | list[Path]]:
 
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -145,7 +153,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         self.output_dir = output_dir
 
         try:
-            file_paths: dict[str, Path] = {}
+            file_paths: dict[str, Path | list[Path]] = {}
 
             if "date" in tables:
                 file_paths["date"] = Path(self._generate_date_data())
@@ -273,7 +281,6 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         validate_tbl_compression_consistency(target_dir, self.get_compressor().get_file_extension())
 
     def _write_manifest(self, output_dir: Path, table_paths: dict[str, Path]) -> None:
-        import json
         from datetime import datetime
 
         manifest = {
@@ -339,9 +346,7 @@ class SSBDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionM
         require_manifest_files(
             sum(len(entries) for entries in manifest["tables"].values()), label="SSB", output_dir=output_dir
         )
-        out = output_dir / "_datagen_manifest.json"
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        write_generated_manifest(manifest, output_dir)
 
     def _generate_customer_data(self) -> str:
 

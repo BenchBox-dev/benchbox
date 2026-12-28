@@ -41,6 +41,8 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
+from .base.drop_scope import unlisted_postgres_relations
+from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
 
@@ -215,6 +217,23 @@ def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: i
     return result
 
 
+def require_postgres_extension(conn: Any, extension: str, install_url: str) -> str:
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SELECT extversion FROM pg_extension WHERE extname = %s", (extension,))
+        result = cursor.fetchone()
+    finally:
+        cursor.close()
+    conn.commit()
+    if not result:
+        raise RuntimeError(
+            f"{extension} extension is not enabled in the target database. "
+            f"Install it ({install_url}), then run CREATE EXTENSION {extension} in that database, "
+            "or in template1 if BenchBox creates the database. BenchBox does not enable extensions."
+        )
+    return str(result[0])
+
+
 def ensure_postgres_extension(
     conn: Any,
     logger: Any,
@@ -273,13 +292,39 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
-class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
+_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
+SELECT t.table_name
+FROM information_schema.tables t
+WHERE t.table_schema = %s AND t.table_type = 'BASE TABLE'
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = t.table_schema AND c.relname = t.table_name AND (
+      c.relispartition OR EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+      )
+    )
+  )
+"""
+
+
+class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
+    marks_server_database = True
+    explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
     supports_native_refresh_ingest = True
     default_service_port = 5432
     configure_session_is_tuning = True
+    supports_extensions = True
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PostgreSQLAdapter:
+            return None
+        from benchbox.platforms.postgresql_tpcdi import PostgreSQLTPCDIHooks
+
+        return PostgreSQLTPCDIHooks(self)
 
     @property
     def platform_name(self) -> str:
@@ -392,7 +437,21 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        if not self.supports_extensions:
+            return super()._get_existing_tables(connection)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS, (self.schema,))
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        connection.rollback()
+        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(
         self,
@@ -459,7 +518,7 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("PostgreSQL connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         if not self.check_server_database_exists():
             self._create_database()
@@ -557,7 +616,7 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="standard")
 
         if re.search(r"\bVECTOR\s*\(", schema_sql, re.IGNORECASE):
-            ensure_postgres_extension(connection, self.logger, "vector", "https://github.com/pgvector/pgvector")
+            require_postgres_extension(connection, "vector", "https://github.com/pgvector/pgvector")
 
         self.log_very_verbose(f"Executing schema creation script ({len(schema_sql)} characters)")
 
@@ -849,12 +908,9 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
         _owns_cursor = True
 
         if self.analyze_plans and not is_dml_query(query):
-            options = ["ANALYZE", "BUFFERS", "FORMAT JSON"]
+            options = [*self.explain_analyze_options, "FORMAT JSON", "VERBOSE"]
         else:
-            options = ["FORMAT JSON"]
-        if explain_options:
-            if explain_options.get("verbose"):
-                options.append("VERBOSE")
+            options = ["FORMAT JSON", "VERBOSE"]
 
         options_str = ", ".join(options)
         explain_query = f"EXPLAIN ({options_str}) {query}"
@@ -870,6 +926,9 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
             return raw
 
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             if _owns_cursor:
                 cursor.close()
             self.logger.debug(f"Failed to get query plan: {e}")
@@ -890,16 +949,39 @@ class PostgreSQLAdapter(PsycopgConnectionMixin, PlatformAdapter):
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        return self.execute_query_with_plan_capture(
-            super().execute_query,
-            connection=connection,
-            query=query,
-            query_id=query_id,
-            benchmark_type=benchmark_type,
-            scale_factor=scale_factor,
-            validate_row_count=validate_row_count,
-            stream_id=stream_id,
-        )
+        probe = self._resolve_vector_probe(query_id, query)
+        if isinstance(probe, dict):
+            return probe
+        execute = super().execute_query
+
+        def run() -> dict[str, Any]:
+            return self.execute_query_with_plan_capture(
+                execute,
+                connection=connection,
+                query=query,
+                query_id=query_id,
+                benchmark_type=benchmark_type,
+                scale_factor=scale_factor,
+                validate_row_count=validate_row_count,
+                stream_id=stream_id,
+            )
+
+        if probe is None:
+            return run()
+        from benchbox.platforms.base.result_capture import materialized_result_validation
+
+        checked = False
+
+        def check(_query_id: str, rows: Sequence[Sequence[object]]) -> None:
+            nonlocal checked
+            probe.score(rows)
+            checked = True
+
+        with materialized_result_validation(check):
+            result = run()
+        if result["status"] == "SUCCESS" and not checked:
+            raise RuntimeError("Q5 produced no materialized neighbors to check")
+        return result
 
     def analyze_table(self, connection: Any, table_name: str) -> None:
         if not self._validate_identifier(table_name):

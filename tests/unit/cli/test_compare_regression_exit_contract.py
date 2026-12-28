@@ -296,9 +296,10 @@ class TestDurationParsing:
 def _write_result(path: Path, query_ms: dict[str, float]) -> str:
     queries = [
         {"id": query_id, "ms": ms, "rows": 1, "iter": 1, "stream": 0, "run_type": "measurement", "status": "SUCCESS"}
-        for query_id, ms in query_ms.items()
+        for query_id, ms in {**query_ms, "steady": 1000.0}.items()
     ]
-    path.write_text(json.dumps(make_v2_result_dict(queries=queries, total_ms=1000)), encoding="utf-8")
+    total_ms = sum(query["ms"] for query in queries)
+    path.write_text(json.dumps(make_v2_result_dict(queries=queries, total_ms=total_ms)), encoding="utf-8")
     return str(path)
 
 
@@ -613,7 +614,7 @@ class TestMissingAndFailedQueriesFailClosed:
         payload = json.loads(json_out.read_text(encoding="utf-8"))
         assert "missing_queries" not in payload
         assert "failed_queries" not in payload
-        assert payload["summary"]["total_queries_compared"] == 2
+        assert [q["query_id"] for q in payload["query_comparisons"]] == ["Q1", "Q2", "steady"]
 
     def test_failed_transition_query_and_exporter_html_report_fail_closed(self, tmp_path: Path):
         from benchbox.core.results.exporter import ResultExporter

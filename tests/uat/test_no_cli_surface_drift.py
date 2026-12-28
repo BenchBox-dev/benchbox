@@ -41,6 +41,9 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/execution_pipeline.py",
     "benchbox/cli/tuning.py",
     "benchbox/cli/commands/datagen.py",
+    "benchbox/cli/datagen_parts.py",
+    "benchbox/cli/commands/part_replace.py",
+    "benchbox/cli/commands/uploads.py",
     "benchbox/cli/commands/metrics.py",
     "benchbox/cli/composite_params.py",
     "benchbox/cli/config.py",
@@ -59,6 +62,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/platform_defaults.py",
     "benchbox/cli/platform.py",
     "benchbox/cli/run_resolution.py",
+    "benchbox/cli/tpcdi_inputs.py",
     "benchbox/cli/run_platform_resolution.py",
     "benchbox/cli/run_interactive.py",
     "benchbox/cli/preferences.py",
@@ -78,6 +82,7 @@ ALLOWED_INTERNAL_CLI_FILES = {
     "benchbox/cli/publication_guard.py",
     "benchbox/cli/vendor_provenance_options.py",
     "benchbox/cli/execution_context.py",
+    "benchbox/cli/run_pairs.py",
     "benchbox/cli/run_time_limit.py",
     "benchbox/cli/failed_run_report.py",
     "benchbox/cli/exit_codes.py",
@@ -112,11 +117,14 @@ ALLOWED_HIDDEN_COMPAT_CLI_FILES = {
 }
 ALLOWED_INTERNAL_CLI_FILES = ALLOWED_INTERNAL_CLI_FILES | ALLOWED_HIDDEN_COMPAT_CLI_FILES
 ACCEPTED_CLI_SURFACE_DIGESTS = {
-    "benchbox/cli/commands/compare.py": "619038759fe450955d1778f680acdeba6d62baf295a2153af03280d085b0d4d6",
+    "benchbox/cli/commands/compare.py": "457e97e19d9dd68666c954e65a9de14ebb03d4b8cb05cc25868b7a1353fad174",
     "benchbox/cli/commands/report.py": "a68830e86c43abb91761db4ef9d5913a8b92ec287daa0bc8edabcf5bda29a73e",
     "benchbox/cli/commands/results.py": "d7e157d2e82397b62e671476c7aa2ee4bf897b5c41a33549a70ee33fd3fd0eac",
     "benchbox/cli/commands/metrics.py": "170f47a581bd13aa1e57a5ddbbb7743630f3600524c3508eb17dccea7f0fe096",
-    "benchbox/cli/commands/datagen.py": "2454bcb52a4b38646955fc49da81b50e2917d7a415fb4b5ca1f5dd49a0cc8aa0",
+    "benchbox/cli/commands/convert.py": "53062a7b8eb24a66220520024da9ccb11bb7ab2e0037ee2d25f22a3ceed1d799",
+    "benchbox/cli/commands/datagen.py": "89be5a7a2f10d03c526bcbedeff5251d229788a54d57f6b7dea345acabd8ef14",
+    "benchbox/cli/commands/part_replace.py": "828b0c2952a192137f152a3bd039e7194a2663c950a044ea69bb0c45e65f2ed4",
+    "benchbox/cli/commands/uploads.py": "0de8ba455f0a7ea84e2229cbb0d10b2a925bde2a726c2eaf12d6122473eee583",
 }
 FORBIDDEN_CLI_SURFACE_DECORATORS = {"argument", "command", "group", "option"}
 FORBIDDEN_CLI_SURFACE_FUNCTIONS = {

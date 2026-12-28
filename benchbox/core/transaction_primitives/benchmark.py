@@ -62,6 +62,7 @@ from benchbox.sql_compat.rules.execution_filter.timescaledb_transaction_primitiv
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import normalize_output_dir
+from benchbox.utils.delta_export import delta_writer_properties
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -765,7 +766,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                     "o_comment": pa.array([r["o_comment"] for r in initial_rows], type=pa.string()),
                 }
             )
-            write_deltalake(table_path_str, table, mode="overwrite")
+            write_deltalake(table_path_str, table, mode="overwrite", writer_properties=delta_writer_properties())
 
     def execute_dataframe_workload(
         self,

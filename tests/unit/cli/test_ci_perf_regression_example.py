@@ -155,8 +155,8 @@ class TestExampleWorkflowGateAgainstFixtures:
         result = _compare("baseline.json", "current-small-query-doubles.json")
 
         assert result.exit_code == ExitCode.SUCCESS, result.output
-        assert "4.40 ms" in result.output
-        assert "8.80 ms" in result.output
+        assert "4.60 ms" in result.output
+        assert "9.20 ms" in result.output
         assert "+100.00%" in result.output
         assert _total_ms("current-small-query-doubles.json") - _total_ms("baseline.json") == pytest.approx(13.8)
 

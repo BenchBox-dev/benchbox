@@ -8,15 +8,20 @@ import sys
 from benchbox.core.results import corpus_rule
 
 
-def main(output_dir: str) -> int:
+def audited_result(output_dir: str) -> tuple[dict, dict]:
     (path,) = glob.glob(f"{output_dir}/results/*.json")
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)
     block = data["benchmark"]["tpcdi"]
     audit = block["audit"]
+    assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"], (path, audit)
+    assert block["validity"]["valid"] is True, (path, block["validity"])
+    return data, block
+
+
+def main(output_dir: str) -> int:
+    data, block = audited_result(output_dir)
     assert block["source"]["provider"] == "benchbox-datagen-downsampled"
-    assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"]
-    assert block["validity"]["valid"] is True
     problems = corpus_rule.tpcdi_evidence_problems(data)
     assert problems == (), problems
     outcome = corpus_rule.derive_outcome(corpus_rule.facts_from_result(data))

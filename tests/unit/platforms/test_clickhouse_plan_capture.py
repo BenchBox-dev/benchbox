@@ -104,7 +104,7 @@ class TestClickHouseParserWiring:
         conn = _FakeConn()
         _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
         explains = [sql for sql in conn.executed if sql.startswith("EXPLAIN")]
-        assert explains == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+        assert explains == ["EXPLAIN PLAN actions = 1, pretty = 0, compact = 0 SELECT 1"]
 
     @pytest.mark.parametrize("mode", ALL_MODES)
     @pytest.mark.parametrize("rejected_option", ["pretty", "compact"])
@@ -114,7 +114,7 @@ class TestClickHouseParserWiring:
         assert plan is not None
         assert "ReadFromMergeTree" in plan
         assert conn.executed == [
-            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN actions = 1, pretty = 0, compact = 0 SELECT 1",
             "EXPLAIN PLAN SELECT 1",
         ]
 
@@ -131,14 +131,14 @@ class TestClickHouseParserWiring:
         conn = _ErrorConn(error)
         plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
         assert plan is None
-        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+        assert conn.executed == ["EXPLAIN PLAN actions = 1, pretty = 0, compact = 0 SELECT 1"]
 
     @pytest.mark.parametrize("mode", ALL_MODES)
     def test_get_query_plan_does_not_retry_row_conversion_errors(self, mode):
         conn = _BrokenRowsConn()
         plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
         assert plan is None
-        assert conn.executed == ["EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1"]
+        assert conn.executed == ["EXPLAIN PLAN actions = 1, pretty = 0, compact = 0 SELECT 1"]
 
     @pytest.mark.parametrize("mode", ALL_MODES)
     def test_get_query_plan_returns_none_when_fallback_fails(self, mode):
@@ -146,7 +146,7 @@ class TestClickHouseParserWiring:
         plan = _make(mode, capture_plans=True).get_query_plan(conn, "SELECT 1")
         assert plan is None
         assert conn.executed == [
-            "EXPLAIN PLAN actions = 0, pretty = 0, compact = 0 SELECT 1",
+            "EXPLAIN PLAN actions = 1, pretty = 0, compact = 0 SELECT 1",
             "EXPLAIN PLAN SELECT 1",
         ]
 

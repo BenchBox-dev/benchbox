@@ -14,6 +14,10 @@ from benchbox.core.execution_engine import (
     ObservationNotRecognizedError,
     QueryObservationTarget,
 )
+from benchbox.core.results.models import ValidationPhase
+from benchbox.core.results.schema import build_result_payload
+from benchbox.core.tpch.benchmark import TPCHBenchmark
+from benchbox.platforms.base.runtime_metadata import attach_execution_engine_receipt
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -88,26 +92,16 @@ def test_unrecognized_plan_is_reported_not_guessed(velox_adapter):
 
 
 def _platform_receipt(adapter, connection):
-    return adapter.get_platform_info(connection)["configuration"]["execution_engine"]
+    return adapter.get_platform_info(connection)["execution_engine"]
 
 
-def test_run_record_follows_the_timed_queries_even_when_the_probe_says_otherwise(velox_adapter):
+def test_run_record_follows_the_timed_queries(velox_adapter):
     spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["vanilla"]})
-    probe_plan = "== Physical Plan ==\nVeloxColumnarToRowExec\n+- ^ ProjectExecTransformer"
-    probing = MagicMock(wraps=spark)
-    probing.version = "3.5.0"
-    probing.sql.side_effect = lambda s: (
-        spark.sql(s)
-        if "range(10)" not in s
-        else MagicMock(collect=MagicMock(return_value=[(probe_plan + " VeloxColumnar",)]))
-    )
-    velox_adapter.record_query_engine_observation(probing, "select 1", "q1")
-    velox_adapter.record_query_engine_observation(probing, "select 2", "q2")
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
 
-    info = velox_adapter.get_platform_info(probing)
+    receipt = _platform_receipt(velox_adapter, spark)
 
-    assert info["velox_active"] is True
-    receipt = info["configuration"]["execution_engine"]
     assert (receipt["observed"], receipt["observed_source"]) == ("standard", "explain")
 
 
@@ -134,11 +128,73 @@ def test_run_record_is_not_captured_when_a_timed_query_cannot_be_explained(velox
     assert receipt["observed_reason"] == "the library reported no engine for 1 of 1 queries"
 
 
-def test_run_record_is_not_captured_without_any_timed_query_and_never_from_the_probe(velox_adapter):
+def test_run_record_is_not_captured_without_any_timed_query(velox_adapter):
     spark = _spark_returning({})
     spark.sql.side_effect = lambda s: MagicMock(collect=MagicMock(return_value=[("VeloxColumnarToRow",)]))
     receipt = _platform_receipt(velox_adapter, spark)
     assert (receipt["observed"], receipt["observed_reason"]) == (NOT_CAPTURED, "no query completed")
+
+
+def test_observation_plans_with_adaptive_execution_off_and_restores_it(velox_adapter):
+    spark = _spark_returning({"select 1": PLANS["offloaded"]})
+    spark.conf.get.return_value = "true"
+    velox_adapter.observe_execution_engine(QueryObservationTarget(spark, "select 1", "q1"))
+    assert [call.args for call in spark.conf.set.call_args_list] == [
+        ("spark.sql.adaptive.enabled", "false"),
+        ("spark.sql.adaptive.enabled", "true"),
+    ]
+
+
+def test_sessions_run_with_ansi_off(velox_adapter):
+    assert velox_adapter._get_spark_conf()["spark.sql.ansi.enabled"] == "false"
+
+
+def test_data_loads_with_ansi_on_and_queries_keep_it_off(velox_adapter):
+    settings = {"spark.sql.ansi.enabled": "false"}
+    spark = MagicMock()
+    spark.conf.get.side_effect = settings.__getitem__
+    spark.conf.set.side_effect = settings.__setitem__
+    seen = []
+    with patch(
+        "benchbox.platforms.base.spark_execution_mixin.SparkDataLoadMixin._load_data_spark",
+        side_effect=lambda *args: seen.append(settings["spark.sql.ansi.enabled"]) or ({}, 0.0, None),
+    ):
+        velox_adapter.load_data(MagicMock(), spark, Path("data"))
+    assert (seen, settings["spark.sql.ansi.enabled"]) == (["true"], "false")
+
+
+def test_full_fallback_is_exported_as_standard_and_fails_validation(velox_adapter):
+    spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["vanilla"]})
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
+    result = TPCHBenchmark(scale_factor=0.01).create_enhanced_benchmark_result(
+        platform="Velox", query_results=[], platform_info=velox_adapter.get_platform_info(spark)
+    )
+    exported = build_result_payload(attach_execution_engine_receipt(result, velox_adapter))
+    assert exported["platform"]["execution_engine"]["observed"] == "standard"
+    assert velox_adapter._determine_overall_validation_status(_passing_validation()) == "FAILED"
+
+
+def test_full_fallback_fails_validation_even_when_one_plan_is_unreadable(velox_adapter):
+    spark = _spark_returning({"select 1": PLANS["vanilla"], "select 2": PLANS["no_physical_section"]})
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
+    velox_adapter.get_platform_info(spark)
+    assert velox_adapter._determine_overall_validation_status(_passing_validation()) == "FAILED"
+
+
+def test_partial_fallback_keeps_the_validation_verdict(velox_adapter):
+    spark = _spark_returning({"select 1": PLANS["offloaded"], "select 2": PLANS["vanilla"]})
+    velox_adapter.record_query_engine_observation(spark, "select 1", "q1")
+    velox_adapter.record_query_engine_observation(spark, "select 2", "q2")
+    velox_adapter.get_platform_info(spark)
+    assert velox_adapter._determine_overall_validation_status(_passing_validation()) == "PASSED"
+
+
+def _passing_validation() -> ValidationPhase:
+    return ValidationPhase(
+        duration_ms=0, row_count_validation="PASSED", schema_validation="PASSED", data_integrity_checks="PASSED"
+    )
 
 
 def test_the_receipt_round_trips(velox_adapter):

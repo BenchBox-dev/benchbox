@@ -19,6 +19,7 @@ from benchbox.core.expected_results.ssb_results import ssb_expected_row_counts
 from benchbox.core.validation.query_validation import QueryValidator
 from benchbox.core.validation.stream_checks import run_query_backend_context
 from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_REFERENCE, entries_current
 
 pytestmark = [
     pytest.mark.unit,
@@ -48,7 +49,7 @@ def test_native_reference_is_current_and_records_both_engines(scale: float) -> N
     stamp = reference.provenance["generator"]["data_stamp"]
     assert stamp["generator_backend"] == NATIVE_REFERENCE_BACKEND
     assert stamp["benchmark_datagen_version"] == 2
-    assert stamp["generator_backend_version"] == "0.1.0"
+    assert entries_current("ssb", PURPOSE_REFERENCE, stamp[ENTRIES_FIELD][PURPOSE_REFERENCE])
 
 
 @pytest.mark.parametrize("scale", SCALES)

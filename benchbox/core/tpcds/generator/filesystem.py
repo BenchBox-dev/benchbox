@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import json
 import logging
 import shutil
 from pathlib import Path
 
-from benchbox.utils.datagen_manifest import require_manifest_files
+from benchbox.utils.datagen_manifest import require_manifest_files, write_generated_manifest
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_compression, strip_compression_suffix
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER
 from benchbox.utils.printing import emit
@@ -263,7 +262,7 @@ class FileArtifactMixin:
 
             for file_path in file_paths:
                 size = file_path.stat().st_size if file_path.exists() else 0
-                row_count = 0
+                row_count = None
                 try:
                     compression = detect_compression(file_path)
                     if compression == "gzip":
@@ -291,24 +290,19 @@ class FileArtifactMixin:
                             row_count = sum(1 for _ in f)
                 except Exception as exc:
                     logging.getLogger(__name__).debug("row counting failed for %s: %s", file_path, exc)
-                    row_count = 0
 
                 manifest["tables"].setdefault(table, []).append(
                     {
                         "path": file_path.name,
                         "size_bytes": size,
-                        "row_count": row_count,
+                        **({} if row_count is None else {"row_count": row_count}),
                     }
                 )
 
         require_manifest_files(
             sum(len(entries) for entries in manifest["tables"].values()), label="TPC-DS", output_dir=output_dir
         )
-
-        out = output_dir / "_datagen_manifest.json"
-
-        with open(out, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
+        write_generated_manifest(manifest, output_dir)
 
     def _get_sample_data_dir(self) -> Path | None:
 

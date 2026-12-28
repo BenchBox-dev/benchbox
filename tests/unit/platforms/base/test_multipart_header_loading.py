@@ -78,14 +78,18 @@ def test_resolver_records_header_only_on_part_one(tmp_path: Path, parts: int) ->
 
 @pytest.mark.parametrize("parts", [1, 2, 4])
 def test_sqlite_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: int) -> None:
-    write_native_parts(tmp_path, parts)
+    paths = write_native_parts(tmp_path, parts)
+    (tmp_path / "unrelated.csv").write_text("unrelated", encoding="utf-8")
     adapter = SQLiteAdapter(database_path=":memory:")
+    observed: dict[str, list[Path]] = {}
+    adapter._load_input_observer = lambda table, paths: observed.setdefault(table, []).extend(paths)
     connection = adapter.create_connection()
     connection.execute(_DDL)
 
     stats, _, _ = adapter.load_data(_benchmark(tmp_path), connection, tmp_path)
 
     assert stats == {"items": TOTAL_ROWS}
+    assert observed == {"items": paths}
     ids = sorted(int(row[0]) for row in connection.execute("SELECT id FROM items").fetchall())
     assert ids == list(range(1, TOTAL_ROWS + 1))
     assert connection.execute("SELECT COUNT(*) FROM items WHERE name = 'name'").fetchone() == (0,)
@@ -111,12 +115,12 @@ def test_duckdb_loads_exact_rows_without_header_as_data(tmp_path: Path, parts: i
 
 @pytest.mark.parametrize("parts", [1, 2, 4])
 def test_duckdb_external_scan_expression_reads_exact_rows(tmp_path: Path, parts: int) -> None:
-    from benchbox.platforms.duckdb import _build_csv_scan_expression
+    from benchbox.platforms.base.external_scan import build_csv_scan_expression
 
     paths = write_native_parts(tmp_path, parts)
     source = DataSourceResolver().resolve(_benchmark(tmp_path), tmp_path)
 
-    expression = _build_csv_scan_expression(
+    expression = build_csv_scan_expression(
         paths, ["id", "name"], data_source=source, table_name="items", benchmark=_benchmark(tmp_path)
     )
 
@@ -167,6 +171,7 @@ def test_dataframe_parquet_conversion_reads_exact_rows(tmp_path: Path, parts: in
     paths = write_native_parts(tmp_path, parts)
     hints = DataFrameDataLoader._read_manifest_dialect_hints(tmp_path, ["items"])
     from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
+    from benchbox.platforms.base.data_loading import CsvDialect
 
     loader = DataFrameDataLoader(platform="polars")
     cache = tmp_path / "cache"
@@ -177,10 +182,8 @@ def test_dataframe_parquet_conversion_reads_exact_rows(tmp_path: Path, parts: in
         ["id", "name"],
         None,
         None,
-        "|",
+        CsvDialect(delimiter="|", has_header=True, null_marker="", normalize_booleans=False, quote=None),
         cache,
-        null_marker="",
-        has_header=True,
         file_headers=hints["items"].get(FILE_HEADERS_KEY),
     )
 

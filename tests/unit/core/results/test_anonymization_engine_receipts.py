@@ -167,3 +167,29 @@ def test_runtime_version_exemption_is_limited_to_the_translation_runtime_path() 
 
     assert anonymized["execution"]["translation"]["runtime"]["version"] == "30.25.0.2"
     assert anonymized["platform"]["translation"]["runtime"]["version"] == "[REDACTED]"
+
+
+def test_four_part_engine_versions_survive_only_in_platform_version_fields() -> None:
+    version = "26.11.1.562"
+    address = "10.1.2.3"
+    payload = {
+        "platform": {
+            "version": version,
+            "engine_version": version,
+            "config": {"engine_version": version, "host": address, "note": address},
+        },
+        "environment": {"container": {"port_mappings": {"8123/tcp": [{"HostIp": address}]}}},
+        "errors": [{"message": f"connection to {address} refused"}],
+    }
+
+    anonymized = _anonymize(payload)
+
+    platform = anonymized["platform"]
+    assert (platform["version"], platform["engine_version"], platform["config"]["engine_version"]) == (version,) * 3
+    assert address not in json.dumps(anonymized)
+
+
+def test_platform_version_field_with_other_text_is_still_sanitized() -> None:
+    platform = _anonymize({"platform": {"version": "26.11 at 10.1.2.3", "engine_version": "10.1.2.3:9000"}})["platform"]
+
+    assert "10.1.2.3" not in json.dumps(platform)

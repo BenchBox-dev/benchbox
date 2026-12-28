@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -10,6 +11,7 @@ from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, RequestLedger, excluded_from_query_timer
 from benchbox.core.tuning.introspection import has_order_by_clause
 from benchbox.platforms.base.arrow_result import fetch_result
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.result_capture import strip_leading_sql_comments
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
@@ -20,9 +22,11 @@ from benchbox.utils.sql_parsing import find_matching_parenthesis
 from .merge_settle import wait_for_merges_to_settle
 from .query_rewrites import SESSION_SETTINGS, rewrite_query_for_clickhouse
 from .statement_settings import (
+    record_failed_settings,
     record_harness_settings,
     record_harness_statement_settings,
     record_user_statement_settings,
+    require_attached_settings,
     required_statement_settings,
     user_statement_settings,
 )
@@ -98,6 +102,26 @@ class ClickHouseDeltaHandler:
             )
 
 
+_CHDB_DIRECTORY_ENTRIES = frozenset(
+    {
+        ".DS_Store",
+        "access",
+        "data",
+        "flags",
+        "format_schemas",
+        "metadata",
+        "metadata_dropped",
+        "preprocessed_configs",
+        "status",
+        "store",
+        "tmp",
+        "user_defined",
+        "user_files",
+        "user_scripts",
+    }
+)
+
+
 class ClickHouseWorkloadMixin:
     def _reset_run_scoped_state(self) -> None:
         super()._reset_run_scoped_state()
@@ -167,8 +191,8 @@ class ClickHouseWorkloadMixin:
         if clashes:
             raise RuntimeError(
                 f"Refusing to create the schema: table(s) {', '.join(clashes)} already exist in database "
-                f"'{getattr(self, 'database', 'default')}', and no table was created. Re-run with --force to drop "
-                "and recreate the database, or use an empty database."
+                f"'{getattr(self, 'database', 'default')}', and no table was created. Use an empty database"
+                f"{self._replacement_advice('drop and recreate it')}"
             )
 
     def _translate_schema_statement(
@@ -616,25 +640,27 @@ class ClickHouseWorkloadMixin:
         if result.waited_seconds >= 1.0:
             emit(f"  Background merges settled after {result.waited_seconds:.1f}s ({result.active_parts} active parts)")
 
-    def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            if self.deployment_mode == "local":
-                result = connection.execute("SHOW TABLES")
-                if result:
-                    tables = []
-                    for row in result:
-                        if isinstance(row, (list, tuple)):
-                            tables.append(str(row[0]).lower())
-                        else:
-                            tables.append(str(row).lower())
-                    return tables
-                return []
-            else:
-                result = connection.execute("SELECT name FROM system.tables WHERE database = currentDatabase()")
-                return [row[0].lower() for row in result] if result else []
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        if self.deployment_mode != "local":
             return []
+        rows = connection.execute(
+            "SELECT database, name FROM system.tables WHERE database <> currentDatabase() "
+            "AND database NOT IN ('system', 'INFORMATION_SCHEMA', 'information_schema')"
+        )
+        found = [f"{database}.{name}" for database, name in rows if not name.startswith(".inner")]
+        directory = getattr(connection, "db_path", None)
+        if directory and os.path.isdir(directory):
+            found += sorted(set(os.listdir(directory)) - _CHDB_DIRECTORY_ENTRIES)
+        return found
+
+    def _get_existing_tables(self, connection) -> list[str]:
+        if self.deployment_mode != "local":
+            result = connection.execute("SELECT name FROM system.tables WHERE database = currentDatabase()")
+            return [row[0].lower() for row in result] if result else []
+        tables = []
+        for row in connection.execute("SHOW TABLES") or []:
+            tables.append(str(row[0] if isinstance(row, (list, tuple)) else row).lower())
+        return [table for table in tables if table != DATABASE_MARKER and not table.startswith(".inner")]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:
@@ -732,6 +758,26 @@ class ClickHouseWorkloadMixin:
     def prepare_sql_for_execution(self, sql: str) -> str:
         return rewrite_query_for_clickhouse(sql)
 
+    def _query_fetchers(self, connection: Any, statements: list[str], ledger: RequestLedger):
+        statement_ids = [self.new_statement_id() for _ in statements]
+        for stmt_id in statement_ids:
+            ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
+
+        def rows() -> list[Any]:
+            result = None
+            for stmt, stmt_id in zip(statements, statement_ids):
+                options = {"query_id": stmt_id} if stmt_id else {}
+                result = connection.execute(stmt, **options)
+            return result or []
+
+        def arrow() -> Any:
+            result = None
+            for stmt in statements:
+                result = connection.execute_arrow(stmt)
+            return result
+
+        return rows, arrow if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
+
     def execute_query(
         self,
         connection: Any,
@@ -742,49 +788,23 @@ class ClickHouseWorkloadMixin:
         validate_row_count: bool = True,
         stream_id: int | None = None,
     ) -> dict[str, Any]:
-        start_time = mono_time()
-
+        start_time = None
+        ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
+        user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
         try:
-            ledger_for_settings = getattr(self, "_applied_tuning_ledger", None)
-            record_harness_settings(ledger_for_settings, "every query", SESSION_SETTINGS)
-            user_settings = user_statement_settings(self.user_tuning_configuration(), benchmark_type, query_id)
             harness_settings = {
                 name: value
                 for name, value in required_statement_settings(benchmark_type, query_id, self.deployment_mode).items()
                 if name not in user_settings
             }
-            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
-            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
             additional_settings = {**harness_settings, **user_settings}
             transformed_query = rewrite_query_for_clickhouse(query, additional_settings)
             statements = prepare_clickhouse_statements(transformed_query) or [transformed_query]
+            session_applied = require_attached_settings(statements, additional_settings, SESSION_SETTINGS)
             ledger = RequestLedger()
-            statement_ids = [self.new_statement_id() for _ in statements]
-            for stmt_id in statement_ids:
-                ledger.add_request(REQUEST_KIND_QUERY, stmt_id)
-
-            def _fetch_rows_clickhouse() -> list[Any]:
-                result = None
-                for stmt, stmt_id in zip(statements, statement_ids):
-                    options = {"query_id": stmt_id} if stmt_id else {}
-                    result = connection.execute(stmt, **options)
-                return result or []
-
-            def _fetch_arrow_clickhouse() -> Any:
-                result = None
-                for stmt in statements:
-                    result = connection.execute_arrow(stmt)
-                return result
-
+            rows, arrow = self._query_fetchers(connection, statements, ledger)
             start_time = mono_time()
-            fetched = fetch_result(
-                self.fetch_mode,
-                fetch_rows=_fetch_rows_clickhouse,
-                fetch_arrow=(
-                    _fetch_arrow_clickhouse if hasattr(connection, "execute_arrow") and not any(statement_ids) else None
-                ),
-            )
-
+            fetched = fetch_result(self.fetch_mode, fetch_rows=rows, fetch_arrow=arrow)
             execution_time = elapsed_seconds(start_time)
             actual_row_count = fetched.row_count
 
@@ -795,6 +815,8 @@ class ClickHouseWorkloadMixin:
                 )
 
                 if not validation_result.is_valid:
+                    if user_settings:
+                        record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "RowCount")
                     return {
                         "query_id": query_id,
                         "status": "FAILED",
@@ -833,9 +855,13 @@ class ClickHouseWorkloadMixin:
             )
 
         except Exception as e:
-            execution_time = elapsed_seconds(start_time)
+            execution_time = elapsed_seconds(start_time) if start_time is not None else 0.0
             error_type = type(e).__name__
             error_message = str(e) or repr(e) or error_type
+            if user_settings:
+                error_message = record_failed_settings(
+                    ledger_for_settings, benchmark_type, query_id, user_settings, error_type
+                )
 
             return {
                 "query_id": query_id,
@@ -847,7 +873,13 @@ class ClickHouseWorkloadMixin:
             }
 
         self._merge_plan_capture_into_result(result_dict, connection, transformed_query, query_id)
-
+        if result_dict["status"] == "SUCCESS":
+            if session_applied:
+                record_harness_settings(ledger_for_settings, "query compatibility", SESSION_SETTINGS)
+            record_harness_statement_settings(ledger_for_settings, benchmark_type, query_id, harness_settings)
+            record_user_statement_settings(ledger_for_settings, benchmark_type, query_id, user_settings)
+        elif user_settings:
+            record_failed_settings(ledger_for_settings, benchmark_type, query_id, user_settings, "ResultValidation")
         return result_dict
 
 

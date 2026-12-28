@@ -14,6 +14,7 @@ from benchbox.core.runner.runner import (
 )
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_datagen_backend
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import (
     DATA_GENERATION_VERSION,
     compute_datagen_identity_hash,
@@ -75,7 +76,11 @@ def test_fresh_duckdb_run_exports_non_null_data_generation_hash(
     assert selection.backend == "native"
     payload = build_result_payload(result)
     expected_hash = compute_datagen_identity_hash(
-        "ssb", backend=NATIVE_BACKEND_NAME, backend_version=selection.backend_version, scale_factor=0.01
+        "ssb",
+        backend=NATIVE_BACKEND_NAME,
+        backend_version=selection.backend_version,
+        scale_factor=0.01,
+        output_stamp=registry_output_stamp("ssb", 0.01, selection.backend_version),
     )
     assert result.data_generator_backend == NATIVE_BACKEND_NAME
     assert result.data_generator_backend_version == selection.backend_version

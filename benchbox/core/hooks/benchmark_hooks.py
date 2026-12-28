@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -84,6 +84,7 @@ class BenchmarkOptionSpec:
     help: str = ""
     choices: Iterable[Any] | None = None
     aliases: tuple[str, ...] = field(default_factory=tuple)
+    parameter: str | None = None
 
     def parse(self, raw: str) -> Any:
         value = self.parser(raw)
@@ -157,7 +158,7 @@ class BenchmarkHookRegistry:
             )
         }
         for spec in specs:
-            if spec.name.lower() not in explicit:
+            if (spec.parameter or spec.name).lower() not in explicit:
                 raise BenchmarkOptionError(
                     f"Benchmark option '{spec.name}' for benchmark '{benchmark}' "
                     f"does not match any constructor parameter of "
@@ -169,6 +170,18 @@ class BenchmarkHookRegistry:
     @classmethod
     def list_option_specs(cls, benchmark: str) -> dict[str, BenchmarkOptionSpec]:
         return cls._option_specs.get(benchmark.lower(), {}).copy()
+
+    @classmethod
+    def constructor_arguments(cls, benchmark: str, options: Mapping[str, Any]) -> dict[str, Any]:
+        specs = cls._option_specs.get(benchmark.lower(), {})
+        arguments: dict[str, Any] = {}
+        for name, value in options.items():
+            spec = specs.get(name.lower())
+            if spec is not None and spec.parameter:
+                arguments.setdefault(spec.parameter, {})[spec.name] = value
+            else:
+                arguments[name] = value
+        return arguments
 
     @classmethod
     def get_default_options(cls, benchmark: str) -> dict[str, Any]:

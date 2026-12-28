@@ -8,12 +8,19 @@ from typing import Any
 
 from benchbox.core.execution_variant import (
     NATIVE_EXECUTION_CLASS,
+    NATIVE_TABLE_MODE,
     NO_GATEWAY,
     append_variant_suffix,
     manifest_default_deployment,
     resolve_variant_platform_id,
+    table_mode_label,
+    table_mode_tag,
 )
-from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
+from benchbox.core.platform_manifest import (
+    DEFAULT_EXECUTION_ENGINE,
+    get_all_platform_aliases,
+    get_platform_manifest_entry,
+)
 from benchbox.utils.environment import EXECUTION_CLASSES
 
 UNKNOWN = "unknown"
@@ -72,6 +79,9 @@ def _is_true(value: Any) -> bool:
     if isinstance(value, bool):
         return value
     return isinstance(value, str) and value.strip().lower() in _TRUE_STRINGS
+
+
+MODE_VARIANT_SUFFIXES = {"dataframe": "df", "sql": "sql"}
 
 
 def _legacy_streaming_requested(bundle: Mapping[str, Any]) -> bool:
@@ -184,12 +194,32 @@ def read_execution_class(bundle: Mapping[str, Any], bundle_path: Path | None = N
     return read_execution_environment(bundle, bundle_path)["execution_class"]
 
 
+def non_default_execution_mode(bundle: Mapping[str, Any]) -> str | None:
+    config = _mapping(bundle.get("config"))
+    mode = config.get("execution_mode") or config.get("mode")
+    platform = _variant_platform_id(bundle)
+    entry = get_platform_manifest_entry(get_all_platform_aliases().get(platform, platform)) if platform else None
+    default = entry.capabilities.get("default_mode") if entry else None
+    return mode if mode in MODE_VARIANT_SUFFIXES and default and mode != default else None
+
+
+def read_table_mode(bundle: Mapping[str, Any]) -> tuple[str, str | None]:
+    config = _mapping(bundle.get("config"))
+    table_mode = str(config.get("table_mode") or NATIVE_TABLE_MODE).strip().lower()
+    external_format = config.get("external_format")
+    if table_mode == NATIVE_TABLE_MODE or not external_format:
+        return table_mode, None
+    return table_mode, str(external_format).strip().lower()
+
+
 def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path | None = None) -> str:
+    mode = non_default_execution_mode(bundle)
     return append_variant_suffix(
-        base,
+        f"{base}-{MODE_VARIANT_SUFFIXES[mode]}" if mode else base,
         _variant_platform_id(bundle),
         *read_requested_variant(bundle),
         read_execution_class(bundle, bundle_path),
+        table_mode_tag(*read_table_mode(bundle)),
     )
 
 
@@ -200,13 +230,19 @@ class ExecutionVariant:
     execution_engine: str
     gateway: str
     execution_class: str = NATIVE_EXECUTION_CLASS
+    table_mode: str = NATIVE_TABLE_MODE
+    external_format: str | None = None
 
     @property
     def deployment_choice(self) -> str | None:
         return None if self.deployment == self.default_deployment else self.deployment
 
-    def comparison_key(self) -> tuple[str | None, str, str, str]:
-        return (self.deployment_choice, self.execution_engine, self.gateway, self.execution_class)
+    @property
+    def table_tag(self) -> str | None:
+        return table_mode_tag(self.table_mode, self.external_format)
+
+    def comparison_key(self) -> tuple[str | None, str, str, str, str | None]:
+        return (self.deployment_choice, self.execution_engine, self.gateway, self.execution_class, self.table_tag)
 
     def describe(self) -> str:
         description = (
@@ -215,6 +251,8 @@ class ExecutionVariant:
         )
         if self.execution_class != NATIVE_EXECUTION_CLASS:
             description += f", execution class={self.execution_class}"
+        if self.table_tag:
+            description += f", table mode={table_mode_label(self.table_tag)}"
         return description
 
 
@@ -224,7 +262,7 @@ class IncomparableVariantsError(ValueError):
         super().__init__(
             "Runs use different execution variants: "
             + "; ".join(self.differences)
-            + ". Compare runs of the same deployment, execution engine, gateway and execution class."
+            + ". Compare runs of the same deployment, execution engine, gateway, execution class and table mode."
         )
 
 
@@ -237,6 +275,7 @@ def read_execution_variant(bundle: Mapping[str, Any]) -> ExecutionVariant:
         engine,
         gateway or NO_GATEWAY,
         read_recorded_execution_class(bundle) or NATIVE_EXECUTION_CLASS,
+        *read_table_mode(bundle),
     )
 
 
@@ -283,6 +322,12 @@ def variant_differences(baseline: ExecutionVariant, current: ExecutionVariant) -
             baseline.execution_class != current.execution_class,
             baseline.execution_class,
             current.execution_class,
+        ),
+        (
+            "table mode",
+            baseline.table_tag != current.table_tag,
+            table_mode_label(baseline.table_tag),
+            table_mode_label(current.table_tag),
         ),
     )
     return [f"{label} differs ({left} vs {right})" for label, differs, left, right in parts if differs]

@@ -60,10 +60,12 @@ def test_the_ci_paths_output_comes_from_a_step_that_precedes_every_step_running_
     assert job["outputs"]["fast-baseline-changed"] == f"${{{{ steps.{PATH_STEP}.outputs.fast-baseline-changed }}}}"
     ordered = job["steps"]
     position = next(index for index, step in enumerate(ordered) if step.get("id") == PATH_STEP)
-    assert ordered[position - 1]["uses"].startswith("actions/checkout")
+    checkout, resolver = ordered[position - 2 : position]
+    assert checkout["uses"].startswith("actions/checkout")
+    assert resolver["uses"] == "./.github/actions/tested-base"
     assert not any(
         REPOSITORY_CODE.search(step.get("run", "")) or step.get("uses", "").startswith("./")
-        for step in ordered[: position + 1]
+        for step in [*ordered[: position - 1], ordered[position]]
     )
     assert any(REPOSITORY_CODE.search(step.get("run", "")) for step in ordered[position + 1 :])
     run = ordered[position]["run"]
@@ -160,7 +162,7 @@ def test_tooling_fails_when_a_changed_baseline_was_not_reproduced_and_passes_whe
 def test_the_reproduce_job_always_runs_and_does_nothing_unless_the_baseline_changed() -> None:
     job = jobs()[REPRODUCE]
     assert job["needs"] == ["ci-paths", COLLECT]
-    assert job["if"] == "${{ !cancelled() && !(github.event.action == 'edited' && !github.event.changes.base) }}"
+    assert job["if"] == "${{ !cancelled() }}"
     guard, *rest = job["steps"]
     assert guard["name"] == "Require the upstream jobs"
     assert "needs.ci-paths.result != 'success'" in guard["if"]

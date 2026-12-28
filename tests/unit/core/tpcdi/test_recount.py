@@ -178,7 +178,7 @@ def test_a_malformed_birth_date_is_refused(tmp_path: Path) -> None:
         incremental_counts(tmp_path, customer_row("I", 0, "1", "19-07-07"), "2017-07-08")
 
 
-def test_differences_report_digen_value_recount_value_and_clause(tmp_path: Path) -> None:
+def test_differences_report_generated_value_recount_value_and_clause(tmp_path: Path) -> None:
     staging = build_staging(tmp_path, claimed={1: (3, 2, 1), 2: (2, 2, 1), 3: (1, 0, 4)})
     assert [difference.as_record() for difference in recount.recount_answer_key(staging)] == [
         {

@@ -1,0 +1,5 @@
+{
+  "provenance": "captured",
+  "models": "PostgreSQL 16.2 (pgserver wheel) EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON): nested loops with loops > 1 and a never-executed inner side, captured",
+  "validated_against_live": true
+}

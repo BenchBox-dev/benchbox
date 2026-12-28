@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any
 
 from benchbox.core.deployment import deployment_class
 from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.utils.dependencies import check_platform_dependencies, get_dependency_error_message
 
 from .deployment_mode import CLICKHOUSE_DEPLOYMENT_MODE_VALUES, resolve_clickhouse_deployment_mode
@@ -20,7 +22,7 @@ from .workload import ClickHouseWorkloadMixin
 logger = logging.getLogger(__name__)
 
 _DEFAULT_EXPLAIN_PLAN = "EXPLAIN PLAN"
-_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 0, pretty = 0, compact = 0"
+_CLASSIC_EXPLAIN_PLAN = f"{_DEFAULT_EXPLAIN_PLAN} actions = 1, pretty = 0, compact = 0"
 _UNSUPPORTED_CLASSIC_EXPLAIN_OPTION_RE = re.compile(
     r'Unknown setting ["\']?(?:actions|pretty|compact)["\']? for EXPLAIN PLAN query',
     re.IGNORECASE,
@@ -97,6 +99,12 @@ class ClickHouseAdapter(
                     "\nFor more information about chDB, visit: https://github.com/chdb-io/chdb"
                 )
             self._setup_local_mode(config)
+            self.database_marker_write_sql = f"CREATE VIEW IF NOT EXISTS {DATABASE_MARKER} AS SELECT 1"
+            self.database_marker_replaceable_sql = (
+                f"SELECT countIf(name = '{DATABASE_MARKER}') > 0 "
+                "OR (count() = 0 AND (SELECT count() FROM system.functions WHERE origin = 'SQLUserDefined') = 0) "
+                "FROM system.tables WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA')"
+            )
         elif self.deployment_mode == "cloud":
             import importlib.util
 
@@ -110,12 +118,34 @@ class ClickHouseAdapter(
                 )
             self._setup_cloud_mode(config)
 
+    def _get_dialect_queries(
+        self, benchmark: Any, benchmark_slug: str, connection: Any | None = None, *, strict_translation: bool = False
+    ) -> dict:
+        queries = super()._get_dialect_queries(
+            benchmark, benchmark_slug, connection, strict_translation=strict_translation
+        )
+        if "sampling_key" in queries:
+            keys = (
+                connection.execute(
+                    "SELECT sampling_key FROM system.tables WHERE database = currentDatabase() AND name = 'lineitem'"
+                )
+                if connection is not None
+                else []
+            )
+            if not keys or not keys[0][0]:
+                self.log_verbose("Skipping sampling_key: lineitem has no ClickHouse sampling key")
+                queries.pop("sampling_key")
+        return queries
+
     def get_query_plan(self, connection, query: str) -> str | None:
         from benchbox.platforms.base.sql_execution import join_explain_rows
 
         try:
             result = connection.execute(f"{_CLASSIC_EXPLAIN_PLAN} {query}")
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             if not _is_unsupported_classic_explain_option_error(exc):
                 self.logger.debug("Could not get ClickHouse query plan with %s: %s", _CLASSIC_EXPLAIN_PLAN, exc)
                 return None
@@ -127,6 +157,9 @@ class ClickHouseAdapter(
             try:
                 result = connection.execute(f"{_DEFAULT_EXPLAIN_PLAN} {query}")
             except Exception as fallback_exc:
+                from benchbox.platforms.base.result_capture import note_explain_error
+
+                note_explain_error(fallback_exc)
                 self.logger.debug(
                     "Could not get ClickHouse query plan with %s: %s", _DEFAULT_EXPLAIN_PLAN, fallback_exc
                 )
@@ -135,6 +168,9 @@ class ClickHouseAdapter(
         try:
             return join_explain_rows(list(result)) if result else None
         except Exception as exc:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(exc)
             self.logger.debug("Could not format ClickHouse query plan rows: %s", exc)
             return None
 

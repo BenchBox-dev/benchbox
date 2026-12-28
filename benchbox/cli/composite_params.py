@@ -8,6 +8,7 @@ from typing import Any, Optional
 import click
 
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL, PLAN_CAPTURE_SCOPES
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 
 @dataclass
@@ -24,7 +25,7 @@ class CompressionConfig:
         parts = value.split(":")
         comp_type = parts[0].lower()
 
-        if comp_type not in ("zstd", "gzip", "none"):
+        if comp_type not in ("zstd", "gzip", "none", "snappy", "bzip2", "xz"):
             raise click.BadParameter(f"Invalid compression type '{comp_type}'. Valid types: zstd, gzip, none")
 
         level = None
@@ -117,7 +118,8 @@ class PlanCaptureConfig:
 @dataclass
 class TableFormatConfig:
     format: str = "parquet"
-    compression: str = "snappy"
+    compression: str = DEFAULT_OUTPUT_COMPRESSION_TYPE
+    compression_explicit: bool = False
     partition_cols: list[str] = field(default_factory=list)
 
     @classmethod
@@ -134,6 +136,7 @@ class TableFormatConfig:
             fmt, comp = format_part.split(":", 1)
             config.format = fmt.lower()
             config.compression = comp.lower()
+            config.compression_explicit = True
         else:
             config.format = format_part.lower()
 

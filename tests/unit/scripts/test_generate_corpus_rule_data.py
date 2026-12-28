@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import shutil
 from pathlib import Path
 
@@ -12,10 +13,24 @@ from benchbox.core.tpcdi import result_block
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
+@pytest.fixture
+def committed_audit_receipts(monkeypatch: pytest.MonkeyPatch) -> None:
+    committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
+    receipts = committed["tpcdi_audit"]["accepted_audit_receipts"]
+    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: (f"{platform}:{mode}",))
+    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: receipts[statements[0]][-1]["sql_sha256"])
+
+
 def test_committed_data_file_matches_the_scale_registry_and_tpc_spec() -> None:
     assert script.drift() is None
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
+def test_committed_audit_receipts_alone_report_no_drift() -> None:
+    assert script.drift() is None
+
+
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_etl_sql_drift_requires_regenerating_the_portable_profile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -27,6 +42,7 @@ def test_etl_sql_drift_requires_regenerating_the_portable_profile(
     assert script.REGENERATE_COMMAND in (script.drift() or "")
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_a_changed_data_file_fails_with_the_regenerate_command(tmp_path) -> None:
     stale = tmp_path / "corpus_rule_data.json"
     stale.write_text(script.DATA_PATH.read_text(encoding="utf-8").replace('"tpch": {', '"tpch": {"7.0": 9,', 1))
@@ -37,10 +53,30 @@ def test_a_changed_data_file_fails_with_the_regenerate_command(tmp_path) -> None
     assert script.REGENERATE_COMMAND in problem
 
 
+def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
+    receipts = committed["tpcdi_audit"]["accepted_audit_receipts"]
+    receipts["datafusion:sql"].insert(0, {"sql_sha256": "0" * 64, "modifications": []})
+    previous = tmp_path / "corpus_rule_data.json"
+    previous.write_text(script.render(committed), encoding="utf-8")
+    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: ())
+    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: "f" * 64)
+
+    regenerated = script.build_data(previous)["tpcdi_audit"]["accepted_audit_receipts"]
+
+    for key in ("datafusion:sql", "duckdb:sql"):
+        *earlier, added = regenerated[key]
+        assert earlier == receipts[key]
+        assert added["sql_sha256"] == "f" * 64
+
+
 def test_a_missing_data_file_fails(tmp_path) -> None:
     assert "does not exist" in (script.drift(tmp_path / "absent.json") or "")
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_a_changed_stream_minimum_in_the_source_changes_the_data(monkeypatch) -> None:
     monkeypatch.setattr(script, "min_streams_for_scale", lambda benchmark, scale: 99)
 
@@ -60,12 +96,14 @@ def test_reference_scales_in_the_data_file_follow_the_shared_loader() -> None:
     assert not corpus_rule.row_count_reference_exists(None, 1.0)
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_a_changed_reference_source_changes_the_data(monkeypatch) -> None:
     monkeypatch.setattr(script, "has_row_count_reference", lambda benchmark, scale: False)
 
     assert script.drift() is not None
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_a_scale_added_to_the_registry_but_not_the_data_file_fails_the_check(monkeypatch) -> None:
     real_rule = script.get_scale_factor_rule
 
@@ -84,6 +122,7 @@ def test_a_scale_added_to_the_registry_but_not_the_data_file_fails_the_check(mon
     assert script.main(["--check"]) != 0
 
 
+@pytest.mark.usefixtures("committed_audit_receipts")
 def test_a_changed_minimum_throughput_stream_count_changes_the_data(monkeypatch) -> None:
     monkeypatch.setattr(script, "MIN_THROUGHPUT_STREAMS", 7)
 

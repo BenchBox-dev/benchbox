@@ -1,6 +1,6 @@
 services:
   starrocks:
-    image: starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4
+    image: ${STARROCKS_IMAGE:-starrocks/allin1-ubuntu:4.1.8@sha256:9e529a11d3cfa878cf95b025376bb7cce06db56a9e3854537a33a52c7af568a4}
     mem_limit: ${STARROCKS_MEMORY_LIMIT:-8g}
     ports:
       - "${STARROCKS_HOST_PORT:-19030}:9030"
@@ -12,7 +12,9 @@ services:
       test: >
         sh -c 'mysql -h127.0.0.1 -P9030 -uroot --skip-password -e "SHOW FRONTENDS\\G"
         | grep -q "Alive: true" && mysql -h127.0.0.1 -P9030 -uroot --skip-password
-        -e "SHOW BACKENDS\\G" | grep -q "Alive: true"'
+        -e "SHOW BACKENDS\\G" | grep -q "Alive: true" && mysql -h127.0.0.1 -P9030
+        -uroot --skip-password -e "SHOW BACKENDS\\G"
+        | grep -qE "^ *TotalCapacity: [1-9]"'
       interval: 5s
       timeout: 10s
       retries: 60

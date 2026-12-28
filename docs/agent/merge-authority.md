@@ -35,6 +35,11 @@ branch is incomplete.
   raw `gh pr merge`. It reads the PR's labels from the API on every run, a
   re-run included, never from the triggering event's payload. `make pr-arm` and
   `make pr-ready` also refuse it.
+- The same `hold` check also fails when the current title needs a changelog
+  fragment that the PR lacks, or when the PR's base branch differs from the one
+  the newest CI run for the head was started against. A title or base edit starts
+  no CI run. After a retarget, push the rebased head, or close and reopen the
+  PR, then run `make pr-rerun PR=<n>` if an older failed check remains.
 - Release a hold only when the owner names that PR in the current request.
   A goal such as "merge all open PRs", a handoff, a tracker item, or an earlier
   message is not a release. Remove the label and draft status with the same
@@ -55,7 +60,8 @@ A stand-in is the `Stand-in review: APPROVE <head SHA>` comment that the
 required `review-gate` check accepts from an attester account. Post one only
 when the owner names the PR and its head in the current request. Otherwise wait
 for the review verdict, re-run it when a reviewer errors, and report a stalled
-verdict to the owner.
+verdict to the owner in text, not as a blocking question, while you carry on
+with other work.
 
 When the `verdict / review` job fails before any reviewer ran (for example in
 its "Prepare the review" step on a GitHub 5xx), no verdict is posted and none
@@ -63,6 +69,18 @@ will follow. Dispatch the review again for the same head with
 `gh workflow run review-verdict.yml --ref develop -f pr=<number> -f head=<head SHA>`.
 A failure before any reviewer ran does not count against the daily rerun
 budget.
+
+When the verdict says "review policy changed while queued", the review policy
+changed on `develop` before the review started, so nothing was reviewed and
+`review-gate` stays pending. The status says what to do:
+
+- "Not reviewed yet … one automatic retry, then /review": wait. The next sweep
+  (on a push to `develop` or the hourly schedule) starts one replacement review
+  of the same head. The held run is red.
+- "Not reviewed … /review retries": no retry is coming, so comment `/review` on
+  the pull request. The held run can be green. This happens when the
+  replacement was held too, when the review was started by a `/review` comment
+  or by a dispatch without `head`, or when the head already had a result.
 
 The comment body must be exactly `Stand-in review: APPROVE <40-character
 head SHA>` and nothing else: no fences, quotes, prefixes, or extra findings
@@ -169,12 +187,18 @@ The gate accepts the comment only from an allowlisted owner login, with user typ
 post it after the last push. To withdraw it, edit or delete it.
 
 The gate also requires the PR to share at least one path with the red streak (the
-first-parent `develop` commits from the first red run's commit to the tip), read
-from the `develop` of the judged repository, and refuses when either list cannot be
+first-parent `develop` commits from the first red run's commit to the tip), read from the `develop` of the judged repository, and refuses when either list cannot be
 read. The comment can still be self-posted, the same trust model as a stand-in. The
 path rule narrows which PRs qualify but does not bound what a PR changes: a shared
 file such as the `Makefile` satisfies it. The owner's instruction in the current
 request is the control.
+
+When the failure comes from outside the streak's changes (for example, a date-driven
+expiry that turns tests red with no code change), the owner's comment ends with
+`; cause outside the red streak`, and the path rule is skipped:
+`Fix-forward authorized: <40-character head SHA> for trunk run <run databaseId>; cause outside the red streak`.
+Post it only when the owner names the PR, its head and the outside cause in the
+current request; every other rule above still applies.
 
 The authorization lifts only the red-trunk refusal. Required checks, `review-gate`,
 review-thread resolution and owner holds still apply. While `develop` has been red
@@ -190,7 +214,7 @@ authorization lands, then arm with `make pr-arm`.
 |---|---|---|
 | `armed` | Auto-merge is enabled for the exact head | 0 |
 | `merged` | The PR was already mergeable, so GitHub refused auto-merge; every gate had passed and `make pr-arm` merged the exact head directly | 0 |
-| `waiting` | Every reason is a check that has not finished: the full CI run, the `core` job that records the fast-duration verdict, or a `CI (text edit)` placeholder failure that the refresh workflow re-runs on its own (during the run, while the `ci-text-edit-refresh` run for the head is queued or in progress, or, before that run exists, for 10 minutes after a successful full run if it has not re-run yet) or that is waiting for a full run not yet listed (for 10 minutes after the placeholder run last updated). A CI run started by the stale-base guard (below) is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts | 2 |
+| `waiting` | Every reason is a check that has not finished: the full CI run or the `core` job that records the fast-duration verdict. A newer CI run on the same head is also `waiting`. With `WAIT`, a review verdict that is still pending for this head also counts | 2 |
 | `refused` | Anything else: a hold, an unresolved review thread (outdated ones count, and each is named, because the ruleset requires every conversation to be resolved), a failed required check, a failing review verdict or one that waits for the owner, a red trunk, a head mismatch. Without `WAIT`, a pending review verdict is also `refused` | 2; 1 when live state could not be read; the `gh` exit code when the merge command itself fails |
 | `conflict` | The PR conflicts with its base (`mergeable` is `CONFLICTING` or `mergeStateStatus` is `DIRTY`). GitHub does not start the `pull_request` CI run for a conflicting PR, so nothing would ever finish; the outcome names the recovery: merge or rebase `origin/<base>` into the branch, push, run `make pr-arm` again | 3 |
 | `transient` | A read failed in a way that is expected to pass: a GitHub rate limit (403 or 429 with rate-limit text or `Retry-After`), an HTTP 5xx, a network timeout such as `TLS handshake timeout`, or a tracker read with `unparseable output`. The outcome names the cause; for a rate limit, with `WAIT`, it also names the reset time | 4 |
@@ -263,21 +287,43 @@ whether to arm, and the trunk check before it, are always fresh.
 The `develop` ruleset does not require branches to be up to date, so a PR can
 be green on a base that no longer matches `develop`. Two PRs that each pass
 on their own base can then break `develop` together when they merge minutes
-apart. After every other gate passes, `make pr-arm` compares the start time of
-the newest `CI` run for the head with the `develop` commits made since. It
-refuses when any of those commits changed (or renamed) a file the PR changes
-(or renamed), a file the PR's changed Python files import or name as a
-repo-relative path (with their parent packages' `__init__.py`, and the
-`conftest.py` and pytest config a changed test runs under), or a Python file
-that imports a file the PR changes. It
-then closes and reopens the PR so CI runs again on a fresh merge ref, and
-reports `waiting`; arm again (or use `WAIT`) once the new run passes. If the
-reopen fails, the refusal says so and names `gh pr reopen`. More than 100
-`develop` commits since the run are too many to compare and also trigger the
-refresh. A head with no recorded `CI` run is refused, because its tested base
-cannot be established. The guard follows one import hop and reads file names,
-not meaning, so a change two hops away passes; it cannot see merges after
-arming. The trunk auto-revert stays the backstop.
+apart. After every other gate passes, `make pr-arm` reads the commit the newest
+`CI` run for the head really tested, and refuses when it lacks a `develop`
+commit that changed a file the PR also changes. The refusal names each missing
+commit and its files. The way out is `make pr-refresh`, `make pr-preflight` and
+`make pr-open`, in that order, then arm the new head: `make pr-refresh` merges
+`develop` but stops before the push, because the merged tree has no preflight
+receipt yet. Resolve any merge conflict by hand first. While that `CI` run is
+unfinished the outcome is `waiting` instead.
+
+- The tested commit is the one the run lists in `referenced_workflows` for
+  `refs/pull/<n>/merge`. The start time of a run proves nothing: GitHub can build
+  a new run, also after a close and reopen, on an older `develop`.
+- Local Git compares that merge with the current `develop`, commit by commit, so
+  a change that a later commit reverts still counts, and a renamed file counts
+  under both names. Missing commits are fetched from `origin`.
+- It refuses when the run names no single tested commit, when that commit is not
+  a merge of `develop` with the PR head, or when local Git cannot get a commit or
+  trace the history between them. In a shallow clone, run
+  `git fetch --unshallow origin`.
+- When a head has more than one `CI` run, `make pr-arm` arms only when every
+  required check has the conclusion `success` in the newest one. Anything else
+  there, `skipped` and `neutral` included, is `waiting` while that run is
+  unfinished and `refused` once it has ended. Results of older `CI` runs are
+  never read. Advisory jobs may still be running. After a reopen, it waits until
+  the new run is listed.
+- The required checks come from the branch ruleset. One that only another
+  workflow or a commit status reports on this head (`hold`, `review-gate`,
+  `verify`, `release-v2 probe`) is judged as before; `verify` is normally
+  `skipped`, because it runs only for seed corpus branches.
+- The first `CI` run on a head has no older successes that GitHub could count, so
+  the PR arms while other required checks are pending.
+
+A head with no recorded `CI` run is refused, because its tested base cannot be
+established. The guard compares file names only. It does not see two PRs that
+clash through an import or a merge that lands after arming. Trunk tests catch
+those after the merge, and `make trunk-revert` reverts them; the revert is not
+automatic.
 
 ## Stale failed check suites
 
@@ -299,7 +345,8 @@ happened to #3264 and #3319 (`review` runs from `synchronize` and
   satisfied, even though `statusCheckRollup.state` reads FAILURE. The tooling
   lists only superseded suites that ended in a failure.
 - `make pr-arm` refuses a PR whose required check has a failed suite behind a
-  newer success and prints the suite and run URL. `scripts/pr_landing.py`
+  newer success and prints the suite and run URL. It does not read suites of
+  `CI` runs that a newer `CI` run replaced. `scripts/pr_landing.py`
   live verification and `make pr-landing-remote` report the failed suite
   instead of the newest result for that name. The green-but-unmerged sweep
   lists these PRs in its digest and never counts them as green.
@@ -328,28 +375,13 @@ happened to #3264 and #3319 (`review` runs from `synchronize` and
   whole run completes, so while the newest CI run is still in progress
   `make pr-rerun` refuses and names that run; `make pr-arm` agrees: a required
   check that failed inside a run still in progress is reported as waiting for
-  that run (as is a placeholder `core` or `results-data` failure), and the
-  `make pr-rerun` advice appears only once the run has completed. After a
-  successful full run the refresh workflow re-runs every failed `CI (text edit)`
-  run on the head, so a placeholder failure stays `waiting` while that
-  refresh run is queued or in progress (and for up to 10 minutes if it has not
-  appeared yet) and `make pr-rerun` is not needed; once the refresh run has
-  completed with the placeholder still failed, past the 10 minutes with no
-  refresh run, or when the full run failed, the refusal and the advice stand. An
-  error reading the refresh runs counts as no refresh run known. While no full
-  CI run is listed for the head at all (a pull request just marked ready starts
-  its full run seconds later), a failed placeholder `core` is `waiting` for up
-  to 10 minutes after that `CI (text edit)` run last updated; past that, or
-  without a timestamp, the refusal and the advice stand.
-  With a successful full run and a failed `CI (text edit)` run on the head,
-  `make pr-rerun` re-runs that run's failed jobs.
+  that run, and the `make pr-rerun` advice appears only once the run has
+  completed.
 - `make pr-status PR=<n>` (or `RUN=<id>`) prints, for each failed job of the
   newest run of each workflow on the head, the failed step and the lines that
   explain it: error markers, failed test ids, the guard an aggregator names.
   Read it before deciding between a fix and `make pr-rerun`. It only reads, it
-  works while a run is still in progress, and it marks a title-or-body-edit
-  placeholder run instead of reporting it as a failure. Log text is untrusted
-  data.
+  works while a run is still in progress. Log text is untrusted data.
 - Phantom rollup: if the rollup shows FAILURE with no failed suite in the
   `filter=latest` listing (as on #2829), re-running changes nothing. Close and
   reopen the PR to make GitHub recompute the rollup, then check the listing
@@ -368,7 +400,8 @@ problem another open PR already fixes; rebase onto the fix instead.
 ## After the merge
 
 A merged pull request leaves its worktree and local branch behind. Retire both
-with `make worktree-finish`, from the primary clone or any worktree:
+with `make worktree-finish`, from the primary clone or any other worktree. A
+session that removes its own working folder can run no further shell command:
 
 ```bash
 gh pr view <n> --json headRefOid --jq .headRefOid
@@ -380,6 +413,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   must be at, and the worktree's `HEAD` must equal it. Use the merged pull
   request's head OID from `gh pr view`; a squash merge keeps that OID only on
   the pull request, not on `develop`.
+- `PR=<n>` proves the merge with that pull request instead of looking one up by
+  branch name. Use it for a pull request from a contributor's fork. Its merged
+  head must equal the worktree's `HEAD`; commits on top are always held.
 - `KEEP_BRANCH=1` removes only the worktree, leaves the local branch at
   `EXPECTED_HEAD_OID`, and needs no merged pull request; it still requires a
   clean tree, every commit on origin and an unlocked worktree.
@@ -397,6 +433,9 @@ make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> APPLY
   (or whose later commits are all integrated) and whose merge commit is in the
   base branch. Anything else is refused with a hold reason, and `APPLY=1` then
   exits without changing anything.
+- A worktree owned by another live agent session is held. Set
+  `BENCHBOX_WORKTREE_TAKEOVER=1` only once that session has stopped working
+  there (`docs/agent/handoffs.md`).
 - `make worktree-remove` removes the worktree but keeps the local branch.
 - A batch leader uses `make batch-finish` instead. It applies this finish to
   the integration worktree only; member worktrees and branches follow its own

@@ -4,11 +4,18 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.benchmark_mixins import DataGenerationMixin
+from benchbox.core.benchmark_mixins import (
+    DataGenerationMixin,
+    open_delimited,
+    require_rows_loaded,
+    require_table_format,
+    table_data_files,
+)
 from benchbox.core.query_catalog_base import QuerySkippedError, TranslatableQueryMixin
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 
@@ -18,9 +25,13 @@ if TYPE_CHECKING:
 
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.contracts import run_categorized_query_benchmark
+from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionError
+from benchbox.core.read_primitives.complexity import PAIR_WIDTHS_OPTION, complexity_probes
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, translate_sampling_query
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
+from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
 from benchbox.utils.file_format import get_delimiter_for_file, is_tpc_format
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
@@ -29,20 +40,29 @@ from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, DataGenerationMixin, BaseBenchmark):
     _source_dialect = "netezza"
     _native_source_passthrough = False
+    query_pairs = PROBES
+    pair_control = Probe("scan_control", "control", "l_quantity > 0 OR l_tax > 0", None, False)
 
     def __init__(
         self,
         scale_factor: float = 1.0,
         output_dir: Optional[Union[str, Path]] = None,
+        *,
+        paired: bool = False,
+        pair_widths: Optional[Sequence[int]] = None,
         **config: Any,
     ):
+        if pair_widths is not None:
+            if paired is not True:
+                raise BenchmarkOptionError("pair_widths requires paired=true")
+            self.query_pairs = PROBES + complexity_probes(pair_widths)
+        self.paired = paired
         config = dict(config)
         quiet = config.pop("quiet", False)
 
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Read Primitives Benchmark"
-        self._version = "1.0"
         self._description = (
             "Read Primitives benchmark - Testing fundamental database read operations using TPC-H schema"
         )
@@ -53,6 +73,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         self.output_dir = output_dir
 
         self.query_manager: ReadPrimitivesQueryManager = ReadPrimitivesQueryManager()
+        self._version = f"{self.query_manager.catalog_version}.0"
         self.data_generator = ReadPrimitivesDataGenerator(scale_factor, self.output_dir, **config)
         bind_default_datagen_backend(self, "read_primitives")
 
@@ -86,7 +107,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         if dialect:
             translated_queries = {}
             for query_id in base_queries.keys():
-                is_variant = self.query_manager.has_variant(query_id, dialect)
+                is_variant = query_id in SAMPLING_QUERIES or self.query_manager.has_variant(query_id, dialect)
                 try:
                     query_sql = self.query_manager.get_query(query_id, dialect=dialect)
                 except QuerySkippedError:
@@ -98,6 +119,11 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             return translated_queries
 
         return base_queries
+
+    def translate_query(self, query_id: Union[int, str], dialect: str) -> str:
+        if str(query_id) in SAMPLING_QUERIES:
+            return translate_sampling_query(str(query_id), dialect)
+        return super().translate_query(query_id, dialect)
 
     def get_all_queries(self) -> dict[str, str]:
         return self.query_manager.get_all_queries()
@@ -114,7 +140,16 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         connection: Any,
         params: Optional[dict[str, Any]] = None,
     ) -> Any:
-        sql = self.get_query(query_id)
+        if query_id in SAMPLING_QUERIES:
+            driver = type(connection).__module__.split(".")[0].lstrip("_")
+            dialect = getattr(connection, "dialect", None) or {
+                "sqlite3": "sqlite",
+                "psycopg": "postgres",
+                "psycopg2": "postgres",
+            }.get(driver, driver)
+            sql = translate_sampling_query(str(query_id), dialect)
+        else:
+            sql = self.get_query(query_id)
 
         if hasattr(connection, "execute"):
             cursor = connection.execute(sql)
@@ -337,6 +372,36 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         logger.info("Loading Read Primitives data into database...")
 
+        table_order = [
+            "region",
+            "nation",
+            "customer",
+            "supplier",
+            "part",
+            "partsupp",
+            "orders",
+            "lineitem",
+        ]
+
+        table_files: dict[str, list[Path]] = {}
+        for table_name in table_order:
+            if table_name not in self.tables:
+                logger.warning(f"Skipping {table_name} - no data file found")
+                continue
+
+            source = self.tables[table_name]
+            data_files = table_data_files(table_name, source)
+            if not data_files:
+                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
+                if tbl_file.exists():
+                    data_files = [tbl_file]
+                else:
+                    logger.warning(f"Skipping {table_name} - data file does not exist: {source}")
+                    continue
+
+            require_table_format(table_name, data_files, {"delimited", "parquet", "delta", "iceberg"})
+            table_files[table_name] = data_files
+
         try:
             schema_sql = self.get_create_tables_sql()
             if ";" in schema_sql:
@@ -354,35 +419,10 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         total_rows = 0
         loaded_tables = 0
 
-        table_order = [
-            "region",
-            "nation",
-            "customer",
-            "supplier",
-            "part",
-            "partsupp",
-            "orders",
-            "lineitem",
-        ]
-
-        for table_name in table_order:
-            if table_name not in self.tables:
-                logger.warning(f"Skipping {table_name} - no data file found")
-                continue
-
-            data_file = Path(self.tables[table_name])
-            tbl_file = data_file.with_suffix(".tbl")
-            if data_file.is_dir():
-                tbl_file = Path(self.output_dir) / f"{table_name}.tbl"
-            if tbl_file.exists():
-                data_file = tbl_file
-            elif not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
-                continue
-
+        for table_name, data_files in table_files.items():
             try:
                 logger.info(f"Loading data for {table_name.upper()}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                rows_loaded = sum(self._load_table_data(connection, table_name, path) for path in data_files)
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -410,9 +450,38 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
 
         rows_loaded = 0
 
+        if data_file.suffix.lower() == ".parquet":
+            from benchbox.core.primitives.generator_base import hive_tpch_columns, iter_hive_parquet_batches
+            from benchbox.utils.datagen_manifest import iter_table_source_batches
+
+            hive_columns = hive_tpch_columns(table_name, [data_file])
+            batches = (
+                iter_hive_parquet_batches([data_file], hive_columns)
+                if hive_columns
+                else iter_table_source_batches("parquet", [data_file])
+            )
+            for batch in batches:
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
+            return rows_loaded
+
+        if data_file.is_dir():
+            from benchbox.utils.datagen_manifest import read_table_source_arrow
+
+            fmt = "delta" if (data_file / "_delta_log").is_dir() else "iceberg"
+            arrow_table = read_table_source_arrow(fmt, [data_file])
+            for batch in arrow_table.to_batches(max_chunksize=10_000):
+                cols = [col.to_pylist() for col in batch.columns[:num_columns]]
+                for row_idx in range(batch.num_rows):
+                    connection.execute(insert_sql, [col[row_idx] for col in cols])
+                    rows_loaded += 1
+            return rows_loaded
+
         delimiter = get_delimiter_for_file(data_file)
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f, delimiter=delimiter)
 
             for row in reader:
@@ -425,7 +494,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 connection.execute(insert_sql, row)
                 rows_loaded += 1
 
-        return rows_loaded
+        return require_rows_loaded(table_name, data_file, rows_loaded)
 
     def _get_default_benchmark_type(self) -> str:
         return "mixed"
@@ -455,6 +524,15 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         from benchbox.core.read_primitives.dataframe_queries import get_skip_for_expression_family
 
         return get_skip_for_expression_family()
+
+    def get_platform_query_rewrites(self, platform_name: str) -> dict[str, Callable[[str], str]]:
+        if platform_name.lower() != "velox":
+            return {}
+        from benchbox.sql_compat.rules.query_adapter.velox_read_primitives_rewrites import (
+            VELOX_READ_PRIMITIVES_REWRITES,
+        )
+
+        return VELOX_READ_PRIMITIVES_REWRITES
 
     def get_platform_skip_queries(self, platform_name: str) -> list[str]:
         name = platform_name.lower()
@@ -490,6 +568,12 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             from benchbox.sql_compat.rules.execution_filter.velox_read_primitives import VELOX_READ_PRIMITIVES_SKIPS
 
             return list(VELOX_READ_PRIMITIVES_SKIPS)
+        if name.startswith("firebolt"):
+            from benchbox.sql_compat.rules.execution_filter.firebolt_read_primitives import (
+                FIREBOLT_READ_PRIMITIVES_SKIPS,
+            )
+
+            return list(FIREBOLT_READ_PRIMITIVES_SKIPS)
         return []
 
     def get_df_platform_skip_queries(self, platform_name: str) -> list[str]:
@@ -502,8 +586,23 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             from benchbox.core.read_primitives.dataframe_queries import get_skip_for_polars
 
             return get_skip_for_polars()
+        if name == "lakesail":
+            from benchbox.core.read_primitives.sampling_frames import SAMPLING_NON_POLARS_EXPRESSION_SKIPS
+
+            return list(SAMPLING_NON_POLARS_EXPRESSION_SKIPS)
         if name == "pyspark":
             from benchbox.core.read_primitives.dataframe_queries import get_skip_for_pyspark
 
             return get_skip_for_pyspark()
         return []
+
+
+from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry
+from benchbox.core.read_primitives.pairs import PAIRED_OPTION
+
+BenchmarkHookRegistry.register_option_specs(
+    "read_primitives",
+    PAIRED_OPTION,
+    PAIR_WIDTHS_OPTION,
+    benchmark_class=ReadPrimitivesBenchmark,
+)

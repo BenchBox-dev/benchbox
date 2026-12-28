@@ -194,6 +194,8 @@ Three intervals are timed: `TDI_HISTORICAL` (from the end of initialization to t
 
 XML parsing is timed. BenchBox reads `CustomerMgmt.xml` inside the historical load, as the project it is based on does (departure `xml-parsed-in-the-timed-load` in `benchbox/core/tpcdi/etl/DEPARTURES.yaml`). On DuckDB the reader is the community extension `webbed`. BenchBox installs and loads it in the load phase, which is not timed, and only when the setting `allow_third_party_extensions` is true. Without the setting the run stops with the owner's message (decision 11 above). BenchBox never enables the setting itself.
 
+Superseded on 2026-12-24, together with decision 11: the owner decided to replace `webbed` with BenchBox's XML reader on DuckDB, as on every other engine, to rerun the published DuckDB results, and to withdraw the old ones from the rankings. DuckDB TPC-DI now needs no extension and no setting.
+
 ## The timing source
 
 The metric uses the monotonic clock. BenchBox reads it once each phase's validation query has committed, and the elapsed times are differences of those readings, rounded up to 0.1 s. The specification takes phase times from the completion records that the validation query writes to `DImessages`. BenchBox reads those records back and stores them in the result (`benchmark.tpcdi.timing.completion_records`) as audit evidence. They are wall-clock times, which can step, so they do not feed the metric. The result carries both, so the difference between the two sources is visible, as decision B7 requires.

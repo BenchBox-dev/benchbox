@@ -600,10 +600,7 @@ def test_starrocks_sourceless_exists_becomes_the_predicate(query_id):
 
 
 def test_starrocks_skips_the_variant_with_an_outer_reference_inside_a_derived_table():
-    queries = TPCHavocBenchmark(scale_factor=0.01).get_platform_skip_queries("starrocks")
-
-    assert "8_v1" in queries
-    assert "1_v7" in queries
+    assert TPCHavocBenchmark(scale_factor=0.01).get_platform_skip_queries("starrocks") == ["8_v1"]
 
 
 def test_singlestore_correlated_exists_variant_joins_a_derived_table_of_matching_keys():

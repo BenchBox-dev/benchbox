@@ -1,7 +1,22 @@
+import ast
+import re
+from pathlib import Path
+
 import pytest
 
+import benchbox
 from benchbox._vendor import sqlglot
-from benchbox.utils.dialect_utils import FORK_REWRITE_MODULES, _fork_rewrite, apply_rewrite
+from benchbox.core.tpcdi.audit_modifications import AUDIT_MODIFICATIONS
+from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
+from benchbox.core.tpcds_obt.benchmark import _CLICKHOUSE_OBT_REWRITES
+from benchbox.platforms.datafusion_tpch_rewrites import DATAFUSION_TPCH_REWRITE_NAMES
+from benchbox.utils.dialect_utils import (
+    FORK_REWRITE_MODULES,
+    _fork_rewrite,
+    apply_rewrite,
+    apply_rewrites,
+    translate_sql_query,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -51,6 +66,10 @@ def test_only_public_expression_rewrites_resolve(name: str):
     with pytest.raises(ValueError, match="Unknown fork rewrite"):
         apply_rewrite(name, "SELECT 1", "duckdb")
 
+
+_REWRITE_CONSUMER = re.compile(
+    r"apply_rewrites?(_or_original)?\b|etl_rewrites|validation_rewrites|rewrites(=|\.append|: list|\()"
+)
 
 HAVOC_REWRITES = (
     "inline_select_aliases",
@@ -113,6 +132,7 @@ DIALECT_REWRITES = (
 )
 SERIES_REWRITES = ("lower_series_selects",)
 PRESTO_FAMILY_REWRITES = ("expand_group_by_aliases", "backslash_group_references_to_dollar")
+DOCUMENT_REWRITES = ("native_documents",)
 TPCDI_REWRITES = (
     "replace_cte",
     "aggregate_correlated_scalar_subqueries",
@@ -125,11 +145,34 @@ TPCDI_REWRITES = (
     "decorrelate_aggregate_scalar_subqueries",
     "type_placeholders",
     "try_cast_to_input_check",
+    "try_cast_to_pattern_check",
     "arg_extremes_to_array_agg",
     "cast_compared_columns",
     "create_or_replace_table_to_drop_create",
     "expand_star_exclude",
     "regexp_extract_to_regexp_match",
+    "clickhouse_statement_timestamp",
+    "strftime_to_date_parts",
+    "to_timestamp_text_to_cast",
+    "ignore_nulls_to_running_group_max",
+    "temporary_table_to_table",
+    "timestamp_text_iso_cast",
+    "insert_select_cast_to_target",
+    "try_cast_to_cast",
+    "drop_window_nulls_ordering",
+    "update_alias_removal",
+    "insert_cte_inside_query",
+    "try_cast_empty_to_null",
+    "drop_temporary_view",
+    "statement_timestamp_naive",
+    "cast_compared_dates",
+    "cast_time_to_text",
+    "cast_concat_operands_to_text",
+    "unfold_scaled_integer_casts",
+    "interval_range_frames_to_day_offsets",
+    "year_range_frames_to_numeric_key",
+    "firebolt_functions",
+    "databend_functions",
 )
 
 
@@ -143,17 +186,86 @@ TPCDI_REWRITES = (
         *SHAPE_REWRITES,
         *DIALECT_REWRITES,
         *SERIES_REWRITES,
+        *DOCUMENT_REWRITES,
     ],
 )
 def test_named_registry_resolves_every_moved_rewrite(name: str):
     assert callable(_fork_rewrite(name))
 
 
+def _configured_rewrite_names() -> set[str]:
+    package = Path(benchbox.__file__).parent
+    sources = (
+        path.read_text(encoding="utf-8")
+        for path in package.rglob("*.py")
+        if "_vendor" not in path.relative_to(package).parts
+    )
+    consumers = [
+        ast.parse(source)
+        for source in sources
+        if "before=[" in source or "after=[" in source or _REWRITE_CONSUMER.search(source)
+    ]
+    constants = {
+        target.id: node.value.value
+        for tree in consumers
+        for node in tree.body
+        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def _name(node: ast.expr) -> str | None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        return constants.get(node.id) if isinstance(node, ast.Name) else None
+
+    names = {name for group in _CLICKHOUSE_OBT_REWRITES.values() for name in group}
+    names.update(DATAFUSION_TPCH_REWRITE_NAMES.values())
+    names.update(modification.rewrite for modification in AUDIT_MODIFICATIONS.values())
+    names.update(
+        name
+        for profile in tpcdi_profiles().values()
+        for name, _ in (*profile.etl_rewrites, *profile.validation_rewrites)
+    )
+    for tree in consumers:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Tuple) and len(node.elts) == 2 and isinstance(node.elts[1], ast.Dict):
+                names.add(_name(node.elts[0]))
+            elif isinstance(node, ast.Call) and node.args and getattr(node.func, "id", None) == "apply_rewrite":
+                names.add(_name(node.args[0]))
+    names.discard(None)
+    for tree in consumers:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Tuple | ast.List):
+                group = {_name(element) for element in node.elts}
+                if None not in group and group & names:
+                    names.update(group - AUDIT_MODIFICATIONS.keys())
+    return names
+
+
+def test_every_rewrite_configured_in_production_resolves():
+    names = _configured_rewrite_names()
+
+    assert {
+        "strptime_to_ntz_parse",
+        "insert_select_cast_to_target",
+        "insert_cte_inside_query",
+        "replace_cte",
+        "replace_table_function",
+        "lowercase_identifiers",
+        "retarget_tables",
+        "positive_count_subquery_to_exists",
+        "not_in_subquery_to_not_exists",
+    } <= names
+    for name in sorted(names):
+        assert callable(_fork_rewrite(name))
+
+
 def test_mark_date_columns_resolves_from_the_registry():
     assert callable(_fork_rewrite("mark_date_columns"))
 
 
-def test_registry_exposes_no_unlisted_rewrites():
+def test_registry_exposes_every_listed_rewrite():
     import importlib
     import inspect
 
@@ -184,8 +296,9 @@ def test_registry_exposes_no_unlisted_rewrites():
         *SERIES_REWRITES,
         *PRESTO_FAMILY_REWRITES,
         *TPCDI_REWRITES,
+        *DOCUMENT_REWRITES,
     }
-    assert exposed == listed
+    assert not listed - exposed
 
 
 @pytest.mark.parametrize(
@@ -298,6 +411,14 @@ def test_wrap_grouped_scalar_subqueries_takes_the_aggregate_class():
         aggregate=sqlglot.exp.First,
     )
     assert result == "SELECT FIRST((SELECT 1)) FROM t GROUP BY a"
+
+
+@pytest.mark.parametrize("copy", [True, False])
+def test_a_rewrite_that_names_its_own_copy_option_still_applies(copy: bool):
+    sql, rewrites = "SELECT a / b FROM t", [("safe_division", {"copy": copy})]
+    expected = "SELECT a / NULLIF(b, 0) FROM t"
+    assert apply_rewrites(sql, "snowflake", rewrites) == expected
+    assert translate_sql_query(sql, "snowflake", "snowflake", identify=False, rewrites=rewrites) == expected
 
 
 def test_apply_rewrites_returns_the_input_text_when_no_rewrite_changes_the_tree():

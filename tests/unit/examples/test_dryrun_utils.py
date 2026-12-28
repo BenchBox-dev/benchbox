@@ -52,13 +52,12 @@ def test_ensure_output_directory_rejects_existing_file(tmp_path: Path) -> None:
         dryrun_utils.ensure_output_directory(target)
 
 
-def test_execute_example_dry_run_filters_warnings_and_uses_fallback_queries(
+def test_execute_example_dry_run_filters_warnings_and_preserves_empty_queries(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(dryrun_utils, "DryRunExecutor", _FakeExecutor)
     monkeypatch.setattr(dryrun_utils, "SystemProfiler", lambda: _FakeProfiler())
     monkeypatch.setattr(dryrun_utils, "print_dry_run_summary", lambda *args, **kwargs: None)
-    monkeypatch.setattr(dryrun_utils, "_load_fallback_queries", lambda _cfg: {"1": "SELECT 1"})
 
     benchmark_config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=0.01)
 
@@ -70,5 +69,6 @@ def test_execute_example_dry_run_filters_warnings_and_uses_fallback_queries(
     )
 
     assert result.warnings == ["Skipped benchmark 'tpch'"]
-    assert result.queries == {"1": "SELECT 1"}
+    assert result.queries == {}
+    assert result.query_preview == {}
     assert saved["summary"].name == "summary.txt"

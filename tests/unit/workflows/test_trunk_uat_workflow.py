@@ -47,10 +47,9 @@ def test_report_job_guards_schedule_only_and_scopes_issue_write_permission():
     jobs = _jobs()
     report = jobs["report"]
     assert "github.event_name == 'schedule'" in report["if"]
-    assert "needs.plan.result != 'success'" in report["if"]
-    assert "needs.plan.outputs.action == 'run'" in report["if"]
+    assert "needs.plan" not in report["if"]
+    assert set(report["needs"]) == set(jobs) - {"report"}
     assert report["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
-    assert "timeout:${job}" in report["steps"][0]["run"]
     issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues")}
     assert issue_writers == {"report"}
 
@@ -120,6 +119,22 @@ def test_evidence_names_include_the_source_sha_survive_a_partial_rerun_and_are_k
         assert step["with"]["overwrite"] is True
     prefixes = {re.sub(r"\$\{\{.*?\}\}", "", step["with"]["name"]) for _, step in evidence}
     assert any(prefix.startswith(trunk_uat.RECORD_PREFIX) for prefix in prefixes)
+
+
+def test_the_admitted_distribution_outlives_the_evidence_it_verifies():
+    (upload,) = _uploads(_jobs()["admit"])
+    assert upload["with"]["retention-days"] == 90
+    assert upload["with"]["overwrite"] is True
+
+
+def test_the_plan_job_installs_what_the_evidence_verification_imports():
+    plan = _jobs()["plan"]
+    commands = [step.get("run", "") for step in plan["steps"]]
+    install = next(index for index, text in enumerate(commands) if "uv sync --locked" in text)
+    decide = next(index for index, text in enumerate(commands) if "scripts/trunk_uat.py plan" in text)
+    assert install < decide
+    assert commands[decide].count("uv run --no-sync -- python ") == 1
+    assert plan["steps"][decide]["env"]["PYTHONPATH"] == "${{ github.workspace }}"
 
 
 def test_a_skipped_or_deferred_run_stops_after_the_plan_job():

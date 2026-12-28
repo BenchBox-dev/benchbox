@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -184,10 +185,16 @@ class TestLoadAndExecute:
     def test_load_data_registers_tables(self, adapter, tmp_path):
         source = tmp_path / "data"
         source.mkdir()
-        adapter._staging = None
-        with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit:
+        adapter._staging = MagicMock()
+        adapter._staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"gs://bucket/path/fp/{table}/" for table in tables
+        }
+        with (
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175, "orders": 15000})),
+            patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
+        ):
             counts, _, meta = adapter.load_data(_benchmark(), None, source)
-        assert set(counts) == {"lineitem", "orders"}
+        assert counts == {"lineitem": 60175, "orders": 15000}
         assert submit.call_count == 2
         assert set(meta["table_uris"]) == {"lineitem", "orders"}
 
@@ -240,13 +247,18 @@ class TestStagingUploadPath:
         source = tmp_path / "data"
         source.mkdir()
         staging = MagicMock()
-        staging.tables_exist.return_value = False
+        staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"gs://bucket/path/fp/{table}/" for table in tables
+        }
         adapter._staging = staging
-        with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit:
+        with (
+            patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175, "orders": 15000})),
+            patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
+        ):
             counts, _, meta = adapter.load_data(_benchmark(), None, source)
-        staging.upload_tables.assert_called_once()
+        staging.stage_dataset.assert_called_once()
         assert submit.call_count == 2
-        assert set(counts) == {"lineitem", "orders"}
+        assert counts == {"lineitem": 60175, "orders": 15000}
         assert set(meta["table_uris"]) == {"lineitem", "orders"}
 
 

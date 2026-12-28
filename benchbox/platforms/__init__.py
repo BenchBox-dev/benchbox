@@ -35,6 +35,7 @@ CitusAdapter|.citus
 CedarDBAdapter|.cedardb
 QuestDBAdapter|.questdb
 GizmoSQLAdapter|.gizmosql
+HardchargerAdapter|.hardcharger
 DatabricksAdapter|.databricks
 BigQueryAdapter|.bigquery
 SnowflakeAdapter|.snowflake
@@ -198,7 +199,7 @@ _EXPORT_NAMES = """\
 PlatformAdapter ConnectionConfig BenchmarkResults DuckDBAdapter MotherDuckAdapter DuckLakeAdapter DataFusionAdapter PolarsAdapter
 ClickHouseAdapter ClickHouseCloudAdapter DatabricksAdapter BigQueryAdapter RedshiftAdapter SnowflakeAdapter
 TrinoAdapter AthenaAdapter SparkAdapter PySparkSQLAdapter FireboltAdapter DatabendAdapter InfluxDBAdapter
-PrestoAdapter PostgreSQLAdapter PgDuckDBAdapter PgMooncakeAdapter CedarDBAdapter QuestDBAdapter GizmoSQLAdapter
+PrestoAdapter PostgreSQLAdapter PgDuckDBAdapter PgMooncakeAdapter CedarDBAdapter QuestDBAdapter GizmoSQLAdapter HardchargerAdapter
 AzureSynapseAdapter
 FabricWarehouseAdapter FabricLakehouseAdapter FabricSparkAdapter StarRocksAdapter SingleStoreAdapter QuantonAdapter
 LakeSailAdapter DorisAdapter PolarsDataFrameAdapter PandasDataFrameAdapter CuDFDataFrameAdapter
@@ -336,6 +337,7 @@ def get_platform_adapter(platform_name: str, **config) -> PlatformAdapter:
         adapter_instance = adapter_class.from_config(config)
     else:
         adapter_instance = adapter_class(**config)
+    adapter_instance.force_upload = bool(config.get("force_upload", False))
 
     if isinstance(getattr(adapter_instance, "platform_config", None), dict):
         adapter_instance.platform_config.setdefault("type", canonical_name)
@@ -554,6 +556,7 @@ pg-duckdb|duckdb_db_path|Path to the DuckDB database file pg_duckdb attaches|{}
 ducklake|metadata_path|DuckLake catalog metadata file path (.ducklake)|{}
 ducklake|data_path|DuckLake Parquet data directory (local path or cloud URI: s3://, gs://, az://)|{}
 ducklake|catalog|DuckLake catalog backend: duckdb, sqlite, or postgres|{'choices': ('duckdb', 'sqlite', 'postgres'), 'default': 'duckdb'}
+ducklake|parquet_compression|Parquet codec for files DuckLake writes (default: zstd)|{'choices': ('zstd', 'snappy', 'gzip', 'none')}
 ducklake|pg_host|PostgreSQL hostname for the postgres catalog backend|{'default': 'localhost'}
 ducklake|pg_port|PostgreSQL port for the postgres catalog backend|{'parser': 'int', 'default': 5432}
 ducklake|pg_database|PostgreSQL database name for the postgres catalog backend (must already exist; DuckLake does not CREATE DATABASE)|{}
@@ -637,6 +640,20 @@ gizmosql|query_timeout|Per-query timeout in seconds; the query is cancelled on t
 gizmosql|ingest_batch_bytes|Target size in bytes of each Arrow ingest batch (below the 16 MiB Flight message limit)|{'parser': 'int', 'default': 8388608}
 gizmosql|session_settings|Session-scoped DuckDB settings as name=value pairs separated by commas; server-wide settings are rejected|{}
 gizmosql|allow_unverified_reuse|Query preloaded tables on a read-only server without comparing row counts to local source files|{'parser': 'parse_bool', 'default': False}
+hardcharger|host|Hardcharger server or cluster endpoint|{'default': 'localhost'}
+hardcharger|port|Hardcharger Chargewire port|{'parser': 'int', 'default': 31337}
+hardcharger|username|Hardcharger username (or set HARDCHARGER_USERNAME)|{}
+hardcharger|password|Hardcharger password (or set HARDCHARGER_PASSWORD)|{}
+hardcharger|auth_token|Hardcharger bearer token used instead of a password (or set HARDCHARGER_AUTH_TOKEN)|{}
+hardcharger|catalog|Catalog to use; it must already be attached on the Hardcharger server|{}
+hardcharger|schema|Schema holding the benchmark tables (default: one schema per benchmark and scale factor)|{}
+hardcharger|tls|Connect with TLS (disable only for local development with allow_insecure_connection)|{'parser': 'parse_bool', 'default': True}
+hardcharger|tls_skip_verify|Skip TLS certificate verification (development only; needs allow_insecure_connection)|{'parser': 'parse_bool', 'default': False}
+hardcharger|tls_ca_cert|Path to a PEM CA bundle used to verify the server certificate|{}
+hardcharger|allow_insecure_connection|Permit plaintext or unverified TLS connections for local development|{'parser': 'parse_bool', 'default': False}
+hardcharger|query_timeout|Per-query timeout in seconds, enforced by the Hardcharger server (0 disables)|{'parser': 'int', 'default': 0}
+hardcharger|session_settings|Hardcharger session settings as name=value pairs separated by commas; server-wide settings are rejected|{}
+hardcharger|allow_unverified_reuse|Query preloaded tables when there is no locally generated data to compare row counts with|{'parser': 'parse_bool', 'default': False}
 synapse|server|Azure Synapse server endpoint (e.g., myworkspace.sql.azuresynapse.net)|{}
 synapse|database|Azure Synapse database name (auto-generated if not specified)|{}
 synapse|username|Azure Synapse username|{}
@@ -748,6 +765,7 @@ clickhouse-server|http_port|ClickHouse HTTP port used for bulk inserts (default 
 duckdb|memory_limit|DuckDB memory limit (e.g. '4GB').|{'default': '8GB'}
 duckdb|threads|Thread pool size for DuckDB (None uses auto detection).|{'parser': 'int'}
 duckdb|temp_directory|Temporary directory for DuckDB spill files.|{}
+duckdb|max_temp_directory_size|DuckDB temporary spill space limit (e.g. '4GB').|{}
 duckdb|allow_third_party_extensions|Allow SKETCH operations on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 sqlite|database_name|Base filename for SQLite database files.|{'default': 'benchbox'}
 sqlite|database_path|Path to the SQLite database file (auto-generated from --benchmark/--scale when omitted)|{}
@@ -759,6 +777,7 @@ fabric-spark|adaptive_enabled|Enable or disable Fabric Spark Adaptive Query Exec
 spark|java_home|Path to the JDK Spark should run under|{}
 spark|driver_memory|Spark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
 pyspark|driver_memory|PySpark driver JVM heap, e.g. 4g or 8g (default 4g)|{}
+pyspark|table_format|Table format for managed tables (parquet, orc, delta, iceberg)|{'choices': ('parquet', 'orc', 'delta', 'iceberg')}
 pyspark|shuffle_partitions|Number of PySpark shuffle partitions|{'parser': 'int'}
 pyspark|allow_third_party_extensions|Allow SKETCH operations in the write-primitives DataFrame workload on DuckDB 2.x to install the datasketches extension from the third-party Query.Farm repository (https://duckdb-extensions.query.farm); without it they are skipped|{'parser': 'parse_bool', 'default': False}
 athena|aws_profile|Named AWS CLI profile to authenticate with|{}
@@ -775,11 +794,14 @@ athena-spark|default_executor_dpu_size|Default executor DPU size (default: 1)|{'
 athena-spark|session_idle_timeout_minutes|Session idle timeout in minutes (default: 15)|{'parser': 'int'}
 athena-spark|timeout_minutes|Calculation timeout in minutes (default: 60)|{'parser': 'int'}
 motherduck|database|MotherDuck database name|{}
+redshift|external_schema|Existing or new external schema for --table-mode external (default: the native schema name plus _external)|{}
+redshift|external_table_action|With --table-mode external: attach reads tables that already exist, create uploads and registers the data|{'choices': ('attach', 'create'), 'default': 'attach'}
 redshift|iam_role|IAM role ARN Redshift COPY assumes to read from S3|{}
 redshift|s3_bucket|S3 bucket for data staging|{}
 redshift|staging_root|S3 path for staging data (e.g., s3://bucket/path)|{}
 snowflake|staging_root|Cloud storage path for staging data|{}
-snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME name for Iceberg tables|{}
+snowflake|iceberg_external_volume|Snowflake EXTERNAL VOLUME for Iceberg tables; STORAGE_BASE_URL must be the bucket or container root|{}
+snowflake|iceberg_catalog|Snowflake catalog integration for Iceberg files in object storage; required for Iceberg external mode|{}
 influxdb|host|InfluxDB server hostname|{'default': 'localhost'}
 influxdb|port|InfluxDB server port (default: 8181 for core mode, 443 for cloud mode; InfluxDB 2 uses 8086)|{'parser': 'int'}
 influxdb|token|InfluxDB authentication token (or set INFLUXDB_TOKEN env var)|{}
@@ -834,6 +856,7 @@ driver_auto_install|Automatically install the requested driver version using uv 
 plan_max_depth|Maximum query-plan tree depth persisted to the plans companion and used for the capture-time size estimate.|{'parser': 'int'}
 plan_capture_timeout_seconds|Timeout in seconds for EXPLAIN plan-capture queries.|{'parser': 'int'}
 force_recreate|Drop and recreate the benchmark database before loading, reusing the existing data files (true or false).|{'parser': 'parse_bool'}
+drop_unrelated_tables|Allow recreating a database to delete tables that do not belong to the benchmark, or that cannot be inspected (true or false).|{'parser': 'parse_bool'}
 """
 
     from benchbox.core.platform_manifest import PLATFORM_MANIFEST
@@ -898,6 +921,10 @@ force_recreate|Drop and recreate the benchmark database before loading, reusing 
     )
     PlatformHookRegistry.register_config_builder(
         "gizmosql", _make_lazy_config_builder(".gizmosql", "_build_gizmosql_config")
+    )
+    PlatformHookRegistry.register_config_builder(
+        platform="hardcharger",
+        builder=_make_lazy_config_builder(module_path=".hardcharger", builder_name="_build_hardcharger_config"),
     )
 
     PlatformHookRegistry.register_config_builder(

@@ -8,7 +8,7 @@ from typing import Any, Callable, Optional
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.plan_capture_phase import (
     propagate_query_execution_metadata,
-    propagate_row_count_validation,
+    raise_for_failed_query,
 )
 from benchbox.core.result_receipt import cursor_result_count
 from benchbox.core.results.fetch_mode import ConversionClock
@@ -271,11 +271,7 @@ class TPCDSThroughputTest:
             clear_data_refreshed_context()
         platform_result = getattr(cursor, "platform_result", None)
         if isinstance(platform_result, dict):
-            propagate_row_count_validation(platform_result, query_result)
-            if platform_result.get("status") == "FAILED":
-                raise RuntimeError(
-                    platform_result.get("error", platform_result.get("row_count_validation_error", "Query failed"))
-                )
+            raise_for_failed_query(platform_result, query_result, "Query failed")
         row_count = cursor_result_count(cursor)
         if hasattr(connection, "commit"):
             connection.commit()
@@ -300,7 +296,6 @@ class TPCDSThroughputTest:
             "query_id": query_display_id,
             "position": position + 1,
             "stream_id": stream_id,
-            "execution_time_seconds": 0.0,
             "success": False,
             "error": None,
             "result_count": 0,
@@ -330,10 +325,9 @@ class TPCDSThroughputTest:
             )
             stream_result.queries_successful += 1
         except Exception as e:
-            execution_time = elapsed_seconds(query_start)
+            query_result.setdefault("execution_time_seconds", elapsed_seconds(query_start))
             query_result.update(
                 {
-                    "execution_time_seconds": execution_time,
                     "success": False,
                     "timed_out": failed_query_status() == TIMED_OUT_QUERY_STATUS,
                     "error": str(e),

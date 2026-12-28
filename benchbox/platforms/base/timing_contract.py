@@ -37,24 +37,28 @@ class TimingContractMixin:
     def fetch_platform_timings(self, connection: Any, statement_ids: Sequence[str]) -> Mapping[str, StatementTiming]:
         return {}
 
+    def fetch_request_timings(
+        self, connection: Any, requests: Sequence[RecordedRequest]
+    ) -> Sequence[StatementTiming | None]:
+        ids = [request.statement_id for request in requests if request.statement_id]
+        fetched = self.fetch_platform_timings(connection, ids) if ids else {}
+        return [fetched.get(request.statement_id) if request.statement_id else None for request in requests]
+
     def probe_statement_id(self, cursor: Any) -> str | None:
         return None
 
     def _statements_for(
         self, connection: Any, requests: Sequence[RecordedRequest]
     ) -> tuple[list[StatementTiming], str | None]:
-        ids = [request.statement_id for request in requests if request.statement_id]
-        fetched: Mapping[str, StatementTiming] = {}
+        fetched: Sequence[StatementTiming | None] = [None] * len(requests)
         failure: str | None = None
-        if ids:
-            try:
-                fetched = self.fetch_platform_timings(connection, ids)
-            except Exception as exc:
-                logger.debug("Platform timing lookup failed: %r", exc)
-                failure = f"platform history lookup failed: {type(exc).__name__}"
+        try:
+            fetched = self.fetch_request_timings(connection, requests)
+        except Exception as exc:
+            logger.debug("Platform timing lookup failed: %r", exc)
+            failure = f"platform history lookup failed: {type(exc).__name__}"
         statements = []
-        for request in requests:
-            found = fetched.get(request.statement_id) if request.statement_id else None
+        for request, found in zip(requests, fetched, strict=True):
             if found is None:
                 statements.append(StatementTiming(request.statement_id, request.kind, request.attempt))
             else:

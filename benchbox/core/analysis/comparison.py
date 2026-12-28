@@ -4,8 +4,10 @@
 
 import json
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from itertools import chain
 from pathlib import Path
 from typing import Any, Mapping, Optional, Union
 
@@ -29,16 +31,19 @@ from benchbox.core.analysis.statistics import (
 )
 from benchbox.core.cost.models import published_total_cost
 from benchbox.core.results.comparison_modes import results_mode_differences
+from benchbox.core.results.execution_variant import read_table_mode
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_execution import (
     DURATION_CONSISTENCY_TOLERANCE_MS,
     query_execution_from_legacy_dict,
 )
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_workload_policy import (
     find_results_query_revision_transitions,
     match_query_transition,
 )
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
+from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +76,8 @@ class PlatformComparison:
         self._validation_result: Optional[ValidationResult] = None
         self._comparison_report: Optional[ComparisonReport] = None
         self._workload_transitions: dict[str, dict[str, Any]] = {}
+        self._common_query_ids: set[str] = set()
+        self._tuning_warnings: list[str] = []
 
     @classmethod
     def from_files(
@@ -79,6 +86,7 @@ class PlatformComparison:
         config: Optional[ComparisonConfig] = None,
     ) -> "PlatformComparison":
         results = []
+        bundles = []
         for path in file_paths:
             path = Path(path)
             if not path.exists():
@@ -90,6 +98,7 @@ class PlatformComparison:
                 legacy = is_legacy_tpcdi_bundle(data)
                 result = _dict_to_benchmark_results(data)
                 results.append(result)
+                bundles.append(data)
             except json.JSONDecodeError as e:
                 raise ValueError(f"Invalid JSON in {path}: {e}") from e
             except Exception as e:
@@ -97,7 +106,12 @@ class PlatformComparison:
             if legacy:
                 raise ValueError(LEGACY_TPCDI_REFUSAL)
 
-        return cls(results, config)
+        comparison = cls(results, config)
+        for result, bundle in zip(results[1:], bundles[1:]):
+            warning = check_tuning_compatibility(bundles[0], bundle)["warning"]
+            if warning:
+                comparison._tuning_warnings.append(f"{results[0].platform} and {result.platform}: {warning}")
+        return comparison
 
     @classmethod
     def from_directory(
@@ -130,7 +144,7 @@ class PlatformComparison:
 
     def validate(self) -> ValidationResult:
         errors: list[str] = []
-        warnings: list[str] = []
+        warnings = list(self._tuning_warnings)
 
         if len(self.results) < 2:
             errors.append("At least two results are required for comparison")
@@ -142,11 +156,18 @@ class PlatformComparison:
         for difference in results_mode_differences(self.results):
             errors.append(f"Results use different measurement modes: {difference}")
 
+        table_modes = {
+            read_table_mode({"config": (r.execution_metadata or {}).get("run_config")})[0] for r in self.results
+        }
+        if len(table_modes) > 1:
+            errors.append(f"Results use different table modes, which are ranked separately: {sorted(table_modes)}")
+
         scale_factors = {r.scale_factor for r in self.results}
         if len(scale_factors) > 1:
             warnings.append(f"Results have different scale factors: {scale_factors}")
 
         common_queries = self._validate_query_overlap(errors, warnings)
+        self._common_query_ids = common_queries
         outliers_detected = self._detect_outliers(warnings)
 
         self._validation_result = ValidationResult(
@@ -211,15 +232,7 @@ class PlatformComparison:
         return common_queries
 
     def _comparable_query_times(self, result: BenchmarkResults) -> dict[str, float]:
-        times = _extract_query_times(result)
-        if not self._workload_transitions:
-            return times
-        benchmark_id = result.benchmark_id or result.benchmark_name
-        return {
-            query_id: time_ms
-            for query_id, time_ms in times.items()
-            if match_query_transition(self._workload_transitions, benchmark_id, query_id) is None
-        }
+        return {qid: ms for qid, ms in _extract_query_times(result).items() if qid in self._common_query_ids}
 
     def _detect_outliers(self, warnings: list[str]) -> list[Any]:
         if self.config.outlier_method == "none":
@@ -448,8 +461,9 @@ class PlatformComparison:
 
         for result in self.results:
             platform = result.platform
-            times = self._comparable_query_times(result)
-            query_times = list(times.values()) if times else []
+            query_times = [
+                query.metrics[platform].mean for query in query_comparisons.values() if platform in query.metrics
+            ]
 
             geo_mean = calculate_geometric_mean(query_times) if query_times else 0.0
             total_time = sum(query_times) if query_times else 0.0
@@ -721,20 +735,17 @@ def _is_comparable(execution) -> bool:
     return execution.status in {"SUCCESS", "UNKNOWN"}
 
 
+def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float]]:
+    havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
+    for row in chain(result.query_results or (), result.per_query_timings or ()):
+        execution = query_execution_from_legacy_dict(row)
+        if execution.query_id and _is_comparable(execution) and execution.execution_time_ms is not None:
+            key = normalize_query_id(execution.query_id) if havoc else execution.query_id
+            yield key, execution.execution_time_ms
+
+
 def _extract_query_ids(result: BenchmarkResults) -> list[str]:
-    query_ids = set()
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        if execution.query_id and _is_comparable(execution):
-            query_ids.add(execution.query_id)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        if execution.query_id and _is_comparable(execution):
-            query_ids.add(execution.query_id)
-
-    return sorted(query_ids)
+    return sorted({key for key, _ in _comparable_samples(result)})
 
 
 def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
@@ -743,20 +754,8 @@ def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
 
 def _extract_query_times(result: BenchmarkResults) -> dict[str, float]:
     samples: dict[str, list[float]] = {}
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        query_id = execution.query_id
-        time_ms = execution.execution_time_ms
-        if query_id and _is_comparable(execution) and time_ms is not None:
-            samples.setdefault(query_id, []).append(time_ms)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        query_id = execution.query_id
-        time_ms = execution.execution_time_ms
-        if query_id and _is_comparable(execution) and time_ms is not None:
-            samples.setdefault(query_id, []).append(time_ms)
+    for query_id, time_ms in _comparable_samples(result):
+        samples.setdefault(query_id, []).append(time_ms)
 
     return {query_id: sum(query_samples) / len(query_samples) for query_id, query_samples in samples.items()}
 
@@ -765,23 +764,7 @@ def _get_query_times_for_query(
     result: BenchmarkResults,
     query_id: str,
 ) -> list[float]:
-    times = []
-
-    for qr in result.query_results or []:
-        execution = query_execution_from_legacy_dict(qr)
-        if execution.query_id == query_id and _is_comparable(execution):
-            time_ms = execution.execution_time_ms
-            if time_ms is not None:
-                times.append(time_ms)
-
-    for timing in result.per_query_timings or []:
-        execution = query_execution_from_legacy_dict(timing)
-        if execution.query_id == query_id and _is_comparable(execution):
-            time_ms = execution.execution_time_ms
-            if time_ms is not None:
-                times.append(time_ms)
-
-    return times
+    return [ms for key, ms in _comparable_samples(result) if key == query_id]
 
 
 def _get_common_queries(results: list[BenchmarkResults]) -> list[str]:

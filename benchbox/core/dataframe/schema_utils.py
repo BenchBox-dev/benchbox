@@ -254,13 +254,15 @@ def _temporal_kind(sql_type: str) -> str:
 
 def translation_schema_columns(schema: Any) -> SchemaColumns:
     kinds: dict[str, set[str]] = {}
-    for columns in extract_schema_columns(schema).values():
+    tables: dict[str, frozenset[str]] = {}
+    for table, columns in extract_schema_columns(schema).items():
+        tables[table] = frozenset(column["name"] for column in columns)
         for column in columns:
             kinds.setdefault(column["name"], set()).add(_temporal_kind(column["type"]))
     return SchemaColumns(
         dates=frozenset(name for name, kind in kinds.items() if kind == {"date"}),
         timestamps=frozenset(name for name, kind in kinds.items() if kind == {"timestamp"}),
-        names=frozenset(kinds),
+        tables=tables,
     )
 
 

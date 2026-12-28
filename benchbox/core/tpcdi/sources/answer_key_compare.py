@@ -27,7 +27,7 @@ class Mismatch:
     data_set: str
     batch: int
     attribute: str
-    digen_value: str
+    generated_value: str
     built_value: str
     approved: bool
 
@@ -37,7 +37,7 @@ class Mismatch:
             "data_set": self.data_set,
             "batch": self.batch,
             "attribute": self.attribute,
-            "digen_value": self.digen_value,
+            recount.GENERATED_VALUE_KEY: self.generated_value,
             "built_value": self.built_value,
             "approved_correction": self.approved,
         }
@@ -71,7 +71,7 @@ def describe(row: AuditRow | None) -> str:
     )
 
 
-def read_digen_audit(path: Path) -> list[AuditRow]:
+def read_generated_audit(path: Path) -> list[AuditRow]:
     rows: list[AuditRow] = []
     with path.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle)
@@ -90,7 +90,7 @@ def read_digen_audit(path: Path) -> list[AuditRow]:
     return rows
 
 
-def digen_audit_files(staging_dir: Path) -> list[str]:
+def generated_audit_files(staging_dir: Path) -> list[str]:
     found = [path.relative_to(staging_dir).as_posix() for path in staging_dir.glob(f"*{AUDIT_SUFFIX}")]
     found += [path.relative_to(staging_dir).as_posix() for path in staging_dir.glob(f"Batch*/*{AUDIT_SUFFIX}")]
     return sorted(found)
@@ -110,7 +110,7 @@ def _indexed(rows: list[AuditRow]) -> dict[tuple[str, int, str, int], AuditRow]:
 def _recount_corrections(staging_dir: Path) -> dict[tuple[str, int, str], tuple[int, int]]:
     return {
         (difference.data_set, difference.batch, difference.attribute): (
-            difference.digen_value,
+            difference.generated_value,
             difference.recount_value,
         )
         for difference in recount.recount_answer_key(staging_dir)
@@ -122,14 +122,14 @@ def _is_approved(
     data_set: str,
     batch: int,
     attribute: str,
-    digen: AuditRow | None,
+    generated: AuditRow | None,
     built: AuditRow | None,
 ) -> bool:
     key = (data_set, batch, attribute)
-    if key not in APPROVED_CORRECTIONS or digen is None or built is None:
+    if key not in APPROVED_CORRECTIONS or generated is None or built is None:
         return False
     try:
-        return corrections.get(key) == (int(digen.value), int(built.value))
+        return corrections.get(key) == (int(generated.value), int(built.value))
     except ValueError:
         return False
 
@@ -137,12 +137,12 @@ def _is_approved(
 def compare_answer_key(staging_dir: Path | str, key: AnswerKey) -> Comparison:
     root = Path(staging_dir)
     corrections = _recount_corrections(root)
-    files = sorted(set(digen_audit_files(root)) | set(key))
+    files = sorted(set(generated_audit_files(root)) | set(key))
     rows_compared = identical = 0
     mismatches: list[Mismatch] = []
     for relative in files:
         path = root / relative
-        digen_rows = read_digen_audit(path) if path.is_file() else []
+        generated_rows = read_generated_audit(path) if path.is_file() else []
         built_rows = key.get(relative)
         if (
             path.is_file()
@@ -150,15 +150,15 @@ def compare_answer_key(staging_dir: Path | str, key: AnswerKey) -> Comparison:
             and path.read_bytes() == render_audit_file(built_rows).encode("utf-8")
         ):
             identical += 1
-        digen_index = _indexed(digen_rows)
+        generated_index = _indexed(generated_rows)
         built_index = _indexed(list(built_rows or ()))
-        for index in {*digen_index, *built_index}:
-            digen, built = digen_index.get(index), built_index.get(index)
+        for index in {*generated_index, *built_index}:
+            generated, built = generated_index.get(index), built_index.get(index)
             rows_compared += 1
             if (
-                digen is not None
+                generated is not None
                 and built is not None
-                and (digen.date, digen.value, digen.dvalue)
+                and (generated.date, generated.value, generated.dvalue)
                 == (
                     built.date,
                     built.value,
@@ -173,9 +173,9 @@ def compare_answer_key(staging_dir: Path | str, key: AnswerKey) -> Comparison:
                     data_set=data_set,
                     batch=batch,
                     attribute=attribute,
-                    digen_value=describe(digen),
+                    generated_value=describe(generated),
                     built_value=describe(built),
-                    approved=_is_approved(corrections, data_set, batch, attribute, digen, built),
+                    approved=_is_approved(corrections, data_set, batch, attribute, generated, built),
                 )
             )
     mismatches.sort(key=lambda m: (m.file, m.data_set, m.batch, m.attribute))

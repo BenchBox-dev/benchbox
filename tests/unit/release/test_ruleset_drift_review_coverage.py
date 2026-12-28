@@ -99,6 +99,7 @@ def _live_develop_ruleset(
                         *(_status_check(context) for context in gate_contexts),
                         _actions_check("hold"),
                         _actions_check("release-v2 probe"),
+                        _actions_check("verify"),
                     ],
                 },
             },

@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_dask_df_20261226_055006_65d15319.json",
+  "bundle_hash": "43cefde1a5bf7b005b4c970063521476097c9cc8639642be612f5775f4915b62",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

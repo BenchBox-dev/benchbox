@@ -33,6 +33,7 @@ class _FakeConnectionError(Exception):
 
 class _FakeRequests:
     ConnectionError = _FakeConnectionError
+    Timeout = TimeoutError
 
     def __init__(self, responses):
         self.responses = list(responses)
@@ -58,6 +59,11 @@ def fake_requests(monkeypatch):
     def install(*responses):
         fake = _FakeRequests(responses)
         monkeypatch.setattr(_dependencies, "requests", fake)
+        cursor = SimpleNamespace(
+            execute=lambda *_a: None, fetchall=list, close=lambda: None, description=[("STATE",), ("SINK_ROWS",)]
+        )
+        connection = SimpleNamespace(cursor=lambda: cursor, close=lambda: None)
+        monkeypatch.setattr(_dependencies, "pymysql", SimpleNamespace(connect=lambda **_k: connection, Error=OSError))
         monkeypatch.setattr("benchbox.platforms.starrocks.stream_load._sleep", lambda _s: None)
         return fake
 

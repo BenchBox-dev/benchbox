@@ -4,14 +4,16 @@ import threading
 from typing import Any
 
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_QUERY_GENERATION, current_entries
 from benchbox.utils.native_datagen import DatagenBackendBinding
 
 QUERY_GENERATOR_KEY = "query_generator"
 
 
 class NativeQueryProvenance:
-    def __init__(self, version: str) -> None:
+    def __init__(self, version: str, benchmark: str) -> None:
         self.version = version
+        self.entries = current_entries(benchmark, PURPOSE_QUERY_GENERATION)
         self._used = False
         self._wrapped: dict[tuple[str, float, int | None, int | None], None] = {}
         self._lock = threading.Lock()
@@ -42,6 +44,7 @@ class NativeQueryProvenance:
             "backend": "native",
             "name": NATIVE_BACKEND_NAME,
             "version": self.version,
+            ENTRIES_FIELD: {PURPOSE_QUERY_GENERATION: self.entries},
             "wrapped_queries": wrapped,
         }
 

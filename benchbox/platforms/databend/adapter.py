@@ -10,7 +10,7 @@ import os
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from benchbox.core.results.timer_scope import (
     REQUEST_KIND_QUERY,
@@ -48,11 +48,13 @@ except ImportError:
 
 
 DEFAULT_DEPLOYMENT = "cloud"
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 _QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.IGNORECASE)
 
 
 class DatabendAdapter(PlatformAdapter):
+    marks_server_database = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
 
@@ -79,7 +81,9 @@ class DatabendAdapter(PlatformAdapter):
         self.database = config.get("database") or os.environ.get("DATABEND_DATABASE") or "benchbox"
         self.admin_database = config.get("admin_database") or "default"
         self.dsn = config.get("dsn") or os.environ.get("DATABEND_DSN")
-        self.deployment_mode = select_adapter_deployment("databend", config, DEFAULT_DEPLOYMENT)
+        server = urlsplit(self.dsn).hostname if self.dsn else self.host
+        default_deployment = "self-hosted" if server in LOOPBACK_HOSTS else DEFAULT_DEPLOYMENT
+        self.deployment_mode = select_adapter_deployment("databend", config, default_deployment)
         self.deployment_selected = self.deployment_mode
         self.deployment_selected_class = deployment_class("databend", self.deployment_mode)
         self.ssl = self._coerce_bool(config.get("ssl"), self.deployment_mode == DEFAULT_DEPLOYMENT)
@@ -227,10 +231,17 @@ class DatabendAdapter(PlatformAdapter):
             return f"{dsn}{separator}sslmode=disable"
         return dsn
 
+    def open_session(self) -> Any:
+        from databend_driver import BlockingDatabendClient
+
+        connection = self._get_blocking_connection(BlockingDatabendClient(self._build_dsn(self.admin_database)))
+        connection.exec(f"USE {self._quote_identifier(self.database)}")
+        return connection
+
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databend connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         dsn = self._build_dsn(self.admin_database)
         self.log_very_verbose(f"Databend connection: host={self.host}, database={self.database}")
@@ -259,6 +270,11 @@ class DatabendAdapter(PlatformAdapter):
                 connection.close()
             self.logger.error(f"Failed to connect to Databend: {e}")
             raise
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.databend_tpcdi import DatabendTPCDIHooks
+
+        return DatabendTPCDIHooks(self)
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
@@ -629,13 +645,9 @@ class DatabendAdapter(PlatformAdapter):
         return [self._row_tuple(row) for row in connection.query_iter(sql)]
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            database = self.database.replace("'", "''")
-            rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
-            return [str(row[0]).lower() for row in rows]
-        except Exception as e:
-            self.logger.debug(f"Failed to list Databend tables: {e}")
-            return []
+        database = self.database.replace("'", "''")
+        rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
+        return [str(row[0]).lower() for row in rows]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:
@@ -669,6 +681,9 @@ class DatabendAdapter(PlatformAdapter):
             text = "\n".join([str(row.values()[0]) if hasattr(row, "values") else str(row) for row in plan_rows])
             return text or None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.debug(f"Failed to get Databend query plan: {e}")
             return None
 
@@ -769,7 +784,7 @@ class DatabendAdapter(PlatformAdapter):
             return False
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
         finally:
             if connection and hasattr(connection, "close"):
                 connection.close()
@@ -864,7 +879,7 @@ class DatabendAdapter(PlatformAdapter):
             self.get_target_dialect(),
             strip_primary_keys=True,
             strip_foreign_keys=True,
-            type_map={"CHAR": "VARCHAR"},
+            type_map={"CHAR": "VARCHAR", "TIME": "VARCHAR"},
         )
 
     def _extract_table_name(self, statement: str) -> str | None:

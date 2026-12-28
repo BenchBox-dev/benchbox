@@ -14,6 +14,11 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(PrestoAdapter, "relation_kinds", lambda *_: {})
+
+
 @pytest.fixture()
 def presto_stubs(monkeypatch):
 
@@ -413,10 +418,12 @@ class TestPrestoAdapter:
 
         mock_cursor = Mock()
         mock_cursor.fetchone.return_value = (12,)
+        mock_cursor.fetchall.return_value = []
         mock_connection = Mock()
         mock_connection.cursor.return_value = mock_cursor
 
         adapter = PrestoAdapter(catalog="hive", schema="analytics", staging_root="s3://benchbox/staging")
+        adapter.table_mode = "external"
 
         benchmark = Mock()
         benchmark.tables = {"orders": [Path("/tmp/orders.parquet")]}
@@ -805,23 +812,17 @@ class TestPrestoAdapter:
         )
         cursor = Mock()
         cursor.fetchall.return_value = [("id", "bigint", "", ""), ("name", "varchar", "", "")]
-        with (
-            patch.object(adapter, "_validate_identifier", return_value=True),
-            patch("benchbox.platforms.presto_trino_adapter_base.load_file_batches") as batches,
-        ):
-            batches.return_value = 1
-            result = adapter._load_table_data(
-                cursor,
-                "orders",
-                data_file,
-                "hive",
-                "default",
-                benchmark=Mock(tables={"orders": data_file}),
-                data_source=data_source,
-            )
+        result = adapter._load_table_data(
+            cursor,
+            "orders",
+            data_file,
+            "hive",
+            "default",
+            benchmark=Mock(tables={"orders": data_file}),
+            data_source=data_source,
+        )
         assert result == (1, 1)
-        assert batches.call_args.kwargs["dialect"].delimiter == ","
-        assert batches.call_args.kwargs["column_types"] == ["bigint", "varchar"]
+        assert '[["1","Alice"]]' in cursor.execute.call_args.args[0]
 
     def test_load_table_data_without_context_keeps_heuristic(self, presto_stubs, tmp_path):
 

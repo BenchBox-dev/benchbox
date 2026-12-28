@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.utils.resource_limits import MemorySnapshot
 from tests.uat import docker_assets, managed_runtime, matrix
@@ -83,20 +86,15 @@ def test_preflight_warns_on_high_load(tmp_path):
 
 
 def test_enumerate_filters_dataframe_against_sql_only():
-    raw = {
-        "platforms": {"include": ["polars-df"]},
-        "benchmarks": {"include": ["vector_search", "tpch"]},
-        "scales": {"rungs": [0.01]},
-    }
-    cells = enum_phase.enumerate_cells(_cfg(raw))
-    benches = {c.benchmark for c in cells}
-    assert "vector_search" not in benches
-    assert "tpch" in benches
+    info = matrix.load_benchmarks()["vector_search"]
+    sql_only = replace(info, supports_dataframe=False)
+    rule = compatibility_rule_for("polars-df", "vector_search", sql_only)
+    assert rule is not None and rule.rule_id == "uat.compat.dataframe.sql_only_benchmark"
 
 
 def test_enumerate_records_compatibility_pruned_cells():
     raw = {
-        "platforms": {"include": ["polars-df"]},
+        "platforms": {"include": ["dask-df"]},
         "benchmarks": {"include": ["vector_search", "tpch"]},
         "scales": {"rungs": [0.01, 0.1]},
     }
@@ -106,32 +104,21 @@ def test_enumerate_records_compatibility_pruned_cells():
     assert {c.benchmark for c in result.cells} == {"tpch"}
     assert len(result.compatibility_pruned) == 2
     pruned = result.compatibility_pruned[0]
-    assert pruned.platform == "polars-df"
+    assert pruned.platform == "dask-df"
     assert pruned.benchmark == "vector_search"
-    assert pruned.rule_id == "uat.compat.dataframe.sql_only_benchmark"
+    assert pruned.rule_id == "uat.compat.dask-df.vector_search.benchmark_gate"
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
 
 
-def test_enumerate_uses_registry_supports_dataframe_without_name_fallback():
+@pytest.mark.parametrize("platform", ["polars-df", "pandas-df", "pyspark-df"])
+def test_enumerate_admits_native_vector_dataframes(platform):
     raw = {
-        "platforms": {"include": ["polars-df"]},
+        "platforms": {"include": [platform]},
         "benchmarks": {"include": ["vector_search"]},
         "scales": {"rungs": [0.01]},
     }
-    benchmarks = {
-        "vector_search": matrix.BenchmarkInfo(
-            benchmark_id="vector_search",
-            category="AI/ML",
-            default_scale=0.01,
-            min_scale=0.01,
-            scale_options=(0.01,),
-            supports_dataframe=True,
-        )
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw), benchmarks=benchmarks)
-
-    assert [(c.platform, c.benchmark, c.scale) for c in result.cells] == [("polars-df", "vector_search", 0.01)]
+    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
+    assert [(c.platform, c.benchmark, c.scale) for c in result.cells] == [(platform, "vector_search", 0.01)]
     assert result.compatibility_pruned == ()
 
 
@@ -175,10 +162,10 @@ def test_enumerate_records_datafusion_clickhouse_pruned_benchmark_gates():
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
 
     assert {(c.platform, c.benchmark) for c in result.cells} == {
-        ("clickhouse-local", "vector_search"),
         ("clickhouse-local", "tpch"),
         ("datafusion", "metadata_primitives"),
         ("datafusion", "tpch"),
+        ("clickhouse-local", "vector_search"),
     }
     pruned = {(c.platform, c.benchmark): c for c in result.compatibility_pruned}
     expected_pruned = {
@@ -227,11 +214,11 @@ def test_enumerate_records_dataframe_pruned_mutation_and_maintenance_gates():
         assert pruned[(platform, "write_primitives")].rule_id == (
             f"uat.compat.{platform}.write_primitives.benchmark_gate"
         )
-    assert "tpcdi" not in {c.benchmark for c in result.cells}
+    tpcdi_dataframe = {"dask-df", "datafusion-df", "pandas-df", "polars-df", "pyspark-df"}
+    assert {c.platform for c in result.cells if c.benchmark == "tpcdi"} == tpcdi_dataframe
     tpcdi_rows = [c for c in result.compatibility_pruned if c.benchmark == "tpcdi"]
-    assert tpcdi_rows
     assert {c.rule_id for c in tpcdi_rows} == {
-        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS
+        f"uat.compat.{p}.tpcdi.benchmark_gate" for p in matrix.DATAFRAME_PLATFORMS if p not in tpcdi_dataframe
     }
     assert all(c.reason == tpcdi_refusal(platform=c.platform) for c in tpcdi_rows)
     assert result.candidate_count == len(result.cells) + len(result.compatibility_pruned)
@@ -243,23 +230,42 @@ def test_tpcdi_runs_on_duckdb_at_every_generable_scale_and_is_refused_elsewhere_
     assert compatibility_rule_for("duckdb", "tpcdi", info) is None
     for scale in (0.01, 0.1, 1.0, 3.0, 5.0, 100.0):
         assert compatibility_rule_for("duckdb", "tpcdi", info, scale=scale) is None
-    other_rule = compatibility_rule_for("datafusion", "tpcdi", info)
+    other_rule = compatibility_rule_for("snowflake", "tpcdi", info)
     assert other_rule is not None
-    assert other_rule.reason == tpcdi_refusal(platform="datafusion")
+    assert other_rule.reason == tpcdi_refusal(platform="snowflake")
     for scale in (0.5, 2.0, 3.5):
         ungenerable = compatibility_rule_for("duckdb", "tpcdi", info, scale=scale)
         assert ungenerable is not None
         assert f"scale {scale:g} has no source" in ungenerable.reason
 
 
-def test_tpcdi_uat_command_runs_every_phase_together_and_allows_the_xml_extension():
-    argv = matrix.benchbox_run_argv("duckdb", "tpcdi", 0.01, phases="load,power")
+def test_clickhouse_server_tpcdi_is_pruned_only_while_uat_launches_an_older_server():
+    info = matrix.load_benchmarks()["tpcdi"]
+    compose_file = docker_assets.docker_platform_spec("clickhouse-server").compose_files[-1]
+    launched = re.search(r"clickhouse-server:(\d+)\.(\d+)", compose_file.read_text(encoding="utf-8"))
+    profile = profile_for("clickhouse-server")
+    assert launched is not None
+    assert profile is not None
+    older = tuple(map(int, launched.groups())) < tuple(map(int, profile.qualified_version.split(".")[:2]))
 
-    assert argv[argv.index("--phases") + 1] == "generate,load,power"
-    assert argv[argv.index("--platform-option") + 1] == "allow_third_party_extensions=true"
+    for scale in (0.01, 0.1, 1.0):
+        rule = compatibility_rule_for("clickhouse-server", "tpcdi", info, scale=scale)
+        assert (rule is not None) == older
+
+
+@pytest.mark.parametrize("platform", ["cedardb", "databend", "doris", "postgresql", "starrocks"])
+def test_tpcdi_stays_planned_on_servers_uat_launches_at_a_supported_version(platform):
+    info = matrix.load_benchmarks()["tpcdi"]
+    for scale in (0.01, 0.1, 1.0):
+        assert compatibility_rule_for(platform, "tpcdi", info, scale=scale) is None
+
+
+def test_tpcdi_uat_command_runs_every_phase_together():
+    for platform in ("duckdb", "datafusion", "clickhouse-local", "polars-df"):
+        command = matrix.benchbox_run_argv(platform, "tpcdi", 0.01, phases="load,power")
+        assert command[command.index("--phases") + 1] == "generate,load,power"
     tpch = matrix.benchbox_run_argv("duckdb", "tpch", 0.01, phases="load,power")
     assert tpch[tpch.index("--phases") + 1] == "load,power"
-    assert "allow_third_party_extensions=true" not in tpch
 
 
 def test_enumerate_keeps_release_gate_runtime_envelopes_for_diagnostic_sweeps():
@@ -347,68 +353,22 @@ def test_enumerate_records_pg_family_release_gate_compatibility_pruning():
     assert "datavault" not in timescaledb_caps.unsupported_benchmarks
 
 
-def test_enumerate_prunes_sqlite_tpcds_obt_release_gate_scales_that_timed_out():
+@pytest.mark.parametrize("runtime_envelopes", [False, True])
+def test_sqlite_prunes_decimal_tables_at_every_scale(runtime_envelopes):
     raw = {
         "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds_obt"]},
-        "compatibility": {"release_gate_runtime_envelopes": True},
+        "benchmarks": {"include": ["tpcds", "tpcds_obt", "ssb"]},
+        "compatibility": {"release_gate_runtime_envelopes": runtime_envelopes},
         "scales": {"rungs": [0.01, 0.1, 1.0]},
     }
-
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [("sqlite", "tpcds_obt", 0.01)]
-    pruned = {cell.scale: cell for cell in result.compatibility_pruned}
-    assert sorted(pruned) == [0.1, 1.0]
-    assert pruned[0.1].rule_id == "uat.compat.sqlite.tpcds_obt.sf0.1.release_gate_runtime_envelope"
-    assert pruned[1.0].rule_id == "uat.compat.sqlite.tpcds_obt.sf1.release_gate_runtime_envelope"
-    for cell in pruned.values():
-        assert cell.status == "blocked"
-        assert "1200s" in cell.reason
-    assert "query 35" in pruned[0.1].reason
-    assert "518-column" in pruned[1.0].reason
-    assert "PR #1904" in pruned[1.0].evidence
-
-
-def test_enumerate_prunes_sqlite_tpcds_release_gate_scale_ladder():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds"]},
-        "compatibility": {"release_gate_runtime_envelopes": True},
-        "scales": {"rungs": [0.01, 0.1, 1.0]},
+    assert [(c.benchmark, c.scale) for c in result.cells] == [("ssb", 0.01), ("ssb", 0.1), ("ssb", 1.0)]
+    assert {(c.benchmark, c.scale) for c in result.compatibility_pruned} == {
+        (benchmark, scale) for benchmark in ("tpcds", "tpcds_obt") for scale in (0.01, 0.1, 1.0)
     }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert result.cells == ()
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.compatibility_pruned] == [
-        ("sqlite", "tpcds", 0.01),
-        ("sqlite", "tpcds", 0.1),
-        ("sqlite", "tpcds", 1.0),
-    ]
     for cell in result.compatibility_pruned:
-        assert cell.rule_id == "uat.compat.sqlite.tpcds.release_gate_runtime_envelope"
-        assert cell.status == "blocked"
-        assert "1200s" in cell.reason
-        assert "query 13" in cell.reason
-        assert "2026-08-25" in cell.evidence
-
-
-def test_enumerate_keeps_sqlite_tpcds_without_release_gate_runtime_envelopes():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds"]},
-        "scales": {"rungs": [0.01, 0.1, 1.0]},
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [
-        ("sqlite", "tpcds", 0.01),
-        ("sqlite", "tpcds", 0.1),
-        ("sqlite", "tpcds", 1.0),
-    ]
-    assert result.compatibility_pruned == ()
+        assert cell.rule_id == f"uat.compat.sqlite.{cell.benchmark}.benchmark_gate"
+        assert "DECIMAL" in cell.reason and "DuckDB" in cell.reason
 
 
 def test_enumerate_prunes_datafusion_datavault_release_gate_scale_ladder():
@@ -447,21 +407,6 @@ def test_enumerate_keeps_datafusion_datavault_without_release_gate_runtime_envel
         ("datafusion", "datavault", 0.01),
         ("datafusion", "datavault", 0.1),
         ("datafusion", "datavault", 1.0),
-    ]
-    assert result.compatibility_pruned == ()
-
-
-def test_enumerate_keeps_sqlite_tpcds_obt_without_release_gate_runtime_envelopes():
-    raw = {
-        "platforms": {"include": ["sqlite"]},
-        "benchmarks": {"include": ["tpcds_obt"]},
-        "scales": {"rungs": [0.01]},
-    }
-
-    result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
-
-    assert [(cell.platform, cell.benchmark, cell.scale) for cell in result.cells] == [
-        ("sqlite", "tpcds_obt", 0.01),
     ]
     assert result.compatibility_pruned == ()
 
@@ -682,7 +627,10 @@ def test_execute_managed_docker_tears_down_platform_before_next_starts(tmp_path)
     assert all("-v" in argv and "--remove-orphans" in argv for argv in down_commands)
 
 
-def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_mocker(
+    removal_works, tmp_path, monkeypatch
+):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
     monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
     docker_assets.resolve_container_cli.cache_clear()
@@ -707,8 +655,12 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 return docker_assets.DockerCommandResult(argv_tuple, 0, f"local    {leaked_volume}\n", "")
             if argv_tuple[:3] == ("mocker", "volume", "rm"):
                 volume_calls.append(argv_tuple)
-                return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
-            return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+                return docker_assets.DockerCommandResult(argv_tuple, 0 if removal_works else 1, "", "")
+            if _docker_verb(argv) == "ps":
+                return _healthy_ps_result(argv)
+            if _docker_verb(argv) == "stats":
+                return _healthy_stats_result(argv)
+            return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
         def recording_runner(platform, benchmark, scale, **kwargs):
             return CellResult(
@@ -732,10 +684,10 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
                 sleep_fn=lambda _s: None,
             )
 
-        assert outcome.aborted is False
+        assert outcome.aborted is not removal_works
         sweep_events = [e for e in outcome.docker_events if e.action == "volume-sweep"]
         assert len(sweep_events) == 1
-        assert sweep_events[0].status == "ok"
+        assert sweep_events[0].status == ("ok" if removal_works else "failed")
         assert leaked_volume in sweep_events[0].message
         assert ("mocker", "volume", "ls") in volume_calls
         assert ("mocker", "volume", "rm", leaked_volume) in volume_calls
@@ -1281,7 +1233,7 @@ def test_execute_starrocks_requires_backend_liveness_and_runtime_memory(monkeypa
             return docker_assets.DockerCommandResult(call, 1, "", "BE heartbeat pending")
         if "stats" in call:
             return _healthy_stats_result(argv, limit="8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks readiness",
@@ -1326,7 +1278,7 @@ def test_execute_starrocks_reconciles_mismatched_mocker_runtime(monkeypatch, tmp
         if "stats" in call:
             stats_calls += 1
             return _healthy_stats_result(argv, limit="1GB" if stats_calls == 1 else "8GiB")
-        return docker_assets.DockerCommandResult(call, 0, "", "")
+        return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
         "starrocks resource reconcile",
@@ -2214,7 +2166,7 @@ def test_execute_outcome_carries_compatibility_pruned_cells(tmp_path):
     cfg = validate_config(
         {
             "name": "compat",
-            "platforms": {"include": ["polars-df"]},
+            "platforms": {"include": ["dask-df"]},
             "benchmarks": {"include": ["vector_search", "tpch"]},
             "scales": {"rungs": [0.01]},
         }
@@ -2229,7 +2181,7 @@ def test_execute_outcome_carries_compatibility_pruned_cells(tmp_path):
 
     assert len(outcome.results) == 1
     assert len(outcome.compatibility_pruned) == 1
-    assert outcome.compatibility_pruned[0].rule_id == "uat.compat.dataframe.sql_only_benchmark"
+    assert outcome.compatibility_pruned[0].rule_id == "uat.compat.dask-df.vector_search.benchmark_gate"
 
 
 def test_execute_downgrades_passed_cell_with_query_failure_result(tmp_path):
@@ -2930,13 +2882,13 @@ def test_execute_readiness_check_requests_ps_all(tmp_path):
 def test_enumerate_prunes_ai_primitives_on_platforms_without_ai_functions():
     raw = {
         "platforms": {"include": ["duckdb", "sqlite", "spark"]},
-        "benchmarks": {"include": ["ai_primitives", "tpch"]},
+        "benchmarks": {"include": ["ai_primitives", "ssb"]},
         "scales": {"rungs": [0.01]},
     }
 
     result = enum_phase.enumerate_cells_with_pruning(_cfg(raw))
 
-    assert {c.benchmark for c in result.cells} == {"tpch"}
+    assert {c.benchmark for c in result.cells} == {"ssb"}
     assert {(c.platform, c.benchmark) for c in result.compatibility_pruned} == {
         ("duckdb", "ai_primitives"),
         ("sqlite", "ai_primitives"),

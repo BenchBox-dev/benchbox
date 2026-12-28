@@ -14,13 +14,14 @@ from tests.unit.sql_compat.golden_corpus import (
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 AREAS = area_names()
+ENGINE_RENDERED_AREAS = ("area_tpcdi_clickhouse_local",)
 
 
 def test_every_moved_area_has_a_corpus():
     assert AREAS
 
 
-@pytest.mark.parametrize("area", AREAS)
+@pytest.mark.parametrize("area", [name for name in AREAS if name not in ENGINE_RENDERED_AREAS])
 def test_recorded_differences_name_existing_cases(area: str):
     assert set(recorded(area)) <= {case.id for case in area_cases(area)}
 

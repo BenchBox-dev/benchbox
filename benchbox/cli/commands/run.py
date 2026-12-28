@@ -30,6 +30,7 @@ from benchbox.cli.composite_params import (
     ValidationConfig,
 )
 from benchbox.cli.database import DatabaseManager
+from benchbox.cli.datagen_parts import run_requested_part
 from benchbox.cli.exceptions import (
     CloudStorageError,
     ErrorContext,
@@ -45,22 +46,25 @@ from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.logo import rich_logo
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.cli.output import ResultExporter
-from benchbox.cli.platform import (
-    get_platform_manager,
-)
+from benchbox.cli.platform import get_platform_manager
 from benchbox.cli.platform_hooks import PlatformOptionError
 from benchbox.cli.progress import BenchmarkProgress, should_show_progress
 from benchbox.cli.publication_guard import PUBLISH_LABEL_HELP, enforce_maintainer_label
+from benchbox.cli.run_pairs import report_pairs, validate_paired_request
 from benchbox.cli.run_platform_resolution import (
     BENCHMARK_ALIASES as BENCHMARK_ALIASES,
     _apply_benchmark_default_scale,
     _apply_dataframe_suffix_mode as _apply_dataframe_suffix_mode,
-    _build_data_organization_from_tuning as _build_data_organization_from_tuning,
     _check_benchmark_platform_compatibility,
     _check_platforms_status,
     _parse_plat_bench_options,
     _platform_option_config_entries,
+    _refuse_parquet_codec_for_delimited_files,
+    _requested_table_codec,
+    _resolve_input_layout,
     _resolve_platform_mode,
+    _resolve_table_format_compression,
+    _table_format_option_entries,
     normalize_benchmark_name,
 )
 from benchbox.cli.run_resolution import (
@@ -70,6 +74,7 @@ from benchbox.cli.run_resolution import (
 )
 from benchbox.cli.shared import console, silence_output
 from benchbox.cli.system import SystemProfiler
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -87,10 +92,8 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
     resolve_dataframe_tuning_config,
 )
-from benchbox.core.benchmark_registry import get_presort_table_configs, presort_capable_benchmarks
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    DEFAULT_OUTPUT_COMPRESSION_TYPE,
     NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
@@ -107,17 +110,22 @@ from benchbox.core.schemas import ExecutionContext
 from benchbox.core.seed_limits import validate_seed_for_backend
 from benchbox.core.tpc_disclaimer import official_mode_disclaimer
 from benchbox.core.tpc_spec import refresh_functions_enabled, require_full_spec
+from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.compression import CompressionManager
-from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE, CompressionManager
+from benchbox.utils.datagen_backend import (
+    DatagenBackendError,
+    DatagenBackendSelection,
+    resolve_datagen_backend,
+)
 from benchbox.utils.input_validation import MAX_QUERY_ID_LENGTH
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.output_path import normalize_output_root
 from benchbox.utils.printing import fatal, replay_quiet_output_on_failure
 from benchbox.utils.runtime_env import DriverAutoInstallRefused, InvalidDriverVersion
 
 logger = logging.getLogger(__name__)
-DATA_ORGANIZATION_ENV = "BENCHBOX_DATA_ORGANIZATION_CONFIG_JSON"
 
 
 def _reject_official_fallback(s: types.SimpleNamespace, resolution: TuningResolution) -> None:
@@ -169,39 +177,6 @@ def _apply_platform_optimization_overrides(
             platform_optimizations.liquid_clustering_enabled = True
 
     platform_optimizations.__post_init__()
-
-
-def _resolve_data_organization_payload(
-    benchmark_name: str | None,
-    presort: str | None,
-    tuning_payload: dict[str, Any] | None,
-) -> dict[str, Any] | None:
-    if presort not in {"parquet-sorted", "delta-sorted", "iceberg-sorted"}:
-        return tuning_payload
-
-    if tuning_payload is not None:
-        if presort in {"delta-sorted", "iceberg-sorted"}:
-            payload = dict(tuning_payload)
-            payload["output_format"] = "delta" if presort == "delta-sorted" else "iceberg"
-            return payload
-        return tuning_payload
-
-    benchmark_key = (benchmark_name or "").lower()
-    output_format_map = {
-        "parquet-sorted": "parquet",
-        "delta-sorted": "delta",
-        "iceberg-sorted": "iceberg",
-    }
-    output_format = output_format_map[presort]
-
-    table_configs = get_presort_table_configs(benchmark_key) if benchmark_key else None
-    if table_configs:
-        return {"table_configs": table_configs, "output_format": output_format}
-
-    if benchmark_key:
-        supported = ", ".join(sorted(presort_capable_benchmarks()))
-        raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
-    return tuning_payload
 
 
 def _render_post_run_charts(
@@ -350,6 +325,7 @@ def _export_orchestrated_result(
         exported_files = exporter.export_result(result, formats)
     _print_tuning_verification_summary(result, quiet=bool(quiet))
     _print_template_evidence_warning(result, quiet=bool(quiet))
+    report_pairs(result, benchmark, quiet=quiet)
     return exported_files
 
 
@@ -464,7 +440,7 @@ def _complete_benchmark_option_value(specs: dict[str, Any], key: str, value_pref
         stem, tail = "", value_prefix
     return [
         CompletionItem(f"{stem}{choice}", help=target.help or "")
-        for choice in (str(choice) for choice in target.choices)
+        for choice in (str(value).lower() if isinstance(value, bool) else str(value) for value in target.choices)
         if choice.startswith(tail)
     ]
 
@@ -492,6 +468,8 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
     comp_config = s.compression or CompressionConfig()
     s.comp_config = comp_config
     s.compression_cli_set = s.compression is not None
@@ -507,7 +485,6 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.show_query_plans = s.show_plans
 
     s.table_format_value = s.table_format.format if s.table_format else None
-    s.table_format_compression = s.table_format.compression if s.table_format else "snappy"
     s.table_format_partition_cols = tuple(s.table_format.partition_cols) if s.table_format else ()
 
     val_config = s.validation or ValidationConfig()
@@ -636,6 +613,10 @@ def _parse_queries_list(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
     max_queries = 100
+    if s.benchmark == "tpchavoc":
+        from benchbox.validation.bundle import TPCHAVOC_CANONICAL_VARIANTS
+
+        max_queries = len(TPCHAVOC_CANONICAL_VARIANTS)
     if len(queries_to_run) > max_queries:
         console.print(f"[red]❌ Too many queries: {len(queries_to_run)} (max {max_queries})[/red]")
         if s.logger:
@@ -813,23 +794,20 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             sorted_ingestion_method=s.sorted_ingestion_method,
             parsed_platform_options=s.parsed_platform_options,
         )
+        s.data_organization_payload = _resolve_input_layout(s, _env_disables_compression())
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
-        s.ctx.exit(1)
-
-    data_organization_payload = _build_data_organization_from_tuning(s.loaded_unified_config)
-    try:
-        data_organization_payload = _resolve_data_organization_payload(
-            s.benchmark, s.presort, data_organization_payload
-        )
-    except ValueError as exc:
-        console.print(f"[red]❌ {exc}[/red]")
-        s.ctx.exit(1)
-    s.data_organization_payload = data_organization_payload
-    if data_organization_payload is None:
+        ctx: click.Context = s.ctx
+        ctx.exit(1)
+    if s.data_organization_payload is None:
         os.environ.pop(DATA_ORGANIZATION_ENV, None)
     else:
-        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(data_organization_payload)
+        os.environ[DATA_ORGANIZATION_ENV] = json.dumps(s.data_organization_payload)
+        if s.benchmark and normalize_benchmark_name(s.benchmark) == "datavault":
+            console.print(
+                "[yellow]⚠️ datavault organizes only its TPC-H source files; "
+                "the Data Vault tables are not organized.[/yellow]"
+            )
 
     if not resolve_dataframe:
         return
@@ -914,7 +892,9 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
 
 
 def _capture_resolved_run_plan(s: types.SimpleNamespace) -> ResolvedRunPlan:
-    return capture_resolved_run_plan(s, canonical_tuning_mode=_canonical_tuning_mode(s))
+    return capture_resolved_run_plan(
+        s, canonical_tuning_mode=_canonical_tuning_mode(s), requested_table_codec=_requested_table_codec(s)
+    )
 
 
 def _enforce_full_spec(s: types.SimpleNamespace) -> None:
@@ -941,21 +921,46 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
         s.ctx.exit(1)
 
 
+def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    s.resolved_datagen_backend = resolve_datagen_backend(
+        s.benchmark,
+        requested=getattr(s, "datagen_backend", None),
+        scale_factor=s.scale,
+        data_organization=s.data_organization_payload is not None,
+        benchmark_options=getattr(s, "parsed_benchmark_options", None),
+    )
+
+
+def _datagen_backend_option_entries(
+    s: types.SimpleNamespace, resolved: DatagenBackendSelection | None
+) -> dict[str, Any]:
+    if resolved is None:
+        return {}
+    return {
+        "datagen_backend": resolved.backend,
+        **({"datagen_backend_version": resolved.backend_version} if resolved.backend_version is not None else {}),
+        **({"datagen_backend_explicit": True} if getattr(s, "datagen_backend", None) is not None else {}),
+    }
+
+
 def _resolve_run_request(
     s: types.SimpleNamespace,
     *,
-    apply_default_scale: bool,
+    from_command_line: bool,
     tuning_non_interactive: bool | None = None,
 ) -> None:
-    _apply_cli_adapter(s)
-    if apply_default_scale:
+    if from_command_line:
         _apply_benchmark_default_scale(s)
+        s.requested_compression = s.compression
+        _resolve_table_format_compression(s)
+    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
+    validate_paired_request(s)
     if not s.dry_run:
         s.billable_acknowledgement = _enforce_billable_acknowledgement(s)
 
@@ -965,13 +970,9 @@ def _resolve_run_request(
     _check_benchmark_platform_compatibility(s)
     _resolve_tuning(s, non_interactive_override=tuning_non_interactive)
     _resolve_data_organization(s)
-    s.resolved_datagen_backend = resolve_datagen_backend(
-        s.benchmark,
-        requested=getattr(s, "datagen_backend", None),
-        scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
-        benchmark_options=s.parsed_benchmark_options,
-    )
+    if from_command_line and s.data_organization_payload is None:
+        _refuse_parquet_codec_for_delimited_files(s)
+    _resolve_run_datagen_backend(s)
     backend = s.resolved_datagen_backend.backend
     validate_seed_for_backend(
         s.seed, s.benchmark, backend, streams=getattr(s, "concurrency", None), scale_factor=s.scale
@@ -1004,7 +1005,7 @@ def _validate_output_dir(s: types.SimpleNamespace) -> None:
 
 def _prepare_run_state(s: types.SimpleNamespace) -> None:
     s.run_request = _current_run_request(s)
-    _resolve_run_request(s, apply_default_scale=True)
+    _resolve_run_request(s, from_command_line=True)
 
     s.database_config = None
     s.benchmark_config = None
@@ -1045,31 +1046,19 @@ def _build_benchmark_config(
         **({"df_tuning_config": plan.dataframe_tuning_config} if plan.dataframe_tuning_config else {}),
         **({"data_organization": dict(plan.data_organization)} if plan.data_organization is not None else {}),
         **({"seed": plan.seed} if plan.seed is not None else {}),
-        **(
-            {
-                "datagen_backend": s.resolved_datagen_backend.backend,
-                **(
-                    {"datagen_backend_version": s.resolved_datagen_backend.backend_version}
-                    if s.resolved_datagen_backend.backend_version is not None
-                    else {}
-                ),
-                **({"datagen_backend_explicit": True} if getattr(s, "datagen_backend", None) is not None else {}),
-            }
-            if getattr(s, "resolved_datagen_backend", None) is not None
-            else {}
-        ),
+        **_datagen_backend_option_entries(s, plan.datagen_backend),
         **({"power_iterations": plan.iterations} if plan.iterations is not None else {}),
         **_stream_timeout_config_entries(s),
         **({"validation_mode": s.validation_mode} if s.validation_mode is not None else {}),
         **({"cache_dir": str(Path.home() / ".benchbox" / "datagen")} if s.global_cache else {}),
-        **({"table_format": s.table_format_value} if s.table_format_value is not None else {}),
-        **({"table_format_compression": s.table_format_compression} if s.table_format_compression is not None else {}),
+        **_table_format_option_entries(s),
         **(
             {"table_format_partition_cols": list(s.table_format_partition_cols)}
             if s.table_format_partition_cols
             else {}
         ),
         **({"presort": s.presort} if s.presort is not None else {}),
+        **({"file_layout": s.file_layout} if getattr(s, "file_layout", None) is not None else {}),
         **_strict_translation_config_entry(s),
         **_platform_option_config_entries(s),
         **({"benchmark_options": s.parsed_benchmark_options} if s.parsed_benchmark_options else {}),
@@ -1174,7 +1163,7 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
 _SUBSCALE_WARNING_TAILS = {
     "tpch": ("TPC-H", "Power@Size", "   QphH@Size is not computed."),
     "tpcds": ("TPC-DS", "Power@Size", "   See _sources/tpcds-subscale-contract.md for the data contract."),
-    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3, not DIGen output."),
+    "tpcdi": ("TPC-DI", "TPC_DI_RPS", "   The data is a downsample of native scale factor 3."),
 }
 
 
@@ -1225,7 +1214,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1252,16 +1241,7 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
         )
         logger.debug(f"Executing dry run with output directory: {s.dry_run}")
     dry_run_executor = DryRunExecutor(output_dir=s.dry_run)
-    preview_platform = None
-    if database_config is None and s.execution_mode != "data_only":
-        preview_platform = s.platform_key
-    dry_run_result = dry_run_executor.execute_dry_run(
-        benchmark_config,
-        system_profile,
-        database_config,
-        preview_platform=preview_platform,
-        preview_platform_note=getattr(s, "dry_run_db_config_error", None),
-    )
+    dry_run_result = dry_run_executor.execute_dry_run(benchmark_config, system_profile, database_config)
 
     if logger:
         logger.debug("Dry run completed")
@@ -1277,9 +1257,8 @@ def _run_dry_run(s: types.SimpleNamespace) -> None:
     if s.test_execution_type == "data_only":
         console.print(f"[dim]Data generation preview for {s.benchmark} at scale {s.scale}[/dim]")
     else:
-        console.print(
-            f"[dim]Configuration and queries previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]"
-        )
+        contents = "Configuration and queries" if "queries_dir" in saved_files else "Configuration"
+        console.print(f"[dim]{contents} previewed for {s.benchmark} on {s.platform} at scale {s.scale}[/dim]")
 
     if saved_files:
         console.print("\n[dim]Output files saved to:[/dim]")
@@ -1322,10 +1301,7 @@ def _dry_run_build_db_config(s: types.SimpleNamespace, db_manager: DatabaseManag
     except InvalidDriverVersion:
         raise
     except RuntimeError as exc:
-        if logger:
-            logger.debug(f"Driver not installed, using minimal config for dry run: {exc}")
-        s.dry_run_db_config_error = str(exc).splitlines()[0]
-        database_config = None
+        raise click.ClickException(f"Cannot configure {s.platform_key} for dry run: {exc}") from exc
     promote_tuning_provenance(database_config, s.tuning_enabled, s.tuning_source_value, s.tuning_template_ref)
     if logger:
         logger.debug("Database configuration created for dry run")
@@ -1394,7 +1370,7 @@ def _run_direct(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1469,8 +1445,7 @@ def _direct_handle_result(
                 )
             else:
                 console.print(f"\n[green]✅ Benchmark completed: {result.validation_status}[/green]")
-            if getattr(result, "tpcdi", None):
-                console.print(f"Label: {official_mode_disclaimer('tpcdi')}", soft_wrap=True)
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
             _print_results_location(exported_files)
@@ -1508,7 +1483,7 @@ def _direct_handle_result(
             iterations=s.resolved_run_plan.iterations,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
         if result_cli_failure_reason(result):
             s.ctx.exit(1)
@@ -1598,7 +1573,7 @@ def _run_data_or_load_only(s: types.SimpleNamespace) -> None:
     benchmark_info = bench_manager.benchmarks[s.benchmark]
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if logger:
@@ -1711,7 +1686,7 @@ def _data_or_load_handle_result(
             iterations=s.resolved_run_plan.iterations,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
     else:
         _emit_load_failure_marker(result)
@@ -1824,10 +1799,10 @@ def _data_or_load_handle_result(
         "Force a rerun: all, datagen, upload, or datagen,upload (bare --force means all). "
         "datagen: regenerates the local data files and deletes the existing target database before the run, "
         "the same as --platform-option force_recreate=true: a local database file or directory is deleted; on a "
-        "remote platform the database is dropped (Snowflake drops only this benchmark's tables and its tuning "
-        "metadata; Databricks truncates every table in the schema); platforms that cannot drop a database refuse. "
-        "upload: re-uploads data to remote storage even when a valid copy exists; deletes no database and no local "
-        "data. all: both."
+        "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
+        "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
+        "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
+        "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )
 @click.option("-v", "--verbose", count=True, help="Verbose output (-vv for debug)")
@@ -1862,8 +1837,8 @@ def _data_or_load_handle_result(
         "With --capture-plans, control capture detail: --no-analyze-plans (the default "
         "when omitted) captures the static (estimated) plan with no re-execution; "
         "--analyze-plans opts into post-measurement EXPLAIN ANALYZE for actual "
-        "timing/cardinality on platforms that support it (DuckDB, MotherDuck, PostgreSQL, "
-        "GizmoSQL). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
+        "timing or row counts where supported (DuckDB, MotherDuck, PostgreSQL, CedarDB, "
+        "GizmoSQL, Hardcharger). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
     ),
 )
 @advanced_option(
@@ -1934,6 +1909,15 @@ def _data_or_load_handle_result(
     type=click.Choice(["parquet-sorted", "delta-sorted", "iceberg-sorted"], case_sensitive=False),
     default=None,
     help="Pre-sort data into open table formats (parquet-sorted, delta-sorted, iceberg-sorted).",
+)
+@advanced_option(
+    "--file-layout",
+    type=str,
+    default=None,
+    help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
+    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
+    "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
 @advanced_option(
     "--validation",
@@ -2104,6 +2088,13 @@ def _data_or_load_handle_result(
     default=False,
     help="Disable post-benchmark statement overhead probe.",
 )
+@advanced_option(
+    "--datagen-part",
+    "datagen_part",
+    type=str,
+    default=None,
+    help="Generate only part K/N (or A-B/N) of a native dataset; use `benchbox datagen`.",
+)
 @click.pass_context
 @host_guarded("run", skip=lambda kwargs: bool(kwargs.get("dry_run")))
 def run(
@@ -2135,6 +2126,7 @@ def run(
     compression: CompressionConfig | None,
     table_format: TableFormatConfig | None,
     presort: str | None,
+    file_layout: str | None,
     validation: ValidationConfig | None,
     platform_option_pairs: tuple[tuple[str, str], ...],
     benchmark_option_pairs: tuple[tuple[str, str], ...],
@@ -2163,6 +2155,7 @@ def run(
     allow_greybeam_inline_load: bool = False,
     acknowledge_billable_platform: bool = False,
     datagen_backend: str | None = None,
+    datagen_part: str | None = None,
 ) -> None:
     from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
@@ -2170,7 +2163,12 @@ def run(
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
-    exit_if_run_refused(benchmark, platform=platform, phases=phases, iterations=iterations, official=official)
+    if datagen_part is not None:
+        return run_requested_part(ctx)
+    platform = tpcdi_platform(platform, benchmark)
+    exit_if_run_refused(
+        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+    )
 
     if publish:
         enforce_maintainer_label(publish_label)
@@ -2205,6 +2203,7 @@ def run(
         compression=compression,
         table_format=table_format,
         presort=presort,
+        file_layout=file_layout,
         validation=validation,
         platform_option_pairs=platform_option_pairs,
         benchmark_option_pairs=benchmark_option_pairs,

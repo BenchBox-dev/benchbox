@@ -83,8 +83,13 @@ def _make_pandas_impl(spec: _ObtQuerySpec) -> Callable[[DataFrameContext], Any]:
             mask = _FILTER_OPS[op](table[column], value)
             table = table[mask]
         if spec.group_keys:
+            means = {
+                alias: table[column].astype("float64") for alias, column, func in spec.aggregations if func == "mean"
+            }
+            table = table.assign(**means)
             named_aggs = {
-                alias: (column, "nunique" if func == "n_unique" else func) for alias, column, func in spec.aggregations
+                alias: (alias if alias in means else column, "nunique" if func == "n_unique" else func)
+                for alias, column, func in spec.aggregations
             }
             result = table.groupby(list(spec.group_keys), as_index=False, dropna=False).agg(**named_aggs)
         else:
@@ -112,6 +117,8 @@ def _pandas_scalar(table: Any, column: str, func: str) -> Any:
     if func == "count":
         return int(_materialize(table[column].count()))
     values = table[column]
+    if func == "mean":
+        values = values.astype("float64")
     if func == "n_unique":
         return int(_materialize(values.nunique()))
     return float(_materialize(getattr(values, func)()))

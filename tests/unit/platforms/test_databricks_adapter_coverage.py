@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -643,7 +644,7 @@ class TestCreateExternalTables:
         data_files = {"orders": "dbfs:/Volumes/main/bench/orders.parquet"}
 
         cursor = MagicMock()
-        cursor.fetchall.return_value = [("main", "orders", False)]
+        cursor.fetchall.return_value = []
         cursor.fetchone.return_value = (1500,)
         connection = MagicMock()
         connection.cursor.return_value = cursor
@@ -1609,14 +1610,6 @@ class TestGetExistingTables:
         assert "lineitem" in result
         assert "tmp_view" not in result
 
-    def test_returns_empty_list_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_conn.cursor.side_effect = RuntimeError("fail")
-
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
-
 
 class TestGetPlatformMetadata:
     def test_returns_spark_version_and_catalogs(self):
@@ -2399,6 +2392,35 @@ class TestUploadToUcVolumeMainBody:
         assert "orders" in result
         assert result["orders"] == "dbfs:/Volumes/cat/sch/vol/orders.parquet"
 
+    @pytest.mark.parametrize("interrupted", [False, True])
+    def test_manifest_is_uploaded_only_after_all_data(self, tmp_path, interrupted):
+        adapter = _make_adapter()
+        steps = []
+        data_files = {}
+        for name in ("orders", "lineitem"):
+            data_files[name] = tmp_path / f"{name}.parquet"
+            data_files[name].write_bytes(b"PAR1")
+        manifest = tmp_path / "manifest.json"
+        manifest.write_text("{}", encoding="utf-8")
+
+        def upload(table_name, *_args, **_kwargs):
+            if interrupted and steps:
+                raise ConnectionError("upload stopped")
+            steps.append(table_name)
+            return f"dbfs:/Volumes/cat/sch/vol/{table_name}.parquet"
+
+        with (
+            patch.dict("sys.modules", {"databricks.sdk": MagicMock()}),
+            patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None),
+            patch.object(adapter, "_resolve_uc_manifest_path", return_value=manifest),
+            patch.object(adapter, "_upload_table_to_uc", side_effect=upload),
+            patch.object(adapter, "_upload_manifest_to_uc_volume", side_effect=lambda *_args: steps.append("manifest")),
+            pytest.raises(ConnectionError) if interrupted else contextlib.nullcontext(),
+        ):
+            adapter._upload_to_uc_volume(data_files, "dbfs:/Volumes/cat/sch/vol", tmp_path)
+
+        assert steps == (["orders"] if interrupted else ["orders", "lineitem", "manifest"])
+
     def test_skips_missing_files_with_warning(self, tmp_path):
         adapter = _make_adapter()
 
@@ -2488,11 +2510,12 @@ class TestMaybeUploadToUcVolume:
     def test_uploads_when_data_is_local_and_uc_volume_path(self, tmp_path):
         adapter = _make_adapter()
 
-        data_files = {"orders": tmp_path / "orders.parquet"}
+        data_files = {"orders": tmp_path / "orders.tbl"}
+        data_files["orders"].write_text("1|\n")
         stage_root = "dbfs:/Volumes/cat/sch/vol"
 
         mock_conn = MagicMock()
-        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"}
+        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.tbl"}
 
         with patch.object(adapter, "_ensure_uc_volume_exists"):
             with patch.object(adapter, "_upload_to_uc_volume", return_value=uploaded):

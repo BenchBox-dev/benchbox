@@ -17,6 +17,7 @@ from typing import Any, Callable, cast
 from urllib.parse import urlparse, urlunparse
 
 from benchbox.core.transactional.staging_keys import leading_key_columns
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import create_table_shape, is_create_table, translate_ddl
 
 from ..utils.dependencies import (
@@ -41,6 +42,14 @@ from .base.mysql_wire import (
     NoOpTableTuningMixin,
     build_database_config,
 )
+from .stream_load_labels import (
+    LABEL_EXISTS,
+    PUBLISH_TIMEOUT,
+    SUCCESS,
+    new_label,
+    sent_row_count,
+    wait_until_visible,
+)
 
 DORIS_DIALECT = "doris"
 
@@ -61,6 +70,17 @@ _DEFAULT_STREAM_LOAD_MAX_FILTER_RATIO = "0"
 _DEFAULT_BUCKETS = 10
 _BACKEND_READY_TIMEOUT_S = 120.0
 _BACKEND_READY_POLL_S = 2.0
+
+
+class _VisibleLoadResponse:
+    status_code = 200
+
+    def __init__(self, label: str, rows: int) -> None:
+        self._result = {"Status": SUCCESS, "Label": label, "NumberLoadedRows": rows}
+        self.text = str(self._result)
+
+    def json(self) -> dict[str, Any]:
+        return self._result
 
 
 def _stream_load_text_body(data: bytes) -> bytes:
@@ -123,7 +143,9 @@ _TPCH_BITMAP_COLUMNS: dict[str, list[str]] = {
 }
 
 
-_CTAS_RE = re.compile(r"^(?P<head>\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\S+)\s+AS\b(?P<rest>.*)$", re.I | re.S)
+_CTAS_RE = re.compile(
+    r"^(?P<head>\s*CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\S+)\s+AS\b(?P<rest>.*)$", re.I | re.S
+)
 
 _PIPES_AS_CONCAT_SQL = "SET sql_mode = CONCAT(@@sql_mode, ',PIPES_AS_CONCAT')"
 
@@ -193,6 +215,13 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     connection_operation_name = "Doris connection"
     current_database_sql = "SELECT database()"
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not DorisAdapter:
+            return None
+        from benchbox.platforms.doris_tpcdi import DorisTPCDIHooks
+
+        return DorisTPCDIHooks(self)
 
     @property
     def platform_name(self) -> str:
@@ -536,6 +565,8 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     def _stream_load_put(self, url: str, data: bytes | Callable[[], Any], headers: dict):
         if _requests is None:
             raise ImportError("Doris Stream Load requires the 'requests' package")
+        headers = dict(headers)
+        label = headers.setdefault("label", new_label(url.split("/")[-2]))
         kwargs = {
             "auth": (self.username, self.password),
             "timeout": 1800,
@@ -569,8 +600,6 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                         )
                         resp = _put_once(rewritten)
 
-                return resp
-
             except (_requests.exceptions.ConnectionError, _requests.exceptions.Timeout) as exc:
                 if attempt == _max_attempts - 1:
                     raise
@@ -579,8 +608,41 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                     f"Stream Load connection error (attempt {attempt + 1}/{_max_attempts}), retrying in {wait}s: {exc}"
                 )
                 time.sleep(wait)
+                continue
+
+            if resp.status_code != 200 or resp.json().get("Status") != LABEL_EXISTS:
+                return resp
+            if wait_until_visible(functools.partial(self._stream_load_label_state, label), label=label):
+                return _VisibleLoadResponse(label, self._sent_row_count(data, headers, label))
+            if attempt == _max_attempts - 1:
+                return resp
+            self.logger.warning(f"Stream Load {label} was aborted; sending it again")
 
         raise RuntimeError("unreachable")
+
+    def _stream_load_label_state(self, label: str) -> str:
+        scheme = "https" if self.use_tls else "http"
+        url = f"{scheme}://{self.host}:{self.http_port}/api/{self.database}/get_load_state"
+        try:
+            resp = _requests.get(
+                url,
+                params={"label": label},
+                auth=(self.username, self.password),
+                timeout=30,
+                verify=self.ca_cert_path if self.ca_cert_path else self.verify_ssl,
+            )
+            return str(resp.json().get("data"))
+        except (_requests.exceptions.RequestException, ValueError) as exc:
+            self.logger.warning(f"Could not read the state of Stream Load {label}: {exc}")
+            return "UNKNOWN"
+
+    @staticmethod
+    def _sent_row_count(data: bytes | Callable[[], Any], headers: dict, label: str) -> int:
+        if not callable(data):
+            return sent_row_count([data], headers, label)
+        with cast(Any, data)() as body:
+            chunks = iter(functools.partial(body.read, 1 << 20), b"") if hasattr(body, "read") else body
+            return sent_row_count(chunks, headers, label)
 
     def _stream_load_headers(
         self,
@@ -613,7 +675,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
 
         result = resp.json()
         status = result.get("Status")
-        if status not in ("Success", "Publish Timeout"):
+        if status not in (SUCCESS, PUBLISH_TIMEOUT):
             message = result.get("Message", "Unknown error")
             error_url = result.get("ErrorURL", "")
             if error_url:
@@ -636,6 +698,11 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
             self.logger.warning(message)
         if unselected_rows > 0:
             self.logger.warning(f"{context} skipped {unselected_rows} row(s) via Doris WHERE filtering")
+
+        if status == PUBLISH_TIMEOUT:
+            label = result["Label"]
+            if not wait_until_visible(functools.partial(self._stream_load_label_state, label), label=label):
+                raise RuntimeError(f"{context} transaction {label} was aborted after Publish Timeout")
 
         return result
 
@@ -707,7 +774,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                 chunk_num += 1
                 chunk_table = pa.Table.from_batches([batch])
                 buffer = io.BytesIO()
-                pq.write_table(chunk_table, buffer, compression="snappy")
+                pq.write_table(chunk_table, buffer, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
                 chunk_bytes = buffer.getvalue()
                 self.log_verbose(
                     f"Stream Load Parquet chunk {chunk_num} for {table_name}: {len(chunk_bytes):,} bytes ({len(chunk_table):,} rows)"
@@ -886,6 +953,10 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
 
         return platform_info
 
+    def add_ctas_replication(self, stmt: str) -> str:
+        properties = f"PROPERTIES ('replication_num' = '{self.replication_num}')"
+        return _CTAS_RE.sub(lambda match: f"{match['head']} {properties} AS{match['rest']}", stmt, count=1)
+
     def _translate_create_table(self, stmt: str, scale_factor: float | None = None) -> str:
         if not is_create_table(stmt):
             return stmt
@@ -897,13 +968,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
         source_dialect = DORIS_DIALECT if "`" in stmt else "standard"
         table_name, columns, _ = create_table_shape(stmt, source_dialect)
         if not columns:
-            return _CTAS_RE.sub(
-                lambda match: (
-                    f"{match['head']} PROPERTIES ('replication_num' = '{self.replication_num}') AS{match['rest']}"
-                ),
-                stmt,
-                count=1,
-            )
+            return self.add_ctas_replication(stmt)
         key_model = self.table_model if self.table_model in {"duplicate", "aggregate", "unique"} else "duplicate"
         tpch_keys = _TPCH_TABLE_KEYS.get(table_name, [])
         key_columns = tpch_keys if tpch_keys and set(tpch_keys) <= set(columns) else []

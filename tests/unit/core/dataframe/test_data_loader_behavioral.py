@@ -17,7 +17,6 @@ from benchbox.core.dataframe.data_loader import (
     FormatConverter,
     LoadedTable,
     SchemaMapper,
-    _compute_source_hash,
     get_tpch_column_names,
 )
 from benchbox.core.dataframe.tuning.write_config import (
@@ -205,7 +204,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is True
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is not None
 
     def test_has_cached_data_with_missing_shard(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -230,7 +229,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_get_cached_files_sharded(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -249,6 +248,9 @@ class TestDataCacheShardedManifest:
                 },
             },
         }
+
+        for name in ("lineitem.1.parquet", "lineitem.2.parquet"):
+            (cache_path / name).touch()
 
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
@@ -282,7 +284,7 @@ class TestDataCacheShardedManifest:
         manifest_path = cache_path / "_manifest.json"
         manifest_path.write_text("not valid json")
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
 
 class TestDataCacheClearBranches:
@@ -357,30 +359,6 @@ class TestCacheManifestEdgeCases:
         }
         manifest = CacheManifest.from_dict(data)
         assert manifest.tables == {}
-
-
-class TestSourceHashShards:
-    def test_hash_with_list_paths(self, tmp_path):
-        shard1 = tmp_path / "customer.tbl.1"
-        shard2 = tmp_path / "customer.tbl.2"
-        shard1.write_text("shard1")
-        shard2.write_text("shard2")
-
-        tables = {"customer": [shard1, shard2]}
-        hash_val = _compute_source_hash(tmp_path, tables)
-
-        assert isinstance(hash_val, str)
-        assert len(hash_val) == 12
-
-    def test_hash_with_nonexistent_shard_skipped(self, tmp_path):
-        real_file = tmp_path / "customer.tbl.1"
-        real_file.write_text("data")
-
-        tables = {"customer": [real_file, tmp_path / "missing.tbl.2"]}
-        hash_val = _compute_source_hash(tmp_path, tables)
-
-        assert isinstance(hash_val, str)
-        assert len(hash_val) == 12
 
 
 class TestDataLoaderFormatDetection:

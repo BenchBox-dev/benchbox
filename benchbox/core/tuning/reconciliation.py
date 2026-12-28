@@ -20,6 +20,7 @@ from benchbox.core.tuning.capability_registry import (
     is_not_rendered_at_execution,
     not_rendered_reason,
 )
+from benchbox.core.tuning.hnsw_settings import HNSW_SETTINGS_MECHANISM
 from benchbox.core.tuning.interface import TuningType, UnifiedTuningConfiguration
 from benchbox.core.tuning.introspection import normalize_identifier, statement_index_columns, statement_table
 
@@ -431,7 +432,15 @@ def applied_tuning_counts(
     types: set[str] = set()
     for name in requested_types:
         if name == "session_config":
-            if any(statement.phase == PHASE_SESSION for statement in applied):
+            if any(
+                statement.phase == PHASE_SESSION and statement.mechanism != HNSW_SETTINGS_MECHANISM
+                for statement in applied
+            ):
+                types.add(name)
+            continue
+        if name == HNSW_SETTINGS_MECHANISM:
+            unused = any(entry.startswith(f"{name}:") for entry in dropped)
+            if not unused and any(statement.mechanism == name for statement in applied):
                 types.add(name)
             continue
         tuning_type = _TUNING_TYPE_VALUES.get(name)

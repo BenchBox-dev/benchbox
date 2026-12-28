@@ -60,6 +60,7 @@ class RecordedRequest:
     kind: str
     statement_id: str | None = None
     attempt: int = 1
+    evidence: Any | None = None
 
 
 class RequestLedger:
@@ -75,9 +76,13 @@ class RequestLedger:
         return tuple(self._requests)
 
     def add_request(
-        self, kind: str = REQUEST_KIND_QUERY, statement_id: str | None = None, attempt: int = 1
+        self,
+        kind: str = REQUEST_KIND_QUERY,
+        statement_id: str | None = None,
+        attempt: int = 1,
+        evidence: Any | None = None,
     ) -> RecordedRequest:
-        request = RecordedRequest(kind=kind, statement_id=statement_id, attempt=attempt)
+        request = RecordedRequest(kind=kind, statement_id=statement_id, attempt=attempt, evidence=evidence)
         self._requests.append(request)
         return request
 

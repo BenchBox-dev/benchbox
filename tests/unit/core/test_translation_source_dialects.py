@@ -37,6 +37,7 @@ DUCKDB_SOURCE_BENCHMARKS = (
     "vector_search",
     "write_primitives",
     "metadata_primitives",
+    "semi_structured",
 )
 
 ALLOWLIST_PATH = Path(__file__).with_name("translation_bypass_allowlist.json")

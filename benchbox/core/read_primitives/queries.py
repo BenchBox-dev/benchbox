@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from benchbox.core.query_catalog_base import BaseQueryCatalogMixin
 from benchbox.core.read_primitives.catalog import load_primitives_catalog
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, translate_sampling_query
 
 
 class ReadPrimitivesQueryManager(BaseQueryCatalogMixin):
@@ -16,6 +17,11 @@ class ReadPrimitivesQueryManager(BaseQueryCatalogMixin):
     def catalog_version(self) -> int:
 
         return self._catalog_version
+
+    def get_query(self, query_id: str, dialect: str | None = None) -> str:
+        if dialect and query_id in SAMPLING_QUERIES:
+            return translate_sampling_query(query_id, dialect)
+        return super().get_query(query_id, dialect)
 
     def get_query_category(self, query_id: str) -> str:
         try:

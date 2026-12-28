@@ -529,7 +529,11 @@ def _render_sentinel(reading: StatusReading) -> list[str]:
     state = reading.sentinel
     if state.running:
         return [f"sentinel: running (pid {state.pid}, pid file {state.pid_path})"]
-    installed = "LaunchAgent installed" if state.installed else "LaunchAgent not installed; make heavy-sentinel-install"
+    installed = (
+        "LaunchAgent installed"
+        if state.installed
+        else "LaunchAgent not installed; make heavy-sentinel SENTINEL_ARGS=install"
+    )
     return [f"sentinel: not running ({installed})"]
 
 

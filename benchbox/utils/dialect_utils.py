@@ -9,9 +9,9 @@ from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from functools import cache
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 _SELECT_TRANSFORMS_MARKER = "_benchbox_select_transforms"
 
@@ -60,7 +60,7 @@ def _eliminate_starrocks_qualify() -> None:
 
 def _prepare_starrocks_expression(expression):
     _eliminate_starrocks_qualify()
-    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date")
+    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date", copy=False)
 
 
 SCHEMA_DDL_SCOPE = "schema_ddl"
@@ -101,7 +101,7 @@ def _restore_rollup_row(expression, tgt: str):
     strategy = ROLLUP_EMPTY_INPUT_ROW_STRATEGIES.get(tgt)
     if strategy is None:
         return expression
-    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy)
+    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy, copy=False)
 
 
 NO_IDENTIFY_DIALECTS = frozenset(
@@ -169,7 +169,7 @@ BACKSLASH_GROUP_REFERENCE_DIALECTS = frozenset({"clickhouse", "duckdb", "postgre
 class SchemaColumns:
     dates: frozenset[str] = frozenset()
     timestamps: frozenset[str] = frozenset()
-    names: frozenset[str] = frozenset()
+    tables: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -441,6 +441,54 @@ def resolve_sql_dialect(platform_or_dialect: str) -> str:
     return resolved
 
 
+_WORDS_BEFORE_AN_OPERAND = frozenset(
+    [
+        "all",
+        "and",
+        "any",
+        "between",
+        "by",
+        "case",
+        "distinct",
+        "else",
+        "escape",
+        "having",
+        "ilike",
+        "in",
+        "is",
+        "like",
+        "limit",
+        "not",
+        "offset",
+        "on",
+        "or",
+        "select",
+        "then",
+        "when",
+        "where",
+    ]
+)
+
+
+def order_by_has_unary_plus(sql: str, source_dialect: str) -> bool:
+    from benchbox._vendor import sqlglot
+
+    kinds = sqlglot.TokenType
+    previous = None
+    ordered = False
+    for token in sqlglot.Dialect.get_or_raise(resolve_sql_dialect(source_dialect)).tokenize(sql):
+        if ordered and token.token_type == kinds.PLUS:
+            text = previous.text.lower()
+            quoted = previous.token_type == kinds.IDENTIFIER or previous.token_type.name.endswith("STRING")
+            closing = previous.token_type in (kinds.R_PAREN, kinds.R_BRACKET, kinds.R_BRACE)
+            word = text[-1:].isalnum() or text.endswith("_")
+            if not (quoted or closing or (word and text not in _WORDS_BEFORE_AN_OPERAND and text != "order by")):
+                return True
+        ordered = ordered or token.token_type == kinds.ORDER_BY
+        previous = token
+    return False
+
+
 def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     resolved = resolve_sql_dialect(source_dialect)
     try:
@@ -459,6 +507,100 @@ def split_sql_statements(sql: str, source_dialect: str) -> list[str]:
     statements.append(sql[statement_start:])
     non_empty = [statement.strip() for statement in statements if statement.strip()]
     return non_empty or [sql]
+
+
+@dataclass(frozen=True)
+class UnionProjection:
+    sql: str
+    literal: str | None
+    is_null: bool
+    first_literal: str | None
+
+
+@dataclass(frozen=True)
+class UnionBranch:
+    sql: str
+    projections: tuple[UnionProjection, ...]
+
+
+def union_branches(sql: str, dialect: str) -> list[UnionBranch]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    resolved = resolve_sql_dialect(dialect)
+    union = next(sqlglot.parse_one(sql, read=resolved).find_all(exp.Union))
+    branches: list[UnionBranch] = []
+
+    def collect(node: exp.Expression) -> None:
+        if isinstance(node, exp.Union):
+            collect(node.left)
+            collect(node.right)
+            return
+        projections = []
+        for expression in node.expressions:
+            bare = expression.unalias()
+            first = bare if isinstance(bare, exp.Literal) else bare.find(exp.Literal)
+            projections.append(
+                UnionProjection(
+                    bare.sql(resolved),
+                    bare.this if isinstance(bare, exp.Literal) else None,
+                    isinstance(bare, exp.Null) or (isinstance(bare, exp.Cast) and isinstance(bare.this, exp.Null)),
+                    first.this if first is not None else None,
+                )
+            )
+        branches.append(UnionBranch(node.sql(resolved), tuple(projections)))
+
+    collect(union)
+    return branches
+
+
+def union_branch_texts(sql: str, dialect: str) -> list[str]:
+    from benchbox._vendor import sqlglot
+
+    token = sqlglot.TokenType
+    tokens = sqlglot.tokenize(sql, read=resolve_sql_dialect(dialect))
+    opening = [item.token_type for item in tokens[:4]]
+    if opening != [token.SELECT, token.STAR, token.FROM, token.L_PAREN]:
+        raise ValueError("expected SELECT * FROM ( ... ) around the UNION branches")
+    depth = 0
+    start = tokens[3].end + 1
+    texts: list[str] = []
+    for position, item in enumerate(tokens[3:], 3):
+        if item.token_type == token.L_PAREN:
+            depth += 1
+        elif item.token_type == token.R_PAREN:
+            depth -= 1
+            if depth == 0:
+                texts.append(sql[start : item.start])
+                tail = [other.token_type for other in tokens[position + 1 :]]
+                if tail[-1:] == [token.SEMICOLON]:
+                    tail.pop()
+                if tail[:1] == [token.ALIAS]:
+                    tail.pop(0)
+                if tail[:1] in ([token.VAR], [token.IDENTIFIER]):
+                    tail.pop(0)
+                recombining = {token.LIMIT, token.OFFSET, token.FETCH, token.UNION, token.EXCEPT, token.INTERSECT}
+                if tail and (tail[0] != token.ORDER_BY or recombining.intersection(tail)):
+                    raise ValueError("the statement filters or recombines the rows of its UNION branches")
+                break
+        elif depth == 1 and item.token_type in (
+            token.EXCEPT,
+            token.INTERSECT,
+            token.ORDER_BY,
+            token.LIMIT,
+            token.OFFSET,
+            token.FETCH,
+        ):
+            raise ValueError("a clause applies to the UNION as a whole, which the split would change")
+        elif item.token_type == token.UNION and depth == 1:
+            if tokens[position + 1].token_type in (token.ALL, token.DISTINCT):
+                raise ValueError("only a plain UNION between the branches can be split")
+            texts.append(sql[start : item.start])
+            start = item.end + 1
+    texts = [text.strip() for text in texts]
+    if len(texts) != len(union_branches(sql, dialect)):
+        raise ValueError("the UNION branches could not all be located in the statement text")
+    return texts
 
 
 def statement_variant_id(query_id: str, index: int) -> str:
@@ -495,20 +637,61 @@ def translate_sql_type(type_sql: str, target_dialect: str, source_dialect: str) 
 STATEMENT_SEPARATOR = ";\n"
 
 
+def _translation_strict_mode(strict: bool | Literal["raise_unsupported"] | None) -> bool:
+    if strict is None:
+        return current_sql_translation_strict_mode()
+    if isinstance(strict, bool):
+        return strict
+    if strict == "raise_unsupported":
+        return True
+    raise ValueError(f"Unknown SQL translation strictness: {strict!r}")
+
+
+def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[str] | None):
+    if tgt == "questdb":
+        from benchbox.utils.questdb_subqueries import rewrite_subqueries
+
+        expression = rewrite_subqueries(expression)
+
+    if tgt in QUALIFY_ELIMINATING_DIALECTS:
+        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt, copy=False)
+    if tgt == "doris":
+        _keep_full_outer_join("doris")
+        for doris_rewrite, doris_args in (
+            ("alias_derived_tables", {}),
+            ("date_column_integer_arithmetic", {"suffix": "_date"}),
+            ("rollup_empty_input_row", {}),
+        ):
+            expression = apply_rewrite(doris_rewrite, expression, tgt, copy=False, **doris_args)
+    if tgt == "singlestore":
+        _keep_full_outer_join("singlestore")
+    expression = _restore_rollup_row(expression, tgt)
+    if tgt == "sqlite":
+        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt, copy=False)
+        if date_columns:
+            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns, copy=False)
+    if tgt == "starrocks":
+        expression = _prepare_starrocks_expression(expression)
+    return expression
+
+
 def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns: SchemaColumns | None):
     if tgt not in PRESTO_FAMILY_DIALECTS:
         return expression
     if src in BACKSLASH_GROUP_REFERENCE_DIALECTS:
-        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
+        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt, copy=False)
     if schema_columns is None:
         return expression
-    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, input_columns=schema_columns.names)
+    expression = apply_rewrite(
+        "expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables, copy=False
+    )
     return apply_rewrite(
         "mark_date_columns",
         expression,
         tgt,
         date_columns=schema_columns.dates,
         timestamp_columns=schema_columns.timestamps,
+        copy=False,
     )
 
 
@@ -517,7 +700,7 @@ def translate_sql_query(
     target_dialect: str,
     source_dialect: str = "netezza",
     identify: bool = True,
-    strict: bool | None = None,
+    strict: bool | Literal["raise_unsupported"] | None = None,
     scope: str | None = None,
     date_columns: Iterable[str] | None = None,
     rewrites: Sequence[tuple[str, dict]] | None = None,
@@ -528,7 +711,7 @@ def translate_sql_query(
     logger = logging.getLogger(__name__)
     src = resolve_sql_dialect(source_dialect)
     tgt = resolve_sql_dialect(target_dialect)
-    strict_mode = current_sql_translation_strict_mode() if strict is None else strict
+    strict_mode = _translation_strict_mode(strict)
     fingerprint = _fingerprint_sql(query) if translation_collection_active() else None
     sqlite_version = sqlite_engine_version() if tgt == "sqlite" else None
 
@@ -554,6 +737,11 @@ def translate_sql_query(
         logger.warning("SQLGlot not available, returning original query")
         return query
 
+    generation_options: dict[str, Any] = {}
+    if strict == "raise_unsupported":
+        from benchbox._vendor.sqlglot.errors import ErrorLevel
+
+        generation_options["unsupported_level"] = ErrorLevel.RAISE
     try:
         should_identify = identify and (tgt not in NO_IDENTIFY_DIALECTS)
         translated_statements: list[str] = []
@@ -561,33 +749,13 @@ def translate_sql_query(
             if expression is None:
                 continue
             for rewrite_name, rewrite_args in rewrites or ():
-                rewrite_args = dict(rewrite_args)
-                expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
-            if tgt == "questdb":
-                from benchbox.utils.questdb_subqueries import rewrite_subqueries
-
-                expression = rewrite_subqueries(expression.copy())
-            if tgt in QUALIFY_ELIMINATING_DIALECTS:
-                expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
-            if tgt == "doris":
-                _keep_full_outer_join("doris")
-                for doris_rewrite, doris_args in (
-                    ("alias_derived_tables", {}),
-                    ("date_column_integer_arithmetic", {"suffix": "_date"}),
-                    ("rollup_empty_input_row", {}),
-                ):
-                    expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
-            if tgt == "singlestore":
-                _keep_full_outer_join("singlestore")
-            expression = _restore_rollup_row(expression, tgt)
-            if tgt == "sqlite":
-                expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
-                if date_columns:
-                    expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+                rewrite_options = {"dialect": src, "copy": False, **rewrite_args}
+                expression = apply_rewrite(rewrite_name, expression, **rewrite_options)
+            expression = _adapt_expression_for_target(expression, tgt, date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
-            if tgt == "starrocks":
-                expression = _prepare_starrocks_expression(expression)
-            statement_sql = _generate_sql(expression, tgt, sqlite_version, identify=should_identify, pretty=pretty)
+            statement_sql = _generate_sql(
+                expression, tgt, sqlite_version, identify=should_identify, pretty=pretty, **generation_options
+            )
             if tgt == "starrocks":
                 statement_sql = _starrocks_order_by_projection_aliases(statement_sql, should_identify, pretty)
             translated_statements.append(statement_sql)
@@ -696,7 +864,16 @@ def _starrocks_order_by_projection_aliases(sql: str, identify: bool, pretty: boo
     return tree.sql(dialect="starrocks", identify=identify, pretty=pretty)
 
 
-FORK_REWRITE_MODULES = ("rewrites", "engine_rewrites", "compat", "subqueries", "shapes", "dialect_rewrites", "series")
+FORK_REWRITE_MODULES = (
+    "rewrites",
+    "engine_rewrites",
+    "compat",
+    "subqueries",
+    "shapes",
+    "dialect_rewrites",
+    "series",
+    "documents",
+)
 
 
 def _fork_rewrite(name: str) -> Callable[..., object]:
@@ -716,19 +893,29 @@ def _fork_rewrite(name: str) -> Callable[..., object]:
     raise ValueError(f"Unknown fork rewrite: {name!r}")
 
 
-def _rewrite_tree(name: str, expression, resolved: str, **args):
+def _rewrite_tree(rewrite_name: str, expression, resolved: str, **args):
     import inspect
 
-    function = _fork_rewrite(name)
+    function = _fork_rewrite(rewrite_name)
+    if rewrite_name == "add_query_settings" and resolved == "clickhouse" and expression.args.get("settings"):
+        from benchbox._vendor.sqlglot import exp
+
+        if isinstance(expression, exp.SetOperation):
+            if args.pop("copy", True):
+                expression = expression.copy()
+            select = exp.Select(settings=expression.args["settings"])
+            merged = function(select, copy=False, **args)
+            expression.set("settings", merged.args["settings"])
+            return expression
     if "dialect" in inspect.signature(function).parameters:
         args.setdefault("dialect", resolved)
     return function(expression, **args)
 
 
-def apply_rewrite(name: str, sql_or_expression, dialect: str, **args):
+def apply_rewrite(rewrite_name: str, sql_or_expression, dialect: str, **args):
     if isinstance(sql_or_expression, str):
-        return apply_rewrites(sql_or_expression, dialect, [(name, args)], keep_unchanged=False)
-    return _rewrite_tree(name, sql_or_expression, resolve_sql_dialect(dialect), **args)
+        return apply_rewrites(sql_or_expression, dialect, [(rewrite_name, args)], keep_unchanged=False)
+    return _rewrite_tree(rewrite_name, sql_or_expression, resolve_sql_dialect(dialect), **args)
 
 
 def _record_rewrite_outcome(
@@ -774,9 +961,9 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
             raise ValueError("No SQL statement to rewrite")
         rewritten_statements = []
         for original in originals:
-            rewritten = original
+            rewritten = original.copy() if keep_unchanged and rewrites else original
             for name, args in rewrites:
-                rewritten = _rewrite_tree(name, rewritten, resolved, **args)
+                rewritten = _rewrite_tree(name, rewritten, resolved, **{"copy": False, **args})
             rewritten_statements.append(rewritten)
         if keep_unchanged and rewritten_statements == originals:
             result = sql
@@ -797,17 +984,86 @@ def apply_rewrites_or_original(
     rewrites: Sequence[tuple[str, dict]],
     on_unparseable: Callable[[Exception], None],
 ) -> str:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
     try:
         return apply_rewrites(sql, dialect, rewrites)
-    except Exception as error:
+    except SqlglotError as error:
+        if current_sql_translation_strict_mode():
+            raise
         on_unparseable(error)
         return sql
+
+
+def fold_identifier(name: str, quoted: bool, dialect: str) -> str:
+    from benchbox._vendor.sqlglot import Dialect, exp
+
+    identifier = exp.to_identifier(name, quoted=quoted)
+    return Dialect.get_or_raise(resolve_sql_dialect(dialect)).normalize_identifier(identifier).this
+
+
+def same_query_structure(original: str, submitted: str, dialect: str) -> bool:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        tree = parse_one(submitted, read=resolved)
+        expected = parse_one(original, read=resolved)
+    except SqlglotError:
+        return False
+    tree.set("settings", None)
+    for identifier in tree.find_all(exp.Identifier):
+        identifier.set("quoted", False)
+    return bool(tree == expected)
+
+
+def predicate_conjuncts(predicate: str, dialect: str) -> list[str] | None:
+    from benchbox._vendor.sqlglot import exp, parse_one
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    resolved = resolve_sql_dialect(dialect)
+    try:
+        pending = [parse_one(predicate, read=resolved)]
+        result = []
+        while pending:
+            expression = pending.pop()
+            inner = expression.unnest()
+            if isinstance(inner, exp.And):
+                pending.extend((inner.right, inner.left))
+            else:
+                result.append(expression.sql(dialect=resolved))
+        return result
+    except SqlglotError:
+        return None
 
 
 def sql_expressions():
     from benchbox._vendor.sqlglot import exp
 
     return exp
+
+
+def sql_query_scopes(expression: Any) -> list[Any]:
+    from benchbox._vendor.sqlglot.optimizer.scope import traverse_scope
+
+    return traverse_scope(expression)
+
+
+def parse_sql_statements(sql: str, dialect: str) -> list[Any]:
+    from benchbox._vendor import sqlglot
+
+    return [statement for statement in sqlglot.parse(sql, read=resolve_sql_dialect(dialect)) if statement is not None]
+
+
+def parse_single_statement(sql: str, dialect: str) -> Any:
+    from benchbox._vendor.sqlglot.errors import SqlglotError
+
+    try:
+        (statement,) = parse_sql_statements(sql, dialect)
+    except (SqlglotError, ValueError) as exc:
+        raise ValueError(f"Expected one valid {dialect} statement") from exc
+    return statement
 
 
 def rewrite_sql_tree(
@@ -840,6 +1096,30 @@ def rewrite_sql_tree(
         return sql
     _record_rewrite_outcome(dialect, resolved, strict_mode, "success")
     return result
+
+
+def date_range_frames_to_day_numbers(sql: str) -> str:
+    def transform(query):
+        from benchbox._vendor.sqlglot import exp
+
+        for window in query.find_all(exp.Window):
+            frame = window.args.get("spec")
+            if frame is None or frame.args.get("kind") != "RANGE":
+                continue
+            day_bounds = {
+                side: bound
+                for side in ("start", "end")
+                if isinstance(bound := frame.args.get(side), exp.Interval) and bound.text("unit").upper() == "DAY"
+            }
+            if not day_bounds:
+                continue
+            for side, bound in day_bounds.items():
+                frame.set(side, exp.Literal.number(bound.this.name))
+            for key in window.args["order"].expressions:
+                key.set("this", exp.Anonymous(this="UNIX_DATE", expressions=[key.this]))
+        return query
+
+    return rewrite_sql_tree(sql, "spark", transform)
 
 
 def _duckdb_lambda_uses_parameters(lambda_node: Any) -> bool:
@@ -901,6 +1181,26 @@ def duckdb_arrow_lambda_replacements(sql: str) -> list[tuple[int, int, str]]:
     return replacements
 
 
+def bind_tables_to_schema(sql: str, dialect: str, schema: str) -> str:
+    import importlib
+
+    from benchbox._vendor import sqlglot
+
+    exp = sqlglot.exp
+    resolved = resolve_sql_dialect(dialect)
+    statements = sqlglot.parse(sql, read=resolved)
+    statement = statements[0] if len(statements) == 1 else None
+    if not isinstance(statement, exp.Query) or statement.find(exp.DML, exp.DDL, exp.Into):
+        raise ValueError("External tables accept only a single read-only query")
+    rewrites = importlib.import_module("benchbox._vendor.sqlglot.benchbox.rewrites")
+    for table in rewrites.unqualified_tables(statement):
+        table.set("db", exp.to_identifier(schema, quoted=True))
+    for table in statement.find_all(exp.Table):
+        if table.catalog or (table.db and table.db.lower() != schema):
+            raise ValueError(f"Query reads {table.sql()}, which is outside the external schema {schema}")
+    return _generate_sql(statement, resolved, identify=False)
+
+
 def unqualified_table_names(sql: str, dialect: str) -> list[str] | None:
     import importlib
 
@@ -928,9 +1228,9 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
 
     resolved = resolve_sql_dialect(dialect)
     exp = sqlglot.exp
-    if resolved == "duckdb":
+    if resolved in {"duckdb", "clickhouse", "postgres", "starrocks", "doris", "trino", "spark", "snowflake"}:
         bind_type = exp.Placeholder
-    elif resolved == "bigquery":
+    elif resolved in {"bigquery", "datafusion"}:
         bind_type = exp.Parameter
     else:
         raise ValueError(f"Named SQL parameter discovery is not supported for {resolved}")
@@ -1141,6 +1441,58 @@ def is_create_table(ddl: str) -> bool:
     return body.lstrip().upper().startswith("CREATE TABLE")
 
 
+def _clickhouse_null_join_enabled(value: Any) -> bool:
+    from benchbox._vendor.sqlglot import exp
+
+    while isinstance(value, exp.Pos):
+        value = value.this
+    if isinstance(value, exp.Boolean):
+        return value.this is True
+    if not isinstance(value, exp.Literal):
+        return False
+    return value.to_py() == 1 if value.is_number else value.name.lower() in {"1", "true"}
+
+
+def clickhouse_attached_settings(statement: str) -> dict[str, str | int | float] | None:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    node = sqlglot.parse_one(statement, read="clickhouse")
+    for part in node.walk():
+        assignments = (part.this,) if isinstance(part, exp.SetItem) else part.args.get("settings") or ()
+        for item in assignments:
+            if not isinstance(item, exp.EQ):
+                continue
+            name = item.this.name
+            if "\\" in name:
+                raise ValueError("Escaped ClickHouse setting names cannot be checked for join_use_nulls")
+            if name.lower() == "profile":
+                raise ValueError("ClickHouse settings profiles cannot guarantee join_use_nulls = 1")
+            if name.lower() == "join_default_strictness":
+                if not isinstance(item.expression, exp.Literal) or item.expression.name.upper() != "ALL":
+                    raise ValueError("ClickHouse workload SQL must preserve join_default_strictness = 'ALL'")
+            if name.lower() == "join_use_nulls" and not _clickhouse_null_join_enabled(item.expression):
+                raise ValueError("ClickHouse workload SQL must preserve join_use_nulls = 1")
+    if not isinstance(node, exp.Query):
+        return None
+    while isinstance(node, exp.SetOperation) and not node.args.get("settings"):
+        node = node.expression
+    attached: dict[str, str | int | float] = {}
+    for item in node.args.get("settings") or ():
+        if not isinstance(item, exp.EQ):
+            continue
+        negative = isinstance(item.expression, exp.Neg)
+        value = item.expression.this if negative else item.expression
+        if not isinstance(value, exp.Literal):
+            continue
+        if value.is_number:
+            number = int(value.name) if value.is_int else float(value.name)
+            attached[item.this.name] = -number if negative else number
+        elif not negative:
+            attached[item.this.name] = value.name
+    return attached
+
+
 def is_unfiltered_update_or_delete(sql: str, dialect: str) -> bool:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
@@ -1173,3 +1525,36 @@ def create_table_shape(ddl: str, source_dialect: str = "standard") -> tuple[str,
         )
     ]
     return tree.this.this.name.lower(), columns, key
+
+
+def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str]]:
+    from benchbox._vendor import sqlglot
+    from benchbox._vendor.sqlglot import exp
+
+    tree = sqlglot.parse_one(sql, read="duckdb")
+    limit = tree.args.get("limit")
+    if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
+        raise ValueError("Unsupported pinned statement shape")
+    order = tree.args.get("order")
+    terms: list[str] = []
+    for ordered in order.expressions if order is not None else ():
+        term = ordered.copy()
+        term.set("this", _output_column_term(ordered.this.copy(), column_names, tree.selects))
+        terms.append(term.sql("duckdb"))
+    return None if limit is None else int(limit.expression.name), terms
+
+
+def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> Any:
+    from benchbox._vendor.sqlglot import exp
+
+    if isinstance(node, exp.Literal) and node.is_int:
+        return exp.column(f"c{int(node.name) - 1}")
+    if isinstance(node, exp.Column) and not node.table and names.count(node.name.lower()) == 1:
+        return exp.column(f"c{names.index(node.name.lower())}")
+    if not any(projection.is_star for projection in projections):
+        for index, projection in enumerate(projections):
+            if node == projection.unalias():
+                return exp.column(f"c{index}")
+    return node.transform(
+        lambda part: exp.column(f"c{names.index(part.name.lower())}") if isinstance(part, exp.Column) else part
+    )

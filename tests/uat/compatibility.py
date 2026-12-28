@@ -4,9 +4,12 @@ from dataclasses import dataclass
 
 from benchbox.core.ai_primitives.benchmark import SUPPORTED_PLATFORMS as AI_PRIMITIVES_SUPPORTED_PLATFORMS
 from benchbox.core.platform_registry import PlatformRegistry
-from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_digen_scale
+from benchbox.core.run_service import decimal_refusal
+from benchbox.core.semi_structured.run_gate import semi_structured_refusal
+from benchbox.core.tpcdi.compliance import TPCDIScaleError, validate_tpcdi_scale
 from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 from benchbox.core.tpcdi.sources.downsample import TARGET_SCALES as TPCDI_TEST_SCALES
+from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
 from tests.uat.matrix import DATAFRAME_PLATFORMS, BenchmarkInfo
 
 
@@ -114,6 +117,17 @@ _TPCDI_SCALE_REASON = (
 )
 _TPCDI_SCALE_EVIDENCE = "benchbox/core/tpcdi/sources/downsample.py; benchbox/core/tpcdi/compliance.py"
 _TPCDI_PLATFORM_EVIDENCE = "benchbox.core.tpcdi.run_gate.tpcdi_refusal"
+_TPCDI_UAT_SETUP_GATES = {
+    "clickhouse-server": (
+        "UAT launches ClickHouse server 26.8, and TPC-DI needs 26.11 or newer",
+        "docker/clickhouse/docker-compose.yml; ClickHouseServerTPCDIHooks refuses older servers",
+    ),
+    "trino": (
+        "UAT launches Trino with catalog=memory, and TPC-DI needs an Iceberg catalog",
+        "tests/uat/docker_assets.py _PLATFORM_STATIC_OPTS; TrinoTPCDIHooks refuses other connectors",
+    ),
+}
+_SEMI_STRUCTURED_PLATFORM_EVIDENCE = "benchbox.core.semi_structured.run_gate.semi_structured_refusal"
 
 _DATAFRAME_TRANSACTIONAL_BENCHMARK_GATES = {
     "transaction_primitives": (
@@ -137,13 +151,6 @@ _DATAFRAME_WRITE_MANAGER_EVIDENCE = (
     "benchbox/core/write_primitives/dataframe_operations.py get_dataframe_write_manager supported_platforms"
 )
 
-_SQLITE_TPCDS_OBT_RUNTIME_ENVELOPE_REASON = (
-    "SQLite TPC-DS OBT SF1 cannot meet the 1200s release-gate cell contract on the native UAT host. "
-    "The 2026-08-25 probe loaded 1,325,000 of 5,041,336 rows from the 518-column artifact in 304.9s, "
-    "projecting 1,391s for loading alone. This is the SQLite bind/WAL path, not an index or SQL-compatibility "
-    "issue. Keep it pruned until a bounded atomic bulk loader fits the declared budget."
-)
-
 _QUESTDB_TPCDS_OBT_SF001_REASON = (
     "QuestDB TPC-DS OBT SF0.01 fails 17 of 93 queries (1, 10, 16, 23a, 23b, 30, 32, 33, 35, 41, 44, 58, 81, 83, 92, 94, "
     "95) on QuestDB subquery limits: correlated subqueries and EXISTS beside explicit JOINs report 'Invalid table name "
@@ -164,35 +171,10 @@ _PG_MOONCAKE_TPCDS_OBT_SF001_REASON = (
 
 _TPCDS_OBT_SF001_EVIDENCE = "trunk UAT run 43117035812 on 90f2c8714ef4fd52f9afe54d0288f18ea487cc76 (tpcds_obt SF0.01)"
 
-_SQLITE_TPCDS_OBT_SF01_RUNTIME_ENVELOPE_REASON = (
-    "SQLite TPC-DS OBT SF0.1 cannot meet the 1200s release-gate cell contract on the native UAT host. "
-    "The 2026-11-11 run loaded 503,753 rows in 103.7s, then query 35 was still running when the cell reached "
-    "1200s; SF0.01 completed in 123s. Keep SF0.1 pruned until the OBT queries fit the budget on SQLite."
-)
-
-_SQLITE_TPCDS_RUNTIME_ENVELOPE_REASON = (
-    "SQLite TPC-DS missed the 1200s release-gate contract at all three scales on 2026-08-25. "
-    "At SF0.01, query 13 and query 48 exceeded 300s; eleven queries also need unsupported ROLLUP semantics. "
-    "Keep the cells pruned until bounded query rewrites or planner improvements fit the budget."
-)
 _DATAFUSION_DATAVAULT_RUNTIME_ENVELOPE_REASON = (
     "DataFusion DataVault query 18 at SF1 is outside the 16 GiB release-host envelope measured on 2026-08-25. "
     "Stage 1 passed SF0.01 and SF0.1, but SF1 was killed; with PR #1914 spilling active, a 12 GiB pool "
     "was also host-killed. Diagnostic runs retain every scale."
-)
-
-_SQLITE_DATAVAULT_SF1_RUNTIME_ENVELOPE_REASON = (
-    "SQLite DataVault SF1 cannot meet the 1200s release-gate cell contract. With hash-key indexes, a profile of "
-    "the 22 queries at a 40s per-query cap took at least 475s per pass: queries 3, 5, 7, 9, 14, 15 and 18 each hit "
-    "the cap, and 1, 10 and 19 took about 32s. Three iterations exceed 1425s before load time, against the 1200s "
-    "limit; a full run was killed at 27 minutes. Larger mmap and cache settings did not help query 14. SF0.01 and "
-    "SF0.1 stay in the gate."
-)
-
-_SQLITE_TPCHAVOC_SF1_RUNTIME_ENVELOPE_REASON = (
-    "SQLite TPC-Havoc SF1 cannot meet the 1200s release-gate cell contract. SF0.1 already takes about 100s per "
-    "pass over the non-skipped variants (4m21s for the full cell), and the 1200s limit was exceeded at SF1 in "
-    "release-v2 run 40701870861. SF1 scales the same joins roughly tenfold. SF0.01 and SF0.1 stay in the gate."
 )
 
 _PYSPARK_DF_TPCHAVOC_SF01_RUNTIME_ENVELOPE_REASON = (
@@ -316,7 +298,6 @@ _LATER_SF1_TIMEOUT_PRUNED_CELLS = (
     (
         "release UAT dry run 4 (run 41255388284) SF1 timing: terminal=timeout at 1200s",
         (
-            ("sqlite", ("tpch", "tpch_skew")),
             ("dask-df", ("nyctaxi",)),
             ("starrocks", ("tpcds_obt", "write_primitives")),
         ),
@@ -364,10 +345,6 @@ _CEDARDB_READ_PRIMITIVES_REASON = (
     "missing, the full-text @@ operator is undefined, GROUP BY strictness rejects 'p_partkey', and the cascading "
     "'current transaction is aborted' error follows (trunk UAT run 43154678095)."
 )
-_CEDARDB_VECTOR_SEARCH_REASON = (
-    "cedardb Vector Search SF{scale} aborts at setup: 'Failed to configure vector extension: CREATE EXTENSION not "
-    "implemented yet', so CedarDB has no vector extension to configure (trunk UAT run 43154678095)."
-)
 _PRESTO_ENGINE_LIMIT_REPLAY = "replay on the pinned docker/presto stack (Presto 0.297), 2026-12-05"
 _TRINO_PRESTO_TRUNK_UAT_REASONS = {
     ("presto", "tpcds"): (
@@ -396,10 +373,6 @@ _TRUNK_UAT_PRUNES = {
         for scale in (0.01, 0.1, 1.0)
     },
     **{
-        ("cedardb", "vector_search", scale): _CEDARDB_VECTOR_SEARCH_REASON.format(scale=f"{scale:g}")
-        for scale in (0.01, 0.1, 1.0)
-    },
-    **{
         (platform, benchmark, 0.01): reason for (platform, benchmark), reason in _TRINO_PRESTO_TRUNK_UAT_REASONS.items()
     },
 }
@@ -411,12 +384,7 @@ _RELEASE_GATE_RUNTIME_ENVELOPES = (
     | _LATER_SF1_TIMEOUT_RUNTIME_ENVELOPES
     | _TRUNK_UAT_PRUNES
     | {
-        ("sqlite", "datavault", 1.0): _SQLITE_DATAVAULT_SF1_RUNTIME_ENVELOPE_REASON,
-        ("sqlite", "tpchavoc", 1.0): _SQLITE_TPCHAVOC_SF1_RUNTIME_ENVELOPE_REASON,
         ("datafusion", "datavault"): _DATAFUSION_DATAVAULT_RUNTIME_ENVELOPE_REASON,
-        ("sqlite", "tpcds"): _SQLITE_TPCDS_RUNTIME_ENVELOPE_REASON,
-        ("sqlite", "tpcds_obt", 0.1): _SQLITE_TPCDS_OBT_SF01_RUNTIME_ENVELOPE_REASON,
-        ("sqlite", "tpcds_obt", 1.0): _SQLITE_TPCDS_OBT_RUNTIME_ENVELOPE_REASON,
         ("cedardb", "tpcds_obt", 1.0): _CEDARDB_TPCDS_OBT_SF1_DISK_ENVELOPE_REASON,
         **{
             ("cedardb", benchmark): _CEDARDB_RUNTIME_ENVELOPE_REASON.format(benchmark=label)
@@ -446,9 +414,6 @@ _RELEASE_GATE_RUNTIME_ENVELOPE_EVIDENCE = (
     )
     | {
         ("datafusion", "datavault"): "docs/internal/uat-release-campaign.md: DataFusion DataVault (2026-08-25)",
-        ("sqlite", "tpcds"): "docs/internal/uat-release-campaign.md: SQLite TPC-DS (2026-08-25)",
-        ("sqlite", "tpcds_obt", 0.1): "docs/internal/uat-release-campaign.md: SQLite TPC-DS OBT (2026-11-11)",
-        ("sqlite", "tpcds_obt", 1.0): "PR #1904; docs/internal/uat-release-campaign.md: SQLite TPC-DS OBT (2026-08-25)",
         ("questdb", "tpcds_obt", 0.01): _TPCDS_OBT_SF001_EVIDENCE,
         ("postgresql", "tpcds_obt", 0.01): _TPCDS_OBT_SF001_EVIDENCE,
         ("timescaledb", "tpcds_obt", 0.01): _TPCDS_OBT_SF001_EVIDENCE,
@@ -457,16 +422,6 @@ _RELEASE_GATE_RUNTIME_ENVELOPE_EVIDENCE = (
             "singlestore",
             "joinorder",
         ): "release UAT dry run 2 (run 41163626947) terminal=timeout at 1200s; local SF1 rerun 2026-11-07: kernel oom-kill of memsqld during query 7c on the 4 GiB stack",
-        (
-            "sqlite",
-            "datavault",
-            1.0,
-        ): "release-v2 run 40701870861 stage 1 (1200s timeout); local SF1 profile 2026-10-29",
-        (
-            "sqlite",
-            "tpchavoc",
-            1.0,
-        ): "release-v2 run 40701870861 stage 1 (1200s timeout); local SF0.1 timing 2026-10-29",
         (
             "pyspark-df",
             "tpchavoc",
@@ -499,6 +454,9 @@ def compatibility_rule_for(
     include_release_gate_runtime_envelopes: bool = False,
     scale: float | None = None,
 ) -> CompatibilityRule | None:
+    reason = decimal_refusal(platform, benchmark)
+    if reason:
+        return _benchmark_gate_rule(platform, benchmark, reason=reason, evidence="benchmark schema column types")
     native_reason = _NATIVE_MODEL_BENCHMARK_GATES.get((platform, benchmark))
     if native_reason:
         return _benchmark_gate_rule(
@@ -516,6 +474,13 @@ def compatibility_rule_for(
         )
     if benchmark == "tpcdi":
         return _tpcdi_rule(platform, scale)
+    if benchmark == "semi_structured":
+        reason = semi_structured_refusal(platform=platform)
+        return (
+            _benchmark_gate_rule(platform, benchmark, reason=reason, evidence=_SEMI_STRUCTURED_PLATFORM_EVIDENCE)
+            if reason
+            else None
+        )
     if platform in DATAFRAME_PLATFORMS and _is_sql_only_benchmark(info):
         return DATAFRAME_SQL_ONLY_RULE
     if platform in DATAFRAME_PLATFORMS:
@@ -563,6 +528,15 @@ def compatibility_rule_for(
             reason=reason,
             evidence="benchbox.sql_compat benchmark_gate registry via PlatformRegistry.unsupported_benchmarks",
         )
+    if benchmark == "vector_search":
+        admission = vector_search_admission(platform, "dataframe" if platform in DATAFRAME_PLATFORMS else "sql")
+        if not admission.executable:
+            return _benchmark_gate_rule(
+                platform,
+                benchmark,
+                reason=admission.reason,
+                evidence="benchbox.sql_compat.rules.benchmark_gate.vector_search_gate",
+            )
     return None
 
 
@@ -570,13 +544,16 @@ def _tpcdi_scale_generable(scale: float) -> bool:
     if scale in TPCDI_TEST_SCALES:
         return True
     try:
-        validate_digen_scale(scale)
+        validate_tpcdi_scale(scale)
     except TPCDIScaleError:
         return False
     return True
 
 
 def _tpcdi_rule(platform: str, scale: float | None) -> CompatibilityRule | None:
+    if platform in _TPCDI_UAT_SETUP_GATES:
+        reason, evidence = _TPCDI_UAT_SETUP_GATES[platform]
+        return _benchmark_gate_rule(platform, "tpcdi", reason=reason, evidence=evidence)
     platform_reason = tpcdi_refusal(platform=platform)
     if platform_reason is not None:
         return _benchmark_gate_rule(platform, "tpcdi", reason=platform_reason, evidence=_TPCDI_PLATFORM_EVIDENCE)

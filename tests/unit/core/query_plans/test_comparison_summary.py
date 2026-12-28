@@ -176,7 +176,7 @@ class TestGeneratePlanComparisonSummary:
         assert summary.structural_differences[0].query_id == "q1"
         assert summary.structural_differences[0].change_type != "unchanged"
 
-    def test_fingerprint_version_bump_on_identical_plan_is_not_a_change(self) -> None:
+    def test_fingerprint_version_bump_on_identical_plan_is_not_comparable(self) -> None:
         plan1 = _create_simple_plan("q1", "orders")
         plan2 = _create_simple_plan("q1", "orders")
         plan2.fingerprint_version = plan1.fingerprint_version + 1
@@ -192,10 +192,10 @@ class TestGeneratePlanComparisonSummary:
 
         summary = generate_plan_comparison_summary(baseline, current)
 
-        assert summary.plans_compared == 1
-        assert summary.plans_unchanged == 1
+        assert summary.plans_not_comparable == 1
+        assert summary.plans_compared == 0
         assert summary.plans_changed == 0
-        assert summary.structural_differences[0].change_type == "unchanged"
+        assert summary.structural_differences[0].change_type == "not_comparable"
 
     def test_multiple_queries(self) -> None:
 

@@ -8,14 +8,15 @@ from typing import Any
 class FileEntry:
     path: str
     size_bytes: int
-    row_count: int
+    row_count: int | None
+    sha256: str | None = None
 
 
 @dataclass
 class ConvertedFileEntry:
     path: str
     size_bytes: int
-    row_count: int
+    row_count: int | None
     converted_from: str | None = None
     converted_at: str | None = None
     compression: str | None = None
@@ -23,6 +24,7 @@ class ConvertedFileEntry:
     is_directory: bool = False
     conversion_options: dict[str, Any] = field(default_factory=dict)
     metadata: dict[str, Any] = field(default_factory=dict)
+    sha256: str | None = None
 
 
 @dataclass

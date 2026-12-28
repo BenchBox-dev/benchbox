@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from benchbox.core.dataframe.capabilities import (
+    MEASURED_PEAKS,
+    OFFICIAL_QUALIFICATION,
+    TPCDI_PEAK_MARGIN,
+    TPCDI_POWER,
     DataFormat,
     ExecutionModel,
     MemoryCheckResult,
@@ -234,14 +239,25 @@ class TestCheckSufficientMemory:
         assert result.message is not None
 
 
-def _guarded(estimate, available, margin=0.2):
+@contextmanager
+def _memory_guard(estimate, margin=0.2):
     target = "benchbox.core.dataframe.capabilities"
-    fake = SimpleNamespace(estimated_memory_gb=estimate, scope="full", tables=())
+    fake = SimpleNamespace(estimated_memory_gb=estimate, scope="full", tables=(), benchmark="tpch", measured=None)
     with (
-        patch(f"{target}.get_available_memory_gb", return_value=available),
+        patch(f"{target}.get_available_memory_gb") as available_memory,
         patch(f"{target}.estimate_memory_required", return_value=fake),
     ):
-        return check_sufficient_memory("tpch", 10.0, "polars", safety_margin=margin)
+
+        def check(available):
+            available_memory.return_value = available
+            return check_sufficient_memory("tpch", 10.0, "polars", safety_margin=margin)
+
+        yield check
+
+
+def _guarded(estimate, available, margin=0.2):
+    with _memory_guard(estimate, margin) as check:
+        return check(available)
 
 
 def _printed(message):
@@ -255,12 +271,13 @@ class TestMemoryGuardMessage:
     @pytest.mark.parametrize("margin", [0.0, 0.2, 0.25])
     def test_printed_available_below_printed_threshold(self, estimate, margin):
         threshold = estimate * (1 + margin)
-        for step in range(1, 1001):
-            available = threshold * step / 1000 * 0.9999 if step < 1000 else threshold - 1e-9
-            result = _guarded(estimate, available, margin)
-            assert result.is_safe is False
-            shown_available, shown_threshold = _printed(result.message)
-            assert shown_available < shown_threshold
+        with _memory_guard(estimate, margin) as check:
+            for step in range(1, 1001):
+                available = threshold * step / 1000 * 0.9999 if step < 1000 else threshold - 1e-9
+                result = check(available)
+                assert result.is_safe is False
+                shown_available, shown_threshold = _printed(result.message)
+                assert shown_available < shown_threshold
 
     @pytest.mark.parametrize(("estimate", "available"), [(3.0, 3.5), (2.0, 2.36), (3.0, 3.1)])
     def test_reported_cases_refused_with_consistent_message(self, estimate, available):
@@ -305,6 +322,36 @@ def _guarded_subset(benchmark, scale_factor, platform, queries, available):
     target = "benchbox.core.dataframe.capabilities"
     with patch(f"{target}.get_available_memory_gb", return_value=available):
         return check_sufficient_memory(benchmark, scale_factor, platform, queries)
+
+
+class TestTpcdiEstimate:
+    @pytest.mark.parametrize(
+        ("platform", "scale_factor"),
+        [("polars", 3.0), ("polars", 5.0), ("pandas", 3.0), ("pandas", 5.0), ("dask", 3.0), ("dask", 5.0)],
+    )
+    def test_estimate_stays_above_each_measured_peak_by_the_margin(self, platform, scale_factor):
+        measured = MEASURED_PEAKS[(TPCDI_POWER, "tpcdi", platform, scale_factor)]
+
+        estimate = estimate_memory_required("tpcdi", scale_factor, platform)
+
+        assert estimate.estimated_memory_gb >= measured.peak_gb * TPCDI_PEAK_MARGIN * 0.9999
+
+    def test_scale_10_fits_a_16_gib_host_and_scale_100_does_not(self):
+        assert _guarded_subset("tpcdi", 10.0, "polars", None, 13.6).is_safe is True
+        refused = _guarded_subset("tpcdi", 100.0, "polars", None, 13.6)
+
+        assert refused.is_safe is False
+        assert "measured TPC-DI peak memory" in refused.message
+        assert not any("streaming" in suggestion for suggestion in refused.suggestions)
+        assert not any("Dask" in suggestion for suggestion in refused.suggestions)
+
+    @pytest.mark.parametrize(("name", "platform"), [("tpch", "polars"), ("tpcds", "polars"), ("tpcdi", "pyspark")])
+    def test_other_estimates_keep_the_overhead_factor_model(self, name, platform):
+        estimate = estimate_memory_required(name, 10.0, platform)
+
+        factor = get_platform_capabilities(platform).memory_overhead_factor
+        assert estimate.measured is None
+        assert estimate.estimated_memory_gb == pytest.approx(10.0 * factor)
 
 
 class TestSubsetEstimate:
@@ -583,3 +630,35 @@ class TestAllPlatformsHaveCapabilities:
 
         assert caps.notes is not None
         assert len(caps.notes) > 0
+
+
+class TestMeasuredPeakFloor:
+    def test_tpcds_pandas_sf1_reports_the_measured_peak(self):
+        estimate = estimate_memory_required("tpcds", 1.0, "pandas", workload=OFFICIAL_QUALIFICATION)
+        assert estimate.measured is not None
+        assert estimate.measured.peak_bytes == 9_684_066_304
+        assert estimate.measured.run_id == "49206511442"
+        assert estimate.estimated_memory_gb == pytest.approx(9_684_066_304 / 1024**3)
+        assert estimate.estimated_memory_gb > 9.0
+
+    @pytest.mark.parametrize(
+        "bench, scale, platform",
+        [("tpcds", 1.0, "polars"), ("tpcds", 1.0, "datafusion"), ("tpcds", 5.0, "pandas"), ("tpch", 1.0, "pandas")],
+    )
+    def test_other_cells_keep_the_model(self, bench, scale, platform):
+        estimate = estimate_memory_required(bench, scale, platform, workload=OFFICIAL_QUALIFICATION)
+        assert estimate.measured is None
+        assert estimate.estimated_memory_gb == pytest.approx(
+            scale * get_platform_capabilities(platform).memory_overhead_factor
+        )
+
+    def test_a_query_subset_keeps_the_model(self):
+        assert (
+            estimate_memory_required("tpcds", 1.0, "pandas", queries=["1"], workload=OFFICIAL_QUALIFICATION).measured
+            is None
+        )
+
+    def test_general_runs_keep_the_model(self):
+        estimate = estimate_memory_required("tpcds", 1.0, "pandas")
+        assert estimate.measured is None
+        assert estimate.estimated_memory_gb == pytest.approx(get_platform_capabilities("pandas").memory_overhead_factor)

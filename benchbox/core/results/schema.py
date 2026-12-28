@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import statistics
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from pathlib import Path
@@ -27,7 +27,11 @@ from benchbox.core.results.execution_variant import (
 )
 from benchbox.core.results.fetch_mode import summarize_fetch_modes
 from benchbox.core.results.metrics import percentile_ms
-from benchbox.core.results.plans_companion import NON_POWER_PHASES, PLAN_CAPTURE_SCOPE_POWER
+from benchbox.core.results.plans_companion import (
+    NON_POWER_PHASES,
+    PLAN_CAPTURE_SCOPE_POWER,
+    plan_variant_segment,
+)
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -60,6 +64,7 @@ from benchbox.core.results.schema_policy import (
     supports_run_timeout_marker,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
 )
@@ -83,6 +88,8 @@ from benchbox.core.results.timing_fields import (
     run_timing_problems,
 )
 from benchbox.core.results.tpcdi_audit import is_tpcdi_id
+from benchbox.core.results.vector_search_evidence import vector_search_evidence_problem
+from benchbox.core.tuning.hnsw_settings import HNSW_SETTINGS_MECHANISM
 from benchbox.validation.bundle import REQUIRED_TOP_KEYS
 
 if TYPE_CHECKING:
@@ -155,6 +162,16 @@ class SchemaV2ValidationError(ValueError):
     pass
 
 
+def _required_block(payload: Mapping[str, Any], name: str, required: tuple[str, ...]) -> Mapping[str, Any]:
+    block = payload.get(name, {})
+    if not isinstance(block, Mapping):
+        raise SchemaV2ValidationError(f"{name} block must be a mapping")
+    missing = [key for key in required if key not in block]
+    if missing:
+        raise SchemaV2ValidationError(f"{name} block missing keys: {missing}")
+    return block
+
+
 class SchemaV2Validator:
     REQUIRED_KEYS = REQUIRED_TOP_KEYS
     OPTIONAL_KEYS = (
@@ -181,7 +198,7 @@ class SchemaV2Validator:
     SUMMARY_REQUIRED = ("queries", "timing")
 
     def validate(self, payload: dict[str, Any]) -> None:
-        version = result_schema_version_value(payload)
+        version = _validated_result_version(payload)
         missing_top = [key for key in self.REQUIRED_KEYS if key not in payload and key != "result_schema_version"]
         if version is None and "result_schema_version" in self.REQUIRED_KEYS:
             missing_top.insert(0, "result_schema_version")
@@ -192,33 +209,16 @@ class SchemaV2Validator:
         if not version_decision.accepted:
             raise SchemaV2ValidationError(version_decision.error_message())
 
-        run = payload.get("run", {})
-        if not isinstance(run, Mapping):
-            raise SchemaV2ValidationError("run block must be a mapping")
-        missing_run = [key for key in self.RUN_REQUIRED if key not in run]
-        if missing_run:
-            raise SchemaV2ValidationError(f"run block missing keys: {missing_run}")
-
-        benchmark = payload.get("benchmark", {})
-        if not isinstance(benchmark, Mapping):
-            raise SchemaV2ValidationError("benchmark block must be a mapping")
-        missing_benchmark = [key for key in self.BENCHMARK_REQUIRED if key not in benchmark]
-        if missing_benchmark:
-            raise SchemaV2ValidationError(f"benchmark block missing keys: {missing_benchmark}")
-
-        platform = payload.get("platform", {})
-        if not isinstance(platform, Mapping):
-            raise SchemaV2ValidationError("platform block must be a mapping")
-        missing_platform = [key for key in self.PLATFORM_REQUIRED if key not in platform]
-        if missing_platform:
-            raise SchemaV2ValidationError(f"platform block missing keys: {missing_platform}")
-
-        summary = payload.get("summary", {})
-        if not isinstance(summary, Mapping):
-            raise SchemaV2ValidationError("summary block must be a mapping")
-        missing_summary = [key for key in self.SUMMARY_REQUIRED if key not in summary]
-        if missing_summary:
-            raise SchemaV2ValidationError(f"summary block missing keys: {missing_summary}")
+        run = _required_block(payload, "run", self.RUN_REQUIRED)
+        benchmark = _required_block(payload, "benchmark", self.BENCHMARK_REQUIRED)
+        if "vector_search" in benchmark:
+            if not supports_vector_search_metrics(version):
+                raise SchemaV2ValidationError("benchmark.vector_search requires schema version 2.13 or later")
+            problem = vector_search_evidence_problem(benchmark, payload.get("platform"), version)
+            if problem:
+                raise SchemaV2ValidationError(problem)
+        _required_block(payload, "platform", self.PLATFORM_REQUIRED)
+        _required_block(payload, "summary", self.SUMMARY_REQUIRED)
 
         queries = payload.get("queries")
         if not isinstance(queries, list):
@@ -243,6 +243,13 @@ class SchemaV2Validator:
         unexpected = set(payload.keys()) - set(self.REQUIRED_KEYS) - set(self.OPTIONAL_KEYS)
         if unexpected:
             raise SchemaV2ValidationError(f"schema v2.0 payload contains unexpected keys: {sorted(unexpected)}")
+
+
+def _validated_result_version(payload: dict[str, Any]) -> Any:
+    try:
+        return result_schema_version_value(payload)
+    except ValueError as exc:
+        raise SchemaV2ValidationError(str(exc)) from exc
 
 
 def _second_run_payloads(execution_phases: Any) -> dict[str, Any]:
@@ -368,8 +375,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         skipped_queries,
         getattr(result, "reported_run", None),
     )
-    scan_bytes = _aggregate_scan_bytes(result)
-    if scan_bytes:
+    if scan_bytes := _aggregate_scan_bytes(result):
         summary["cost"] = scan_bytes
     run = _build_run_section(result, query_times_ms, iterations_set, streams_set)
     run_fetch_mode = _run_fetch_mode(queries_list)
@@ -390,9 +396,10 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         table_errors = _extract_table_errors(result.execution_phases)
         errors_list.extend(table_errors)
 
+    version = getattr(result, "_tpcdi_source_schema_version", None) or SCHEMA_VERSION
     payload: dict[str, Any] = {
-        "result_schema_version": SCHEMA_VERSION,
-        "version": SCHEMA_VERSION,
+        "result_schema_version": version,
+        "version": version,
         "run": order_dict(
             run,
             [
@@ -418,28 +425,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         "queries": queries_list,
     }
     if platform.get("gateway", {}).get("routed") is True:
-        payload["tpc_compliant"] = False
-        gateway_name = platform["gateway"].get("name")
-        from benchbox.core.gateway import supported_gateways
-
-        gateways = supported_gateways(str(result.platform))
-        allowed_engines = set()
-        if gateway_name in gateways:
-            allowed_engines = set(gateways[gateway_name].routes_to.keys())
-
-        query_engines = set()
-        for q in queries_list:
-            engine = q.get("execution_engine")
-            if engine:
-                if engine not in allowed_engines:
-                    q["execution_engine"] = "unknown"
-                    engine = "unknown"
-                query_engines.add(engine)
-
-        if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
-            engine_map = dict(payload["platform"]["execution_engine"])
-            engine_map["observed"] = "mixed"
-            payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+        _mark_gateway_routing(payload, result, platform, queries_list)
 
     if environment:
         payload["environment"] = environment
@@ -449,6 +435,7 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
         errors_list.sort(key=lambda e: (e.get("phase", ""), e.get("query_id", ""), e.get("type", "")))
         payload["errors"] = errors_list
 
+    _add_semi_structured_section(payload, result)
     _add_comparisons_section(payload, result)
     _add_cost_section(payload, result)
     _add_execution_section(payload, result, driver_metadata)
@@ -456,6 +443,45 @@ def build_result_payload(result: BenchmarkResults, *, sanitize_platform_secrets:
     _add_validation_section(payload, result)
 
     return order_dict(payload, CANONICAL_KEY_ORDER)
+
+
+def _mark_gateway_routing(
+    payload: dict[str, Any], result: BenchmarkResults, platform: dict[str, Any], queries_list: list[dict[str, Any]]
+) -> None:
+    payload["tpc_compliant"] = False
+    gateway_name = platform["gateway"].get("name")
+    from benchbox.core.gateway import supported_gateways
+
+    gateways = supported_gateways(str(result.platform))
+    allowed_engines = set()
+    if gateway_name in gateways:
+        allowed_engines = set(gateways[gateway_name].routes_to.keys())
+
+    query_engines = set()
+    for q in queries_list:
+        engine = q.get("execution_engine")
+        if engine:
+            if engine not in allowed_engines:
+                q["execution_engine"] = "unknown"
+                engine = "unknown"
+            query_engines.add(engine)
+
+    if len(query_engines) > 1 and "execution_engine" in payload["platform"]:
+        engine_map = dict(payload["platform"]["execution_engine"])
+        engine_map["observed"] = "mixed"
+        payload["platform"]["execution_engine"] = order_dict(engine_map, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
+
+
+def _add_semi_structured_section(payload: dict[str, Any], result: BenchmarkResults) -> None:
+    if result.benchmark_id != "semi_structured" or not isinstance(result.execution_metadata, Mapping):
+        return
+    evidence = result.execution_metadata.get("semi_structured")
+    if not evidence:
+        return
+    from benchbox.core.semi_structured.report import fixed_mix_seconds
+
+    section = payload["benchmark"]["semi_structured"] = dict(evidence)
+    section["fixed_mix_seconds"] = fixed_mix_seconds(payload)
 
 
 def _build_query_results_section(
@@ -649,7 +675,12 @@ def _build_run_section(
         "total_duration_ms": round(result.duration_seconds * 1000),
         "query_time_ms": round(sum(query_times_ms)),
     }
-    run["iterations"] = max(iterations_set) if iterations_set else 1
+    metadata = result.execution_metadata or {}
+    is_obt = result.benchmark_id == "tpcds_obt"
+    if "requested_iterations" in metadata and (is_obt or metadata.get("sampling")):
+        run["iterations"] = metadata["requested_iterations"]
+    elif not is_obt:
+        run["iterations"] = max(iterations_set) if iterations_set else 1
     run["streams"] = len(streams_set) if streams_set else 1
     if result.query_subset:
         run["query_subset"] = result.query_subset
@@ -669,6 +700,10 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
     }
     if compliance_class is not None:
         section["compliance_class"] = compliance_class
+    if getattr(result, "vector_dimensions", None) is not None:
+        section["dimensions"] = result.vector_dimensions
+    if getattr(result, "vector_layout", None) is not None:
+        section["vector_layout"] = result.vector_layout
     if getattr(result, "data_generation_version", None) is not None:
         section["data_generation_version"] = result.data_generation_version
     if getattr(result, "data_generation_hash", None) is not None:
@@ -679,11 +714,15 @@ def _build_benchmark_section(result: BenchmarkResults, compliance_class: str | N
         section["data_generator_backend"] = result.data_generator_backend
     if getattr(result, "data_generator_backend_version", None) is not None:
         section["data_generator_backend_version"] = result.data_generator_backend_version
+    if getattr(result, "data_generator_output_contract", None):
+        section["data_generator_output_contract"] = result.data_generator_output_contract
     if getattr(result, "power_stream_policy", None) is not None:
         section["power_stream_policy"] = result.power_stream_policy
     query_revisions = getattr(result, "query_revisions", None)
     if isinstance(query_revisions, Mapping) and query_revisions:
         section["query_revisions"] = dict(query_revisions)
+    if getattr(result, "vector_search", None) is not None:
+        section["vector_search"] = result.vector_search
     source_provenance = getattr(result, "flightdata_source_provenance", None)
     if source_provenance is not None:
         section["source_provenance"] = source_provenance
@@ -946,6 +985,7 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
     _record_derived_seed(payload["execution"], result)
+    _inject_query_diagnostics(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}
     timeout = details.get("timeout")
@@ -1160,13 +1200,24 @@ def _inject_variant_comparability_metadata(exec_block: dict[str, Any], result: B
         exec_block["variant_comparability"] = dict(comparability)
 
 
+def _inject_query_diagnostics(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
+    if not isinstance(result.execution_metadata, Mapping):
+        return
+    diagnostics = result.execution_metadata.get("paired_diagnostics")
+    if isinstance(diagnostics, Mapping) and diagnostics:
+        exec_block["paired_diagnostics"] = dict(diagnostics)
+    draws = result.execution_metadata.get("sampling")
+    if isinstance(draws, list) and draws:
+        exec_block["sampling"] = draws
+
+
 def _shorten_benchmark_name(name: str) -> str:
     if name.lower().endswith(" benchmark"):
         return name[: -len(" benchmark")]
     return name
 
 
-_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset"]
+_CONFIG_CTX_OR_RUN = ["seed", "phases", "query_subset", "streams"]
 _CONFIG_RUN_ONLY = [
     "execution_engine",
     "platform_options",
@@ -1452,14 +1503,18 @@ def _capture_identity(qr: dict[str, Any]) -> tuple[str, str, str, str]:
     )
 
 
+_NOT_CAPTURED_ERROR = {"reason": "not_captured", "error": "no query plan was captured for this execution"}
+
+
 def compute_plan_capture_stats(
     query_results: list[dict[str, Any]],
     capture_plans: bool,
     *,
     existing_errors: list[dict[str, Any]] | None = None,
     scope: str | None = None,
+    unrecorded_error: Callable[[str], dict[str, str]] | None = None,
 ) -> tuple[int, int, list[dict[str, Any]]]:
-    rows = [qr for qr in query_results if isinstance(qr, dict)]
+    rows = [qr for qr in query_results if isinstance(qr, dict) and _row_run_type(qr) != "warmup"]
     ids_with_plan: set[str] = {str(qr.get("query_id", "")) for qr in rows if qr.get("query_plan") is not None}
     plans_captured = len(ids_with_plan)
 
@@ -1500,6 +1555,9 @@ def compute_plan_capture_stats(
                 )
                 if cause is not None:
                     matched = [{"query_id": qid, "error": str(cause)}]
+                else:
+                    record = unrecorded_error(qid) if unrecorded_error else dict(_NOT_CAPTURED_ERROR)
+                    matched = [{"query_id": qid, **record}]
             capture_errors.extend(matched)
     else:
         capture_errors = [
@@ -1542,6 +1600,13 @@ def _row_query_plan(qr: dict[str, Any]) -> Any:
     return query_plan if query_plan is not None else qr.get("query_plan_raw")
 
 
+def _row_run_type(qr: dict[str, Any]) -> str:
+    run_type = qr.get("run_type")
+    if run_type:
+        return str(run_type)
+    return "warmup" if qr.get("iteration") == 0 else "measurement"
+
+
 def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_DEPTH) -> dict[str, Any]:
     query_plan = _row_query_plan(qr)
     plan_fingerprint = qr.get("plan_fingerprint")
@@ -1551,17 +1616,13 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
     plan_entry: dict[str, Any] = {}
     if plan_fingerprint:
         plan_entry["fingerprint"] = plan_fingerprint
-        fingerprint_version = getattr(query_plan, "fingerprint_version", None)
-        if fingerprint_version is not None:
-            plan_entry["fingerprint_version"] = fingerprint_version
     if plan_fingerprint_normalized:
         plan_entry["fingerprint_normalized"] = plan_fingerprint_normalized
     if capture_time is not None:
         plan_entry["capture_time_ms"] = round(capture_time, 1)
-    if qr.get("iteration") is not None:
-        plan_entry["iteration"] = qr["iteration"]
-    if qr.get("run_type"):
-        plan_entry["run_type"] = qr["run_type"]
+    plan_entry["iteration"] = qr["iteration"] if qr.get("iteration") is not None else 1
+    plan_entry["stream"] = qr.get("stream_id") or 0
+    plan_entry["run_type"] = _row_run_type(qr)
 
     if isinstance(query_plan, QueryPlanDAG):
         plan_entry["plan"] = query_plan.to_dict(max_depth=max_depth)
@@ -1578,8 +1639,12 @@ def _build_plan_entry(qr: dict[str, Any], *, max_depth: int = DEFAULT_PLAN_MAX_D
     plan_entry["plan_format"] = (
         "dag" if isinstance(serialized_plan, dict) and "logical_root" in serialized_plan else "text"
     )
-    if plan_fingerprint and plan_entry["plan_format"] == "text":
-        plan_entry["fingerprint_kind"] = "text"
+    if plan_fingerprint:
+        plan_entry["fingerprint_kind"] = "structural" if plan_entry["plan_format"] == "dag" else "text"
+        if plan_entry["plan_format"] == "dag":
+            version = serialized_plan.get("fingerprint_version")
+            if version is not None:
+                plan_entry["fingerprint_version"] = version
 
     return plan_entry
 
@@ -1607,7 +1672,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
 
     rows_by_query_id: dict[str, list[dict[str, Any]]] = {}
     for qr in result.query_results or []:
-        if _row_query_plan(qr) is None:
+        if _row_query_plan(qr) is None or _row_run_type(qr) == "warmup":
             continue
         query_id = str(qr.get("query_id", qr.get("id", "")))
         rows_by_query_id.setdefault(query_id, []).append(qr)
@@ -1625,7 +1690,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         for qr in rows:
             test_type = qr.get("test_type")
             if test_type:
-                key = f"{query_id}#{qr.get('stream_id', 0)}:{test_type}"
+                key = f"{query_id}#{plan_variant_segment(qr.get('stream_id', 0), test_type, qr.get('run'))}"
             elif not multi_stream:
                 key = query_id
             elif stream_id_disambiguates:
@@ -1645,9 +1710,9 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
     for error in result.plan_capture_errors or []:
         entry = {
             "query_id": error.get("query_id", "unknown"),
-            "error": error.get("error", "Unknown error"),
+            "error": error.get("error") or error.get("message") or error.get("reason") or "Unknown error",
         }
-        for key in ("stream_id", "iteration"):
+        for key in ("reason", "stream_id", "iteration"):
             if key in error:
                 entry[key] = error[key]
         errors_list.append(entry)
@@ -1662,9 +1727,26 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
         "capture_failures": result.plan_capture_failures or 0,
         "max_depth": max_depth,
         "truncated": _payload_has_truncation_marker(plans_by_query),
+        "fields_not_printed": _fields_not_printed(plans_by_query),
         "queries": plans_by_query,
         "errors": errors_list if errors_list else None,
     }
+
+
+def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str] | None:
+    from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
+
+    plans = (entry["plan"] for entry in plans_by_query.values())
+    platforms = {plan.get("platform") if isinstance(plan, dict) and "logical_root" in plan else None for plan in plans}
+    if not platforms:
+        return None
+    fields: set[str] = set()
+    for platform in platforms:
+        declared = getattr(get_parser_for_platform(str(platform)), "FIELDS_NOT_PRINTED", None)
+        if declared is None:
+            return None
+        fields.update(declared)
+    return sorted(fields)
 
 
 def _payload_has_truncation_marker(node: Any) -> bool:
@@ -1737,6 +1819,8 @@ def _tuning_types_present(tuning_applied: dict[str, Any]) -> list[str]:
             or platform_optimizations.get("clickhouse_query_settings")
         ):
             types_present.add("session_config")
+        if platform_optimizations.get("hnsw_settings"):
+            types_present.add(HNSW_SETTINGS_MECHANISM)
     for table_tuning in (tuning_applied.get("table_tunings") or {}).values():
         if isinstance(table_tuning, dict):
             for clause in ("partitioning", "clustering", "distribution", "sorting"):

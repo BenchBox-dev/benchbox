@@ -262,3 +262,48 @@ def test_a_run_with_no_row_count_evidence_is_downgraded_after_translation_fallba
     finalized = _mark_unvalidated_queries(result)
     assert finalized.validation_status == "NO_REFERENCE"
     assert _attach_translation_metadata(finalized, outcomes, strict_mode=False).validation_status == "UNCERTAIN"
+
+
+def test_paired_diagnostics_round_trip_through_serialized_bundle() -> None:
+    import json
+
+    from jsonschema import Draft202012Validator
+
+    from benchbox.core.results.bundle_json_schema import DEFAULT_OUTPUT
+
+    diagnostics = {
+        "schema": "pairs/1",
+        "engine": "duckdb",
+        "rows": None,
+        "rounds": 3,
+        "scan_control": {"samples": [{"value": 10, "ms": 1.5}, {"value": 10, "ms": 1.25}], "median_ms": 1.375},
+        "cases": [
+            {
+                "query_id": "where_a",
+                "reference_id": "where_ref",
+                "reference": {"samples": [{"value": 4, "ms": 2.0}], "median_ms": 2.0},
+                "challenge": {"samples": [{"value": 4, "ms": 1.0}], "median_ms": 1.0},
+            }
+        ],
+    }
+    result = make_benchmark_results(
+        validation_status="PASSED",
+        validation_details={},
+        execution_metadata={"paired_diagnostics": diagnostics},
+    )
+
+    payload = json.loads(json.dumps(build_result_payload(result)))
+    reconstructed = reconstruct_benchmark_results(payload)
+
+    assert payload["execution"]["paired_diagnostics"] == diagnostics
+    assert reconstructed.execution_metadata["paired_diagnostics"] == diagnostics
+    assert not list(Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).iter_errors(payload))
+
+
+def test_bundle_without_paired_diagnostics_is_unchanged() -> None:
+    result = make_benchmark_results(validation_status="PASSED", validation_details={}, execution_metadata={})
+
+    payload = build_result_payload(result)
+
+    assert "paired_diagnostics" not in payload["execution"]
+    assert "paired_diagnostics" not in (reconstruct_benchmark_results(payload).execution_metadata or {})

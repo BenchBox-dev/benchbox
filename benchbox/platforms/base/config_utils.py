@@ -252,6 +252,7 @@ def build_adapter_config(
                 scale_factor=config["scale_factor"],
                 platform=platform,
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
 
     for key in fields:

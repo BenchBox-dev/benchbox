@@ -506,8 +506,8 @@ def test_failed_quick_restart_resolution_restores_state_and_environment(monkeypa
     else:
         monkeypatch.setenv("BENCHBOX_NON_INTERACTIVE", existing_non_interactive)
 
-    def fail_after_partial_write(subject, *, apply_default_scale, tuning_non_interactive):
-        assert apply_default_scale is False
+    def fail_after_partial_write(subject, *, from_command_line, tuning_non_interactive):
+        assert from_command_line is False
         assert tuning_non_interactive is True
         subject.platform_key = "partially-resolved"
         os.environ[_run_module.DATA_ORGANIZATION_ENV] = '{"partial": true}'
@@ -539,8 +539,8 @@ def test_successful_quick_restart_preserves_non_interactive_environment(monkeypa
         monkeypatch.setenv("BENCHBOX_NON_INTERACTIVE", existing_non_interactive)
     resolved_plan = object()
 
-    def resolve_successfully(subject, *, apply_default_scale, tuning_non_interactive):
-        assert apply_default_scale is False
+    def resolve_successfully(subject, *, from_command_line, tuning_non_interactive):
+        assert from_command_line is False
         assert tuning_non_interactive is True
         os.environ[_run_module.DATA_ORGANIZATION_ENV] = '{"resolved": true}'
         os.environ["BENCHBOX_NON_INTERACTIVE"] = "partial"

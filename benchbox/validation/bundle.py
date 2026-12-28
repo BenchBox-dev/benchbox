@@ -13,7 +13,10 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from benchbox.core.expected_results.row_count_references import RowCountReference
 
 FETCH_MODES = ("rows", "arrow")
 
@@ -466,7 +469,7 @@ ROW_COUNT_VALIDATION_REQUIRED_FIELDS = frozenset({"status", "expected", "actual"
 ROW_COUNT_VALIDATION_STREAM_FIELDS = frozenset({"check", "bound", "seed", "streams_index"})
 ROW_COUNT_VALIDATION_CHECKS = frozenset({"exact", "invariant", "range", "never_empty", "structural"})
 ROW_COUNT_VALIDATION_BOUND_MAX_CHARS = 120
-STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds"})
+STREAM_CHECKS_BENCHMARKS = frozenset({"tpch", "tpcds", "tpcds_obt"})
 STREAM_CHECKS_REFERENCE_FIELDS = frozenset(
     {"benchmark", "scale_factor", "file", "sha256", "data_stamp", "query_generation_hash", "sample_draws"}
 )
@@ -528,6 +531,9 @@ _SSB_CANONICAL_IDS = frozenset(
     }
 )
 _CLICKBENCH_CANONICAL_IDS = frozenset(str(i) for i in range(1, 44))
+_TPCDS_OBT_STATEMENT_IDS = (
+    _TPCDS_CANONICAL_IDS - {"8", "14", "21", "22", "23", "24", "37", "39", "54", "72", "82", "84"}
+) | frozenset(f"{number}{part}" for number in (14, 23, 24) for part in ("a", "b"))
 
 CANONICAL_LOGICAL_QUERY_IDS: dict[str, frozenset[str]] = {
     "tpch": _TPCH_CANONICAL_IDS,
@@ -540,13 +546,13 @@ CANONICAL_LOGICAL_QUERY_IDS: dict[str, frozenset[str]] = {
 }
 
 TPCHAVOC_CANONICAL_VARIANTS = frozenset(f"{query}_v{variant}" for query in range(1, 23) for variant in range(1, 11))
+DUCKDB_HAVOC_RELEASE_VARIANTS = TPCHAVOC_CANONICAL_VARIANTS - {"5_v1"}
+DUCKDB_HAVOC_RELEASE_ITERATIONS = 3
 TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
-    "duckdb": frozenset(["5_v1"]),
     "sqlite": frozenset(["5_v8"]),
-    "starrocks": frozenset(["1_v7", "8_v1"]),
+    "starrocks": frozenset(["8_v1"]),
     "datafusion": frozenset(
         [
-            "12_v1",
             "14_v8",
             "16_v10",
             "16_v7",
@@ -575,7 +581,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "17_v4",
             "17_v7",
             "1_v1",
-            "1_v7",
             "1_v8",
             "2_v5",
             "2_v7",
@@ -589,18 +594,16 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "9_v1",
         ]
     ),
-    "clickhouse": frozenset(
+    "clickhouse-local": frozenset(
         [
             "10_v1",
             "11_v4",
             "13_v8",
             "14_v8",
             "16_v1",
-            "16_v4",
             "17_v10",
             "17_v7",
             "1_v10",
-            "1_v7",
             "3_v1",
             "3_v10",
             "3_v9",
@@ -611,7 +614,28 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v4",
         ]
     ),
-    "postgres": frozenset(
+    "clickhouse-server": frozenset(
+        [
+            "10_v1",
+            "11_v4",
+            "13_v8",
+            "14_v8",
+            "16_v1",
+            "16_v4",
+            "17_v10",
+            "17_v7",
+            "1_v10",
+            "3_v1",
+            "3_v10",
+            "3_v9",
+            "4_v10",
+            "4_v7",
+            "5_v1",
+            "5_v10",
+            "5_v4",
+        ]
+    ),
+    "postgres-extensions": frozenset(
         [
             "10_v9",
             "11_v9",
@@ -621,73 +645,28 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "9_v9",
         ]
     ),
-    "snowflake": frozenset(
-        [
-            "1_v7",
-            "2_v2",
-        ]
-    ),
-    "databricks": frozenset(
-        [
-            "1_v7",
-        ]
-    ),
-    "bigquery": frozenset(
-        [
-            "1_v7",
-            "2_v2",
-        ]
-    ),
+    "snowflake": frozenset(["2_v2"]),
+    "bigquery": frozenset(["2_v2"]),
 }
-
-
-TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES = {
-    "apache-doris": "doris",
-    "azure-synapse": "synapse",
-    "fabric-warehouse": "fabric-dw",
-    "snowpark-connect-for-spark": "snowpark-connect",
-    "snowparkconnectadapter": "snowpark-connect",
-}
-
-
-TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS = frozenset(
-    {
-        "databend",
-        "doris",
-        "fabric-dw",
-        "fabric-lakehouse",
-        "questdb",
-        "redshift",
-        "singlestore",
-        "snowpark-connect",
-        "starrocks",
-        "synapse",
-    }
-)
 
 
 def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     if not isinstance(platform_name, str):
         return frozenset()
     platform = re.sub(r"[^a-z0-9]+", "-", platform_name.lower()).strip("-")
-    if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
-    if platform in {"pg-duckdb", "pg-mooncake"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"] | {"1_v7"}
-    if platform == "timescaledb":
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"]
-    documented = TPCHAVOC_DOCUMENTED_SKIPS.get(platform)
-    if documented is not None:
-        return documented
-    platform = TPCHAVOC_LIST_AGGREGATE_PLATFORM_ALIASES.get(platform, platform)
-    if platform in TPCHAVOC_LIST_AGGREGATE_SKIP_PLATFORMS:
-        return frozenset({"1_v7"})
-    return frozenset()
+    if platform in {"clickhouse", "clickhouse-cloud"}:
+        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse-server"]
+    if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
+        return TPCHAVOC_DOCUMENTED_SKIPS["postgres-extensions"]
+    return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
 
 
-def _tpchavoc_variant_has_usable_timing(query: dict) -> bool:
+def _has_positive_timing(query: dict) -> bool:
+    raw = query.get("ms")
+    if isinstance(raw, bool):
+        return False
     try:
-        ms = float(query.get("ms"))
+        ms = float(raw)
     except (TypeError, ValueError):
         return False
     return math.isfinite(ms) and ms > 0
@@ -752,6 +731,7 @@ KNOWN_BENCHMARKS = {
     "transaction_primitives",
     "ai_primitives",
     "vector_search",
+    "semi_structured",
 }
 KNOWN_PLATFORMS = {
     "duckdb",
@@ -801,6 +781,7 @@ KNOWN_PLATFORMS = {
     "paradedb",
     "citus",
     "gizmosql",
+    "hardcharger",
     "databricks-df",
     "glue",
     "emr-serverless",
@@ -1789,6 +1770,25 @@ def _validate_cache_control_section(
         )
 
 
+def _validate_measured_cache_hits(data: dict, vr: ValidationResult) -> None:
+    platform, queries = data.get("platform"), data.get("queries")
+    if not isinstance(platform, dict) or not isinstance(queries, list) or not _platform_records_cache_receipt(platform):
+        return
+    cached = [
+        str(q.get("id"))
+        for q in queries
+        if isinstance(q, dict)
+        and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
+        and isinstance(q.get("platform_timing"), dict)
+        and q["platform_timing"].get("cache_hit") is True
+    ]
+    if cached:
+        vr.error(
+            f"{len(cached)} measured queries were served from the result cache ({', '.join(sorted(set(cached))[:5])}); "
+            "cached timings are not comparable evidence"
+        )
+
+
 ROWLESS_DML_BENCHMARKS = frozenset({"write_primitives", "transaction_primitives"})
 
 
@@ -1914,16 +1914,72 @@ def _fold_tpcds_variant_observations(observed: set[str]) -> set[str]:
     return folded
 
 
+def complete_duckdb_havoc_release(data: dict[str, Any], *, scale: float | None = None) -> bool:
+    if _bundle_platform_key(data) != "duckdb" or _bundle_benchmark_id(data) != "tpchavoc":
+        return False
+    if scale is not None and _bundle_scale_factor(data) != scale:
+        return False
+    run = data.get("run")
+    if not isinstance(run, dict) or run.get("iterations") != DUCKDB_HAVOC_RELEASE_ITERATIONS:
+        return False
+    subset = run.get("query_subset")
+    size = len(DUCKDB_HAVOC_RELEASE_VARIANTS)
+    if not isinstance(subset, list) or len(subset) != size or not all(isinstance(q, str) for q in subset):
+        return False
+    if set(subset) != DUCKDB_HAVOC_RELEASE_VARIANTS:
+        return False
+
+    measured = size * DUCKDB_HAVOC_RELEASE_ITERATIONS
+    rows = data.get("queries")
+    if not isinstance(rows, list) or len(rows) != size + measured:
+        return False
+    phases = data.get("phases")
+    power = phases.get("power_test") if isinstance(phases, dict) else None
+    summary = data.get("summary")
+    counts = summary.get("queries") if isinstance(summary, dict) else None
+    if not isinstance(power, dict) or power.get("status") != "COMPLETED" or power.get("query_count") != len(rows):
+        return False
+    if not isinstance(counts, dict) or counts.get("total") != measured or counts.get("passed") != measured:
+        return False
+    if counts.get("failed") != 0 or counts.get("skipped", 0) != 0:
+        return False
+    return _complete_havoc_power_rounds(rows, size)
+
+
+def _complete_havoc_power_rounds(rows: list[Any], size: int) -> bool:
+    seen: set[str] = set()
+    for index, row in enumerate(rows):
+        iteration, position = divmod(index, size)
+        if position == 0:
+            seen.clear()
+        if not isinstance(row, dict) or row.get("test_type") != "power" or row.get("run", 1) != 1:
+            return False
+        variant = row.get("id")
+        if not isinstance(variant, str) or variant not in DUCKDB_HAVOC_RELEASE_VARIANTS or variant in seen:
+            return False
+        if type(row.get("iter")) is not int or row["iter"] != iteration:
+            return False
+        if row.get("run_type") != ("measurement" if iteration else "warmup"):
+            return False
+        if row.get("is_warmup", iteration == 0) is not (iteration == 0):
+            return False
+        if row.get("status") not in ("SUCCESS", "PASS") or not _has_positive_timing(row):
+            return False
+        seen.add(variant)
+    return True
+
+
 def _validate_query_coverage(
     data: dict[str, Any],
     vr: ValidationResult,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
 ) -> None:
     if allow_partial_validation:
         return
     normalized_id = _bundle_benchmark_id(data)
-    canonical = CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id) if normalized_id else None
+    canonical = CANONICAL_LOGICAL_QUERY_IDS.get(normalized_id or "")
     if not canonical:
         return
     queries = data.get("queries")
@@ -1932,7 +1988,7 @@ def _validate_query_coverage(
     observed: set[str] = set()
     uncounted = 0
     for q in queries:
-        if not isinstance(q, dict):
+        if not isinstance(q, dict) or not _query_status.is_scored_query_phase(q.get("test_type")):
             continue
         normalized_qid = _normalize_coverage_query_id(q.get("id"))
         if normalized_qid is None:
@@ -1946,14 +2002,23 @@ def _validate_query_coverage(
         platform = data.get("platform")
         platform_name = platform.get("name") if isinstance(platform, dict) else None
         documented_skips = _tpchavoc_documented_skips(platform_name)
+        if release_gate_runtime_envelopes and _bundle_platform_key(data) == "duckdb":
+            if not complete_duckdb_havoc_release(data):
+                vr.error(
+                    "DuckDB TPC-Havoc release UAT requires 219 variants excluding 5_v1, "
+                    "one warmup and three complete power measurements per variant"
+                )
+            return
         successful = {
             _normalize_coverage_query_id(q.get("id"))
             for q in queries
             if isinstance(q, dict)
+            and _query_status.is_scored_query_phase(q.get("test_type"))
             and isinstance(q.get("status"), str)
             and q["status"].upper() in {"SUCCESS", "PASS"}
+            and q.get("is_warmup") is not True
             and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
-            and _tpchavoc_variant_has_usable_timing(q)
+            and _has_positive_timing(q)
         }
         missing_variants = TPCHAVOC_CANONICAL_VARIANTS - documented_skips - successful
         observed = canonical - {variant.split("_v")[0] for variant in missing_variants}
@@ -2681,6 +2746,16 @@ def _validate_qualification_receipt(data: dict, version: Any, vr: ValidationResu
         vr.error(problem)
 
 
+def _recomputed_stream_check_counts(queries: Any) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in queries if isinstance(queries, list) else ():
+        evidence = row.get("row_count_validation") if isinstance(row, dict) else None
+        check = evidence.get("check") if isinstance(evidence, dict) else None
+        if isinstance(check, str) and check in ROW_COUNT_VALIDATION_CHECKS:
+            counts[check] = counts.get(check, 0) + 1
+    return counts
+
+
 def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResult) -> None:
     if "validation" not in data:
         return
@@ -2728,6 +2803,359 @@ def _validate_stream_checks_section(data: dict, version: Any, vr: ValidationResu
         vr.error("validation.stream_checks.checks must count known check kinds")
     elif any(isinstance(n, bool) or not isinstance(n, int) or n < 1 for n in checks.values()):
         vr.error("validation.stream_checks.checks counts must be positive integers")
+    elif isinstance(data.get("queries"), list):
+        recomputed = _recomputed_stream_check_counts(data.get("queries"))
+        if checks != recomputed:
+            vr.error(f"validation.stream_checks.checks {checks} does not match bundle query rows {recomputed}")
+
+
+def _validate_obt_query_generator(data: Mapping[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
+    identity = reference.provenance["generator"]["query_generation"]
+    config = data.get("config")
+    qg = config.get("query_generator") if isinstance(config, Mapping) else None
+    if (
+        not isinstance(qg, Mapping)
+        or str(qg.get("backend") or "").strip().lower() != "native"
+        or str(qg.get("name") or "").strip().lower() != "benchbox-datagen"
+    ):
+        vr.error("TPC-DS OBT config.query_generator must be native benchbox-datagen")
+        return
+    recorded = qg.get(_corpus_rule.ENTRIES_FIELD)
+    if isinstance(recorded, Mapping):
+        expected = (identity.get(_corpus_rule.ENTRIES_FIELD) or {}).get(_corpus_rule.PURPOSE_QUERY_GENERATION)
+        if expected is None or recorded.get(_corpus_rule.PURPOSE_QUERY_GENERATION) != expected:
+            vr.error("TPC-DS OBT config.query_generator must record the query-generation cases of the reference")
+    elif qg.get("version") != identity.get("native_generator_version"):
+        vr.error(
+            f"TPC-DS OBT config.query_generator must match native benchbox-datagen "
+            f"{identity.get('native_generator_version')}"
+        )
+
+
+def _validate_obt_reference_receipt(data: dict[str, Any], reference: RowCountReference, vr: ValidationResult) -> None:
+    from benchbox.core.expected_results.row_count_references import require_current_generation
+
+    try:
+        require_current_generation(reference, "TPC-DS OBT")
+    except ValueError as exc:
+        vr.error(str(exc))
+    validation = data.get("validation")
+    checks = validation.get("stream_checks") if isinstance(validation, dict) else None
+    receipts = checks.get("references") if isinstance(checks, dict) else None
+    expected_receipt = {
+        "benchmark": reference.benchmark,
+        "scale_factor": reference.scale_factor,
+        "sha256": reference.receipt_sha256,
+        "data_stamp": reference.data_stamp,
+        "query_generation_hash": reference.query_generation_hash,
+        "sample_draws": reference.integrity.draws if reference.integrity is not None else None,
+    }
+    recorded = [
+        {key: value for key, value in receipt.items() if key != "file"} if isinstance(receipt, dict) else receipt
+        for receipt in receipts or []
+    ]
+    if not isinstance(receipts, list) or recorded != [expected_receipt]:
+        vr.error("TPC-DS OBT stream-check receipt must match the shipped row-count reference")
+    recorded_checks = checks.get("checks") if isinstance(checks, dict) else None
+    recomputed = _recomputed_stream_check_counts(data.get("queries"))
+    if recorded_checks != recomputed:
+        vr.error(f"TPC-DS OBT stream-check totals {recorded_checks} do not match bundle query rows {recomputed}")
+    benchmark = data.get("benchmark")
+    if not isinstance(benchmark, dict) or benchmark.get("data_generation_hash") != reference.data_stamp:
+        vr.error("TPC-DS OBT benchmark.data_generation_hash must match the shipped reference layout")
+    _validate_obt_query_generator(data, reference, vr)
+
+
+def _validate_obt_phases(data: dict[str, Any], phases: dict[str, Any], vr: ValidationResult) -> None:
+    config = data.get("config")
+    requested = set()
+    for field in ("test_type", "mode"):
+        mode = str(data["benchmark"].get(field, "")).strip().lower()
+        if mode == "combined":
+            requested.update(("power", "throughput"))
+        elif mode == "standard":
+            requested.add("power")
+        elif mode in ("power", "throughput", "maintenance"):
+            requested.add(mode)
+    for section in (config, data.get("execution")):
+        if isinstance(section, Mapping) and "phases" in section:
+            names = section["phases"]
+            if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+                vr.error("TPC-DS OBT requires a list of requested phases")
+                continue
+            requested.update(name.strip().lower() for name in names)
+    if "maintenance" in requested:
+        vr.error("TPC-DS OBT does not support requested maintenance")
+    for name in ("maintenance_test", "maintenance_test_2"):
+        if name in phases and phases[name] != {"status": "NOT_RUN"}:
+            vr.error(f"TPC-DS OBT does not support phases.{name}")
+    expected = requested & {"power", "throughput"}
+    for phase in ("power", "throughput"):
+        name = f"{phase}_test"
+        second = f"{name}_2"
+        if second in phases and phases[second] != {"status": "NOT_RUN"}:
+            expected.add(phase)
+            if _completed_throughput_block(data, second) is None:
+                vr.error(f"TPC-DS OBT requires completed phases.{second}")
+        if phase in expected or (name in phases and phases[name] != {"status": "NOT_RUN"}):
+            if _completed_throughput_block(data, name) is None:
+                vr.error(f"TPC-DS OBT requires completed phases.{name}")
+
+
+def _declared_obt_streams(data: dict[str, Any], vr: ValidationResult) -> set[tuple[str, int, int]]:
+    from benchbox.core.results.corpus_score import _positive_ms
+
+    declared: set[tuple[str, int, int]] = set()
+    phases = data.get("phases")
+    if not isinstance(phases, dict):
+        vr.error("TPC-DS OBT requires completed execution phases")
+        return declared
+    _validate_obt_phases(data, phases, vr)
+    config = data.get("config")
+    first_id = 1
+    for run, suffix in ((1, ""), (2, "_2")):
+        power = _completed_throughput_block(data, f"power_test{suffix}")
+        if power is not None:
+            if _positive_ms(power) is None:
+                vr.error(f"TPC-DS OBT requires positive phases.power_test{suffix}.duration_ms")
+            declared.add(("power", run, 0))
+        name = f"throughput_test{suffix}"
+        block = _completed_throughput_block(data, name)
+        if block is None:
+            continue
+        if _positive_ms(block) is None:
+            vr.error(f"TPC-DS OBT requires positive phases.{name}.duration_ms")
+        if not _combined_throughput_block_clean(block, _configured_streams(data)):
+            vr.error(f"TPC-DS OBT requires successful streams without errors or outstanding work in phases.{name}")
+        ids = _validated_throughput_stream_ids(block.get("stream_results"), vr, first_id, name)
+        if ids is None:
+            continue
+        requested_count = config.get("streams") if isinstance(config, Mapping) else None
+        if type(requested_count) is not int or requested_count < 1:
+            vr.error("TPC-DS OBT throughput requires a positive integer config.streams")
+        for count in (block.get("num_streams"), _configured_streams(data), requested_count):
+            if count is not None and _coerce_stream_id(count) != len(ids):
+                vr.error(f"phases.{name} declares {count} streams but records {len(ids)}")
+        declared.update(("throughput", run, stream_id) for stream_id in ids)
+        first_id += len(ids)
+    return declared
+
+
+def _validate_obt_row_evidence(
+    index: int,
+    query: dict[str, Any],
+    statement: str,
+    workload: tuple[str, int, int, int],
+    reference: RowCountReference,
+    expected_power_seed: Any,
+    vr: ValidationResult,
+) -> None:
+    evidence = query.get("row_count_validation")
+    if (
+        not isinstance(evidence, dict)
+        or evidence.get("status") != "PASSED"
+        or evidence.get("check") != "exact"
+        or not {"seed", "streams_index"} <= evidence.keys()
+    ):
+        vr.error(f"queries[{index}] requires exact TPC-DS OBT row-count evidence")
+        return
+    draw = (evidence["seed"], evidence["streams_index"])
+    entry = reference.exact_stream(*draw)
+    if entry is None:
+        vr.error(f"queries[{index}] names an unknown TPC-DS OBT reference draw {draw}")
+        return
+    if workload[0] == "power":
+        expected_draw = reference.exact_stream(expected_power_seed, None)
+    else:
+        expected_draw = reference.stream_reference(workload[3])
+    if entry is not expected_draw:
+        vr.error(f"queries[{index}] TPC-DS OBT draw {draw} does not match executed workload {workload}")
+        return
+    expected = entry.row_counts[statement]
+    counts = (query.get("rows"), evidence.get("expected"), evidence.get("actual"))
+    if (
+        any(type(count) is not int or count != expected for count in counts)
+        or evidence.get("bound") != f"exactly {expected}"
+    ):
+        vr.error(f"queries[{index}] TPC-DS OBT statement {statement!r} must return {expected} rows for draw {draw}")
+
+
+def _is_dataframe_obt(data: Mapping[str, Any]) -> bool:
+    config = data.get("config")
+    return isinstance(config, Mapping) and str(config.get("mode") or "").strip().lower() == "dataframe"
+
+
+def _obt_exact_reference(data: Mapping[str, Any]) -> RowCountReference | None:
+    from benchbox.core.validation.stream_checks import reference_for
+
+    scale = _bundle_scale_factor(dict(data))
+    reference = reference_for("tpcds_obt", scale) if scale is not None else None
+    if reference is None:
+        return None
+    benchmark = data.get("benchmark")
+    validation = data.get("validation")
+    checks = validation.get("stream_checks") if isinstance(validation, Mapping) else None
+    receipts = checks.get("references") if isinstance(checks, Mapping) else None
+    generations = (
+        {r.get("query_generation_hash") for r in receipts if isinstance(r, Mapping)}
+        if isinstance(receipts, list)
+        else set()
+    )
+    config = data.get("config")
+    seed = config.get("seed") if isinstance(config, Mapping) else None
+    if (
+        not isinstance(benchmark, Mapping)
+        or benchmark.get("data_generation_hash") != reference.data_stamp
+        or reference.query_generation_hash not in generations
+        or reference.exact_stream(seed, None) is None
+    ):
+        return None
+    return reference
+
+
+def _validate_obt_workloads(data: dict[str, Any], vr: ValidationResult) -> None:
+    if _bundle_benchmark_id(data) != "tpcds_obt":
+        return
+    if not isinstance(data.get("queries"), list):
+        vr.error("TPC-DS OBT requires scored query rows")
+        return
+
+    reference = None if _is_dataframe_obt(data) else _obt_exact_reference(data)
+    if reference is None:
+        summary = data.get("summary")
+        if isinstance(summary, dict) and _normalize_status(summary.get("validation")) == PUBLIC_CLEAN_VALIDATION_STATUS:
+            vr.error(
+                "TPC-DS OBT passed validation must match the shipped row-count reference "
+                "(data stamp, query generation and layout)"
+            )
+        return
+    _validate_obt_reference_receipt(data, reference, vr)
+
+    config = data.get("config")
+    expected_power_seed = config.get("seed") if isinstance(config, Mapping) else None
+    declared = _declared_obt_streams(data, vr)
+    workloads: dict[tuple[str, int, int, int], set[str]] = {}
+    elapsed: dict[tuple[str, int, int, int], float] = {}
+    for index, query in enumerate(data["queries"]):
+        if not isinstance(query, dict):
+            vr.error(f"queries[{index}] must be a TPC-DS OBT query record")
+            continue
+        phase = query.get("test_type")
+        if not _query_status.is_scored_query_phase(phase):
+            vr.error(f"queries[{index}] records unsupported TPC-DS OBT maintenance")
+            continue
+        run_type = query.get("run_type")
+        if run_type != "measurement":
+            if run_type != "warmup":
+                vr.error(f"queries[{index}] has invalid TPC-DS OBT run_type")
+            continue
+        run = _coerce_stream_id(query.get("run", 1))
+        iteration = _coerce_stream_id(query.get("iter", query.get("iteration")))
+        stream = _coerce_stream_id(query.get("stream", query.get("stream_id", 0)))
+        if (
+            phase not in ("power", "throughput")
+            or run not in (1, 2)
+            or iteration is None
+            or iteration < 1
+            or stream is None
+            or (phase == "power" and stream not in (0, iteration))
+            or (phase == "throughput" and stream < 1)
+        ):
+            vr.error(f"queries[{index}] has invalid TPC-DS OBT workload coordinates")
+            continue
+        workload = (phase, run, iteration, 0 if phase == "power" else stream)
+        observed = workloads.setdefault(workload, set())
+        statement = query.get("id")
+        if not isinstance(statement, str) or statement not in _TPCDS_OBT_STATEMENT_IDS:
+            vr.error(f"queries[{index}] has unexpected TPC-DS OBT statement {query.get('id')!r}")
+            continue
+        if query.get("status") not in ("PASS", "SUCCESS", "pass", "success"):
+            vr.error(f"queries[{index}] requires a passing TPC-DS OBT measurement")
+            continue
+        if _has_positive_timing(query):
+            elapsed[workload] = elapsed.get(workload, 0.0) + float(query["ms"])
+        else:
+            vr.error(f"queries[{index}] has nonpositive or nonfinite duration for TPC-DS OBT statement {statement!r}")
+        if statement in observed:
+            vr.error(f"queries[{index}] duplicates TPC-DS OBT statement {statement!r} in workload {workload}")
+        observed.add(statement)
+        _validate_obt_row_evidence(index, query, statement, workload, reference, expected_power_seed, vr)
+
+    _validate_obt_coverage(data, declared, workloads, vr)
+    _validate_obt_round_elapsed(data, elapsed, vr)
+
+
+def _validate_obt_round_elapsed(
+    data: dict[str, Any], elapsed: dict[tuple[str, int, int, int], float], vr: ValidationResult
+) -> None:
+    from benchbox.core.results.corpus_score import _positive_ms
+
+    longest: dict[tuple[str, int], float] = {}
+    for (phase, run, _iteration, _stream), total in elapsed.items():
+        longest[(phase, run)] = max(longest.get((phase, run), 0.0), total)
+    for (phase, run), total in sorted(longest.items()):
+        name = f"{phase}_test" + ("_2" if run == 2 else "")
+        block = _completed_throughput_block(data, name)
+        duration = _positive_ms(block) if block is not None else None
+        if duration is not None and duration < total:
+            vr.error(
+                f"TPC-DS OBT phases.{name}.duration_ms {duration:g} is shorter than "
+                f"its longest sequential stream of measurements ({total:g} ms)"
+            )
+
+
+def _validate_obt_coverage(
+    data: dict[str, Any],
+    declared: set[tuple[str, int, int]],
+    workloads: dict[tuple[str, int, int, int], set[str]],
+    vr: ValidationResult,
+) -> None:
+    iterations: dict[tuple[str, int, int], set[int]] = {}
+    for phase, run, iteration, stream in workloads:
+        iterations.setdefault((phase, run, stream), set()).add(iteration)
+    for key in iterations.keys() - declared:
+        vr.error(f"Undeclared TPC-DS OBT workload {key}")
+    run_info = data.get("run")
+    count = run_info.get("iterations") if isinstance(run_info, Mapping) else None
+    if type(count) is not int or count < 1:
+        vr.error("TPC-DS OBT requires the requested measurement count in run.iterations")
+    for key in sorted(declared):
+        observed_iterations = iterations.get(key)
+        if not observed_iterations:
+            phase, run, stream = key
+            workloads[(phase, run, 1, stream)] = set()
+        elif max(observed_iterations) != len(observed_iterations) or count != len(observed_iterations):
+            vr.error(f"Incomplete TPC-DS OBT iterations for {key}: {sorted(observed_iterations)}")
+    if not workloads:
+        vr.error("TPC-DS OBT requires a scored workload")
+    for workload, observed in workloads.items():
+        missing = _TPCDS_OBT_STATEMENT_IDS - observed
+        if missing:
+            shown = ", ".join(sorted(missing, key=_canonical_id_sort_key)[:12])
+            vr.error(
+                f"TPC-DS OBT workload {workload} covers {len(observed)} of "
+                f"{len(_TPCDS_OBT_STATEMENT_IDS)} catalog statements (missing: {shown})"
+            )
+
+
+def obt_eligibility_errors(data: Mapping[str, Any], *, allow_retained: bool = False) -> list[str]:
+    payload = dict(data)
+    if _bundle_benchmark_id(payload) != "tpcds_obt":
+        return []
+    if allow_retained and (
+        _corpus_rule.retained_obt_no_reference(payload) or _corpus_rule.retained_legacy_obt(payload)
+    ):
+        return []
+    vr = ValidationResult("tpcds_obt")
+    if _is_dataframe_obt(payload) or _obt_exact_reference(payload) is None:
+        _validate_obt_workloads(payload, vr)
+        return vr.errors
+    _validate_validation_phase_consistency(payload, vr)
+    _validate_execution_consistency(payload, vr)
+    if not _bundle_passed_validation(payload):
+        vr.error("TPC-DS OBT requires passed validation")
+    _validate_obt_workloads(payload, vr)
+    return vr.errors
 
 
 def _validate_row_count_validation(index: int, q: dict[str, Any], version: Any, vr: ValidationResult) -> None:
@@ -2917,7 +3345,7 @@ def _throughput_measurement_queries(queries: Any) -> list[dict[str, Any]]:
         return []
     selected: list[dict[str, Any]] = []
     for query in queries:
-        if not isinstance(query, dict):
+        if not isinstance(query, dict) or not _query_status.is_scored_query_phase(query.get("test_type")):
             continue
         if not isinstance(query.get("status"), str):
             continue
@@ -3040,6 +3468,8 @@ def _validate_tpch_second_run(data: dict[str, Any], phases: dict[str, Any], vr: 
 def _validate_second_round_phases(data: dict[str, Any], vr: ValidationResult) -> None:
     phases = data.get("phases")
     if not isinstance(phases, dict):
+        return
+    if _bundle_benchmark_id(data) == "tpcds_obt" and not _is_dataframe_obt(data) and _obt_exact_reference(data):
         return
     if _bundle_benchmark_id(data) == "tpch":
         _validate_tpch_second_run(data, phases, vr)
@@ -3313,7 +3743,7 @@ def _validate_tpchavoc_variant_row_counts(
 
     by_base: dict[str, dict[str, set[int]]] = {}
     for query in queries:
-        if not isinstance(query, dict):
+        if not isinstance(query, dict) or not _query_status.is_scored_query_phase(query.get("test_type")):
             continue
         if str(query.get("run_type") or "measurement").strip().lower() != "measurement":
             continue
@@ -3367,11 +3797,13 @@ def _validate_execution_consistency(
     )
     queries = data.get("queries")
     failed = 0 if documented else bundle_failed_query_count(data)
+    retained = no_reference and allow_partial_validation and _corpus_rule.retained_obt_no_reference(data)
+    reference_exists = _corpus_rule.row_count_reference_exists(
+        _bundle_benchmark_id(data), _bundle_scale_factor(data), dataframe=_is_dataframe_obt(data)
+    )
     rolled, reason = _query_status.row_evidence_roll_up(
         queries,
-        reference_exists=_corpus_rule.row_count_reference_exists(
-            _bundle_benchmark_id(data), _bundle_scale_factor(data)
-        ),
+        reference_exists=reference_exists and not retained,
         failed_queries=failed,
         validation=data.get("validation"),
     )
@@ -3402,6 +3834,7 @@ def _validate_bundle(
     vr: ValidationResult,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
     internal_source: bool = False,
     manifest_present: bool = False,
 ) -> None:
@@ -3438,6 +3871,8 @@ def _validate_bundle(
         vr,
         allow_partial_validation=allow_partial_validation,
     )
+    if not allow_partial_validation:
+        _validate_measured_cache_hits(data, vr)
     _validate_summary_section(
         data.get("summary", {}),
         vr,
@@ -3459,10 +3894,20 @@ def _validate_bundle(
     _validate_required_timing_fields(data, version, vr)
     _validate_capture_and_vendor_fields(data, version, vr, manifest_present=manifest_present)
     _validate_stream_checks_section(data, version, vr)
+    if not (
+        allow_partial_validation
+        and (_corpus_rule.retained_obt_no_reference(data) or _corpus_rule.retained_legacy_obt(data))
+    ):
+        _validate_obt_workloads(data, vr)
     _warn_empty_result_rows(data, vr)
     _warn_timing_plateau(data, vr)
     _warn_small_scale_floor(data, vr)
-    _validate_query_coverage(data, vr, allow_partial_validation=allow_partial_validation)
+    _validate_query_coverage(
+        data,
+        vr,
+        allow_partial_validation=allow_partial_validation,
+        release_gate_runtime_envelopes=release_gate_runtime_envelopes,
+    )
     _validate_execution_consistency(data, vr, allow_partial_validation=allow_partial_validation)
     _validate_tpchavoc_variant_row_counts(data, vr, allow_partial_validation=allow_partial_validation)
     for message in override_artifact_errors(vr.path):
@@ -3573,6 +4018,34 @@ def _validate_manifest_hash(manifest_path: Path, bundle_dir: Path, vr: Validatio
 
     for comp_name, comp_expected in companion_hashes.items():
         _validate_manifest_companion(comp_name, comp_expected, bundle_dir, vr)
+
+
+def changed_companion_rejections(changed_paths: list[str]) -> list[str]:
+    bound_suffixes = (".plans.json", ".tuning.json", ".applied.json")
+    rejections: list[str] = []
+    for changed in changed_paths:
+        suffixes = (*COMPANION_SUFFIXES, SUBMISSION_MANIFEST_SUFFIX)
+        suffix = next((suffix for suffix in suffixes if changed.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        path = Path(changed)
+        owner = path.with_name(f"{path.name[: -len(suffix)]}.json")
+        if not owner.is_file():
+            continue
+        manifest_path = _find_manifest_path(owner)
+        result = ValidationResult(str(owner))
+        if manifest_path is not None:
+            _validate_manifest_hash(manifest_path, owner.parent, result)
+        if not result.errors:
+            manifest = {} if manifest_path is None else json.loads(manifest_path.read_text(encoding="utf-8"))
+            recorded = manifest.get("companion_hashes") or {}
+            for bound in bound_suffixes:
+                companion = owner.with_name(f"{owner.stem}{bound}")
+                if suffix in (bound, SUBMISSION_MANIFEST_SUFFIX) and companion.is_file():
+                    if companion.name not in recorded:
+                        result.error(f"no manifest records the hash of {companion.name}")
+        rejections.extend(f"{changed}: {error}" for error in result.errors)
+    return rejections
 
 
 def _validate_manifest_companion(
@@ -3770,13 +4243,68 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     return findings
 
 
+PUBLIC_PLAN_ERROR = "Plan capture failed; details withheld."
+_PLAN_FAILURE_REASONS = frozenset(
+    {
+        "not_supported",
+        "unsupported",
+        "not_selected",
+        "not_captured",
+        "explain_failed",
+        "timeout",
+        "parser_unavailable",
+        "parse_error",
+        "serialization_error",
+    }
+)
+
+
+def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
+    public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
+    query_id = record.get("query_id")
+    if type(query_id) is int or (isinstance(query_id, str) and re.fullmatch(r"[\w.:-]+", query_id)):
+        public["query_id"] = query_id
+    reason = record.get("reason")
+    if isinstance(reason, str) and reason in _PLAN_FAILURE_REASONS:
+        public["reason"] = reason
+    for key in ("stream_id", "iteration", "run"):
+        value = record.get(key)
+        if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdecimal()):
+            public[key] = value
+    if record.get("test_type") in ("power", "throughput", "maintenance"):
+        public["test_type"] = record["test_type"]
+    return public
+
+
+def public_plan_errors(errors: Any) -> Any:
+    if isinstance(errors, list):
+        return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
+    if isinstance(errors, dict):
+        return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
+    return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
+
+
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]:
+    queries = payload.get("queries")
+    if isinstance(queries, list):
+        if any(
+            isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR)
+            for row in queries
+        ):
+            return [f"{prefix}queries contains private plan capture diagnostics"]
+    elif (errors := payload.get("errors")) and errors != public_plan_errors(errors):
+        return [f"{prefix}errors contains private plan capture diagnostics"]
+    return []
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings: list[str] = []
+    findings = _plan_diagnostic_findings(data, "")
     query_sources = [data.get("queries")]
     plans = data.get("plans")
     if isinstance(plans, dict):
+        findings.extend(_plan_diagnostic_findings(plans, "plans."))
         query_sources.append(plans.get("queries"))
     for queries in query_sources:
         if not isinstance(queries, dict):
@@ -3974,6 +4502,7 @@ def validate_bundles(
     require_manifest: bool = False,
     *,
     allow_partial_validation: bool = False,
+    release_gate_runtime_envelopes: bool = False,
     trust_internal_source: bool = False,
     vendor_conditions_declared: bool = False,
 ) -> list[ValidationResult]:
@@ -4010,6 +4539,7 @@ def validate_bundles(
             data,
             vr,
             allow_partial_validation=allow_partial_validation,
+            release_gate_runtime_envelopes=release_gate_runtime_envelopes,
             internal_source=trust_internal_source and _manifest_declares_internal_source(bundle_path),
             manifest_present=vendor_conditions_declared or _manifest_covers_bundle(bundle_path),
         )

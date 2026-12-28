@@ -5,14 +5,18 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock, patch
 
 import pyarrow as pa
 import pytest
 
 import benchbox.platforms.gizmosql as gizmosql_module
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST, PLATFORM_MANIFEST_BY_KEY
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.query_plans.parsers.duckdb import extract_explain_json
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.gizmosql import (
     GizmoSQLAdapter,
@@ -22,11 +26,12 @@ from benchbox.platforms.gizmosql import (
     GizmoSQLReadOnlyError,
     GizmoSQLSettingScopeError,
     GizmoSQLUnsupportedServerError,
-    extract_explain_json,
+    bind_by_position,
     parse_server_version,
     parse_session_settings,
     setting_literal,
 )
+from benchbox.platforms.gizmosql_tpcdi import GizmoSQLTPCDIHooks
 from tests.utilities.gizmosql_fakes import FakeDriver, FakeGizmoSQLServer
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -348,6 +353,7 @@ class TestConnectionAndRedaction:
         assert info["engine_version"] == "1.5.5"
         assert info["edition"] == "Core"
         assert info["backend"] == "duckdb"
+        assert info["configuration"]["sql_engine"] == "DuckDB"
         assert info["timing_basis"] == "client_observed_flight_sql"
 
     def test_normalized_result_metadata_redacts_secrets(self, driver):
@@ -782,7 +788,10 @@ class TestDatabaseReuse:
         benchmark = self.sourced(tmp_path, {"alpha": 3, "beta": 4})
         (tmp_path / "beta.tbl").unlink()
 
-        assert self.make(server, driver, benchmark).database_was_reused is False
+        with pytest.raises(ConfigurationError, match=r"'beta'.*beta\.tbl"):
+            self.make(server, driver, benchmark)
+
+        assert server.tables == {"alpha": 3, "beta": 4}
 
     def test_empty_table_means_partial_load(self, server, driver):
         server.tables = {"alpha": 3, "beta": 0}
@@ -1231,15 +1240,6 @@ class TestLoading:
         with pytest.raises(GizmoSQLLoadError, match="alpha"):
             adapter.load_data(StubBenchmark(tables={"alpha": [bad]}), connection, tmp_path)
 
-    def test_missing_data_files_are_skipped_with_zero_rows(self, server, driver, tmp_path):
-        adapter = make_adapter()
-        connection = adapter.create_connection()
-
-        stats, _, _ = adapter.load_data(StubBenchmark(tables={"alpha": [tmp_path / "gone.tbl"]}), connection, tmp_path)
-
-        assert stats == {"alpha": 0}
-        assert server.ingested == {}
-
     def test_dry_run_load_captures_without_ingesting(self, server, tmp_path):
         adapter = make_adapter(dry_run=True)
         adapter.enable_dry_run()
@@ -1282,3 +1282,31 @@ class TestHealthAndCapabilities:
         receipt = make_adapter().resolve_execution_engine("default")
 
         assert receipt.requested == "default"
+
+
+def test_named_parameters_are_bound_by_position_outside_quoted_text():
+    sql, values = bind_by_position(
+        "SELECT $batch, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv($paths) WHERE b = $batch",
+        {"batch": 2, "paths": ["a.csv", "b.csv"]},
+    )
+
+    assert sql == "SELECT ?, '$batch', \"$batch\", regexp_matches(f, '\\d+$') FROM read_csv([?, ?]) WHERE b = ?"
+    assert values == [2, "a.csv", "b.csv", 2]
+
+
+def test_a_statement_without_parameters_binds_nothing():
+    assert bind_by_position("SELECT 1", {}) == ("SELECT 1", None)
+
+
+def test_tpcdi_sends_an_arrow_table_in_batches_below_the_message_limit() -> None:
+    table = pa.table({"name": ["x" * 100] * 1000})
+    adapter = SimpleNamespace(ingest_batch_bytes=10_000)
+    connection = Mock()
+
+    GizmoSQLTPCDIHooks(adapter).load_arrow(connection, "source", table)
+
+    _, reader = connection.cursor.return_value.adbc_ingest.call_args.args
+    batches = list(reader)
+    assert len(batches) > 1
+    assert max(batch.nbytes for batch in batches) <= 10_000
+    assert sum(batch.num_rows for batch in batches) == 1000

@@ -1,0 +1,1 @@
+[{"Plan": {"Node Type": "Seq Scan", "Parallel Aware": false, "Async Capable": false, "Relation Name": "orders", "Schema": "public", "Alias": "orders", "Startup Cost": 0.0, "Total Cost": 20.5, "Plan Rows": 989, "Plan Width": 4, "Output": ["o_id"], "Filter": "(orders.o_total > '10'::double precision)"}}]

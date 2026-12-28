@@ -204,7 +204,7 @@ def warehouse(tmp_path):
             "DailyMarket.txt": BATCH_TWO_MARKET,
         },
     )
-    staging.load_batch(connection, tmp_path, 2, steps=FACT_INGEST_STEPS, allow_third_party_extensions=False)
+    staging.load_batch(connection, tmp_path, 2, steps=FACT_INGEST_STEPS)
     results = load_incremental(connection, 2, steps=FACT_STEPS)
     yield connection, results
     connection.close()
@@ -342,7 +342,7 @@ def test_a_later_update_of_the_same_trade_moves_the_batch_again_and_keeps_every_
         },
     )
     trade_ingest = [step for step in FACT_INGEST_STEPS if step.name in ("batch_date", "trade")]
-    staging.load_batch(connection, tmp_path, 3, steps=trade_ingest, allow_third_party_extensions=False)
+    staging.load_batch(connection, tmp_path, 3, steps=trade_ingest)
     load_incremental(connection, 3, steps=[step for step in FACT_STEPS if step.name == "dim_trade"])
     assert connection.execute(
         "SELECT Status, SK_CreateDateID, SK_CloseDateID, SK_AccountID, BatchID FROM DimTrade WHERE TradeID = 3"

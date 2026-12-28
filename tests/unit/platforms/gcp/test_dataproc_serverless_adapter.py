@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -323,10 +324,11 @@ class TestDataprocServerlessAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
-            result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
+            counts = {"lineitem": 60175, "orders": 15000}
+            with patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)):
+                result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 
-            assert "lineitem" in result_dict
-            assert "orders" in result_dict
+            assert result_dict == counts
             mock_staging_instance.upload_tables.assert_not_called()
 
 
@@ -544,8 +546,7 @@ class TestLoadDataRequestedFormat:
             patch("benchbox.platforms.gcp.dataproc_serverless_adapter.CloudSparkStaging") as mock_staging,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
-            mock_staging_instance.upload_tables.return_value = {}
+            mock_staging_instance.stage_dataset.return_value = {"lineitem": "gs://bucket/data/fp/lineitem/"}
             mock_staging.from_uri.return_value = mock_staging_instance
 
             from benchbox.platforms.gcp import DataprocServerlessAdapter
@@ -558,7 +559,10 @@ class TestLoadDataRequestedFormat:
             assert adapter.table_format == "parquet"
 
             mock_benchmark = SimpleNamespace(tables=["lineitem"])
-            with patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit:
+            with (
+                patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
+                patch.object(adapter, "_submit_spark_sql_batch", return_value=("b-1", "SUCCEEDED")) as submit,
+            ):
                 adapter.load_data(mock_benchmark, None, source_dir)
 
         sql = submit.call_args[0][0]

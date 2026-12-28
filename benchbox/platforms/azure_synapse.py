@@ -4,11 +4,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import posixpath
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
+from benchbox.platforms.base.external_table_mixin import external_columns
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import translate_ddl
 
@@ -22,10 +27,16 @@ if TYPE_CHECKING:
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
-from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
+from .base.data_loading import (
+    NO_BENCHMARK,
+    DataSource,
+    resolve_adapter_data_source,
+    resolve_csv_dialect,
+)
+from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
-from .presto_trino_utils import normalize_existing_files
 
 SYNAPSE_DIALECT = "tsql"
 
@@ -35,7 +46,13 @@ except ImportError:
     pyodbc = None
 
 
+def _name_hash(*parts: str) -> str:
+    return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()[:8].upper()
+
+
 class AzureSynapseAdapter(PlatformAdapter):
+    connection_target_keys = ("server", "port", "database")
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -301,8 +318,36 @@ class AzureSynapseAdapter(PlatformAdapter):
 
             return result is not None
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                SELECT s.name, o.name, o.type
+                FROM sys.objects o
+                JOIN sys.schemas s ON s.schema_id = o.schema_id
+                WHERE o.type IN ('U', 'V', 'ET') AND o.is_ms_shipped = 0
+                AND NOT (s.name = '{self.schema}' AND o.name IN (
+                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_SCHEMA = '{self.schema}' AND TABLE_TYPE = 'BASE TABLE'
+                ))
+                """
+            )
+            benchmark_tables = self._get_expected_tables(getattr(self, "benchmark_instance", None)) or ()
+            return [
+                f"{schema}.{name}"
+                for schema, name, kind in cursor.fetchall()
+                if not (kind.strip() == "ET" and schema == self.schema and name.lower() in benchmark_tables)
+            ]
+        finally:
+            cursor.close()
+
+    @property
+    def marks_server_database(self) -> bool:
+        return self.schema.lower() == "dbo"
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -642,45 +687,20 @@ class AzureSynapseAdapter(PlatformAdapter):
         return "VARCHAR(8000)"
 
     def _build_external_column_definitions(self, benchmark: Any, table_name: str) -> str:
-        if not hasattr(benchmark, "get_schema"):
-            raise ValueError(
-                f"Benchmark schema metadata unavailable for '{table_name}'. "
-                "Azure Synapse external mode requires benchmark.get_schema()."
-            )
-
-        schema = benchmark.get_schema() or {}
-        table_schema = schema.get(table_name) or schema.get(table_name.lower()) or schema.get(table_name.upper())
-        if not table_schema:
-            raise ValueError(f"No schema definition found for table '{table_name}'.")
-
-        columns = table_schema.get("columns", [])
-        if not columns:
-            raise ValueError(f"No columns found in schema definition for table '{table_name}'.")
-
-        column_defs = []
-        for column in columns:
-            column_name = str(column.get("name", "")).strip()
-            if not column_name:
-                continue
-            mapped_type = self._map_external_column_type(str(column.get("type", "")))
-            column_defs.append(f"[{column_name}] {mapped_type}")
-
-        if not column_defs:
-            raise ValueError(f"No valid column definitions were generated for table '{table_name}'.")
-
-        return ", ".join(column_defs)
-
-    _normalize_existing_files = staticmethod(normalize_existing_files)
+        return ", ".join(
+            f"[{name}] {self._map_external_column_type(column_type)}"
+            for name, column_type in external_columns(benchmark, table_name, "Azure Synapse")
+        )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
         return resolve_adapter_data_source(self, benchmark, data_dir)
 
-    def _upload_external_parquet_to_blob(self, table_name: str, files: list[Path]) -> str:
+    def _blob_container_client(self) -> Any:
         try:
             from azure.storage.blob import BlobServiceClient
 
+            account_url = f"https://{self.storage_account}.blob.core.windows.net"
             if self.storage_sas_token:
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
                 blob_service = BlobServiceClient(account_url=account_url, credential=self.storage_sas_token)
             elif self.storage_account_key:
                 connection_string = (
@@ -693,32 +713,43 @@ class AzureSynapseAdapter(PlatformAdapter):
             else:
                 from azure.identity import DefaultAzureCredential
 
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
                 blob_service = BlobServiceClient(account_url=account_url, credential=DefaultAzureCredential())
-
-            container_client = blob_service.get_container_client(self.container)
-            table_name_lower = table_name.lower()
-            relative_prefix = f"{self.storage_path}/{self.database.lower()}_external/{table_name_lower}".strip("/")
-
-            for file_path in files:
-                blob_name = f"{relative_prefix}/{file_path.name}"
-                with open(file_path, "rb") as data:
-                    container_client.upload_blob(name=blob_name, data=data, overwrite=True)
-
-            return f"/{relative_prefix}/"
-
         except ImportError:
             raise ImportError(
-                "Azure Storage SDK required for external mode uploads. "
-                "Install with: pip install azure-storage-blob azure-identity"
+                "Azure Storage SDK required for blob uploads. Install with: pip install azure-storage-blob azure-identity"
             ) from None
+
+        return blob_service.get_container_client(self.container)
+
+    def _upload_external_tables(
+        self, benchmark: Any, files: dict[str, list[tuple[Path, str]]], data_dir: Path
+    ) -> dict[str, str]:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+        container_uri = f"wasbs://{self.container}"
+        root = posixpath.join(container_uri, self.storage_path.strip("/"), "datasets")
+        staging = CloudSparkStaging.from_uri(root)
+        staging._client = self._blob_container_client()
+        locations, _, _ = upload_benchmark_tables(
+            staging,
+            benchmark,
+            root_uri=root,
+            file_format="parquet",
+            platform_name=self.platform_name,
+            tables=files,
+            manifest_dir=data_dir,
+            force=self.force_upload,
+        )
+        return {table: uri.removeprefix(container_uri) for table, uri in locations.items()}
 
     def _resolve_external_credential_name(self, cursor: Any) -> str | None:
         if self.storage_credential:
             return self.storage_credential
 
         if self.storage_sas_token:
-            credential_name = "BENCHBOX_EXTERNAL_SAS_CRED"
+            credential_name = (
+                f"BENCHBOX_EXTERNAL_SAS_CRED_{_name_hash('SHARED ACCESS SIGNATURE', self.storage_sas_token)}"
+            )
             escaped_sas = self.storage_sas_token.replace("'", "''")
             cursor.execute(
                 f"""
@@ -732,7 +763,7 @@ class AzureSynapseAdapter(PlatformAdapter):
             return credential_name
 
         if self.storage_account_key:
-            credential_name = "BENCHBOX_EXTERNAL_KEY_CRED"
+            credential_name = f"BENCHBOX_EXTERNAL_KEY_CRED_{_name_hash(self.storage_account, self.storage_account_key)}"
             escaped_key = self.storage_account_key.replace("'", "''")
             cursor.execute(
                 f"""
@@ -747,13 +778,32 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return None
 
+    def _external_source_location(self) -> str:
+        return f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
+
+    def _refuse_foreign_external_sources(self, cursor: Any, names: set[str]) -> None:
+        escaped_schema = self.schema.replace("'", "''")
+        cursor.execute(
+            "SELECT t.name, s.location, t.location FROM sys.external_tables t "
+            "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
+            f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
+        )
+        self.refuse_foreign_external_tables(
+            [
+                (name, f"{source.rstrip('/')}/{path.lstrip('/')}")
+                for name, source, path in cursor.fetchall()
+                if name.lower() in names
+            ],
+            posixpath.join(self._external_source_location(), self.storage_path.strip("/"), "datasets"),
+        )
+
     def _setup_external_table_primitives(self, cursor: Any) -> tuple[str, str]:
         self._setup_external_data_source(cursor)
 
-        data_source_name = "BENCHBOX_EXTERNAL_SOURCE"
         file_format_name = "BENCHBOX_PARQUET_FORMAT"
         credential_name = self._resolve_external_credential_name(cursor)
-        location = f"abfss://{self.container}@{self.storage_account}.dfs.core.windows.net"
+        location = self._external_source_location()
+        data_source_name = f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(location, credential_name or '')}"
 
         credential_clause = f", CREDENTIAL = [{credential_name}]" if credential_name else ""
         cursor.execute(
@@ -781,6 +831,9 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         return data_source_name, file_format_name
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        return parquet_source_files(tables, platform="Azure Synapse")
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -791,21 +844,14 @@ class AzureSynapseAdapter(PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            data_files = self._resolve_data_files(benchmark, data_dir)
+            data_source = self._resolve_data_files(benchmark, data_dir)
+            self.refuse_to_replace_real_tables(connection, data_source.tables)
+            self._refuse_foreign_external_sources(cursor, {name.lower() for name in data_source.tables})
+            files = self._select_external_sources(benchmark, data_source.tables)
+
+            self.record_external_format("parquet")
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
-
-            for table_name, file_paths in data_files.items():
-                table_name_lower = table_name.lower()
-                parquet_files = [
-                    path for path in self._normalize_existing_files(file_paths) if path.suffix.lower() == ".parquet"
-                ]
-                if not parquet_files:
-                    raise ValueError(
-                        f"Azure Synapse external mode requires Parquet files for table '{table_name_lower}'. "
-                        "No Parquet sources were found."
-                    )
-
-                location = self._upload_external_parquet_to_blob(table_name_lower, parquet_files)
+            for table_name_lower, location in self._upload_external_tables(benchmark, files, data_dir).items():
                 columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
@@ -851,43 +897,18 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _upload_to_blob(self, table_name: str, files: list[Path]) -> list[str]:
         blob_paths = []
 
-        try:
-            from azure.storage.blob import BlobServiceClient
+        container_client = self._blob_container_client()
 
-            if self.storage_sas_token:
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
-                blob_service = BlobServiceClient(account_url=account_url, credential=self.storage_sas_token)
-            elif self.storage_account_key:
-                connection_string = (
-                    f"DefaultEndpointsProtocol=https;"
-                    f"AccountName={self.storage_account};"
-                    f"AccountKey={self.storage_account_key};"
-                    f"EndpointSuffix=core.windows.net"
-                )
-                blob_service = BlobServiceClient.from_connection_string(connection_string)
-            else:
-                from azure.identity import DefaultAzureCredential
+        for idx, file_path in enumerate(files):
+            blob_name = f"{self.storage_path}/{table_name}_{idx}{file_path.suffix}"
 
-                account_url = f"https://{self.storage_account}.blob.core.windows.net"
-                blob_service = BlobServiceClient(account_url=account_url, credential=DefaultAzureCredential())
+            with open(file_path, "rb") as data:
+                container_client.upload_blob(name=blob_name, data=data, overwrite=True)
 
-            container_client = blob_service.get_container_client(self.container)
+            blob_url = f"https://{self.storage_account}.blob.core.windows.net/{self.container}/{blob_name}"
+            blob_paths.append(blob_url)
 
-            for idx, file_path in enumerate(files):
-                blob_name = f"{self.storage_path}/{table_name}_{idx}{file_path.suffix}"
-
-                with open(file_path, "rb") as data:
-                    container_client.upload_blob(name=blob_name, data=data, overwrite=True)
-
-                blob_url = f"https://{self.storage_account}.blob.core.windows.net/{self.container}/{blob_name}"
-                blob_paths.append(blob_url)
-
-                self.log_very_verbose(f"Uploaded {file_path.name} to {blob_url}")
-
-        except ImportError:
-            raise ImportError(
-                "Azure Storage SDK required for blob uploads. Install with: pip install azure-storage-blob azure-identity"
-            ) from None
+            self.log_very_verbose(f"Uploaded {file_path.name} to {blob_url}")
 
         return blob_paths
 
@@ -989,6 +1010,21 @@ class AzureSynapseAdapter(PlatformAdapter):
     def _extract_table_name(self, statement: str) -> str | None:
         match = re.search(r"CREATE\s+TABLE\s+(?:\[?\w+\]?\.)?\[?(\w+)\]?", statement, re.IGNORECASE)
         return match.group(1).strip() if match else None
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            escaped_schema = self.schema.replace("'", "''")
+            cursor.execute(
+                f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                "AND is_external = 0"
+            )
+            object_kinds = (EXTERNAL_TABLE, VIEW, TABLE)
+            return {name.lower(): object_kinds[code] for name, code in cursor.fetchall() if name.lower() in names}
+        finally:
+            cursor.close()
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

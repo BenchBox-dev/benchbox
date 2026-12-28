@@ -21,35 +21,109 @@ site is built and deployed from `BenchBox-dev/benchbox-site` by its
 make worktree-create BRANCH=chore/release-X.Y.Z
 cd <the WORKTREE_PATH it prints>
 make agent-write-preflight
+```
+
+Announce the `develop` merge pause now, before `release-prep` compiles the
+fragments (see "The release merge pause"), then run:
+
+```bash
 make release-prep VERSION=X.Y.Z
 make release-check VERSION=X.Y.Z RELEASE_PRE_TAG=1
 ```
 
-1. `release-prep` bumps the version markers, refreshes `uv.lock`, and compiles
-   the `changelog.d` fragments into the dated `## [X.Y.Z]` section. Curate the
-   section, commit the result as one pull request against `develop`, and merge
-   it like any other pull request. See "Preparing and checking a release on
-   develop".
-2. Wait for the `trunk.yml` push run of the merged commit to finish green. Every
-   push to `develop` gets its own run, and a later push never cancels or
-   replaces it, so merging can continue while it runs. The publisher uses that
-   run's `dist-artifact` and never rebuilds, so a commit whose run failed cannot
-   be released.
-3. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
+These steps are for tags on `develop`. Maintenance lines follow "Maintenance
+releases", and a final that reuses its release candidate's evidence is
+unchanged. Apply decisions 10–12 in the 2026-12-18 amendment of
+[adr-dev-loop-v2.md](adr/adr-dev-loop-v2.md#amendment-2026-12-18-release-qualification-on-develop).
+The release driver runs steps 1 to 8 and records the run links on the release's
+tracker item; the owner sets the required scope, tags and approves.
+
+1. *Entry.* Wait for the commit that completed the required work to pass
+   `trunk.yml` and qualify as releasable. When no trunk UAT run is running
+   or pending, dispatch trunk UAT with `source_sha` set to that commit.
+   An eligible executed scheduled run counts toward the streak in
+   step 4 but cannot replace this dispatch. Keep merges open until the entry
+   run and the newest release canary are green. Starting preparation earlier
+   requires an owner waiver; record the reason on the release item.
+2. *Pause and preparation.* Pause merges to `develop` (see "The release merge
+   pause" below). `release-prep` bumps the version markers, refreshes
+   `uv.lock`, and compiles the `changelog.d` fragments into the dated
+   `## [X.Y.Z]` section. Curate the section, commit the result as one pull
+   request against `develop`, and merge it like any other pull request. See
+   "Preparing and checking a release on develop". The publisher uses the
+   `dist-artifact` of the commit's own `trunk.yml` run and never rebuilds, so a
+   commit whose run failed, or was replaced by a newer push while waiting, cannot
+   be released. `python3 scripts/release_releasable.py newest` names the newest
+   commit that can.
+3. *Candidate run and canary.* When the preparation commit's `trunk.yml` run is
+   green, dispatch trunk UAT pinned to it:
+   `gh workflow run trunk-uat.yml --ref develop -f source_sha=<preparation SHA>`.
+   Dispatch only when no trunk UAT run is running or pending, so it starts at
+   once: the workflow has one concurrency group, and a newer pending run
+   replaces an older pending one. If the newest green canary on an ancestor
+   would be older than 48 hours at the tag, dispatch the canary while the
+   preparation commit is still the newest on `develop`, and lift the pause
+   when the canary's checkout has recorded that commit; otherwise lift it once
+   the preparation commit's `trunk.yml` run is green. A red canary on the
+   preparation commit ends the candidate.
+4. *Qualification.* Two consecutive executed green trunk UAT runs, the last
+   one pinned to the candidate. Only runs whose tested commit is the candidate
+   or one of its ancestors count, which is what the publisher reads; a red run
+   on a later commit does not. A red run that counts resets the streak, and
+   only the owner excuses one. Read each run's record and gate summary, not
+   only the cell history, and watch dispatched runs yourself: the scheduled
+   incident reporter does not report them.
+5. *After a red candidate run.* The streak starts again: a new green entry run
+   (on the candidate, or on the new tip if a fix was needed), then a green
+   candidate run. A new run is a fresh dispatch, never a re-run of failed jobs.
+   Dispatching an unchanged commit again after a red run needs the owner's
+   approval. If `trunk-uat.yml` or `uat-bts-cache.yml` changed on `develop`
+   since the candidate, a new run cannot be reused; prepare again at the tip.
+6. *A failed candidate.* Fix on `develop`, run `make release-prep` at the tip
+   under a new pause, and qualify from the start.
+7. *While a candidate is open*, dispatch no run pinned to one of its
+   ancestors: the publisher takes the newest run on any ancestor of the tag.
+8. *macOS.* When bundled binaries changed, run the local checks in
+   [tpc-binary-release.md](tpc-binary-release.md) ("Bundled binary checks")
+   and record the result. macOS installs have no check, as the owner accepted
+   on 2026-12-17.
+9. Tag the merged `develop` commit with an annotated, PEP 440 tag and push it:
    `git tag -a vX.Y.Z <sha> -m "BenchBox X.Y.Z"` then
    `git push origin vX.Y.Z`. Use `VERSION=0.5.0rc1` and tag `v0.5.0rc1` for a
    TestPyPI rehearsal, then `VERSION=0.5.0` and tag `v0.5.0` for PyPI.
-4. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
-   install matrix, checks the continuous UAT evidence and the fresh release
-   canary (the full UAT runs only as the fallback when no qualifying evidence
-   exists), waits for the `pypi` or `test-pypi` environment
-   approval, publishes, and creates the GitHub release from the curated
-   changelog section. Confirm the GitHub release, the PyPI version, and
-   `gh attestation verify` as described in [release-artifacts.md](release-artifacts.md)
-   before reporting the release complete.
+10. Follow the `release-v2.yml` run. It admits the trunk artifacts, runs the
+    install matrix, checks the continuous UAT evidence and the fresh release
+    canary (the full UAT runs only as the fallback when no qualifying evidence
+    exists), waits for the `pypi` or `test-pypi` environment
+    approval, publishes, and creates the GitHub release from the curated
+    changelog section. Confirm the GitHub release, the PyPI version, and
+    `gh attestation verify` as described in [release-artifacts.md](release-artifacts.md)
+    before reporting the release complete.
 
 Choose an unused version and resolve any existing `vX.Y.Z` tag before starting.
 Never retag or force-push a published tag.
+
+### The release merge pause
+
+A tag needs a commit with no pending `changelog.d` fragments (see
+`RELEASE_PRE_TAG=1` under "Preparing and checking a release on develop"). A
+preparation pull request takes two to three hours to pass review and CI. A pull
+request with a fragment that merges into `develop` in that window lands in the
+preparation commit's tree uncompiled, so that commit cannot be tagged and
+preparation starts again.
+
+So every release, release candidate or final, has a merge pause on `develop`:
+
+- The release driver announces it to the working sessions and the owner before
+  running `release-prep`, naming the version and the preparation branch.
+- It lasts until the preparation pull request has merged and its `trunk.yml`
+  push run is green, about three hours. The driver announces the end.
+- During it, only the preparation pull request and fixes for a red `develop`
+  merge. The driver does not label, hold or close other pull requests on its
+  own. A `no-auto-merge` hold or any other enforcement is applied by the owner,
+  or through a mechanism the owner approved.
+- If the trunk run of the preparation commit fails, the pause continues
+  through the fix and the next preparation run.
 
 ### The site-inputs bundle of a release
 
@@ -358,12 +432,53 @@ release is detected without waiting for the next release.
 `release-v2.yml` requires a fresh canary: the newest `release-canary.yml` run on
 an ancestor of the release commit must be green and at most 48 hours old. A
 missing, red, or old run blocks the release; investigate the canary before
-tagging. `release-v2.yml` also runs the ruleset drift check itself during
+tagging. The 48-hour window matches the daily canary schedule with one missed
+night of slack, so a release never rests on evidence older than two nightly
+cycles. The refusal names the canary run, its URL and the dispatch command; to
+get a fresh canary run `gh workflow run release-canary.yml --repo
+BenchBox-dev/BenchBox --ref develop` (use `--ref release/X.Y.x` for a release
+line), wait for it to pass, then re-run the release. The gate runs in the
+`admit` job, whose `actions: read` permission lets the token list canary runs and
+download their summary artifact. `release-v2.yml` also runs the ruleset drift check itself during
 admission, so ruleset drift blocks publication regardless of the canary.
 
 Stress tests, live cloud integrations, and long-running campaigns outside the
 release UAT remain advisory until their credential, cost, and flake policies are
 stable enough to make them release-blocking.
+
+### GizmoSQL and Hardcharger live verification
+
+`docker-integration.yml` is where the GizmoSQL and Hardcharger live suites
+(`live_gizmosql`, `live_hardcharger`) run. Each starts a local server from the
+pinned dev-group packages (`gizmosql`, `hardcharger`), so neither needs secrets
+or cloud access; run one locally with `make test-live LIVE_PLATFORM=gizmosql`
+or `LIVE_PLATFORM=hardcharger`.
+
+- Pull requests start a job only when the PR changes that platform's adapter
+  (including `gizmosql_*.py` and `hardcharger_*.py` helpers,
+  `base/external_scan.py` for Hardcharger, and `base/arrow_ingest.py` for both),
+  its live test files, or its pinned packages. `pyproject.toml` and `uv.lock`
+  select a platform only when that platform's package and driver entries
+  changed (the `validate-input` job compares the base and merge commit), so
+  other dependency changes start nothing. A PR that touches only these files
+  does not start the other Docker services.
+- `workflow_dispatch` accepts `gizmosql` and `hardcharger` in `services`, and
+  `all` includes them.
+- A weekly schedule (Sunday 06:00 UTC) runs just these two; the daily schedule
+  runs the other services.
+- A job fails, rather than skips, when pytest reports any skipped test (a
+  missing server package or driver) or no passing test.
+- A job fails, rather than skips, when the Hardcharger server lacks a table
+  format extension (`BENCHBOX_REQUIRE_LIVE_HARDCHARGER=1`, also set by
+  `make test-live LIVE_PLATFORM=hardcharger`). The local-cluster tests
+  (`live_hardcharger_cluster`) run as a separate step.
+- A failing weekly run opens or updates `incident:docker-integration-live-red`
+  through the workflow's `report` job; the daily services keep
+  `incident:docker-integration-red`, so a partial run never closes the other
+  cadence's incident.
+- A PR that edits `docker-integration.yml` also starts both jobs.
+
+None of these jobs is a required status check.
 
 ## UAT matrix campaign evidence
 
@@ -460,6 +575,27 @@ runners of the organization's 20-job limit and leaves room for pull request CI.
 Shard contents, timeouts and conditions are unchanged. Expect a longer UAT wall
 time: stage 1 runs its shards in waves of four, stage 2 in waves of two and
 stage 3 in waves of three.
+
+### UAT slice on pull requests (advisory)
+
+The `UAT slice (advisory)` job in `ci.yml` runs stage 1 of the release gate for
+`duckdb`, `sqlite`, `datafusion`, `clickhouse-local`, `polars-df`, `pandas-df`
+and `datafusion-df` at scale 0.01 on a pull request to `develop` that changes a
+path in the trunk UAT skip path set (`SKIP_PATHS` in `scripts/trunk_uat.py`).
+It takes about 24 minutes on one runner. It is not required: no merge unit
+needs it, so a red slice warns without blocking. Run the same slice locally
+with:
+
+```bash
+make uat-sweep CONFIG=tests/uat/configs/release-gate-01-native-dataframe.yaml \
+  PLATFORMS=duckdb,sqlite,datafusion,clickhouse-local,polars-df,pandas-df,datafusion-df SCALE_OVERRIDE=0.01
+```
+
+Before it was added, the slice was measured against two 17 December 2026
+regressions: with #5126 reverted, the validator refused DataFrame `tpcds_obt`
+results, and with benchbox-sqlglot 30.40.0.7, `clickhouse-local`
+`read_primitives` failed. Making it a required check needs the G12
+calibration records and an owner decision.
 
 ### Release probe
 
@@ -619,6 +755,14 @@ artifact that passes admission selection. If none of the newest 40 qualifies,
 the run fails with `no releasable commit among the newest 40 successful trunk
 runs`.
 
+A dispatched run can instead test a named commit through the optional
+`source_sha` input (`gh workflow run trunk-uat.yml --ref develop -f
+source_sha=<full SHA>`). `plan` uses that commit when
+`scripts/release_releasable.py` accepts it and otherwise fails with `commit
+<sha> is not releasable (<reason>)`, so a commit whose trunk run failed, that
+has no dist, or that was not built on `develop` is refused by name. A pinned
+run always executes; its summary reads `run: workflow_dispatch pinned to <sha>`.
+
 `scripts/trunk_uat.py admit` downloads that commit's trunk dist, verifies the
 artifact digest, producer receipt and bundled binaries, and writes an admission
 receipt whose tag is `v<version of pyproject.toml at the commit>` and whose tag
@@ -634,8 +778,8 @@ summary and the job outputs.
 | Decision | Summary text | When |
 | --- | --- | --- |
 | defer | `deferred: release-v2 run <id> in progress` | A `release-v2.yml` run that is not a probe is not completed, for a scheduled or a dispatched run. A dispatched run counts as a probe once one of its probe-only jobs has started; a run that cannot be classified defers. |
-| skip | `skipped: unchanged since <sha>` | Scheduled only: no path in the skip path set changed between the skip baseline and the source commit. |
-| run | `run: <reason>` | Everything else: dispatch, no baseline, a baseline that was not green, an unreachable baseline commit, or a changed skip path. |
+| skip | `skipped: unchanged since <sha>` | Scheduled only: no path in the skip path set changed between the skip baseline and the source commit, and the baseline's evidence verifies. |
+| run | `run: <reason>` | Everything else: dispatch, no baseline, a baseline that was not green, an unreachable baseline commit, a changed skip path, or baseline evidence that does not verify. |
 
 Only the `schedule` event can skip. `workflow_dispatch` and any other trigger
 always run unless deferred.
@@ -647,8 +791,12 @@ The skip path set is `GUARDED_TREES` imported from
 covering the reuse guard. A path matches when it equals an entry or lies below
 one.
 
-The skip baseline is the newest earlier run on the same branch that executed
-shards: the run that uploaded a `trunk-uat-record-<sha>` artifact. A
+The skip baseline is chosen from the earlier runs on the same branch that
+executed shards: the runs that uploaded a `trunk-uat-record-<sha>` artifact,
+among the newest 30 runs. It is the run that tested the newest commit, and the newest
+such run when several tested that commit. So a run pinned to an older commit
+never replaces a newer baseline, and a pinned run on a newer commit is the
+baseline like any other run. A
 run uploads that artifact only when at least one cell executed and the run was
 not cancelled, so skipped, deferred, cancelled and zero-cell runs never become
 the baseline. A scheduled run skips behind the baseline only when the baseline's
@@ -658,6 +806,28 @@ partial baseline it runs again (`run: baseline run <id> at <sha> was not green
 executed cells is still the baseline, and a green run clears it. An expired
 artifact is ignored, so a baseline older than 90 days forces a run.
 
+A green record alone does not allow a skip. The `plan` job also downloads the
+baseline's artifacts and checks, for the latest attempt of that run:
+
+- `admit`, the gate, the record job and every shard job in the matrix succeeded,
+  with no job carried over from an earlier attempt.
+- Each artifact belongs to that run, was uploaded after the attempt started, and
+  the downloaded archive has the digest the artifacts API lists for it.
+- The admitted distribution verifies and is the one the gate and every shard
+  tested.
+- Each shard ran exactly its planned cells, all passed, and its cell file matches
+  the digest in the gate receipt.
+- Each shard's validator rollup covers every result, has no error and meets the
+  configured floor.
+
+Anything missing, expired, unreadable or mismatched runs the matrix again, with
+the reason in `run: evidence of baseline run <id> at <sha> could not be verified
+(...)`.
+
+A run that executed shards but kept no record still counts as the run that tested
+its commit, unless it was cancelled, so a newer run like that executes again
+(`run: baseline run <id> at <sha> kept no record`).
+
 A skipped run finishes after the plan job. It starts no shard, so it ends in
 minutes.
 
@@ -665,7 +835,7 @@ minutes.
 
 | Job | Purpose |
 | --- | --- |
-| `plan` | Decision above. Needs `actions: read`. |
+| `plan` | Decision above. Needs `actions: read` and the locked runtime dependencies to verify evidence. |
 | `admit` | Trunk dist of the source commit, uploaded as `admitted-v<version>` for the action. |
 | `uat-stage1`, `uat-stage2`, `uat-stage3` | The same 16 shard jobs, matrices, timeouts and step definitions as `release-v2.yml`. A workflow test compares them with the live `release-v2.yml`. |
 | `gate` | `scripts/release_uat_evidence_check.py` (every shard staged a run with attempted cells), then `make uat-gate-check` over every shard with the dist digest, as `release-uat` does. |
@@ -680,8 +850,8 @@ of the heavily congested 02:00-08:00 UTC global GitHub Actions cron window.
 
 ### Evidence and history
 
-Every artifact name includes the source commit; every evidence artifact is kept
-90 days. Uploads overwrite, so re-running only the failed jobs of a run replaces
+Every evidence artifact name includes the source commit; those and the admitted
+directory are kept 90 days. Uploads overwrite, so re-running only the failed jobs of a run replaces
 the evidence of the shards that ran again and the gate sees every shard.
 
 | Artifact | Contents |
@@ -789,10 +959,11 @@ candidate run.
 
 ### Operating it
 
-Run it now on `develop`:
+Run it now on `develop`, on the newest releasable commit or on a named one:
 
 ```bash
 gh workflow run trunk-uat.yml --ref develop
+gh workflow run trunk-uat.yml --ref develop -f source_sha=<full SHA>
 ```
 
 Calibrate a change to the workflow on a branch before it merges: add a temporary
@@ -1034,7 +1205,7 @@ request against `develop`. The publisher is `.github/workflows/release-v2.yml`;
 see "The flow" for tagging.
 
 The `install-matrix` job of `release-v2.yml` installs the admitted wheel on
-Ubuntu, macOS and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
+Ubuntu and Windows and runs `scripts/smoke_sqlglot_runtime_install.py`
 against it. That script installs the wheel beside public `sqlglot`, checks that
 `benchbox._vendor.sqlglot` loads from the bundled zip, translates SQL, stays
 separate from the public `sqlglot`, and leaves the public package intact after
@@ -1080,6 +1251,21 @@ Before a minor release, the owner re-reads the vendor terms recorded in
 [`results-vendor-publication-terms.md`](results-vendor-publication-terms.md)
 and updates the record where a vendor's text or date changed. The owner also
 re-reads it whenever a vendor in the published corpus announces new terms.
+
+Users install the newest `benchbox-datagen` release in the range that
+`pyproject.toml` allows, not the locked one. Before a release, check that this
+version has scale evidence, or row-count checks are skipped at the larger
+scales:
+
+```bash
+uv run -- python _project/scripts/record_datagen_scale_evidence.py --release <newest> --check
+```
+
+If it names missing benchmarks, dispatch `datagen-contract.yml` with that
+release. After it passes, record TPC-H and TPC-DS with `--apply`. Add TPC-DS OBT
+and Vector Search by hand, with the source proof that
+`docs/internal/adr/adr-benchbox-datagen.md` asks for. Do the same after every
+library release, so that `develop` is always ready.
 
 `release-check` (`scripts/release_flow.py check`) exits non-zero and lists every
 problem it finds. It verifies that:
@@ -1214,10 +1400,10 @@ state `current` in about a minute.
   case id, and the before and after output of each field that differs); past 20
   cases it gives counts per area and the first 20. A delivery that changes no
   recorded output adds nothing. Publish and arm accept only the pin, archive,
-  notice, baseline, fragment and `recorded/*.json` paths. Nothing holds the
-  pull request automatically: it takes the normal path (CI including the SQL
-  execution evidence gate, review gate, arm). To stop a release over a corpus
-  change, apply `no-auto-merge` to the pull request.
+  notice, baseline, fragment and `recorded/*.json` paths. A corpus change does
+  not hold the pull request by itself: it takes the normal path (CI including
+  the SQL execution evidence gate, review gate, arm). To stop a release over a
+  corpus change, apply `no-auto-merge` to the pull request.
 - **Translated query report.** After the commit exists, prepare lists every
   changed translated query between its parent and itself:
   `scripts/sql_execution_gate/translation_report.py` checks out both trees
@@ -1231,10 +1417,16 @@ state `current` in about a minute.
   and a word-level diff of the first 20 entries); a delivery that changes no
   translation says so. The full list is also written to
   `translation-changes.json` beside the prepared bundle in the workflow
-  artifact. Publish recomputes the report from the base and the adoption
-  commit and refuses a body whose section is absent, duplicated or different.
-  The report is informational: nothing is acknowledged or held, so an
-  unattended delivery still certifies. A run of the report on a four-core
+  artifact. Verify, a read-only job with no credentials, recomputes the report
+  from the base and the adoption commit and refuses a body whose section is
+  absent, duplicated or different. Publish never runs the candidate: it checks
+  that the artifact matches the digest Verify bound, regenerates the body from
+  the prepared data and refuses any difference. The report is produced by the
+  candidate wheel itself, so it is trusted only as far as that wheel is: the
+  producer's provenance checks and the fork's protected review are what make a
+  wheel trustworthy, and Verify does not defend against a hostile wheel.
+  The report acknowledges nothing; the one decision taken from it is the
+  execution evidence hold below. A run of the report on a four-core
   machine takes about 75 to 120 seconds for both trees. To read any adoption
   by hand: `uv run -- python -m scripts.sql_execution_gate.translation_report
   --before <old-ref> --after <new-ref>` (add `--before-vendor-from <ref>` to
@@ -1260,6 +1452,32 @@ state `current` in about a minute.
   dispatches the workflow with `retry`, which uses a fresh
   `chore/sqlglot-<version>-retryN` branch. A pair whose adoption merged and was
   reverted is never proposed again.
+- **Execution evidence hold.** A changed, added or removed translation that CI
+  does not execute on the adoption pull request keeps that pull request from
+  arming. A translation counts as executed only when the SQL execution evidence
+  gate runs both its benchmark (`DEFAULT_BENCHMARKS` in
+  `scripts/sql_execution_gate/gate.py`: TPC-H, TPC-DS and TPC-Havoc) and its
+  platform (`ENGINE_CLASSES` in `scripts/sql_execution_gate/engines.py`:
+  DataFusion, DuckDB, PostgreSQL and SQLite). The gate fails when any engine
+  it was asked to run is unavailable (all of them by default; a local run
+  without PostgreSQL names the others with `--engines`). A query that
+  `expected_differences.json` records as failing on an engine does not count as
+  executed on it. The nightly TPC-DS OBT gate and the live jobs in
+  `docker-integration.yml` do not count, because an adoption does not trigger
+  them before merge. Platforms that share one translation path count as
+  executed when any of them is. The pull request body lists the queries under
+  "Execution evidence required"; when the list is too long for the body, no
+  pull request is opened and the version is adopted by hand. The body's marker
+  records how many changed translations are unexecuted. Unless it records zero,
+  arm applies `no-auto-merge`, and disables auto-merge if it is already armed;
+  this includes an adoption opened without that record.
+  The owner clears the hold: post the evidence as a pull request comment (do
+  not edit the body, which disowns the pull request), saying whether it is a
+  dry run, which shows only that the SQL is accepted, or a live result with
+  checked rows; then remove the label and run `make pr-arm PR=<number>`. The
+  automation never re-arms it or re-applies the label. While it is open and
+  held, a newer delivery waits behind it and reconcile does not close it, so
+  close a held pull request that will not be adopted.
 - **Arm** runs after publish in the same job and arms an automation pull
   request only by running `scripts/trunk_revert.py arm-gate` and
   `scripts/pr_arm.py` on the exact head, as `make pr-arm` does. It re-reads
@@ -1278,8 +1496,11 @@ state `current` in about a minute.
   the actions they would take.
 - **Credentials.** The publish job mints a token from the delivery GitHub App
   with `contents` and `pull-requests` write, using the secrets
-  `SQLGLOT_DELIVERY_APP_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`. Without
-  them the job fails with a message and publishes nothing. The prepare job
+  `SQLGLOT_DELIVERY_CLIENT_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`. The
+  readiness job also uses the numeric `SQLGLOT_DELIVERY_APP_ID`. Without all
+  three it fails with a message before any delivery token is minted, and nothing
+  is published. The arming recheck does not wait for that job, so it runs the
+  same check as its first step. The prepare job
   holds no secret and a read-only token, and the publish job never runs code
   from the prepared artifact.
 - **Rollback.** Revert the adoption pull request on `develop`, and in the same
@@ -1289,13 +1510,24 @@ state `current` in about a minute.
   before any artifact is downloaded, so it stays skipped after its artifact
   expires or its record stops verifying, and the next best delivery is
   considered. The skipped pairs are listed in `skippedSuppressed`.
+  Reconcile closes an App proposal for that exact pair even if checks passed
+  or auto-merge is armed. A maintainer hold still prevents closure.
 - **Producer exceptions.** A version delivered with two hashes, or a pinned
   version delivered with a different hash, fails the run with `Producer
   exception` and names the fork. The producer owns the fix in
   `BenchBox-dev/benchbox-sqlglot`; core opens no issue and adopts nothing
   until the producer publishes a newer version.
 
-To adopt a wheel by hand, for example while the workflow is disabled, run
+**When to adopt by hand.** The App's pull request cannot carry edits to tests or
+to baseline outcomes. Let it try first: a release that only adds rewrites, or
+changes nothing BenchBox translates, needs no such edit. Adopt by hand when the
+release changes SQL that a hand-written test pins, or changes an outcome in
+`scripts/sqlglot_runtime_baseline.json`; the failing tests on the App's pull
+request name them. Put the adoption and the expectation updates in one pull
+request, explain each changed expectation, and never edit an expectation only to
+make the check pass. A hand adoption does not count as an unattended delivery.
+
+To run it, or to adopt while the workflow is disabled, use
 `make sqlglot-adopt-wheel WHEEL=<path> SHA256=<digest> EXPECTED_VERSION=<version>
 FORK_SHA=<sha> UPSTREAM_SHA=<sha>` (the digest may instead sit in
 `<wheel>.sha256` beside it; add `DRY_RUN=1` to only verify). Take the version,
@@ -1324,7 +1556,7 @@ baseline defaults to the newest final release tag older than `VERSION`; that
 tag is resolved once to a commit. CI selects changes to managed release markers,
 the current version's changelog section, the lock schema, or release enforcement
 inputs. Its always-required `ci-paths` job runs the check with the immutable
-pull-request event base SHA as `BASE_REF`; a failed check blocks
+first parent of the tested merge commit as `BASE_REF`; a failed check blocks
 `core`. Unchanged release identity avoids the dependency installation and check.
 Missing baseline history fails the check. Preparation uses a frozen environment
 until its explicit `uv lock` step. It validates the date and every changelog

@@ -681,23 +681,29 @@ def apply_evidence_updates(text: str, updates: list[EvidenceUpdate]) -> str:
     return "\n".join(lines)
 
 
+PROVENANCE_KEYS = frozenset({"retrieved", "upstream_published"})
+
+
 def _stamp_retrieved(updates: list[EvidenceUpdate], evidence: dict, table: str, *, today: str, dirty: bool) -> None:
-    if dirty:
+    if dirty and evidence[table]["retrieved"] != today:
         updates.append(EvidenceUpdate((table,), "retrieved", evidence[table]["retrieved"], today))
 
 
-def collect_refresh_updates(evidence: dict, *, today: str) -> list[EvidenceUpdate]:
+def collect_refresh_updates(evidence: dict, *, today: str, restamp: bool = False) -> list[EvidenceUpdate]:
     updates: list[EvidenceUpdate] = []
-    _refresh_aws_redshift(evidence, updates, today=today)
-    _refresh_aws_athena(evidence, updates, today=today)
-    _refresh_synapse_dedicated(evidence, updates, today=today)
-    _refresh_synapse_serverless(evidence, updates, today=today)
-    _refresh_fabric(evidence, updates, today=today)
-    _refresh_databricks_azure(evidence, updates, today=today)
+    for refresh in (
+        _refresh_aws_redshift,
+        _refresh_aws_athena,
+        _refresh_synapse_dedicated,
+        _refresh_synapse_serverless,
+        _refresh_fabric,
+        _refresh_databricks_azure,
+    ):
+        refresh(evidence, updates, today=today, restamp=restamp)
     return updates
 
 
-def _refresh_aws_redshift(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_aws_redshift(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["redshift_node_prices"]
     publications: set[str] = set()
     prices_changed = False
@@ -725,14 +731,14 @@ def _refresh_aws_redshift(evidence: dict, updates: list[EvidenceUpdate], *, toda
     if len(publications) != 1:
         raise PricingGeneratorError(f"redshift regions disagree on publication date: {sorted(publications)}")
     (publication,) = publications
-    if prices_changed and publication != section["upstream_published"]:
+    if (prices_changed or restamp) and publication != section["upstream_published"]:
         updates.append(
             EvidenceUpdate(("redshift_node_prices",), "upstream_published", section["upstream_published"], publication)
         )
-    _stamp_retrieved(updates, evidence, "redshift_node_prices", today=today, dirty=prices_changed)
+    _stamp_retrieved(updates, evidence, "redshift_node_prices", today=today, dirty=prices_changed or restamp)
 
 
-def _refresh_aws_athena(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_aws_athena(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["athena_price_per_tb"]
     publications: set[str] = set()
     prices_changed = False
@@ -758,14 +764,14 @@ def _refresh_aws_athena(evidence: dict, updates: list[EvidenceUpdate], *, today:
     if len(publications) != 1:
         raise PricingGeneratorError(f"athena regions disagree on publication date: {sorted(publications)}")
     (publication,) = publications
-    if prices_changed and publication != section["upstream_published"]:
+    if (prices_changed or restamp) and publication != section["upstream_published"]:
         updates.append(
             EvidenceUpdate(("athena_price_per_tb",), "upstream_published", section["upstream_published"], publication)
         )
-    _stamp_retrieved(updates, evidence, "athena_price_per_tb", today=today, dirty=prices_changed)
+    _stamp_retrieved(updates, evidence, "athena_price_per_tb", today=today, dirty=prices_changed or restamp)
 
 
-def _refresh_synapse_dedicated(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_synapse_dedicated(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["synapse_dedicated_dwu_prices"]
     match = {
         "product": section["match_product"],
@@ -785,10 +791,10 @@ def _refresh_synapse_dedicated(evidence: dict, updates: list[EvidenceUpdate], *,
                 )
             )
             dirty = True
-    _stamp_retrieved(updates, evidence, "synapse_dedicated_dwu_prices", today=today, dirty=dirty)
+    _stamp_retrieved(updates, evidence, "synapse_dedicated_dwu_prices", today=today, dirty=dirty or restamp)
 
 
-def _refresh_synapse_serverless(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_synapse_serverless(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["synapse_serverless_price_per_tb"]
     match = {
         "product": section["match_product"],
@@ -805,10 +811,10 @@ def _refresh_synapse_serverless(evidence: dict, updates: list[EvidenceUpdate], *
                 EvidenceUpdate(("synapse_serverless_price_per_tb", "regions"), region, recorded, replacement)
             )
             dirty = True
-    _stamp_retrieved(updates, evidence, "synapse_serverless_price_per_tb", today=today, dirty=dirty)
+    _stamp_retrieved(updates, evidence, "synapse_serverless_price_per_tb", today=today, dirty=dirty or restamp)
 
 
-def _refresh_fabric(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_fabric(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["fabric_cu_prices"]
     dirty = False
     for tier in COST_TIERS:
@@ -819,10 +825,10 @@ def _refresh_fabric(evidence: dict, updates: list[EvidenceUpdate], *, today: str
         if replacement is not None:
             updates.append(EvidenceUpdate(("fabric_cu_prices", "tiers", tier), "price", cell["price"], replacement))
             dirty = True
-    _stamp_retrieved(updates, evidence, "fabric_cu_prices", today=today, dirty=dirty)
+    _stamp_retrieved(updates, evidence, "fabric_cu_prices", today=today, dirty=dirty or restamp)
 
 
-def _refresh_databricks_azure(evidence: dict, updates: list[EvidenceUpdate], *, today: str) -> None:
+def _refresh_databricks_azure(evidence: dict, updates: list[EvidenceUpdate], *, today: str, restamp: bool) -> None:
     section = evidence["databricks_dbu_prices_azure"]
     region = section["region"]
     rows = fetch_azure_region_items(_AZURE_DATABRICKS, region)
@@ -859,7 +865,7 @@ def _refresh_databricks_azure(evidence: dict, updates: list[EvidenceUpdate], *, 
                     )
                 )
                 dirty = True
-    _stamp_retrieved(updates, evidence, "databricks_dbu_prices_azure", today=today, dirty=dirty)
+    _stamp_retrieved(updates, evidence, "databricks_dbu_prices_azure", today=today, dirty=dirty or restamp)
 
 
 def run_refresh(
@@ -867,10 +873,14 @@ def run_refresh(
     pricing_path: Path = PRICING_PATH,
     *,
     today: str | None = None,
+    reverify: bool = False,
 ) -> int:
     stamp = today or str(_datetime.datetime.now(_datetime.timezone.utc).date())
     evidence = load_evidence(evidence_path)
-    updates = collect_refresh_updates(evidence, today=stamp)
+    updates = collect_refresh_updates(evidence, today=stamp, restamp=reverify)
+    moved = sum(update.key not in PROVENANCE_KEYS for update in updates)
+    if reverify and moved:
+        raise PricingGeneratorError(f"{moved} vendor prices moved; review them with --refresh before re-verifying")
     if updates:
         revised = apply_evidence_updates(evidence_path.read_text(encoding="utf-8"), updates)
         evidence_path.write_text(revised, encoding="utf-8")
@@ -893,6 +903,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Re-pull the vendor APIs into the evidence file, then regenerate (network; scheduled only).",
     )
+    mode.add_argument(
+        "--reverify",
+        action="store_true",
+        help="Re-pull the vendor APIs, fail if any price moved, and record today as the retrieval date (network).",
+    )
     return parser.parse_args(argv)
 
 
@@ -901,8 +916,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.check:
             return run_check()
-        if args.refresh:
-            return run_refresh()
+        if args.refresh or args.reverify:
+            return run_refresh(reverify=args.reverify)
         return run_regenerate()
     except PricingGeneratorError as exc:
         print(f"generate_pricing_data: error: {exc}", file=sys.stderr)

@@ -118,7 +118,7 @@ def test_capture_time_is_excluded_from_execution_time(monkeypatch):
     assert row["execution_time_seconds"] < 0.1
 
 
-def test_polars_plan_stays_raw_text_without_fabricated_dag_and_with_text_fingerprint(tmp_path: Path):
+def test_unparsed_polars_plan_stays_raw_text_without_fabricated_dag_and_with_text_fingerprint(tmp_path: Path):
     assert plan_capture_support("Polars") is PlanCaptureSupport.RAW_TEXT
 
     result = _run(_Adapter("Polars"), lambda: _PolarsFrame())
@@ -159,6 +159,7 @@ def test_eager_engines_report_unsupported_without_a_plan(platform):
     assert result.query_plans_captured == 0
     assert result.plan_capture_failures == 1
     assert "no query plan to capture" in result.plan_capture_errors[0]["error"]
+    assert result.plan_capture_errors[0]["reason"] == "unsupported"
 
 
 def test_strict_capture_rejects_unsupported_engine():

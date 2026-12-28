@@ -30,7 +30,8 @@ from benchbox.core.validation.engines import DataValidationEngine
 from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, BoundDatagenBackend
 from benchbox.utils.format_converters import ConversionOptions
-from benchbox.utils.native_datagen import bind_datagen_backend, write_native_tables
+from benchbox.utils.native_datagen import NativeLibraryRequest, bind_datagen_backend, write_native_tables
+from tests.native_contract_stub import assert_manifest_records_registry_contract
 from tests.native_parity_scales import TPCDS_PARITY_SCALES, TPCH_PARITY_SCALES
 
 pytestmark = [
@@ -123,7 +124,7 @@ def test_compression_transitions_preserve_delimited_data(cls, name, suffix, tmp_
         benchmark.generate_data()
         manifest = _manifest(tmp_path)
         assert manifest["generator_backend"] == NATIVE_BACKEND_NAME
-        assert manifest["generator_backend_version"] == benchbox_datagen.__version__
+        assert_manifest_records_registry_contract(manifest, manifest["benchmark"])
         assert manifest["compression"] == {
             "enabled": codec != "none",
             "type": codec if codec != "none" else None,
@@ -190,12 +191,12 @@ def test_failed_native_compressed_generation_cleans_partial_output_and_retries(
 BOUNDED_WRITE_SCRIPT = """
 import resource, signal, sys
 from pathlib import Path
-from benchbox.utils.native_datagen import write_native_tables
+from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_tables
 limit = int(sys.argv[3])
 signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
 compression = None if sys.argv[4] == "none" else {"codec": sys.argv[4], "level": 1}
-generation = write_native_tables(sys.argv[1], 0.05, Path(sys.argv[2]), compression=compression)
+generation = write_native_tables(NativeLibraryRequest(sys.argv[1], 0.05, compression=compression), Path(sys.argv[2]))
 print(sum(file.rows for file in generation.files.values()))
 """
 
@@ -203,7 +204,7 @@ print(sum(file.rows for file in generation.files.values()))
 @pytest.mark.parametrize("codec", ["gzip", "zstd"])
 def test_native_compression_never_stages_a_raw_table_file(codec, tmp_path):
     plain = tmp_path / "plain"
-    write_native_tables("tpch", 0.05, plain)
+    write_native_tables(NativeLibraryRequest("tpch", 0.05), plain)
     largest_raw = max(path.stat().st_size for path in plain.iterdir())
     limit = largest_raw * 2 // 3
     runs = {}
@@ -308,7 +309,7 @@ def test_tpch_native_backend_matches_legacy_dbgen_through_benchbox(tpch_pair: Pa
     native_manifest = _manifest(tpch_pair.native_dir)
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert_manifest_records_registry_contract(native_manifest, native_manifest["benchmark"])
     assert _row_counts(native_manifest) == _row_counts(legacy_manifest)
     assert _table_hashes(tpch_pair.native_dir, native_manifest) == _table_hashes(tpch_pair.legacy_dir, legacy_manifest)
 
@@ -322,9 +323,31 @@ def test_tpch_native_delimited_output_is_thread_invariant_and_matches_dbgen(
         for table, entries in _manifest_files(_manifest(tpch_pair.legacy_dir)).items()
     }
     for threads in (1, None):
-        generation = write_native_tables("tpch", tpch_pair.scale, tmp_path / f"threads-{threads}", threads=threads)
+        generation = write_native_tables(
+            NativeLibraryRequest("tpch", tpch_pair.scale), tmp_path / f"threads-{threads}", threads=threads
+        )
         assert {table: _sha256(file.path) for table, file in generation.files.items()} == expected
         shutil.rmtree(tmp_path / f"threads-{threads}")
+
+
+@pytest.mark.tpch
+@pytest.mark.parametrize("parts", [2, 3])
+def test_tpch_native_parts_concatenate_to_the_legacy_files(tpch_pair: ParityPair, tmp_path: Path, parts: int) -> None:
+    expected = {
+        table: _sha256(tpch_pair.legacy_dir / entries[0]["path"])
+        for table, entries in _manifest_files(_manifest(tpch_pair.legacy_dir)).items()
+    }
+    generation = write_native_tables(NativeLibraryRequest("tpch", tpch_pair.scale), tmp_path, parts=parts)
+    actual = {}
+    for table, file in generation.files.items():
+        digest = hashlib.sha256()
+        for part in file.parts:
+            digest.update(part.path.read_bytes())
+        actual[table] = digest.hexdigest()
+    assert actual == expected
+    assert {table: file.rows for table, file in generation.files.items()} == _row_counts(
+        _manifest(tpch_pair.legacy_dir)
+    )
 
 
 @pytest.mark.tpch
@@ -371,7 +394,7 @@ def test_tpcds_native_backend_matches_legacy_dsdgen_through_benchbox(tpcds_pair:
     native_manifest = _manifest(tpcds_pair.native_dir)
     assert "generator_backend" not in legacy_manifest
     assert native_manifest["generator_backend"] == NATIVE_BACKEND_NAME
-    assert native_manifest["generator_backend_version"] == benchbox_datagen.__version__
+    assert_manifest_records_registry_contract(native_manifest, native_manifest["benchmark"])
 
     native_tables = set(native_manifest["tables"])
     assert len(native_tables) == 24

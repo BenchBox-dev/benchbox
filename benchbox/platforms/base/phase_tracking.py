@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.result_factory import total_ms_or_zero
 from benchbox.core.validation.expected_tables import expected_table_names
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -315,7 +316,7 @@ class PhaseTrackingMixin:
                 return "FAILED", validation_details
             else:
                 validation_details["schema_valid"] = True
-                validation_details["verified_tables"] = list(existing_tables)
+                validation_details["verified_tables"] = [t for t in existing_tables if t not in BOOKKEEPING_TABLES]
                 return "PASSED", validation_details
 
         except Exception as e:

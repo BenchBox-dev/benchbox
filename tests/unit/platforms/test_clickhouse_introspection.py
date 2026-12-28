@@ -216,7 +216,7 @@ class TestTunedSortKeyFold:
                 }
             },
         )
-        connection = _FakeCHConnection([])
+        connection = _FakeCHConnection([(1,)])
         adapter.apply_unified_tuning = lambda _config, _connection: None
         adapter.save_tuning_metadata = lambda _connection: True
         adapter.load_data = lambda _benchmark, _connection, _data_dir: ({"lineitem": 1}, 0.0, None)

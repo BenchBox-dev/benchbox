@@ -23,11 +23,16 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms._spark_helpers import adaptive_enabled_from_config, spark_aqe_conf_entries
 from benchbox.platforms.azure._credentials import AzureTokenProvider
-from benchbox.platforms.azure._livy_mixin import LivyStatementMixin
+from benchbox.platforms.azure._livy_mixin import (
+    LIVY_REQUESTED_SQL_ROW_LIMIT,
+    LIVY_SQL_ROW_LIMIT_KEY,
+    LivyStatementMixin,
+)
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
     SparkConfigOptimizer,
+    SparkTableRegistrationMixin,
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
@@ -76,7 +81,7 @@ class LivySessionState:
     SUCCESS = "success"
 
 
-class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
+class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, SparkTableRegistrationMixin, PlatformAdapter):
     remote_cleanup_label = "Fabric Spark"
 
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -128,10 +133,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         self._staging: CloudSparkStaging | None = None
         try:
-            staging_uri = (
-                f"abfss://{self.workspace_id}@onelake.dfs.fabric.microsoft.com/{self.lakehouse_id}/Files/benchbox"
-            )
-            self._staging = CloudSparkStaging.from_uri(staging_uri)
+            self._staging = CloudSparkStaging.from_uri(f"{self.onelake_path.rstrip('/')}/Files/benchbox")
         except Exception as e:
             logger.warning("Failed to initialize OneLake staging: %s", e)
 
@@ -187,7 +189,10 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         session_config: dict[str, Any] = {
             "kind": "spark",
-            "conf": spark_aqe_conf_entries(self.adaptive_enabled),
+            "conf": {
+                LIVY_SQL_ROW_LIMIT_KEY: str(LIVY_REQUESTED_SQL_ROW_LIMIT),
+                **spark_aqe_conf_entries(self.adaptive_enabled),
+            },
         }
 
         if self.table_format == "iceberg":
@@ -201,6 +206,7 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
             session_config["conf"].update(self._spark_config)
 
         session_config["conf"].update(self.user_spark_config)
+        self._reset_row_limit(session_config["conf"])
 
         if self.spark_pool_name:
             session_config["name"] = f"benchbox-{self.spark_pool_name}"
@@ -262,6 +268,11 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
         return self._session_id
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Fabric Spark",
+            database=getattr(self, "database", None),
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             self._get_access_token()
 
@@ -329,42 +340,21 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
 
-        if self._staging is None:
-            raise ConfigurationError(
-                "OneLake staging is unavailable; data upload cannot proceed. "
-                "Check Azure credentials and network connectivity."
-            )
+        _, per_table_timings = self.stage_and_register_tables(
+            benchmark,
+            connection,
+            source_path,
+            tables,
+            "parquet",
+            self._registration_format(source_path, tables, explicit_data_files),
+            data_files=explicit_data_files,
+        )
+        table_stats = self._count_registered_tables(connection, tables)
+        return table_stats, elapsed_seconds(start_time), per_table_timings or None
 
-        if self._staging.tables_exist(tables):
-            logger.info("Tables already exist in OneLake, skipping upload")
-        else:
-            logger.info("Uploading %d tables to OneLake", len(tables))
-            if explicit_data_files is not None:
-                self._staging.upload_data_files(explicit_data_files)
-            else:
-                self._staging.upload_tables(
-                    tables=tables,
-                    source_dir=source_path,
-                    file_format="parquet",
-                )
-
-        per_table_timings: dict[str, Any] = {}
-        for table in tables:
-            tbl_start = mono_time()
-            table_uri = f"{self.onelake_path}/Files/benchbox/tables/{table}"
-            create_sql = f"""
-                CREATE TABLE IF NOT EXISTS {table}
-                USING {self.table_format.upper()}
-                LOCATION '{table_uri}'
-            """
-            try:
-                self._execute_statement(create_sql, kind="sql")
-                per_table_timings[table] = {"total_ms": elapsed_seconds(tbl_start) * 1000}
-                logger.debug("Created %s table: %s", self.table_format, table)
-            except Exception as e:
-                raise RuntimeError(f"Failed to create Fabric Spark table {table}: {e}") from e
-
-        return {}, elapsed_seconds(start_time), per_table_timings or None
+    def _registration_format(self, source_path: Path, tables: list[str], data_files: Mapping[str, Any] | None) -> str:
+        formats = (self._table_source_formats(source_path, table, "parquet", data_files) for table in tables)
+        return "parquet" if all(found <= {"parquet"} for found in formats) else self.table_format
 
     @staticmethod
     def _has_explicit_data_files(data_files: Any) -> bool:
@@ -396,16 +386,18 @@ class FabricSparkAdapter(LivyStatementMixin, SparkTuningMixin, PlatformAdapter):
 
         try:
             result, execution_time = self._execute_statement_measured(query, ledger, kind="sql")
-            data = result.get("data", {})
-            values = data.get("values", []) if isinstance(data, dict) else []
             with outside_query_timer():
-                timing_fields = self.timing_fields_for(connection, ledger, rows=values, elapsed_seconds=execution_time)
+                columns, rows = self._livy_sql_result(result, f"result of query {query_id}")
+                timing_fields = self.timing_fields_for(connection, ledger, rows=rows, elapsed_seconds=execution_time)
             return {
                 "query_id": query_id,
                 "stream_id": stream_id,
                 "status": "SUCCESS",
                 "execution_time_seconds": execution_time,
-                "rows_returned": len(values),
+                "rows_returned": len(rows),
+                "columns": columns,
+                "results": rows,
+                "error": None,
                 **timing_fields,
             }
         except Exception as exc:

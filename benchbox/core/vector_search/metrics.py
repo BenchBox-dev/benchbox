@@ -9,17 +9,16 @@ import statistics
 from typing import Sequence
 
 from benchbox.core.results.metrics import percentile_ms
-
-_QUERY_LIMITS = {"Q1": 10, "Q2": 10, "Q3": 10, "Q4": 100, "Q5": 10, "Q6": 20}
-_DISTANCE_QUERY = "Q2"
+from benchbox.core.vector_search.workload import QUERIES
 
 
 def validate_search_result(query_id: str, rows: Sequence[Sequence[object]]) -> None:
     normalized_query_id = str(query_id).strip().upper()
-    if normalized_query_id not in _QUERY_LIMITS:
+    if normalized_query_id not in QUERIES:
         raise ValueError(f"Unknown vector-search query: {query_id}")
 
-    limit = _QUERY_LIMITS[normalized_query_id]
+    query = QUERIES[normalized_query_id]
+    limit = query.k
     if len(rows) > limit:
         raise ValueError(f"{normalized_query_id} returned {len(rows)} rows; expected at most {limit}")
 
@@ -41,9 +40,9 @@ def validate_search_result(query_id: str, rows: Sequence[Sequence[object]]) -> N
         metrics.append(metric)
 
     for previous, current in zip(metrics, metrics[1:]):
-        if normalized_query_id == _DISTANCE_QUERY and previous > current:
+        if query.metric == "l2" and previous > current:
             raise ValueError(f"{normalized_query_id} distance results are not ascending")
-        if normalized_query_id != _DISTANCE_QUERY and previous < current:
+        if query.metric == "cosine" and previous < current:
             raise ValueError(f"{normalized_query_id} similarity results are not descending")
 
 

@@ -17,7 +17,9 @@ BASE_BRANCH = "develop"
 TRUNK_WORKFLOW = "trunk.yml"
 REVERT_PREFIX = "fix/revert-"
 FIX_FORWARD_AUTHORIZERS = frozenset({"joeharris76"})
-_FIX_FORWARD_MARKER = re.compile(r"Fix-forward authorized: ([0-9a-f]{40}) for trunk run ([0-9]+)")
+_FIX_FORWARD_MARKER = re.compile(
+    r"Fix-forward authorized: ([0-9a-f]{40}) for trunk run ([0-9]+)(; cause outside the red streak)?"
+)
 FIX_FORWARD_FORMAT = "Fix-forward authorized: <40-hex head SHA> for trunk run <run databaseId>"
 STREAK_MARK = "@@"
 DRAFT_DECISION = "draft"
@@ -337,7 +339,7 @@ def issue_comments(run: Runner, repo: str, number: int) -> list[dict]:
         raise TrunkError(f"unreadable PR {number} comments: {exc}") from exc
 
 
-def fix_forward_authorized(comments: list[dict], head: str, failed: dict) -> bool:
+def fix_forward_authorization(comments: list[dict], head: str, failed: dict) -> re.Match[str] | None:
     completed = _parse_time(failed["updatedAt"])
     run_id = str(failed.get("databaseId"))
     for comment in comments:
@@ -351,8 +353,8 @@ def fix_forward_authorized(comments: list[dict], head: str, failed: dict) -> boo
             and comment.get("updated_at") in (None, comment.get("created_at"))
             and _parse_time(comment["created_at"]) > completed
         ):
-            return True
-    return False
+            return match
+    return None
 
 
 def pr_changed_paths(ref: str, run: Runner, repo: str) -> set[str]:
@@ -428,11 +430,14 @@ def arm_refusal(
         and any(f"This reverts commit {sha}" in text for sha in shas for text in pr.messages)
     ):
         return None
-    if (
-        pr.number is not None
-        and pr.head
-        and fix_forward_authorized(issue_comments(run, repo, pr.number), pr.head, failed)
-    ):
+    authorization = (
+        fix_forward_authorization(issue_comments(run, repo, pr.number), pr.head, failed)
+        if pr.number is not None and pr.head
+        else None
+    )
+    if authorization is not None:
+        if authorization.group(3):
+            return None
         return fix_forward_relatedness_refusal(ref, shas[0] if shas else "", run, repo)
     named, revert_hint = describe_culprit(run, repo, failed)
     unlock = (

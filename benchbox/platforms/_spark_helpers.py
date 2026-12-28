@@ -11,6 +11,7 @@ from benchbox.core.sql_utils import (
     normalize_table_name_in_sql as _normalize_table_name_in_sql,
 )
 from benchbox.core.tuning.interface import is_known_spark_session_key
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.sql_identifier import is_valid_sql_identifier
 
 _SPARK_IDENTIFIER_MAX_LEN = 128
@@ -25,6 +26,27 @@ SPARK_CBO_KEYS = (
     "spark.sql.cbo.enabled",
     "spark.sql.cbo.joinReorder.enabled",
 )
+
+
+SPARK_STORAGE_CODEC_KEYS = ("spark.sql.parquet.compression.codec", "spark.sql.orc.compression.codec")
+
+
+def apply_default_storage_codecs(session: Any, benchbox_conf: Mapping[str, Any]) -> None:
+    try:
+        external = session.sparkContext.getConf()
+    except (AttributeError, NotImplementedError):
+        return
+    for key in SPARK_STORAGE_CODEC_KEYS:
+        if key not in benchbox_conf and not external.contains(key):
+            session.conf.set(key, DEFAULT_OUTPUT_COMPRESSION_TYPE)
+
+
+def create_session_with_default_codecs(builder: Any, session_class: Any, benchbox_conf: Mapping[str, Any]) -> Any:
+    existing = (session_class.getActiveSession(), getattr(session_class, "_instantiatedSession", None))
+    session = builder.getOrCreate()
+    if not any(session is known for known in existing):
+        apply_default_storage_codecs(session, benchbox_conf)
+    return session
 
 
 def spark_aqe_conf_entries(adaptive_enabled: bool) -> dict[str, str]:
@@ -148,10 +170,7 @@ def is_spark_connect_reachable(endpoint: str, *, timeout: float = 2.0) -> bool:
 
 
 def list_spark_tables(connection: Any) -> list[str]:
-    try:
-        return [t.name.lower() for t in connection.catalog.listTables()]
-    except Exception:
-        return []
+    return [t.name.lower() for t in connection.catalog.listTables() if getattr(t, "isTemporary", False) is not True]
 
 
 def analyze_spark_table(connection: Any, table_name: str, *, logger: logging.Logger) -> None:
@@ -180,6 +199,9 @@ def get_spark_query_plan(
         plan_rows = result_df.collect()
         return join_explain_rows(plan_rows) or ""
     except Exception as e:
+        from benchbox.platforms.base.result_capture import note_explain_error
+
+        note_explain_error(e)
         log.warning("Could not get query plan via EXPLAIN: %s", e)
         return None
 
@@ -230,9 +252,48 @@ def purge_orphaned_warehouse_directory(spark: Any, *, logger: logging.Logger) ->
         logger.debug(f"Warehouse purge aborted mid-cycle: {exc}")
 
 
+def _spark_plan_children(node: Any) -> list[Any]:
+    name = node.nodeName()
+    if name.startswith("AdaptiveSparkPlan"):
+        return [node.executedPlan()]
+    if "QueryStage" in name:
+        return [node.plan()]
+    children = node.children()
+    return [children.apply(index) for index in range(children.size())]
+
+
+def spark_rows_read(result_df: Any) -> int | None:
+    try:
+        pending = [result_df._jdf.queryExecution().executedPlan()]
+        total = 0
+        while pending:
+            node = pending.pop()
+            children = _spark_plan_children(node)
+            pending.extend(children)
+            if children:
+                continue
+            metric = node.metrics().get("numOutputRows")
+            if not node.nodeName().startswith(("Scan", "BatchScan", "FileScan")) or not metric.isDefined():
+                return None
+            total += int(metric.get().value())
+    except Exception:
+        return None
+    return total or None
+
+
 class SparkLikeAdapterMixin:
     ledger_execute_verbs = ("sql",)
     handles_spark_session_config = True
+    _borrowed_session_count = 0
+
+    def _session_to_borrow(self) -> Any | None:
+        return self._spark_session if getattr(self, "_validating_database", False) else None
+
+    def _return_borrowed_session(self) -> bool:
+        if not self._borrowed_session_count:
+            return False
+        self._borrowed_session_count -= 1
+        return True
 
     def capture_effective_session_config(self, connection: Any, snapshot: str) -> None:
         from benchbox.platforms.spark_effective_config import (
@@ -483,12 +544,8 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
-    on_pre_loop: Callable[[Any], None] | None = None,
     on_location_collision: Callable[[Any, str], None] | None = None,
 ) -> None:
-    if on_pre_loop is not None:
-        on_pre_loop(spark)
-
     for statement in statements:
         statement = statement.strip() if statement else ""
         if not statement:

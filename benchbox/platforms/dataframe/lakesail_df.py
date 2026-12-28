@@ -103,6 +103,9 @@ class LakeSailDataFrameAdapter(PySparkDataFrameAdapter):
                 self._log_verbose(f"LakeSail Spark Connect session acquired: endpoint={self._endpoint}")
         return self._spark
 
+    def _runs_in_local_mode(self) -> bool:
+        return False
+
     def close(self) -> None:
         if self._spark is not None:
             try:

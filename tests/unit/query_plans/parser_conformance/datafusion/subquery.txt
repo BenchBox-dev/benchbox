@@ -1,0 +1,13 @@
+logical_plan | Projection: orders.o_id
+             |   Filter: orders.o_total > (<subquery>)
+             |     Subquery:
+             |       Aggregate: groupBy=[[]], aggr=[[avg(orders.o_total)]]
+             |         TableScan: orders projection=[o_total]
+             |     TableScan: orders projection=[o_id, o_total]
+physical_plan | ScalarSubqueryExec: subqueries=1
+              |   FilterExec: o_total@1 > scalar_subquery(<pending>), projection=[o_id@0]
+              |     RepartitionExec: partitioning=RoundRobinBatch(10), input_partitions=1
+              |       DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id, o_total], file_type=parquet, predicate=o_total@3 > scalar_subquery(<pending>), pruning_predicate=o_total_null_count@1 != row_count@2 AND o_total_max@0 > scalar_subquery(<pending>), required_guarantees=[]
+              |   AggregateExec: mode=Single, gby=[], aggr=[avg(orders.o_total)]
+              |     DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_total], file_type=parquet
+              |

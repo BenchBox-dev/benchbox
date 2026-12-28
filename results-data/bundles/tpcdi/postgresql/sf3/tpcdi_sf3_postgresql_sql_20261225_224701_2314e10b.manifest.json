@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpcdi_sf3_postgresql_sql_20261225_224701_2314e10b.json",
+  "bundle_hash": "b542706729a2f2f319c1415f1c3c32d6f306b37d7720cb39d120424d2dfe5ed6",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

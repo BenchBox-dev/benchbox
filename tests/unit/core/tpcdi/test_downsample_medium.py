@@ -13,7 +13,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from benchbox.core.tpcdi.sources import answer_key, answer_key_compare, digen, downsample, recount
+from benchbox.core.tpcdi.sources import answer_key, answer_key_compare, downsample, recount, staging
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -270,11 +270,11 @@ def build_source(root: Path, historical: int = HISTORICAL_CUSTOMERS, tax_count: 
         + "".join(finwire_financial(c, c % 2 == 1) for c in range(1, 11)),
     )
     write(one / "FINWIRE1967Q3", "")
-    digen.write_manifest(
+    staging.write_manifest(
         root,
         3,
         {"historical": 0, "incremental_1": 0, "incremental_2": 0},
-        {"provider": digen.PROVIDER, "tools_sha256": "t"},
+        {"provider": staging.NATIVE_PROVIDER, "library_version": "1.2.3"},
     )
     return root
 
@@ -520,7 +520,7 @@ def test_generator_audit_states_the_source_generator_parameters_and_the_manifest
     source: Path, tmp_path: Path, scale: float
 ) -> None:
     result = run(source, tmp_path, "out", scale)
-    manifest = digen.verify_staging(result.output_dir)
+    manifest = staging.verify_staging(result.output_dir)
     source_rows = answer_key.build_answer_key(source, downsample.SOURCE_SCALE)["Generator_audit.csv"]
     written = (result.output_dir / "Generator_audit.csv").read_bytes().decode("utf-8")
     assert written == answer_key.render_audit_file(source_rows)
@@ -546,7 +546,7 @@ def test_a_failure_while_writing_leaves_no_output_and_an_ordinary_retry_succeeds
     assert sorted(path.name for path in tmp_path.iterdir()) == ["source"]
     monkeypatch.setattr(answer_key, "write_answer_key", real)
     result = run(source, tmp_path, "out", 0.1)
-    assert digen.verify_staging(result.output_dir)["manifest_hash"] == result.manifest_hash
+    assert staging.verify_staging(result.output_dir)["manifest_hash"] == result.manifest_hash
     assert sorted(path.name for path in tmp_path.iterdir()) == ["out", "source"]
 
 
@@ -586,25 +586,25 @@ def test_a_different_seed_keeps_a_different_customer_set(source: Path, tmp_path:
 
 
 def test_the_manifest_records_provider_seed_scale_version_and_source_hash(source: Path, tmp_path: Path) -> None:
-    source_manifest = digen.verify_staging(source)
+    source_manifest = staging.verify_staging(source)
     result = run(source, tmp_path, "out", 0.01, seed=7)
-    manifest = digen.verify_staging(result.output_dir)
+    manifest = staging.verify_staging(result.output_dir)
     recorded = manifest["source"]
-    assert recorded["provider"] == "digen-downsampled"
+    assert recorded["provider"] == "benchbox-datagen-downsampled"
     assert recorded["seed"] == 7
     assert recorded["target_scale"] == 0.01
     assert recorded["downsampler_version"] == downsample.DOWNSAMPLER_VERSION
-    assert recorded["source_data_sha256"] == digen.source_data_sha256(source_manifest)
+    assert recorded["source_data_sha256"] == staging.source_data_sha256(source_manifest)
     assert recorded["source_scale_factor"] == 3
     assert manifest["scale_factor"] == 0.01
     assert manifest["manifest_hash"] == result.manifest_hash
     on_disk = json.loads((result.output_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
-    assert on_disk["source"]["provider"] == "digen-downsampled"
+    assert on_disk["source"]["provider"] == "benchbox-datagen-downsampled"
 
 
 def test_the_default_seed_is_recorded_when_none_is_given(source: Path, tmp_path: Path) -> None:
     result = downsample.downsample(source, tmp_path / "out", 0.1, covered_tax_rates=3)
-    assert digen.verify_staging(result.output_dir)["source"]["seed"] == downsample.DEFAULT_SEED
+    assert staging.verify_staging(result.output_dir)["source"]["seed"] == downsample.DEFAULT_SEED
 
 
 def test_distinct_scales_have_distinct_identities_even_though_they_round_to_zero(source: Path, tmp_path: Path) -> None:
@@ -619,22 +619,24 @@ def test_only_the_three_test_scales_are_accepted(source: Path, tmp_path: Path, s
         run(source, tmp_path, "out", scale)
 
 
-def test_a_source_that_is_not_scale_three_digen_output_is_refused(tmp_path: Path) -> None:
+def test_a_source_that_is_not_scale_three_native_output_is_refused(tmp_path: Path) -> None:
     other = build_source(tmp_path / "other")
     (other / "_datagen_manifest.json").unlink()
-    digen.write_manifest(other, 5, {"historical": 0}, {"provider": digen.PROVIDER})
+    staging.write_manifest(
+        other, 5, {"historical": 0}, {"provider": staging.NATIVE_PROVIDER, "library_version": "1.2.3"}
+    )
     with pytest.raises(downsample.DownsampleError, match="scale factor 5"):
         run(other, tmp_path, "out")
     third = build_source(tmp_path / "third")
     (third / "_datagen_manifest.json").unlink()
-    digen.write_manifest(third, 3, {"historical": 0}, {"provider": "other"})
-    with pytest.raises(downsample.DownsampleError, match="not native or DIGen output"):
+    staging.write_manifest(third, 3, {"historical": 0}, {"provider": "other"})
+    with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         run(third, tmp_path, "out2")
 
 
 def test_a_modified_source_file_is_refused_before_anything_is_written(source: Path, tmp_path: Path) -> None:
     write(source / "Batch2" / "Trade.txt", "tampered\n")
-    with pytest.raises(digen.StagingTamperedError):
+    with pytest.raises(staging.StagingTamperedError):
         run(source, tmp_path, "out")
     assert not (tmp_path / "out").exists()
 
@@ -650,7 +652,9 @@ def test_a_trade_naming_an_account_no_customer_creates_is_refused(tmp_path: Path
     source = build_source(tmp_path / "source")
     write(source / "Batch2" / "Trade.txt", trade_row(2, 300, 9999))
     (source / "_datagen_manifest.json").unlink()
-    digen.write_manifest(source, 3, {"historical": 0}, {"provider": digen.PROVIDER})
+    staging.write_manifest(
+        source, 3, {"historical": 0}, {"provider": staging.NATIVE_PROVIDER, "library_version": "1.2.3"}
+    )
     with pytest.raises(downsample.DownsampleError, match="account 9999"):
         run(source, tmp_path, "out")
 
@@ -659,7 +663,7 @@ def test_the_output_loads_through_the_recount_and_answer_key_readers(source: Pat
     run(source, tmp_path, "out", 0.1)
     out = tmp_path / "out"
     assert recount.recount_answer_key(out) == []
-    assert re.fullmatch(r"[0-9a-f]{64}", digen.verify_staging(out)["manifest_hash"])
+    assert re.fullmatch(r"[0-9a-f]{64}", staging.verify_staging(out)["manifest_hash"])
     assert (
         next(csv.reader([(out / "Batch1" / "Prospect_audit.csv").read_text(encoding="utf-8").splitlines()[1]]))[0]
         == "Prospect"
@@ -695,7 +699,7 @@ def test_the_kept_customers_cover_more_than_three_hundred_local_tax_rates(tmp_pa
     source = build_source(tmp_path / "source", historical=400, tax_count=330)
     result = downsample.downsample(source, tmp_path / "out", scale)
     assert len(local_tax_rates(result.output_dir)) > 300
-    recorded = digen.verify_staging(result.output_dir)["source"]
+    recorded = staging.verify_staging(result.output_dir)["source"]
     assert 0 < result.coverage_customers == recorded["coverage_customers"] <= downsample.COVERED_TAX_RATES == 301
     assert result.customers_kept >= result.coverage_customers
     assert_closed(result.output_dir)
@@ -767,7 +771,7 @@ def test_each_batch_keeps_its_whole_proportional_trade_budget_and_every_excess_i
     source: Path, tmp_path: Path, scale: float
 ) -> None:
     result = run(source, tmp_path, "out", scale)
-    recorded = digen.verify_staging(result.output_dir)["source"]
+    recorded = staging.verify_staging(result.output_dir)["source"]
     fraction = scale / downsample.SOURCE_SCALE
     for batch, key in downsample.BATCH_ROW_KEYS.items():
         budget = recorded["trade_budget"][key]
@@ -885,11 +889,11 @@ NATIVE_VERSION = "9.9.9"
 
 
 def as_native(source: Path, version: str = NATIVE_VERSION) -> None:
-    digen.write_manifest(
+    staging.write_manifest(
         source,
         3,
         {"historical": 0, "incremental_1": 0, "incremental_2": 0},
-        {"provider": digen.NATIVE_PROVIDER, "library_version": version},
+        {"provider": staging.NATIVE_PROVIDER, "library_version": version},
     )
 
 
@@ -898,12 +902,12 @@ def native_calls(source: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[ob
     calls: list[tuple[object, ...]] = []
     as_native(source)
 
-    def fake_generate(scale, output, *, backend=None):
-        calls.append((scale, Path(output), backend))
-        return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
+    def fake_generate(scale, output):
+        calls.append((scale, Path(output)))
+        return staging.result_from_manifest(source, staging.verify_staging(source), 0.0, reused=True)
 
-    monkeypatch.setattr(digen, "generate", fake_generate)
-    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
+    monkeypatch.setattr(staging, "generate", fake_generate)
+    monkeypatch.setattr(staging, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
     return calls
 
 
@@ -912,10 +916,10 @@ def test_generate_builds_the_test_scale_from_the_scale_three_native_source(
 ) -> None:
     result = downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
 
-    assert native_calls == [(3, tmp_path / "sf3", "native")]
+    assert native_calls == [(3, tmp_path / "sf3")]
     assert result.scale_factor == 0.1
     assert result.reused is False
-    assert digen.verify_staging(tmp_path / "out")["manifest_hash"] == result.manifest_hash
+    assert staging.verify_staging(tmp_path / "out")["manifest_hash"] == result.manifest_hash
 
 
 def test_generate_reuses_matching_output_and_rebuilds_when_the_seed_or_scale_differs(
@@ -938,7 +942,7 @@ def test_generate_never_clears_a_directory_holding_files_it_did_not_write(
     (tmp_path / "out").mkdir()
     (tmp_path / "out" / "mine.txt").write_text("mine", encoding="utf-8")
 
-    with pytest.raises(digen.DigenOutputError, match="refusing to write"):
+    with pytest.raises(staging.StagingOutputError, match="refusing to write"):
         downsample.generate(0.1, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
 
     assert (tmp_path / "out" / "mine.txt").read_text(encoding="utf-8") == "mine"
@@ -961,24 +965,24 @@ def test_a_new_library_version_rebuilds_the_sample_but_keeps_its_identity(
 ) -> None:
     first = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
     as_native(source, "9.9.10")
-    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__="9.9.10"))
+    monkeypatch.setattr(staging, "load_benchbox_datagen", lambda: SimpleNamespace(__version__="9.9.10"))
 
     second = downsample.generate(0.01, tmp_path / "out", tmp_path / "sf3", covered_tax_rates=3)
 
     assert not second.reused
     assert second.manifest_hash == first.manifest_hash
-    assert digen.verify_staging(tmp_path / "out")["source"]["source_library_version"] == "9.9.10"
+    assert staging.verify_staging(tmp_path / "out")["source"]["source_library_version"] == "9.9.10"
 
 
 def test_concurrent_cold_runs_build_the_shared_source_and_the_sample_once(
     source: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     as_native(source)
-    monkeypatch.setattr(digen, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
+    monkeypatch.setattr(staging, "load_benchbox_datagen", lambda: SimpleNamespace(__version__=NATIVE_VERSION))
     state = {"active": 0, "peak": 0, "builds": 0}
     guard = threading.Lock()
 
-    def slow_generate(scale, output, *, backend=None):
+    def slow_generate(scale, output):
         with guard:
             state["active"] += 1
             state["builds"] += 1
@@ -986,9 +990,9 @@ def test_concurrent_cold_runs_build_the_shared_source_and_the_sample_once(
         time.sleep(0.05)
         with guard:
             state["active"] -= 1
-        return digen.result_from_manifest(source, digen.verify_staging(source), 0.0, reused=True)
+        return staging.result_from_manifest(source, staging.verify_staging(source), 0.0, reused=True)
 
-    monkeypatch.setattr(digen, "generate", slow_generate)
+    monkeypatch.setattr(staging, "generate", slow_generate)
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(
             pool.map(
@@ -1014,7 +1018,7 @@ def test_generate_refuses_a_scale_other_than_the_test_scales(
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
 def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, tmp_path: Path, scale: float) -> None:
     result = run(source, tmp_path, "out", scale)
-    rare = digen.verify_staging(result.output_dir)["source"]["rare_cases"]
+    rare = staging.verify_staging(result.output_dir)["source"]["rare_cases"]
 
     assert len(rare["source_candidates"]) == len(downsample.RARE_ATTRIBUTES) * len(recount.BATCH_IDS)
     assert rare["source_candidates"]["C_TIER_INV.Batch1"] == 2

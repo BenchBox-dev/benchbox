@@ -124,6 +124,51 @@ def test_run_cell_writes_log_and_returns_result(tmp_path: Path):
     assert str(result_path.parent) in log_text
 
 
+@pytest.mark.parametrize("release_gate", [True, False])
+def test_duckdb_tpchavoc_logs_the_release_exclusion_only_when_applied(tmp_path, release_gate):
+    completed = TimeoutResult(exit_code=0, timed_out=False, elapsed_s=0.1, stdout=b"", stderr=b"")
+    with patch.object(runner, "run_with_timeout", return_value=completed) as run:
+        result = runner.run_cell(
+            "duckdb",
+            "tpchavoc",
+            1.0,
+            timeout_s=10,
+            log_dir=tmp_path,
+            benchmark_runs_dir=tmp_path,
+            release_gate_runtime_envelopes=release_gate,
+        )
+    argv = run.call_args.args[0]
+    if release_gate:
+        queries_idx = argv.index("--queries")
+        selected = argv[queries_idx + 1].split(",")
+        assert len(selected) == 219
+        assert "5_v1" not in selected
+        assert "5_v2" in selected
+        assert argv[argv.index("--iterations") + 1] == "3"
+        assert result.status == "failed"
+        assert "missing_manifest" in result.release_coverage
+    else:
+        assert "--queries" not in argv
+    log = result.log_path.read_text(encoding="utf-8")
+    assert ("Skipping 5_v1: DuckDB 2.0.1 exhausted about 83 GiB" in log) is release_gate
+
+
+def test_other_platform_tpchavoc_is_unchanged_under_release_gate(tmp_path):
+    completed = TimeoutResult(exit_code=0, timed_out=False, elapsed_s=0.1, stdout=b"", stderr=b"")
+    with patch.object(runner, "run_with_timeout", return_value=completed) as run:
+        result = runner.run_cell(
+            "sqlite",
+            "tpchavoc",
+            1.0,
+            timeout_s=10,
+            log_dir=tmp_path,
+            benchmark_runs_dir=tmp_path,
+            release_gate_runtime_envelopes=True,
+        )
+    assert "--queries" not in run.call_args.args[0]
+    assert "Skipping 5_v1" not in result.log_path.read_text(encoding="utf-8")
+
+
 def test_flightdata_cell_logs_fetch_and_transform_without_polluting_result_stdout(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("BENCHBOX_BTS_TIMING", raising=False)
     archive = tmp_path / "month.zip"

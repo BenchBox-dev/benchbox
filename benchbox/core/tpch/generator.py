@@ -15,16 +15,18 @@ import platform
 import shutil
 import subprocess
 from collections.abc import Iterator
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, NoReturn
 
 import yaml
 
 from benchbox.core.native_organization import pop_data_organization_config
+from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.utils.cloud_storage import CloudStorageGeneratorMixin, create_path_handler
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.data_validation import BenchmarkDataValidator
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
@@ -36,7 +38,7 @@ from benchbox.utils.datagen_manifest import (
 from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, detect_data_format
 from benchbox.utils.filesystem_flush import flush_filesystem
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, track_generation
-from benchbox.utils.native_datagen import NativeDatagenMixin, write_native_tables
+from benchbox.utils.native_datagen import NativeDatagenMixin
 from benchbox.utils.run_deadline import bind_run_deadline, current_run_deadline, run_child, stream_child
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.stale_artifact_pruning import TableArtifactPattern, prune_stale_table_artifacts
@@ -113,6 +115,21 @@ def _stage_distributions(source: Path, work_dir: Path) -> None:
     shutil.copyfile(source, target)
 
 
+_dbgen_flush_enabled = ContextVar("dbgen_flush_enabled", default=True)
+_prepared_dbgen: ContextVar[Path | None] = ContextVar("prepared_dbgen", default=None)
+
+
+@contextlib.contextmanager
+def buffered_dbgen_writes(binary: Path | None = None) -> Iterator[None]:
+    token = _dbgen_flush_enabled.set(False)
+    prepared = _prepared_dbgen.set(binary)
+    try:
+        yield
+    finally:
+        _prepared_dbgen.reset(prepared)
+        _dbgen_flush_enabled.reset(token)
+
+
 class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin, VerbosityMixin):
     def __init__(
         self,
@@ -155,7 +172,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def dbgen_exe(self) -> Path:
         if self._dbgen_exe is None:
             try:
-                self._dbgen_exe = self._find_or_build_dbgen()
+                self._dbgen_exe = _prepared_dbgen.get() or self._find_or_build_dbgen()
                 self.dbgen_available = self._dbgen_exe.exists()
                 if self.dbgen_available:
                     self.dbgen_path = self._dbgen_exe.parent
@@ -568,11 +585,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     stderr=subprocess.PIPE,
                 )
 
-                flush_filesystem(logger=self.logger)
+                if _dbgen_flush_enabled.get():
+                    import time
 
-                import time
-
-                time.sleep(0.2)
+                    flush_filesystem(logger=self.logger)
+                    time.sleep(0.2)
 
                 if self.very_verbose:
                     created = ", ".join(sorted(p.name for p in work_dir_path.glob("*")))
@@ -649,7 +666,14 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
     def _generate_local(self, output_dir: Path | None = None) -> dict[str, Path | list[Path]]:
         if not self.uses_native_datagen:
+            if self._data_organization_config is not None:
+                raise DatagenBackendError(
+                    "Data organization requires the native datagen backend (--datagen-backend native); "
+                    "legacy generators do not support organized output."
+                )
             _ = self.dbgen_exe
+        else:
+            self.validate_native_organization()
 
         target_dir = output_dir if output_dir is not None else self.output_dir
 
@@ -661,13 +685,15 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
         if not os.access(target_dir, os.W_OK):
             raise PermissionError(f"Output directory {target_dir} is not writable")
 
+        part_set = verified_part_set_in(target_dir)
         bound_backend = resolve_bound_backend(self)
         should_regenerate, validation_result = self.validator.should_regenerate_data(
             target_dir,
             self.force_regenerate,
             expected_backend=bound_backend.name,
-            expected_backend_version=bound_backend.version,
-            expected_compression=resolve_compression_metadata(self) if self._data_organization_config is None else None,
+            expected_compression=resolve_compression_metadata(self)
+            if self.native_organization_config() is None
+            else None,
         )
 
         existing_manifest = self._load_existing_manifest(target_dir) if not should_regenerate else None
@@ -675,6 +701,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             existing_manifest is None or not self.manifest_matches_datagen_identity(existing_manifest)
         ):
             should_regenerate = True
+        if part_set and should_regenerate:
+            refuse_part_set_rewrite(target_dir, validation_result.issues)
         if not should_regenerate:
             if self.verbose_enabled:
                 self.logger.info("✅ Valid TPC-H data found for scale factor %s", self.scale_factor)
@@ -697,7 +725,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             try:
                 return self._regenerate(target_dir, output_dir, validation_result)
             except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
+                if (
+                    not self.uses_native_datagen
+                    and self.should_use_compression()
+                    and self._data_organization_config is None
+                ):
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
@@ -705,6 +737,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def _regenerate(
         self, target_dir: Path, output_dir: Path | None, validation_result: Any
     ) -> dict[str, Path | list[Path]]:
+        if self.uses_native_datagen:
+            return self._generate_native(target_dir)
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose_enabled:
             self.logger.info("Removed %d stale TPC-H table artifacts before regeneration", len(removed_stale))
@@ -930,11 +964,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
         self._normalize_table_delimiters(table_paths, precompressed_tables)
 
-        if self._data_organization_config is not None:
-            table_paths = self._apply_data_organization(target_dir, table_paths)
-            self._write_manifest(target_dir, table_paths)
-            return table_paths
-
         if self.should_use_compression():
             compressed_paths = self._compress_table_paths(target_dir, table_paths, precompressed_tables)
 
@@ -961,37 +990,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                 if normalize_tbl_trailing_delimiters(file_path):
                     self.log_verbose(f"Stripped trailing row delimiters from {file_path.name}")
 
-    def _apply_data_organization(
-        self,
-        target_dir: Path,
-        table_paths: dict[str, Path | list[Path]],
-    ) -> dict[str, Path | list[Path]]:
-        from benchbox.core.data_organization.sorting import SortedParquetWriter
-
-        config = self._data_organization_config
-        writer = SortedParquetWriter(config, schema_registry=self._build_schema_registry())
-        result = dict(table_paths)
-
-        for table_name, paths in table_paths.items():
-            sort_columns = config.get_sort_columns_for_table(table_name)
-            partition_columns = config.get_partition_columns_for_table(table_name)
-            cluster_columns = config.get_cluster_columns_for_table(table_name)
-            if not sort_columns and not partition_columns and not cluster_columns:
-                continue
-
-            source_files = paths if isinstance(paths, list) else [paths]
-
-            parquet_path = writer.write_sorted_parquet(
-                table_name=table_name,
-                source_files=source_files,
-                output_dir=target_dir,
-            )
-            result[table_name] = parquet_path
-
-        return result
+    def native_organization_schemas(self) -> dict[str, dict[str, Any]]:
+        return self._build_schema_registry()
 
     @staticmethod
-    def _build_schema_registry() -> dict[str, dict[str, Any]]:
+    def _build_schema_registry(*, declared_nullability: bool = False) -> dict[str, dict[str, Any]]:
         from benchbox.core.tpch.schema import TABLES
 
         schema_registry: dict[str, dict[str, Any]] = {}
@@ -1002,6 +1005,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
                     {
                         "name": col.name,
                         "type": col.get_sql_type(),
+                        **({"nullable": col.nullable} if declared_nullability else {}),
                     }
                     for col in table.columns
                 ],
@@ -1134,18 +1138,40 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             more = "..." if len(empties) > 5 else ""
             raise RuntimeError(f"File format consistency violation: Found empty compressed files: {names}{more}")
 
+    def native_parts(self) -> int:
+        return (
+            1
+            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
+            else self.parallel
+        )
+
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
+        from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
+
         self.log_operation_start(
             "TPC-H data generation (benchbox-datagen)",
             details=f"scale_factor={self.scale_factor}",
         )
-        (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
-        generation = write_native_tables("tpch", self.scale_factor, target_dir, compression=self.native_compression())
+        self.validate_native_organization()
+        parts = self.native_parts()
+        config = self.native_organization_config()
+        output_format = config.output_format if config is not None else "tbl"
+        with self._native_organization_dir(target_dir, output_format) as organization_dir:
+            generation, paths = write_native_organized_tables(
+                NativeLibraryRequest(
+                    "tpch",
+                    self.scale_factor,
+                    table_format=self.native_table_format(),
+                    compression=self.native_compression(),
+                ),
+                target_dir,
+                config=config,
+                all_tables=list(self._build_schema_registry()),
+                parts=parts,
+                organization_dir=organization_dir,
+                organization_identity=self._native_layout(self._build_schema_registry()),
+            )
         formats, layout_metadata = self._native_layout_metadata("tpch", self.scale_factor, generation)
-        paths: dict[str, Path | list[Path]] = {table: file.path for table, file in generation.files.items()}
-        if layout_metadata:
-            with self._native_organization_dir(target_dir, formats[0]) as organization_dir:
-                paths = self._apply_data_organization(organization_dir, paths)
         manifest = DataGenerationManifest(
             output_dir=target_dir,
             benchmark="tpch",
@@ -1153,7 +1179,12 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             compression=resolve_compression_metadata(self),
             parallel=self.parallel,
             seed=getattr(self, "seed", None),
-            extra_metadata={"row_counts_source": _MEASURED_ROW_COUNTS_SOURCE, **layout_metadata},
+            extra_metadata={
+                "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
+                **({"native_parts": parts} if parts > 1 else {}),
+                **generation.output_stamp,
+                **layout_metadata,
+            },
             formats=formats,
             generator_backend=NATIVE_BACKEND_NAME,
             generator_backend_version=generation.version,
@@ -1161,9 +1192,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             parquet_row_group_size=layout_metadata.get("data_organization", {}).get("row_group_size"),
         )
         for table, table_file in generation.files.items():
-            path = paths[table]
-            assert isinstance(path, Path)
-            self._add_native_manifest_entry(manifest, table, table_file, path, formats[0])
+            self._add_native_manifest_entry(manifest, table, table_file, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")

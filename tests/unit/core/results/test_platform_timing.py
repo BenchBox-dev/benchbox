@@ -351,3 +351,21 @@ def test_tpcds_power_test_resolves_platform_history_after_phase_end(monkeypatch)
 
     assert events == ["query", "finalize", "resolve", "close"]
     assert platform_timing.active_deferred_platform_timing() is None
+
+
+@pytest.mark.parametrize(
+    ("figure", "problems"),
+    [
+        (None, []),
+        (0, []),
+        (-1, ["requests[0].fields.external_scan_bytes must be non-negative, got -1"]),
+        (-0.5, ["requests[0].fields.external_scan_bytes must be non-negative, got -0.5"]),
+    ],
+)
+def test_request_figure_cannot_be_negative(figure, problems):
+    timing = build_platform_timing(
+        "redshift.sys_query_history",
+        [StatementTiming("s1", fields={"external_scan_bytes": figure}, platform_ms=10.0)],
+        client_ms=100.0,
+    )
+    assert platform_timing_problems(timing) == problems

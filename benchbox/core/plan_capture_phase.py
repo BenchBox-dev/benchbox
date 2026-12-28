@@ -123,6 +123,16 @@ def propagate_row_count_validation(source: Mapping[str, Any], target: dict[str, 
         target["row_count_validation"] = evidence
 
 
+def raise_for_failed_query(source: Mapping[str, Any], target: dict[str, Any], default_error: str) -> None:
+    if source.get("status") != "FAILED":
+        return
+    propagate_row_count_validation(source, target)
+    duration = source.get("execution_time_seconds")
+    if duration is not None:
+        target["execution_time_seconds"] = duration
+    raise RuntimeError(source.get("error", source.get("row_count_validation_error", default_error)))
+
+
 def propagate_query_execution_metadata(source: Mapping[str, Any], target: dict[str, Any]) -> None:
     propagate_plan_capture_fields(source, target)
     propagate_row_count_validation(source, target)

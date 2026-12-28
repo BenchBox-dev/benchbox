@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import io
 import json
 
 import pytest
 
-from tests.uat import container_cleanup, docker_assets
+from tests.uat import _cli, container_cleanup, docker_assets
 
 pytestmark = pytest.mark.medium
 
@@ -56,8 +57,11 @@ _CONTAINERS = [
 ]
 
 _VOLUMES = [
-    {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
-    {"name": "developer_scratch", "driver": "local"},
+    {
+        "id": "benchbox-uat-smoke-postgresql_pgdata",
+        "configuration": {"name": "benchbox-uat-smoke-postgresql_pgdata", "driver": "local"},
+    },
+    {"id": "developer_scratch", "configuration": {"name": "developer_scratch", "driver": "local"}},
 ]
 
 _NETWORKS = [
@@ -160,9 +164,57 @@ def test_apply_runs_grouped_removals_in_dependency_order():
     assert report.footprint_after is not None
 
 
+def test_max_confirmation_is_required_before_any_removal():
+    calls: list[tuple[str, ...]] = []
+    with pytest.raises(container_cleanup.ContainerCleanupError, match="--confirm-max") as exc:
+        container_cleanup.reclaim_container_usage(mode="max", apply=True, runner=_runner(calls))
+    assert "in-use" in str(exc.value) and "external-ctr" in str(exc.value)
+    assert "container builder delete --force" in str(exc.value)
+    assert calls and all(cmd[:3] in _LIST_CALL_PREFIXES for cmd in calls)
+
+
+def test_max_cli_requires_explicit_confirmation(monkeypatch, capsys):
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(docker_assets, "run_docker_command", _runner(calls))
+    args = ["docker-cleanup", "--engine", "container", "--mode", "max", "--apply"]
+    stream = io.StringIO("DELETE ALL\n")
+    monkeypatch.setattr("sys.stdin", stream)
+    monkeypatch.setenv("CONFIRM_MAX", "1")
+    assert _cli.main(args) == 2
+    assert "external-ctr" in capsys.readouterr().err
+    assert _cli.main([*args, "--confirm"]) == 2
+    assert _cli.main(["docker-cleanup", "--apply", "--confirm-max"]) == 2
+    assert all(cmd[:3] in _LIST_CALL_PREFIXES for cmd in calls)
+    assert _cli.main([*args, "--confirm-max"]) == 0
+    assert ("container", "prune") in calls
+
+
+def test_interactive_max_confirmation_requires_the_exact_phrase(monkeypatch, capsys):
+    calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(docker_assets, "run_docker_command", _runner(calls))
+    stream = io.StringIO("yes\nDELETE ALL\n")
+    monkeypatch.setattr(stream, "isatty", lambda: True)
+    monkeypatch.setattr("sys.stdin", stream)
+    args = ["docker-cleanup", "--engine", "container", "--mode", "max", "--apply"]
+    assert _cli.main(args) == 2
+    assert all(cmd[:3] in _LIST_CALL_PREFIXES for cmd in calls)
+    capsys.readouterr()
+    assert _cli.main(args) == 0
+    assert "unrelated and in-use" in capsys.readouterr().err
+    assert ("container", "prune") in calls
+
+
+def test_images_apply_keeps_unrelated_containers():
+    calls: list[tuple[str, ...]] = []
+    container_cleanup.reclaim_container_usage(mode="images", apply=True, runner=_runner(calls))
+    assert any("ubuntu:24.04" in cmd for cmd in calls)
+    assert all("external-ctr" not in cmd and "prune" not in cmd for cmd in calls)
+
+
 def test_max_mode_appends_prune_and_builder_reclaim():
     calls: list[tuple[str, ...]] = []
-    container_cleanup.reclaim_container_usage(mode="max", apply=True, runner=_runner(calls))
+    report = container_cleanup.reclaim_container_usage(mode="max", apply=True, confirm_max=True, runner=_runner(calls))
+    assert all(not docker_assets.command_has_forbidden_prune(cmd.argv) for cmd in report.commands)
     assert ("container", "prune") in calls
     assert ("container", "volume", "prune") in calls
     assert ("container", "network", "prune") in calls
@@ -226,7 +278,7 @@ def test_custom_project_prefix_reaches_classification():
             return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
         if argv_tuple == ("container", "system", "df"):
             return docker_assets.DockerCommandResult(argv_tuple, 0, _SYSTEM_DF, "")
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+        return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
     report = container_cleanup.reclaim_container_usage(mode="owned", apply=False, project_prefix="foo", runner=fake)
     assert _targets_by_kind(report) == {
@@ -259,7 +311,7 @@ def test_image_reference_read_from_display_reference_field():
             return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
         if argv_tuple == ("container", "system", "df"):
             return docker_assets.DockerCommandResult(argv_tuple, 0, _SYSTEM_DF, "")
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+        return docker_assets.DockerCommandResult(argv_tuple, 0, "[]", "")
 
     report = container_cleanup.reclaim_container_usage(mode="owned", apply=False, runner=fake)
     assert _targets_by_kind(report) == {"image": {"benchbox/tpc-h-linux-arm64:latest"}}
@@ -424,39 +476,6 @@ def test_mocker_compose_project_label_is_recognized(monkeypatch):
     assert "benchbox-uat-manual-postgresql_default" in owned_names
 
 
-def test_max_mode_apply_passes_the_real_forbidden_prune_guard(monkeypatch):
-    import subprocess
-
-    executed: list[tuple[str, ...]] = []
-
-    def fake_subprocess_run(argv, **kwargs):
-        argv_tuple = tuple(argv)
-        executed.append(argv_tuple)
-        if argv_tuple[:4] == ("container", "image", "ls", "--format"):
-            out = json.dumps(_IMAGES)
-        elif argv_tuple[:3] == ("container", "ls", "-a"):
-            out = json.dumps(_CONTAINERS)
-        elif argv_tuple[:4] == ("container", "volume", "ls", "--format"):
-            out = json.dumps(_VOLUMES)
-        elif argv_tuple[:4] == ("container", "network", "ls", "--format"):
-            out = json.dumps(_NETWORKS)
-        elif argv_tuple == ("container", "system", "df"):
-            out = _SYSTEM_DF
-        else:
-            out = ""
-        return subprocess.CompletedProcess(argv, 0, out, "")
-
-    monkeypatch.setattr(docker_assets.subprocess, "run", fake_subprocess_run)
-
-    report = container_cleanup.reclaim_container_usage(mode="max", apply=True, runner=None)
-
-    assert ("container", "prune") in executed
-    assert ("container", "volume", "prune") in executed
-    assert ("container", "network", "prune") in executed
-    assert ("container", "builder", "delete", "--force") in executed
-    assert all(cmd.status == "ok" for cmd in report.commands)
-
-
 def test_non_uat_mocker_project_stays_shared_below_max():
     containers = [
         {
@@ -492,3 +511,12 @@ def test_non_uat_mocker_project_stays_shared_below_max():
 
     max_report = container_cleanup.reclaim_container_usage(mode="max", apply=False, runner=fake)
     assert "myapp-web-1" in {r.display_name for r in max_report.targets}
+
+
+@pytest.mark.parametrize("output", ["", '{"error": "store locked"}', "null", '[{"id": "data"}]'])
+def test_an_unexpected_volume_listing_is_an_error_not_an_empty_store(output):
+    def run(argv):
+        return docker_assets.DockerCommandResult(tuple(argv), 0, output, "")
+
+    with pytest.raises(container_cleanup.ContainerCleanupError):
+        container_cleanup.volumes_by_name(run)

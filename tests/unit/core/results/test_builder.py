@@ -804,7 +804,7 @@ class TestRunConfigInputTableFormat:
         assert d["table_format_compression"] == "zstd"
         assert d["table_format_partition_cols"] == ["region"]
 
-    def test_table_format_fields_omitted_without_table_format(self):
+    def test_a_loaded_codec_is_kept_without_a_requested_table_format(self):
         rc = RunConfigInput(
             table_format=None,
             table_format_compression="zstd",
@@ -813,7 +813,7 @@ class TestRunConfigInputTableFormat:
         )
         d = rc.to_dict()
         assert "table_format" not in d
-        assert "table_format_compression" not in d
+        assert d["table_format_compression"] == "zstd"
         assert "table_format_partition_cols" not in d
 
     def test_table_format_round_trip_through_builder(self):

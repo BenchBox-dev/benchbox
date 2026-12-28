@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -221,6 +223,31 @@ def test_run_docker_command_dry_run_records_without_execution():
     assert result.succeeded
     assert result.dry_run is True
     assert result.command == "docker compose ps"
+
+
+def test_a_timed_out_command_leaves_no_child_process(tmp_path):
+    pid_file = tmp_path / "pid"
+    result = docker_assets.run_docker_command(
+        ["sh", "-c", f"echo started; sleep 60 & echo $! > {pid_file}; wait"], timeout_s=1
+    )
+    assert (result.returncode, result.timed_out, result.succeeded) == (124, True, False)
+    assert result.stdout == "started\n"
+    child = int(pid_file.read_text(encoding="utf-8"))
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    pytest.fail(f"child {child} outlived the command that timed out")
+
+
+def test_run_docker_command_reports_output_and_a_missing_binary():
+    ran = docker_assets.run_docker_command(["sh", "-c", "echo out; echo err >&2; exit 3"])
+    assert (ran.returncode, ran.stdout, ran.stderr, ran.error) == (3, "out\n", "err\n", None)
+    missing = docker_assets.run_docker_command(["benchbox-no-such-binary"])
+    assert (missing.returncode, missing.error) == (127, "docker command not found")
 
 
 def test_run_docker_command_refuses_global_prune():
@@ -570,65 +597,68 @@ def test_compose_declared_volume_names_reads_real_platform_spec():
     )
 
 
-def test_sweep_leaked_mocker_volumes_removes_exact_declared_names_only(tmp_path, monkeypatch):
+@pytest.fixture
+def mocker_engine(monkeypatch):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
     monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
     docker_assets.resolve_container_cli.cache_clear()
-    spec = _spec_with_volume_keys(tmp_path, ("pgdata", "other"))
-    calls: list[tuple[str, ...]] = []
-
-    def fake_runner(argv, **kwargs):
-        argv_tuple = tuple(argv)
-        calls.append(argv_tuple)
-        if argv_tuple == ("mocker", "volume", "ls"):
-            return docker_assets.DockerCommandResult(
-                argv_tuple,
-                0,
-                "DRIVER   VOLUME NAME\nlocal    p-pgdata\nlocal    p_other\nlocal    unrelated-project_data\n",
-                "",
-            )
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
-
-    try:
-        removed = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=fake_runner)
-    finally:
-        docker_assets.resolve_container_cli.cache_clear()
-
-    assert set(removed) == {"p-pgdata", "p_other"}
-    rm_calls = [c for c in calls if c[:3] == ("mocker", "volume", "rm")]
-    assert ("mocker", "volume", "rm", "p-pgdata") in rm_calls
-    assert ("mocker", "volume", "rm", "p_other") in rm_calls
-    assert not any("unrelated-project_data" in c for c in rm_calls)
-
-
-def test_sweep_leaked_mocker_volumes_never_touches_hyphen_sibling_project(tmp_path, monkeypatch):
-    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
-    monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
+    yield
     docker_assets.resolve_container_cli.cache_clear()
+
+
+def _volume_stores(mocker_names, apple_names, failing=()):
+    stores = {"mocker": list(mocker_names), "container": list(apple_names)}
+
+    def run(argv, **kwargs):
+        cli, _, verb = argv[:3]
+        if tuple(argv) in failing or (cli, verb) in failing:
+            return docker_assets.DockerCommandResult(tuple(argv), 1, "", "volume is in use")
+        if verb == "rm":
+            stores[cli].remove(argv[3])
+            return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
+        if cli == "mocker":
+            stdout = "DRIVER   VOLUME NAME\n" + "".join(f"local    {name}\n" for name in stores[cli])
+        else:
+            stdout = json.dumps([{"id": name, "configuration": {"name": name}} for name in stores[cli]])
+        return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
+
+    run.stores = stores
+    return run
+
+
+def test_volume_sweep_removes_exact_declared_names_from_both_stores(tmp_path, mocker_engine):
+    spec = _spec_with_volume_keys(tmp_path, ("data", "other"))
+    siblings = ["p-ha-data", "p-ha_data", "pq-data", "p-data2", "p-undeclared"]
+    run = _volume_stores(["p-data", "p_other", *siblings], ["p-data", "p-other", *siblings])
+
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
+
+    assert set(sweep.removed) == {"p-data", "p_other", "p-other"}
+    assert sweep.failures == ()
+    assert run.stores == {"mocker": siblings, "container": siblings}
+
+
+@pytest.mark.parametrize("cli", ["mocker", "container"])
+def test_volume_sweep_names_what_it_could_not_remove_and_continues(cli, tmp_path, mocker_engine):
+    spec = _spec_with_volume_keys(tmp_path, ("pgdata", "cache"))
+    names = ["p-pgdata", "p-cache"]
+    run = _volume_stores(names, names, failing={(cli, "volume", "rm", "p-pgdata")})
+
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
+
+    assert sweep.failures == (f"{cli} volume rm p-pgdata failed: volume is in use",)
+    assert run.stores == {"mocker": [], "container": [], cli: ["p-pgdata"]}
+
+
+@pytest.mark.parametrize("cli", ["mocker", "container"])
+def test_volume_sweep_reports_a_store_it_could_not_list(cli, tmp_path, mocker_engine):
     spec = _spec_with_volume_keys(tmp_path, ("data",))
-    calls: list[tuple[str, ...]] = []
+    run = _volume_stores(["p-data"], ["p-data"], failing={(cli, "ls")})
 
-    def fake_runner(argv, **kwargs):
-        argv_tuple = tuple(argv)
-        calls.append(argv_tuple)
-        if argv_tuple == ("mocker", "volume", "ls"):
-            return docker_assets.DockerCommandResult(
-                argv_tuple,
-                0,
-                "DRIVER   VOLUME NAME\nlocal    p-data\nlocal    p-ha_data\nlocal    p-ha-data\n",
-                "",
-            )
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
 
-    try:
-        removed = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=fake_runner)
-    finally:
-        docker_assets.resolve_container_cli.cache_clear()
-
-    assert removed == ("p-data",)
-    rm_calls = [c for c in calls if c[:3] == ("mocker", "volume", "rm")]
-    assert rm_calls == [("mocker", "volume", "rm", "p-data")]
-    assert not any("p-ha" in " ".join(c) for c in rm_calls)
+    assert len(sweep.failures) == 1 and f"{cli} volume ls" in sweep.failures[0]
+    assert run.stores == {"mocker": [], "container": [], cli: ["p-data"]}
 
 
 def test_sweep_leaked_mocker_volumes_is_noop_on_docker_engine(tmp_path, monkeypatch):
@@ -643,11 +673,11 @@ def test_sweep_leaked_mocker_volumes_is_noop_on_docker_engine(tmp_path, monkeypa
         return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
 
     try:
-        removed = docker_assets.sweep_leaked_mocker_volumes("benchbox-uat-smoke-postgresql", spec, runner=fake_runner)
+        sweep = docker_assets.sweep_leaked_mocker_volumes("benchbox-uat-smoke-postgresql", spec, runner=fake_runner)
     finally:
         docker_assets.resolve_container_cli.cache_clear()
 
-    assert removed == ()
+    assert sweep == docker_assets.VolumeSweep()
     assert calls == []
 
 
@@ -663,38 +693,14 @@ def test_sweep_leaked_mocker_volumes_is_noop_on_dry_run(tmp_path, monkeypatch):
         return docker_assets.DockerCommandResult(tuple(argv), 0, "", "", dry_run=True)
 
     try:
-        removed = docker_assets.sweep_leaked_mocker_volumes(
+        sweep = docker_assets.sweep_leaked_mocker_volumes(
             "benchbox-uat-smoke-postgresql", spec, runner=fake_runner, dry_run=True
         )
     finally:
         docker_assets.resolve_container_cli.cache_clear()
 
-    assert removed == ()
+    assert sweep == docker_assets.VolumeSweep()
     assert calls == []
-
-
-def test_sweep_leaked_mocker_volumes_swallows_individual_removal_failure(tmp_path, monkeypatch):
-    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
-    monkeypatch.setattr(docker_assets, "_which_container_cli", lambda cli: f"/opt/homebrew/bin/{cli}")
-    docker_assets.resolve_container_cli.cache_clear()
-    spec = _spec_with_volume_keys(tmp_path, ("pgdata", "cache"))
-
-    def fake_runner(argv, **kwargs):
-        argv_tuple = tuple(argv)
-        if argv_tuple == ("mocker", "volume", "ls"):
-            return docker_assets.DockerCommandResult(
-                argv_tuple, 0, "local    benchbox-uat-demo-pgdata\nlocal    benchbox-uat-demo-cache\n", ""
-            )
-        if argv_tuple == ("mocker", "volume", "rm", "benchbox-uat-demo-pgdata"):
-            return docker_assets.DockerCommandResult(argv_tuple, 1, "", "boom", error="stale reference")
-        return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
-
-    try:
-        removed = docker_assets.sweep_leaked_mocker_volumes("benchbox-uat-demo", spec, runner=fake_runner)
-    finally:
-        docker_assets.resolve_container_cli.cache_clear()
-
-    assert removed == ("benchbox-uat-demo-cache",)
 
 
 @pytest.mark.parametrize(

@@ -20,6 +20,8 @@ from benchbox.core.benchmark_registry import (
 from benchbox.core.constants import VALID_PHASES
 from benchbox.core.generation_estimate import generation_estimate_messages
 from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS, BenchmarkConfig
+from benchbox.core.tpcdi.run_gate import scale_limit_warning
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.verbosity import VerbositySettings
 
@@ -68,9 +70,14 @@ class BenchmarkManager:
         status = str(benchmark_info["support_status"])
         return _SUPPORT_STATUS_LABELS.get(status, status.replace("_", "-"))
 
-    def validate_scale_factor(self, benchmark_id: str, scale_factor: float) -> None:
-        note = nonstandard_scale_note(benchmark_id, scale_factor)
-        if note:
+    def validate_scale_factor(
+        self, benchmark_id: str, scale_factor: float, platform: str | None = None, mode: str | None = None
+    ) -> None:
+        notes = (
+            nonstandard_scale_note(benchmark_id, scale_factor),
+            scale_limit_warning(benchmark_id, scale_factor, platform, mode),
+        )
+        for note in filter(None, notes):
             console.print(f"[yellow]{note}[/yellow]")
 
     def list_available_benchmarks(self):
@@ -482,7 +489,9 @@ class BenchmarkManager:
         scale_factor = self._prompt_scale(benchmark_id, benchmark_info, system_profile)
         concurrency = self._prompt_concurrency(benchmark_info, system_profile)
         queries = None
-        compress_data, compression_type, compression_level = self._prompt_compression()
+        compress_data, compression_type, compression_level = (
+            (False, "zstd", None) if benchmark_id == "tpcdi" else self._prompt_compression()
+        )
 
         self._display_configuration_summary(
             benchmark_id,
@@ -1123,16 +1132,14 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
         console.print("[dim]Compression reduces file size and improves query performance.[/dim]")
 
         compression_options = {
-            "parquet": ["snappy", "zstd", "gzip", "none"],
+            "parquet": ["zstd", "snappy", "gzip", "none"],
             "vortex": ["zstd", "lz4", "none"],
-            "delta": ["snappy", "zstd", "none"],
+            "delta": ["zstd", "snappy", "none"],
             "iceberg": ["zstd", "snappy", "gzip", "none"],
         }
 
-        default_compression = {"parquet": "snappy", "vortex": "zstd", "delta": "snappy", "iceberg": "zstd"}
-
-        options = compression_options.get(selected_format, ["snappy", "zstd", "none"])
-        default = default_compression.get(selected_format, "snappy")
+        options = compression_options[selected_format]
+        default = DEFAULT_OUTPUT_COMPRESSION_TYPE
 
         for i, opt in enumerate(options, start=1):
             marker = "(default)" if opt == default else ""
@@ -1144,9 +1151,6 @@ def prompt_table_format(platform: str) -> tuple[str | None, str | None]:
 
         selection = Prompt.ask("Select compression", choices=valid_choices, default=default_choice)
         compression = choice_map[selection]
-
-        if compression == "none":
-            compression = None
 
     format_display_name = format_display.get(selected_format, selected_format)
     if compression:
@@ -1246,7 +1250,7 @@ def prompt_platform_options(platform: str) -> dict[str, Any]:
     configurable_specs = {
         name: spec
         for name, spec in specs.items()
-        if name not in {"driver_version", "driver_auto_install", "force_recreate"}
+        if name not in {"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"}
     }
 
     if not configurable_specs:

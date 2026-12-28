@@ -6,6 +6,7 @@ from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
 from benchbox.core.results.query_plan_models import (
+    JoinType,
     LogicalOperator,
     LogicalOperatorType,
     QueryPlanDAG,
@@ -15,6 +16,19 @@ logger = logging.getLogger(__name__)
 
 
 class SQLiteQueryPlanParser(QueryPlanParser):
+    FIELDS_NOT_PRINTED: tuple[str, ...] = ("filter", "group_keys", "aggregates", "sort_keys", "limit")
+    _TABLE_RE = re.compile(r"^(?:SCAN|SEARCH) (?!CONSTANT ROW)(?:TABLE |SUBQUERY )?(\w+)|^RIGHT-JOIN (\w+)")
+    _SEARCH_CONSTRAINT_RE = re.compile(r"^SEARCH .*? USING [^(]*\((.*)\)(?: LEFT-JOIN)?$")
+    _BLOOM_CONSTRAINT_RE = re.compile(r"^BLOOM FILTER ON \S+ \((.*)\)$")
+    _SEMI_JOIN_RE = re.compile(r"^(?:SCAN|SEARCH) \S+ EXISTS\b")
+    _COMPOUND_RE = re.compile(r"\b(UNION ALL|UNION|EXCEPT|INTERSECT)\b")
+    _SET_OPERATIONS = {
+        "UNION ALL": LogicalOperatorType.UNION,
+        "UNION": "UnionDistinct",
+        "EXCEPT": LogicalOperatorType.EXCEPT,
+        "INTERSECT": LogicalOperatorType.INTERSECT,
+    }
+
     def __init__(self):
         super().__init__("sqlite")
 
@@ -94,6 +108,8 @@ class SQLiteQueryPlanParser(QueryPlanParser):
             return "SCAN"
         elif "SEARCH TABLE" in upper or upper.startswith("SEARCH "):
             return "INDEX_SCAN"
+        elif self._COMPOUND_RE.search(upper):
+            return "UNION"
         elif "ORDER BY" in upper:
             return "SORT"
         elif "GROUP BY" in upper:
@@ -105,7 +121,7 @@ class SQLiteQueryPlanParser(QueryPlanParser):
                 return "AGGREGATE"
             else:
                 return "OTHER"
-        elif "COMPOUND" in upper or "UNION" in upper:
+        elif "COMPOUND" in upper:
             return "UNION"
         elif "SUBQUERY" in upper:
             return "SUBQUERY"
@@ -115,22 +131,24 @@ class SQLiteQueryPlanParser(QueryPlanParser):
     def _extract_details(self, line: str) -> dict[str, Any]:
         details: dict[str, Any] = {}
 
-        match = re.search(r"(?:SCAN|SEARCH) (?:TABLE |SUBQUERY )?(\w+)", line, re.IGNORECASE)
+        match = self._TABLE_RE.match(line)
         if match:
-            details["table_name"] = match.group(1)
+            details["table_name"] = match.group(1) or match.group(2)
 
         match = re.search(r"USING INDEX (\w+)", line, re.IGNORECASE)
         if match:
             details["index_name"] = match.group(1)
 
-        if "LEFT" in line.upper():
+        if line.endswith(" LEFT-JOIN"):
             details["join_type"] = "left"
-        elif "RIGHT" in line.upper():
+        elif line.startswith("RIGHT-JOIN "):
             details["join_type"] = "right"
-        elif "OUTER" in line.upper():
-            details["join_type"] = "full"
-        elif "JOIN" in line.upper():
-            details["join_type"] = "inner"
+        elif self._SEMI_JOIN_RE.match(line):
+            details["join_type"] = "semi"
+
+        match = self._SEARCH_CONSTRAINT_RE.match(line) or self._BLOOM_CONSTRAINT_RE.match(line)
+        if match:
+            details["constraint"] = match.group(1)
 
         return details
 
@@ -144,10 +162,21 @@ class SQLiteQueryPlanParser(QueryPlanParser):
 
         def build(op_dict: dict[str, Any], depth: int) -> LogicalOperator:
             op_dict["level"] = depth
-            children = [build(child, depth + 1) for child in by_parent.get(op_dict["id"], [])]
+            correlated = op_dict["text"].startswith("CORRELATED")
+            outer_loop_seen = False
+            children = []
+            for child in by_parent.get(op_dict["id"], []):
+                child["joined"] = correlated or outer_loop_seen
+                outer_loop_seen = outer_loop_seen or child["type"] in ("SCAN", "INDEX_SCAN")
+                children.append(build(child, depth + 1))
             return self._convert_to_logical_operator(op_dict, children)
 
-        roots = [build(op_dict, 0) for op_dict in by_parent.get(0, [])]
+        roots = []
+        outer_loop_seen = False
+        for op_dict in by_parent.get(0, []):
+            op_dict["joined"] = outer_loop_seen
+            outer_loop_seen = outer_loop_seen or op_dict["type"] in ("SCAN", "INDEX_SCAN")
+            roots.append(build(op_dict, 0))
         if not roots:
             raise ValueError("SQLite plan has no root operator")
         if len(roots) == 1:
@@ -176,12 +205,14 @@ class SQLiteQueryPlanParser(QueryPlanParser):
 
         kwargs: dict[str, Any] = {}
 
-        if logical_type == LogicalOperatorType.SCAN:
-            table_name = details.get("table_name")
-            if table_name:
-                kwargs["table_name"] = table_name
-
-        elif logical_type == LogicalOperatorType.SORT or logical_type == LogicalOperatorType.AGGREGATE:
+        if details.get("table_name"):
+            kwargs["table_name"] = details["table_name"]
+        if details.get("join_type"):
+            kwargs["join_type"] = JoinType(details["join_type"])
+        constraint = details.get("constraint")
+        if constraint and (op_dict["joined"] or "join_type" in details or text.startswith("BLOOM FILTER")):
+            kwargs["join_conditions"] = [constraint]
+        if logical_type == LogicalOperatorType.SORT or logical_type == LogicalOperatorType.AGGREGATE:
             kwargs["properties"] = {"temp_btree": "TEMP B-TREE" in text.upper()}
 
         physical_op = self._create_physical_operator(
@@ -190,12 +221,15 @@ class SQLiteQueryPlanParser(QueryPlanParser):
             platform_metadata={"text": text, "level": op_dict["level"]},
         )
 
-        return self._create_logical_operator(
+        operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,
             physical_operator=physical_op,
             **kwargs,
         )
+        if logical_type == LogicalOperatorType.UNION and (match := self._COMPOUND_RE.search(text)):
+            operator.operator_type = self._SET_OPERATIONS[match.group(1)]
+        return operator
 
     def _map_sqlite_operator(self, sqlite_op: str) -> LogicalOperatorType:
         normalized = sqlite_op.upper()

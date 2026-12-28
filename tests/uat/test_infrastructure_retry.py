@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.uat import cells_io, gate_summary, infrastructure_retry, orchestrator
+from tests.uat import cells_io, gate_summary, infrastructure_retry, orchestrator, runner
 from tests.uat.config import ConfigError, validate_config
 from tests.uat.runner import CellResult
 
@@ -88,6 +88,65 @@ def _run(attempts: _Attempts, *, budget_s: int = 10_000, clock: _Clock | None = 
     clock = clock or _Clock()
     wrapped = infrastructure_retry.with_infrastructure_retry(attempts, job_budget_s=budget_s, clock=clock)
     return wrapped("singlestore", "tpch", scale, timeout_s=CELL_LIMIT_S)
+
+
+def _clickhouse_result(path: Path, validation: str, statuses: list[str], wrong_rows: bool = False) -> Path:
+    queries = [{"id": f"Q{index}", "status": status, "ms": 1} for index, status in enumerate(statuses, 1)]
+    if wrong_rows:
+        queries[0].update(rows=5, row_count_validation={"status": "FAILED", "expected": 4, "actual": 5})
+    payload = {
+        "version": "2.2",
+        "run": {"id": "uat", "timestamp": "2026-01-01T00:00:00", "total_duration_ms": 1, "query_time_ms": 1},
+        "benchmark": {"id": "clickbench", "name": "ClickBench", "scale_factor": 1, "test_type": "power"},
+        "platform": {"name": "ClickHouse"},
+        "summary": {
+            "queries": {
+                "total": len(statuses),
+                "passed": statuses.count("SUCCESS"),
+                "failed": len(statuses) - statuses.count("SUCCESS"),
+            },
+            "validation": validation,
+        },
+        "queries": queries,
+        "phases": {},
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def test_a_timed_out_cell_that_left_a_partial_result_is_a_timeout_and_is_retried_once(tmp_path):
+    partial = _clickhouse_result(tmp_path / "partial.json", "timed_out", [])
+    state, _ = runner._cell_submission_state(partial, 1.0, False, tmp_path / "cell.log")
+    attempts = _Attempts(tmp_path, [{**TIMEOUT, "submit": state.value}, PASSED])
+
+    result = _run(attempts)
+
+    assert len(attempts.calls) == 2
+    assert result.status == "passed"
+    assert result.retry_signature == "timeout"
+    assert result.retry_outcome == infrastructure_retry.RETRY_PASSED
+
+
+def test_a_timed_out_partial_result_with_a_wrong_row_count_keeps_its_product_evidence(tmp_path):
+    partial = _clickhouse_result(tmp_path / "partial.json", "timed_out", ["SUCCESS", "TIMEOUT"], wrong_rows=True)
+
+    state, _ = runner._cell_submission_state(partial, 1.0, False, tmp_path / "cell.log")
+
+    assert state.value == "query_failure"
+    assert not (tmp_path / "cell.log").exists()
+
+
+def test_a_completed_result_that_fails_validation_stays_a_product_failure_without_a_retry(tmp_path):
+    completed = _clickhouse_result(tmp_path / "completed.json", "failed", ["SUCCESS"])
+    state, _ = runner._cell_submission_state(completed, 1.0, False, tmp_path / "cell.log")
+    attempts = _Attempts(tmp_path, [{**TIMEOUT, "submit": state.value}, PASSED])
+
+    result = _run(attempts)
+
+    assert state.value == "schema_violation"
+    assert len(attempts.calls) == 1
+    assert result.status == "timed-out"
+    assert result.retry_signature is None
 
 
 def test_timeout_retries_once_and_a_passing_retry_passes_the_cell(tmp_path):

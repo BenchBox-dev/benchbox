@@ -45,34 +45,25 @@ class TestCapability:
             adapter.validate_external_table_requirements()
 
 
-class TestRegisterExternalTable:
-    def test_submits_create_external_table_calculation(self, adapter):
-        with patch.object(adapter, "_submit_calculation", return_value=("calc-1", "COMPLETED")) as submit:
-            adapter._register_external_table("lineitem", "s3://my-bucket/benchbox-data/lineitem/", "parquet")
-
-        sql = submit.call_args[0][0]
-        assert "CREATE OR REPLACE TABLE benchbox.lineitem" in sql
-        assert "USING PARQUET" in sql
-        assert "LOCATION 's3://my-bucket/benchbox-data/lineitem/'" in sql
-        assert submit.call_args[1].get("code_type") == "SQL"
-        assert submit.call_args[1].get("wait_for_completion") is True
-
+class TestRunSparkDdl:
     def test_failed_calculation_raises(self, adapter):
         with patch.object(adapter, "_submit_calculation", return_value=("calc-9", "FAILED")):
             with pytest.raises(RuntimeError, match="calc-9"):
-                adapter._register_external_table("lineitem", "s3://my-bucket/benchbox-data/lineitem/", "parquet")
+                adapter._run_spark_ddl("DROP TABLE benchbox.lineitem")
 
 
 class TestCreateExternalTables:
     def test_end_to_end_with_counts(self, adapter, tmp_path):
         staging = MagicMock()
-        staging.tables_exist.return_value = False
-        staging.upload_tables.return_value = {}
-        staging.get_table_uri.side_effect = lambda table: f"s3://my-bucket/benchbox-data/{table}/"
+        staging.stage_dataset.side_effect = lambda tables, *args, **kwargs: {
+            table: f"s3://my-bucket/benchbox-data/fp/{table}/" for table in tables
+        }
         adapter._staging = staging
         counts = {"lineitem": 6000}
 
         def _execute(connection, query, query_id, **kwargs):
+            if query_id == "spark-table-lookup":
+                return {"status": "SUCCESS", "results": []}
             table = query_id.replace("external-count-", "")
             return {"status": "SUCCESS", "results": [{"row_count": counts[table]}]}
 
@@ -87,4 +78,4 @@ class TestCreateExternalTables:
         assert elapsed >= 0.0
         schema.assert_called_once()
         submit.assert_called_once()
-        assert meta == {"table_uris": {"lineitem": "s3://my-bucket/benchbox-data/lineitem/"}}
+        assert meta == {"table_uris": {"lineitem": "s3://my-bucket/benchbox-data/fp/lineitem/"}}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import os
 import re
@@ -11,15 +12,20 @@ import shutil
 import struct
 import subprocess
 import sys
-import time
 from collections.abc import Sequence
+from contextlib import suppress
+from contextvars import ContextVar
 from pathlib import Path
 from string import Template
+from time import monotonic, sleep
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
 
 REPORT_REF = "refs/heads/cloud-handoff/{sha}"
+MISSING_REPORT_GRACE_SECONDS = 300
+REPORT_READ_SECONDS = 30
+_WAIT_DEADLINE: ContextVar[float | None] = ContextVar("wait_deadline", default=None)
 PROMPT = Path(__file__).resolve().parent / "cloud_handoff_prompt.txt"
 CLONE_ROOT_ENV = "BENCHBOX_CLOUD_HANDOFF_DIR"
 DEFAULT_CLONE_ROOT = Path.home() / ".cache" / "benchbox" / "cloud-handoff"
@@ -68,9 +74,23 @@ class HandoffError(Exception):
 
 
 def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
-    proc = subprocess.run(
-        list(cmd), cwd=cwd, input=stdin, capture_output=True, encoding="utf-8", errors="replace", check=False
-    )
+    deadline = _WAIT_DEADLINE.get()
+    timeout = None if deadline is None else deadline - monotonic()
+    if timeout is not None and timeout <= 0:
+        raise HandoffError("wait deadline reached")
+    try:
+        proc = subprocess.run(
+            list(cmd),
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HandoffError(f"{' '.join(cmd[:2])} exceeded the wait deadline") from exc
     if proc.returncode != 0:
         raise HandoffError(f"{' '.join(cmd[:3])} failed: {(proc.stderr or proc.stdout).strip()}")
     return proc.stdout.strip()
@@ -141,16 +161,17 @@ def final_exit(state: str) -> int | None:
 def push_report(sha: str, message: str) -> None:
     empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
     commit = _run(["git", "commit-tree", empty_tree, "-m", message])
-    _run(["git", "push", "--quiet", "--no-verify", "--force", "origin", f"{commit}:{REPORT_REF.format(sha=sha)}"])
+    ref = REPORT_REF.format(sha=sha)
+    _run(["git", "push", "--quiet", "--no-verify", f"--force-with-lease={ref}:", "origin", f"{commit}:{ref}"])
 
 
 def read_report(sha: str) -> tuple[str, str] | None:
     ref = REPORT_REF.format(sha=sha)
-    listed = _run(["git", "ls-remote", "origin", ref]).split()
-    if not listed:
+    oid = remote_head(ref)
+    if oid is None:
         return None
-    _run(["git", "fetch", "--quiet", "--no-tags", "origin", ref])
-    return listed[0], _run(["git", "log", "-1", "--format=%B", "FETCH_HEAD"])
+    _run(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", oid])
+    return oid, _run(["git", "log", "-1", "--format=%B", oid])
 
 
 def prepare_clone(repo: str, branch: str, sha: str, root: Path) -> Path:
@@ -208,36 +229,51 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
     )
     os.close(slave)
     output = ""
+    received = 0
     answered_trust = False
-    deadline = time.monotonic() + timeout
+    deadline = monotonic() + timeout
+    reason = f"timed out after {timeout:g}s"
     try:
-        while time.monotonic() < deadline:
-            ready, _, _ = select.select([master], [], [], 1.0)
+        while monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], max(0, min(1.0, deadline - monotonic())))
             if not ready:
                 if proc.poll() is not None:
+                    reason = "client stopped"
                     break
                 continue
             try:
                 chunk = os.read(master, 65536)
-            except OSError:
-                break
+            except OSError as exc:
+                if exc.errno != errno.EIO:
+                    reason = f"terminal read failed (errno {exc.errno})"
+                    break
+                chunk = b""
             if not chunk:
+                reason = "terminal closed"
                 break
+            received += len(chunk)
             output += chunk.decode("utf-8", "replace")
             if not answered_trust and trust_prompt_shown(output):
-                time.sleep(0.8)
+                sleep(0.8)
                 os.write(master, b"\x1b[B")
-                time.sleep(0.4)
+                sleep(0.4)
                 os.write(master, b"\r")
                 answered_trust = True
             found = session_id(output)
             if found:
                 return found
+        status = proc.poll()
+        if status is None and reason == "terminal closed":
+            with suppress(subprocess.TimeoutExpired):
+                status = proc.wait(timeout=min(0.1, max(0, deadline - monotonic())))
+        state = "still running" if status is None else f"exited with status {status}"
+        raise HandoffError(
+            f"claude --cloud returned no session ID: {reason}; client {state} before cleanup "
+            f"({received} bytes received). A session may exist. Check https://claude.ai/code before retrying."
+        )
     finally:
         _stop(proc)
         os.close(master)
-    tail = re.sub(r"\s+", " ", ANSI.sub("", output))[-300:]
-    raise HandoffError(f"claude --cloud printed no session id within {timeout:.0f}s; last output: {tail}")
 
 
 def remote_head(ref: str) -> str | None:
@@ -275,15 +311,64 @@ def push_branch(branch: str, sha: str) -> None:
         print(f"cloud-handoff: rewrote {branch} on origin from {read} to {sha}")
 
 
+def open_fork_pulls(repo: str) -> list[tuple[int, str]]:
+    fields = "number,isCrossRepository,headRefOid"
+    listed = _run(["gh", "pr", "list", "--repo", repo, "--state", "open", "--limit", "1000", "--json", fields])
+    return [(pull["number"], pull["headRefOid"]) for pull in json.loads(listed) if pull["isCrossRepository"]]
+
+
+def contains_commit(sha: str, commit: str) -> bool:
+    command = ["git", "merge-base", "--is-ancestor", commit, sha]
+    return subprocess.run(command, capture_output=True, check=False).returncode == 0
+
+
+def tracks_another_repository(branch: str, repo: str) -> bool:
+    def configured(key: str) -> str:
+        return _run(["git", "config", "--default", "", "--get", f"branch.{branch}.{key}"])
+
+    if configured("merge").startswith("refs/pull/"):
+        return True
+    remotes = set(_run(["git", "remote"]).split())
+    for remote in filter(None, (configured("remote"), configured("pushRemote"))):
+        if remote in {".", "origin"}:
+            continue
+        url = _run(["git", "remote", "get-url", remote]) if remote in remotes else remote
+        match = GITHUB_REMOTE.search(url)
+        if match is None or match["repo"].lower() != repo.lower():
+            return True
+    return False
+
+
+def refuse_fork_branch(repo: str, branch: str, sha: str) -> None:
+    pull = next((number for number, head in open_fork_pulls(repo) if contains_commit(sha, head)), None)
+    if pull is not None:
+        reason = f"{branch} contains the head of fork pull request #{pull}"
+    elif tracks_another_repository(branch, repo):
+        reason = f"{branch} tracks a branch outside {repo}"
+    else:
+        return
+    raise HandoffError(
+        f"{reason}; a hand-off would open a second pull request for the same work. "
+        "Run make pr-preflight here, then fast-forward the contributor's branch"
+    )
+
+
 def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     branch = _run(["git", "branch", "--show-current"])
     check_publishable(branch, _run(["git", "status", "--porcelain"]))
     repo = repository_slug(_run(["git", "remote", "get-url", "origin"]))
     sha = _run(["git", "rev-parse", "HEAD"])
+    refuse_fork_branch(repo, branch, sha)
     prompt = render_prompt(repo, branch, sha)
     if dry_run:
         print(prompt)
         return 0
+    if remote_head(REPORT_REF.format(sha=sha)) is not None:
+        raise HandoffError(
+            f"a report already exists for {sha}; do not start a second session. "
+            f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}. "
+            "If a pending session has ended without reporting, verify that it stopped and use a new commit."
+        )
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
@@ -292,9 +377,15 @@ def start(dry_run: bool, model: str = "", effort: str = "") -> int:
     clone = prepare_clone(repo, branch, sha, Path(os.environ.get(CLONE_ROOT_ENV) or DEFAULT_CLONE_ROOT))
     session = create_session(cloud_command(prompt, model, effort), clone)
     url = f"https://claude.ai/code/{session}"
-    push_report(sha, f"pending: cloud session started\n\nSession: {url}")
-    print(f"cloud-handoff: session {session} {url}")
-    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}")
+    print(f"cloud-handoff: session {session} {url}", flush=True)
+    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
+    try:
+        push_report(sha, f"pending: cloud session started\n\nSession: {url}")
+    except HandoffError as exc:
+        raise HandoffError(
+            f"the cloud session is running at {url}; do not start another one for {sha[:12]}. "
+            f"Only its pending report was not pushed, and ACTION=wait works without it: {exc}"
+        ) from exc
     return 0
 
 
@@ -334,15 +425,39 @@ def opened_pr_problem(description: str, sha: str, branch: str) -> str | None:
 def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
     if not SHA.fullmatch(sha):
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
-    deadline = time.monotonic() + timeout_minutes * 60
+    print(f"cloud-handoff: waiting for the report for {sha}", flush=True)
+    budget = max(0.0, timeout_minutes * 60)
+    started = monotonic()
+    deadline = started + (budget or REPORT_READ_SECONDS)
+    last_poll = deadline - min(15.0, budget / 4) if budget else started
     seen = ""
     link = ""
+    missing_until = None
     while True:
+        now = monotonic()
+        final_poll = now >= last_poll
+        poll_deadline = deadline if final_poll else min(last_poll, now + REPORT_READ_SECONDS)
         try:
-            report = read_report(sha)
+            report = _poll_report(sha, poll_deadline)
         except HandoffError as exc:
             print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
+            missing_until = None
             report = None
+        else:
+            if report is None and not seen:
+                now = monotonic()
+                if missing_until is None:
+                    missing_until = min(now + MISSING_REPORT_GRACE_SECONDS, deadline)
+                if final_poll or now >= missing_until:
+                    print(
+                        f"cloud-handoff: stalled: no report for {sha}. Check for a wrong commit or a report "
+                        "already consumed by another wait. If the initial push failed, check the session link "
+                        "and wait again; do not start another session.",
+                        flush=True,
+                    )
+                    return STALLED_EXIT
+            else:
+                missing_until = None
         if report is not None and report[0] != seen:
             seen, message = report
             link = link or next(
@@ -361,14 +476,32 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                 if problem is not None:
                     print(f"cloud-handoff: failure: {problem}", flush=True)
                     code = 1
-                _run(["git", "push", "--quiet", "--no-verify", "origin", "--delete", REPORT_REF.format(sha=sha)])
+                ref = REPORT_REF.format(sha=sha)
+                try:
+                    lease = f"--force-with-lease={ref}:{seen}"
+                    _run(["git", "push", "--quiet", "--no-verify", lease, "origin", f":{ref}"])
+                except HandoffError as exc:
+                    print(
+                        f"cloud-handoff: warning: could not remove report for {sha}: {exc}", file=sys.stderr, flush=True
+                    )
                 return code
-        if time.monotonic() >= deadline:
+        now = monotonic()
+        if final_poll or now >= deadline:
             print(
-                f"cloud-handoff: stalled: no final report after {timeout_minutes:g} minutes; open {link or 'the session'}"
+                f"cloud-handoff: stalled: no final report for {sha} within {timeout_minutes:g} minutes; "
+                f"open {link or 'the session'}"
             )
             return STALLED_EXIT
-        time.sleep(interval_seconds)
+        wake_at = min(last_poll, missing_until) if missing_until is not None else last_poll
+        sleep(max(0, min(interval_seconds, wake_at - now)))
+
+
+def _poll_report(sha: str, deadline: float) -> tuple[str, str] | None:
+    token = _WAIT_DEADLINE.set(deadline)
+    try:
+        return read_report(sha)
+    finally:
+        _WAIT_DEADLINE.reset(token)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

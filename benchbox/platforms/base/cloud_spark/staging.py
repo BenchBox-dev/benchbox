@@ -7,18 +7,68 @@ from __future__ import annotations
 import json
 import logging
 import os
-import tempfile
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlparse
 
+from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.base.data_loading import is_table_format_dir
+from benchbox.platforms.base.dataset_upload import StoredFile, refuse_ignored_sources, upload_dataset
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.file_format import strip_compression_suffix
+from benchbox.utils.hive_paths import require_hive_parquet_support
+from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
+
+
+def _is_table_file_name(name: str, table: str) -> bool:
+    if not name.startswith(table):
+        return False
+    rest = name[len(table) :]
+    if not rest or rest[0] == ".":
+        return True
+    return rest[0] in "_-" and rest[1:2].isdigit()
+
+
+def _recorded_table_files(source_dir: Path, table: str, file_format: str) -> list[Path]:
+    manifest_path = source_dir / MANIFEST_FILENAME
+    if not manifest_path.is_file():
+        return []
+    entries = get_table_files(json.loads(manifest_path.read_bytes()), table, file_format)
+    paths = [source_dir / entry["path"] for entry in entries]
+    missing = [str(path) for path in paths if not path.exists()]
+    if missing:
+        raise ConfigurationError(
+            f"The dataset manifest lists files for table '{table}' that are missing: {missing[:5]}"
+        )
+    return paths
+
+
+def resolve_table_source_files(source_dir: Path, table: str, file_format: str | None = None) -> list[Path]:
+    if file_format and (recorded := _recorded_table_files(source_dir, table, file_format)):
+        return recorded
+    matches = sorted(path for path in source_dir.iterdir() if _is_table_file_name(path.name, table))
+    if file_format:
+        suffix = f".{file_format}"
+        preferred = [path for path in matches if path.name.endswith(suffix)]
+        if preferred:
+            shard = re.compile(rf"{re.escape(suffix)}(\.\d+)?$")
+            left_out = [
+                path
+                for path in matches
+                if not path.name.endswith(suffix) and shard.search(strip_compression_suffix(path).name)
+            ]
+            refuse_ignored_sources(table, file_format, left_out)
+        return preferred or matches
+    return matches
 
 
 class CloudProvider(Enum):
@@ -28,22 +78,6 @@ class CloudProvider(Enum):
     AZURE_ADLS = "abfss"
     DBFS = "dbfs"
     LOCAL = "file"
-
-
-@dataclass
-class UploadProgress:
-    table_name: str
-    file_name: str
-    bytes_uploaded: int
-    total_bytes: int
-    files_completed: int
-    total_files: int
-
-    @property
-    def percent_complete(self) -> float:
-        if self.total_bytes == 0:
-            return 100.0
-        return (self.bytes_uploaded / self.total_bytes) * 100
 
 
 @dataclass
@@ -71,8 +105,9 @@ class CloudSparkStaging(ABC):
         credentials: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> CloudSparkStaging:
-        parsed = urlparse(uri)
-        scheme = parsed.scheme.lower()
+        scheme = urlparse(uri).scheme
+        if len(scheme) == 1:
+            scheme = ""
 
         provider_map = {
             "s3": CloudProvider.AWS_S3,
@@ -110,7 +145,7 @@ class CloudSparkStaging(ABC):
         parsed = urlparse(uri)
 
         if provider == CloudProvider.LOCAL:
-            return "", parsed.path
+            return "", parsed.path if parsed.scheme == "file" else uri
 
         if provider == CloudProvider.AZURE_ADLS:
             bucket = parsed.netloc
@@ -142,16 +177,15 @@ class CloudSparkStaging(ABC):
         return staging_class(config)
 
     @abstractmethod
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         pass
 
     @abstractmethod
-    def file_exists(self, remote_path: str) -> bool:
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        pass
+
+    @abstractmethod
+    def read_file(self, remote_path: str) -> bytes:
         pass
 
     @abstractmethod
@@ -186,7 +220,11 @@ class CloudSparkStaging(ABC):
         expanded: list[tuple[Path, str]] = []
 
         for candidate in table_files:
-            if candidate.is_dir():
+            if candidate.is_dir() and (candidate / "_delta_log").is_dir():
+                expanded.extend(live_table_files(candidate, "delta"))
+            elif is_iceberg_directory(candidate):
+                expanded.extend(live_table_files(candidate, "iceberg"))
+            elif candidate.is_dir():
                 for nested_file in sorted(path for path in candidate.rglob("*") if path.is_file()):
                     expanded.append((nested_file, nested_file.relative_to(candidate).as_posix()))
             else:
@@ -213,114 +251,47 @@ class CloudSparkStaging(ABC):
 
         return expanded
 
-    def upload_data_files(
-        self,
-        data_files: Mapping[str, str | Path | Sequence[str | Path]],
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> dict[str, str]:
-        normalized = self._normalize_data_files(data_files)
-        uploaded: dict[str, str] = {}
-        upload_entries = {
-            table_name: self._expand_explicit_table_files(table_name, table_files)
-            for table_name, table_files in normalized.items()
-        }
-        total_files = sum(len(entries) for entries in upload_entries.values())
-        files_completed = 0
-
-        for table_name, table_entries in upload_entries.items():
-            if not table_entries:
-                self._logger.warning(f"No files found for table {table_name}")
-                continue
-
-            for file_path, relative_target in table_entries:
-                remote_path = f"{table_name}/{relative_target}"
-                self.upload_file(file_path, remote_path, progress_callback)
-                files_completed += 1
-
-                if progress_callback:
-                    file_size = file_path.stat().st_size
-                    progress = UploadProgress(
-                        table_name=table_name,
-                        file_name=file_path.name,
-                        bytes_uploaded=file_size,
-                        total_bytes=file_size,
-                        files_completed=files_completed,
-                        total_files=total_files,
-                    )
-                    progress_callback(progress)
-
-            uploaded[table_name] = self.get_table_uri(table_name)
-            self._logger.info(f"Uploaded table {table_name} ({len(table_entries)} files)")
-
-        return uploaded
-
-    @staticmethod
-    def dataset_manifest_name(fingerprint: str) -> str:
-        return f"_benchbox_manifest_{fingerprint}.json"
-
-    def _write_dataset_manifests(self, tables: list[str], fingerprint: str) -> None:
-        payload = json.dumps({"dataset_fingerprint": fingerprint}).encode("utf-8")
-        fd, tmp_name = tempfile.mkstemp(prefix="benchbox-manifest-", suffix=".json")
-        try:
-            with os.fdopen(fd, "wb") as handle:
-                handle.write(payload)
-            for table_name in tables:
-                self.upload_file(Path(tmp_name), f"{table_name}/{self.dataset_manifest_name(fingerprint)}")
-        finally:
-            os.unlink(tmp_name)
-
-    def upload_tables(
+    def stage_dataset(
         self,
         tables: list[str],
         source_dir: Path,
-        file_format: str = "parquet",
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-        fingerprint: str | None = None,
+        *,
+        benchmark: str,
+        scale: float | None,
+        file_format: str,
+        platform_name: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None = None,
+        force: bool = False,
     ) -> dict[str, str]:
-        data_files: dict[str, list[Path]] = {}
-
-        for table_name in tables:
-            pattern = f"{table_name}*.{file_format}"
-            table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                pattern = f"{table_name}*"
-                table_files = list(source_dir.glob(pattern))
-
-            if not table_files:
-                self._logger.warning(f"No files found for table {table_name}")
-                continue
-
-            data_files[table_name] = table_files
-
-        uploaded = self.upload_data_files(data_files, progress_callback)
-        if fingerprint:
-            self._write_dataset_manifests([table for table in tables if table in uploaded], fingerprint)
-        return uploaded
-
-    def tables_exist(
-        self,
-        tables: list[str],
-        file_format: str = "parquet",
-        fingerprint: str | None = None,
-    ) -> bool:
-        for table_name in tables:
-            files = self.list_files(f"{table_name}/")
-            if not files:
-                return False
-            if fingerprint:
-                wanted = self.dataset_manifest_name(fingerprint)
-                if wanted not in {entry.rsplit("/", 1)[-1] for entry in files}:
-                    return False
-        return True
-
-    def table_has_fingerprint(self, table_name: str, fingerprint: str) -> bool:
-        files = self.list_files(f"{table_name}/")
-        wanted = self.dataset_manifest_name(fingerprint)
-        return wanted in {entry.rsplit("/", 1)[-1] for entry in files}
-
-    def get_table_uri(self, table_name: str) -> str:
-        return f"{self.config.uri.rstrip('/')}/{table_name}/"
+        explicit = None if data_files is None else self._normalize_data_files(data_files)
+        sources = {
+            table: resolve_table_source_files(source_dir, table, file_format)
+            if explicit is None
+            else explicit.get(table, [])
+            for table in tables
+        }
+        table_files = {table: self._expand_explicit_table_files(table, paths) for table, paths in sources.items()}
+        if explicit is None:
+            require_hive_parquet_support(
+                "Spark cloud staging",
+                {
+                    table: [path for path, _ in table_files[table]]
+                    for table, paths in sources.items()
+                    if not any(is_table_format_dir(path) for path in paths)
+                },
+            )
+        locations, _ = upload_dataset(
+            self,
+            root_uri=self.config.uri,
+            benchmark=benchmark,
+            scale=scale,
+            file_format=file_format,
+            platform_name=platform_name,
+            tables=table_files,
+            manifest_dir=source_dir,
+            force=force,
+        )
+        return locations
 
 
 class S3Staging(CloudSparkStaging):
@@ -351,12 +322,7 @@ class S3Staging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         key = self._full_key(remote_path)
 
@@ -368,15 +334,19 @@ class S3Staging(CloudSparkStaging):
 
         return f"s3://{self.config.bucket}/{key}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        key = self._full_key(remote_path)
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        root = self._full_key("")
+        folder = f"{prefix}/" if prefix else ""
+        paginator = self._get_client().get_paginator("list_objects_v2")
+        return {
+            obj["Key"][len(root) :]: StoredFile(obj["Size"], obj.get("ETag"))
+            for page in paginator.paginate(Bucket=self.config.bucket, Prefix=self._full_key(folder))
+            for obj in page.get("Contents", [])
+        }
 
-        try:
-            client.head_object(Bucket=self.config.bucket, Key=key)
-            return True
-        except client.exceptions.ClientError:
-            return False
+    def read_file(self, remote_path: str) -> bytes:
+        response = self._get_client().get_object(Bucket=self.config.bucket, Key=self._full_key(remote_path))
+        return response["Body"].read()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -431,12 +401,7 @@ class GCSStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         bucket = client.bucket(self.config.bucket)
         blob_path = self._full_path(remote_path)
@@ -446,13 +411,18 @@ class GCSStaging(CloudSparkStaging):
 
         return f"gs://{self.config.bucket}/{blob_path}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        bucket = client.bucket(self.config.bucket)
-        blob_path = self._full_path(remote_path)
-        blob = bucket.blob(blob_path)
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        root = self._full_path("")
+        folder = f"{prefix}/" if prefix else ""
+        bucket = self._get_client().bucket(self.config.bucket)
+        return {
+            blob.name[len(root) :]: StoredFile(blob.size, blob.generation)
+            for blob in bucket.list_blobs(prefix=self._full_path(folder))
+        }
 
-        return blob.exists()
+    def read_file(self, remote_path: str) -> bytes:
+        bucket = self._get_client().bucket(self.config.bucket)
+        return bucket.blob(self._full_path(remote_path)).download_as_bytes()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -513,12 +483,7 @@ class AzureADLSStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         file_path = self._full_path(remote_path)
 
@@ -528,16 +493,24 @@ class AzureADLSStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        file_path = self._full_path(remote_path)
-        file_client = client.get_file_client(file_path)
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        from azure.core.exceptions import ResourceNotFoundError
 
+        root = self._full_path("")
+        paths = self._get_client().get_paths(path=self._full_path(prefix).rstrip("/") or None)
         try:
-            file_client.get_file_properties()
-            return True
-        except Exception:
-            return False
+            return {
+                path.name[len(root) :]: StoredFile(path.content_length, path.etag)
+                for path in paths
+                if not path.is_directory
+            }
+        except ResourceNotFoundError as error:
+            if getattr(error, "error_code", None) != "PathNotFound":
+                raise
+            return {}
+
+    def read_file(self, remote_path: str) -> bytes:
+        return self._get_client().get_file_client(self._full_path(remote_path)).download_file().readall()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -590,12 +563,7 @@ class AzureBlobStaging(CloudSparkStaging):
             return f"{self.config.prefix.rstrip('/')}/{remote_path}"
         return remote_path
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         blob_path = self._full_path(remote_path)
 
@@ -605,12 +573,14 @@ class AzureBlobStaging(CloudSparkStaging):
 
         return f"{self.config.uri.rstrip('/')}/{remote_path}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        blob_path = self._full_path(remote_path)
-        blob_client = client.get_blob_client(blob_path)
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        root = self._full_path("")
+        folder = f"{prefix}/" if prefix else ""
+        blobs = self._get_client().list_blobs(name_starts_with=self._full_path(folder))
+        return {blob.name[len(root) :]: StoredFile(blob.size, blob.etag) for blob in blobs}
 
-        return blob_client.exists()
+    def read_file(self, remote_path: str) -> bytes:
+        return self._get_client().get_blob_client(self._full_path(remote_path)).download_blob().readall()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -654,12 +624,7 @@ class DBFSStaging(CloudSparkStaging):
             return f"/{self.config.prefix.strip('/')}/{remote_path}"
         return f"/{remote_path}"
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         client = self._get_client()
         dbfs_path = self._full_path(remote_path)
 
@@ -668,15 +633,23 @@ class DBFSStaging(CloudSparkStaging):
 
         return f"dbfs:{dbfs_path}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        client = self._get_client()
-        dbfs_path = self._full_path(remote_path)
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        from databricks.sdk.errors import NotFound
 
+        root = self._full_path("")
+        entries = self._get_client().dbfs.list(self._full_path(prefix), recursive=True)
         try:
-            client.dbfs.get_status(dbfs_path)
-            return True
-        except Exception:
-            return False
+            return {
+                entry.path.removeprefix("dbfs:")[len(root) :]: StoredFile(entry.file_size, entry.modification_time)
+                for entry in entries
+                if not entry.is_dir
+            }
+        except NotFound:
+            return {}
+
+    def read_file(self, remote_path: str) -> bytes:
+        with self._get_client().dbfs.download(self._full_path(remote_path)) as f:
+            return f.read()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         client = self._get_client()
@@ -699,12 +672,7 @@ class LocalStaging(CloudSparkStaging):
         super().__init__(config)
         self._base_path = Path(config.prefix or config.uri.replace("file://", ""))
 
-    def upload_file(
-        self,
-        local_path: Path,
-        remote_path: str,
-        progress_callback: Callable[[UploadProgress], None] | None = None,
-    ) -> str:
+    def upload_file(self, local_path: Path, remote_path: str) -> str:
         import shutil
 
         dest = self._base_path / remote_path
@@ -713,8 +681,16 @@ class LocalStaging(CloudSparkStaging):
 
         return f"file://{dest}"
 
-    def file_exists(self, remote_path: str) -> bool:
-        return (self._base_path / remote_path).exists()
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]:
+        return {
+            path.relative_to(self._base_path).as_posix(): StoredFile(status.st_size, status.st_mtime_ns)
+            for path in (self._base_path / prefix).rglob("*")
+            if path.is_file()
+            for status in [path.stat()]
+        }
+
+    def read_file(self, remote_path: str) -> bytes:
+        return (self._base_path / remote_path).read_bytes()
 
     def list_files(self, remote_prefix: str) -> list[str]:
         prefix_path = self._base_path / remote_prefix

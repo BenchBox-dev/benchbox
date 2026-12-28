@@ -88,6 +88,9 @@ def test_variant_label_cases() -> None:
         variant_label("snowflake", variant_id="snowflake@greybeam", gateway_name="greybeam", gateway_routed=True)
         == "snowflake via Greybeam"
     )
+    assert variant_label("ClickHouse (Local)", variant_id="clickhouse-(local)") == "ClickHouse (Local)"
+    assert variant_label("DataFusion", variant_id="datafusion-df") == "DataFusion (DataFrame)"
+    assert variant_label("Polars", variant_id="polars-sql") == "Polars (SQL)"
 
 
 def _write_bundle(tmp_path: Path, name: str, platform_block: dict) -> Path:

@@ -27,11 +27,20 @@ from benchbox.core.results.query_status import (
     QUALIFICATION_PASSED_STATUS as PASSED,
     RECEIPT_KEYS,
 )
+from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_POSTGRESQL_BACKEND,
+    VECTOR_SEARCH_Q5_DUCKDB_PATTERN,
+    VECTOR_SEARCH_Q5_PGVECTOR_PATTERN,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
+    VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
+)
 from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
     supports_capture_and_vendor_fields,
+    supports_hnsw_settings_revision,
     supports_native_tpcdi_source,
     supports_qualification_receipt,
     supports_round_trip_timing_fields,
@@ -40,7 +49,10 @@ from benchbox.core.results.schema_policy import (
     supports_stream_checks,
     supports_tpcdi_block,
     supports_tpcdi_etl_platform,
+    supports_tpcdi_executed_audit,
     supports_two_run_tpch,
+    supports_vector_recall_cohort,
+    supports_vector_search_metrics,
 )
 from benchbox.core.results.timing_fields import (
     CLIENT_LINK_TIMING_FIELDS,
@@ -59,6 +71,15 @@ from benchbox.core.results.timing_fields import (
     QUERY_TIMING_FIELDS,
     RUN_PLATFORM_TIMING_FIELDS,
     RUN_TIMING_FIELDS,
+)
+from benchbox.core.results.vector_search_evidence import (
+    DUCKDB_OPERATOR,
+    DUCKDB_PLATFORM_NAME,
+    POSTGRESQL_INDEX_METHOD,
+    POSTGRESQL_INDEX_OPCLASS,
+    POSTGRESQL_OPERATOR,
+    POSTGRESQL_PLATFORM_NAME,
+    RECALL_PROBES,
 )
 from benchbox.core.tpc_spec import SEED_SOURCE_LOAD_END_TIME
 
@@ -97,18 +118,16 @@ _NON_NEGATIVE_NUMBER = {"type": "number", "minimum": 0}
 _NON_NEGATIVE_INT = {"type": "integer", "minimum": 0}
 
 
+def _requires(name: str, rule: dict[str, Any]) -> dict[str, Any]:
+    return {"required": [name], "properties": {name: rule}}
+
+
 def _version_in(versions: list[str]) -> dict[str, Any]:
+    listed = {"enum": versions}
     return {
         "anyOf": [
-            {
-                "required": ["result_schema_version"],
-                "properties": {"result_schema_version": {"enum": versions}},
-            },
-            {
-                "not": {"required": ["result_schema_version"]},
-                "required": ["version"],
-                "properties": {"version": {"enum": versions}},
-            },
+            _requires("result_schema_version", listed),
+            {"not": {"required": ["result_schema_version"]}, **_requires("version", listed)},
         ]
     }
 
@@ -328,6 +347,38 @@ def _execution_schema() -> dict[str, Any]:
         {
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
+            "paired_diagnostics": {"type": "object", "minProperties": 1},
+            "sampling": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["query_id", "iteration", "status"],
+                    "additionalProperties": False,
+                    "properties": {
+                        "query_id": {"type": "string", "pattern": "^sampling_"},
+                        "iteration": {"type": "integer", "minimum": 1},
+                        "status": {"type": "string"},
+                        "elapsed_ms": {"type": "number", "minimum": 0},
+                        "avg_price": {"type": ["number", "null"]},
+                        "cache_hit": {"type": "boolean"},
+                        **{
+                            name: {"type": "integer", "minimum": 0}
+                            for name in (
+                                "sampled_rows",
+                                "flag_a",
+                                "flag_n",
+                                "flag_r",
+                                "bytes_processed",
+                                "bytes_billed",
+                                "bytes_scanned",
+                                "rows_scanned",
+                                "slot_ms",
+                            )
+                        },
+                    },
+                },
+            },
             "seed_source": {"enum": [SEED_SOURCE_LOAD_END_TIME]},
         },
     )
@@ -363,9 +414,86 @@ def _unsupported_gate(supported: Any, then: dict[str, Any]) -> list[dict[str, An
     return [{"if": _version_in(versions), "then": then}] if versions else []
 
 
+def _vector_search_version_gates() -> list[dict[str, Any]]:
+    forbidden = {"properties": {"benchmark": _forbid_keys(("vector_search",))}}
+    return _unsupported_gate(supports_vector_search_metrics, forbidden)
+
+
+def _q5_revision(rule: dict[str, Any], *, optional: bool = False) -> dict[str, Any]:
+    revisions = {"type": "object", **_requires(VECTOR_SEARCH_Q5_QUERY_ID, rule)}
+    if optional:
+        return _requires("benchmark", {"properties": {"query_revisions": revisions}})
+    return _requires("benchmark", _requires("query_revisions", revisions))
+
+
+def _vector_platform(name: str) -> dict[str, Any]:
+    pattern = "".join(f"[{c.upper()}{c}]" for c in name)
+    return _requires("platform", _requires("name", {"type": "string", "pattern": rf"^\s*{pattern}\s*$"}))
+
+
+def _vector_search_pair_gates() -> list[dict[str, Any]]:
+    has_backend = {
+        "properties": {
+            "benchmark": {
+                "required": ["vector_search"],
+                "properties": {"vector_search": {"required": ["backend"]}},
+            }
+        },
+        "required": ["benchmark"],
+    }
+    has_pgvector_revision = _q5_revision({"type": "string", "pattern": VECTOR_SEARCH_Q5_PGVECTOR_PATTERN})
+    has_cohort = {
+        "properties": {
+            "benchmark": {
+                "required": ["vector_search"],
+                "properties": {"vector_search": {"required": ["recall_probes"]}},
+            }
+        },
+        "required": ["benchmark"],
+    }
+    has_vector_block = {
+        "properties": {"benchmark": {"required": ["vector_search"]}},
+        "required": ["benchmark"],
+    }
+    duckdb_evidence = {"allOf": [has_vector_block, {"not": has_backend}]}
+    duckdb_revision = _q5_revision({"type": "string", "pattern": VECTOR_SEARCH_Q5_DUCKDB_PATTERN}, optional=True)
+    return [
+        *_unsupported_gate(supports_vector_recall_cohort, {"not": {"anyOf": [has_backend, has_cohort]}}),
+        {
+            "if": {
+                "allOf": [
+                    has_vector_block,
+                    {"not": has_cohort},
+                    {"not": _version_in(_versions_where(lambda version: not supports_vector_recall_cohort(version)))},
+                ]
+            },
+            "then": False,
+        },
+        *_unsupported_gate(
+            supports_hnsw_settings_revision,
+            {"if": has_backend, "then": _q5_revision({"const": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW})},
+        ),
+        *_unsupported_gate(
+            supports_hnsw_settings_revision,
+            {"if": duckdb_evidence, "then": _q5_revision({"const": VECTOR_SEARCH_Q5_REVISION_HNSW}, optional=True)},
+        ),
+        {"if": has_backend, "then": {"allOf": [has_pgvector_revision, _vector_platform(POSTGRESQL_PLATFORM_NAME)]}},
+        {"if": duckdb_evidence, "then": {"allOf": [duckdb_revision, _vector_platform(DUCKDB_PLATFORM_NAME)]}},
+    ]
+
+
 def _tpcdi_version_gates() -> list[dict[str, Any]]:
     digen_only = {"properties": {"source": {"properties": {"provider": {"const": "digen"}}}}}
+    audit_receipt = ("executed_sql_sha256",)
+
+    def audit_gate(rule: dict[str, Any]) -> dict[str, Any]:
+        return {"properties": {"benchmark": {"properties": {"tpcdi": {"properties": {"audit": rule}}}}}}
+
     return [
+        *_unsupported_gate(supports_tpcdi_executed_audit, audit_gate(_forbid_keys(audit_receipt))),
+        *_unsupported_gate(
+            lambda version: not supports_tpcdi_executed_audit(version), audit_gate({"required": list(audit_receipt)})
+        ),
         *_unsupported_gate(supports_tpcdi_block, {"properties": {"benchmark": _forbid_keys(("tpcdi",))}}),
         *_unsupported_gate(
             supports_native_tpcdi_source, {"properties": {"benchmark": {"properties": {"tpcdi": digen_only}}}}
@@ -456,7 +584,7 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _tpcdi_version_gates()
+    gates += _tpcdi_version_gates() + _vector_search_version_gates() + _vector_search_pair_gates()
     if with_timing:
         networked_request_fields = {
             "if": {
@@ -578,8 +706,8 @@ _SHA256_HEX = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
 _NULLABLE_INT = {"type": ["integer", "null"]}
 
 
-def _closed_record(fields: dict[str, Any]) -> dict[str, Any]:
-    return _object(tuple(fields), fields, closed=True)
+def _closed_record(fields: dict[str, Any], *, optional: dict[str, Any] | None = None) -> dict[str, Any]:
+    return _object(tuple(fields), {**fields, **(optional or {})}, closed=True)
 
 
 def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
@@ -588,35 +716,34 @@ def _array_of(schema: dict[str, Any]) -> dict[str, Any]:
 
 def _tpcdi_audit_schema() -> dict[str, Any]:
     text, strings = _NON_EMPTY_STRING, _array_of(_NON_EMPTY_STRING)
-    return _closed_record(
-        {
-            "engine": text,
-            "sql_sha256": _SHA256_HEX,
-            "substitutions": _array_of(
-                _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
-            ),
-            "approved_modifications": strings,
-            "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
-            "tests_total": _NON_NEGATIVE_INT,
-            "tests_ok": _NON_NEGATIVE_INT,
-            "failed": strings,
-            "excluded": strings,
-            "dvalues_not_stored": _array_of(
-                _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
-            ),
-            "tests": _array_of(
-                _closed_record(
-                    {
-                        "test": text,
-                        "batch": _NULLABLE_INT,
-                        "result": text,
-                        "description": {"type": "string"},
-                        "evaluable": _BOOLEAN,
-                    }
-                )
-            ),
-        }
-    )
+    fields = {
+        "engine": text,
+        "sql_sha256": _SHA256_HEX,
+        "substitutions": _array_of(
+            _closed_record({"token": text, "replacement": {"type": "string"}, "occurrences": _NON_NEGATIVE_INT})
+        ),
+        "approved_modifications": strings,
+        "status": {"enum": ["OK", "FAILED", "NOT_VALIDATED"]},
+        "tests_total": _NON_NEGATIVE_INT,
+        "tests_ok": _NON_NEGATIVE_INT,
+        "failed": strings,
+        "excluded": strings,
+        "dvalues_not_stored": _array_of(
+            _closed_record({"data_set": text, "batch": _NULLABLE_INT, "attribute": text, "dvalue": text})
+        ),
+        "tests": _array_of(
+            _closed_record(
+                {
+                    "test": text,
+                    "batch": _NULLABLE_INT,
+                    "result": text,
+                    "description": {"type": "string"},
+                    "evaluable": _BOOLEAN,
+                }
+            )
+        ),
+    }
+    return _object(tuple(fields), {**fields, "executed_sql_sha256": _SHA256_HEX}, closed=True)
 
 
 def _tpcdi_visibility_schema() -> dict[str, Any]:
@@ -667,6 +794,11 @@ def _tpcdi_schema() -> dict[str, Any]:
     text, flag, digest = _NON_EMPTY_STRING, _BOOLEAN, _SHA256_HEX
     integer = {"type": "integer"}
     durations = record(dict.fromkeys(("eh", "ei1", "ei2"), _NON_NEGATIVE_NUMBER))
+    layout = {
+        "input_layout": record(
+            {"request": text, "preparation_seconds": _NON_NEGATIVE_NUMBER, "size_bytes": _NON_NEGATIVE_INT}
+        )
+    }
     difference = {
         "data_set": text,
         "batch": _NON_NEGATIVE_INT,
@@ -698,7 +830,8 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "library_version": text,
                             "report_sha256": digest,
                             "staging_unchanged": flag,
-                        }
+                        },
+                        optional=layout,
                     ),
                     record(
                         {
@@ -711,7 +844,8 @@ def _tpcdi_schema() -> dict[str, Any]:
                             "source_library_version": text,
                             "manifest_hash": digest,
                             "staging_unchanged": flag,
-                        }
+                        },
+                        optional=layout,
                     ),
                 ]
             },
@@ -762,7 +896,43 @@ def build_result_bundle_schema() -> dict[str, Any]:
         "description": "Legacy spelling of result_schema_version; must match it when both are present.",
     }
     properties["run"] = _run_schema(validator)
-    properties["benchmark"] = _object(validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema()})
+    percentiles = {k: {"type": "number", "minimum": 0} for k in ("p50", "p95", "p99")}
+    recall = {"type": "number", "minimum": 0, "maximum": 1}
+    ann_measurements = {
+        "query_id": {"const": VECTOR_SEARCH_Q5_QUERY_ID},
+        "probe_id": {"const": 1},
+        "measurements": {"type": "integer", "minimum": 1},
+        "recall_at_10": recall,
+        "queries_per_second": {"type": "number", "exclusiveMinimum": 0},
+        "latency_ms": _closed_record(percentiles),
+    }
+    ann_cohort = {
+        **ann_measurements,
+        "latency_ms": _object(("p50",), percentiles, closed=True),
+        "recall_probes": {"const": RECALL_PROBES},
+        "min_recall_at_10": recall,
+        "table_copy_ms": {"type": "number", "minimum": 0},
+        "index_build_ms": {"type": "number", "minimum": 0},
+    }
+    vector_search = {
+        "oneOf": [
+            _closed_record({**ann_measurements, "operator": {"const": DUCKDB_OPERATOR}}),
+            _closed_record({**ann_cohort, "operator": {"const": DUCKDB_OPERATOR}}),
+            _closed_record(
+                {
+                    **ann_cohort,
+                    "operator": {"const": POSTGRESQL_OPERATOR},
+                    "backend": {"const": VECTOR_SEARCH_POSTGRESQL_BACKEND},
+                    "index_method": {"const": POSTGRESQL_INDEX_METHOD},
+                    "extension_version": {"type": "string", "pattern": r"\S"},
+                    "index_opclass": {"const": POSTGRESQL_INDEX_OPCLASS},
+                }
+            ),
+        ]
+    }
+    properties["benchmark"] = _object(
+        validator.BENCHMARK_REQUIRED, {"tpcdi": _tpcdi_schema(), "vector_search": vector_search}
+    )
     properties["platform"] = _object(validator.PLATFORM_REQUIRED, {})
     properties["summary"] = _object(
         validator.SUMMARY_REQUIRED,

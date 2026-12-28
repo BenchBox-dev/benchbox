@@ -8,13 +8,16 @@ import csv
 import importlib
 import logging
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.benchmark_mixins import load_planned_table, open_delimited, plan_table_loads
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     library_synthetic_provenance,
+    owning_a_failed_download,
     settle_source_binding,
 )
 from benchbox.core.nyctaxi.downloader import (
@@ -36,7 +39,9 @@ from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import (
+    load_benchbox_datagen,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -155,7 +160,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         self._synthetic_stats = None
         try:
-            self.tables = self._download_tables()
+            with owning_a_failed_download(self.downloader, Path(self.output_dir), self._get_active_tables()):
+                self.tables = self._download_tables()
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
@@ -187,6 +193,13 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
+    def _validate_source_layout(self) -> None:
+        if self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization(tables=self._get_active_tables())
+
+    def _synthetic_source(self) -> LibrarySyntheticSource:
+        return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
+
     def _generate_synthetic_tables(self) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
@@ -197,15 +210,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         self.log_verbose("TLC download failed; generating synthetic NYC Taxi data with benchbox-datagen")
         for sidecar in self.output_dir.glob("_*_source_contract.json"):
             sidecar.unlink()
-        source = LibrarySyntheticSource(
-            "nyctaxi",
-            "NYC Taxi",
-            self.scale_factor,
-            NYC_TAXI_SCHEMA,
-            seed=self.seed,
-            data_organization=self._data_organization,
-            **self._compression_kwargs,
-        )
+        source = self._synthetic_source()
         active = self._get_active_tables()
         provenance = library_synthetic_provenance()
         tables = source.generate(
@@ -437,6 +442,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 and sources == {"synthetic"}
                 and manifest.get("native_seed") == self.seed
                 and set(manifest.get("tables", {})) == set(self._get_active_tables())
+                and self._synthetic_source().manifest_matches_datagen_identity(manifest)
             )
         return True
 
@@ -447,6 +453,15 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             raise ValueError("No data has been generated. Call generate_data() first.")
 
         logger.info("Loading NYC Taxi data into database...")
+
+        table_order = ["taxi_zones", "trips"]
+        if TaxiType.GREEN in self.taxi_types:
+            table_order.append("green_trips")
+        if TaxiType.HVFHV in self.taxi_types:
+            table_order.append("hvfhv_trips")
+        if TaxiType.FHV in self.taxi_types:
+            table_order.append("fhv_trips")
+        plan = plan_table_loads(connection, self.tables, table_order)
 
         try:
             schema_sql = self.get_create_tables_sql()
@@ -465,27 +480,22 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         total_rows = 0
         loaded_tables = 0
 
-        table_order = ["taxi_zones", "trips"]
-        if TaxiType.GREEN in self.taxi_types:
-            table_order.append("green_trips")
-        if TaxiType.HVFHV in self.taxi_types:
-            table_order.append("hvfhv_trips")
-        if TaxiType.FHV in self.taxi_types:
-            table_order.append("fhv_trips")
-
         for table_name in table_order:
             if table_name not in self.tables:
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+            file_format, data_files = plan[table_name]
+            if not data_files:
+                logger.warning(f"Skipping {table_name} - data file does not exist: {self.tables[table_name]}")
                 continue
 
             try:
                 logger.info(f"Loading data for {table_name}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                load_delimited = partial(self._load_table_data, connection, table_name)
+                rows_loaded = load_planned_table(
+                    connection, self, table_name, file_format, data_files, load_delimited, skip_header=True
+                )
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -514,7 +524,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         rows_loaded = 0
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f)
             next(reader, None)
 

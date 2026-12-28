@@ -653,14 +653,16 @@ class TestTPCHDataGeneratorParallelProcessing(unittest.TestCase):
 
         self.output_dir.mkdir(parents=True, exist_ok=True)
         chunk_files = {}
-        for table in ["customer", "lineitem", "orders"]:
-            chunk_files[table] = []
-            for chunk_id in range(1, 4):
-                chunk_file = self.output_dir / f"{table}.tbl.{chunk_id}"
-                chunk_file.write_text(f"{table} data chunk {chunk_id}\n")
-                chunk_files[table].append(chunk_file)
 
-        with mock.patch.object(generator, "_run_dbgen_native", return_value=None):
+        def write_chunks(*_args, **_kwargs):
+            for table in ["customer", "lineitem", "orders"]:
+                chunk_files[table] = []
+                for chunk_id in range(1, 4):
+                    chunk_file = self.output_dir / f"{table}.tbl.{chunk_id}"
+                    chunk_file.write_text(f"{table} data chunk {chunk_id}\n")
+                    chunk_files[table].append(chunk_file)
+
+        with mock.patch.object(generator, "_run_dbgen_native", side_effect=write_chunks):
             with mock.patch.object(generator, "should_use_compression", return_value=False):
                 result = generator._generate_local(self.output_dir)
 

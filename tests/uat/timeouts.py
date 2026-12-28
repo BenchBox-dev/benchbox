@@ -8,16 +8,31 @@ import sys
 import threading
 import time
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Callable, Iterator, Mapping
 
 from benchbox.utils.process_group import kill_process_group
 from benchbox.utils.process_tree import tree_footprint_bytes
 
 EXIT_TIMEOUT = 124
+STOP_SIGNALS = tuple(getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name))
 EXIT_MEMORY_LIMIT = 137
 
 _REAP_TIMEOUT_S = 1.0
 _MEMORY_POLL_S = 0.25
+
+
+@contextlib.contextmanager
+def handling_stop_signals(handler: Callable[[int, Any], None]) -> Iterator[None]:
+    previous: dict[int, Any] = {}
+    for signum in STOP_SIGNALS:
+        if signal.getsignal(signum) is not signal.SIG_IGN:
+            with contextlib.suppress(ValueError, OSError):
+                previous[signum] = signal.signal(signum, handler)
+    try:
+        yield
+    finally:
+        for signum, restored in previous.items():
+            signal.signal(signum, signal.SIG_DFL if restored is None else restored)
 
 
 @dataclass(frozen=True)

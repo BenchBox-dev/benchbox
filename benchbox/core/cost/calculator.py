@@ -122,6 +122,13 @@ def validate_resource_usage(platform: str, resource_usage: dict[str, Any]) -> tu
     return is_valid, warnings
 
 
+def redshift_nodes(platform_config: dict[str, Any]) -> tuple[str, int] | None:
+    node_type, node_count = platform_config.get("node_type"), platform_config.get("node_count")
+    if node_type and type(node_count) is int and node_count > 0:
+        return node_type, node_count
+    return None
+
+
 class CostCalculator:
     def __init__(self) -> None:
 
@@ -333,6 +340,10 @@ class CostCalculator:
                 warnings.append("normalized cost unavailable: Redshift node_type metadata missing")
             if not deployment.node_count:
                 warnings.append("normalized cost unavailable: Redshift node_count metadata missing")
+            if platform_config.get("external_schema") and not str(deployment.instance_type).lower().startswith("rg."):
+                warnings.append(
+                    "normalized cost unavailable: Redshift Spectrum charges for external data are not included"
+                )
         if platform_lower in {"databricks", "databricks-df"} and not (
             deployment.warehouse_size or deployment.cluster_size
         ):
@@ -517,8 +528,10 @@ class CostCalculator:
         if execution_time_seconds is None:
             return None
 
-        node_type = platform_config.get("node_type", "dc2.large")
-        node_count = platform_config.get("node_count", 1)
+        nodes = redshift_nodes(platform_config)
+        if nodes is None:
+            return None
+        node_type, node_count = nodes
         region = platform_config.get("region", "us-east-1")
 
         resolution = resolve_redshift_node_price(node_type, region)

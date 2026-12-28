@@ -159,7 +159,7 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._create_catalog_table("orders", "parquet", "s3://b/orders/")
+            adapter._write_catalog_table("orders", "parquet", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "ParquetHiveSerDe" in serde
@@ -168,7 +168,7 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._create_catalog_table("orders", "csv", "s3://b/orders/")
+            adapter._write_catalog_table("orders", "csv", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "OpenCSVSerde" in serde
@@ -177,39 +177,26 @@ class TestCreateCatalogTable:
         adapter = _adapter()
         mock_glue = MagicMock()
         with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-            adapter._create_catalog_table("orders", "orc", "s3://b/orders/")
+            adapter._write_catalog_table("orders", "orc", "s3://b/orders/", [], exists=False)
         call_kwargs = mock_glue.create_table.call_args[1]
         serde = call_kwargs["TableInput"]["StorageDescriptor"]["SerdeInfo"]["SerializationLibrary"]
         assert "ParquetHiveSerDe" in serde
 
-    def test_already_exists_exception_is_swallowed(self) -> None:
-        adapter = _adapter()
-        mock_glue = MagicMock()
-        already_exists = _make_client_error("AlreadyExistsException")
-
-        with patch("benchbox.platforms.aws.glue_adapter.ClientError", type(already_exists)):
-            mock_glue.create_table.side_effect = already_exists
-            with patch.object(adapter, "_get_glue_client", return_value=mock_glue):
-                adapter._create_catalog_table("orders", "parquet", "s3://b/orders/")
-
 
 class TestLoadDataStagingNone:
-    def test_load_data_with_no_staging_returns_empty_upload(self) -> None:
+    def test_load_data_with_no_staging_is_refused(self) -> None:
         adapter = _adapter()
         adapter._staging = None
 
-        mock_glue = MagicMock()
         with (
             tempfile.TemporaryDirectory() as tmpdir,
-            patch.object(adapter, "_get_glue_client", return_value=mock_glue),
+            pytest.raises(ConfigurationError, match="staging client"),
         ):
-            stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmpdir)
+            adapter.load_data(_benchmark("lineitem"), None, tmpdir)
 
-        assert stats == {"lineitem": 0}
-        assert metadata == {"table_uris": {}}
-
-    def test_load_data_missing_source_dir_raises(self) -> None:
+    def test_load_data_missing_source_directory_raises(self) -> None:
         adapter = _adapter()
+
         with pytest.raises(ConfigurationError, match="Source directory not found"):
             adapter.load_data(_benchmark("lineitem"), None, "/nonexistent/path")
 

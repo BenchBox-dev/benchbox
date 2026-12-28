@@ -32,6 +32,7 @@ from benchbox.core.run_cleanup_warning import cloud_cleanup_warning
 from benchbox.core.run_selection import RunSelection, resolve_run_selection
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.runner.qualification import assign_execution_id
+from benchbox.core.tpcdi.run_gate import scale_limit_warning, tpcdi_platform
 from benchbox.core.tuning import modes as tuning_modes
 from benchbox.mcp.errors import (
     ErrorCode,
@@ -174,6 +175,7 @@ def register_benchmark_tools(
         iterations: int | None = None,
         timeout_seconds: int | None = None,
     ) -> dict[str, Any]:
+        platform = tpcdi_platform(platform, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -195,11 +197,11 @@ def register_benchmark_tools(
             response["status"] = "failed"
             return response
 
-        if (refused := _run_refusal_response(benchmark, platform, phases, iterations)) is not None:
+        if (refused := _run_refusal_response(benchmark, platform, phases, iterations, mode)) is not None:
             return refused
 
         if validate_only or dry_run:
-            scale_note, scale_message = _check_scale_factor(benchmark, scale_factor)
+            scale_note, scale_message = _check_scale_factor(benchmark, scale_factor, platform, mode)
             if validate_only:
                 response = _validate_config_impl(selection, benchmark, scale_factor, mode, normalized_platform_options)
                 if scale_message:
@@ -314,7 +316,7 @@ def _run_under_platform_policy(
     refused, acknowledgement = _apply_platform_policy(policy, selection, request.platform, request.mode)
     if refused is not None:
         return refused
-    scale_note, _ = _check_scale_factor(request.benchmark, request.scale_factor)
+    scale_note, _ = _check_scale_factor(request.benchmark, request.scale_factor, request.platform, request.mode)
     response = _run_benchmark_impl(request, billable_acknowledgement=acknowledgement)
     if scale_note and response.get("status") not in ("error", "failed"):
         response.setdefault("warnings", []).append(scale_note)
@@ -384,10 +386,14 @@ def _query_details_refusal(benchmark: str, all_benchmarks: Mapping[str, Any]) ->
 
 
 def _run_refusal_response(
-    benchmark: str, platform: str, phases: str | list[str] | None, iterations: int | None
+    benchmark: str,
+    platform: str,
+    phases: str | list[str] | None,
+    iterations: int | None,
+    mode: str | None,
 ) -> dict[str, Any] | None:
     try:
-        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+        refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode)
     except RunRefusedError as exc:
         metadata = get_all_benchmarks().get(benchmark.lower().replace("-", "").replace("_", ""), {})
         response = make_error(
@@ -856,7 +862,8 @@ def _run_benchmark_impl(
             if resolved_mode == "data_only"
             else [phase.strip() for phase in (request.phases or "load,power").split(",")]
         )
-        if (refused := _run_refusal_response(benchmark, platform, phases_list, request.iterations)) is not None:
+        refused = _run_refusal_response(benchmark, platform, phases_list, request.iterations, resolved_mode)
+        if refused is not None:
             return _make_failed_response(refused, execution_id)
         return _execute_mcp_run_via_core(
             request,
@@ -987,12 +994,18 @@ def _preview_dry_run(
     return result
 
 
-def _check_scale_factor(benchmark: str, scale_factor: float) -> tuple[str | None, str | None]:
+def _check_scale_factor(
+    benchmark: str, scale_factor: float, platform: str, mode: str | None
+) -> tuple[str | None, str | None]:
     benchmark_lower = benchmark.lower()
     if benchmark_lower not in get_all_benchmarks():
         return None, None
     try:
-        return nonstandard_scale_note(benchmark_lower, scale_factor), None
+        notes = (
+            nonstandard_scale_note(benchmark_lower, scale_factor),
+            scale_limit_warning(benchmark_lower, scale_factor, platform, mode),
+        )
+        return " ".join(filter(None, notes)) or None, None
     except ValueError as exc:
         return None, str(exc)
 

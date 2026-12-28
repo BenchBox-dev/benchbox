@@ -25,6 +25,7 @@ from benchbox.platforms.base import (
 )
 from benchbox.platforms.base.execution import _power_query_result, _power_test_error_result
 from benchbox.utils.dialect_utils import SQLTranslationError, SqlTranslationOutcome
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter, IcebergConverter
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
@@ -448,6 +449,7 @@ class TestPlatformAdapter:
             "2": "SELECT TOP 50 * FROM table2",
         }
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
 
@@ -501,6 +503,7 @@ class TestPlatformAdapter:
         mock_benchmark = Mock()
         mock_benchmark.get_queries.return_value = {"1": "SELECT TOP 100 * FROM table1"}
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
         run_config = {"benchmark_name": "tpch"}
@@ -521,6 +524,7 @@ class TestPlatformAdapter:
         mock_benchmark = Mock()
         mock_benchmark.get_queries.return_value = {"1": "SELECT * FROM table1"}
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
         run_config = {"benchmark_name": "tpch"}
@@ -648,6 +652,7 @@ def mock_benchmark():
     benchmark.get_queries = Mock(return_value={"q1": "SELECT 1", "q2": "SELECT 2"})
     benchmark.get_create_tables_sql = Mock(return_value="CREATE TABLE test (id INT)")
     benchmark.get_platform_skip_queries = Mock(return_value=[])
+    benchmark.get_platform_query_rewrites.return_value = {}
     benchmark.tables = None
     benchmark._impl = None
     benchmark.create_enhanced_benchmark_result = Mock()
@@ -1732,20 +1737,47 @@ class TestGetExistingTables:
 
 
 class TestCalculateDataSize:
-    def test_calculate_data_size_with_files(self, tmp_path):
+    def test_data_size_counts_exactly_the_files_that_are_loaded(self, tmp_path):
         adapter = MockPlatformAdapter()
+        parts = [tmp_path / "lineitem.parquet.1", tmp_path / "lineitem.parquet.2"]
+        for part in parts:
+            part.write_bytes(b"x" * 1024)
+        hive = tmp_path / "orders"
+        (hive / "o_year=1995").mkdir(parents=True)
+        (hive / "o_year=1995" / "part-0.parquet").write_bytes(b"x" * 2048)
+        (tmp_path / "lineitem.tbl").write_bytes(b"x" * 4096)
+        benchmark = SimpleNamespace(output_dir=tmp_path, tables={"lineitem": parts, "orders": hive})
 
-        test_file = tmp_path / "test.csv"
-        test_file.write_text("a,b,c\n1,2,3\n4,5,6\n")
+        assert adapter._calculate_data_size(benchmark) == 4096 / (1024 * 1024)
 
-        result = adapter._calculate_data_size(tmp_path)
+    @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+    def test_data_size_leaves_out_files_a_rewritten_table_no_longer_uses(self, tmp_path, table_format):
+        pytest.importorskip("pyiceberg" if table_format == "iceberg" else "deltalake")
+        converter = {"delta": DeltaConverter, "iceberg": IcebergConverter}[table_format]()
+        source = tmp_path / "orders.tbl"
+        source.write_text("".join(f"{key}|\n" for key in range(500)), encoding="utf-8")
+        schema = {"columns": [{"name": "o_orderkey", "type": "INTEGER"}]}
 
-        assert result >= 0
+        def convert(directory):
+            directory.mkdir(exist_ok=True)
+            options = ConversionOptions(output_dir=directory)
+            return converter.convert(source_files=[source], table_name="orders", schema=schema, options=options)
+
+        def data_size(directory):
+            tables = {"orders": directory / "orders"}
+            return MockPlatformAdapter()._calculate_data_size(SimpleNamespace(output_dir=directory, tables=tables))
+
+        convert(tmp_path / "once")
+        convert(tmp_path / "twice")
+        convert(tmp_path / "twice")
+
+        assert len(list((tmp_path / "twice" / "orders").rglob("*.parquet"))) == 2
+        assert data_size(tmp_path / "twice") == data_size(tmp_path / "once") > 0
 
     def test_calculate_data_size_nonexistent_path(self):
         adapter = MockPlatformAdapter()
 
-        result = adapter._calculate_data_size(Path("/nonexistent/path"))
+        result = adapter._calculate_data_size(SimpleNamespace(output_dir=Path("/nonexistent/path"), tables=None))
 
         assert result == 0.0
 
@@ -2069,21 +2101,17 @@ class TestTPCExecutionRouting:
         assert results == [{"query_id": "fallback", "test_type": "power"}]
         assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
 
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_throughput_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
+    @pytest.mark.parametrize("mode", ["throughput", "maintenance", "combined"])
+    def test_obt_does_not_report_power_for_unsupported_sql_modes(self, mode):
         adapter = MockPlatformAdapter()
-        adapter._execute_tpcds_throughput_test = Mock(return_value=[{"query_id": "specialized"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt", "num_streams": 4}
+        adapter._execute_all_queries = Mock()
+        run_config = {"benchmark_name": "tpcds_obt", "test_execution_type": mode}
 
-        results = adapter._execute_throughput_test(benchmark, connection, run_config)
+        with pytest.raises(ValueError, match=f"TPC-DS OBT does not support SQL {mode}"):
+            adapter._dispatch_queries_by_type(Mock(), Mock(), run_config)
 
-        adapter._execute_tpcds_throughput_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Throughput test not supported" in str(call) for call in mock_console.print.call_args_list)
+        adapter._execute_all_queries.assert_not_called()
+        assert "_effective_execution_type" not in run_config
 
     def test_execute_maintenance_test_routes_tpch_via_run_config_benchmark_name(self):
         adapter = MockPlatformAdapter()
@@ -2100,22 +2128,6 @@ class TestTPCExecutionRouting:
 
         adapter._execute_tpch_maintenance_test.assert_called_once()
         assert results == [{"query_id": "RF1"}]
-
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_maintenance_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
-        adapter = MockPlatformAdapter()
-        adapter._execute_tpcds_maintenance_test = Mock(return_value=[{"query_id": "specialized"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt", "maintenance_pairs": 2}
-
-        results = adapter._execute_maintenance_test(benchmark, connection, run_config)
-
-        adapter._execute_tpcds_maintenance_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Maintenance test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     def test_execute_combined_test_defaults_to_all_tpch_phases(self):
         adapter = MockPlatformAdapter()
@@ -2148,22 +2160,6 @@ class TestTPCExecutionRouting:
         adapter._execute_tpcds_throughput_test.assert_called_once_with(benchmark, connection, run_config)
         adapter._execute_tpcds_maintenance_test.assert_not_called()
         assert results == [{"query_id": "stream-1"}]
-
-    @patch("benchbox.platforms.base.execution.quiet_console")
-    def test_execute_combined_test_tpcds_obt_falls_back_to_all_queries(self, mock_console):
-        adapter = MockPlatformAdapter()
-        benchmark = Mock()
-        connection = Mock()
-        run_config = {"benchmark_name": "tpcds_obt"}
-        adapter._execute_tpcds_power_test = Mock(return_value=[{"query_id": "power"}])
-        adapter._execute_all_queries = Mock(return_value=[{"query_id": "fallback"}])
-
-        results = adapter._execute_combined_test(benchmark, connection, run_config)
-
-        adapter._execute_tpcds_power_test.assert_not_called()
-        adapter._execute_all_queries.assert_called_once_with(benchmark, connection, run_config)
-        assert results == [{"query_id": "fallback", "test_type": "power"}]
-        assert any("Combined test not supported" in str(call) for call in mock_console.print.call_args_list)
 
     @patch("benchbox.platforms.base.execution.quiet_console")
     def test_execute_combined_test_falls_back_for_unsupported_benchmark(self, mock_console):
@@ -2278,7 +2274,7 @@ class TestFallbackEffectiveExecutionType:
     def test_throughput_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt", "num_streams": 4}
+        run_config = {"benchmark_name": "ssb", "num_streams": 4}
 
         adapter._execute_throughput_test(Mock(), Mock(), run_config)
 
@@ -2288,7 +2284,7 @@ class TestFallbackEffectiveExecutionType:
     def test_maintenance_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt", "maintenance_pairs": 2}
+        run_config = {"benchmark_name": "ssb", "maintenance_pairs": 2}
 
         adapter._execute_maintenance_test(Mock(), Mock(), run_config)
 
@@ -2298,7 +2294,7 @@ class TestFallbackEffectiveExecutionType:
     def test_combined_fallback_sets_effective_type_to_power(self, mock_console):
         adapter = MockPlatformAdapter()
         adapter._execute_all_queries = Mock(return_value=[{"query_id": "Q1"}])
-        run_config = {"benchmark_name": "tpcds_obt"}
+        run_config = {"benchmark_name": "ssb"}
 
         adapter._execute_combined_test(Mock(), Mock(), run_config)
 

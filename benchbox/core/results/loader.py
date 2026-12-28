@@ -7,8 +7,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.errors import PlanParseError
 from benchbox.core.execution_variant import resolve_variant_platform_id
-from benchbox.core.results.corpus_rule import Facts, carries_tpcdi_evidence, facts_from_result, tpcdi_execution_mode
+from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+from benchbox.core.results.corpus_rule import (
+    Facts,
+    carries_tpcdi_evidence,
+    facts_from_result,
+    is_vector_search_section,
+    tpcdi_execution_mode,
+)
 from benchbox.core.results.execution_variant import read_execution_engine, read_platform_compute
 from benchbox.core.results.models import (
     BenchmarkResults,
@@ -23,6 +31,7 @@ from benchbox.core.results.models import (
     ThroughputStream,
     ThroughputTestPhase,
 )
+from benchbox.core.results.plans_companion import plan_variant_segment
 from benchbox.core.results.query_execution import (
     ROW_COUNT_VALIDATION_STREAM_FIELDS,
     query_execution_from_compact_v2,
@@ -42,12 +51,16 @@ from benchbox.core.results.schema_policy import (
     supports_row_count_validation,
     supports_stream_checks,
     supports_tpcdi_block,
+    supports_vector_search_metrics,
     tpcdi_version_problem,
     two_run_field_problem,
+    unique_result_fields,
+    validate_vector_generation_fields,
 )
 from benchbox.core.results.status import normalize_validation_status
 from benchbox.core.results.timing_fields import bundle_timing_field_paths, net_estimate_problems, run_timing_problems
 from benchbox.core.results.tpcdi_audit import mark_legacy_tpcdi_result
+from benchbox.core.results.vector_search_evidence import vector_search_evidence_problem
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 logger = logging.getLogger(__name__)
@@ -80,7 +93,7 @@ def find_latest_result(
     for filepath in result_files:
         try:
             with open(filepath, encoding="utf-8") as f:
-                data = json.load(f)
+                data = json.load(f, object_pairs_hook=unique_result_fields)
 
             if not is_loader_supported_result_schema(data):
                 continue
@@ -101,7 +114,7 @@ def find_latest_result(
 
             candidates.append((filepath, timestamp_dt))
 
-        except (json.JSONDecodeError, OSError):
+        except (ValueError, OSError):
             continue
 
     if not candidates:
@@ -111,7 +124,7 @@ def find_latest_result(
     return candidates[0][0]
 
 
-def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, Any]]:
+def load_result_file(filepath: Path | str, *, include_plans: bool = True) -> tuple[BenchmarkResults, dict[str, Any]]:
     filepath_obj = Path(filepath) if isinstance(filepath, str) else filepath
 
     if not filepath_obj.exists():
@@ -119,17 +132,20 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
 
     try:
         with open(filepath_obj, encoding="utf-8") as f:
-            data = json.load(f)
-    except json.JSONDecodeError as e:
+            data = json.load(f, object_pairs_hook=unique_result_fields)
+    except ValueError as e:
         raise ResultLoadError(f"Invalid JSON in result file: {e}") from e
     except OSError as e:
         raise ResultLoadError(f"Failed to read result file: {e}") from e
 
-    version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    try:
+        version_decision = LOADER_SCHEMA_POLICY.evaluate(result_schema_version_value(data))
+    except ValueError as exc:
+        raise ResultLoadError(str(exc)) from exc
     if not version_decision.accepted:
         raise UnsupportedSchemaError(version_decision.error_message())
 
-    plans_data, plans_load_error = _load_companion_file(filepath_obj, ".plans.json")
+    plans_data, plans_load_error = load_plans_companion(filepath_obj, data) if include_plans else (None, None)
     tuning_data, _tuning_load_error = _load_companion_file(filepath_obj, ".tuning.json")
     applied_data, _applied_load_error = _load_companion_file(filepath_obj, ".applied.json")
 
@@ -143,10 +159,32 @@ def load_result_file(filepath: Path | str) -> tuple[BenchmarkResults, dict[str, 
     return result, data
 
 
-def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] | None, str | None]:
+def companion_path_for(main_file: Path, suffix: str) -> Path:
     name = main_file.name
     companion_name = name[: -len(".json")] + suffix if name.endswith(".json") else name + suffix
-    companion_path = main_file.with_name(companion_name)
+    return main_file.with_name(companion_name)
+
+
+def load_plans_companion(main_file: Path, data: dict[str, Any]) -> tuple[dict[str, Any] | None, str | None]:
+    plans, error = _load_companion_file(main_file, ".plans.json")
+    if plans is None:
+        return None, error
+    run = data.get("run")
+    run_id = run.get("id") if isinstance(run, dict) else None
+    plans_run_id = plans.get("run_id") if isinstance(plans, dict) else None
+    if not isinstance(plans, dict):
+        problem = "plans companion is not a JSON object"
+    elif run_id and plans_run_id and str(plans_run_id) != str(run_id):
+        problem = f"plans belong to run {plans_run_id}, not result run {run_id}"
+    else:
+        return plans, None
+    error = f"{companion_path_for(main_file, '.plans.json').name}: {problem}"
+    logger.warning("Plans companion refused: %s", error)
+    return None, error
+
+
+def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] | None, str | None]:
+    companion_path = companion_path_for(main_file, suffix)
 
     if not companion_path.exists():
         return None, None
@@ -157,6 +195,17 @@ def _load_companion_file(main_file: Path, suffix: str) -> tuple[dict[str, Any] |
     except (json.JSONDecodeError, OSError) as e:
         logger.warning("Companion file %s exists but could not be loaded: %s", companion_path, e)
         return None, f"{companion_path.name}: {e}"
+
+
+def _validate_vector_search_block(data: dict[str, Any], version: str) -> None:
+    benchmark = _mapping_or_empty(data.get("benchmark"))
+    if "vector_search" not in benchmark:
+        return
+    if not supports_vector_search_metrics(version):
+        raise ValueError("benchmark.vector_search requires schema version 2.13 or later")
+    problem = vector_search_evidence_problem(benchmark, data.get("platform"), version)
+    if problem:
+        raise ValueError(problem)
 
 
 def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
@@ -173,6 +222,7 @@ def _validate_versioned_query_extensions(data: dict[str, Any]) -> None:
     run_problems.extend(net_estimate_problems(data))
     if run_problems:
         raise ValueError(f"run.{run_problems[0]}")
+    _validate_vector_search_block(data, version)
     if "tpcdi" in _mapping_or_empty(data.get("benchmark")) and not supports_tpcdi_block(version):
         raise ValueError("benchmark.tpcdi requires schema version 2.10 or later")
     source_problem = tpcdi_version_problem(data.get("benchmark"), version)
@@ -213,10 +263,21 @@ def _tpcdi_fields(benchmark_section: dict[str, Any], summary_section: dict[str, 
     return {"tpcdi": tpcdi if isinstance(tpcdi, dict) else None, "tpcdi_metrics": tpcdi_metrics or None}
 
 
+def _benchmark_block_fields(benchmark_section: dict[str, Any], summary_section: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **_tpcdi_fields(benchmark_section, summary_section),
+        "vector_search": benchmark_section.get("vector_search"),
+    }
+
+
 def _execution_receipt(
     data: dict[str, Any], execution: dict[str, Any], config: dict[str, Any]
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, Any, Facts | None]:
     metadata = _extract_execution_metadata(execution)
+    semi_structured = _mapping_or_empty(data.get("benchmark")).get("semi_structured")
+    if isinstance(semi_structured, dict):
+        evidence = {key: value for key, value in semi_structured.items() if key != "fixed_mix_seconds"}
+        metadata = {**(metadata or {}), "semi_structured": evidence}
     context = None
     status = data.get("summary", {}).get("validation", "NOT_RUN")
     facts = None
@@ -228,9 +289,31 @@ def _execution_receipt(
         facts = facts_from_result(data)
         if normalize_validation_status(status) == "passed" and (facts.validation_failed or facts.tpcdi_problems):
             status = "NOT_VALIDATED"
-    for key, kind in (("execution_engine", str), ("query_generator", dict)):
+    is_obt = data.get("benchmark", {}).get("id") == "tpcds_obt"
+    run = data.get("run", {})
+    if "iterations" in run and (is_obt or (metadata or {}).get("sampling")):
+        metadata = {**(metadata or {}), "requested_iterations": run["iterations"]}
+    if is_obt:
+        context = {key: config[key] for key in ("seed", "phases", "streams") if key in config}
+        requested = list(context.get("phases") or [])
+        if isinstance(execution.get("phases"), list):
+            requested.extend(execution["phases"])
+        mode = str(data["benchmark"].get("mode", "")).strip().lower()
+        if mode == "combined":
+            requested.extend(("power", "throughput"))
+        elif mode in ("standard", "power", "throughput", "maintenance"):
+            requested.append("power" if mode == "standard" else mode)
+        if requested:
+            context["phases"] = list(dict.fromkeys(requested))
+    for key, kind in (
+        ("seed", int),
+        ("execution_engine", str),
+        ("query_generator", dict),
+        ("table_mode", str),
+        ("external_format", str),
+    ):
         value = config.get(key)
-        if isinstance(value, kind) and value:
+        if isinstance(value, kind) and (value or kind is int):
             metadata = metadata or {}
             metadata["run_config"] = {**metadata.get("run_config", {}), key: value}
     return metadata, context, status, facts
@@ -264,21 +347,17 @@ def reconstruct_benchmark_results(
     execution_metadata, execution_context, validation_status, tpcdi_source_facts = _execution_receipt(
         data, execution_section, config_section
     )
-    recorded_phases = _recorded_phase_status(data.get("phases", {}))
-    if recorded_phases:
+    if recorded_phases := _recorded_phase_status(data.get("phases", {})):
         execution_metadata = {**(execution_metadata or {}), "phase_status": recorded_phases}
     tuning = _extract_tuning_info(platform_section, tuning_data)
     environment_section = data.get("environment", {})
     system_profile = _extract_system_profile(environment_section)
     execution_environment = _extract_execution_environment(environment_section)
     cost_summary = _extract_cost_summary(data.get("cost", {}), data.get("normalized_cost"), summary_section.get("cost"))
-    plans_captured, plan_failures = _extract_plans_info(plans_data)
 
     queries_counts = summary_section.get("queries", {})
-    table_statistics = {
-        name: {"rows": stats.get("rows"), "load_time_ms": stats.get("load_ms")}
-        for name, stats in data.get("tables", {}).items()
-    }
+    benchmark_id, scale_factor = _recorded_benchmark(benchmark_section)
+    table_statistics = _table_statistics(data.get("tables", {}), benchmark_id)
 
     execution_phases = _reconstruct_execution_phases(data.get("phases", {}), summary_section)
     native_comparison = _reconstruct_native_comparison(data.get("comparisons", {}))
@@ -286,7 +365,7 @@ def reconstruct_benchmark_results(
     result = BenchmarkResults(
         benchmark_name=benchmark_section.get("name", "Unknown"),
         platform=platform_section.get("name", "Unknown"),
-        scale_factor=benchmark_section.get("scale_factor", 1.0),
+        scale_factor=scale_factor,
         execution_id=run_section.get("id", ""),
         timestamp=timestamp,
         duration_seconds=run_section.get("total_duration_ms", 0) / 1000.0,
@@ -308,9 +387,10 @@ def reconstruct_benchmark_results(
         qphds_unavailable=tpc["qphds_unavailable"],
         qphds_terms=tpc["qphds_terms"],
         geometric_mean_execution_time=tpc["geometric_mean_execution_time"],
-        test_execution_type=benchmark_section.get("mode", "standard"),
+        test_execution_type=benchmark_section.get("test_type", benchmark_section.get("mode", "standard")),
         validation_status=validation_status,
         validation_details=_extract_validation_details(execution_section, data.get("validation")),
+        _tpcdi_source_schema_version=str(result_schema_version_value(data)) if tpcdi_source_facts is not None else None,
         execution_context=execution_context,
         execution_metadata=execution_metadata,
         execution_environment=execution_environment,
@@ -335,21 +415,20 @@ def reconstruct_benchmark_results(
         applied_tuning_ledger=_extract_applied_ledger(platform_section, applied_data),
         applied_ledger_hash=_extract_applied_ledger_hash(platform_section, applied_data),
         effective_session_config=platform_section.get("effective_session_config"),
-        query_plans_captured=plans_captured,
-        plan_capture_failures=plan_failures,
+        **_plan_capture_fields(plans_data),
         cost_summary=cost_summary,
         execution_phases=execution_phases,
         native_comparison=native_comparison,
-        _benchmark_id_override=benchmark_section.get("id"),
+        _benchmark_id_override=benchmark_id,
         compliance_class=benchmark_section.get("compliance_class"),
         dataset_version=benchmark_section.get("dataset_version"),
-        **_datagen_fields(benchmark_section),
+        **_datagen_fields(benchmark_section, benchmark_id),
         query_revisions=normalize_query_revisions(
             benchmark_section.get("query_revisions"),
-            benchmark_id=benchmark_section.get("id") or benchmark_section.get("name"),
+            benchmark_id=benchmark_id or benchmark_section.get("name"),
         ),
         flightdata_source_provenance=benchmark_section.get("source_provenance"),
-        **_tpcdi_fields(benchmark_section, summary_section),
+        **_benchmark_block_fields(benchmark_section, summary_section),
         manifest_hash=benchmark_section.get("manifest_hash"),
         data_archive_hash=benchmark_section.get("data_archive_hash"),
         funding=provenance_section.get("funding"),
@@ -392,13 +471,60 @@ def _coerce_datagen_hash(value: object) -> str | None:
     return None
 
 
-def _datagen_fields(benchmark_section: dict[str, Any]) -> dict[str, Any]:
+def _table_statistics(tables: Any, benchmark_id: str | None) -> dict[str, Any]:
+    if tables is None:
+        return {}
+    if not isinstance(tables, dict | list):
+        raise ValueError("Unsupported tables encoding")
+    if isinstance(tables, list) and not all(isinstance(item, dict) and "name" in item for item in tables):
+        raise ValueError("Unsupported tables encoding")
+    from benchbox.core.results.integrity_validator import reported_table_rows
+
+    reported_table_rows(tables, vector_search=benchmark_id == "vector_search")
+    entries = [(item["name"], item) for item in tables] if isinstance(tables, list) else list(tables.items())
+    statistics: dict[str, Any] = {}
+    for name, info in entries:
+        if isinstance(info, dict):
+            statistics[name] = {
+                **({"rows": info["rows"]} if "rows" in info else {}),
+                "load_time_ms": info.get("load_ms"),
+            }
+        else:
+            statistics[name] = {"rows": info, "load_time_ms": None}
+    return statistics
+
+
+def _recorded_benchmark(benchmark_section: dict[str, Any]) -> tuple[str | None, float]:
+    if not is_vector_search_section(benchmark_section):
+        return benchmark_section.get("id"), benchmark_section.get("scale_factor", 1.0)
+    scale = benchmark_section.get("scale_factor")
+    if type(scale) not in (int, float) or not 0 < scale < float("inf"):
+        raise ValueError("Invalid or missing vector_search scale_factor")
+    return "vector_search", scale
+
+
+def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None) -> dict[str, Any]:
+    dimensions = layout = None
+    if benchmark_id == "vector_search":
+        from benchbox.core.vector_search.generator import validate_vector_dimensions, vector_width_limit
+
+        validate_vector_generation_fields(benchmark_section)
+        backend = benchmark_section.get("data_generator_backend")
+        if "dimensions" in benchmark_section:
+            dimensions = benchmark_section["dimensions"]
+            validate_vector_dimensions(dimensions, backend)
+        else:
+            vector_width_limit(backend)
+        layout = benchmark_section.get("vector_layout")
     return {
+        "vector_dimensions": dimensions,
+        "vector_layout": layout,
         "data_generation_version": _coerce_datagen_version(benchmark_section.get("data_generation_version")),
         "data_generation_hash": _coerce_datagen_hash(benchmark_section.get("data_generation_hash")),
         "data_generation_seed": _coerce_datagen_version(benchmark_section.get("data_generation_seed")),
         "data_generator_backend": _coerce_datagen_hash(benchmark_section.get("data_generator_backend")),
         "data_generator_backend_version": _coerce_datagen_hash(benchmark_section.get("data_generator_backend_version")),
+        "data_generator_output_contract": benchmark_section.get("data_generator_output_contract"),
         "power_stream_policy": _coerce_datagen_hash(benchmark_section.get("power_stream_policy")),
     }
 
@@ -411,6 +537,10 @@ def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, 
     comparability = execution_section.get("variant_comparability")
     if isinstance(comparability, dict):
         metadata["variant_comparability"] = comparability
+    for field, kind in (("paired_diagnostics", dict), ("sampling", list)):
+        value = execution_section.get(field)
+        if isinstance(value, kind) and value:
+            metadata[field] = value
     return metadata or None
 
 
@@ -635,10 +765,13 @@ def _extract_cost_summary(
     return summary
 
 
-def _extract_plans_info(plans_data: dict[str, Any] | None) -> tuple[int, int]:
-    if not plans_data:
-        return 0, 0
-    return plans_data.get("plans_captured", 0), plans_data.get("capture_failures", 0)
+def _plan_capture_fields(plans_data: dict[str, Any] | None) -> dict[str, Any]:
+    plans_data = plans_data or {}
+    return {
+        "query_plans_captured": plans_data.get("plans_captured", 0),
+        "plan_capture_failures": plans_data.get("capture_failures", 0),
+        "plan_capture_errors": [dict(error) for error in plans_data.get("errors") or [] if isinstance(error, dict)],
+    }
 
 
 def _reconstruct_query_results(
@@ -676,12 +809,7 @@ def _reconstruct_query_results(
                 result["error_type"] = error.get("type")
                 result["error_message"] = error.get("message")
 
-        _attach_plan(
-            result,
-            _lookup_plan_entry(plan_entries, query_id, q.get("stream", 0), q.get("test_type")),
-            iteration=q.get("iter"),
-            run_type=q.get("run_type"),
-        )
+        _attach_plan(result, plan_entry_for_execution(plan_entries, q))
         results.append(result)
 
     for error in errors_list:
@@ -701,6 +829,24 @@ def _reconstruct_query_results(
     return results
 
 
+def plan_entry_for_execution(plan_entries: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
+    entry = _lookup_plan_entry(plan_entries, row.get("id"), row.get("stream", 0), row.get("test_type"), row.get("run"))
+    if entry and _plan_binds(entry, row.get("iter"), row.get("run_type"), row.get("stream", 0)):
+        return entry
+    return None
+
+
+def _plan_binds(entry: dict[str, Any], iteration: Any, run_type: Any, stream: Any = None) -> bool:
+    recorded_iteration = entry.get("iteration")
+    if recorded_iteration is not None:
+        if iteration is not None and recorded_iteration != iteration:
+            return False
+        if stream is not None and entry.get("stream") is not None and str(entry["stream"]) != str(stream):
+            return False
+    recorded_run_type = entry.get("run_type")
+    return not (recorded_run_type and run_type and recorded_run_type != run_type)
+
+
 def _attach_plan(
     result: dict[str, Any],
     plan_entry: dict[str, Any] | None,
@@ -708,26 +854,43 @@ def _attach_plan(
     iteration: Any = None,
     run_type: Any = None,
 ) -> None:
-    if not plan_entry:
+    if not plan_entry or not _plan_binds(plan_entry, iteration, run_type):
         return
-    recorded_iteration = plan_entry.get("iteration")
-    if recorded_iteration is not None and iteration is not None and recorded_iteration != iteration:
-        return
-    recorded_run_type = plan_entry.get("run_type")
-    if recorded_run_type and run_type and recorded_run_type != run_type:
-        return
+
+    if plan_entry.get("capture_time_ms") is not None:
+        result["plan_capture_time_ms"] = plan_entry["capture_time_ms"]
 
     plan_dict = plan_entry.get("plan")
     if isinstance(plan_dict, dict) and "logical_root" in plan_dict:
         result["query_plan"] = QueryPlanDAG.from_dict(plan_dict)
     elif plan_dict is not None:
+        parsed = _parse_saved_polars_plan(plan_dict, str(result.get("query_id", "")))
+        if parsed is not None:
+            result["query_plan"] = parsed
+            result["plan_fingerprint"] = parsed.plan_fingerprint
+            result["plan_fingerprint_normalized"] = parsed.normalized_fingerprint
+            return
         result["query_plan_raw"] = plan_dict
     if plan_entry.get("fingerprint"):
         result["plan_fingerprint"] = plan_entry["fingerprint"]
     if plan_entry.get("fingerprint_normalized"):
         result["plan_fingerprint_normalized"] = plan_entry["fingerprint_normalized"]
-    if plan_entry.get("capture_time_ms") is not None:
-        result["plan_capture_time_ms"] = plan_entry["capture_time_ms"]
+
+
+def _parse_saved_polars_plan(plan: Any, query_id: str) -> QueryPlanDAG | None:
+    if not isinstance(plan, dict) or str(plan.get("platform", "")).lower().removesuffix("-df") != "polars":
+        return None
+    text = plan.get("plan_text")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    try:
+        parsed = PolarsQueryPlanParser().parse_explain_output(query_id, text)
+    except PlanParseError as exc:
+        logger.debug("Saved Polars plan for %s stays text: %s", query_id, exc)
+        return None
+    if parsed is not None:
+        parsed.raw_explain_output = text
+    return parsed
 
 
 def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:
@@ -744,15 +907,14 @@ def _index_plan_entries(plans_data: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _lookup_plan_entry(
-    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None
+    plan_entries: dict[str, Any], query_id: Any, stream_id: Any, test_type: Any = None, run: Any = None
 ) -> dict[str, Any] | None:
     if query_id is None:
         return None
     entry = plan_entries.get(normalize_query_id(query_id))
     if entry is None or "plan" in entry:
         return entry
-    qualified_stream = f"{stream_id}:{test_type or ''}"
-    qualified = entry.get(qualified_stream)
+    qualified = entry.get(plan_variant_segment(stream_id, test_type, run))
     if qualified is not None:
         return qualified
     return entry.get(str(stream_id))
@@ -760,6 +922,15 @@ def _lookup_plan_entry(
 
 def iter_query_results(results: Any) -> list[dict[str, Any]]:
     return list(getattr(results, "query_results", None) or [])
+
+
+def find_plan_execution(results: Any, query_id: str) -> dict[str, Any] | None:
+    target = normalize_query_id(query_id)
+    matches = [qr for qr in iter_query_results(results) if normalize_query_id(qr.get("query_id", "")) == target]
+    return next(
+        (qr for qr in matches if qr.get("query_plan") is not None or qr.get("query_plan_raw") is not None),
+        matches[0] if matches else None,
+    )
 
 
 _RECONSTRUCTED_PHASES = frozenset(
@@ -811,7 +982,7 @@ def _reconstruct_throughput_phase(data: dict[str, Any]) -> ThroughputTestPhase:
         streams=streams,
         total_queries_executed=0,
         throughput_at_size=None,
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
         errors=list(data.get("errors", [])),
         outstanding_work=(
             {
@@ -850,7 +1021,7 @@ def _reconstruct_maintenance_phase(data: dict[str, Any]) -> MaintenanceTestPhase
         query_executions=[],
         seed=data.get("seed"),
         maintenance_method=data.get("maintenance_method"),
-        success=data.get("status") == "COMPLETED",
+        success=str(data.get("status")).upper() == "COMPLETED",
     )
 
 
@@ -872,7 +1043,7 @@ def _reconstruct_power_phase(
         refresh_functions=power_data.get("refresh_functions"),
         validation=power_data.get("validation"),
         query_count=power_data.get("query_count"),
-        success=power_data.get("status") == "COMPLETED",
+        success=str(power_data.get("status")).upper() == "COMPLETED",
     )
 
 

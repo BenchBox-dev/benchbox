@@ -179,7 +179,7 @@ class StarRocksWorkloadMixin:
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         from benchbox.platforms.base.data_loading import DataLoader
 
-        target = StreamLoadTarget(self.host, self.http_port, self.database, self.username, self.password)
+        target = StreamLoadTarget(self.host, self.http_port, self.database, self.username, self.password, self.port)
 
         def starrocks_handler_factory(file_path, adapter, benchmark_instance, table_name=None, data_source=None):
             base_ext = FileFormatRegistry.get_base_data_extension(file_path)
@@ -234,17 +234,12 @@ class StarRocksWorkloadMixin:
             cursor.close()
 
     def _get_existing_tables(self, connection) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            try:
-                cursor.execute("SHOW TABLES")
-                tables = [row[0].lower() for row in cursor.fetchall()]
-                return tables
-            finally:
-                cursor.close()
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+            cursor.execute("SHOW TABLES")
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def execute_query(
         self,

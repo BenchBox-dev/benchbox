@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -16,14 +17,17 @@ from benchbox.core.config_inheritance import (
     resolve_dialect_for_query_translation,
 )
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.duckdb_paths import duckdb_path_list
 
 duckdb: Any = None
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_platform_config_builder
-from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views
+from .base.data_loading import parquet_loader_files
+from .duckdb import _build_duckdb_ctas_sort_sql, _create_duckdb_external_views, _duckdb_external_sources
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -54,6 +58,8 @@ _build_motherduck_config = make_platform_config_builder(
 class MotherDuckAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    reads_duckdb_path_patterns = True
+    previews_external_views = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     applied_system_defaults = frozenset({"memory_limit"})
@@ -198,6 +204,9 @@ class MotherDuckAdapter(PlatformAdapter):
             parts = [str(row[1]) for row in rows]
             return "\n".join(parts) if parts else None
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             logger.debug(f"Failed to get MotherDuck query plan: {e}")
             return None
 
@@ -330,13 +339,16 @@ class MotherDuckAdapter(PlatformAdapter):
         row_counts: dict[str, int] = {}
         effective_tuning = self.unified_tuning_configuration if self.tuning_enabled else None
 
-        for table_file in data_dir.glob("*.parquet"):
-            table_name = table_file.stem
+        tables = parquet_loader_files("motherduck", data_dir, ())
+        missing = sorted(table for table, files in tables.items() if not files)
+        if missing:
+            raise ValueError(f"MotherDuck loads only Parquet files, and {data_dir} has none for: {', '.join(missing)}")
 
-            logger.info(f"Loading {table_name} from {table_file}")
+        for table_name, table_files in tables.items():
+            logger.info(f"Loading {table_name} from {len(table_files)} file(s)")
             connection.execute(f"""
                 INSERT INTO {table_name}
-                SELECT * FROM read_parquet('{table_file}')
+                SELECT * FROM read_parquet({duckdb_path_list(table_files)}, hive_partitioning=false)
             """)
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
@@ -348,6 +360,12 @@ class MotherDuckAdapter(PlatformAdapter):
 
         load_time = time.perf_counter() - start_time
         return row_counts, load_time, None
+
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return duckdb_relation_kinds(connection, names)
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return _duckdb_external_sources(tables)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

@@ -309,6 +309,7 @@ class _DF:
 class _FakeSpark:
     def __init__(self):
         self.queries = []
+        self.conf = MagicMock()
 
     def sql(self, query):
         self.queries.append(query)

@@ -52,13 +52,13 @@ class TestRegistryOwnsPresortDefaults:
 
 class TestCliNoLongerHardcodesSortKeys:
     def test_run_command_carries_no_benchmark_column_literals(self):
-        source = (REPO_ROOT / "benchbox/cli/commands/run.py").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "benchbox/cli/run_platform_resolution.py").read_text(encoding="utf-8")
 
         assert "l_shipdate" not in source
         assert "ss_sold_date_sk" not in source
 
     def test_run_command_reads_the_registry(self):
-        source = (REPO_ROOT / "benchbox/cli/commands/run.py").read_text(encoding="utf-8")
+        source = (REPO_ROOT / "benchbox/cli/run_platform_resolution.py").read_text(encoding="utf-8")
 
         assert "get_presort_table_configs" in source
 
@@ -66,7 +66,7 @@ class TestCliNoLongerHardcodesSortKeys:
 class TestPresortPayloadResolution:
     @staticmethod
     def _resolve(benchmark, presort, tuning_payload=None):
-        from benchbox.cli.commands.run import _resolve_data_organization_payload
+        from benchbox.cli.run_platform_resolution import _resolve_data_organization_payload
 
         return _resolve_data_organization_payload(benchmark, presort, tuning_payload)
 

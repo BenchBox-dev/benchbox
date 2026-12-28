@@ -5,6 +5,7 @@ file_optional_fields:
 - row_groups
 - conversion_options
 - metadata
+- sha256
 manifest_optional_fields:
 - benchmark
 - scale_factor

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import (
     DATA_GENERATION_VERSION,
     compute_base_constants_hash,
@@ -627,15 +628,17 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
     assert manifest_datagen_is_current(legacy_manifest, benchmark="h2odb") is True
     assert manifest_datagen_is_current(legacy_manifest, benchmark="h2odb", expected_backend="legacy") is True
 
+    h2odb_stamp = registry_output_stamp("h2odb", 0.01, "vec-1.0")
     native_manifest = DataGenerationManifest(
         output_dir=tmp_path,
         benchmark="h2odb",
-        scale_factor=1.0,
+        scale_factor=0.01,
         generator_backend="native",
         generator_backend_version="vec-1.0",
         parquet_writer="benchbox-pyarrow-streaming-v2",
         parquet_row_group_size=122880,
         formats=["parquet"],
+        extra_metadata=h2odb_stamp,
     ).to_dict()
     assert native_manifest["generator_backend"] == "native"
     assert native_manifest["generator_backend_version"] == "vec-1.0"
@@ -647,7 +650,8 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
         backend_version="vec-1.0",
         parquet_writer="benchbox-pyarrow-streaming-v2",
         parquet_row_group_size=122880,
-        scale_factor=1.0,
+        scale_factor=0.01,
+        output_stamp=h2odb_stamp,
     )
     assert manifest_datagen_is_current(native_manifest, benchmark="h2odb", expected_backend="native") is True
     assert manifest_datagen_is_current(native_manifest, benchmark="h2odb", expected_backend="legacy") is False
@@ -655,12 +659,12 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
     from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
 
     legacy_tpch = DataGenerationManifest(
-        output_dir=tmp_path, benchmark="tpch", scale_factor=1.0, formats=["tbl"]
+        output_dir=tmp_path, benchmark="tpch", scale_factor=0.1, formats=["tbl"]
     ).to_dict()
     native_tpch = DataGenerationManifest(
         output_dir=tmp_path,
         benchmark="tpch",
-        scale_factor=1.0,
+        scale_factor=0.1,
         formats=["tbl"],
         generator_backend="native",
         generator_backend_version="0.1.0",
@@ -672,7 +676,7 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
     legacy_tpch_parquet = DataGenerationManifest(
         output_dir=tmp_path,
         benchmark="tpch",
-        scale_factor=1.0,
+        scale_factor=0.1,
         formats=["tbl", "parquet"],
         parquet_writer="benchbox-pyarrow-streaming-v2",
         parquet_row_group_size=122880,
@@ -680,7 +684,7 @@ def test_manifest_emits_optional_backend_fields_without_breaking_legacy(tmp_path
     native_tpch_parquet = DataGenerationManifest(
         output_dir=tmp_path,
         benchmark="tpch",
-        scale_factor=1.0,
+        scale_factor=0.1,
         formats=["tbl", "parquet"],
         generator_backend="native",
         generator_backend_version="0.1.0",
@@ -829,17 +833,18 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
 
     native_tpc_stamp = current_datagen_stamp("tpch", backend="native", backend_version="0.1.0")
     assert "generator_binary_sha256" not in native_tpc_stamp
-    native_tpc_manifest = {"benchmark": "tpch", "scale_factor": 1.0, "formats": ["tbl"], **native_tpc_stamp}
+    native_tpc_manifest = {"benchmark": "tpch", "scale_factor": 0.1, "formats": ["tbl"], **native_tpc_stamp}
     assert manifest_datagen_is_current(native_tpc_manifest, benchmark="tpch", expected_backend="native") is True
     assert manifest_datagen_is_current(native_tpc_manifest, benchmark="tpch", expected_backend="legacy") is True
     assert manifest_datagen_is_current(native_tpc_manifest, benchmark="tpch") is True
 
     native_tpc_parquet = {
         "benchmark": "tpch",
-        "scale_factor": 1.0,
+        "scale_factor": 0.1,
         "formats": ["parquet"],
         "parquet_writer": "benchbox-datagen-0",
         **native_tpc_stamp,
+        **registry_output_stamp("tpch", 0.1, None),
     }
     assert manifest_datagen_is_current(native_tpc_parquet, benchmark="tpch") is False
     assert manifest_datagen_is_current(native_tpc_parquet, benchmark="tpch", expected_backend="legacy") is False
@@ -847,7 +852,7 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
 
     unverified_version_tpc = {
         "benchmark": "tpch",
-        "scale_factor": 1.0,
+        "scale_factor": 0.1,
         "formats": ["tbl"],
         **current_datagen_stamp("tpch", backend="native", backend_version="5.0.0"),
     }
@@ -867,26 +872,28 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
         "tables": {"trips": {"formats": {"tbl": [{"path": "trips.tbl", "size_bytes": 4}]}}},
         **current_datagen_stamp("h2odb"),
     }
+    h2o_manifest["scale_factor"] = 0.01
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(h2o_manifest))
 
     class _Benchmark:
         output_dir = tmp_path
         tables = None
 
-    cfg_default = BenchmarkConfig(name="h2odb", display_name="H2ODB", scale_factor=1.0, options={})
+    cfg_default = BenchmarkConfig(name="h2odb", display_name="H2ODB", scale_factor=0.01, options={})
     cfg_legacy = BenchmarkConfig(
-        name="h2odb", display_name="H2ODB", scale_factor=1.0, options={"datagen_backend": "legacy"}
+        name="h2odb", display_name="H2ODB", scale_factor=0.01, options={"datagen_backend": "legacy"}
     )
     cfg_native = BenchmarkConfig(
-        name="h2odb", display_name="H2ODB", scale_factor=1.0, options={"datagen_backend": "native"}
+        name="h2odb", display_name="H2ODB", scale_factor=0.01, options={"datagen_backend": "native"}
     )
     assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (True, "present")
     assert _validate_manifest_if_present(_Benchmark(), cfg_legacy)[::2] == (True, "present")
     assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (False, "present")
 
+    h2o_stamp = registry_output_stamp("h2odb", 0.01, "vec-1.0")
     native_h2o_manifest = {
         "benchmark": "h2odb",
-        "scale_factor": 1.0,
+        "scale_factor": 0.01,
         "formats": ["parquet"],
         "tables": {"trips": {"formats": {"tbl": [{"path": "trips.tbl", "size_bytes": 4}]}}},
         "generator_backend": "native",
@@ -895,9 +902,11 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
             "h2odb",
             backend="native",
             backend_version="vec-1.0",
-            scale_factor=1.0,
+            scale_factor=0.01,
+            output_stamp=h2o_stamp,
         ),
         **current_datagen_stamp("h2odb", backend="native", backend_version="vec-1.0"),
+        **h2o_stamp,
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(native_h2o_manifest))
     assert _validate_manifest_if_present(_Benchmark(), cfg_default)[::2] == (False, "present")
@@ -905,14 +914,14 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     assert _validate_manifest_if_present(_Benchmark(), cfg_native)[::2] == (True, "present")
 
     result_native = _attach_datagen_version(
-        make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=1.0),
+        make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=0.01),
         _Benchmark(),
         config=cfg_native,
     )
     assert result_native.data_generation_hash == native_h2o_manifest["data_generation_identity_hash"]
 
     result_legacy = _attach_datagen_version(
-        make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=1.0),
+        make_benchmark_results(benchmark_id="h2odb", benchmark_name="h2odb", scale_factor=0.01),
         _Benchmark(),
         config=cfg_legacy,
     )
@@ -924,7 +933,7 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     (tpch_dir / "customer.tbl").write_bytes(b"1|a\n")
     legacy_tpch_manifest = {
         "benchmark": "tpch",
-        "scale_factor": 1.0,
+        "scale_factor": 0.1,
         "formats": ["tbl"],
         "tables": {"customer": {"formats": {"tbl": [{"path": "customer.tbl", "size_bytes": 4}]}}},
         **current_datagen_stamp("tpch"),
@@ -938,19 +947,12 @@ def test_backend_reuse_safety_and_native_tpc_manifest_provenance(tmp_path: Path)
     cfg_tpch_native_verified = BenchmarkConfig(
         name="tpch",
         display_name="TPC-H",
-        scale_factor=1.0,
-        options={"datagen_backend": "native", "datagen_backend_version": "0.1.0"},
-    )
-    cfg_tpch_native_unverified = BenchmarkConfig(
-        name="tpch",
-        display_name="TPC-H",
-        scale_factor=1.0,
-        options={"datagen_backend": "native", "datagen_backend_version": "5.0.0"},
+        scale_factor=0.1,
+        options={"datagen_backend": "native"},
     )
     assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_verified)[::2] == (True, "present")
-    assert _validate_manifest_if_present(_TpchBenchmark(), cfg_tpch_native_unverified)[::2] == (False, "present")
     tpch_result = _attach_datagen_version(
-        make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", scale_factor=1.0),
+        make_benchmark_results(benchmark_id="tpch", benchmark_name="tpch", scale_factor=0.1),
         _TpchBenchmark(),
         config=cfg_tpch_native_verified,
     )

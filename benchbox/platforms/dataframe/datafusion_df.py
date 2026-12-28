@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 try:
     import datafusion
-    from datafusion import SessionContext, functions as f, lit
+    from datafusion import SessionContext, WindowFrame, functions as f, lit
+    from datafusion.common import NullTreatment
     from datafusion.expr import Window
 
     try:
@@ -25,6 +27,8 @@ try:
 except ImportError:
     datafusion = None
     SessionContext = None
+    WindowFrame = None
+    NullTreatment = None
     SessionConfig = None
     Window = None
     lit = None
@@ -33,6 +37,7 @@ except ImportError:
     DATAFUSION_DF_AVAILABLE = False
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as col, datafusion_identifier
 from benchbox.platforms.dataframe.expression_family import (
@@ -42,8 +47,10 @@ from benchbox.platforms.dataframe.shared_loading import (
     dialect_preserves_empty_strings,
     resolve_empty_string_restore_columns,
 )
+from benchbox.platforms.dataframe.unified_frame import datafusion_average
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
+    detect_compression,
     detect_data_format,
     has_trailing_delimiter,
     strip_compression_suffix,
@@ -62,6 +69,29 @@ else:
     DataFusionDF = Any
     DataFusionLazyDF = Any
     DataFusionExpr = Any
+
+
+def _decimals_as_float_where_mixed(dataframes: Sequence[DataFusionLazyDF]) -> Sequence[DataFusionLazyDF]:
+    schemas = [df.schema() for df in dataframes]
+    mixed = {
+        index
+        for index in range(len(schemas[0]))
+        if any(pa.types.is_decimal(schema.field(index).type) for schema in schemas)
+        and any(pa.types.is_floating(schema.field(index).type) for schema in schemas)
+    }
+    if not mixed:
+        return dataframes
+    return [
+        df.select(
+            *(
+                col(field.name).cast(pa.float64()).alias(field.name)
+                if index in mixed and pa.types.is_decimal(field.type)
+                else col(field.name)
+                for index, field in enumerate(schema)
+            )
+        )
+        for df, schema in zip(dataframes, schemas)
+    ]
 
 
 class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusionLazyDF, DataFusionExpr]):
@@ -126,6 +156,11 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
     @property
     def platform_name(self) -> str:
         return "DataFusion"
+
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.datafusion_df_tpcdi import DataFusionDataFrameTPCDIHooks
+
+        return DataFusionDataFrameTPCDIHooks()
 
     @property
     def session_ctx(self) -> SessionContext:
@@ -274,7 +309,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return f.sum(col(column))
 
     def mean(self, column: str) -> DataFusionExpr:
-        return f.avg(col(column))
+        return datafusion_average(col(column))
 
     def count(self, column: str | None = None) -> DataFusionExpr:
         if column:
@@ -299,7 +334,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         temporal_columns: dict[str, str] | None = None,
     ) -> DataFusionLazyDF:
         path = Path(path)
-        path_str = str(path)
+        path_str = path.absolute().as_uri()
         format_type = detect_data_format(path)
 
         if format_type == "tbl":
@@ -324,6 +359,8 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 path_str,
                 has_header=has_header,
                 delimiter=delimiter,
+                file_extension="",
+                file_compression_type=detect_compression(path),
             )
         except TypeError:
             df = self.session_ctx.read_csv(path_str)
@@ -346,7 +383,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         has_header: bool,
         column_names: list[str] | None,
     ) -> DataFusionLazyDF | None:
-        path_str = str(path)
+        path_str = path.absolute().as_uri()
         extension = strip_compression_suffix(path).suffix
 
         try:
@@ -380,7 +417,6 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         import pyarrow.csv as pv
 
         from benchbox.utils.compression import CompressionError, CompressionManager
-        from benchbox.utils.file_format import detect_compression
 
         has_trailing = False
         if column_names:
@@ -435,7 +471,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return df
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
-        return self.session_ctx.read_parquet(str(path))
+        return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")
 
     def collect(self, df: DataFusionLazyDF) -> DataFusionDF:
         batches = df.collect()
@@ -546,7 +582,7 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
             partition_by=partition_exprs if partition_exprs else None,
             order_by=order_exprs,
         )
-        return f.avg(col(column)).over(window)
+        return datafusion_average(col(column)).over(window)
 
     def window_count(
         self,
@@ -664,12 +700,68 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         )
         return f.cume_dist().over(window)
 
+    @staticmethod
+    def _ordered_window(order_by: Sequence[OrderKey], partition_by: Sequence[str], frame: Any = None) -> DataFusionExpr:
+        return Window(
+            partition_by=[col(name) for name in partition_by] or None,
+            order_by=[
+                col(key.column).sort(ascending=not key.descending, nulls_first=not key.nulls_last) for key in order_by
+            ],
+            window_frame=frame,
+        )
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> DataFusionExpr:
+        return f.row_number().over(self._ordered_window(order_by, partition_by))
+
+    def ordered_lead(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> DataFusionExpr:
+        return f.lead(col(column), 1).over(self._ordered_window(order_by, partition_by))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> DataFusionExpr:
+        window = self._ordered_window(order_by, partition_by, WindowFrame("rows", None, 0))
+        return f.last_value(col(column), null_treatment=NullTreatment.IGNORE_NULLS).over(window)
+
+    def with_calendar_window(
+        self,
+        df: DataFusionLazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> DataFusionLazyDF:
+        preceding = pa.scalar((months, -1, 0), type=pa.month_day_nano_interval())
+        current = pa.scalar((0, 0, 0), type=pa.month_day_nano_interval())
+        window = self._ordered_window([OrderKey(order_by)], partition_by, WindowFrame("range", preceding, current))
+        return df.with_columns(
+            *[
+                getattr(f, aggregate.kind)(col(aggregate.column)).over(window).alias(name)
+                for name, aggregate in aggregates.items()
+            ]
+        )
+
+    def cast_arrow_type(self, column: DataFusionExpr, arrow_type: Any) -> DataFusionExpr:
+        return column.cast(arrow_type)
+
+    def parse_text(self, column: DataFusionExpr, arrow_type: Any) -> DataFusionExpr:
+        return column.cast(arrow_type)
+
+    def arrow_to_native(self, table: Any) -> DataFusionLazyDF:
+        return self.session_ctx.from_arrow(table)
+
+    def native_to_arrow(self, df: DataFusionLazyDF) -> Any:
+        return df.to_arrow_table()
+
     def union_all(self, *dataframes: DataFusionLazyDF) -> DataFusionLazyDF:
         if len(dataframes) == 0:
             raise ValueError("At least one DataFrame required for union")
         if len(dataframes) == 1:
             return dataframes[0]
 
+        dataframes = _decimals_as_float_where_mixed(dataframes)
         result = dataframes[0]
         for df in dataframes[1:]:
             result = result.union(df)

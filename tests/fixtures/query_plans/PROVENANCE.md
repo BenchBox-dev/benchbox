@@ -13,6 +13,46 @@ file for fast no-credential coverage, add the captured file alongside it,
 and flip `validated_against_live` to `true` with the engine/version noted
 in `models`.
 
+## Platform and execution-mode evidence
+
+This inventory covers the 49 SQL and 18 DataFrame entries advertised at
+`8ad17e63b9`, plus the deprecated `clickhouse` SQL alias. A shared parser
+does not verify an engine. A recorded plan verifies only the shapes in the
+fixture, not the engine's current release or every field it can print.
+
+| Mode | Platforms | Evidence and limits |
+|---|---|---|
+| SQL | `duckdb`, `sqlite`, `postgresql`, `datafusion`, `cedardb`, `questdb` | Captured cases in `tests/unit/query_plans/parser_conformance/`. Checks include field changes, public export and reload. PostgreSQL does not print the limit value; SQLite's query plan omits most expressions. |
+| SQL | `clickhouse-server`, `trino`, `presto` | Recorded shapes below and live plan assertions in [run 52188813131](https://github.com/BenchBox-dev/BenchBox/actions/runs/52188813131). |
+| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Doris capture uses SHAPE PLAN, not the more detailed VERBOSE examples. |
+| SQL | `gizmosql`, `hardcharger` | Local single-node probes on GizmoSQL 1.42.5 and Hardcharger 2.15.1: filtered grouped scan, static and analyzed, repeated and changed predicate. No distributed verification. |
+| SQL | `motherduck`, `ducklake`, `citus`, `paradedb`, `pg-duckdb`, `pg-mooncake`, `timescaledb` | Unverified derivatives. The PostgreSQL parser does not traverse Citus worker plans or embedded DuckDB execution plans. |
+| SQL | `athena`, `starburst`, `clickhouse-cloud`, `clickhouse` (deprecated), `databricks`, `databricks-df`, `pyspark`, `lakesail`, `velox` | Unverified routes. Neither SQL parser reuse nor a different execution mode establishes support. |
+| SQL | `bigquery`, `fabric_dw`, `firebolt`, `redshift`, `snowflake`, `synapse` | Unverified. Constructed examples are not engine captures. |
+| SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |
+| DataFrame | `polars`, `datafusion` | Real frames in the parser and captured-content tests. Polars reports the optimized plan, not proof of GPU or streaming execution. |
+| DataFrame | `lakesail` | Recorded Spark Connect plans below. |
+| DataFrame | `pyspark` | Unverified. SQL fixtures do not prove DataFrame capture. |
+| DataFrame | `pandas`, `dask`, `cudf` | No BenchBox plan capture. Dask itself is lazy. |
+| DataFrame | `athena-spark`, `databricks`, `databricks-df`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-spark`, `glue`, `quanton`, `snowpark-connect`, `synapse-spark` | Advertised but not selectable through the DataFrame adapter factory. |
+
+Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
+export, reload and comparison. Its additional recorded cases check that
+different shapes remain distinguishable. They do not establish field-level
+coverage for those parsers. The independent field expectations live in
+`test_captured_plan_semantics.py` and `test_captured_plan_content.py`.
+
+Do not publish companions where the plan names the parser instead of the
+engine. The recorded ClickHouse Local, ClickHouse Server and LakeSail
+cases reload and compare but fail strict seed intake for this reason.
+
+For analyzed steps, DuckDB and local GizmoSQL provide operator seconds
+summed over threads. PostgreSQL reports inclusive milliseconds per loop.
+CedarDB reports rows per operator but time per pipeline. MotherDuck and
+Hardcharger lack a verified interpretation across deployment modes; the
+tree shows row counts without claiming a time. The PostgreSQL wrappers'
+measurements do not describe the work inside an embedded DuckDB plan.
+
 ## Parser validation status
 
 Captured fixtures (`<engine>_captured_<shape>.<ext>`, shapes `scan_filter`,
@@ -27,13 +67,22 @@ replaced with `/tmp/spark-warehouse` and QuestDB tables carry an `lpv_` prefix.
 | Parser | Fixture(s) | Live-validated |
 |---|---|---|
 | Presto/Trino (`presto_trino.py`) | synthetic: `presto_explain_sample.json`, `trino_explain_sample.json`, `trino_distributed_explain_sample.json`, `athena_explain_sample.json`; captured: `trino_captured_*.json`, `presto_captured_*.json` | Trino 484 (`EXPLAIN (FORMAT JSON)`, memory catalog): Yes. Presto 0.299 (`prestodb/presto`, `EXPLAIN (FORMAT JSON)`, memory catalog): Yes (`presto_captured_*.json`). Athena: No (cloud service, not reachable without credentials) |
+| Trino distributed ORDER BY (`presto_trino.py`) | synthetic: `trino_distributed_orderby_sample.json`, built on Trino's fragment format with a `RemoteMerge` exchange | No |
+| DuckDB (`duckdb.py`) | captured: `duckdb_pushdown_filter.json` | DuckDB 2.0.1 `EXPLAIN (FORMAT JSON)`, TPC-H SF 0.01: Yes |
+| DataFusion (`datafusion.py`) | captured: `datafusion_collectleft_*.txt` | DataFusion 55.0.0 `EXPLAIN` over in-memory TPC-H SF 0.01 tables: Yes |
 | ClickHouse (`clickhouse.py`) | synthetic: `clickhouse_explain_plan_sample.txt`, `clickhouse_explain_pipeline_sample.txt`; captured: `clickhouse_captured_*.txt`, `clickhouse_pipeline_captured_*.txt`, `clickhouse_chdb_captured_*.txt` | ClickHouse 25.8.33.6 server (`EXPLAIN PLAN`): Yes. `EXPLAIN PIPELINE` on the same server: Yes. chdb 3.7.2 (ClickHouse 25.8.2.1) local mode `EXPLAIN PLAN`: Yes. The repository-locked chdb 4.1.6 still fails to load on this macOS host (`dlopen ... mis-aligned LINKEDIT string pool`), so the local capture used a throwaway `uv run --with chdb==3.7.2` environment |
 | Spark (`spark.py`) | synthetic: `spark_explain_sample.txt`; captured: `spark_captured_*.txt` | Spark 4.2.0 `local[1]` (`EXPLAIN EXTENDED`): Yes |
 | LakeSail (`spark.py` via the `lakesail` registration) | captured: `lakesail_captured_*.txt` | LakeSail Sail through `pysail` 0.7.3 over Spark Connect, DataFrame `explain(extended=True)` captured with the DataFrame adapter's own `capture_query_plan`: Yes. Physical plans are DataFusion-style (`DataSourceExec`, `HashJoinExec`), so scans are named from the logical-plan `TableScan` names when present (catalog tables, directory-per-table) and from the file stem for `read.parquet` temp views over flat `<table>.parquet` files (`lakesail_flat_captured_*.txt`) |
 | Databend (`databend.py`) | synthetic: `databend_explain_sample.txt`; captured: `databend_captured_*.txt` | Databend Query v1.2.881 (`EXPLAIN`): Yes |
 | QuestDB (`questdb.py`) | synthetic: `questdb_explain_sample.txt`; captured: `questdb_captured_*.txt` | QuestDB 9.3.5 (`EXPLAIN`): Yes |
 | Doris (`doris.py`) | synthetic: `doris_shape_plan_sample.txt`; captured: `doris_captured_*.txt`, `doris_verbose_captured_*.txt` | Apache Doris 4.0.3 (`EXPLAIN SHAPE PLAN`): Yes. `EXPLAIN VERBOSE` (`doris_verbose_captured_*.txt`, including semi/anti/left join, top-n, window, intersect and except samples): Yes |
+| CedarDB (`cedardb.py`) | captured: `cedardb_captured_*.txt` (four TPC-H and TPC-DS queries on empty tables) | CedarDB v2026-12-02 (`EXPLAIN (FORMAT JSON, VERBOSE)`): Yes |
 | SingleStore (`singlestore.py`) | synthetic: `singlestore_explain_sample.txt`; captured: `singlestore_captured_*.txt` | SingleStore `singlestoredb-dev` image (memsql_version 10.8.1, linux/amd64): Yes |
+
+`*_shapes_captured.json` and `clickhouse_chdb_actions_captured.json` hold
+several captured plans each, with the engine version and statement in their
+`models` field. Velox is **unverified**: it shares the Spark parser, but no
+output from a real Velox session has been captured.
 
 Live hooks: `tests/integration/test_plan_capture_synthetic_parsers_live.py`
 (Presto/Trino, ClickHouse, Spark) and

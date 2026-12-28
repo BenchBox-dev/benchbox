@@ -62,3 +62,7 @@ finding"). Recheck these when the pinned Theseus version changes.
 3. **"Reviewer process is blocked".** A review reporting "review stopped, a
    reviewer process is blocked" does not retry by itself. Comment `/review` to
    restart it.
+4. **Closing a `soundness-review-gap` issue.** Fix it in a pull request that says
+   `Fixes #<this issue>`, or close the issue with a comment linking the evidence
+   that it is already fixed or was not a defect. See section 6 of
+   [`merge-and-trunk-governance.md`](../internal/merge-and-trunk-governance.md#6-post-merge-soundness-digest).

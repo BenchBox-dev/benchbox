@@ -623,6 +623,7 @@ class PlatformRegistry:
         importlib.import_module("benchbox.sql_compat.rules.benchmark_gate.questdb_gate")
         importlib.import_module("benchbox.sql_compat.rules.benchmark_gate.spark_gate")
         importlib.import_module("benchbox.sql_compat.rules.benchmark_gate.velox_gate")
+        importlib.import_module("benchbox.sql_compat.rules.benchmark_gate.vector_search_gate")
         from benchbox.sql_compat.actions import CompatAction
         from benchbox.sql_compat.context import Phase
         from benchbox.sql_compat.registry import REGISTRY
@@ -693,7 +694,9 @@ class PlatformRegistry:
 
     @classmethod
     def get_benchmark_block_reason(cls, platform_name: str, benchmark: str) -> str | None:
-        return cls.get_unsupported_benchmarks(platform_name).get(benchmark)
+        from benchbox.core.run_service import decimal_refusal
+
+        return decimal_refusal(platform_name, benchmark) or cls.get_unsupported_benchmarks(platform_name).get(benchmark)
 
     @classmethod
     def is_benchmark_supported(cls, platform_name: str, benchmark: str) -> bool:

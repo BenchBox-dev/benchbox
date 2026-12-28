@@ -1,8 +1,7 @@
 services:
   databend:
-    image: ${DATABEND_IMAGE:-datafuselabs/databend:v1.2.881@sha256:847b20b0cfbadaa8dd87fc5c023db1d07042e9be6231dfc8303e75feefd94bf8}
+    image: ${DATABEND_IMAGE:-datafuselabs/databend:v1.2.925-patch-16@sha256:774162ffbe628b6fd4dfdc473d4cd572d24c5d2916b30cdfc4793c69c7aece07}
     environment:
-      QUERY_STORAGE_TYPE: fs
       QUERY_DEFAULT_USER: benchbox
       QUERY_DEFAULT_PASSWORD: benchbox
     ports:

@@ -38,7 +38,6 @@ def test_singlestore_joinorder_is_pruned_with_the_oom_evidence():
         "write_primitives",
         "tpchavoc",
         "nyctaxi",
-        "vector_search",
         "metadata_primitives",
         "tpcds_obt",
     ],

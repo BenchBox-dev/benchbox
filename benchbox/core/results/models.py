@@ -407,6 +407,7 @@ _TPCDI_AUDIT_RULE_FIELDS = frozenset(
         "data_generation_hash",
         "data_generator_backend",
         "data_generator_backend_version",
+        "data_generator_output_contract",
         "manifest_hash",
         "tpcdi",
         "tpcdi_metrics",
@@ -437,11 +438,15 @@ class BenchmarkResults:
     data_generation_version: int | None = None
     data_generation_hash: str | None = None
     data_generation_seed: int | None = None
+    vector_dimensions: int | None = field(default=None, kw_only=True)
+    vector_layout: dict[str, Any] | None = field(default=None, kw_only=True)
     data_generator_backend: str | None = None
     data_generator_backend_version: str | None = None
+    data_generator_output_contract: dict[str, Any] | None = None
     power_stream_policy: str | None = None
     query_revisions: dict[str, str] | None = None
     flightdata_source_provenance: dict[str, Any] | None = None
+    vector_search: dict[str, Any] | None = None
     tpcdi: dict[str, Any] | None = None
     tpcdi_metrics: dict[str, float | int] | None = None
     per_query_timings: list[dict[str, Any]] | None = field(default_factory=list)
@@ -509,6 +514,7 @@ class BenchmarkResults:
     total_plan_capture_time_ms: float = 0.0
     avg_plan_capture_overhead_pct: float = 0.0
     max_plan_capture_time_ms: float = 0.0
+    _tpcdi_source_schema_version: str | None = field(default=None, kw_only=True, repr=False)
     execution_context: dict[str, Any] | None = None
     native_comparison: NativeComparison | None = None
     compliance_class: str | None = None

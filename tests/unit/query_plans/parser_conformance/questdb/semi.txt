@@ -1,0 +1,13 @@
+SelectedRecord
+    Hash Join Light
+      condition: c.c_id=o.o_cust
+        PageFrame
+            Row forward scan
+            Frame forward scan on: orders
+        Hash
+            GroupBy vectorized: true workers: 10
+              keys: [c_id]
+              values: [count(*)]
+                PageFrame
+                    Row forward scan
+                    Frame forward scan on: customers

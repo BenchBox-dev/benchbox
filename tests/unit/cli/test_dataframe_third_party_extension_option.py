@@ -21,10 +21,6 @@ OPTION = "allow_third_party_extensions"
 DATAFRAME_PLATFORMS = ["polars", "pandas", "cudf", "dask", "datafusion", "pyspark", "lakesail"]
 
 
-class AdapterReached(Exception):
-    pass
-
-
 @pytest.fixture(autouse=True)
 def _drivers_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
@@ -85,10 +81,11 @@ def test_option_reaches_the_dataframe_adapter_constructor(
 ) -> None:
     adapter_class = getattr(dataframe_platforms, adapter_name)
     seen: list[dict[str, Any]] = []
+    initialize = adapter_class.__init__
 
     def spy(self: Any, **kwargs: Any) -> None:
         seen.append(kwargs)
-        raise AdapterReached
+        initialize(self, **kwargs)
 
     monkeypatch.setattr(adapter_class, "__init__", spy)
     _dry_run(tmp_path, platform, f"{OPTION}=true")

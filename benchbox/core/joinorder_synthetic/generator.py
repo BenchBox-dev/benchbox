@@ -20,6 +20,7 @@ PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 
 from benchbox.core.joinorder.schema import JoinOrderSchema
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -28,6 +29,9 @@ from benchbox.utils.native_datagen import (
 
 
 class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, CloudStorageGeneratorMixin):
+    def native_organization_schemas(self) -> dict[str, dict]:
+        return {name: self.schema.get_table_info(name) for name in self.schema.get_table_names()}
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -84,6 +88,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
         self._manifest_row_counts: dict[str, int] = {}
 
     def generate_data(self) -> list[Path]:
+        self.refuse_legacy_organization()
         table_paths = self._handle_cloud_or_local_generation(
             self.output_dir,
             self._generate_data_local,
@@ -105,18 +110,18 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
                 )
         return rows
 
-    def _generate_native(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_native(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         return generate_native_benchmark_tables(
             self,
             "joinorder_synthetic",
             output_dir,
             label="Join Order",
-            schemas={name: self.schema.get_table_info(name) for name in self.schema.get_table_names()},
+            schemas=self.native_organization_schemas(),
             expected_rows=self._expected_native_rows(),
-            entry_metadata={"csv_delimiter": ",", "csv_null_marker": ""},
+            entry_metadata=native_entry_metadata("joinorder_synthetic", 1),
         )
 
-    def _generate_data_local(self, output_dir: Path) -> dict[str, Path]:
+    def _generate_data_local(self, output_dir: Path) -> dict[str, Path | list[Path]]:
         if self.uses_native_datagen:
             output_dir.mkdir(parents=True, exist_ok=True)
             return self._generate_native(output_dir)
@@ -780,7 +785,7 @@ class JoinOrderGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compressio
             "joinorder",
             table_paths,
             self._manifest_row_counts,
-            metadata={"csv_delimiter": ",", "csv_null_marker": ""},
+            metadata=native_entry_metadata("joinorder_synthetic", 1),
         )
 
     def get_table_row_count(self, table_name: str) -> int:

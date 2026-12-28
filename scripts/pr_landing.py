@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import BinaryIO
@@ -537,7 +537,7 @@ def view_pr(
             repo_full,
             str(pr_number),
             "--json",
-            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,reviewDecision,title,body",
+            "number,state,autoMergeRequest,labels,id,headRefName,headRefOid,baseRefName,reviewDecision,title,body",
         ]
     )
     if rc != 0:
@@ -717,20 +717,13 @@ def live_commit_statuses(run: Runner, repo_full: str, head: str) -> dict[str, st
 
 
 def visible_required_failure_reasons(
-    run: Runner, repo_full: str, branch: str, head: str, waiting: frozenset[str] = frozenset()
+    run: Runner, repo_full: str, head: str, evaluations: Mapping[str, check_suites.NameEvaluation]
 ) -> list[str]:
-    required = ruleset_required_contexts(run, repo_full, branch)
-    evaluations = check_suites.evaluate(live_check_runs(run, repo_full, head), required, check_suites.NON_BLOCKING)
     statuses = live_commit_statuses(run, repo_full, head)
     reasons: list[str] = []
-    for name in required:
-        suites = evaluations[name].suites
-        if (
-            name not in waiting
-            and suites
-            and suites[0].completed
-            and suites[0].conclusion not in check_suites.NON_BLOCKING
-        ):
+    for name, item in evaluations.items():
+        suites = item.suites
+        if suites and suites[0].completed and suites[0].conclusion not in check_suites.NON_BLOCKING:
             reasons.append(
                 f"required check {name!r} completed with conclusion {suites[0].conclusion!r} "
                 f"on {head[:9]}; pending checks do not block arming"
@@ -1596,6 +1589,16 @@ def enqueue_pr(
     gate_reasons = theseus_cli.gate_refusals(run, repo_full, pr_number, expected_head, "pr-landing")
     if gate_reasons:
         raise LandingError("; ".join(gate_reasons))
+    import pr_combined_tree
+
+    try:
+        combined = pr_combined_tree.combined_tree_refusals(
+            run, repo_full, pr_number, expected_head, str(current.get("baseRefName") or "develop")
+        )
+    except pr_combined_tree.CombinedTreeError as exc:
+        raise LandingError(str(exc)) from exc
+    if combined:
+        raise LandingError("; ".join(combined))
     rc, out = run(
         [
             "gh",

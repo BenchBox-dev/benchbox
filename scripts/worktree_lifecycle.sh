@@ -346,11 +346,19 @@ finish_worktree() {
     keep_branch_args="--keep-branch"
   fi
 
+  pr_args=""
+  if [ -n "${PR:-}" ]; then
+    case "$PR" in
+      *[!0-9]*) die "PR must be a pull request number, got '$PR'" ;;
+    esac
+    pr_args="--pr $PR"
+  fi
+
   $py_runner "$script_dir/worktree_finish.py" \
     --repo-root "$primary_clone" \
     --worktree-path "$target" \
     --expected-head-oid "$oid_input" \
-    $format_args $apply_args $unpublished_args $keep_branch_args
+    $format_args $apply_args $unpublished_args $keep_branch_args $pr_args
 }
 
 case "$operation" in

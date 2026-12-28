@@ -23,6 +23,7 @@ from ..utils.dependencies import (
 from ._spark_helpers import (
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    create_session_with_default_codecs,
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
@@ -98,6 +99,12 @@ def _is_local_jar_path(jar: str) -> bool:
 
 
 class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
+    manual_drop_hint = (
+        "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
+        "in Spark SQL against the warehouse, or remove its warehouse directory)"
+    )
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     default_service_port = 50051
@@ -280,18 +287,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
 
-            try:
-                explain_df = spark.sql("EXPLAIN SELECT count(*) FROM range(10)")
-                plan_text = "\n".join(str(row[0]) for row in explain_df.collect())
-                platform_info["velox_active"] = "VeloxColumnar" in plan_text
-                platform_info["velox_probe_plan"] = plan_text[:500]
-            except Exception as e:
-                self.logger.debug(f"Velox active probe failed: {e}")
-                platform_info["velox_active"] = None
-                platform_info["velox_probe_plan"] = None
         else:
             platform_info["platform_version"] = None
-            platform_info["velox_active"] = None
 
         receipt = ExecutionEngineReceipt(
             requested=DEFAULT_EXECUTION_ENGINE,
@@ -299,13 +296,28 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             applied_class=None,
             resolution="platform_default",
         )
-        platform_info["configuration"]["execution_engine"] = self.finalize_query_engine_observation(
-            asdict(receipt), connection
-        )
+        platform_info["execution_engine"] = self.finalize_query_engine_observation(asdict(receipt), connection)
         return platform_info
 
+    def _determine_overall_validation_status(self, validation_phase) -> str:
+        if {observation for observation in getattr(self, "_engine_observations", []) if observation} == {"standard"}:
+            message = "Velox executed no query natively; every observed plan ran on vanilla Spark"
+            self.logger.error(message)
+            validation_phase.validation_details = {
+                **(validation_phase.validation_details or {}),
+                "execution_engine": message,
+            }
+            return "FAILED"
+        return super()._determine_overall_validation_status(validation_phase)
+
     def observe_execution_engine(self, lazy: QueryObservationTarget) -> str | None:
-        rows = lazy.connection.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        session = lazy.connection
+        adaptive = session.conf.get("spark.sql.adaptive.enabled")
+        session.conf.set("spark.sql.adaptive.enabled", "false")
+        try:
+            rows = session.sql(f"EXPLAIN EXTENDED {lazy.query}").collect()
+        finally:
+            session.conf.set("spark.sql.adaptive.enabled", adaptive)
         observed = classify_physical_plan("\n".join(str(row[0]) for row in rows))
         if observed is None:
             raise ObservationNotRecognizedError("physical plan not recognized")
@@ -317,6 +329,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def _get_spark_conf(self) -> dict[str, str]:
         conf: dict[str, str] = {
             "spark.app.name": self.app_name,
+            "spark.sql.ansi.enabled": "false",
         }
 
         conf.update(
@@ -386,7 +399,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         for key, value in spark_conf.items():
             builder = builder.config(key, value)
 
-        return builder.getOrCreate()
+        return create_session_with_default_codecs(builder, SparkSession, spark_conf)
 
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):
@@ -403,10 +416,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.fail_closed_on_force_recreate(
             platform_label="Velox",
             database=connection_config.get("database", self.database),
-            manual_hint=(
-                "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
-                "in Spark SQL against the warehouse, or remove its warehouse directory)"
-            ),
+            manual_hint=self.manual_drop_hint,
         )
         super().handle_existing_database(**connection_config)
 
@@ -468,7 +478,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             return False
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
-        keys = ["spark.app.name", "spark.sql.inMemoryColumnarStorage.enabled"]
+        keys = ["spark.app.name", "spark.sql.ansi.enabled", "spark.sql.inMemoryColumnarStorage.enabled"]
         if self.deployment == "local":
             keys.extend(
                 (
@@ -488,11 +498,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
+    def _create_database_container(self, connection: Any) -> None:
+        purge_orphaned_warehouse_directory(connection, logger=self.logger)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         spark = connection
 
         try:
+            self._create_database_container(spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(
@@ -502,7 +516,6 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
             )
             self.logger.info("Velox schema created")
         except Exception as e:
@@ -510,6 +523,16 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             raise
 
         return elapsed_seconds(start_time)
+
+    def load_data(
+        self, benchmark: Any, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        query_setting = connection.conf.get("spark.sql.ansi.enabled")
+        connection.conf.set("spark.sql.ansi.enabled", "true")
+        try:
+            return super().load_data(benchmark, connection, data_dir)
+        finally:
+            connection.conf.set("spark.sql.ansi.enabled", query_setting)
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         import re
@@ -541,6 +564,9 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             return plan_text
         except Exception as e:
+            from benchbox.platforms.base.result_capture import note_explain_error
+
+            note_explain_error(e)
             self.logger.warning("Could not get query plan via EXPLAIN: %s", e)
             return None
 

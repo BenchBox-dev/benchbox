@@ -197,38 +197,45 @@ variants:
         l_returnflag,
         l_linestatus
 - id: 7
-  description: 'Array aggregation: Use array functions for data collection'
+  description: 'Two-stage aggregation: Aggregate by ship date, then roll up'
   sql: |2
 
-    with aggregated as (
+    with daily as (
         select
             l_returnflag,
             l_linestatus,
-            list(l_quantity) as quantities,
-            list(l_extendedprice) as prices,
-            list(l_discount) as discounts,
-            list(l_tax) as taxes
+            l_shipdate,
+            sum(l_quantity) as qty,
+            sum(l_extendedprice) as base_price,
+            sum(l_extendedprice * (1 - l_discount)) as disc_price,
+            sum(l_extendedprice * (1 - l_discount) * (1 + l_tax)) as charge,
+            sum(l_discount) as discount,
+            count(*) as row_count
         from
             lineitem
         where
             l_shipdate <= date '1998-12-01' - interval '90' day
         group by
             l_returnflag,
-            l_linestatus
+            l_linestatus,
+            l_shipdate
     )
     select
         l_returnflag,
         l_linestatus,
-        list_sum(quantities) as sum_qty,
-        list_sum(prices) as sum_base_price,
-        list_sum(list_transform(list_zip(prices, discounts), x -> x[1] * (1 - x[2]))) as sum_disc_price,
-        list_sum(list_transform(list_zip(prices, discounts, taxes), x -> x[1] * (1 - x[2]) * (1 + x[3]))) as sum_charge,
-        list_avg(quantities) as avg_qty,
-        list_avg(prices) as avg_price,
-        list_avg(discounts) as avg_disc,
-        len(quantities) as count_order
+        sum(qty) as sum_qty,
+        sum(base_price) as sum_base_price,
+        sum(disc_price) as sum_disc_price,
+        sum(charge) as sum_charge,
+        cast(sum(qty) as double) / sum(row_count) as avg_qty,
+        cast(sum(base_price) as double) / sum(row_count) as avg_price,
+        cast(sum(discount) as double) / sum(row_count) as avg_disc,
+        sum(row_count) as count_order
     from
-        aggregated
+        daily
+    group by
+        l_returnflag,
+        l_linestatus
     order by
         l_returnflag,
         l_linestatus

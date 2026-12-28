@@ -38,6 +38,7 @@ platform_to_extra:
   doris: doris
   singlestore: singlestore
   gizmosql: gizmosql
+  hardcharger: hardcharger
   postgresql: postgresql
   postgres: postgresql
   timescaledb: postgresql
@@ -415,6 +416,18 @@ dependency_groups:
     - Shared analytical server
     platforms:
     - GizmoSQL Core
+  hardcharger:
+    name: hardcharger
+    description: Hardcharger distributed SQL analytics server via its ADBC driver
+    packages:
+    - adbc-driver-hardcharger
+    install_command: uv add benchbox --extra hardcharger
+    use_cases:
+    - Distributed SQL analytics
+    - Single-node and cluster comparisons
+    - Shared analytics server
+    platforms:
+    - Hardcharger
   postgresql:
     name: postgresql
     description: PostgreSQL open-source relational database connector
@@ -715,6 +728,7 @@ dependency_groups:
     - pymysql
     - singlestoredb
     - adbc-driver-gizmosql
+    - adbc-driver-hardcharger
     install_command: uv add benchbox --extra all
     use_cases:
     - Complete platform coverage

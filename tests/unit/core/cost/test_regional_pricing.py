@@ -181,11 +181,14 @@ class TestBigQueryRegionalPricing:
         price_us = resolve_bigquery_price_per_tb("us").value
         assert price_us > 0
         assert resolve_bigquery_price_per_tb("eu").value == price_us
-        assert resolve_bigquery_price_per_tb("asia").value == price_us
-
         assert resolve_bigquery_price_per_tb("us-multi").value == price_us
         assert resolve_bigquery_price_per_tb("eu-multi").value == price_us
-        assert resolve_bigquery_price_per_tb("asia-multi").value == price_us
+
+    @pytest.mark.parametrize("location", ["asia", "asia-multi"])
+    def test_unpublished_asia_multi_region_is_a_flagged_guess(self, location):
+        resolution = resolve_bigquery_price_per_tb(location)
+        assert resolution.resolved_key == ("other",)
+        assert resolution.fallback_used
 
     def test_captured_single_region_values(self):
         expected = {

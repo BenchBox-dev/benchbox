@@ -1884,6 +1884,7 @@ class TestDorisParquetStreamLoad:
         assert rows == 7
         assert mock_requests.put.call_count == 1
         assert captured["url"] == "http://localhost:8030/api/test_db/test_table/_stream_load"
+        assert captured["headers"].pop("label").startswith("benchbox_test_table_")
         assert captured["headers"] == {
             "Expect": "100-continue",
             "format": "parquet",

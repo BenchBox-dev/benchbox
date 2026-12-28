@@ -16,7 +16,7 @@ from benchbox.core.tpch.refresh import (
     refresh_transactional,
     rf2_precount,
 )
-from benchbox.core.tpch.schema import LINEITEM, ORDERS
+from benchbox.core.tpch.schema import LINEITEM
 from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
 from benchbox.platforms.clickhouse.client import ClickHouseLocalClient
 from benchbox.platforms.clickhouse_local import ClickHouseLocalAdapter
@@ -24,6 +24,7 @@ from tests.integration._tpch_refresh_utils import (
     _check_native_rf1_matches_values,
     _check_rf1_rf2_with_expected_counts,
     _delete_keys,
+    _sf001_base_files,
     _table_count,
 )
 from tests.utilities.optional_engines import require_chdb
@@ -34,28 +35,19 @@ require_chdb()
 
 
 def _load_base(client) -> dict[str, int]:
-    import shutil
-    import tempfile
-
-    from benchbox.core.tpch.generator import TPCHDataGenerator
-
     adapter = ClickHouseLocalAdapter()
-    staging = Path(tempfile.mkdtemp(prefix="tpch-base-"))
-    try:
-        TPCHDataGenerator(scale_factor=0.01, output_dir=staging, quiet=True).generate()
+    with _sf001_base_files() as files:
         counts = {}
-        for table, filename in ((ORDERS, "orders.tbl"), (LINEITEM, "lineitem.tbl")):
+        for table, path in files:
             columns = ", ".join(f"{column.name} {column.get_sql_type()}" for column in table.columns)
             client.execute(f"CREATE TABLE {table.name} ({columns}) ENGINE = MergeTree ORDER BY tuple()")
             counts[table.name] = adapter.ingest_refresh_file(
                 client,
                 table.name,
                 [(column.name, column.data_type.value) for column in table.columns],
-                staging / filename,
+                path,
             )
         return counts
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
 
 
 def _open_base(tmp_path: Path) -> ClickHouseLocalClient:

@@ -9,7 +9,7 @@ import pytest
 
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.reference_counts import NATIVE_SOURCE_REFERENCES
-from benchbox.core.tpcdi.sources import digen
+from benchbox.core.tpcdi.sources import staging
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 
 pytestmark = [
@@ -46,7 +46,7 @@ def sha256(path: Path) -> str:
 
 
 def comparable_report(text: str, dropped: tuple[str, ...]) -> list[str]:
-    return [line for line in digen.normalise_report(text).splitlines() if not line.startswith(dropped)]
+    return [line for line in staging.normalise_report(text).splitlines() if not line.startswith(dropped)]
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def test_native_generation_matches_the_recorded_source_reference(
     scale: int, tmp_path: Path, java_free_environment: None
 ) -> None:
     reference = NATIVE_SOURCE_REFERENCES[scale]
-    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_digen_source_data()
+    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_source_data()
 
     assert result.provider == "benchbox-datagen"
     assert result.row_counts == {
@@ -71,21 +71,21 @@ def test_native_generation_matches_the_recorded_source_reference(
         "incremental_1": reference["row_counts"]["ri1"],
         "incremental_2": reference["row_counts"]["ri2"],
     }
-    report = (result.output_dir / digen.REPORT_NAME).read_text(encoding="utf-8")
-    assert hashlib.sha256(digen.normalise_report(report).encode("utf-8")).hexdigest() == reference["report_sha256"]
+    report = (result.output_dir / staging.REPORT_NAME).read_text(encoding="utf-8")
+    assert hashlib.sha256(staging.normalise_report(report).encode("utf-8")).hexdigest() == reference["report_sha256"]
 
 
 @pytest.mark.parametrize("scale", ORACLE_SCALES)
 def test_released_native_staging_matches_the_recorded_files(
     scale: int, tmp_path: Path, java_free_environment: None
 ) -> None:
-    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_digen_source_data()
+    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_source_data()
 
     oracle = json.loads(DIGEST_ORACLE.read_text(encoding="utf-8"))["scale_factors"][str(scale)]
     files = {
         path.relative_to(result.output_dir).as_posix(): path
         for path in result.output_dir.rglob("*")
-        if path.is_file() and path.name not in {digen.REPORT_NAME, MANIFEST_FILENAME}
+        if path.is_file() and path.name not in {staging.REPORT_NAME, MANIFEST_FILENAME}
     }
     assert files.keys() == oracle.keys()
     assert [name for name, path in files.items() if sha256(path) != oracle[name]] == []
@@ -98,13 +98,13 @@ def test_native_staging_equals_the_digen_staging_file_for_file(
     root = reference_root()
     reference = json.loads((root / REFERENCE_SUMMARY).read_text(encoding="utf-8"))["scale_factors"][str(scale)]
 
-    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_digen_source_data()
+    result = TPCDIBenchmark(scale_factor=scale, output_dir=tmp_path / "bench").generate_source_data()
 
     assert result.provider == "benchbox-datagen"
-    staging = result.output_dir
+    output = result.output_dir
     native = {
-        path.relative_to(staging).as_posix(): path
-        for path in staging.rglob("*")
+        path.relative_to(output).as_posix(): path
+        for path in output.rglob("*")
         if path.is_file() and path.name != MANIFEST_FILENAME
     }
     assert native.keys() == reference.keys()
@@ -112,13 +112,15 @@ def test_native_staging_equals_the_digen_staging_file_for_file(
     differing = [
         name
         for name, path in sorted(native.items())
-        if name != digen.REPORT_NAME and sha256(path) != reference[name]["sha256"]
+        if name != staging.REPORT_NAME and sha256(path) != reference[name]["sha256"]
     ]
     assert differing == []
-    digen_report = (root / REFERENCE_RUN_DIRECTORY.format(scale=scale) / digen.REPORT_NAME).read_text(encoding="utf-8")
-    native_report = native[digen.REPORT_NAME].read_text(encoding="utf-8")
-    assert result.row_counts == digen.parse_report(digen_report).row_counts
-    assert comparable_report(native_report, NATIVE_ONLY_REPORT_PREFIXES + DIGEN_ONLY_REPORT_PREFIXES) == (
-        comparable_report(digen_report, NATIVE_ONLY_REPORT_PREFIXES + DIGEN_ONLY_REPORT_PREFIXES)
+    reference_report = (root / REFERENCE_RUN_DIRECTORY.format(scale=scale) / staging.REPORT_NAME).read_text(
+        encoding="utf-8"
     )
-    digen.verify_staging(staging)
+    native_report = native[staging.REPORT_NAME].read_text(encoding="utf-8")
+    assert result.row_counts == staging.parse_report(reference_report).row_counts
+    assert comparable_report(native_report, NATIVE_ONLY_REPORT_PREFIXES + DIGEN_ONLY_REPORT_PREFIXES) == (
+        comparable_report(reference_report, NATIVE_ONLY_REPORT_PREFIXES + DIGEN_ONLY_REPORT_PREFIXES)
+    )
+    staging.verify_staging(output)

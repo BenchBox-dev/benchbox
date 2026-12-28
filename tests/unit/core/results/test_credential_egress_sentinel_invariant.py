@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.platform_manifest import get_adapter_imports
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.anonymization import AnonymizationManager
 from benchbox.core.results.database import ResultDatabase
@@ -23,8 +24,6 @@ from benchbox.mcp.errors import make_execution_error
 from benchbox.utils.dependencies import DEPENDENCY_GROUPS, PLATFORM_TO_EXTRA
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
-
-EXPECTED_REGISTERED_PLATFORM_COUNT = 50
 
 
 def _catalog_required_packages(platform_name: str) -> tuple[str, ...] | None:
@@ -180,17 +179,8 @@ def _export_chokepoints(result: BenchmarkResults, tmp_path: Path) -> tuple[str, 
     return public, private, db_path.read_bytes()
 
 
-def test_registered_platform_count_is_fifty() -> None:
-    PlatformRegistry.clear_cache()
-    platforms = PlatformRegistry.get_available_platforms()
-    assert len(platforms) == EXPECTED_REGISTERED_PLATFORM_COUNT, (
-        f"expected {EXPECTED_REGISTERED_PLATFORM_COUNT} registered platforms, got {len(platforms)}: {sorted(platforms)}"
-    )
-
-
 def test_adapter_construct_coverage_accounting(tmp_path: Path) -> None:
     names = _registered_platform_names()
-    assert len(names) == EXPECTED_REGISTERED_PLATFORM_COUNT
 
     constructed: list[str] = []
     skipped: dict[str, str] = {}
@@ -205,7 +195,7 @@ def test_adapter_construct_coverage_accounting(tmp_path: Path) -> None:
             continue
         constructed.append(platform_name)
 
-    assert len(constructed) + len(skipped) == EXPECTED_REGISTERED_PLATFORM_COUNT
+    assert set(constructed) | skipped.keys() == {name for name, _, _ in get_adapter_imports()}
     assert not (set(constructed) & set(skipped))
 
     for name, reason in skipped.items():

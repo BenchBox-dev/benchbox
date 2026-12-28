@@ -5,6 +5,7 @@ import logging
 import os
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Union
 
@@ -28,16 +29,27 @@ from benchbox.utils.datagen_backend import (
     resolve_backend_output_dir,
     resolve_bound_backend,
 )
+from benchbox.utils.datagen_contract import recorded_output_stamp
+from benchbox.utils.datagen_manifest import read_source_manifest
 from benchbox.utils.datagen_version import compute_obt_identity_hash
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     PARQUET_ROW_GROUP_ROWS,
     NativeObtGeneration,
     bind_default_datagen_backend,
+    binding_plain_output,
     data_organization_in_effect,
     inherit_datagen_binding,
+    manifest_matches_plain_output,
+    moved_file,
     read_parquet_writer,
     write_native_obt,
+)
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    remove_replaced_files,
+    retire_manifest,
 )
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -138,7 +150,6 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "tpcds_obt",
             backend=bound_backend.name,
             scale_factor=self.scale_factor,
-            backend_version=bound_backend.version,
         )
         self._default_output_dir = str(self.output_dir)
 
@@ -193,32 +204,41 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             self.scale_factor,
             self.output_dir,
         )
-        self._remove_previous_output(obt_output_format)
-        generation = write_native_obt(
-            self.scale_factor,
-            Path(os.fspath(self.output_dir)),
-            dimension_mode=self.dimension_mode.lower(),
-            channels=[str(channel).lower() for channel in self.channels],
-            table_format=obt_output_format.lower(),
+        output_dir = Path(os.fspath(self.output_dir))
+        owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
+        companion = f"{OBT_TABLE_NAME}_manifest.json"
+        previous = owned.get(OBT_TABLE_NAME, set())
+        listed = {OBT_TABLE_NAME: {*previous, companion} if previous else set()}
+        expected = [f"{OBT_TABLE_NAME}.{obt_output_format.lower()}"]
+        with publishing_files(output_dir, listed, expected, companions=[companion]) as work:
+            generation = write_native_obt(
+                self.scale_factor,
+                work,
+                dimension_mode=self.dimension_mode.lower(),
+                channels=[str(channel).lower() for channel in self.channels],
+                table_format=obt_output_format.lower(),
+                compression=self._parquet_codec(),
+            )
+            retire_manifest(output_dir, owned)
+        generation = replace(
+            generation,
+            files=[moved_file(file, output_dir) for file in generation.files],
+            manifest=output_dir / generation.manifest.name,
         )
+        remove_replaced_files(output_dir, OBT_TABLE_NAME, previous, [file.path for file in generation.files])
         self.manifest = generation.manifest
         self._enforce_coverage(generation.manifest)
         self._write_datagen_manifest(generation, obt_output_format)
         self.tables[OBT_TABLE_NAME] = [file.path for file in generation.files]
-        self.datagen_binding = BoundDatagenBackend(NATIVE_BACKEND_NAME, generation.version)
+        bound = resolve_bound_backend(self)
+        self.datagen_binding = BoundDatagenBackend(
+            NATIVE_BACKEND_NAME, generation.version, table_format=bound.table_format, parquet_codec=bound.parquet_codec
+        )
         self._effective_output_format = obt_output_format
         return self._generation_result()
 
     def _generation_result(self) -> dict[str, Any]:
         return {"output_files": list(self.tables[OBT_TABLE_NAME]), "manifest": self.manifest}
-
-    def _remove_previous_output(self, output_format: str) -> None:
-        output_dir = Path(os.fspath(self.output_dir))
-        for pattern in (f"{OBT_TABLE_NAME}.{output_format}", f"{OBT_TABLE_NAME}.{output_format}.*"):
-            for stale in output_dir.glob(pattern):
-                stale.unlink()
-        for name in (f"{OBT_TABLE_NAME}_manifest.json", "_datagen_manifest.json"):
-            (output_dir / name).unlink(missing_ok=True)
 
     def _identity_hash(
         self,
@@ -226,6 +246,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         backend_version: str | None,
         parquet_writer: str | None = None,
         parquet_row_group_size: int | None = None,
+        output_stamp: Mapping[str, Any] | None = None,
     ) -> str:
         return compute_obt_identity_hash(
             scale_factor=self.scale_factor,
@@ -236,6 +257,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             backend_version=backend_version,
             parquet_writer=parquet_writer,
             parquet_row_group_size=parquet_row_group_size,
+            output_stamp=output_stamp,
         )
 
     def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str) -> None:
@@ -244,9 +266,14 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         is_parquet = output_format.lower() == "parquet"
         parquet_writer = read_parquet_writer(generation.files[0].path) if is_parquet else None
         identity_hash = self._identity_hash(
-            output_format, generation.version, parquet_writer, PARQUET_ROW_GROUP_ROWS if is_parquet else None
+            output_format,
+            generation.version,
+            parquet_writer,
+            PARQUET_ROW_GROUP_ROWS if is_parquet else None,
+            generation.output_stamp or None,
         )
         extra_metadata: dict[str, Any] = {
+            **generation.output_stamp,
             "dimension_mode": self.dimension_mode,
             "channels": list(self.channels),
             "output_format": output_format,
@@ -274,8 +301,17 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 row_count=file.rows,
                 size_bytes=file.size_bytes,
                 format=output_format,
+                metadata={"compression": self._parquet_codec()} if is_parquet else None,
             )
         manifest.write()
+
+    def _parquet_codec(self) -> str:
+        return binding_plain_output(getattr(self, "datagen_binding", None))[1]
+
+    def _codec_matches(self, manifest: Mapping[str, Any], output_format: str) -> bool:
+        return output_format.lower() != "parquet" or manifest_matches_plain_output(
+            manifest, "parquet", self._parquet_codec()
+        )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
@@ -289,6 +325,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             return False
         expected_format = self._effective_output_format or self.output_format
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
+            return False
+        if not self._codec_matches(manifest, expected_format):
             return False
         obt_manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
         return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
@@ -308,6 +346,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         recorded_format = manifest.get("output_format")
         if isinstance(recorded_format, str) and recorded_format.lower() != output_format.lower():
             return False
+        if not self._codec_matches(manifest, output_format):
+            return False
         try:
             if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):
                 return False
@@ -317,7 +357,11 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         recorded_writer = manifest.get("parquet_writer")
         recorded_row_groups = manifest.get("parquet_row_group_size")
         if manifest.get("data_generation_identity_hash") != self._identity_hash(
-            output_format, bound_backend.version, recorded_writer, recorded_row_groups
+            output_format,
+            manifest.get("generator_backend_version"),
+            recorded_writer,
+            recorded_row_groups,
+            recorded_output_stamp(manifest),
         ):
             return False
         if output_format.lower() == "parquet" and recorded_row_groups != PARQUET_ROW_GROUP_ROWS:
@@ -516,7 +560,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         return query_text
 
     def get_queries(self, dialect: str | None = None) -> dict[str, str]:
-        queries = self.query_manager.get_statement_queries(scale_factor=self.scale_factor)
+        from benchbox.core.validation.stream_checks import current_query_generation
+
+        generation = current_query_generation()
+        queries = self.query_manager.get_statement_queries(
+            scale_factor=self.scale_factor, seed=generation.seed if generation else None
+        )
         if dialect:
             queries = {
                 qid: self.translate_query_text(sql, dialect, query_id=self._base_query_id(qid))

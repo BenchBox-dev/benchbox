@@ -1,11 +1,23 @@
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import click
+from rich.markup import escape
 
 from benchbox.cli.commands.run import run
+from benchbox.cli.composite_params import COMPRESSION, TableFormatConfig
+from benchbox.cli.datagen_parts import refuse_unsupported_options
+from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
+from benchbox.core.native_parts import require_verified_part_set, verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
+from benchbox.utils.organized_publication import verify_dataset_digests
 
 
 @click.command(
@@ -18,6 +30,9 @@ from benchbox.core.run_service import resolve_lifecycle_phases
         "that can be reused across multiple benchmark runs.\n"
         "\n"
         "This is a convenience wrapper for: benchbox run --phases generate\n"
+        "\n"
+        "With --datagen-part, generate one slice of a native dataset per node and then\n"
+        "check the assembled set with --verify-parts before loading it.\n"
         "\n"
         "\b\n"
         "Examples:\n"
@@ -34,19 +49,30 @@ from benchbox.core.run_service import resolve_lifecycle_phases
         "\n"
         "\b\n"
         "    # Generate with verbose logging\n"
-        "    benchbox datagen --benchmark tpch --scale 0.01 --output ./data --verbose"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --output ./data --verbose\n"
+        "\n"
+        "\b\n"
+        "    # One node writes part 1 and another writes parts 2 through 4\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 1/4 --output ./data/tpch_sf001\n"
+        "    benchbox datagen --benchmark tpch --scale 0.01 --datagen-part 2-4/4 --output ./data/tpch_sf001\n"
+        "\n"
+        "\b\n"
+        "    # After every part is in the directory, verify the set and write its manifest\n"
+        "    benchbox datagen --verify-parts ./data/tpch_sf001\n"
+        "\n"
+        "\b\n"
+        "    # Re-hash every file that the directory's manifest records\n"
+        "    benchbox datagen --verify-digests ./data/tpch_sf001"
     ),
 )
 @click.option(
     "--benchmark",
     type=str,
-    required=True,
     help="Benchmark name (e.g., tpch, tpcds, clickbench)",
 )
 @click.option(
     "--scale",
     type=float,
-    required=True,
     help="Scale factor for data generation",
 )
 @click.option(
@@ -58,9 +84,23 @@ from benchbox.core.run_service import resolve_lifecycle_phases
 @click.option(
     "--format",
     "data_format",
-    type=click.Choice(["parquet", "csv", "json"], case_sensitive=False),
-    default="parquet",
-    help="Data format (default: parquet)",
+    type=click.Choice(["parquet", "csv", "json", "delta", "iceberg"], case_sensitive=False),
+    default=None,
+    help=(
+        "Data format. 'parquet' writes Parquet files directly; 'delta' and 'iceberg' require --datagen-part; "
+        "omit for the generator's delimited output."
+    ),
+)
+@click.option(
+    "--compression",
+    "compression",
+    type=COMPRESSION,
+    default=None,
+    metavar="CODEC",
+    help=(
+        "Parquet codec with --format parquet, delta or iceberg (snappy, gzip, zstd, none; default: zstd); "
+        "otherwise delimited compression."
+    ),
 )
 @click.option(
     "--seed",
@@ -89,16 +129,88 @@ from benchbox.core.run_service import resolve_lifecycle_phases
     metavar="SECONDS",
     help="Stop data generation after this many seconds (exit code 124). 0 means no limit. Default: no limit.",
 )
+@click.option(
+    "--datagen-part",
+    "datagen_part",
+    type=str,
+    default=None,
+    metavar="K/N|A-B/N",
+    help=(
+        "Generate only part K of N (or the consecutive parts A through B of N) of the native dataset. "
+        "Requires --output; combine the parts from every node with --verify-parts."
+    ),
+)
+@click.option(
+    "--verify-parts",
+    "verify_parts",
+    type=click.Path(file_okay=False),
+    default=None,
+    metavar="DIR",
+    help="Check that DIR holds every part of one consistent dataset and write the manifest the load path reads.",
+)
+@click.option(
+    "--verify-digests",
+    "verify_digests",
+    type=click.Path(file_okay=False),
+    default=None,
+    metavar="DIR",
+    help="Hash every file that DIR's manifest records and fail if any is missing, unstamped or changed.",
+)
 @click.pass_context
 @host_guarded("datagen")
-def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datagen_backend, timeout):
+def datagen(
+    ctx,
+    benchmark,
+    scale,
+    output_dir,
+    data_format,
+    compression,
+    seed,
+    verbose,
+    datagen_backend,
+    timeout,
+    datagen_part,
+    verify_parts,
+    verify_digests,
+):
+    if verify_digests is not None:
+        _verify_digests(ctx, Path(verify_digests))
+        return
+    if verify_parts is not None:
+        _verify_parts(ctx, Path(verify_parts), datagen_part)
+        return
+    for name, value in (("--benchmark", benchmark), ("--scale", scale)):
+        if value is None:
+            raise click.UsageError(f"Missing option '{name}'.")
+    if datagen_part is not None:
+        try:
+            refuse_unsupported_options(ctx)
+        except DatagenBackendError as exc:
+            console.print(f"[red]❌ {escape(str(exc))}[/red]")
+            sys.exit(ExitCode.USAGE)
+    if datagen_part is not None and data_format not in (None, *OPEN_TABLE_FORMATS):
+        raise click.UsageError(
+            "--datagen-part writes the native delimited format; omit --format or use delta or iceberg."
+        )
+    if datagen_part is None and data_format in OPEN_TABLE_FORMATS:
+        raise click.UsageError(f"--format {data_format} requires --datagen-part.")
+    if benchmark.lower() == "tpcdi":
+        refused = ["--format parquet"] if data_format == "parquet" else []
+        if compression is not None and compression.enabled:
+            refused.append("--compression")
+        if refused:
+            raise click.UsageError(
+                f"TPC-DI datagen writes only the generator's text files and does not take {' or '.join(refused)}. "
+                "Pass it to 'benchbox run', whose load phase converts the files."
+            )
+
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")
 
     if output_dir:
         console.print(f"Output: {output_dir}")
 
-    if data_format and data_format != "parquet":
+    if data_format not in (None, "parquet", *OPEN_TABLE_FORMATS):
         console.print(
             f"[yellow]Note: Format '{data_format}' requested but may not be supported. "
             "Default format will be used.[/yellow]"
@@ -133,9 +245,12 @@ def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datag
         normalize_plan_literals=False,
         stats_reset=None,
         stats_per_table_timing=False,
-        compression=None,
-        table_format=None,
+        compression=compression,
+        table_format=(
+            TableFormatConfig(format=data_format) if data_format in ("parquet", *OPEN_TABLE_FORMATS) else None
+        ),
         presort=None,
+        file_layout=None,
         validation=None,
         platform_option_pairs=(),
         benchmark_option_pairs=(),
@@ -154,7 +269,44 @@ def datagen(ctx, benchmark, scale, output_dir, data_format, seed, verbose, datag
         result_source=None,
         datagen_backend=datagen_backend,
         timeout=timeout,
+        datagen_part=datagen_part,
     )
+
+
+def _verify_parts(ctx: click.Context, directory: Path, datagen_part: str | None) -> None:
+    for name in ("benchmark", "scale", "output_dir", "seed"):
+        if ctx.get_parameter_source(name) == click.core.ParameterSource.COMMANDLINE:
+            raise click.UsageError(f"--verify-parts reads the part stamps in DIR and cannot be combined with --{name}.")
+    if datagen_part is not None:
+        raise click.UsageError("--verify-parts cannot be combined with --datagen-part.")
+    try:
+        manifest = verify_part_set(directory)
+    except (DatagenBackendError, OSError, RuntimeError) as exc:
+        console.print(f"[red]❌ {escape(str(exc))}[/red]")
+        sys.exit(ExitCode.ERROR)
+    console.print(f"Part set verified; wrote {manifest}")
+
+
+def _verify_digests(ctx: click.Context, directory: Path) -> None:
+    for param in ctx.command.params:
+        if param.name in ("verify_digests", "verbose"):
+            continue
+        if ctx.get_parameter_source(param.name) == click.core.ParameterSource.COMMANDLINE:
+            raise click.UsageError(f"--verify-digests cannot be combined with {param.opts[0]}.")
+    try:
+        manifest = load_manifest(directory / MANIFEST_FILENAME)
+        if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
+            raise ValueError(f"{directory / MANIFEST_FILENAME} is not a datagen manifest")
+        if manifest.get("benchmark") == "tpcdi":
+            from benchbox.core.tpcdi.phases import check_staging
+
+            check_staging(directory, scale_factor=manifest["scale_factor"])
+        elif not require_verified_part_set(directory, manifest=manifest, verify_digests=True):
+            verify_dataset_digests(manifest, directory)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        console.print(f"[red]❌ {escape(str(exc))}[/red]")
+        sys.exit(ExitCode.ERROR)
+    console.print("Digests verified")
 
 
 def _parse_run_args(args: list[str]) -> dict:

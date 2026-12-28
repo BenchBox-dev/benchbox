@@ -148,8 +148,8 @@ def build_tpch_staging_tables_sql(
 -- ============================================================
 -- Generated staging load tables
 -- ============================================================
--- These tables receive generator-emitted orders_stage.tbl and
--- lineitem_stage.tbl files during the generic load phase.
+-- These tables receive the generator-emitted orders_stage and
+-- lineitem_stage files during the generic load phase.
 -- ============================================================
 
 {_get_generated_stage_load_tables_sql()}

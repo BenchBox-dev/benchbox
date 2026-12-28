@@ -83,13 +83,14 @@ def run_validate(
     *,
     output_tsv: Path,
     floor: float = 0.80,
+    release_gate_runtime_envelopes: bool = False,
 ) -> ValidateResult:
     output_tsv.parent.mkdir(parents=True, exist_ok=True)
     bundle_paths = _bundle_paths(results_dir)
     if bundle_paths is None:
         return _aborted_validate_result(output_tsv, floor=floor, reason=f"results path not found: {results_dir}")
 
-    rows = _build_rows(bundle_paths)
+    rows = _build_rows(bundle_paths, release_gate_runtime_envelopes=release_gate_runtime_envelopes)
     atomic_write_text(output_tsv, _render_tsv(rows))
     return _result_from_rows(output_tsv, rows, floor=floor)
 
@@ -104,7 +105,7 @@ def _bundle_paths(results_dir: Path | Sequence[Path]) -> list[Path] | None:
     return list(results_dir)
 
 
-def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
+def _build_rows(bundle_paths: Sequence[Path], *, release_gate_runtime_envelopes: bool) -> list[_RollupRow]:
     rows: list[_RollupRow] = []
     for bundle_path in bundle_paths:
         platform, benchmark, scale, refusal = _read_bundle_metadata(bundle_path)
@@ -124,7 +125,7 @@ def _build_rows(bundle_paths: Sequence[Path]) -> list[_RollupRow]:
             )
             continue
 
-        results = _validate_publishable_form(bundle_path)
+        results = _validate_publishable_form(bundle_path, release_gate_runtime_envelopes=release_gate_runtime_envelopes)
         if not results:
             rows.append(
                 _RollupRow(
@@ -182,15 +183,17 @@ def _refusal_text(refusal: str) -> str:
 _TUNING_PRIVACY_PREFIX = "Public privacy contract rejects unanonymized tuning diagnostics"
 
 
-def _validate_publishable_form(bundle_path: Path) -> list[ValidationResult]:
-    raw = validate_bundles([bundle_path])
+def _validate_publishable_form(
+    bundle_path: Path, *, release_gate_runtime_envelopes: bool = False
+) -> list[ValidationResult]:
+    raw = validate_bundles([bundle_path], release_gate_runtime_envelopes=release_gate_runtime_envelopes)
     if not any(error.startswith(_TUNING_PRIVACY_PREFIX) for result in raw for error in result.errors):
         return raw
     redacted, scratch = _redacted_publish_source(bundle_path)
     if redacted is None:
         return raw
     try:
-        publishable = validate_bundles([redacted])
+        publishable = validate_bundles([redacted], release_gate_runtime_envelopes=release_gate_runtime_envelopes)
     finally:
         if scratch is not None:
             scratch.cleanup()

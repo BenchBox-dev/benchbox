@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.core.dryrun import (
     DryRunExecutor,
+    DryRunQueryExtractionError,
     _build_table_ddl_entry,
     _extract_df_write_tuning,
 )
@@ -154,24 +155,12 @@ class TestExtractQueriesBranches:
         result = self.executor._extract_queries(bm, cfg)
         assert result == {}
 
-    def test_dataframe_maintenance_returns_not_supported(self):
-        bm = MagicMock()
-        cfg = MagicMock()
-        cfg.test_execution_type = "maintenance"
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-        assert "_maintenance_not_supported" in result
-        assert "not yet implemented" in result["_maintenance_not_supported"]
-
-    def test_dataframe_combined_returns_not_supported(self):
-        bm = MagicMock()
-        cfg = MagicMock()
-        cfg.test_execution_type = "combined"
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-        assert "_maintenance_not_supported" in result
+    @pytest.mark.parametrize("phase", ["maintenance", "combined"])
+    def test_dataframe_maintenance_is_a_failed_preview(self, phase):
+        cfg = MagicMock(test_execution_type=phase)
+        cfg.name = "tpcds"
+        with pytest.raises(DryRunQueryExtractionError, match="Maintenance phase"):
+            self.executor._extract_queries(MagicMock(), cfg, execution_mode="dataframe", platform_type="polars-df")
 
     def test_dataframe_combined_tpch_previews_its_queries(self):
         bm = MagicMock()
@@ -192,11 +181,8 @@ class TestExtractQueriesBranches:
         cfg.name = "tpch"
         cfg.test_execution_type = "combined"
         cfg.options = {"requested_phases": ["power", "maintenance"]}
-        result = self.executor._extract_queries(
-            bm, cfg, platform_adapter=None, execution_mode="dataframe", platform_type="polars-df"
-        )
-
-        assert "_maintenance_not_supported" in result
+        with pytest.raises(DryRunQueryExtractionError, match="Maintenance phase"):
+            self.executor._extract_queries(bm, cfg, execution_mode="dataframe", platform_type="polars-df")
 
 
 class TestGenerateDataframeSchema:
@@ -257,16 +243,20 @@ class TestSaveDryRunResultsExtended:
         result.post_load_statements = None
         return result
 
-    def test_save_with_empty_queries(self, tmp_path):
+    @pytest.mark.parametrize("mode", ["sql", "dataframe"])
+    def test_save_with_empty_queries(self, tmp_path, mode):
         executor = DryRunExecutor(output_dir=tmp_path)
-        result = self._make_result(queries={})
+        result = self._make_result(execution_mode=mode)
         saved = executor.save_dry_run_results(result)
-        assert "json" in saved
-        assert "yaml" in saved
+        assert set(tmp_path.iterdir()) == {saved["json"], saved["yaml"]}
+        assert "queries_dir" not in saved
 
-        assert "queries_dir" in saved
-        sql_files = list(saved["queries_dir"].glob("*"))
-        assert len(sql_files) == 0
+        previous = self._make_result(queries={"Q1": "previous"}, execution_mode=mode)
+        directory = executor.save_dry_run_results(previous)["queries_dir"]
+        result.queries = {"_error": "not a query"}
+        assert "queries_dir" not in executor.save_dry_run_results(result)
+        (original,) = directory.iterdir()
+        assert original.read_text(encoding="utf-8") == "previous"
 
     def test_save_with_ddl_and_post_load_together(self, tmp_path):
         executor = DryRunExecutor(output_dir=tmp_path)

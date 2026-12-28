@@ -9,10 +9,17 @@ from tests.unit.sql_compat.golden_corpus import (
     differences,
     recorded,
 )
+from tests.unit.sql_compat.test_fork_golden_corpus import ENGINE_RENDERED_AREAS
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 AREAS = area_names()
+
+
+@pytest.mark.parametrize("area", ENGINE_RENDERED_AREAS)
+def test_recorded_differences_name_existing_cases_for_engine_rendered_areas(area: str):
+    assert area in AREAS
+    assert set(recorded(area)) <= {case.id for case in area_cases(area)}
 
 
 @pytest.mark.parametrize("area", AREAS)

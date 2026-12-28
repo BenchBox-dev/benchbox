@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import batch_integration
 import pr_arm
+import pr_combined_tree
 import pr_landing
 
 CLI_DESCRIPTION = "Bind, record, arm, withdraw, and re-arm a cloud-built pull request from fetched objects alone."
@@ -589,6 +590,11 @@ def _arm(
         reasons = _transition_refusals(state, ready=ready)
         found, changes = evaluate(run, repo, checkout, number, head, state, explained)
         reasons.extend(found)
+        if not reasons:
+            try:
+                reasons.extend(pr_combined_tree.combined_tree_refusals(run, repo, number, head, BASE_BRANCH))
+            except pr_combined_tree.CombinedTreeError as exc:
+                raise Refused(str(exc)) from exc
         if reasons:
             raise Refused("\n".join(reasons))
         reviewer = state["records"][-1]["reviewer"]

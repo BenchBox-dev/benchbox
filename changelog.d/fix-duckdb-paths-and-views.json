@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DuckDB, MotherDuck and Hardcharger now read the file you name when a folder or file name contains [, ], * or ?. Before, a neighbouring folder such as run1 could be loaded in place of run[1] and the run still reported success. Compressed CSV files under a name containing ? now load. Not verified against a live MotherDuck or Hardcharger service."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "External mode on DuckDB, MotherDuck and Hardcharger no longer replaces a view of your own that has a benchmark table's name. It stops and names the view unless the view reads data files the way BenchBox writes them, or the DuckDB database carries the BenchBox marker and the view is a plain file read. Some external databases made by older versions may need --force datagen once. Not verified against a live MotherDuck or Hardcharger service."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TSBS DevOps, NYC Taxi, Flight Data, JoinOrder, Data Vault and TPC-DS OBT now find their table columns in external mode instead of stopping with 'string indices must be integers' or a similar error. Only TSBS DevOps was run end to end on DuckDB; MotherDuck and Hardcharger were not verified live."
+    }
+  ]
+}

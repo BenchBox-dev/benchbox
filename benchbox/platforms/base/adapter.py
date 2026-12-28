@@ -6,9 +6,11 @@ import threading
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.execution_engine import ExecutionEngineHook
 from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
@@ -43,9 +45,10 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability as require_throughput_stream_capability,
     resolve_stream_connection_capability,
 )
-from benchbox.platforms.base.data_loading import SchemaHelpersMixin
+from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver, SchemaHelpersMixin, loading_from
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
+from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
 from benchbox.platforms.base.link_probe import probe_statement_overhead
 from benchbox.platforms.base.models import (
     SetupPhase,
@@ -57,12 +60,13 @@ from benchbox.platforms.base.phase_tracking import (
     _resolve_benchmark_table_names,
     reused_tables,
 )
-from benchbox.platforms.base.result_capture import ResultCaptureMixin
+from benchbox.platforms.base.result_capture import ResultCaptureMixin, parse_plan_query_filter
 from benchbox.platforms.base.sorted_ingestion import SortedIngestionMixin
 from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.platforms.base.tuning import TuningHooksMixin
 from benchbox.platforms.base.tuning_config import TuningConfigMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.query_generation import QUERY_GENERATOR_KEY, resolve_query_generator_provenance
 from benchbox.utils.run_deadline import (
@@ -114,7 +118,12 @@ def _rejecting_removed_keywords(from_config: Callable[..., Any]) -> Callable[...
     def checked(cls: type, config: Mapping[str, Any], *args: Any, **kwargs: Any) -> Any:
         if isinstance(config, Mapping):
             reject_removed_adapter_keywords(cls, config)
-        return from_config(cls, config, *args, **kwargs)
+        adapter = from_config(cls, config, *args, **kwargs)
+        if isinstance(config, Mapping) and config.get("force_recreate"):
+            adapter.force_recreate = True
+        if isinstance(config, Mapping) and config.get("drop_unrelated_tables"):
+            adapter.drop_unrelated_tables = True
+        return adapter
 
     checked.rejects_removed_keywords = True
     return checked
@@ -139,16 +148,19 @@ class PlatformAdapter(
     TuningConfigMixin,
     TuningHooksMixin,
     VerbosityMixin,
+    ExternalObjectGuardMixin,
     ABC,
 ):
     driver_isolation_capability: DriverIsolationCapability = DriverIsolationCapability.NOT_APPLICABLE
     stream_connection_capability = _ManifestStreamCapability()
     default_service_port: int | None = None
     supports_external_tables: bool = False
+    previews_external_views: bool = False
     supports_refresh_functions: bool = False
     supports_refresh_transactions: bool = True
     reports_refresh_delete_counts: bool = True
     plan_capture_phase_eligible: bool = True
+    reads_duckdb_path_patterns: bool = False
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
@@ -174,6 +186,8 @@ class PlatformAdapter(
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._dialect = self.get_target_dialect()
         self.force_recreate = config.get("force_recreate", False)
+        self.drop_unrelated_tables = bool(config.get("drop_unrelated_tables", False))
+        self.force_upload = bool(config.get("force_upload", False))
         self.show_query_plans = config.get("show_query_plans", False)
         self.capture_plans = config.get("capture_plans", False)
         self.analyze_plans: bool = config.get("analyze_plans", False)
@@ -182,10 +196,7 @@ class PlatformAdapter(
         self.normalize_plan_literals = config.get("normalize_plan_literals", False)
         self.plan_capture_timeout_seconds = int(config.get("plan_capture_timeout_seconds", 30))
         self.plan_max_depth = int(config.get("plan_max_depth", DEFAULT_PLAN_MAX_DEPTH))
-        plan_queries_str = config.get("plan_queries")
-        self.plan_query_filter: set[str] | None = (
-            {q.strip() for q in plan_queries_str.split(",") if q.strip()} if plan_queries_str else None
-        )
+        self.plan_query_filter: set[str] | None = parse_plan_query_filter(config.get("plan_queries"))
         self.plan_capture_scope: str = config.get("plan_capture_scope") or PLAN_CAPTURE_SCOPE_ALL
         self._plan_capture_phase: str | None = None
         self._plan_capture_lock = threading.Lock()
@@ -248,6 +259,7 @@ class PlatformAdapter(
     def _reset_run_scoped_state(self) -> None:
         self.database_was_reused = False
         self._existing_db_decided = False
+        self._load_source = None
         self._last_power_test_result = None
         self._last_throughput_test_result = None
         self._last_maintenance_test_result = None
@@ -413,6 +425,9 @@ class PlatformAdapter(
         self.logger.debug(f"materialize_schema_only_tables not implemented for {self.__class__.__name__}")
         return {}
 
+    def tpcdi_hooks(self) -> Any:
+        return None
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -576,6 +591,7 @@ class PlatformAdapter(
             "analyze_plans": self.analyze_plans,
             "strict_plan_capture": self.strict_plan_capture,
             "plan_capture_scope": self.plan_capture_scope,
+            "plan_query_filter": self.plan_query_filter,
             "normalize_plan_literals": self.normalize_plan_literals,
             "plan_capture_timeout_seconds": self.plan_capture_timeout_seconds,
         }
@@ -602,6 +618,8 @@ class PlatformAdapter(
             else self.plan_capture_timeout_seconds
         )
         self.plan_capture_scope = run_config.get("plan_capture_scope") or self.plan_capture_scope
+        if "plan_queries" in run_config:
+            self.plan_query_filter = parse_plan_query_filter(run_config["plan_queries"])
         self.capture_plans = new_capture_plans
         self.show_query_plans = new_show_query_plans
         self.analyze_plans = new_analyze_plans
@@ -613,6 +631,7 @@ class PlatformAdapter(
     def _restore_strict_and_scope(self, snapshot: dict[str, Any]) -> None:
         self.strict_plan_capture = snapshot["strict_plan_capture"]
         self.plan_capture_scope = snapshot["plan_capture_scope"]
+        self.plan_query_filter = snapshot["plan_query_filter"]
 
     def _plan_capture_stats(self, query_results: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
         return compute_plan_capture_stats(
@@ -620,7 +639,104 @@ class PlatformAdapter(
             self.capture_plans,
             existing_errors=list(self.plan_capture_errors),
             scope=self.plan_capture_scope,
+            unrecorded_error=self._unrecorded_plan_error,
         )
+
+    @staticmethod
+    def _record_query_diagnostics(
+        metadata: dict[str, Any], benchmark_id: str, results: list[dict[str, Any]], paired: dict[str, Any] | None
+    ) -> None:
+        if paired is not None:
+            metadata["paired_diagnostics"] = paired
+        if benchmark_id == "read_primitives":
+            from benchbox.core.read_primitives.sampling import sampling_draws
+
+            if draws := sampling_draws(results):
+                metadata["sampling"] = draws
+
+    def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
+        if (
+            getattr(benchmark, "paired", False) is not True
+            and getattr(getattr(benchmark, "_impl", None), "paired", False) is not True
+        ):
+            return False
+        from benchbox.platforms.paired_sql import validate_paired_request
+
+        validate_paired_request(self, benchmark, run_config)
+        return True
+
+    def _post_measurement_queries(
+        self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool
+    ) -> tuple[float, dict[str, Any] | None]:
+        probe_elapsed_s = self._collect_post_measurement_metadata(connection, run_config)
+        queries = self._get_dialect_queries(
+            benchmark,
+            benchmark_slug=run_config.get("benchmark_name", ""),
+            connection=None if self._post_measurement_contained else connection,
+        )
+        self._extract_query_definitions(benchmark, queries, "standard")
+        if not paired:
+            return probe_elapsed_s, None
+        from benchbox.core.errors import PlanCaptureError
+        from benchbox.core.exceptions import RunTimeoutError
+        from benchbox.platforms.paired_sql import run_paired_diagnostics
+
+        paired_start = mono_time()
+        try:
+            report = run_paired_diagnostics(self, benchmark, connection, queries, run_config)
+        except (PlanCaptureError, RunTimeoutError):
+            raise
+        except Exception as exc:
+            self.logger.exception("Paired diagnostics failed after measurement")
+            report = {"version": 1, "status": "failed", "error_type": type(exc).__name__}
+        return probe_elapsed_s + elapsed_seconds(paired_start), report
+
+    def _check_benchmark_support(self, benchmark: Any) -> None:
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
+
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
+        if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
+            from benchbox.core.run_service import refuse_unsupported_run
+
+            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type, mode="sql")
+
+    def _run_queries_and_diagnostics(
+        self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool, benchmark_id: str
+    ) -> tuple[list[dict[str, Any]], float, dict[str, Any] | None]:
+        if benchmark_id == "tpchavoc":
+            from benchbox.core.tpchavoc.revenue import revenue_scope
+
+            scope = revenue_scope(
+                benchmark, run_config.get("seed"), benchmark.scale_factor, run_config.get("stream_id") or 0, run_config
+            )
+        else:
+            scope = nullcontext()
+        with scope:
+            self.open_engine_observation_window()
+            try:
+                results = self._execute_queries_by_type(benchmark, connection, run_config)
+            finally:
+                self.close_engine_observation_window()
+            elapsed, report = self._post_measurement_queries(benchmark, connection, run_config, paired)
+            if benchmark_id == "tpchavoc" and report is not None:
+                from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+                report["parameters"] = revenue_inputs()
+            return results, elapsed, report
+
+    def _validate_tuning_for_run(self, effective_tuning_config: Any, benchmark: Any) -> None:
+        quiet_console.print("Validating unified tuning configuration...")
+        tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
+            self.canonical_platform_type,
+            benchmark_id=get_benchmark_id_for_class_name(type(benchmark).__name__),
+        )
+        for warning in tuning_warnings:
+            self.logger.warning(f"Tuning configuration warning: {warning}")
+        if tuning_errors:
+            raise ValueError(f"Invalid tuning configuration: {'; '.join(tuning_errors)}")
+        quiet_console.print("✅ Unified tuning configuration validated")
 
     def run_enhanced_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
         start_time = mono_time()
@@ -630,27 +746,20 @@ class PlatformAdapter(
         resource_start_snapshot = self._collect_resource_utilization()
 
         try:
+            paired = self._prepare_pairing(benchmark, run_config)
             data_generation_phase = self._create_enhanced_data_generation_phase(benchmark)
+
+            effective_tuning_config = self.get_effective_tuning_configuration()
+            if self.tuning_enabled and effective_tuning_config:
+                self._validate_tuning_for_run(effective_tuning_config, benchmark)
 
             quiet_console.print(f"Connecting to {self.platform_name}...")
             self.log_very_verbose(f"database_was_reused flag BEFORE connection: {self.database_was_reused}")
-            self.benchmark = benchmark
+            self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
             self.connection = connection
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
-
-            effective_tuning_config = self.get_effective_tuning_configuration()
-            if self.tuning_enabled and effective_tuning_config:
-                quiet_console.print("Validating unified tuning configuration...")
-                tuning_errors, tuning_warnings = effective_tuning_config.validate_for_platform_detailed(
-                    self.canonical_platform_type
-                )
-                for warning in tuning_warnings:
-                    self.logger.warning(f"Tuning configuration warning: {warning}")
-                if tuning_errors:
-                    raise ValueError(f"Invalid tuning configuration: {'; '.join(tuning_errors)}")
-                quiet_console.print("✅ Unified tuning configuration validated")
 
             self._start_applied_tuning_ledger()
             enter_run_phase("load")
@@ -733,11 +842,8 @@ class PlatformAdapter(
                     collect_per_table_timing=bool(run_config.get("stats_per_table_timing", False)),
                 )
 
-            apply_load_end_seed(
-                run_config,
-                normalize_benchmark_id(str(run_config.get("benchmark_name") or "")),
-                official=bool(run_config.get("official")),
-            )
+            benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
+            apply_load_end_seed(run_config, benchmark_id, official=bool(run_config.get("official")))
             enter_run_phase("execute")
             test_execution_type = run_config.get("test_execution_type", "standard")
             quiet_console.print(f"Executing benchmark queries ({test_execution_type} mode)...")
@@ -745,21 +851,10 @@ class PlatformAdapter(
             for line in self.effective_session_config_report():
                 quiet_console.print(line)
             self._last_throughput_test_result = None
-            self.open_engine_observation_window()
-            try:
-                query_results = self._execute_queries_by_type(benchmark, connection, run_config)
-            finally:
-                self.close_engine_observation_window()
-            probe_elapsed_s = self._collect_post_measurement_metadata(connection, run_config)
-
-            queries = self._get_dialect_queries(
-                benchmark,
-                benchmark_slug=run_config.get("benchmark_name", ""),
-                connection=None if self._post_measurement_contained else connection,
+            query_results, probe_elapsed_s, paired_report = self._run_queries_and_diagnostics(
+                benchmark, connection, run_config, paired, benchmark_id
             )
-            stream_id = "standard"
-            self._extract_query_definitions(benchmark, queries, stream_id)
-            query_executions = self._create_standard_execution_phase(query_results, stream_id)
+            query_executions = self._create_standard_execution_phase(query_results, "standard")
 
             total_duration = exclude_probe_wall_time(elapsed_seconds(start_time), probe_elapsed_s)
 
@@ -786,6 +881,7 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
+            self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
             query_generator = resolve_query_generator_provenance(benchmark)
             if query_generator is not None:
                 execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
@@ -794,7 +890,7 @@ class PlatformAdapter(
             total_rows_loaded = (
                 sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
             )
-            data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+            data_size_mb = self._calculate_data_size(benchmark)
 
             resource_snapshot = self._collect_resource_utilization()
             execution_metadata["resource_utilization_start"] = resource_start_snapshot
@@ -1074,51 +1170,104 @@ class PlatformAdapter(
     def _reconcile_requested_tuning(self, config: Any) -> None:
         tuning_trust.reconcile_requested_tuning(self, config)
 
+    def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
+        return None
+
+    def _setup_fresh_external_phases(
+        self, benchmark, connection: Any, effective_tuning_config, data_dir: Path
+    ) -> tuple:
+        if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
+            raise RuntimeError(
+                "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
+                "rather than leave a database with no notuning-reuse refusal evidence"
+            )
+
+        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
+        schema_creation_phase.status = "SKIPPED"
+
+        attaches = getattr(self, "attaches_external_tables", False) is True
+        quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
+        table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
+        _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
+        verb = "attached" if attaches else "created"
+        quiet_console.print(f"✅ External tables {verb} in {loading_time:.2f}s{_fmt_tag}")
+        data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
+        self._last_per_table_timings = per_table_timings
+        return 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        return DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, data_dir)
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> Any:
+        return None
+
+    def _check_load_source(self, benchmark: Any) -> None:
+        external = self.table_mode == "external"
+        if external:
+            self._require_external_support()
+            reads_files = getattr(self, "attaches_external_tables", False) is not True
+        else:
+            reads_files = not is_data_loading_skipped(benchmark)
+        if not reads_files or is_cloud_path(getattr(benchmark, "output_dir", "")):
+            return
+        data_dir = self._load_directory(benchmark)
+        checked = self._load_source
+        if checked is not None and checked[0] is benchmark and checked[1] == data_dir:
+            return
+        source = self._resolve_load_source(benchmark, data_dir)
+        if external and source is not None:
+            self._select_external_sources(benchmark, source.tables)
+        self._load_source = None if source is None else (benchmark, data_dir, source)
+
+    def _require_external_support(self) -> None:
+        if not self.supports_external_tables:
+            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
+        validate_fn = getattr(self, "validate_external_table_requirements", None)
+        if callable(validate_fn):
+            validate_fn()
+
+    @staticmethod
+    def _load_directory(benchmark: Any) -> Path:
+        return Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+
     def _setup_fresh_database_phases(self, benchmark, connection: Any, effective_tuning_config) -> tuple:
-        data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
+        self._check_load_source(benchmark)
+        checked_source, self._load_source = self._load_source, None
+        benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
+        data_dir = self._load_directory(benchmark)
+
+        self.write_database_marker(connection)
 
         if self.table_mode == "external":
-            if not self.supports_external_tables:
-                raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
-            validate_fn = getattr(self, "validate_external_table_requirements", None)
-            if callable(validate_fn):
-                validate_fn()
-
-            if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
-                raise RuntimeError(
-                    "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
-                    "rather than leave a database with no notuning-reuse refusal evidence"
-                )
-
-            schema_time = 0.0
-            schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
-            schema_creation_phase.status = "SKIPPED"
-
-            quiet_console.print("Creating external tables...")
-            table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
-            _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
-            quiet_console.print(f"✅ External tables created in {loading_time:.2f}s{_fmt_tag}")
-            data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
-            self._last_per_table_timings = per_table_timings
-            return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+            with loading_from(checked_source):
+                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
 
         quiet_console.print("Creating database schema...")
-        schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
-            callable(getattr(self, method_name, None))
-            for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
-        )
-        schema_connection = (
-            recording_connection(
-                connection,
-                getattr(self, "_applied_tuning_ledger", None),
-                PHASE_DDL,
-                statement_filter=is_schema_tuning_statement,
-                execute_verbs=self.ledger_execute_verbs,
+        benchmark_schema_stats = None
+        if benchmark_schema_loader is not None:
+            schema_start = mono_time()
+            benchmark_schema_stats = benchmark_schema_loader(connection)
+            schema_time = elapsed_seconds(schema_start)
+        else:
+            schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
+                callable(getattr(self, method_name, None))
+                for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
             )
-            if schema_records_ddl
-            else connection
-        )
-        schema_time = self.create_schema(benchmark, schema_connection)
+            schema_connection = connection
+            if schema_records_ddl:
+                schema_connection = recording_connection(
+                    connection,
+                    getattr(self, "_applied_tuning_ledger", None),
+                    PHASE_DDL,
+                    statement_filter=is_schema_tuning_statement,
+                    execute_verbs=self.ledger_execute_verbs,
+                )
+            schema_time = self.create_schema(benchmark, schema_connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
         tuning_metadata_saved = False
@@ -1137,7 +1286,9 @@ class PlatformAdapter(
             quiet_console.print("Saving tuning metadata...")
             tuning_metadata_saved = self.save_tuning_metadata(connection)
             if not tuning_metadata_saved and self.tuning_metadata_unsupported_reason() is not None:
-                quiet_console.print("⚠️ Tuning metadata is not stored on this platform; databases cannot be reused")
+                quiet_console.print(
+                    "⚠️ Tuning metadata is not stored on this platform; tuned runs cannot reuse databases"
+                )
             elif not tuning_metadata_saved:
                 quiet_console.print("⚠️ Failed to save tuning metadata")
             elif self._tuning_marker_save_failed:
@@ -1147,16 +1298,24 @@ class PlatformAdapter(
             else:
                 quiet_console.print("✅ Tuning metadata saved")
 
-        if is_data_loading_skipped(benchmark):
+        if benchmark_schema_stats is not None or is_data_loading_skipped(benchmark):
             quiet_console.print("Benchmark uses schema only; skipping data loading")
-            schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
+            if benchmark_schema_stats is not None:
+                schema_only_stats = benchmark_schema_stats
+            else:
+                run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
+                if callable(run_skipped_load):
+                    schema_only_stats = run_skipped_load(benchmark, self, connection)
+                else:
+                    schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
             data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
             data_loading_phase.status = "SKIPPED"
             self._last_per_table_timings = {}
             return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
 
         quiet_console.print("Loading benchmark data...")
-        table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
+        with loading_from(checked_source):
+            table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
         require_loaded_tables(benchmark, table_stats)
         loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
         quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
@@ -1168,8 +1327,9 @@ class PlatformAdapter(
         return None
 
     def open_loaded_database(self, benchmark, **connection_config) -> Any:
+        self._check_benchmark_support(benchmark)
         self._reset_run_scoped_state()
-        self.benchmark = benchmark
+        self.benchmark = self.benchmark_instance = benchmark
         connection = self.create_connection(**connection_config)
         self.connection = connection
         try:
@@ -1184,6 +1344,7 @@ class PlatformAdapter(
         return connection
 
     def run_benchmark(self, benchmark, **run_config) -> EnhancedBenchmarkResults:
+        self._check_benchmark_support(benchmark)
         with own_run_deadline(run_config.pop(RUN_TIMEOUT_OPTION_KEY, None)) as deadline:
             if deadline is not None:
                 warning = adapter_cleanup_warning(self)

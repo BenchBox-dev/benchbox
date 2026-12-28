@@ -21,6 +21,7 @@ from benchbox.core.results.execution_variant import published_variant_id, read_e
 from benchbox.core.results.loader import load_result_file, reconstruct_benchmark_results
 from benchbox.core.results.models import QueryExecution
 from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -73,7 +74,9 @@ def test_suffix_helper_keeps_the_caller_base_and_manifest_default_deployment():
             "polars+streaming",
         ),
         ({"name": "Polars"}, {"mode": "dataframe", "platform_options": {"streaming": False}}, "polars"),
-        ({"name": "Polars"}, {"mode": "sql", "platform_options": {"streaming": True}}, "polars"),
+        ({"name": "Polars"}, {"mode": "sql", "platform_options": {"streaming": True}}, "polars-sql"),
+        ({"name": "DataFusion"}, {"mode": "dataframe"}, "datafusion-df"),
+        ({"name": "DataFusion"}, {"mode": "sql"}, "datafusion"),
         (
             {"name": "Polars", "config": {"streaming": True}},
             {"mode": "dataframe"},
@@ -128,7 +131,7 @@ def test_schema_fields_are_ordered_and_round_trip():
     )
     payload = build_result_payload(result)
     SchemaV2Validator().validate(payload)
-    assert payload["result_schema_version"] == payload["version"] == "2.12"
+    assert payload["result_schema_version"] == payload["version"] == CURRENT_SCHEMA_VERSION
     platform = payload["platform"]
     assert list(platform)[:6] == ["name", "version", "client_version", "variant", "execution_engine", "gateway"]
     assert list(platform["execution_engine"]) == [

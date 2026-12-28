@@ -6,7 +6,7 @@ import gzip
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -153,7 +153,7 @@ class TestClickHouseAdapter:
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_create_schema(self, mock_client_class):
-        mock_client = Mock()
+        mock_client = MagicMock()
         mock_client_class.return_value = mock_client
 
         mock_benchmark = Mock()
@@ -212,9 +212,9 @@ class TestClickHouseAdapter:
             with (
                 patch(
                     "benchbox.platforms.clickhouse.client.http_insert",
-                    side_effect=lambda endpoint, table, fmt, chunks, settings, columns=None: b"".join(chunks).count(
-                        b"\n"
-                    ),
+                    side_effect=lambda endpoint, table, fmt, chunks, settings, columns=None, source="": b"".join(
+                        chunks
+                    ).count(b"\n"),
                 ) as http_insert,
                 patch(
                     "benchbox.platforms.clickhouse.workload.wait_for_merges_to_settle",
@@ -268,21 +268,21 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count == 10
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
+        assert "enable_optimize_predicate_expression" not in executed_sql
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" not in executed_sql
         assert "join_use_nulls" in executed_sql
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 10
+        assert not any("optimize_aggregation_in_order" in call.args[0] for call in mock_client.execute.call_args_list)
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_tuning_enabled_applies_olap_pack(self, mock_client_class):
         mock_client = Mock()
         mock_client_class.return_value = mock_client
-        mock_client.execute.side_effect = [[], None, None]
+        mock_client.execute.return_value = []
 
         adapter = ClickHouseAdapter(_deployment_selector="server", strict_validation=False)
         adapter.tuning_enabled = True
@@ -292,14 +292,14 @@ class TestClickHouseAdapter:
 
         adapter.configure_for_benchmark(connection, "olap")
 
-        assert mock_client.execute.call_count > 5
         executed_sql = " ".join(call[0][0] for call in mock_client.execute.call_args_list)
+        assert "SET join_use_nulls = 1" in executed_sql
         assert "grace_hash" not in executed_sql
         assert "optimize_aggregation_in_order" in executed_sql
 
         mock_client.reset_mock()
         adapter.configure_for_benchmark(connection, "read_primitives")
-        assert mock_client.execute.call_count == 10
+        assert not any("optimize_aggregation_in_order" in call.args[0] for call in mock_client.execute.call_args_list)
 
     @patch("benchbox.platforms.clickhouse.setup.ClickHouseClient")
     def test_configure_for_benchmark_join_memory_uses_50_pct_multiplier(self, mock_client_class):
@@ -794,7 +794,7 @@ class TestClickHouseNativeHandlerBulk:
         connection.execute.side_effect = [[[before]], None, [[after]]]
         return connection
 
-    def test_bulk_load_same_dir_uses_glob_sql(self, tmp_path):
+    def test_bulk_load_same_dir_reads_the_listed_files_in_one_statement(self, tmp_path):
         shards = [tmp_path / f"lineitem.tbl.{i}" for i in range(1, 5)]
         for s in shards:
             s.touch()
@@ -808,9 +808,57 @@ class TestClickHouseNativeHandlerBulk:
         assert connection.execute.call_count == 3
         insert_sql = connection.execute.call_args_list[1][0][0]
         assert "INSERT INTO lineitem" in insert_sql
-        assert "lineitem.tbl.*" in insert_sql
+        assert "{lineitem.tbl.1,lineitem.tbl.2,lineitem.tbl.3,lineitem.tbl.4}" in insert_sql
         assert "file(" in insert_sql
         assert "format_csv_delimiter" in insert_sql
+
+    @pytest.mark.parametrize("folder", ["data", "{a,b}", "run?*", "co,mma"])
+    def test_bulk_load_reads_exactly_the_listed_files(self, tmp_path, folder):
+        chdb = pytest.importorskip("chdb")
+        directory = tmp_path / folder
+        directory.mkdir()
+        (tmp_path / "a").mkdir()
+        (tmp_path / "a" / "lineitem.tbl.1").write_text("900\n")
+        (directory / "lineitem.tbl.10").write_text("800\n")
+        shards = [directory / "lineitem.tbl.1", directory / "lineitem.tbl.2"]
+        for number, shard in enumerate(shards, 1):
+            shard.write_text(f"{number}\n")
+        loaded: list[str] = []
+
+        def execute(sql):
+            if sql.startswith("SELECT COUNT(*)"):
+                return [[len(loaded)]]
+            select = sql[sql.index("SELECT") : sql.find("SETTINGS") if "SETTINGS" in sql else len(sql)]
+            source = select.replace("SELECT * FROM file(", "file(").strip()
+            query = f"SELECT * FROM {source[:-1]}, 'x Int32')"
+            loaded.extend(str(chdb.query(query, "CSV")).split())
+            return None
+
+        connection = Mock()
+        connection.execute.side_effect = execute
+
+        result = self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+
+        assert (result, sorted(loaded)) == (2, ["1", "2"])
+
+    def test_bulk_load_of_a_very_long_file_list_stays_within_the_query_size_limit(self, tmp_path):
+        shards = [tmp_path / f"lineitem_with_a_long_name.tbl.{i:05d}" for i in range(12_000)]
+        statements: list[str] = []
+
+        def execute(sql):
+            if sql.startswith("SELECT COUNT(*)"):
+                return [[0]]
+            statements.append(sql)
+            return None
+
+        connection = Mock()
+        connection.execute.side_effect = execute
+
+        self._make_handler().load_table_bulk("lineitem", shards, connection, Mock(), Mock())
+
+        assert max(len(sql.encode()) for sql in statements) < 262_144
+        assert len(statements) < 10
+        assert sum(sql.count(".tbl.") for sql in statements) == len(shards)
 
     def test_bulk_load_different_dirs_falls_back(self, tmp_path):
         dir_a = tmp_path / "a"
@@ -876,7 +924,7 @@ class TestClickHouseNativeHandlerBulk:
 
         assert result == 6000
         insert_sql = connection.execute.call_args_list[1][0][0]
-        assert "lineitem.parquet.*" in insert_sql
+        assert "{lineitem.parquet.1.zst,lineitem.parquet.2.zst}" in insert_sql
         assert "'Parquet'" in insert_sql
         assert "format_csv_delimiter" not in insert_sql
 
@@ -1256,7 +1304,10 @@ class TestClickHouseWorkloadCoverage:
 
         failing_connection = Mock()
         failing_connection.execute.side_effect = RuntimeError("boom")
-        assert server_adapter._get_existing_tables(failing_connection) == []
+        with pytest.raises(RuntimeError, match="boom"):
+            server_adapter._get_existing_tables(failing_connection)
+        with pytest.raises(RuntimeError, match="boom"):
+            local_adapter._get_existing_tables(failing_connection)
 
     def test_get_table_row_count_uses_execute_not_cursor(self):
         adapter = self._adapter(deployment_mode="local")

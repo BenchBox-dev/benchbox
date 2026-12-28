@@ -62,6 +62,18 @@ COMMAND_SPECS: tuple[CommandSpec, ...] = (
         "datagen", "benchbox.cli.commands.datagen", "datagen", "Generate benchmark data without running queries."
     ),
     CommandSpec(
+        "replace-part-set",
+        "benchbox.cli.commands.part_replace",
+        "replace_part_set",
+        "Replace a verified datagen part set with another one while offline.",
+    ),
+    CommandSpec(
+        "uploads",
+        "benchbox.cli.commands.uploads",
+        "uploads",
+        "List or delete datasets uploaded to cloud storage.",
+    ),
+    CommandSpec(
         "aggregate",
         "benchbox.cli.commands.aggregate",
         "aggregate",
@@ -217,6 +229,8 @@ __all__ = [
     "plan_history",
     "show_plan",
     "datagen",
+    "replace_part_set",
+    "uploads",
     "aggregate",
     "metrics_group",
     "calculate_qphh",

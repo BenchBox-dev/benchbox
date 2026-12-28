@@ -92,6 +92,10 @@ def tested_commit(repository: str, run: dict[str, Any]) -> tuple[str, str | None
     return str(run.get("head_sha")), None
 
 
+def run_url(repository: str, run_id: int) -> str:
+    return f"https://github.com/{repository}/actions/runs/{run_id}"
+
+
 def evaluate(
     repository: str,
     tag_sha: str,
@@ -124,17 +128,24 @@ def evaluate(
     for run in runs[:RUN_LIMIT]:
         run_id = int(run["id"])
         if run.get("conclusion") in NO_VERDICT_CONCLUSIONS:
-            rows.append(f"run {run_id}: {run.get('conclusion')}, carries no verdict")
+            rows.append(f"run {run_id} ({run_url(repository, run_id)}): {run.get('conclusion')}, carries no verdict")
             continue
         sha, failed_results = tested_commit(repository, run)
         if not _reuse._is_ancestor(repo_dir, sha, tag_sha):
-            rows.append(f"run {run_id}: tested {sha[:10]}, not an ancestor of {tag_sha[:10]}")
+            rows.append(
+                f"run {run_id} ({run_url(repository, run_id)}): tested {sha[:10]}, not an ancestor of {tag_sha[:10]}"
+            )
             continue
         started = _run_started(run)
         if started is None:
-            return Verdict(False, f"error: run {run_id} has no readable start time", tuple(rows))
+            return Verdict(
+                False, f"error: run {run_id} ({run_url(repository, run_id)}) has no readable start time", tuple(rows)
+            )
         age_hours = (now - started).total_seconds() / 3600
-        described = f"run {run_id} (tested {sha[:10]}, started {started.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+        described = (
+            f"run {run_id} (tested {sha[:10]}, started {started.strftime('%Y-%m-%dT%H:%M:%SZ')}, "
+            f"{run_url(repository, run_id)})"
+        )
         if run.get("conclusion") != "success" or failed_results:
             detail = failed_results or f"concluded {run.get('conclusion')!r}"
             return Verdict(
@@ -155,7 +166,11 @@ def evaluate(
     )
 
 
-def _markdown(verdict: Verdict) -> str:
+def dispatch_command(repository: str, line: str) -> str:
+    return f"gh workflow run {WORKFLOW_FILE} --repo {repository} --ref {line}"
+
+
+def _markdown(verdict: Verdict, dispatch: str) -> str:
     lines = [
         "### Release canary freshness",
         "",
@@ -164,11 +179,14 @@ def _markdown(verdict: Verdict) -> str:
         verdict.reason,
         "",
     ]
+    if not verdict.ok:
+        lines.extend([f"Dispatch a fresh canary with `{dispatch}`, wait for it to pass, then re-run the release.", ""])
     lines.extend(f"- {row}" for row in verdict.rows)
     return "\n".join(lines) + "\n"
 
 
 def _handle_check(args: argparse.Namespace) -> int:
+    line = _reuse.TRUNK_BRANCH
     try:
         repo_dir = Path(args.repo_dir)
         line = release_line(repo_dir, args.tag, args.head_sha) if args.tag else _reuse.TRUNK_BRANCH
@@ -178,14 +196,18 @@ def _handle_check(args: argparse.Namespace) -> int:
         verdict = Verdict(False, f"error: {type(exc).__name__}: {exc}", ())
     for row in verdict.rows:
         print(f"[canary] skipped {row}")
+    dispatch = dispatch_command(args.github_repository, line)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as stream:
-            stream.write(_markdown(verdict))
+            stream.write(_markdown(verdict, dispatch))
     if verdict.ok:
         print(f"[canary] PASS {verdict.reason}")
         return 0
-    print(f"::error::Release canary check failed, {verdict.reason}", file=sys.stderr)
+    print(
+        f"::error::Release canary check failed, {verdict.reason}. Dispatch a fresh canary with: {dispatch}",
+        file=sys.stderr,
+    )
     return 1
 
 

@@ -23,6 +23,7 @@ from ._spark_helpers import (
     SPARK_AQE_KEYS,
     SparkLikeAdapterMixin,
     analyze_spark_table,
+    create_session_with_default_codecs,
     default_spark_driver_memory,
     get_spark_query_plan,
     list_spark_tables,
@@ -174,9 +175,12 @@ def _ensure_compatible_java(java_home_override: str | None = None) -> str | None
 
 
 class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
     _df_caching_supported = False
+    configures_delta_from_layout = True
 
     plan_capture_phase_eligible = True
 
@@ -226,7 +230,6 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.disable_cache = config.get("disable_cache") if config.get("disable_cache") is not None else True
 
         self._spark_session = None
-        self._borrowed_session_count = 0
 
     @property
     def platform_name(self) -> str:
@@ -426,7 +429,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         if self.disable_cache:
             conf["spark.sql.inMemoryColumnarStorage.enabled"] = "false"
 
-        if self.table_format == "delta":
+        reads_delta_data = self.requested_table_format == "delta" and self.table_format != "iceberg"
+        if self.table_format == "delta" or reads_delta_data:
             conf["spark.sql.extensions"] = "io.delta.sql.DeltaSparkSessionExtension"
             conf["spark.sql.catalog.spark_catalog"] = "org.apache.spark.sql.delta.catalog.DeltaCatalog"
 
@@ -450,7 +454,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -488,8 +492,12 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.log_very_verbose(f"Spark config: master={self.master}, database={self.database}")
 
         try:
-            borrowed = bool(getattr(self, "_validating_database", False)) and self._spark_session is not None
-            spark = builder.getOrCreate()
+            borrowed = self._session_to_borrow()
+            spark = (
+                borrowed
+                if borrowed is not None
+                else create_session_with_default_codecs(builder, SparkSession, spark_conf)
+            )
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 
@@ -513,7 +521,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             self.log_operation_complete("Spark session", details=f"Connected to {self.master}")
 
-            if borrowed:
+            if borrowed is not None:
                 self._borrowed_session_count += 1
 
             return spark
@@ -595,8 +603,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def close_connection(self, connection: Any) -> None:
         try:
-            if self._borrowed_session_count > 0:
-                self._borrowed_session_count -= 1
+            if self._return_borrowed_session():
                 return
             if connection and hasattr(connection, "stop"):
                 connection.stop()

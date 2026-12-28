@@ -50,7 +50,7 @@ class FireboltQueryPlanParser(QueryPlanParser):
         if not parsed:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed)
+        root = self._tree_from_last_root(parsed, "depth", self._convert)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -78,24 +78,6 @@ class FireboltQueryPlanParser(QueryPlanParser):
             ]
             parsed.append({"depth": depth, "operator": operator, "details": details, "raw": content})
         return parsed
-
-    def _build_tree(self, parsed: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed:
-            operator = self._convert(node)
-            while stack and stack[-1][0] >= node["depth"]:
-                stack.pop()
-            if not stack:
-                root = operator
-            else:
-                stack[-1][1].children.append(operator)
-            stack.append((node["depth"], operator))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
@@ -144,17 +126,15 @@ class FireboltQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _classify_join_type(details: list[str]) -> JoinType:
-        haystack = " ".join(details).lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+        declared = (FireboltQueryPlanParser._extract_detail(details, ("type",)) or "").lower()
         for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER

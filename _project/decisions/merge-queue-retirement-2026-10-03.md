@@ -61,12 +61,9 @@ a smooth scroll still in flight at capture; the capture spec now waits for it.
 | Visual comparison as a merge gate in queue groups | Advisory. The job still runs and uploads its report. It becomes a gate again when the public site is in production. |
 | Heavy tier run only in the queue | The four-shard medium tier, correctness gate and required-local-cases run in `trunk.yml` on pushes to `develop`; soundness and packaging carve-outs retain required PR coverage. |
 
-Trunk runs do not cancel running work. Amended 2026-10-30: develop pushes share
-one concurrency group, so one run is in flight and a newer push replaces a
-waiting one (see `trunk-latest-head-runs-2026-10-30.md`, which supersedes the
-per-commit groups of 2026-10-27 and the earlier `concurrency.queue: max`).
-Amended 2026-11-06: per-commit `trunk-${{ github.sha }}` concurrency was
-restored in `.github/workflows/trunk.yml` (see `docs/internal/adr/adr-dev-loop-v2.md`). Runs can still wait for runner capacity. This cannot prove
+Trunk runs do not cancel running work. `trunk-latest-head-runs-2026-10-30.md`
+sets which develop pushes get a run and supersedes the earlier
+`concurrency.queue: max`. Runs can still wait for runner capacity. This cannot prove
 that GitHub delivered every push event. The fast-lane test-count ceiling and
 growth baseline are retired; marker and forbidden-path checks remain.
 

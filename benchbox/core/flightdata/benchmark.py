@@ -11,12 +11,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.flightdata.downloader import LAST_AVAILABLE_YEAR, BtsSourceUnavailable, FlightDataDownloader
+from benchbox.core.flightdata.downloader import (
+    LAST_AVAILABLE_YEAR,
+    BtsSourceUnavailable,
+    FlightDataDownloader,
+    scale_months,
+)
 from benchbox.core.flightdata.queries import FlightDataQueryManager
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA, get_create_tables_sql
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
     library_synthetic_provenance,
+    owning_a_failed_download,
     settle_source_binding,
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
@@ -31,7 +37,11 @@ from benchbox.utils.datagen_manifest import (
     manifest_matches_compression,
     resolve_compression_metadata,
 )
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import (
+    binding_plain_output,
+    load_benchbox_datagen,
+    open_table_output,
+)
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
@@ -39,6 +49,19 @@ FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR = 10.0
 if TYPE_CHECKING:
     from benchbox.core.connection import DatabaseConnection
     from benchbox.core.dataframe.query import QueryRegistry
+
+
+def synthetic_provenance(scale_factor: float, version: str | None = None) -> dict[str, Any]:
+    months = [f"{year}-{month:02d}" for year, month in scale_months(scale_factor)]
+    base = library_synthetic_provenance()
+    return {
+        **base,
+        "generator_version": base["generator_version"] if version is None else version,
+        "months_downloaded": 0,
+        "months_synthetic": len(months),
+        "downloaded_months": [],
+        "synthetic_months": months,
+    }
 
 
 class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenchmark):
@@ -130,7 +153,8 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             self.tables = self._synthetic_tables(reuse=not self.force_regenerate)
         else:
             try:
-                self.tables = self.downloader.download()
+                with owning_a_failed_download(self.downloader, Path(self.output_dir), FLIGHT_SCHEMA):
+                    self.tables = self.downloader.download()
                 settle_source_binding(self, synthetic=False)
             except BtsSourceUnavailable as error:
                 if not self.allow_synthetic_fallback:
@@ -152,30 +176,26 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         return [f"{year}-{month:02d}" for year, month in self.downloader.months]
 
     def _synthetic_provenance(self) -> dict[str, Any]:
-        months = self._synthetic_months()
-        return {
-            **library_synthetic_provenance(),
-            "months_downloaded": 0,
-            "months_synthetic": len(months),
-            "downloaded_months": [],
-            "synthetic_months": months,
-        }
+        return synthetic_provenance(self.scale_factor)
+
+    def _validate_source_layout(self) -> None:
+        if self._library_only or self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization()
+
+    def _synthetic_source(self) -> LibrarySyntheticSource:
+        return LibrarySyntheticSource.for_benchmark(self, "flightdata", "Flight Data", FLIGHT_SCHEMA)
 
     def _synthetic_tables(self, *, reuse: bool) -> dict[str, Path | list[Path]]:
-        source = LibrarySyntheticSource(
-            "flightdata",
-            "Flight Data",
-            self.scale_factor,
-            FLIGHT_SCHEMA,
-            seed=self.seed,
-            data_organization=self._data_organization,
-            **self._compression_kwargs,
-        )
+        source = self._synthetic_source()
         tables = list(FLIGHT_SCHEMA)
         provenance = self._synthetic_provenance()
         paths = source.reusable_tables(self.output_dir, tables, self._synthetic_manifest_matches) if reuse else None
         if paths is None:
-            paths = source.generate(self.output_dir, tables, extra_metadata={"source_provenance": provenance})
+            paths = source.generate(
+                self.output_dir,
+                tables,
+                extra_metadata={"source_provenance": provenance},
+            )
         self._synthetic_stats = {
             "source": "synthetic",
             "scale_factor": self.scale_factor,
@@ -193,13 +213,19 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
     def _synthetic_manifest_matches(self, manifest: dict[str, Any]) -> bool:
         provenance = manifest.get("source_provenance")
+        table_format, _ = binding_plain_output(getattr(self, "datagen_binding", None))
         return (
             isinstance(provenance, dict)
             and provenance.get("source") == "synthetic"
             and provenance.get("synthetic_months") == self._synthetic_months()
             and manifest.get("native_seed") == self.seed
             and (self._library_only or self.allow_synthetic_fallback)
-            and manifest_matches_compression(manifest, resolve_compression_metadata(self.downloader))
+            and self._synthetic_source().manifest_matches_datagen_identity(manifest)
+            and (
+                table_format == "parquet"
+                or open_table_output(getattr(self, "datagen_binding", None)) is not None
+                or manifest_matches_compression(manifest, resolve_compression_metadata(self.downloader))
+            )
         )
 
     def ensure_auxiliary_data_files(self) -> None:

@@ -96,8 +96,10 @@ class TestInvalidParameters:
             ]
         )
 
-        assert result.returncode == 0
-        assert "Dry run completed" in result.stdout
+        assert result.returncode != 0
+        assert "nonexistent_platform_xyz" in result.stdout + result.stderr
+        assert "Dry run completed" not in result.stdout
+        assert not list(output_dir.iterdir())
 
     @pytest.mark.e2e
     @pytest.mark.e2e_quick

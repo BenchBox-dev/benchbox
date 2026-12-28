@@ -750,6 +750,7 @@ _VARIANT_PLATFORM_SUFFIX_RE = re.compile(r"[-_]trust[-_](?:ci|community|local|un
 
 def _variant_aware_identity(payload: dict, platform_name: str, bundle: pathlib.Path | None = None) -> str:
     try:
+        from benchbox.core.execution_variant import without_sql_mode_suffix
         from benchbox.core.results.execution_variant import published_variant_id
     except ModuleNotFoundError as exc:
         raise CorpusReadError(
@@ -757,7 +758,7 @@ def _variant_aware_identity(payload: dict, platform_name: str, bundle: pathlib.P
             f"run this gate from a full develop checkout: {exc}"
         ) from exc
 
-    base = _VARIANT_PLATFORM_SUFFIX_RE.sub("", platform_name).strip().lower().replace(" ", "-")
+    base = without_sql_mode_suffix(_VARIANT_PLATFORM_SUFFIX_RE.sub("", platform_name).strip().lower().replace(" ", "-"))
     return published_variant_id(payload, base, bundle)
 
 

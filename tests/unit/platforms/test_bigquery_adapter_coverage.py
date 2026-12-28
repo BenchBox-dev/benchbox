@@ -9,10 +9,17 @@ from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.platforms.bigquery import BigQueryAdapter
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
+
+
+@pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(BigQueryAdapter, "relation_kinds", lambda *_: {})
 
 
 @pytest.fixture(autouse=True)
@@ -868,108 +875,6 @@ class TestValidateDatabaseCompatibility:
         assert result.is_valid is False
 
 
-class TestCleanupEmptyTablesIfNeeded:
-    def test_empty_tables_deleted_when_majority_empty(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-        adapter.database_was_reused = True
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        mock_table_info1 = Mock()
-        mock_table_info1.reference = "ref1"
-        mock_table_info1.table_id = "LINEITEM"
-
-        mock_table_info2 = Mock()
-        mock_table_info2.reference = "ref2"
-        mock_table_info2.table_id = "ORDERS"
-
-        mock_table1 = Mock()
-        mock_table1.num_rows = 0
-        mock_table1.table_id = "LINEITEM"
-
-        mock_table2 = Mock()
-        mock_table2.num_rows = 0
-        mock_table2.table_id = "ORDERS"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info1, mock_table_info2]
-        mock_client.get_table.side_effect = [mock_table1, mock_table2]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        assert mock_client.delete_table.call_count == 2
-        assert adapter.database_was_reused is False
-
-    def test_no_empty_tables_no_deletion(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_table_info = Mock()
-        mock_table_info.reference = "ref1"
-        mock_table_info.table_id = "LINEITEM"
-        mock_table = Mock()
-        mock_table.num_rows = 6001215
-        mock_table.table_id = "LINEITEM"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info]
-        mock_client.get_table.return_value = mock_table
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_no_tables_returns_early(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = []
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_minority_empty_tables_not_deleted(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        def make_table_info(tid):
-            m = Mock()
-            m.reference = f"ref_{tid}"
-            m.table_id = tid
-            return m
-
-        def make_table(tid, rows):
-            m = Mock()
-            m.num_rows = rows
-            m.table_id = tid
-            return m
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [
-            make_table_info("T1"),
-            make_table_info("T2"),
-            make_table_info("T3"),
-        ]
-        mock_client.get_table.side_effect = [
-            make_table("T1", 0),
-            make_table("T2", 100),
-            make_table("T3", 200),
-        ]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-
 class TestExecuteQuerySuccess:
     def test_success_returns_job_statistics(self):
         adapter = _make_adapter()
@@ -1525,15 +1430,6 @@ class TestGetExistingTables:
 
         assert "lineitem" in tables
         assert "orders" in tables
-
-    def test_exception_returns_empty_list(self):
-        adapter = _make_adapter(dataset_id="bench_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-        mock_conn.dataset.side_effect = RuntimeError("connection error")
-
-        tables = adapter._get_existing_tables(mock_conn)
-        assert tables == []
 
 
 class TestValidateDataIntegrity:
@@ -2179,18 +2075,6 @@ class TestEnsureFileList:
 
 
 class TestLoadTablesDirect:
-    def test_skips_table_with_no_valid_files(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-
-        with patch.object(adapter, "_filter_valid_files", return_value=[]):
-            stats, timings = adapter._load_tables_direct(mock_conn, {"lineitem": [Path("/nonexistent.parquet")]})
-
-        assert stats.get("LINEITEM") == 0
-        assert timings == {"LINEITEM": {"total_ms": 0}}
-        mock_conn.load_table_from_file.assert_not_called()
-
     def test_failed_table_load_logged(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
 
@@ -2350,7 +2234,7 @@ class TestCreateConnection:
         ):
             adapter.create_connection()
 
-    def test_reused_database_triggers_cleanup(self):
+    def test_connecting_to_a_reused_dataset_deletes_no_empty_tables(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
         adapter.database_was_reused = True
 
@@ -2358,38 +2242,26 @@ class TestCreateConnection:
 
         mock_bq = MagicMock()
         mock_client = MagicMock()
+        mock_client.list_tables.return_value = [MagicMock(table_id="users_own_table")]
+        mock_client.get_table.return_value = MagicMock(num_rows=0, table_id="users_own_table")
         mock_bq.Client.return_value = mock_client
-        mock_query_job = MagicMock()
-        mock_query_job.result.return_value = [("1",)]
-        mock_client.query.return_value = mock_query_job
 
         with (
             patch.object(bq_module, "bigquery", mock_bq),
             patch.object(adapter, "_load_credentials", return_value=MagicMock()),
             patch.object(adapter, "handle_existing_database"),
-            patch.object(adapter, "_cleanup_empty_tables_if_needed") as mock_cleanup,
         ):
             adapter.create_connection()
 
-        mock_cleanup.assert_called_once_with(mock_client)
+        mock_client.delete_table.assert_not_called()
 
 
-class TestPrepareExternalParquetUris:
-    def test_cloud_parquet_uri_included(self):
-        adapter = _make_adapter(storage_bucket="my-bucket", storage_prefix="benchbox")
-
-        mock_bucket = Mock()
-        result = adapter._prepare_external_parquet_uris(mock_bucket, "lineitem", ["gs://other-bucket/lineitem.parquet"])
-
-        assert "gs://other-bucket/lineitem.parquet" in result
-
+class TestCloudParquetSources:
     def test_non_parquet_cloud_path_excluded(self):
         adapter = _make_adapter(storage_bucket="my-bucket", storage_prefix="benchbox")
 
-        mock_bucket = Mock()
-        result = adapter._prepare_external_parquet_uris(mock_bucket, "lineitem", ["gs://other-bucket/lineitem.tbl"])
-
-        assert len(result) == 0
+        with pytest.raises(ValueError, match="No supported sources"):
+            adapter._external_table_sources("lineitem", ["gs://other-bucket/lineitem.tbl"])
 
 
 class TestGetTargetDialect:
@@ -2535,20 +2407,13 @@ class TestCreateExternalTables:
         )
 
         mock_conn = Mock()
+        mock_conn.list_tables.return_value = []
         mock_query_job = Mock()
         mock_conn.query.return_value = mock_query_job
-
-        mock_bucket = Mock()
-        mock_data_source = Mock()
-        mock_data_source.tables = {"lineitem": ["gs://bucket/lineitem.parquet"]}
 
         with (
             patch.object(adapter, "validate_external_table_requirements"),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": ["gs://bucket/lineitem.parquet"]}),
-            patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket),
-            patch.object(
-                adapter, "_prepare_external_table_uris", return_value=("PARQUET", ["gs://bucket/lineitem.parquet"])
-            ),
             patch.object(adapter, "_get_table_row_count", return_value=100),
         ):
             stats, time_, details = adapter.create_external_tables(Mock(), mock_conn, Path("/tmp"))
@@ -2564,13 +2429,11 @@ class TestCreateExternalTables:
         )
 
         mock_conn = Mock()
-        mock_bucket = Mock()
 
         with (
             patch.object(adapter, "validate_external_table_requirements"),
             patch.object(adapter, "_resolve_data_files", return_value={"lineitem": []}),
-            patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket),
-            patch.object(adapter, "_prepare_external_table_uris", return_value=("PARQUET", [])),
+            patch.object(adapter, "refuse_to_replace_real_tables"),
             pytest.raises(ValueError, match="No supported sources were found"),
         ):
             adapter.create_external_tables(Mock(), mock_conn, Path("/tmp"))
@@ -2808,43 +2671,10 @@ class TestCloseConnectionTransport:
         adapter.close_connection(mock_conn)
 
 
-class TestPrepareExternalTableUris:
+class TestExternalTableSources:
     def test_returns_parquet_format_for_parquet_files(self):
         adapter = _make_adapter(storage_bucket="my-bucket")
 
-        mock_bucket = Mock()
+        sources = adapter._external_table_sources("lineitem", ["gs://my-bucket/lineitem.parquet"])
 
-        with (
-            patch.object(adapter, "_prepare_external_delta_uris", return_value=[]),
-            patch.object(adapter, "_prepare_external_parquet_uris", return_value=["gs://my-bucket/lineitem.parquet"]),
-        ):
-            fmt, uris = adapter._prepare_external_table_uris(
-                mock_bucket, "lineitem", ["gs://my-bucket/lineitem.parquet"]
-            )
-
-        assert fmt == "PARQUET"
-        assert len(uris) == 1
-
-    def test_delta_lake_requires_biglake_connection(self):
-        adapter = _make_adapter(storage_bucket="my-bucket")
-        adapter.biglake_connection = None
-
-        mock_bucket = Mock()
-
-        with (
-            patch.object(adapter, "_prepare_external_delta_uris", return_value=["gs://bucket/table/"]),
-            pytest.raises(ValueError, match="biglake_connection"),
-        ):
-            adapter._prepare_external_table_uris(mock_bucket, "lineitem", [])
-
-    def test_delta_lake_format_returned_when_delta_uris(self):
-        adapter = _make_adapter(storage_bucket="my-bucket")
-        adapter.biglake_connection = "project.region.connection"
-
-        mock_bucket = Mock()
-
-        with patch.object(adapter, "_prepare_external_delta_uris", return_value=["gs://bucket/lineitem/"]):
-            fmt, uris = adapter._prepare_external_table_uris(mock_bucket, "lineitem", [])
-
-        assert fmt == "DELTA_LAKE"
-        assert uris == ["gs://bucket/lineitem/"]
+        assert sources[:2] == ("PARQUET", ["gs://my-bucket/lineitem.parquet"])

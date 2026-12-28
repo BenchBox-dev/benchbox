@@ -21,7 +21,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 class _SharedServerAdapter(PlatformAdapter):
     def __init__(self, server_tables: set[str]):
         super().__init__()
-        self.server_tables = server_tables
+        self.server_tables = server_tables | {"benchbox_database_marker"}
         self.dropped = 0
         self.force_recreate = False
 
@@ -195,5 +195,54 @@ def test_a_failing_ownership_lookup_keeps_every_extra_table_foreign(monkeypatch)
 
     with pytest.raises(RuntimeError, match="refusing to drop the database.*audit_log"):
         _run_on(adapter, "tpcds_obt", 1.0)
+
+    assert adapter.dropped == 0
+
+
+TPCDI_LEFTOVERS = frozenset(
+    {
+        "accountraw",
+        "cashtransactionraw",
+        "customermgmtraw",
+        "customerraw",
+        "dailymarketraw",
+        "holdinghistoryraw",
+        "prospectraw",
+        "tradehistoryraw",
+        "traderaw",
+        "watchhistoryraw",
+        "accountincremental",
+        "cashtransactionincremental",
+        "customerincremental",
+        "dailymarketincremental",
+        "holdingincremental",
+        "prospectincremental",
+        "tradeincremental",
+        "watchincremental",
+    }
+)
+
+
+def _complete_tpcdi_database_needing_replacement(extra: frozenset[str]) -> _SharedServerAdapter:
+    adapter = _SharedServerAdapter(_tables_of("tpcdi") | extra)
+    adapter._validate_database_tunings = lambda **_: SimpleNamespace(
+        is_valid=False, errors=["the tuning configuration differs"], warnings=[]
+    )
+    return adapter
+
+
+def test_tpcdi_replaces_a_database_holding_the_staging_tables_its_runs_leave_behind():
+    adapter = _complete_tpcdi_database_needing_replacement(TPCDI_LEFTOVERS)
+
+    _run_on(adapter, "tpcdi", 3)
+
+    assert adapter.dropped == 1
+
+
+def test_tpcdi_names_only_the_users_table_when_it_refuses_to_replace_a_database():
+    adapter = _complete_tpcdi_database_needing_replacement(TPCDI_LEFTOVERS | {"customer_notes"})
+
+    with pytest.raises(RuntimeError, match=r"refusing to drop the database.*\(customer_notes\)"):
+        _run_on(adapter, "tpcdi", 3)
 
     assert adapter.dropped == 0

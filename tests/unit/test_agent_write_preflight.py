@@ -644,13 +644,6 @@ def test_claude_pr_command_runs_write_preflight_before_pr_workflow() -> None:
     assert "make worktree-add" not in command
 
 
-def test_skill_sync_write_target_runs_preflight() -> None:
-    makefile = make_targets.makefile_sources(REPO_ROOT)
-    target = makefile.split("\nskill-sync:", maxsplit=1)[1].split("\nskill-sync-check:", maxsplit=1)[0]
-
-    assert "$(MAKE) -s agent-write-preflight" in target
-
-
 def _init_clone(path: Path, *, with_hook: bool = True) -> Path:
     path.mkdir(parents=True)
     subprocess.run(["git", "init", "-q"], cwd=path, check=True)

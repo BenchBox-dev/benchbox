@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from benchbox.core.tpch.queries import clean_qgen_sql
+from benchbox.utils.datagen_contract import verify_installed_contract
+from benchbox.utils.datagen_contract_registry import PURPOSE_QUERY_GENERATION
 from benchbox.utils.native_datagen import load_benchbox_datagen
 from benchbox.utils.query_generation import NativeQueryProvenance
 from benchbox.utils.tpc_compilation import get_tpc_templates_dir
@@ -22,10 +24,11 @@ def template_name(query_id: int) -> str:
 class NativeQGen:
     def __init__(self) -> None:
         self._library = load_benchbox_datagen()
+        verify_installed_contract("tpch", (PURPOSE_QUERY_GENERATION,))
         self.templates_dir: Path = get_tpc_templates_dir("tpc-h")
         self._distributions = (self.templates_dir / "dists.dss").read_text(encoding="utf-8")
         self._templates: dict[str, str] = {}
-        self.provenance = NativeQueryProvenance(str(self._library.__version__))
+        self.provenance = NativeQueryProvenance(str(self._library.__version__), "tpch")
 
     def _template(self, name: str) -> str:
         if name not in self._templates:

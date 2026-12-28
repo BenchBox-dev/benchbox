@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Sequence
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 CLI_DESCRIPTION = (
@@ -55,6 +55,13 @@ SUBPROJECT_LOCK_GLOB = "_project/*/uv.lock"
 Runner = Callable[[Sequence[str], Path], tuple[int, str]]
 
 _RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
+_SCHEMA_POLICY = Path("benchbox/core/results/schema_policy.py")
+_PUBLISHED_RESULT_SCHEMAS = {"0.6.0": "2.14"}
+_CURRENT_SCHEMA_RE = re.compile(r'^CURRENT_SCHEMA_VERSION\s*=\s*"(?P<version>\d+\.\d+)"', re.MULTILINE)
+_NOTES_SCHEMA_RE = re.compile(r"(?<!from )\bschema (?:version )?(?P<version>\d+\.\d+)\b", re.IGNORECASE)
+_PRICING_DATA = Path("benchbox/core/cost/pricing_data.yaml")
+PRICING_STALE_AFTER_DAYS = 90
+PRICING_NOTICE_DAYS = 30
 
 
 def _load_script(name: str, root: Path):
@@ -161,21 +168,55 @@ def check_version_markers(root: Path, version: str) -> list[str]:
     return problems
 
 
-def check_changelog(root: Path, version: str) -> list[str]:
+def check_changelog(root: Path, version: str, *, pre_tag: bool = False) -> list[str]:
     changelog = _load_script("generate_changelog_entry", root)
-    if not (root / "CHANGELOG.md").is_file():
+    path = root / "CHANGELOG.md"
+    if not path.is_file():
         return ["CHANGELOG.md: file not found"]
-    if not changelog.has_changelog_section(root, version):
-        return [f"CHANGELOG.md: no '## [{version}] - <date>' section"]
-    header = re.search(rf"^## \[{re.escape(version)}\] - (.+)$", (root / "CHANGELOG.md").read_text(), re.MULTILINE)
-    try:
-        if header is None or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
-            raise ValueError("missing ISO date")
-        date.fromisoformat(header[1])
-    except ValueError:
-        return [f"CHANGELOG.md [{version}]: release date must be a valid YYYY-MM-DD date"]
-    _ok, problems = changelog.check_changelog_curation(root, version)
+    text = path.read_text(encoding="utf-8")
+    problems = changelog.changelog_problems(text, version)
+    header = re.search(rf"^## \[{re.escape(version)}\] - (.*)$", text, re.MULTILINE)
+    if header is None:
+        problems.insert(0, f"no '## [{version}] - <date>' section")
+    else:
+        try:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", header[1]):
+                raise ValueError("missing ISO date")
+            date.fromisoformat(header[1])
+        except ValueError:
+            problems.append("release date must be a valid YYYY-MM-DD date")
+        else:
+            _ok, curation_problems = changelog.check_changelog_curation(root, version)
+            problems += curation_problems
+            problems += check_changelog_schema_version(root, version, changelog, pre_tag=pre_tag)
     return [f"CHANGELOG.md [{version}]: {problem}" for problem in problems]
+
+
+def check_changelog_schema_version(root: Path, version: str, changelog, *, pre_tag: bool = False) -> list[str]:
+    policy = root / _SCHEMA_POLICY
+    if not policy.is_file():
+        return [f"{_SCHEMA_POLICY}: file not found"]
+    current = _CURRENT_SCHEMA_RE.search(policy.read_text(encoding="utf-8"))
+    if current is None:
+        return [f"{_SCHEMA_POLICY}: CURRENT_SCHEMA_VERSION not found"]
+    body = changelog.section_body((root / "CHANGELOG.md").read_text(encoding="utf-8"), version) or ""
+    named = {m["version"] for m in _NOTES_SCHEMA_RE.finditer(body)}
+    writer = current["version"]
+    published = _PUBLISHED_RESULT_SCHEMAS.get(version)
+    if published is None or pre_tag or published == writer:
+        return [
+            f"names result schema {found} but CURRENT_SCHEMA_VERSION is {writer}" for found in sorted(named - {writer})
+        ]
+    problems = []
+    if named != {published}:
+        problems.append(f"published notes must name result schema {published}")
+    fragments = _load_script("changelog_fragments", root)
+    pending, errors = fragments.collect_fragments(fragments.fragment_files(root / "changelog.d"))
+    problems.extend(errors)
+    pending_versions = {m["version"] for m in _NOTES_SCHEMA_RE.finditer(fragments.render(pending))}
+    if pending_versions != {writer}:
+        problems.append(f"pending release notes must name result schema {writer}")
+    return problems
 
 
 def check_no_pending_fragments(root: Path) -> list[str]:
@@ -214,6 +255,11 @@ def check_dependency_bounds(root: Path, runner: Runner) -> list[str]:
     return _delegated("dependency bounds", [sys.executable, str(script), "--fail-on=cap-reached"], root, runner)
 
 
+def check_tpcdi_digests(root: Path, runner: Runner) -> list[str]:
+    script = root / "scripts" / "publication" / "check_tpcdi_digest_acceptance.py"
+    return _delegated("TPC-DI ETL digests", [sys.executable, str(script), "--release"], root, runner)
+
+
 def check_sqlglot_upstream_freshness(root: Path, runner: Runner, line: str | None = None) -> list[str]:
     script = root / "scripts" / "check_sqlglot_upstream_freshness.py"
     command = [sys.executable, str(script), "--root", str(root), *(["--line", line] if line else [])]
@@ -248,11 +294,13 @@ def run_checks(
     if normalize_version(version) is None:
         return [f"version {version!r} is not a valid version"]
     problems += check_version_markers(root, version)
-    problems += check_changelog(root, version)
+    problems += check_changelog(root, version, pre_tag=pre_tag)
     if pre_tag:
         problems += check_no_pending_fragments(root)
     problems += check_uv_lock_revision(root, runner, baseline_ref or latest_release_tag(root, before_version=version))
     problems += check_dependency_bounds(root, runner)
+    if pre_tag:
+        problems += check_tpcdi_digests(root, runner)
     if not skip_upstream_freshness:
         problems += check_sqlglot_upstream_freshness(root, runner, line)
         problems += check_sqlglot_advisories(root, runner)
@@ -273,6 +321,33 @@ def latest_release_tag(root: Path, *, before_version: str | None = None) -> str 
         ):
             return f"refs/tags/{tag.strip()}"
     return None
+
+
+def pricing_age_report(root: Path, today: date) -> list[str]:
+    path = root / _PRICING_DATA
+    if not path.is_file():
+        return [f"  {_PRICING_DATA} not found; pricing age not reported"]
+    import yaml
+
+    provenance = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("provenance") or {}
+    width = max((len(table) for table in provenance), default=0)
+    lines = []
+    for table in sorted(provenance):
+        retrieved = (provenance[table] or {}).get("retrieved")
+        try:
+            age = (today - datetime.fromisoformat(retrieved).date()).days
+        except (TypeError, ValueError):
+            lines.append(f"  {table:<{width}}  {str(retrieved or 'unknown'):<10}  {'':>9}  UNKNOWN")
+            continue
+        days_left = PRICING_STALE_AFTER_DAYS - age
+        if days_left < 0:
+            mark = "PAST LIMIT"
+        elif days_left <= PRICING_NOTICE_DAYS:
+            mark = f"NEAR LIMIT ({days_left} days left)"
+        else:
+            mark = ""
+        lines.append(f"  {table:<{width}}  {retrieved:<10}  {age:>4} days  {mark}".rstrip())
+    return lines
 
 
 def prep(root: Path, version: str, release_date: str | None, runner: Runner, section_file: Path | None = None) -> int:
@@ -313,6 +388,10 @@ def prep(root: Path, version: str, release_date: str | None, runner: Runner, sec
         ("CHANGELOG.md", compile_cmd),
     ]
 
+    today = date.today()
+    print(f"==> pricing age on {today} (normalized cost is withheld after {PRICING_STALE_AFTER_DAYS} days)")
+    print("\n".join(pricing_age_report(root, today)))
+
     for label, argv in steps:
         print(f"==> {label}")
         code, output = runner(argv, root)
@@ -339,6 +418,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     if code != 0 or resolved != base_sha:
         raise ValueError("release selection cannot resolve the exact event base")
     update_version = _load_script("update_version", root)
+    changelog = _load_script("generate_changelog_entry", root)
     paths = [
         "pyproject.toml",
         "benchbox/__init__.py",
@@ -364,11 +444,8 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
         ]
         if init is None or any(match is None for match in docs):
             raise ValueError("release selection found a missing managed version marker")
-        section = re.search(
-            rf"^## \[{re.escape(project_version)}\][^\n]*\n.*?(?=^## |\Z)",
-            contents["CHANGELOG.md"],
-            re.MULTILINE | re.DOTALL,
-        )
+        section = re.search(rf"^## \[{re.escape(project_version)}\][^\n]*\n", contents["CHANGELOG.md"], re.MULTILINE)
+        body = changelog.section_body(contents["CHANGELOG.md"], project_version) if section else None
         return (
             project_version,
             init[1],
@@ -376,7 +453,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
             packages[0]["version"],
             lock["version"],
             lock["revision"],
-            section[0] if section else None,
+            (section[0], body) if section else None,
         )
 
     baseline = {}
@@ -402,6 +479,7 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
         "scripts/generate_changelog_entry.py",
         "scripts/changelog_fragments.py",
         "scripts/check_dependency_bounds.py",
+        "scripts/publication/check_tpcdi_digest_acceptance.py",
         "scripts/check_sqlglot_upstream_freshness.py",
         "scripts/check_sqlglot_advisories.py",
         "scripts/sqlglot_refresh_waiver.json",
@@ -415,7 +493,10 @@ def select_candidate(root: Path, base_sha: str) -> tuple[bool, str, bool, bool]:
     changed_paths = set(changed.splitlines())
     identity_changed = before[:-3] != after[:-3] or (before[-1] is None) != (after[-1] is None)
     freshness_required = before != after or bool(freshness_inputs.intersection(changed_paths))
-    selected = freshness_required or bool(enforcement.intersection(changed_paths))
+    remnants_changed = changelog.changelog_problems(baseline["CHANGELOG.md"], before[0]) != (
+        changelog.changelog_problems(current["CHANGELOG.md"], after[0])
+    )
+    selected = freshness_required or remnants_changed or bool(enforcement.intersection(changed_paths))
     return selected, after[0], freshness_required, identity_changed
 
 

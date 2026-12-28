@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import json
 import os
 import re
-import shutil
-import sys
+import subprocess
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "docker-integration.yml"
 
 
+@cache
 def _load_workflow() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
@@ -42,7 +42,6 @@ def test_all_service_jobs_including_postgres17_and_schedule_report_are_present()
     assert {"postgres", "postgres17", "clickhouse", "trino", "report"} <= set(jobs)
     assert "github.event_name == 'schedule'" in jobs["report"]["if"]
     assert jobs["report"]["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
-    assert "timeout:${job}" in jobs["report"]["steps"][0]["run"]
     assert jobs["mirror-postgres17"]["with"]["images"] == '["postgres17"]'
     assert "mirror-postgres17" in jobs["postgres17"]["needs"]
     ci_workflow = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
@@ -132,12 +131,28 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
         assert measurement["env"][image_variable] == expected
 
 
-def _clickhouse_plan_capture_step(workflow: dict[str, Any]) -> dict[str, Any]:
+PLAN_CAPTURE_CLASSES = {
+    "clickhouse": "TestLiveClickHouseQueryPlanCapture",
+    "trino": "TestLiveTrinoQueryPlanCapture",
+    "presto": "TestLivePrestoQueryPlanCapture",
+}
+
+
+def _plan_capture_step(workflow: dict[str, Any], service: str) -> dict[str, Any]:
     return next(
-        step
-        for step in workflow["jobs"]["clickhouse"]["steps"]
-        if "TestLiveClickHouseQueryPlanCapture" in str(step.get("run", ""))
+        step for step in workflow["jobs"][service]["steps"] if PLAN_CAPTURE_CLASSES[service] in str(step.get("run", ""))
     )
+
+
+@pytest.mark.parametrize("service", ["trino", "presto"])
+def test_presto_family_jobs_run_live_plan_capture_tests(service: str) -> None:
+    workflow = _load_workflow()
+    assert "benchbox/core/query_plans/parsers/presto_trino.py" in _triggers(workflow)["pull_request"]["paths"]
+    plan_step = _plan_capture_step(workflow, service)
+    compose = yaml.safe_load((REPO_ROOT / "docker" / service / "docker-compose.yml").read_text(encoding="utf-8"))
+    port = plan_step["env"][f"{service.upper()}_PORT"]
+    assert any(f":-{port}}}:8080" in mapping for mapping in compose["services"][service]["ports"])
+    assert "-n 0" in plan_step["run"]
 
 
 def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
@@ -147,12 +162,13 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
         "benchbox/core/query_plans/parsers/clickhouse.py",
         "tests/integration/test_plan_capture_synthetic_parsers_live.py",
     } <= set(triggers["pull_request"]["paths"])
-    plan_step = _clickhouse_plan_capture_step(workflow)
+    plan_step = _plan_capture_step(workflow, "clickhouse")
     assert plan_step["env"]["CLICKHOUSE_HOST"] == "localhost"
     assert plan_step["env"]["CLICKHOUSE_PORT"] == "9000"
     assert plan_step["env"]["CLICKHOUSE_PASSWORD"] == "benchbox"
 
 
+@pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES))
 @pytest.mark.parametrize(
     ("pytest_summary", "pytest_exit", "step_exit"),
     [
@@ -161,16 +177,18 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
         ("1 failed, 7 passed in 3.10s", 1, 1),
     ],
 )
-def test_clickhouse_plan_capture_step_fails_unless_a_live_test_passes(
-    tmp_path: Path, pytest_summary: str, pytest_exit: int, step_exit: int
+def test_plan_capture_step_fails_unless_a_live_test_passes(
+    tmp_path: Path, service: str, pytest_summary: str, pytest_exit: int, step_exit: int
 ) -> None:
     skip_without_posix_shell()
     shim = tmp_path / "bin" / "uv"
     shim.parent.mkdir()
     shim.write_text(f"#!/bin/sh\necho '{pytest_summary}'\nexit {pytest_exit}\n", encoding="utf-8")
     shim.chmod(0o755)
-    step_script = _clickhouse_plan_capture_step(_load_workflow())["run"].replace(
-        "/tmp/ch_plan_capture_output.txt", str(tmp_path / "output.txt")
+    step_script = re.sub(
+        r"/tmp/\w+_plan_capture_output\.txt",
+        lambda _: str(tmp_path / "output.txt"),
+        _plan_capture_step(_load_workflow(), service)["run"],
     )
     script = f"set -e\n{step_script}"
 
@@ -334,56 +352,239 @@ def test_firebolt_job_runs_native_load_verification_against_pinned_image() -> No
     assert "firebolt" in select["run"]
 
 
-@pytest.mark.parametrize(
-    ("steps", "expect_create"),
-    [
-        ([{"name": "Run PostgreSQL 17 live integration tests"}], True),
-        ([], False),
-    ],
-)
-def test_report_elevates_execution_timeout_cancelled_job_to_incident(
-    tmp_path: Path, steps: list[dict[str, str]], expect_create: bool
-) -> None:
-    skip_without_posix_shell()
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    calls_path = tmp_path / "gh-calls.jsonl"
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a', encoding='utf-8') as out:\n"
-        "    out.write(json.dumps(args) + '\\n')\n"
-        "if args[:1] == ['api']:\n"
-        "    print(os.environ['RUN_JOBS_JSON'])\n",
-        encoding="utf-8",
+def _select_step() -> dict[str, Any]:
+    return next(step for step in _load_workflow()["jobs"]["validate-input"]["steps"] if step.get("id") == "select")
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
     )
-    gh.chmod(0o755)
-    script = _load_workflow()["jobs"]["report"]["steps"][0]["run"]
+
+
+PYPROJECT = """[project]
+name = "x"
+version = "1"
+dependencies = ["duckdb>=1"]
+
+[dependency-groups]
+dev = [
+    "adbc-driver-gizmosql>=2.0.13,<3",
+    "adbc-driver-hardcharger>=2.7.2,<3",
+    "gizmosql==1.39.0",
+    "hardcharger==2.15.1",
+    "pytest>=8",
+]
+"""
+LOCK = """version = 1
+
+[[package]]
+name = "gizmosql"
+version = "1.39.0"
+
+[[package]]
+name = "hardcharger"
+version = "2.15.1"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+"""
+
+
+def _commit_changes(repo: Path, files: dict[str, str]) -> None:
+    base = {
+        "pyproject.toml": PYPROJECT,
+        "uv.lock": LOCK,
+        "benchbox/platforms/gizmosql.py": "a\n",
+        "benchbox/platforms/hardcharger.py": "a\n",
+        "benchbox/platforms/trino.py": "a\n",
+        "README.md": "a\n",
+    }
+    _git(repo, "init", "-q")
+    for name, text in base.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "base")
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "-m", "change")
+
+
+def _selection(
+    tmp_path: Path,
+    files: dict[str, str] | None = None,
+    *,
+    event: str = "pull_request",
+    schedule: str = "",
+    services: str = "",
+) -> dict[str, str]:
+    skip_without_posix_shell()
+    repo = tmp_path / "repo"
+    repo.mkdir(parents=True)
+    if files is not None:
+        _commit_changes(repo, files)
+    output = tmp_path / "output.txt"
+    output.write_text("", encoding="utf-8")
     result = run_posix_shell(
-        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + script,
-        cwd=tmp_path,
+        _select_step()["run"],
+        cwd=repo,
         env={
-            **os.environ,
-            "GH_CALLS": str(calls_path),
-            "RUN_JOBS_JSON": json.dumps([{"name": "postgres17", "conclusion": "cancelled", "steps": steps}]),
-            "NEEDS_JSON": json.dumps({"postgres17": {"result": "cancelled"}, "postgres": {"result": "success"}}),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
+            "PATH": os.environ["PATH"],
+            "GITHUB_OUTPUT": str(output),
+            "EVENT_NAME": event,
+            "EVENT_SCHEDULE": schedule,
+            "SERVICES": services,
         },
         capture_output=True,
         text=True,
+        encoding="utf-8",
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
-    creates = [args for args in calls if args[:2] == ["issue", "create"]]
-    if expect_create:
-        assert len(creates) == 1
-        assert "timeout:postgres17" in creates[0][creates[0].index("--body") + 1]
-    else:
-        assert creates == []
+    return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+def _running(outputs: dict[str, str]) -> set[str]:
+    return {key.removeprefix("run_") for key, value in outputs.items() if key.startswith("run_") and value == "true"}
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"benchbox/platforms/gizmosql.py": "b\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/hardcharger.py": "b\n"}, {"hardcharger"}),
+        ({"tests/integration/platforms/test_hardcharger_live.py": "x\n"}, {"hardcharger"}),
+        ({"benchbox/platforms/gizmosql_helpers.py": "x\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/gizmosql_v2.py": "x\n", "README.md": "b\n"}, {"gizmosql"}),
+        ({"benchbox/platforms/hardcharger_v2.py": "x\n", "changelog.d/adapter.json": "{}"}, {"hardcharger"}),
+        ({"pyproject.toml": PYPROJECT.replace("pytest>=8", "pytest>=9"), "README.md": "b\n"}, set()),
+        ({"benchbox/platforms/base/arrow_ingest.py": "x\n"}, {"gizmosql", "hardcharger"}),
+        ({"benchbox/platforms/base/external_scan.py": "x\n"}, {"hardcharger"}),
+        (
+            {".github/workflows/docker-integration.yml": "x\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb", "gizmosql", "hardcharger"},
+        ),
+        ({"tests/integration/platforms/test_gizmosql_tpch_live.py": "x\n"}, {"gizmosql"}),
+        (
+            {"tests/integration/platforms/open_table_parity.py": "x\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
+        ),
+        ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
+        (
+            {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},
+            {"hardcharger"},
+        ),
+        (
+            {
+                "pyproject.toml": PYPROJECT.replace("hardcharger==2.15.1", "hardcharger==2.16.0"),
+                "uv.lock": LOCK.replace('version = "2.15.1"', 'version = "2.16.0"'),
+            },
+            {"hardcharger"},
+        ),
+        ({"uv.lock": LOCK.replace('version = "8.0.0"', 'version = "8.1.0"')}, set()),
+        ({"pyproject.toml": PYPROJECT.replace("pytest>=8", "pytest>=9")}, set()),
+        (
+            {"benchbox/platforms/trino.py": "b\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
+        ),
+        (
+            {"benchbox/platforms/trino.py": "b\n", "benchbox/platforms/gizmosql.py": "b\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb", "gizmosql"},
+        ),
+    ],
+)
+def test_pull_request_selects_live_platforms_only_for_their_adapter_tests_or_pins(
+    tmp_path: Path, files: dict[str, str], expected: set[str]
+) -> None:
+    assert _running(_selection(tmp_path, files)) == expected
+
+
+def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path: Path) -> None:
+    schedules = _triggers(_load_workflow())["schedule"]
+    weekly = next(entry["cron"] for entry in schedules if entry["cron"].endswith("* * 0"))
+    weekly_outputs = _selection(tmp_path / "weekly", event="schedule", schedule=weekly)
+    assert _running(weekly_outputs) == {"gizmosql", "hardcharger"}
+    assert set(weekly_outputs["deselected"].split(",")) == {
+        "postgres",
+        "postgres17",
+        "clickhouse",
+        "trino",
+        "presto",
+        "singlestore",
+        "firebolt",
+        "cedardb",
+    }
+    daily = next(entry["cron"] for entry in schedules if entry["cron"] != weekly)
+    daily_outputs = _selection(tmp_path / "daily", event="schedule", schedule=daily)
+    assert _running(daily_outputs) == {
+        "postgres",
+        "postgres17",
+        "clickhouse",
+        "trino",
+        "presto",
+        "singlestore",
+        "firebolt",
+        "cedardb",
+    }
+    assert daily_outputs["deselected"] == "gizmosql,hardcharger"
+
+
+def test_dispatch_accepts_live_platforms_and_all_selects_them(tmp_path: Path) -> None:
+    only = _selection(tmp_path / "one", event="workflow_dispatch", services="hardcharger")
+    assert _running(only) == {"hardcharger"}
+    everything = _selection(tmp_path / "all", event="workflow_dispatch", services="all")
+    assert {"gizmosql", "hardcharger"} <= _running(everything)
+    assert "gizmosql" in _triggers(_load_workflow())["workflow_dispatch"]["inputs"]["services"]["description"]
+
+
+@pytest.mark.parametrize(
+    ("job_name", "marker", "test_file"),
+    [
+        ("gizmosql", "live_gizmosql", "tests/integration/platforms/test_gizmosql_live.py"),
+        (
+            "hardcharger",
+            "live_hardcharger and not live_hardcharger_cluster",
+            "tests/integration/platforms/test_hardcharger_live.py",
+        ),
+        ("hardcharger", "live_hardcharger_cluster", "tests/integration/platforms/test_hardcharger_live.py"),
+    ],
+)
+def test_live_platform_jobs_run_their_marker_and_fail_when_tests_skip(
+    tmp_path: Path, job_name: str, marker: str, test_file: str
+) -> None:
+    skip_without_posix_shell()
+    job = _load_workflow()["jobs"][job_name]
+    assert f"run_{job_name}" in job["if"]
+    assert (REPO_ROOT / test_file).exists()
+    step = next(step for step in job["steps"] if f'-m "{marker}"' in str(step.get("run", "")))
+    assert f"tests/integration/platforms/test_{job_name}*live*.py" in step["run"]
+    assert job_name in _load_workflow()["jobs"]["report"]["needs"]
+    if job_name == "hardcharger":
+        assert job["env"]["BENCHBOX_REQUIRE_LIVE_HARDCHARGER"] == "1"
+    output_path = re.search(r"tee (/tmp/\S+\.txt)", step["run"])[1]
+
+    def outcome(summary: str, pytest_exit: int) -> int:
+        shim = tmp_path / summary.replace(" ", "_") / "bin" / "uv"
+        shim.parent.mkdir(parents=True)
+        shim.write_text(f"#!/bin/sh\necho '{summary}'\nexit {pytest_exit}\n", encoding="utf-8")
+        shim.chmod(0o755)
+        script = step["run"].replace(output_path, str(shim.parent / "output.txt"))
+        return run_posix_shell(
+            f"set -e\n{script}",
+            env={"PATH": f"{shim.parent}:/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        ).returncode
+
+    assert outcome("12 passed in 3.1s", 0) == 0
+    assert outcome("11 passed, 1 skipped in 3.1s", 0) == 1
+    assert outcome("12 skipped in 0.2s", 0) == 1
+    assert outcome("1 failed, 11 passed in 3.1s", 1) == 1

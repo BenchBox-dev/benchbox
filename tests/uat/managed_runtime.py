@@ -102,7 +102,7 @@ def _result_message(result: docker_assets.DockerCommandResult) -> str:
         return "dry-run: command recorded but not executed"
     if result.succeeded:
         return "command completed successfully"
-    return result.error or result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+    return result.detail
 
 
 def _readiness_command(spec: docker_assets.DockerPlatformSpec, project_name: str) -> list[str] | None:
@@ -633,10 +633,9 @@ def verify_declared_settings(
             env=dict(env) if env else None,
         )
         if not result.succeeded:
-            detail = result.error or result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
             problems.append(
                 f"service {service}: could not read the container's effective settings to verify "
-                f"{_declared_names(settings)}: {detail}"
+                f"{_declared_names(settings)}: {result.detail}"
             )
             continue
         violations = declared_settings_violations(settings, parse_probe_output(result.stdout))

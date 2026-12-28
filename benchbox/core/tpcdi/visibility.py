@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from benchbox.core.tpcdi.appendix import load_appendix_sql
-from benchbox.core.tpcdi.etl.staging import SOURCE_DIALECT
+from benchbox.core.tpcdi.hooks import TPCDIRuntime, default_runtime
 from benchbox.utils.clock import elapsed_seconds, mono_time, utc_now
 
 VISIBILITY_INTERVAL_SECONDS = 60.0
@@ -140,11 +140,14 @@ def is_transaction_conflict(error: BaseException) -> bool:
 
 
 class VisibilityRunner:
-    def __init__(self, session: Any, platform: str = SOURCE_DIALECT, *, interval_seconds: float | None = None):
+    def __init__(self, session: Any, runtime: TPCDIRuntime | None = None, *, interval_seconds: float | None = None):
+        runtime = runtime or default_runtime()
         self._session = session
+        self._hooks = runtime.hooks
         self._interval = VISIBILITY_INTERVAL_SECONDS if interval_seconds is None else interval_seconds
         self._statements = {
-            kind: load_appendix_sql(appendix, platform).statements() for kind, appendix in APPENDIX_BY_KIND.items()
+            kind: load_appendix_sql(appendix, profile=runtime.profile).statements()
+            for kind, appendix in APPENDIX_BY_KIND.items()
         }
         self._commands: queue.SimpleQueue[str] = queue.SimpleQueue()
         self._executions: list[VisibilityExecution] = []
@@ -216,7 +219,7 @@ class VisibilityRunner:
         for attempt in (0, 1):
             try:
                 for statement in self._statements[kind]:
-                    self._session.execute(statement)
+                    self._hooks.execute(self._session, statement)
                 error = None
                 break
             except Exception as failure:

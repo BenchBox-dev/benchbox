@@ -13,6 +13,7 @@ import numpy as np
 import yaml
 
 from benchbox.core.manifest_utils import write_generator_manifest
+from benchbox.core.native_dialects import native_entry_metadata
 from benchbox.core.native_organization import NativeOrganizationMixin
 from benchbox.core.tsbs_devops.schema import (
     TABLE_ORDER,
@@ -21,7 +22,7 @@ from benchbox.core.tsbs_devops.schema import (
 from benchbox.utils.arrow_rows import ArrowRowWriter
 from benchbox.utils.cloud_storage import normalize_output_dir
 from benchbox.utils.compression_mixin import CompressionMixin
-from benchbox.utils.datagen_backend import resolve_bound_backend
+from benchbox.utils.datagen_backend import DatagenBackendError, resolve_bound_backend
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.native_datagen import (
     NativeDatagenMixin,
@@ -60,6 +61,7 @@ def _wall_clock_start(value: datetime) -> str:
 
 
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
+    schemas = TSBS_DEVOPS_SCHEMA
     native_options_in_identity = True
 
     def __init__(
@@ -114,7 +116,12 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             }
             self.hosts.append(host)
 
-    def generate(self) -> dict[str, Path]:
+    def generate(self) -> dict[str, Path | list[Path]]:
+        if not self.uses_native_datagen and getattr(self, "_data_organization_config", None) is not None:
+            raise DatagenBackendError(
+                "Data organization requires the native datagen backend (--datagen-backend native); "
+                "legacy generators do not support organized output."
+            )
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if not self.force_regenerate and self._check_existing_data():
@@ -150,12 +157,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
                 "tsbs_devops",
                 table_files,
                 self._table_row_counts,
-                metadata={
-                    "csv_delimiter": ",",
-                    "csv_has_header": True,
-                    "csv_null_marker": None,
-                    "csv_normalize_booleans": False,
-                },
+                metadata=native_entry_metadata("tsbs_devops", 1),
             )
         self.log_verbose("TSBS DevOps data generation complete")
         return table_files
@@ -177,7 +179,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             return False
         return super().manifest_matches_datagen_identity(manifest)
 
-    def _generate_native(self) -> dict[str, Path]:
+    def _generate_native(self) -> dict[str, Path | list[Path]]:
         timestamps = self.duration_days * 24 * 60 * 60 // self.interval_seconds
         expected_rows = {
             "tags": self.num_hosts,
@@ -195,12 +197,7 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
             expected_rows=expected_rows,
             options=self.native_options,
             seed=self.seed,
-            entry_metadata={
-                "csv_delimiter": ",",
-                "csv_has_header": True,
-                "csv_null_marker": None,
-                "csv_normalize_booleans": False,
-            },
+            entry_metadata=native_entry_metadata("tsbs_devops", 1),
         )
         self._table_row_counts = expected_rows
         return {table: files[table] for table in TABLE_ORDER}
@@ -226,19 +223,19 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
         except (TypeError, ValueError):
             return False
         bound = resolve_bound_backend(self)
-        if not manifest_datagen_is_current(
-            manifest, benchmark="tsbs_devops", expected_backend=bound.name, expected_backend_version=bound.version
-        ):
+        if not manifest_datagen_is_current(manifest, benchmark="tsbs_devops", expected_backend=bound.name):
             return False
         if not self.manifest_matches_datagen_identity(manifest):
             return False
+        if self.native_organization_config() is not None or self.native_table_format() == "parquet":
+            return self._organized_tables_present(self.output_dir, TABLE_ORDER)
         for table in TABLE_ORDER:
             filename = self.get_compressed_filename(f"{table}.csv")
             if not (self.output_dir / filename).exists():
                 return False
         return True
 
-    def _collect_table_files(self) -> dict[str, Path]:
+    def _collect_table_files(self) -> dict[str, Path | list[Path]]:
         return {
             table: self.output_dir / self.get_compressed_filename(f"{table}.csv")
             for table in TABLE_ORDER

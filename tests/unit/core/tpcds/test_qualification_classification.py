@@ -7,6 +7,7 @@ from decimal import Decimal
 import duckdb
 import pytest
 
+from benchbox.core.dataframe import capabilities
 from benchbox.core.equivalence.cross_surface import _TPCDS_LEGITIMATELY_EMPTY
 from benchbox.core.tpcds.qualification import classification, library, runner, summary
 from benchbox.core.tpcds.qualification.classification import (
@@ -67,14 +68,17 @@ _DISPLAY_ONLY = {
     "28",
     "31",
     "36",
+    "47",
     "49",
+    "57",
     "58",
     "59",
     "61",
     "63",
+    "67",
     "70",
     "83",
-    "86",
+    "89",
     "90",
     "98",
 }
@@ -101,7 +105,8 @@ def _classify(entry, actual, answer, types, sql="SELECT 1"):
     item["sql_to_printed_display"] = library.compare_rows(
         expected, library.display_rounded(actual, answer, types), "1", sql
     )
-    return library.side_classification(entry, item, "sql", actual, expected, answer, types, "1", sql, [])
+    columns = list(zip(answer["columns"], types, strict=True))
+    return library.side_classification(entry, item, "sql", actual, expected, answer, "1", sql, columns)
 
 
 def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
@@ -114,13 +119,13 @@ def _item(sql, dataframe, file="1.ans", null_order="unspecified"):
 
 
 def test_baseline_records_every_known_difference_with_evidence():
-    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "93"}
+    assert set(KNOWN) == _DISPLAY_ONLY | {"17", "39a", "39b", "66", "77", "78", "84", "85", "86", "93"}
     assert set(KNOWN) <= set(runner.STATEMENTS)
     assert all(entry.evidence and entry.classes for entry in KNOWN.values())
     assert {name for name, entry in KNOWN.items() if entry.classes == (DISPLAY_PRECISION,)} == _DISPLAY_ONLY
     assert KNOWN["84"].classes == (CHAR_PADDING,)
     assert FLOAT_DETAIL in KNOWN["39a"].classes and FLOAT_DETAIL in KNOWN["39b"].classes
-    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78"))
+    assert all(HALF_BOUNDARY_ROUNDING in KNOWN[name].classes for name in ("66", "77", "78", "86"))
     assert KNOWN["85"].classes == KNOWN["93"].classes == (RETURNS_DIFFERENCE,)
     assert KNOWN["85"].result_digest and KNOWN["93"].result_digest
     assert {name for name, entry in KNOWN.items() if entry.variant_files} == {"66", "77", "93"}
@@ -335,7 +340,8 @@ def test_summary_fails_when_an_engine_produced_no_results(tmp_path):
     assert report["engines"]["pandas"]["statements"] == 0
 
 
-def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statements(tmp_path, capsys):
+def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statements(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(summary, "replay_failures", lambda *args: {})
     for engine in ("polars", "datafusion"):
         lines = [json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS]
         (tmp_path / f"{engine}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -355,7 +361,7 @@ def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statemen
     (tmp_path / "summary.jsonl").write_text("\n".join(summary_lines) + "\n", encoding="utf-8")
     json_out = tmp_path / "report.json"
 
-    assert summary.main([str(tmp_path), "--json", str(json_out)]) == 0
+    assert summary.main([str(tmp_path), "--private-dir", str(tmp_path), "--json", str(json_out)]) == 1
     rendered = capsys.readouterr().out
     report = json.loads(json_out.read_text(encoding="utf-8"))
     assert report["gate"] == "fail"
@@ -399,7 +405,7 @@ def test_summary_fails_when_engine_result_reports_failure_or_incomplete_statemen
 
     (tmp_path / "summary.jsonl").unlink()
     absent_json = tmp_path / "absent.json"
-    assert summary.main([str(tmp_path), "--json", str(absent_json)]) == 0
+    assert summary.main([str(tmp_path), "--private-dir", str(tmp_path), "--json", str(absent_json)]) == 1
     absent_rendered = capsys.readouterr().out
     absent_report = json.loads(absent_json.read_text(encoding="utf-8"))
     assert absent_report["gate"] == "fail"
@@ -508,7 +514,7 @@ def _last_result(events):
 def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_classified(tmp_path, monkeypatch):
     job, data_dir = _worker_job(tmp_path, monkeypatch, [["wrong-customer"]], _RETURNS)
     events = tmp_path / "new.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 1
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 1
     result = _last_result(events)
     assert result["status"] == "mismatch"
     assert result["printed_classification"] == {"state": "unclassified"}
@@ -517,7 +523,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
     monkeypatch.setitem(classification.KNOWN, "1", entry)
     classified = tmp_path / "classified.jsonl"
-    assert runner.worker(job, "polars", classified, data_dir) == 0
+    assert runner.worker(job, "polars", classified, data_dir, tmp_path) == 0
     result = _last_result(classified)
     assert result["status"] == "mismatch" and result["gate"] == {"status": "pass", "failures": []}
     assert result["printed_classification"]["state"] == "classified"
@@ -525,7 +531,7 @@ def test_worker_fails_a_new_printed_mismatch_and_passes_the_same_mismatch_once_c
 
     stale = dataclasses.replace(entry, result_digest=rows_digest([("C2",)]))
     monkeypatch.setitem(classification.KNOWN, "1", stale)
-    assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir) == 1
+    assert runner.worker(job, "polars", tmp_path / "stale.jsonl", data_dir, tmp_path) == 1
 
 
 def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path, monkeypatch):
@@ -533,7 +539,7 @@ def test_worker_keeps_the_strict_status_when_a_difference_is_classified(tmp_path
     entry = KnownDifference("1", (RETURNS_DIFFERENCE,), "e", result_digest=rows_digest([("C1",)]))
     monkeypatch.setitem(classification.KNOWN, "1", entry)
     events = tmp_path / "events.jsonl"
-    runner.worker(job, "polars", events, data_dir)
+    runner.worker(job, "polars", events, data_dir, tmp_path)
     result = _last_result(events)
     assert result["official_files"][0]["sql_to_printed"]["status"] == "mismatch"
     assert result["official_files"][0]["dataframe_to_printed"]["status"] == "mismatch"
@@ -547,9 +553,121 @@ def test_worker_fails_a_required_statement_with_an_empty_result(tmp_path, monkey
     prepared["answers"]["1"][0]["rows"] = []
     job.write_text(json.dumps(prepared), encoding="utf-8")
     events = tmp_path / "events.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 0
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 0
     assert _last_result(events)["sql_nonempty"] is False
     monkeypatch.setattr(classification, "REQUIRED_NONEMPTY", frozenset({"1"}))
     required = tmp_path / "required.jsonl"
-    assert runner.worker(job, "polars", required, data_dir) == 1
+    assert runner.worker(job, "polars", required, data_dir, tmp_path) == 1
     assert _last_result(required)["gate"]["failures"] == ["empty_at_sf1"]
+
+
+CAP = 9 * 1024**3
+FLOOR = {
+    "required_bytes": 9_684_066_304,
+    "cap_bytes": CAP,
+    "measurement": {"run_id": "49206511442", "date": "2026-12-14"},
+}
+
+
+def _write_not_qualified_run(tmp_path, *, pandas=None, polars=True, datafusion=True, cap=CAP, pandas_rows=0):
+    def rows(count):
+        return [
+            json.dumps({"event": "query_result", "query": query, **_record()}) for query in library.STATEMENTS[:count]
+        ]
+
+    full = len(library.STATEMENTS)
+    for engine, count in (
+        ("polars", full if polars else 0),
+        ("datafusion", full if datafusion else 0),
+        ("pandas", pandas_rows),
+    ):
+        (tmp_path / f"{engine}.jsonl").write_text("".join(line + "\n" for line in rows(count)), encoding="utf-8")
+    match = {"event": "engine_result", "status": "match", "completed": full}
+    summary_records = [
+        {"event": "limits", "max_rss_bytes": cap},
+        {**match, "engine": "polars"}
+        if polars
+        else {"event": "engine_result", "engine": "polars", **FLOOR, "status": "not_qualified", "completed": 0},
+        {
+            "event": "engine_result",
+            "engine": "pandas",
+            "status": "not_qualified",
+            "completed": 0,
+            **(FLOOR if pandas is None else pandas),
+        },
+        {**match, "engine": "datafusion"}
+        if datafusion
+        else {"event": "engine_result", "engine": "datafusion", **FLOOR, "status": "not_qualified", "completed": 0},
+    ]
+    (tmp_path / "summary.jsonl").write_text("\n".join(json.dumps(r) for r in summary_records) + "\n", encoding="utf-8")
+    return summary.build_report(
+        summary.load_results(tmp_path),
+        summary.load_engine_results(tmp_path),
+        max_rss_bytes=summary.load_max_rss_bytes(tmp_path),
+    )
+
+
+def test_summary_passes_and_reports_the_floor_when_pandas_is_not_qualified(tmp_path):
+    report = _write_not_qualified_run(tmp_path)
+    assert report["gate"] == "pass"
+    assert report["engines"]["pandas"]["not_qualified"] == FLOOR
+    text = summary.render(report)
+    assert "### Not qualified on this runner" in text
+    assert "pandas: needs at least 9.02 GiB" in text and "49206511442" in text
+
+
+def test_summary_fails_when_no_engine_qualified(tmp_path, monkeypatch):
+    peak = capabilities.MEASURED_PEAKS[(capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0)]
+    for engine in ("polars", "datafusion"):
+        monkeypatch.setitem(
+            capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", engine, 1.0), peak
+        )
+    report = _write_not_qualified_run(tmp_path, polars=False, datafusion=False)
+    assert all(entry["engine_failure"] is None for entry in report["engines"].values())
+    assert report["gate"] == "fail"
+
+
+@pytest.mark.parametrize(
+    "pandas, cap, rows",
+    [
+        ({"required_bytes": 9_684_066_304}, CAP, 0),
+        ({"required_bytes": CAP, "measurement": FLOOR["measurement"]}, CAP, 0),
+        (None, 10 * 1024**3, 0),
+        (None, CAP, 3),
+        ({**FLOOR, "required_bytes": 10 * 1024**3}, CAP, 0),
+        ({**FLOOR, "measurement": {"run_id": "1", "date": "2026-12-14"}}, CAP, 0),
+    ],
+)
+def test_summary_fails_for_an_unsupported_not_qualified_record(tmp_path, pandas, cap, rows):
+    report = _write_not_qualified_run(tmp_path, pandas=pandas, cap=cap, pandas_rows=rows)
+    assert report["gate"] == "fail"
+    assert report["engines"]["pandas"]["engine_failure"]
+
+
+@pytest.mark.parametrize(
+    "query, column, sql_type, printed, actual, classified",
+    [
+        ("47", 6, "DOUBLE", "4955.24167", 4955.241666666667, True),
+        ("47", 7, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("57", 5, "DOUBLE", "6518.75083", 6518.7508333333335, True),
+        ("57", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("89", 7, "DOUBLE", "5194.81833", 5194.818333333334, True),
+        ("89", 6, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("67", 8, "DECIMAL(38,2)", "102246972", Decimal("102246971.86"), True),
+        ("67", 8, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "31908139.7", 31908139.649999995, True),
+        ("86", 0, "DECIMAL(38,2)", "31428816.3", Decimal("31428816.29"), True),
+        ("86", 0, "DECIMAL(38,2)", "2550.3", Decimal("2550.34"), False),
+        ("86", 0, "DECIMAL(38,2)", "2550.4", 2550.3499999999999, False),
+    ],
+)
+def test_display_rounding_of_limited_statements_covers_only_cells_the_file_shortens(
+    query, column, sql_type, printed, actual, classified
+):
+    types = ["INTEGER"] * column + [sql_type]
+    answer = _answer([tuple(["1"] * column + [printed])])
+    answer["columns"] = tuple(f"c{index}" for index in range(column + 1))
+    columns = [(f"c{index}", kind) for index, kind in enumerate(types)]
+    rows = [tuple([1] * column + [actual])]
+    result = library.evaluate_statement(query, "SELECT 1", columns, rows, [answer])
+    assert (result["classification"]["state"] == "classified") is classified

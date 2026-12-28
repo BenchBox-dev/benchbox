@@ -1,0 +1,69 @@
+name: Start a TPC-DI engine
+description: Start what an admitted TPC-DI engine needs, a compose server from the mirrored image or a JVM; does nothing for other in-process engines.
+inputs:
+  engine:
+    description: Run platform of the admitted TPC-DI cell
+    required: true
+  token:
+    description: Token that can read packages
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check whether the engine runs on a JVM
+      id: runtime
+      shell: bash
+      env:
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        set -euo pipefail
+        echo "jvm=$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --needs-jvm "$ENGINE")" >> "$GITHUB_OUTPUT"
+    - name: Set up Java
+      if: steps.runtime.outputs.jvm == 'true'
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+      with:
+        distribution: temurin
+        java-version: '21'
+    - name: Check the installed Spark, Scala and Delta versions
+      if: inputs.engine == 'pyspark'
+      id: delta
+      shell: bash
+      run: uv run --no-sync python "$GITHUB_ACTION_PATH/delta_jars.py" --key >> "$GITHUB_OUTPUT"
+    - name: Restore the pinned Delta Lake jars
+      if: inputs.engine == 'pyspark'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/delta-jars
+        key: ${{ steps.delta.outputs.key }}
+    - name: Fetch missing jars and verify every Delta Lake dependency
+      if: inputs.engine == 'pyspark'
+      shell: bash
+      run: uv run --no-sync python "$GITHUB_ACTION_PATH/delta_jars.py" "$RUNNER_TEMP/delta-jars" >> "$GITHUB_ENV"
+    - name: Authenticate to GHCR and point the compose images at it
+      shell: bash
+      env:
+        GHCR_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+        uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --mirror-env >> "$GITHUB_ENV"
+        data_dir="${BENCHBOX_DATA_DIR:-${BENCHBOX_OUTPUT_DIR:-$RUNNER_TEMP}}"
+        mkdir -p "$data_dir"
+        echo "BENCHBOX_DATA_DIR=$data_dir" >> "$GITHUB_ENV"
+    - name: Raise the memory map limit that some servers require
+      shell: bash
+      run: sudo sysctl -w vm.max_map_count=2000000
+    - name: Start the engine's server
+      shell: bash
+      env:
+        ENGINE: ${{ inputs.engine }}
+      run: |
+        set -euo pipefail
+        if [ "$ENGINE" = databend ]; then echo "BENCHBOX_ACKNOWLEDGE_BILLABLE_PLATFORM=1" >> "$GITHUB_ENV"; fi
+        uv run --no-sync python scripts/tpcdi/local_server.py "$ENGINE"
+        cells="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --cells "$ENGINE")"
+        while read -r platform compose _; do
+          if [ "$platform" = "$ENGINE" ] && [ "$compose" != - ]; then
+            COMPOSE_FILE="$compose" docker compose up -d --wait --wait-timeout 600 < /dev/null
+          fi
+        done <<< "$cells"

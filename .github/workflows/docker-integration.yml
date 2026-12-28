@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       services:
-        description: 'Comma-separated subset to run (default: all). Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb'
+        description: 'Comma-separated subset to run (default: all). Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb,gizmosql,hardcharger'
         required: false
         default: 'all'
   pull_request:
@@ -43,16 +43,29 @@ on:
       - 'benchbox/platforms/clickhouse/**'
       - 'benchbox/platforms/clickhouse_cloud.py'
       - 'benchbox/core/query_plans/parsers/clickhouse.py'
+      - 'benchbox/core/query_plans/parsers/presto_trino.py'
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
+      - 'tests/integration/platforms/open_table_parity.py'
       - 'tests/integration/platforms/test_clickhouse_live.py'
       - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
+      - 'benchbox/platforms/gizmosql.py'
+      - 'benchbox/platforms/gizmosql_*.py'
+      - 'tests/integration/platforms/test_gizmosql*live*.py'
+      - 'benchbox/platforms/hardcharger.py'
+      - 'benchbox/platforms/hardcharger_*.py'
+      - 'benchbox/platforms/base/external_scan.py'
+      - 'benchbox/platforms/base/arrow_ingest.py'
+      - 'tests/integration/platforms/test_hardcharger*live*.py'
+      - 'pyproject.toml'
+      - 'uv.lock'
   schedule:
     - cron: '0 20 * * *'
+    - cron: '0 6 * * 0'
 
 concurrency:
-  group: docker-integration-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: docker-integration-${{ github.event_name }}-${{ github.event.schedule }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -70,33 +83,143 @@ jobs:
       run_singlestore: ${{ steps.select.outputs.run_singlestore }}
       run_firebolt: ${{ steps.select.outputs.run_firebolt }}
       run_cedardb: ${{ steps.select.outputs.run_cedardb }}
+      run_gizmosql: ${{ steps.select.outputs.run_gizmosql }}
+      run_hardcharger: ${{ steps.select.outputs.run_hardcharger }}
+      deselected: ${{ steps.select.outputs.deselected }}
     steps:
+      - name: Checkout pull request merge commit
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
       - name: Validate services input and select jobs
         id: select
         env:
           EVENT_NAME: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
           SERVICES: ${{ inputs.services }}
         run: |
           set -euo pipefail
-          SERVICE_NAMES=(postgres postgres17 clickhouse trino presto singlestore firebolt cedardb)
+          SERVICE_NAMES=(postgres postgres17 clickhouse trino presto singlestore firebolt cedardb gizmosql hardcharger)
           PULL_REQUEST_SERVICES=(clickhouse trino presto singlestore firebolt cedardb)
-          declare -A selected
-          for name in "${SERVICE_NAMES[@]}"; do selected[$name]=false; done
+          LIVE_SERVICES=(gizmosql hardcharger)
+          WEEKLY_CRON='0 6 * * 0'
+          select_service() { printf -v "selected_$1" '%s' true; }
+          unselect_service() { printf -v "selected_$1" '%s' false; }
+          is_selected() { local ref="selected_$1"; [ "${!ref:-false}" = true ]; }
           emit() {
-            local summary=""
+            local summary="" deselected="" state
             for name in "${SERVICE_NAMES[@]}"; do
-              echo "run_$name=${selected[$name]}" >> "$GITHUB_OUTPUT"
-              summary="$summary $name=${selected[$name]}"
+              if is_selected "$name"; then state=true; else state=false; fi
+              echo "run_$name=$state" >> "$GITHUB_OUTPUT"
+              summary="$summary $name=$state"
+              if [ "$state" != true ]; then deselected="${deselected:+$deselected,}$name"; fi
             done
+            echo "deselected=$deselected" >> "$GITHUB_OUTPUT"
             echo "Selected:$summary"
           }
+          pin_changes() {
+            python3 - <<'PY'
+          import re
+          import subprocess
+          import tomllib
+
+          PACKAGES = {
+              "gizmosql": {"gizmosql", "adbc-driver-gizmosql"},
+              "hardcharger": {"hardcharger", "adbc-driver-hardcharger"},
+          }
+
+
+          def base(path):
+              result = subprocess.run(["git", "show", f"HEAD^1:{path}"], capture_output=True, text=True)
+              return tomllib.loads(result.stdout) if result.returncode == 0 else {}
+
+
+          def head(path):
+              with open(path, "rb") as handle:
+                  return tomllib.load(handle)
+
+
+          def requirement_name(requirement):
+              return re.match(r"[A-Za-z0-9._-]+", requirement.strip())[0].lower().replace("_", "-").replace(".", "-")
+
+
+          def requirements(document):
+              groups = [
+                  document.get("project", {}).get("dependencies", []),
+                  *document.get("project", {}).get("optional-dependencies", {}).values(),
+                  *(
+                      [item for item in group if isinstance(item, str)]
+                      for group in document.get("dependency-groups", {}).values()
+                  ),
+              ]
+              return {requirement for group in groups for requirement in group}
+
+
+          def locked(document):
+              return {package["name"]: package for package in document.get("package", [])}
+
+
+          before_project, after_project = base("pyproject.toml"), head("pyproject.toml")
+          before_lock, after_lock = locked(base("uv.lock")), locked(head("uv.lock"))
+          for service, names in PACKAGES.items():
+              def pins(document):
+                  return {item for item in requirements(document) if requirement_name(item) in names}
+
+              project_changed = pins(before_project) != pins(after_project)
+              lock_changed = any(before_lock.get(name) != after_lock.get(name) for name in names)
+              if project_changed or lock_changed:
+                  print(service)
+          PY
+          }
           if [ "$EVENT_NAME" = pull_request ]; then
-            for name in "${PULL_REQUEST_SERVICES[@]}"; do selected[$name]=true; done
+            changed="$(git diff --name-only HEAD^1 HEAD)"
+            docker_changes=false
+            while IFS= read -r path; do
+              case "$path" in
+                benchbox/platforms/gizmosql.py|benchbox/platforms/gizmosql_*.py|tests/integration/platforms/test_gizmosql*live*.py)
+                  select_service gizmosql ;;
+                benchbox/platforms/hardcharger.py|benchbox/platforms/hardcharger_*.py|benchbox/platforms/base/external_scan.py|tests/integration/platforms/test_hardcharger*live*.py)
+                  select_service hardcharger ;;
+                benchbox/platforms/base/arrow_ingest.py|.github/workflows/docker-integration.yml)
+                  for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
+                  if [ "$path" = .github/workflows/docker-integration.yml ]; then docker_changes=true; fi ;;
+                docker/cedardb/*|docker/singlestore/*|docker/firebolt/*|docker/trino/*|docker/presto/*|docker/clickhouse/*|\
+                benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
+                benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
+                benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
+                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/query_plans/parsers/presto_trino.py|\
+                benchbox/core/tpcds/maintenance_*.py|\
+                benchbox/core/write_primitives/catalog/operations.yaml|tests/integration/_tpcds_maintenance_compare.py|\
+                tests/integration/platforms/test_cedardb*live.py|tests/integration/platforms/test_singlestore*live.py|\
+                tests/integration/platforms/test_firebolt_core*live.py|tests/integration/platforms/test_trino_live.py|\
+                tests/integration/platforms/test_presto_live.py|tests/integration/platforms/test_clickhouse_live.py|\
+                tests/integration/platforms/open_table_parity.py|\
+                tests/integration/test_plan_capture_synthetic_parsers_live.py)
+                  docker_changes=true ;;
+              esac
+            done <<< "$changed"
+            if [ "$docker_changes" = true ]; then
+              for name in "${PULL_REQUEST_SERVICES[@]}"; do select_service "$name"; done
+            fi
+            if grep -Eq '^(pyproject\.toml|uv\.lock)$' <<< "$changed"; then
+              pins="$(pin_changes)"
+              while IFS= read -r name; do
+                if [ -n "$name" ]; then select_service "$name"; fi
+              done <<< "$pins"
+            fi
             emit
             exit 0
           fi
           if [ "$EVENT_NAME" != workflow_dispatch ]; then
-            for name in "${SERVICE_NAMES[@]}"; do selected[$name]=true; done
+            if [ "$EVENT_SCHEDULE" = "$WEEKLY_CRON" ]; then
+              for name in "${LIVE_SERVICES[@]}"; do select_service "$name"; done
+            else
+              for name in "${SERVICE_NAMES[@]}"; do select_service "$name"; done
+              for name in "${LIVE_SERVICES[@]}"; do unselect_service "$name"; done
+            fi
             emit
             exit 0
           fi
@@ -104,21 +227,21 @@ jobs:
           for tok in "${TOKENS[@]}"; do
             t="$(echo "$tok" | tr -d '[:space:]')"
             case "$t" in
-              all) for name in "${SERVICE_NAMES[@]}"; do selected[$name]=true; done ;;
-              postgres|postgres17|clickhouse|trino|presto|singlestore|firebolt|cedardb) selected[$t]=true ;;
+              all) for name in "${SERVICE_NAMES[@]}"; do select_service "$name"; done ;;
+              postgres|postgres17|clickhouse|trino|presto|singlestore|firebolt|cedardb|gizmosql|hardcharger) select_service "$t" ;;
               '')
                 echo "::error::Empty service token in services input '$SERVICES'."
                 exit 1
                 ;;
               *)
-                echo "::error::Unknown service '$t'. Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb (or all)."
+                echo "::error::Unknown service '$t'. Choices: postgres,postgres17,clickhouse,trino,presto,singlestore,firebolt,cedardb,gizmosql,hardcharger (or all)."
                 exit 1
                 ;;
             esac
           done
           any=false
           for name in "${SERVICE_NAMES[@]}"; do
-            if [ "${selected[$name]}" = true ]; then any=true; fi
+            if is_selected "$name"; then any=true; fi
           done
           if [ "$any" = false ]; then
             echo "::error::No services selected."
@@ -135,6 +258,16 @@ jobs:
       packages: write
     with:
       images: '["clickhouse"]'
+
+  mirror-clickhouse-server:
+    needs: validate-input
+    if: ${{ needs.validate-input.outputs.run_clickhouse == 'true' }}
+    uses: ./.github/workflows/mirror-ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '["clickhouse-server"]'
 
   mirror-trino:
     needs: validate-input
@@ -222,6 +355,30 @@ jobs:
             echo "::error::PostgreSQL Docker integration produced no passing tests."
             exit 1
           fi
+
+      - name: Run TPC-Havoc equivalence on PostgreSQL
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_tpchavoc_postgres_equivalence.py \
+            -m "live_postgresql" --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pg_tpchavoc_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/pg_tpchavoc_output.txt; then
+            echo "::error::TPC-Havoc PostgreSQL equivalence produced no passing tests."
+            exit 1
+          fi
+
+      - name: Restart PostgreSQL with pgvector
+        run: |
+          docker compose -f docker/postgresql/docker-compose.yml down -v
+          docker compose -f docker/postgresql/docker-compose.yml -f docker/postgresql/docker-compose.pgvector.yml up -d --wait
+
+      - name: Run pgvector tests without skips
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_pgvector_width_limits_live.py \
+            -m "live_postgresql" -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pgvector_output.txt
+          if ! grep -Eq '3 passed' /tmp/pgvector_output.txt; then exit 1; fi
 
       - name: Tear down compose stack
         if: always()
@@ -398,6 +555,21 @@ jobs:
             exit 1
           fi
 
+      - name: Run Trino live plan capture tests
+        env:
+          TRINO_HOST: localhost
+          TRINO_PORT: "18080"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveTrinoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/trino_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/trino_plan_capture_output.txt; then
+            echo "::error::Trino live plan capture produced no passing tests."
+            exit 1
+          fi
+
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/trino/docker-compose.yml down -v
@@ -451,6 +623,21 @@ jobs:
             | tee /tmp/presto_docker_output.txt
           if ! grep -Eq '[0-9]+ passed' /tmp/presto_docker_output.txt; then
             echo "::error::Presto Docker integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run Presto live plan capture tests
+        env:
+          PRESTO_HOST: localhost
+          PRESTO_PORT: "18081"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLivePrestoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/presto_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/presto_plan_capture_output.txt; then
+            echo "::error::Presto live plan capture produced no passing tests."
             exit 1
           fi
 
@@ -524,7 +711,7 @@ jobs:
       contents: read
       packages: read
     env:
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62
+      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -636,9 +823,106 @@ jobs:
         if: always()
         run: docker compose -f docker/firebolt/docker-compose.yml down -v
 
+  gizmosql:
+    needs: validate-input
+    if: ${{ needs.validate-input.outputs.run_gizmosql == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      BENCHBOX_REQUIRE_LIVE_GIZMOSQL: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          save-cache: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run GizmoSQL live integration tests
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_gizmosql*live*.py \
+            -m "live_gizmosql" -n 0 -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/gizmosql_live_output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/gizmosql_live_output.txt; then
+            echo "::error::GizmoSQL live tests skipped; the server package or driver is missing."
+            exit 1
+          fi
+          if ! grep -Eq '[0-9]+ passed' /tmp/gizmosql_live_output.txt; then
+            echo "::error::GizmoSQL live integration produced no passing tests."
+            exit 1
+          fi
+
+  hardcharger:
+    needs: validate-input
+    if: ${{ needs.validate-input.outputs.run_hardcharger == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      BENCHBOX_REQUIRE_LIVE_HARDCHARGER: "1"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          save-cache: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run Hardcharger live integration tests
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_hardcharger*live*.py \
+            -m "live_hardcharger and not live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/hardcharger_live_output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_live_output.txt; then
+            echo "::error::Hardcharger live tests skipped; the server package, driver or extension is missing."
+            exit 1
+          fi
+          if ! grep -Eq '[0-9]+ passed' /tmp/hardcharger_live_output.txt; then
+            echo "::error::Hardcharger live integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run Hardcharger local cluster tests
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_hardcharger*live*.py \
+            -m "live_hardcharger_cluster" -n 0 -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/hardcharger_cluster_output.txt
+          if grep -Eq '[0-9]+ skipped' /tmp/hardcharger_cluster_output.txt; then
+            echo "::error::Hardcharger live tests skipped; the server package, driver or extension is missing."
+            exit 1
+          fi
+          if ! grep -Eq '[0-9]+ passed' /tmp/hardcharger_cluster_output.txt; then
+            echo "::error::Hardcharger live integration produced no passing tests."
+            exit 1
+          fi
+
   report:
-    name: Report scheduled Docker integration result
-    needs: [validate-input, mirror-clickhouse, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt]
+    name: "Report scheduled Docker integration result | incidents live=${{ github.event.schedule == '0 6 * * 0' }} deselected=${{ needs.validate-input.outputs.deselected }}"
+    needs: [validate-input, mirror-clickhouse, mirror-clickhouse-server, mirror-trino, mirror-presto, mirror-postgres, mirror-postgres17, mirror-cedardb, postgres, postgres17, clickhouse, trino, presto, singlestore, cedardb, firebolt, gizmosql, hardcharger]
     if: ${{ always() && !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -647,63 +931,17 @@ jobs:
       contents: read
       issues: write
     env:
-      GH_TOKEN: ${{ github.token }}
       NEEDS_JSON: ${{ toJSON(needs) }}
+      LIVE_SCHEDULE: ${{ github.event.schedule == '0 6 * * 0' }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - name: Open, update, or close Docker integration incident issue
-        shell: bash
-        run: |
-          set -euo pipefail
-          label="incident:docker-integration-red"
-          failed_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "failure") | .key')"
-          cancelled_lines="$(printf '%s' "$NEEDS_JSON" | jq -r 'to_entries[] | select(.value.result == "cancelled") | .key')"
-          queue_cancelled=""
-          if [ -n "$cancelled_lines" ]; then
-            if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
-              run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
-            else
-              run_jobs_json='[]'
-            fi
-            while IFS= read -r job; do
-              [ -n "$job" ] || continue
-              if printf '%s' "$run_jobs_json" | jq -e --arg j "$job" \
-                'any(.[]; .conclusion == "cancelled" and (.name == $j or (.name | startswith($j + " / "))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1; then
-                failed_lines="${failed_lines}"$'\n'"timeout:${job}"
-              else
-                queue_cancelled="${queue_cancelled}"$'\n'"${job}"
-              fi
-            done <<< "$cancelled_lines"
-          fi
-          failed_jobs="$(printf '%s\n' "$failed_lines" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
-          queue_cancelled="$(printf '%s\n' "$queue_cancelled" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
-          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
-            --limit 1 --json number --jq '.[0].number // empty')"
-          if [ -n "$failed_jobs" ]; then
-            marker="<!-- docker-integration-signature: ${failed_jobs} -->"
-            comment="Scheduled Docker integration run ${GITHUB_RUN_ID} failed on $(date -u +%F): ${RUN_URL}. Failed jobs: ${failed_jobs}.
-          ${marker}"
-            if [ -n "$existing" ]; then
-              recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
-                --jq '[.body, (.comments[].body)] | map(select(contains("<!-- docker-integration-signature:"))) | last // ""' \
-                | sed -n 's/.*<!-- docker-integration-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
-              if [ "$recorded" != "$failed_jobs" ]; then
-                gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
-              fi
-            else
-              gh label create "$label" --repo "$GITHUB_REPOSITORY" \
-                --description "Scheduled Docker integration suite is red" --color B60205 >/dev/null 2>&1 || true
-              body="Scheduled Docker integration failed.
-
-          - Run: ${RUN_URL}
-          - Commit: ${GITHUB_SHA}
-          - Failed jobs: ${failed_jobs}
-          ${marker}"
-              gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
-                --title "Scheduled Docker integration failing" --body "$body"
-            fi
-          elif [ -z "$queue_cancelled" ] && [ -n "$existing" ]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
-              --body "Scheduled Docker integration run ${GITHUB_RUN_ID} passed: ${RUN_URL}"
-            gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
-          fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scheduled_incident_report.py
+          sparse-checkout-cone-mode: false
+      - name: Report scheduled incidents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/scheduled_incident_report.py docker-integration

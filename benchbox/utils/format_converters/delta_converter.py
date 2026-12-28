@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 from typing import Any, Callable
 
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.format_converters.base import (
     BaseFormatConverter,
     ConversionError,
@@ -12,6 +12,26 @@ from benchbox.utils.format_converters.base import (
     SchemaError,
     normalize_schema_columns,
 )
+from benchbox.utils.organized_publication import converting_table
+
+
+def _write_delta(
+    write_deltalake: Callable[..., None], work: Path, table: Any, table_name: str, opts: ConversionOptions
+) -> None:
+    from deltalake.transaction import PostCommitHookProperties
+    from deltalake.writer import WriterProperties
+
+    codec = opts.compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    write_deltalake(
+        str(work),
+        table,
+        mode="overwrite",
+        partition_by=opts.partition_cols or None,
+        name=table_name,
+        description=f"TPC benchmark table: {table_name}",
+        writer_properties=WriterProperties(compression="UNCOMPRESSED" if codec == "none" else codec.upper()),
+        post_commithook_properties=PostCommitHookProperties(create_checkpoint=False, cleanup_expired_logs=False),
+    )
 
 
 class DeltaConverter(BaseFormatConverter):
@@ -68,61 +88,29 @@ class DeltaConverter(BaseFormatConverter):
         source_dir = source_files[0].parent
         output_dir = opts.output_dir if opts.output_dir else source_dir
         delta_table_path = output_dir / table_name
-        delta_table_path.mkdir(parents=True, exist_ok=True)
-
-        try:
-            from deltalake.writer import WriterProperties
-
-            if progress_callback:
-                progress_callback("Writing Delta Lake table", 0.9)
-
-            partition_by = opts.partition_cols if opts.partition_cols else None
-
-            compression_map = {
-                "snappy": "SNAPPY",
-                "gzip": "GZIP",
-                "zstd": "ZSTD",
-                "none": "UNCOMPRESSED",
-                None: "SNAPPY",
-            }
-            compression_codec = compression_map.get(opts.compression, "SNAPPY")
-
-            writer_properties = WriterProperties(compression=compression_codec)
-
-            write_deltalake(
-                str(delta_table_path),
-                combined_table,
-                mode="overwrite",
-                partition_by=partition_by,
-                name=table_name,
-                description=f"TPC benchmark table: {table_name}",
-                writer_properties=writer_properties,
-            )
-
-        except Exception as e:
-            if delta_table_path.exists():
-                shutil.rmtree(delta_table_path, ignore_errors=True)
-            raise ConversionError(f"Failed to write Delta Lake table: {e}") from e
-
-        source_size = self.calculate_file_size(source_files)
-        row_count = combined_table.num_rows
-
-        if opts.validate_row_count:
+        with converting_table(delta_table_path, "delta") as (work, written):
             try:
+                if progress_callback:
+                    progress_callback("Writing Delta Lake table", 0.9)
+                _write_delta(write_deltalake, work, combined_table, table_name, opts)
+            except Exception as e:
+                raise ConversionError(f"Failed to write Delta Lake table: {e}") from e
+
+            source_size = self.calculate_file_size(source_files)
+            row_count = combined_table.num_rows
+
+            if opts.validate_row_count:
                 self._verify_inline_row_count(
                     expected_rows=opts.expected_row_count if opts.expected_row_count is not None else source_rows[0],
                     written_rows=row_count,
                     table_name=table_name,
                 )
-            except ConversionError:
-                if delta_table_path.exists():
-                    shutil.rmtree(delta_table_path, ignore_errors=True)
-                raise
 
         output_size = sum(f.stat().st_size for f in delta_table_path.rglob("*") if f.is_file())
 
         metadata = {
             "format": "delta",
+            "directory_files": sorted(written),
             "partition_cols": opts.partition_cols if opts.partition_cols else [],
             "num_columns": len(column_names),
             "table_path": str(delta_table_path),

@@ -12,6 +12,7 @@ from benchbox.platforms.azure.spark_execution_utils import execute_livy_statemen
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.base.spark_execution_mixin import SparkQueryExecutionMixin
 from benchbox.platforms.base.timing_contract import TimingContractMixin
+from tests.utilities.spark_row_counts import livy_sql_output
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -116,13 +117,13 @@ def test_livy_measured_statement_records_statement_id() -> None:
 
     def fake_execute(**kwargs: Any) -> tuple[dict[str, Any], float]:
         kwargs["on_submit"](11)
-        return {"data": {"values": []}}, 0.5
+        return livy_sql_output([], []), 0.5
 
     with patch("benchbox.platforms.azure.spark_execution_utils.execute_livy_statement", side_effect=fake_execute):
         result, elapsed = adapter._execute_statement_measured("SELECT 1", ledger)
 
     assert elapsed == 0.5
-    assert result == {"data": {"values": []}}
+    assert result == livy_sql_output([], [])
     assert ledger.count == 1
     assert ledger.statement_ids() == ["11"]
     assert adapter._query_count == 1

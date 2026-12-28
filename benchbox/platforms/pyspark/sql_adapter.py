@@ -21,6 +21,13 @@ class PySparkSQLAdapter(SparkAdapter):
         super().__init__(**config)
         self._session_claimed = False
 
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not PySparkSQLAdapter:
+            return None
+        from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
+
+        return PySparkTPCDIHooks(self)
+
     @property
     def platform_name(self) -> str:
         return "PySpark SQL"
@@ -30,18 +37,22 @@ class PySparkSQLAdapter(SparkAdapter):
 
         extra_configs = self._get_spark_conf()
 
+        borrowed = self._session_to_borrow()
         try:
-            spark = SparkSessionManager.get_or_create(
-                master=self.master,
-                app_name=self.app_name,
-                driver_memory=self.driver_memory,
-                executor_memory=self.executor_memory,
-                shuffle_partitions=self.shuffle_partitions,
-                enable_aqe=self.adaptive_enabled,
-                extra_configs=extra_configs,
-                verbose=self.verbose,
-            )
-            self._session_claimed = True
+            if borrowed is None:
+                spark = SparkSessionManager.get_or_create(
+                    master=self.master,
+                    app_name=self.app_name,
+                    driver_memory=self.driver_memory,
+                    executor_memory=self.executor_memory,
+                    shuffle_partitions=self.shuffle_partitions,
+                    enable_aqe=self.adaptive_enabled,
+                    extra_configs=extra_configs,
+                    verbose=self.verbose,
+                )
+                self._session_claimed = True
+            else:
+                spark = borrowed
             self._spark_session = spark
 
             self.handle_existing_database(**connection_config)
@@ -59,12 +70,18 @@ class PySparkSQLAdapter(SparkAdapter):
                 details=f"master={self.master}, database={target_database}",
             )
 
+            if borrowed is not None:
+                self._borrowed_session_count += 1
             return spark
         except Exception as exc:
             logger.error("Failed to create PySpark SQL session: %s", exc)
+            if borrowed is None:
+                self.close_connection(None)
             raise
 
     def close_connection(self, connection: Any) -> None:
+        if self._return_borrowed_session():
+            return
         try:
             if self._session_claimed:
                 SparkSessionManager.release()

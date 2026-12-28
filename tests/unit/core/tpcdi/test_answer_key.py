@@ -196,7 +196,7 @@ def values(key: answer_key.AnswerKey, name: str) -> dict[tuple[str, str], str]:
     return {(row.data_set, row.attribute): row.value or row.dvalue for row in key[name]}
 
 
-def test_every_audit_file_digen_writes_is_built_under_its_own_name(tmp_path: Path) -> None:
+def test_every_audit_file_the_generator_writes_is_built_under_its_own_name(tmp_path: Path) -> None:
     key = build(tmp_path)
     first = {f"Batch1/{name}_audit.csv" for name in ("CashTransaction", "CustomerMgmt", "DailyMarket", "Date", "HR")}
     first |= {f"Batch1/{name}_audit.csv" for name in ("HoldingHistory", "Industry", "Prospect", "StatusType")}
@@ -428,7 +428,7 @@ def test_finwire_files_count_each_record_type_and_mark_duplicates_not_applicable
         ),
     ],
 )
-def test_generator_rows_scale_with_the_scale_factor_as_digen_computes_them(
+def test_generator_rows_scale_with_the_scale_factor_as_the_generator_computes_them(
     tmp_path: Path, scale_factor: int, expected: dict[str, str]
 ) -> None:
     rows = {row.attribute: row for row in build(tmp_path, scale_factor)["Generator_audit.csv"]}
@@ -491,7 +491,7 @@ def test_building_checks_the_run_deadline_while_reading(tmp_path: Path, monkeypa
             answer_key.build_answer_key(staging, 3)
 
 
-def test_the_written_key_is_loadable_digen_layout(tmp_path: Path) -> None:
+def test_the_written_key_is_loadable_generator_layout(tmp_path: Path) -> None:
     key = build(tmp_path)
     out = tmp_path / "out"
     paths = answer_key.write_answer_key(key, out)
@@ -505,19 +505,19 @@ def test_the_written_key_is_loadable_digen_layout(tmp_path: Path) -> None:
         "DimTrade,2,,T_InvalidCommision,1,\r\n"
         "DimTrade,2,,T_InvalidCharge,0,\r\n"
     )
-    assert answer_key_compare.read_digen_audit(out / "Batch2" / "Trade_audit.csv") == list(
+    assert answer_key_compare.read_generated_audit(out / "Batch2" / "Trade_audit.csv") == list(
         key["Batch2/Trade_audit.csv"]
     )
 
 
-def stage_digen_files(root: Path) -> answer_key.AnswerKey:
+def stage_generated_files(root: Path) -> answer_key.AnswerKey:
     key = build(root)
     answer_key.write_answer_key(key, root)
     return key
 
 
-def test_identical_digen_files_compare_clean_and_byte_for_byte(tmp_path: Path) -> None:
-    key = stage_digen_files(tmp_path)
+def test_identical_generated_files_compare_clean_and_byte_for_byte(tmp_path: Path) -> None:
+    key = stage_generated_files(tmp_path)
     comparison = answer_key_compare.compare_answer_key(tmp_path, key)
     assert comparison.mismatches == ()
     assert comparison.files_compared == len(key)
@@ -525,8 +525,8 @@ def test_identical_digen_files_compare_clean_and_byte_for_byte(tmp_path: Path) -
     assert comparison.rows_compared == sum(len(rows) for rows in key.values())
 
 
-def test_a_differing_digen_value_is_reported_with_file_dataset_batch_and_attribute(tmp_path: Path) -> None:
-    key = stage_digen_files(tmp_path)
+def test_a_differing_generated_value_is_reported_with_file_dataset_batch_and_attribute(tmp_path: Path) -> None:
+    key = stage_generated_files(tmp_path)
     path = tmp_path / "Batch2" / "Trade_audit.csv"
     write(path, path.read_text(encoding="utf-8").replace("T_Records,3,", "T_Records,4,"))
     (mismatch,) = answer_key_compare.compare_answer_key(tmp_path, key).mismatches
@@ -536,24 +536,24 @@ def test_a_differing_digen_value_is_reported_with_file_dataset_batch_and_attribu
         2,
         "T_Records",
     )
-    assert (mismatch.digen_value, mismatch.built_value, mismatch.approved) == ("4", "3", False)
+    assert (mismatch.generated_value, mismatch.built_value, mismatch.approved) == ("4", "3", False)
 
 
 def test_a_generator_value_difference_shows_the_dvalue(tmp_path: Path) -> None:
-    key = stage_digen_files(tmp_path)
+    key = stage_generated_files(tmp_path)
     path = tmp_path / "Generator_audit.csv"
     write(path, path.read_text(encoding="utf-8").replace("SF,,3000.0", "SF,,5000.0"))
     (mismatch,) = answer_key_compare.compare_answer_key(tmp_path, key).mismatches
-    assert (mismatch.attribute, mismatch.digen_value, mismatch.built_value) == ("SF", "5000.0", "3000.0")
+    assert (mismatch.attribute, mismatch.generated_value, mismatch.built_value) == ("SF", "5000.0", "3000.0")
 
 
-def test_missing_and_extra_digen_rows_and_files_are_mismatches(tmp_path: Path) -> None:
-    key = stage_digen_files(tmp_path)
+def test_missing_and_extra_generated_rows_and_files_are_mismatches(tmp_path: Path) -> None:
+    key = stage_generated_files(tmp_path)
     (tmp_path / "Batch2" / "Account_audit.csv").unlink()
     path = tmp_path / "Batch3" / "Trade_audit.csv"
     write(path, path.read_text(encoding="utf-8") + "DimTrade,3,,T_Extra,9,\r\n")
     mismatches = answer_key_compare.compare_answer_key(tmp_path, key).mismatches
-    assert {(m.file, m.attribute, m.digen_value, m.built_value) for m in mismatches} == {
+    assert {(m.file, m.attribute, m.generated_value, m.built_value) for m in mismatches} == {
         ("Batch2/Account_audit.csv", "CA_ADDACCT", "<absent>", "1"),
         ("Batch2/Account_audit.csv", "CA_CLOSEACCT", "<absent>", "1"),
         ("Batch2/Account_audit.csv", "CA_UPDACCT", "<absent>", "2"),
@@ -563,7 +563,7 @@ def test_missing_and_extra_digen_rows_and_files_are_mismatches(tmp_path: Path) -
 
 
 def test_only_the_owner_approved_customer_corrections_are_classified_as_approved(tmp_path: Path) -> None:
-    key = stage_digen_files(tmp_path)
+    key = stage_generated_files(tmp_path)
     second = tmp_path / "Batch2" / "Customer_audit.csv"
     write(
         second,
@@ -576,8 +576,8 @@ def test_only_the_owner_approved_customer_corrections_are_classified_as_approved
     third = tmp_path / "Batch3" / "Customer_audit.csv"
     write(third, third.read_text(encoding="utf-8").replace("C_NEW,0,", "C_NEW,9,"))
     comparison = answer_key_compare.compare_answer_key(tmp_path, key)
-    approved = {(m.file, m.attribute, m.digen_value, m.built_value) for m in comparison.approved}
-    unexpected = {(m.file, m.attribute, m.digen_value, m.built_value) for m in comparison.unexpected}
+    approved = {(m.file, m.attribute, m.generated_value, m.built_value) for m in comparison.approved}
+    unexpected = {(m.file, m.attribute, m.generated_value, m.built_value) for m in comparison.unexpected}
     assert approved == {
         ("Batch2/Customer_audit.csv", "C_TIER_INV", "0", "1"),
         ("Batch2/Customer_audit.csv", "C_DOB_TO", "0", "1"),
@@ -598,7 +598,7 @@ def load_script():
 def test_script_reads_the_scale_factor_from_the_manifest_and_exits_clean(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    stage_digen_files(tmp_path)
+    stage_generated_files(tmp_path)
     write(tmp_path / "_datagen_manifest.json", json.dumps({"scale_factor": 3.0}))
     assert load_script().main([str(tmp_path)]) == 0
     assert "mismatches=0 approved_corrections=0 unexpected=0" in capsys.readouterr().out
@@ -607,16 +607,18 @@ def test_script_reads_the_scale_factor_from_the_manifest_and_exits_clean(
 def test_script_exits_nonzero_and_prints_the_row_for_an_unexpected_mismatch(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    stage_digen_files(tmp_path)
+    stage_generated_files(tmp_path)
     path = tmp_path / "Batch1" / "HR_audit.csv"
     write(path, path.read_text(encoding="utf-8").replace("HR_BROKERS,2,", "HR_BROKERS,3,"))
     report = tmp_path / "report.json"
     assert load_script().main([str(tmp_path), "--scale-factor", "3", "--json", str(report)]) == 1
-    assert "MISMATCH\tBatch1/HR_audit.csv\tDimBroker\tbatch=1\tHR_BROKERS\tdigen=3\tbuilt=2" in capsys.readouterr().out
+    assert (
+        "MISMATCH\tBatch1/HR_audit.csv\tDimBroker\tbatch=1\tHR_BROKERS\tgenerated=3\tbuilt=2" in capsys.readouterr().out
+    )
     assert json.loads(report.read_text(encoding="utf-8"))["mismatches"][0]["attribute"] == "HR_BROKERS"
 
 
 def test_script_without_a_manifest_or_scale_factor_refuses(tmp_path: Path) -> None:
-    stage_digen_files(tmp_path)
+    stage_generated_files(tmp_path)
     with pytest.raises(SystemExit, match="pass --scale-factor"):
         load_script().main([str(tmp_path)])

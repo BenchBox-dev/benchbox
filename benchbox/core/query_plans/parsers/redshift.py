@@ -77,7 +77,7 @@ class RedshiftQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
         estimated_rows = None
@@ -138,33 +138,6 @@ class RedshiftQueryPlanParser(QueryPlanParser):
 
         return parsed
 
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        if not parsed_nodes:
-            raise ValueError("No nodes to build tree from")
-
-        stack: list[tuple[int, LogicalOperator]] = []
-
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-
-            if not stack:
-                root = logical_op
-            else:
-                parent_indent, parent_op = stack[-1]
-                parent_op.children.append(logical_op)
-
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-
-        return root
-
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
         logical_type = self._map_operator_type(operator_str)
@@ -214,6 +187,9 @@ class RedshiftQueryPlanParser(QueryPlanParser):
         if normalized.startswith("xn "):
             normalized = normalized[3:]
 
+        if normalized.endswith(" join"):
+            return LogicalOperatorType.JOIN
+
         for key, value in self.OPERATOR_MAP.items():
             if key in normalized:
                 return value
@@ -223,7 +199,11 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     def _extract_join_type(self, operator_str: str) -> JoinType:
         normalized = operator_str.lower()
 
-        if "left" in normalized:
+        if "anti" in normalized or normalized.endswith(" not in join"):
+            return JoinType.ANTI
+        elif "semi" in normalized or normalized.endswith(" in join"):
+            return JoinType.SEMI
+        elif "left" in normalized:
             return JoinType.LEFT
         elif "right" in normalized:
             return JoinType.RIGHT
@@ -231,9 +211,5 @@ class RedshiftQueryPlanParser(QueryPlanParser):
             return JoinType.FULL
         elif "cross" in normalized:
             return JoinType.CROSS
-        elif "semi" in normalized:
-            return JoinType.SEMI
-        elif "anti" in normalized:
-            return JoinType.ANTI
         else:
             return JoinType.INNER

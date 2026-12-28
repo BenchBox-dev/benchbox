@@ -17,12 +17,9 @@ from benchbox.core.equivalence.cross_surface import (
     ClassifiedDivergence,
     CrossSurfaceGate,
     _apply_baseline_update,
-    _bump_trailing_limit,
     _derived_order_plan,
     _derived_order_violation,
-    _final_key_tied_beyond_limit,
     _order_report_lines,
-    _plan_order_violation,
     _report,
     count_executed_cells,
     executed_cell_keys,
@@ -326,6 +323,170 @@ def test_matching_surfaces_yield_no_divergences():
     assert divergences == []
 
 
+_BOUNDARY_ROWS = (
+    "(VALUES ('x', 1, 10), ('p', 5, 5), ('q', 7, 7), ('r', 9, 9), ('r', 9, 9), ('z', 8, 1), ('y', 2, 11)) "
+    "AS t(name, total, base)"
+)
+_COMPUTED_KEY = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 3"
+_OUTPUT_KEY = f"SELECT name, total - base AS gap FROM {_BOUNDARY_ROWS} ORDER BY gap LIMIT 3"
+_HIDDEN_KEY = f"SELECT name FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 3"
+_LEAD = [("x", 1, 10), ("y", 2, 11)]
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_COMPUTED_KEY, [*_LEAD, ("p", 5, 5)], True),
+        (_COMPUTED_KEY, [*_LEAD, ("q", 7, 7)], True),
+        (_COMPUTED_KEY, [("x", 2, 11), _LEAD[1], ("p", 5, 5)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("q", 7, 8)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("z", 8, 1)], False),
+        (_COMPUTED_KEY, [_LEAD[0], _LEAD[0], ("p", 5, 5)], False),
+        (_COMPUTED_KEY, [*_LEAD, ("p ", 5, 5)], False),
+        (_OUTPUT_KEY, [("x", -9), ("y", -9), ("q", 0)], True),
+        (_OUTPUT_KEY, [("x", -9), ("y", -9), ("bad", 0)], False),
+        (_HIDDEN_KEY, [("x",), ("y",), ("bad",)], False),
+    ],
+)
+def test_limit_boundary_accepts_only_rows_tied_on_the_order_by_key(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+@pytest.mark.parametrize(
+    "repeated, accepted",
+    [(("r", 9, 9), True), (("p", 5, 5), False)],
+)
+def test_limit_boundary_rows_count_with_their_multiplicity(repeated, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    sql = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 4"
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            [], {"expression": [*_LEAD, repeated, repeated]}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+_ALIASED = "(VALUES ('c', 13, 1), ('b', 12, 1), ('a', 11, 1), ('d', 24, 2)) AS t(name, val, grp)"
+_HIDDEN_BY_ALIAS = f"SELECT name, t.grp AS val FROM {_ALIASED} ORDER BY t.val LIMIT 2"
+_EXPRESSION_ON_ALIAS = f"SELECT name, val // 10 AS val FROM {_ALIASED} ORDER BY val + 0 LIMIT 2"
+_BARE_ALIAS = f"SELECT val AS shown, grp AS val FROM {_ALIASED} ORDER BY val LIMIT 1"
+_OFFSET = f"SELECT name, total, base FROM {_BOUNDARY_ROWS} ORDER BY total - base LIMIT 2 OFFSET 2"
+_NULL_KEY = "SELECT name, score FROM (VALUES ('a', 1.0), ('b', NULL), ('c', NULL)) AS t(name, score) ORDER BY 2 LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_HIDDEN_BY_ALIAS, [("a", 1), ("c", 1)], False),
+        (_EXPRESSION_ON_ALIAS, [("a", 1), ("c", 1)], False),
+        (_BARE_ALIAS, [(12, 1)], True),
+        (_BARE_ALIAS, [(13, 1)], True),
+        (_BARE_ALIAS, [(24, 2)], False),
+        (_OFFSET, [("p", 5, 5), ("q", 7, 7)], True),
+        (_OFFSET, [("r", 9, 9), ("r", 9, 9)], True),
+        (_OFFSET, [("q", 7, 7), ("z", 8, 1)], False),
+        (_OFFSET, [("x", 1, 10), ("p", 5, 5)], False),
+        (_NULL_KEY, [("a", 1.0), ("b", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("c", float("nan"))], True),
+        (_NULL_KEY, [("a", 1.0), ("d", float("nan"))], False),
+    ],
+)
+def test_limit_boundary_follows_alias_offset_and_nan_rules(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(treat_nan_as_null=True),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+_NOISY = (
+    "(VALUES ('a', 1.0::DOUBLE, 1), ('b', 2.0, 2), ('c', 2.000002, 2), ('d', 2.000006, 3), ('e', 3.0, 2)) "
+    "AS t(name, score, bucket)"
+)
+_BY_BUCKET = f"SELECT name, score, bucket FROM {_NOISY} ORDER BY bucket LIMIT 2"
+_BY_SCORE = f"SELECT name, score FROM {_NOISY} ORDER BY score LIMIT 2"
+
+
+@pytest.mark.parametrize(
+    "sql, candidate, accepted",
+    [
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.0000015, 2)], True),
+        (_BY_BUCKET, [("a", 1.0, 1), ("e", 3.000015, 2)], False),
+        (_BY_SCORE, [("a", 1.0), ("b", 2.0000015)], True),
+        (_BY_SCORE, [("a", 1.0), ("c", 2.000002)], False),
+        (_BY_SCORE, [("a", 1.0), ("d", 2.000006)], False),
+    ],
+)
+def test_limit_boundary_tolerates_value_noise_but_not_a_near_equal_sort_key(sql, candidate, accepted):
+    duckdb = pytest.importorskip("duckdb")
+    with duckdb.connect() as connection:
+        _, reference_sql, dataframe_query, contexts = _make_inputs([], {"expression": candidate}, sql=sql)
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(tolerance=2e-6),
+            backends=("expression",),
+        )
+    assert [d.key for d in divergences] == ([] if accepted else ["Q1_expression"])
+
+
+@pytest.mark.parametrize("labels", [("a", "b"), ("a", "a")])
+def test_equal_counts_do_not_pass_the_positional_value_gate(labels):
+    duckdb = pytest.importorskip("duckdb")
+    left, right = labels
+    sql = f"SELECT a AS {left}, b AS {right} FROM (VALUES (1, 10), (2, 20)) AS t(a, b) ORDER BY 1"
+    with duckdb.connect() as connection:
+        cursor = connection.execute(sql)
+        assert tuple(column[0] for column in cursor.description) == labels
+        reference = cursor.fetchall()
+        swapped = [(second, first) for first, second in reference]
+        _, reference_sql, dataframe_query, contexts = _make_inputs(
+            reference, {"expression": swapped, "pandas": reference}, sql=sql
+        )
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=reference_sql,
+            dataframe_query=dataframe_query,
+            contexts=contexts,
+            validator=ResultValidator(),
+        )
+
+    assert [divergence.key for divergence in divergences] == ["Q1_expression"]
+
+
 def test_divergent_backend_is_reported_with_backend_cell():
     ref = [(1, 2.0)]
     connection, reference_sql, dataframe_query, contexts = _make_inputs(
@@ -389,169 +550,79 @@ def test_explicit_value_widening_flags_accept_documented_decode_cases():
     assert divergences == []
 
 
-def test_tie_aware_only_applies_to_truncated_top_n_queries():
-    ref = [(1, 5), (2, 3), (3, 3)]
-    swapped = [(1, 5), (2, 3), (99, 3)]
-
-    connection, reference_sql, dataframe_query, contexts = _make_inputs(
-        ref, {"expression": swapped}, sql="SELECT a, c FROM t ORDER BY c DESC"
-    )
-    strict = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts=contexts,
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert [d.key for d in strict] == ["Q1_expression"], "non-LIMIT swap must be reported, not masked"
-
-    connection, reference_sql, dataframe_query, contexts = _make_inputs(
-        ref, {"expression": swapped}, sql="SELECT a, c FROM t ORDER BY c DESC LIMIT 3"
-    )
-    connection._rows_by_sql["SELECT a, c FROM t ORDER BY c DESC LIMIT 4"] = [(1, 5), (2, 3), (3, 3), (4, 3)]
-    relaxed = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts=contexts,
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert relaxed == [], "boundary-tie swap under a LIMIT query should be tolerated"
-
-
 @pytest.mark.parametrize(
-    "sql, expected",
+    "sql, candidate, status, diverges",
     [
-        ("SELECT a FROM t ORDER BY a DESC LIMIT 2", "SELECT a FROM t ORDER BY a DESC LIMIT 3"),
-        ("SELECT a FROM t ORDER BY a LIMIT 10 OFFSET 5", "SELECT a FROM t ORDER BY a LIMIT 11 OFFSET 5"),
-        ("select a from t order by a limit 1;", "select a from t order by a limit 2;"),
-        ("SELECT a FROM t ORDER BY a LIMIT 7 -- top seven", "SELECT a FROM t ORDER BY a LIMIT 8"),
-        ("SELECT a FROM t ORDER BY a", None),
+        ("SELECT x.a, y.a FROM x, y ORDER BY y.a", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT x.a, y.a FROM x, y ORDER BY 2", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT x.a, y.a FROM x, y ORDER BY x.a", [(7, 2), (7, 1)], ORDER_VERIFIED, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY a", [(7, 2), (7, 1)], None, True),
+        ("SELECT x.a FROM x, y ORDER BY y.a", [(7,), (7,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT x.a FROM x, y ORDER BY y.a", [(7,), (8,)], ORDER_UNVERIFIABLE, True),
+        ("SELECT a FROM (SELECT a FROM y ORDER BY a) s", [(2,), (1,)], ORDER_UNORDERED, False),
+        ("SELECT a FROM (SELECT a FROM y ORDER BY a DESC) s ORDER BY a", [(2,), (1,)], ORDER_VERIFIED, True),
+        ("SELECT 7 AS a, 2 AS b UNION ALL SELECT 7, 1 ORDER BY 2", [(7, 2), (7, 1)], ORDER_VERIFIED, True),
+        ("SELECT 7 AS a UNION ALL BY NAME SELECT 2 AS b ORDER BY 2", [(7, None), (None, 2)], ORDER_VERIFIED, True),
+        ("SELECT 2 AS a UNION ALL SELECT 1 ORDER BY a", [(2,), (1,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT a COLLATE NOCASE AS k FROM words ORDER BY k", [("Z",), ("a",)], ORDER_UNVERIFIABLE, False),
+        ("SELECT a FROM words ORDER BY a COLLATE NOCASE", [("Z",), ("a",)], ORDER_UNVERIFIABLE, False),
+        ("SELECT * FROM y ORDER BY a", [(2,), (1,)], ORDER_VERIFIED, True),
+        ("SELECT y.* FROM y ORDER BY y.a", [(2,), (1,)], ORDER_UNVERIFIABLE, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY x.a LIMIT 1", [(7, 2)], ORDER_VERIFIED, False),
+        ("SELECT x.a, y.a FROM x, y ORDER BY y.a LIMIT 1", [(7, 2)], ORDER_VERIFIED, True),
     ],
 )
-def test_bump_trailing_limit_raises_the_cutoff_by_one(sql, expected):
-    assert _bump_trailing_limit(sql) == expected
+def test_public_order_binding(sql, candidate, status, diverges):
+    import duckdb
+
+    statuses = {}
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE x AS SELECT 7 AS a")
+        connection.execute("CREATE TABLE y AS SELECT * FROM (VALUES (1), (2)) t(a)")
+        connection.execute("CREATE TABLE words AS SELECT * FROM (VALUES ('a'), ('Z')) t(a)")
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: sql,
+            dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)}),
+            contexts={"expression": object()},
+            validator=ResultValidator(),
+            backends=("expression",),
+            order_statuses=statuses,
+        )
+
+    expected_cell = "reference" if status is None else "expression"
+    assert [d.cell for d in divergences] == ([expected_cell] if diverges else [])
+    if status is None:
+        assert not statuses
+        assert "Ambiguous" in divergences[0].detail
+    else:
+        reported = statuses[("Q1", "expression")]
+        assert reported.kind == status
+        if status == ORDER_UNVERIFIABLE:
+            assert reported.reason
 
 
-def test_final_key_tied_beyond_limit_true_when_key_recurs_past_cutoff():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (5, "b")]})
-    reference = [(10, "x"), (5, "a")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is True
-
-
-def test_final_key_tied_beyond_limit_false_when_no_row_past_cutoff():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "good")]})
-    reference = [(10, "x"), (5, "good")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is False
-
-
-def test_final_key_tied_beyond_limit_false_when_next_row_is_a_distinct_key():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    connection = _FakeConnection({"SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (3, "c")]})
-    reference = [(10, "x"), (5, "a")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is False
-
-
-def test_final_key_tied_beyond_limit_checks_multi_row_final_group():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 3"
-    connection = _FakeConnection(
-        {"SELECT a, b FROM t ORDER BY a DESC LIMIT 4": [(10, "x"), (5, "a"), (5, "b"), (5, "c")]}
-    )
-    reference = [(10, "x"), (5, "a"), (5, "b")]
-    assert _final_key_tied_beyond_limit(connection, sql, [0], reference) is True
-
-
-def test_multi_row_complete_final_tie_value_bug_is_caught_via_probe():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 3"
-    reference = [(10, "x"), (5, "a"), (5, "b")]
-    candidate = [(10, "x"), (5, "a"), (5, "bad")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 4": reference,
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
+def test_public_duplicate_output_label_is_unverifiable_when_reference_accepts_it():
+    sql = "SELECT 7 AS a, n AS a FROM (VALUES (1), (2)) t(n) ORDER BY a"
+    rows = [(7, 1), (7, 2)]
+    connection, reference_sql, dataframe_query, contexts = _make_inputs(rows, {"expression": rows[::-1]}, sql)
+    connection._rows_by_sql[f"DESCRIBE {sql}"] = [("a", "INTEGER"), ("a", "INTEGER")]
+    statuses = {}
     divergences = find_cross_surface_divergences(
         connection,
         query_ids=["Q1"],
         reference_sql=reference_sql,
         dataframe_query=dataframe_query,
-        contexts={"expression": object()},
+        contexts=contexts,
         validator=ResultValidator(),
         backends=("expression",),
+        order_statuses=statuses,
     )
-    assert [d.key for d in divergences] == ["Q1_expression"], "complete final tie divergence must be reported"
-
-
-def test_one_visible_row_boundary_tie_is_not_a_divergence_via_probe():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    reference = [(10, "x"), (5, "a")]
-    candidate = [(10, "x"), (5, "b")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "a"), (5, "b")],
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
-    divergences = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts={"expression": object()},
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert divergences == [], "a probe-confirmed one-visible-row boundary tie must not be flagged"
-
-
-def test_one_visible_row_final_value_bug_is_caught_when_not_tied_past_limit():
-    sql = "SELECT a, b FROM t ORDER BY a DESC LIMIT 2"
-    reference = [(10, "x"), (5, "good")]
-    candidate = [(10, "x"), (5, "bad")]
-    connection = _FakeConnection(
-        {
-            sql: reference,
-            "SELECT a, b FROM t ORDER BY a DESC LIMIT 3": [(10, "x"), (5, "good")],
-        }
-    )
-
-    def reference_sql(_qid):
-        return sql
-
-    def dataframe_query(_qid):
-        return _FakeQuery({"expression": lambda ctx: _FakeFrame(candidate)})
-
-    divergences = find_cross_surface_divergences(
-        connection,
-        query_ids=["Q1"],
-        reference_sql=reference_sql,
-        dataframe_query=dataframe_query,
-        contexts={"expression": object()},
-        validator=ResultValidator(),
-        backends=("expression",),
-    )
-    assert [d.key for d in divergences] == ["Q1_expression"], "a deterministic final-row bug must still be caught"
+    assert divergences == []
+    status = statuses[("Q1", "expression")]
+    assert status.kind == ORDER_UNVERIFIABLE
+    assert "not a unique output column" in status.reason
 
 
 def test_missing_backend_impl_is_skipped_not_a_divergence():
@@ -1127,7 +1198,7 @@ def test_clickbench_and_joinorder_are_enforced_gates():
     assert "joinorder_synthetic" in GATES
     assert "clickbench" not in STAGED_GATES
     assert get_gate("clickbench").name == "clickbench"
-    assert set(GATES["clickbench"].known_divergences) == {"Q18_expression", "Q18_pandas"}
+    assert GATES["clickbench"].known_divergences == {}
     assert GATES["joinorder_synthetic"].known_divergences == {}
     assert "ssb" in GATES
 
@@ -1249,6 +1320,205 @@ def test_h2odb_q9_residue_predicate_rejects_structural_and_large_diffs():
     assert not _h2odb_q9_decimal_residue(d("Q9.5: Value mismatch at row 5, column 1. Original: 77.91, Variant: 77.915"))
 
 
+@pytest.fixture(scope="module")
+def binding_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 30), (2, 10), (3, 20)) v(a, b)")
+        yield connection
+
+
+@pytest.fixture(scope="module")
+def ambiguous_tables():
+    import duckdb
+
+    with duckdb.connect() as connection:
+        connection.execute(f"CREATE TABLE t AS SELECT * FROM {_ROWS}")
+        connection.execute("CREATE TABLE u AS SELECT 2 AS a, 5 AS d")
+        connection.execute(f"CREATE TABLE nested AS SELECT {{'a': a}} AS s, b FROM {_ROWS}")
+        connection.execute(f"CREATE TABLE mixed AS SELECT {{'a': a}} AS s, b, -a AS a FROM {_ROWS}")
+        yield connection
+
+
+def _order_outcome(connection, sql, rows):
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=lambda _: sql,
+        dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame(rows)}),
+        contexts={"expression": object()},
+        validator=ResultValidator(),
+        backends=("expression",),
+        order_statuses=statuses,
+    )
+    return statuses[("Q1", "expression")].kind, bool(divergences)
+
+
+_ROWS = "(VALUES (1, 30, 1), (2, 10, 1), (3, 20, 1)) v(a, b, c)"
+_NEGATED = "SELECT -a AS a, b FROM t"
+_SWAPPED = "SELECT a AS b, b AS a FROM t"
+
+
+@pytest.mark.parametrize(
+    "sql, status",
+    [
+        (f"{_NEGATED} ORDER BY a", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY ((a))", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a LIMIT 2", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY -a", ORDER_VERIFIED),
+        (f"{_NEGATED} ORDER BY a * 1", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY a + 0 LIMIT 2", ORDER_UNVERIFIABLE),
+        (f"{_NEGATED} ORDER BY t.a", ORDER_UNVERIFIABLE),
+        (f"{_SWAPPED} ORDER BY a", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a LIMIT 2", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a + 0", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY -a", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY a + 0 LIMIT 2", ORDER_VERIFIED),
+        (f"{_SWAPPED} ORDER BY t.a", ORDER_VERIFIED),
+        ("SELECT b AS a FROM t ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        ("SELECT * REPLACE (-a AS a) FROM t ORDER BY a + 0", ORDER_UNVERIFIABLE),
+        (f"SELECT * FROM ({_NEGATED}) s ORDER BY a + 0", ORDER_VERIFIED),
+        ("SELECT b AS x FROM t ORDER BY x + 0", ORDER_UNVERIFIABLE),
+        ("SELECT b AS x FROM t GROUP BY b ORDER BY x + 0", ORDER_VERIFIED),
+        ("SELECT DISTINCT (a), b FROM t ORDER BY a + 0", ORDER_VERIFIED),
+        ("SELECT -(a + 0) AS a FROM t GROUP BY 1 ORDER BY -(a + 0) + 0", ORDER_UNVERIFIABLE),
+    ],
+)
+def test_order_by_name_binds_as_duckdb_binds_it(binding_tables, sql, status):
+    correct = binding_tables.execute(sql).fetchall()
+    assert _order_outcome(binding_tables, sql, correct) == (status, False)
+    assert _order_outcome(binding_tables, sql, correct[::-1]) == (status, status == ORDER_VERIFIED)
+
+
+@pytest.mark.parametrize(
+    "sql, wrong",
+    [
+        ("SELECT s.a AS k, b AS a FROM nested ORDER BY a + 0", [(1, 30), (2, 10), (3, 20)]),
+        ("SELECT s.a, b FROM mixed ORDER BY a + 0", [(3, 20), (2, 10), (1, 30)]),
+        ("SELECT u.* FROM t LEFT JOIN u USING (a) ORDER BY a + 0", [(2, 5), (None, None), (None, None)]),
+        ("SELECT u.* FROM t NATURAL LEFT JOIN u ORDER BY a + 0", [(2, 5), (None, None), (None, None)]),
+        ("SELECT u.a, b FROM (t LEFT JOIN u USING (a)) ORDER BY a + 0", [(2, 10), (None, 20), (None, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY +a", [(1, 10), (1, 20), (1, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY b * 0, +a LIMIT 3", [(1, 10), (1, 20), (1, 30)]),
+        ("SELECT b, c FROM t ORDER BY +1", [(10, 1), (20, 1), (30, 1)]),
+        ("SELECT s.a AS k, b AS a FROM nested s ORDER BY a + 0", [(1, 30), (2, 10), (3, 20)]),
+        ("SELECT $$--$$ AS q, c AS a, b FROM t ORDER BY +a", [("--", 1, 10), ("--", 1, 20), ("--", 1, 30)]),
+        ("SELECT E'\\'' AS q, c AS a, b FROM t ORDER BY +a, length('x')", [("'", 1, 10), ("'", 1, 20), ("'", 1, 30)]),
+        ("SELECT c AS a, b FROM t ORDER BY CASE WHEN true THEN +a END", [(1, 10), (1, 20), (1, 30)]),
+    ],
+)
+def test_order_check_does_not_guess_the_column_behind_an_order_name(ambiguous_tables, sql, wrong):
+    correct = ambiguous_tables.execute(sql).fetchall()
+    assert sorted(correct, key=repr) == sorted(wrong, key=repr)
+    for candidate in (correct, wrong):
+        assert _order_outcome(ambiguous_tables, sql, candidate) == (ORDER_UNVERIFIABLE, False)
+
+
+@pytest.mark.parametrize(
+    "sql, names",
+    [
+        (
+            "SELECT sum(ss_quantity) AS ss_item_sk, ss_store_sk FROM store_sales "
+            "GROUP BY ss_store_sk ORDER BY ss_item_sk + 0",
+            ("ss_item_sk", "ss_store_sk"),
+        ),
+        ('SELECT b AS "A", a AS y FROM t ORDER BY a', ("A", "y")),
+    ],
+)
+def test_platform_order_check_does_not_rely_on_duckdb_name_rules(sql, names):
+    from benchbox.core.tpcds.qualification.library import compare_rows
+
+    columns = [(name, "BIGINT") for name in names]
+    platform_order = [(30, 1), (10, 2), (20, 3)]
+    for candidate in (platform_order, sorted(platform_order)):
+        result = compare_rows(platform_order, candidate, "1", sql, columns, "postgres")
+        assert (result["status"], result["order_by"]) == ("match", None)
+
+
+@pytest.mark.parametrize(
+    "dialect, quoted, proved_equal",
+    [
+        ("snowflake", '"a"', False),
+        ("oracle", '"a"', False),
+        ("postgres", '"a"', True),
+        ("bigquery", "`a`", True),
+        ("tsql", "[a]", True),
+    ],
+)
+@pytest.mark.parametrize("term", ["a", "a + 0"])
+def test_platform_order_check_folds_quoted_names_as_the_platform_does(dialect, quoted, proved_equal, term):
+    from benchbox.core.tpcds.qualification.library import compare_rows
+    from benchbox.utils.dialect_utils import translate_sql_query
+
+    sql = translate_sql_query(
+        f"SELECT b AS {quoted}, a AS y FROM t ORDER BY {term}",
+        "duckdb",
+        source_dialect=dialect,
+        identify=False,
+        strict=True,
+    )
+    columns = [("a", "BIGINT"), ("y", "BIGINT")]
+    by_alias = [(10, 2), (20, 3), (30, 1)]
+    by_source = [(30, 1), (10, 2), (20, 3)]
+
+    plan = _derived_order_plan(sql, lambda: columns, frozenset(), dialect)
+    result = compare_rows(by_alias, by_source, "1", sql, columns, dialect)
+
+    if not proved_equal:
+        assert plan.status.kind == ORDER_UNVERIFIABLE
+        assert (result["status"], result["order_by"]) == ("match", None)
+    elif term == "a":
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_alias, by_alias, "1", sql, columns, dialect)["order_by"] == [0]
+        assert result["status"] == "mismatch"
+    else:
+        assert plan.status.kind == ORDER_VERIFIED
+        assert compare_rows(by_source, by_source, "1", sql, columns, dialect)["status"] == "match"
+        assert compare_rows(by_source, by_alias, "1", sql, columns, dialect)["status"] == "mismatch"
+
+
+def test_platform_order_check_still_follows_an_alias_no_schema_column_shares():
+    from benchbox.core.tpcds.qualification.library import compare_rows
+
+    sql = "SELECT sum(ss_quantity) AS total, ss_store_sk FROM store_sales GROUP BY ss_store_sk ORDER BY total + 0"
+    columns = [("total", "BIGINT"), ("ss_store_sk", "BIGINT")]
+    correct = [(10, 2), (20, 3), (30, 1)]
+
+    assert compare_rows(correct, correct, "1", sql, columns, "postgres")["status"] == "match"
+    assert compare_rows(correct, correct[::-1], "1", sql, columns, "postgres")["status"] == "mismatch"
+
+
+@pytest.mark.parametrize("last_row, diverges", [((3, 20), False), ((4, 30), True)])
+def test_limit_boundary_tie_is_proved_on_the_alias_a_bare_name_binds_to(last_row, diverges):
+    import duckdb
+
+    sql = f"{_SWAPPED} ORDER BY a LIMIT 2"
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT * FROM (VALUES (1, 10), (2, 20), (3, 20), (4, 30)) v(a, b)")
+        first, _ = connection.execute(sql).fetchall()
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: sql,
+            dataframe_query=lambda _: _FakeQuery({"expression": lambda ctx: _FakeFrame([first, last_row])}),
+            contexts={"expression": object()},
+            validator=ResultValidator(),
+            backends=("expression",),
+        )
+
+    assert bool(divergences) == diverges
+
+
+def test_computed_order_stays_rejected_beside_an_unprovable_name():
+    sql = "SELECT -a AS a, sum(b) AS b FROM t GROUP BY a ORDER BY sum(b), a + 0"
+    columns = [("a", "INTEGER"), ("b", "HUGEINT")]
+    violation = _derived_order_violation(sql, columns, [(-2, 10), (-1, 30)])
+    assert violation is not None and "cannot be verified" in violation
+
+
 def test_order_by_result_key_maps_alias_name_expr_and_ordinal():
     from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
 
@@ -1257,6 +1527,12 @@ def test_order_by_result_key_maps_alias_name_expr_and_ordinal():
     assert resolve("SELECT ol.d, dl.r FROM o ol JOIN d dl ON 1=1 ORDER BY ol.d, dl.r") == [0, 1]
     assert resolve("SELECT k, COUNT(*) AS c FROM t GROUP BY k ORDER BY COUNT(*) DESC") == [1]
     assert resolve("SELECT a, b FROM t ORDER BY 2 DESC") == [1]
+
+
+def test_order_by_result_key_binds_a_parenthesised_name_to_the_alias():
+    from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
+
+    assert resolve("SELECT (a) AS q, -a AS a FROM t ORDER BY (a)") == [1]
 
 
 def test_order_by_result_key_refuses_unmappable_keys():
@@ -1664,31 +1940,6 @@ def test_derived_order_rejects_subtotals_sorted_by_category():
     assert violation.startswith("returned row 1 breaks the ORDER BY")
 
 
-_INLINED_ROLLUP_ORDER_SQL = (
-    "SELECT SUM(a) / SUM(b) AS margin, c, d, GROUPING(c) + GROUPING(d) AS level FROM t GROUP BY ROLLUP (c, d) "
-    "ORDER BY GROUPING(c) + GROUPING(d) DESC, CASE WHEN GROUPING(c) + GROUPING(d) = 0 THEN c END"
-)
-_INLINED_ROLLUP_COLUMNS = [("margin", "DOUBLE"), ("c", "VARCHAR"), ("d", "VARCHAR"), ("level", "BIGINT")]
-
-
-def test_derived_order_reads_inlined_projection_expressions_as_output_columns():
-    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
-
-    assert plan.status.kind == "verified"
-    assert _plan_order_violation(plan, rows) is None
-
-
-def test_derived_order_rejects_a_wrong_order_on_inlined_projection_expressions():
-    plan = _derived_order_plan(_INLINED_ROLLUP_ORDER_SQL, lambda: _INLINED_ROLLUP_COLUMNS)
-    rows = [(1.0, None, None, 2), (1.0, "a", None, 1), (1.0, "a", "x", 0), (1.0, "b", "y", 0)]
-
-    for wrong in ([rows[0], rows[1], rows[3], rows[2]], rows[::-1], [rows[1], rows[0], rows[2], rows[3]]):
-        violation = _plan_order_violation(plan, wrong)
-        assert violation is not None
-        assert violation.startswith("returned row")
-
-
 def test_derived_order_allows_any_order_within_ties():
     sql = "SELECT a, b FROM t ORDER BY a - b"
     columns = [("a", "DOUBLE"), ("b", "DOUBLE")]
@@ -1823,6 +2074,19 @@ def test_qualified_sort_column_that_is_not_an_output_stays_unverifiable():
     assert _plan_kind("SELECT * FROM t ORDER BY t.a", columns) == ORDER_UNVERIFIABLE
 
 
+def test_unqualified_sort_column_binds_to_the_output_that_aliases_it():
+    from benchbox.core.equivalence.cross_surface import _order_by_result_key as resolve
+
+    columns = [("rf", "INTEGER"), ("n", "INTEGER")]
+    sql = "SELECT a AS rf, n FROM t ORDER BY a"
+    assert _plan_kind(sql, columns) == ORDER_VERIFIED
+    assert _derived_order_violation(sql, columns, [(1, 0), (2, 0)]) is None
+    assert _derived_order_violation(sql, columns, [(2, 0), (1, 0)]) is not None
+    assert resolve(sql) == [0]
+    assert resolve("SELECT a AS x, a AS y FROM t ORDER BY a") is None
+    assert resolve("SELECT t.a AS x FROM t JOIN u ON t.k = u.k ORDER BY a") is None
+
+
 def test_qualified_sort_column_needs_the_lone_source_to_match():
     columns = [("b", "INTEGER")]
     assert _plan_kind("SELECT b FROM t ORDER BY t.b", columns) == ORDER_VERIFIED
@@ -1951,3 +2215,147 @@ def test_report_prints_the_order_summary(capsys):
         == 0
     )
     assert "returned order: 1 of 1 cells verified, 0 compared unordered" in capsys.readouterr().out
+
+
+def _gate_run(connection, sql, candidate, validator=None):
+    reference = connection.execute(sql).fetchall()
+    rows = candidate(reference)
+    _, reference_sql, dataframe_query, contexts = _make_inputs(
+        reference, {"expression": rows, "pandas": reference}, sql=sql
+    )
+    statuses = {}
+    divergences = find_cross_surface_divergences(
+        connection,
+        query_ids=["Q1"],
+        reference_sql=reference_sql,
+        dataframe_query=dataframe_query,
+        contexts=contexts,
+        validator=validator or ResultValidator(),
+        order_statuses=statuses,
+    )
+    return divergences, statuses[("Q1", "expression")].kind
+
+
+def _reversed(rows):
+    return rows[::-1]
+
+
+_REVIEW_CASES = {
+    "hidden_source_column": (
+        [],
+        "SELECT -a AS a, b FROM (VALUES (1, 10), (2, 20)) t(a, b) ORDER BY a + 0",
+        _reversed,
+    ),
+    "unreachable_limit_fabrication": (
+        [],
+        "SELECT a + 1 AS k, b FROM (VALUES (0, 10), (1, 20)) t(a, b) ORDER BY (a + 1) + 0 LIMIT 100",
+        lambda rows: [rows[0], (rows[1][0], 999)],
+    ),
+    "session_function": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a FROM (VALUES (1), (2)) t(a) ORDER BY CASE WHEN current_setting('default_order') = 'DESC' "
+        "THEN a ELSE -a END ASC",
+        _reversed,
+    ),
+    "inherited_collation": (
+        ["CREATE TABLE words(a VARCHAR COLLATE NOCASE)", "INSERT INTO words VALUES ('Z'), ('a')"],
+        "SELECT a || '' AS p FROM words ORDER BY (a || '') || ''",
+        _reversed,
+    ),
+    "wide_decimal_key": (
+        [],
+        "SELECT a, CAST(x AS DECIMAL(38, 2)) AS amount FROM (VALUES ('a', '123456789012345678.01'), "
+        "('b', '123456789012345678.02')) t(a, x) ORDER BY CAST(x AS DECIMAL(38, 2)) + 0",
+        _reversed,
+    ),
+    "unnest_key": (
+        [],
+        "SELECT a, l FROM (VALUES (1, [1, 2]), (2, [0, 0])) t(a, l) ORDER BY unnest(l)",
+        _reversed,
+    ),
+    "limit_value_change": (
+        [],
+        "SELECT k, a + 1 AS p, a + 1 AS q FROM (VALUES (0, 0), (1, 1)) t(k, a) ORDER BY a + 1 LIMIT 2",
+        lambda rows: [rows[0], (999, *rows[1][1:])],
+    ),
+    "duplicate_projection_collation": (
+        ["CREATE TABLE t(a VARCHAR COLLATE NOCASE)", "INSERT INTO t VALUES ('a'), ('B')"],
+        "SELECT a || '' AS p, a || '' AS q FROM t ORDER BY a || ''",
+        _reversed,
+    ),
+    "truncated_column_count": (
+        [],
+        "SELECT a + 0 AS p, a + 0 AS q, b FROM (VALUES (1, 10), (1, 20), (1, 30)) t(a, b) ORDER BY a + 0 LIMIT 2",
+        lambda rows: [row[:2] for row in rows],
+    ),
+    "session_sort_default": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a + 1 AS p, a + 1 AS q FROM (VALUES (1), (2)) t(a) ORDER BY a + 1",
+        _reversed,
+    ),
+    "union_tag_order": (
+        [
+            "CREATE TABLE t(u UNION(x INTEGER, y SMALLINT))",
+            "INSERT INTO t VALUES (union_value(x := 1)), (union_value(y := 0::SMALLINT))",
+        ],
+        "SELECT COALESCE(u, u) AS p, COALESCE(u, u) AS q FROM t ORDER BY COALESCE(u, u)",
+        _reversed,
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_REVIEW_CASES))
+def test_a_wrong_candidate_is_never_reported_verified(case):
+    duckdb = pytest.importorskip("duckdb")
+    setup, sql, wrong = _REVIEW_CASES[case]
+    with duckdb.connect() as connection:
+        for statement in setup:
+            connection.execute(statement)
+        divergences, kind = _gate_run(connection, sql, wrong)
+
+    assert divergences or kind != ORDER_VERIFIED
+
+
+def test_an_order_by_on_a_sequence_is_never_verified():
+    sql = "SELECT a, nextval('s') AS n FROM (VALUES (1), (2), (3)) t(a) ORDER BY nextval('s') % 2, a"
+
+    assert _plan_kind(sql, [("a", "INTEGER"), ("n", "BIGINT")]) != ORDER_VERIFIED
+
+
+_CORRECT_CASES = {
+    "payload_decimal": (
+        [],
+        "SELECT a + 1 AS p, a + 1 AS q, 9999999999999999.99::DECIMAL(18,2) AS d FROM (VALUES (1), (2)) t(a) "
+        "ORDER BY a + 1",
+    ),
+    "timestamptz": (
+        ["SET TimeZone = 'Pacific/Auckland'"],
+        "SELECT CAST(a AS TIMESTAMPTZ) AS p, CAST(a AS TIMESTAMPTZ) AS q FROM (VALUES ('2020-01-01 00:00:00+13'), "
+        "('2020-01-01 01:00:00+13')) t(a) ORDER BY CAST(a AS TIMESTAMPTZ)",
+    ),
+    "nan_key": (
+        [],
+        "SELECT CASE WHEN a = 0 THEN 'NaN'::DOUBLE ELSE a::DOUBLE END AS p FROM (VALUES (NULL), (0), (1)) t(a) "
+        "ORDER BY CASE WHEN a = 0 THEN 'NaN'::DOUBLE ELSE a::DOUBLE END NULLS FIRST",
+    ),
+    "session_sort_default": (
+        ["SET default_order = 'DESC'"],
+        "SELECT a + 1 AS p, a + 1 AS q FROM (VALUES (1), (2)) t(a) ORDER BY a + 1",
+    ),
+    "inherited_collation": (
+        ["CREATE TABLE t(a VARCHAR COLLATE NOCASE)", "INSERT INTO t VALUES ('a'), ('B')"],
+        "SELECT a || '' AS p, a || '' AS q FROM t ORDER BY a || ''",
+    ),
+}
+
+
+@pytest.mark.parametrize("case", sorted(_CORRECT_CASES))
+def test_a_correct_candidate_is_never_rejected_by_the_order_check(case):
+    duckdb = pytest.importorskip("duckdb")
+    setup, sql = _CORRECT_CASES[case]
+    with duckdb.connect() as connection:
+        for statement in setup:
+            connection.execute(statement)
+        divergences, _ = _gate_run(connection, sql, lambda rows: rows, ResultValidator(treat_nan_as_null=True))
+
+    assert divergences == []

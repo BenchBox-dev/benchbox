@@ -40,7 +40,7 @@ def test_e2e_two_platforms_three_benchmarks_with_cleanup_and_report(
         {
             "name": "e2e",
             "phases": ["execute", "report"],
-            "platforms": {"include": ["duckdb", "sqlite"]},
+            "platforms": {"include": ["duckdb", "postgresql"]},
             "benchmarks": {"include": ["read_primitives", "write_primitives", "tpch"]},
             "scales": {"rungs": [0.01]},
             "execute": {"skip_unreachable": False},
@@ -48,7 +48,7 @@ def test_e2e_two_platforms_three_benchmarks_with_cleanup_and_report(
     )
 
     db_root = tmp_path / "databases"
-    for platform in ("duckdb", "sqlite"):
+    for platform in ("duckdb", "postgresql"):
         (db_root / platform / "tpch" / "0.01").mkdir(parents=True)
         (db_root / platform / "tpch" / "0.01" / "data.duckdb").write_text("stub")
 
@@ -80,7 +80,7 @@ def test_e2e_two_platforms_three_benchmarks_with_cleanup_and_report(
             f"tpch must precede write_primitives on {plat}; saw {benches}"
         )
 
-    for plat in ("duckdb", "sqlite"):
+    for plat in ("duckdb", "postgresql"):
         assert not (db_root / plat / "tpch" / "0.01").exists(), (
             f"tpch DB for {plat} should have been pruned once both consumers completed"
         )
@@ -121,7 +121,7 @@ def test_e2e_validator_status_reaches_cross_scale_check(tmp_path: Path, monkeypa
 
     validated_paths: list[Path] = []
 
-    def fake_validate_bundles(paths):
+    def fake_validate_bundles(paths, **_kwargs):
         result_path = paths[0]
         validated_paths.append(result_path)
         scale = float(result_path.stem.rsplit("_", 1)[-1])

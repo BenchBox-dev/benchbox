@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 import subprocess
@@ -22,10 +23,15 @@ from benchbox.core.results.anonymization import AnonymizationConfig, Anonymizati
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.database import ResultDatabase
 from benchbox.core.results.loader import ResultLoadError, load_result_file
-from benchbox.core.results.result_outcome import facts_from_json, facts_to_json
+from benchbox.core.results.result_outcome import facts_for_result, facts_from_json, facts_to_json
+from benchbox.core.results.schema import SchemaV2Validator, build_result_payload
+from benchbox.core.results.submit_classification import classify_result_path
 from benchbox.core.results.tpcdi_audit import tpcdi_bundle_view
+from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.result_block import _etl_evidence
 from benchbox.validation.bundle import validate_bundles
 from tests.fixtures.tpcdi_result import (
+    as_polars_dataframe,
     close_tpcdi_status,
     complete_payload,
     interval_after_update_schedule,
@@ -639,6 +645,37 @@ def _load(tmp_path: Path, payload: dict[str, Any]) -> Any:
     return load_result_file(_write(tmp_path, payload))[0]
 
 
+@pytest.mark.parametrize(
+    ("scale", "audit_fails", "refusal", "state"),
+    [
+        (0.01, False, corpus_rule.CLASS_SUBSCALE, "unofficial"),
+        (3, False, corpus_rule.TPCDI_DIGEST_NOT_ACCEPTED, "schema_violation"),
+        (0.01, True, f"The audit passed {AUDIT_TESTS - 1} of {AUDIT_TESTS} tests.", "schema_violation"),
+    ],
+)
+def test_an_unaccepted_digest_only_refuses_what_could_be_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scale: float, audit_fails: bool, refusal: str, state: str
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    payload = complete_payload(scale)
+    _block(payload)["etl"]["sql_sha256"] = "0" * 64
+    if audit_fails:
+        _fail_audit(payload)
+
+    assert corpus_rule.tpcdi_public_refusal(payload) == refusal
+    assert classify_result_path(_write(tmp_path, payload)).value == state
+
+
+def test_an_unaccepted_digest_is_reported_beside_another_provenance_mismatch() -> None:
+    payload = complete_payload(0.01)
+    _block(payload)["etl"].update(sql_sha256="0" * 64, base="otherbase@0000000")
+
+    assert corpus_rule.tpcdi_evidence_problems(payload) == (
+        "The ETL provenance does not match the shipped TPC-DI profile.",
+        corpus_rule.TPCDI_DIGEST_NOT_ACCEPTED,
+    )
+
+
 def test_a_complete_bundle_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(complete_payload()) == ()
 
@@ -649,13 +686,22 @@ def test_an_etl_platform_naming_the_result_platform_has_no_problems() -> None:
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
+def test_a_doris_result_named_apache_doris_has_no_problems() -> None:
+    rule = corpus_rule.load_data()
+    payload = complete_payload()
+    payload["platform"]["name"] = "Apache Doris"
+    etl, audit, key = _block(payload)["etl"], _block(payload)["audit"], "doris:sql"
+    etl["platform"] = "doris"
+    etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
+    etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
+    audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"]
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+
 def test_dataframe_evidence_accepts_the_export_audit_role(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     open_tpcdi_status(monkeypatch)
-    payload = complete_payload()
-    payload.setdefault("execution", {})["mode"] = "dataframe"
-    payload.setdefault("config", {})["mode"] = "dataframe"
-    _block(payload)["audit"]["engine"] = "duckdb-export"
-    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    payload = as_polars_dataframe(complete_payload())
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
     result = _load(tmp_path, payload)
     assert result.validation_status.upper() == "PASSED"
@@ -807,6 +853,55 @@ def test_direct_publisher_requires_a_tpcdi_pass(tmp_path: Path) -> None:
     assert not published.exists()
 
 
+NOT_STANDARD = "The ETL read a tuned copy of the source files; the run is not a standard TPC-DI result."
+
+
+def _laid_out_payload() -> dict[str, Any]:
+    payload = complete_payload()
+    _block(payload)["source"]["input_layout"] = {
+        "request": "sort=Trade.t_id,parts=4",
+        "preparation_seconds": 0.5,
+        "size_bytes": 1024,
+    }
+    return payload
+
+
+def test_a_laid_out_run_cannot_be_published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    published = tmp_path / "published"
+
+    assert validate_bundles([_write(tmp_path, _laid_out_payload())])[0].errors == [NOT_STANDARD]
+    assert not BundlePublisher(published).publish(_write(tmp_path, _laid_out_payload())).success
+    assert not published.exists()
+
+
+def test_a_laid_out_run_is_not_ranked() -> None:
+    facts = corpus_rule.facts_from_result(_laid_out_payload())
+
+    outcome = corpus_rule.derive_outcome(facts, data=open_rule_data())
+
+    assert (outcome.lanes, outcome.public_admission, outcome.maintainer_admission) == ((), False, False)
+
+
+def test_a_laid_out_run_does_not_qualify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    open_tpcdi_status(monkeypatch)
+    script = Path(__file__).parents[4] / "scripts" / "tpcdi" / "check_subscale_result.py"
+    spec = importlib.util.spec_from_file_location("check_subscale_result", script)
+    assert spec is not None and spec.loader is not None
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    (tmp_path / "results").mkdir()
+    result = tmp_path / "results" / "result.json"
+    payload = complete_payload(0.01)
+    result.write_text(json.dumps(payload), encoding="utf-8")
+    assert gate.main(str(tmp_path)) == 0
+    _block(payload)["source"]["input_layout"] = _block(_laid_out_payload())["source"]["input_layout"]
+    result.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(AssertionError, match="tuned copy of the source files"):
+        gate.main(str(tmp_path))
+
+
 def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
     from benchbox.core.results.integrity_validator import ResultIntegrityValidator
 
@@ -819,16 +914,7 @@ def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(BROKEN))
-def test_every_gap_in_the_evidence_is_a_problem(name: str) -> None:
-    breakage, expected = BROKEN[name]
-    payload = complete_payload()
-    breakage(payload)
-
-    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
-
-
-@pytest.mark.parametrize("name", sorted(BROKEN))
-def test_the_validator_refuses_every_broken_bundle_with_one_error_per_problem(
+def test_every_gap_in_the_evidence_refuses_the_bundle(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     open_tpcdi_status(monkeypatch)
@@ -836,31 +922,17 @@ def test_the_validator_refuses_every_broken_bundle_with_one_error_per_problem(
     payload = complete_payload()
     breakage(payload)
 
-    (result,) = validate_bundles([_write(tmp_path, payload)])
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    (validated,) = validate_bundles([_write(tmp_path, payload)])
 
-    assert not result.ok
-    assert expected in result.errors
-    for problem in corpus_rule.tpcdi_evidence_problems(payload):
-        assert problem in result.errors
-
-
-@pytest.mark.parametrize("name", sorted(BROKEN))
-def test_a_broken_result_never_reads_passed_and_is_not_admitted(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    open_tpcdi_status(monkeypatch)
-    breakage, expected = BROKEN[name]
-    payload = complete_payload()
-    breakage(payload)
+    assert expected in problems
+    assert not validated.ok
+    assert set(problems) <= set(validated.errors)
     if name == "old schema":
-        payload["benchmark"]["tpcdi"] = copy.deepcopy(payload["benchmark"]["tpcdi"])
-
-    try:
-        result = _load(tmp_path, payload)
-    except Exception as error:
-        assert "requires schema version 2.10" in str(error)
+        with pytest.raises(Exception, match="requires schema version 2\\.10"):
+            _load(tmp_path, payload)
         return
-
+    result = _load(tmp_path, payload)
     assert result.validation_status == "NOT_VALIDATED"
     decision = publish_admission(result, "community")
     assert not decision.allowed
@@ -1069,6 +1141,17 @@ def test_native_audit_verdict_survives_result_reload(tmp_path: Path, monkeypatch
     assert reloaded.validation_status == "passed"
 
 
+def test_the_in_memory_result_view_carries_the_output_contract_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    reloaded, _ = load_result_file(_write(tmp_path, complete_payload(native=True)))
+    record = {"entries": {"corpus": {"digen/3/Batch1/Account.txt": "0" * 64}}, "output_evidence_class": "covered"}
+    state = {**vars(reloaded), "data_generator_output_contract": record}
+    assert tpcdi_bundle_view(state)["benchmark"]["data_generator_output_contract"] == record
+    assert "data_generator_output_contract" not in tpcdi_bundle_view(vars(reloaded))["benchmark"]
+
+
 def test_the_in_memory_result_view_checks_the_etl_platform_against_its_platform(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1092,9 +1175,15 @@ def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatc
     historical = complete_payload()
     historical["result_schema_version"] = historical["version"] = "2.10"
     historical["benchmark"].pop("data_generator_backend", None)
+    historical["benchmark"]["tpcdi"]["etl"].pop("platform", None)
+    del _block(historical)["audit"]["executed_sql_sha256"]
     assert validator.is_valid(historical)
     reloaded, _ = load_result_file(_write(tmp_path, historical))
     assert reloaded.validation_status == "passed"
+    assert facts_for_result(reloaded).tpcdi_problems == ()
+    reexported = build_result_payload(reloaded)
+    assert reexported["result_schema_version"] == "2.10"
+    SchemaV2Validator().validate(reexported)
 
     native = complete_payload(native=True)
     assert validator.is_valid(native)
@@ -1111,6 +1200,56 @@ def test_legacy_digen_cannot_claim_a_native_backend() -> None:
     assert "The benchmark generator does not match the DIGen source provider." in corpus_rule.tpcdi_evidence_problems(
         payload
     )
+
+
+STORED_DIGEN_REFERENCES = {
+    3: ("bd6c3292471e5b16612add8117272c8cf160ef22009e2fa74d23f1bda2cabc5d", (4539962, 19900, 19855)),
+    5: ("473a7b6ebf037b6fb4c790e5cb09a080b791220ae4533430ecb6354da6e528b8", (7804509, 33380, 33455)),
+}
+
+
+@pytest.mark.parametrize("scale", sorted(STORED_DIGEN_REFERENCES))
+def test_a_stored_digen_result_with_the_reference_tools_and_report_keeps_its_outcome(
+    scale: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    open_tpcdi_status(monkeypatch)
+    report_sha256, counts = STORED_DIGEN_REFERENCES[scale]
+    payload = complete_payload(scale)
+    source = _block(payload)["source"]
+    assert (
+        source["provider"],
+        source["digen_version"],
+        source["pdgf_version"],
+        source["tools_sha256"],
+        source["report_sha256"],
+    ) == (
+        "digen",
+        "1.1.0",
+        "PDGF v2.5_#1343_b4177",
+        "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+        report_sha256,
+    )
+    assert tuple(_block(payload)["row_counts"].values()) == counts
+    assert corpus_rule.tpcdi_evidence_problems(payload) == ()
+
+    reloaded, _ = load_result_file(_write(tmp_path, payload))
+    assert reloaded.validation_status == "passed"
+    assert facts_for_result(reloaded).tpcdi_problems == ()
+
+
+def test_the_historical_digen_rule_data_keeps_its_tools_and_references() -> None:
+    data = corpus_rule.load_data()["tpcdi_source"]
+    assert data["providers"] == ["digen", "benchbox-datagen", "benchbox-datagen-downsampled"]
+    assert data["tools"] == {
+        "provider": "digen",
+        "digen_version": "1.1.0",
+        "pdgf_version": "PDGF v2.5_#1343_b4177",
+        "sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
+    }
+    for scale, (report_sha256, counts) in STORED_DIGEN_REFERENCES.items():
+        reference = data["references"]["digen"][f"{scale}.0"]
+        assert reference["report_sha256"] == report_sha256
+        assert tuple(reference["row_counts"].values()) == counts
 
 
 @pytest.mark.parametrize("name", sorted(NATIVE_BROKEN))
@@ -1473,16 +1612,20 @@ def test_a_test_scale_is_still_subscale_and_not_nonstandard_when_the_rule_data_i
     assert subscale_policy.is_nonstandard_scale("tpcdi", 2.0)
 
 
-def test_pinned_native_datagen_version_is_verified() -> None:
-    import re
-    import tomllib
+def test_every_standard_tpcdi_scale_has_registry_cases_for_staging_and_bundles() -> None:
+    from benchbox.core.tpcdi.compliance import TPCDI_STANDARD_SCALES
+    from benchbox.utils import datagen_contract_registry as registry
 
-    root = Path(__file__).resolve().parents[4]
-    dependencies = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    pins = [
-        match.group(1)
-        for dependency in dependencies
-        if (match := re.match(r"benchbox-datagen==([0-9][^;\s]*)", dependency))
-    ]
-    assert pins
-    assert set(pins) <= corpus_rule.TPCDI_VERIFIED_NATIVE_VERSIONS
+    for scale in TPCDI_STANDARD_SCALES:
+        assert registry.current_entries("tpcdi", registry.PURPOSE_FRESHNESS, scale)
+        assert registry.current_entries("tpcdi", registry.PURPOSE_CORPUS, scale)
+
+
+def test_a_display_name_ending_in_sql_matches_the_etl_platform() -> None:
+    payload = complete_payload()
+    payload["platform"]["name"] = "PySpark SQL"
+    _block(payload)["etl"] = _etl_evidence(profile_for("pyspark"))
+
+    assert "The ETL provenance does not match the shipped TPC-DI profile." not in corpus_rule.tpcdi_evidence_problems(
+        payload
+    )

@@ -4,12 +4,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 _FIRST_NUMBER = re.compile(r"(\d+)")
 
@@ -17,6 +18,31 @@ _FIRST_NUMBER = re.compile(r"(\d+)")
 def local_iceberg_location(path: str | Path) -> str:
     local_path = Path(path)
     return str(local_path.resolve()) if os.name == "nt" else local_path.as_uri()
+
+
+def local_iceberg_properties(metadata_file: Path) -> dict[str, str]:
+    if os.name != "nt" or not str(json.loads(metadata_file.read_bytes()).get("location")).startswith("file:"):
+        return {}
+    return {"py-io-impl": "pyiceberg.io.fsspec.FsspecFileIO"}
+
+
+def open_static_iceberg_table(metadata_file: Path) -> Any:
+    try:
+        from pyiceberg.table import StaticTable
+    except ImportError as e:
+        raise RuntimeError(
+            "Iceberg support requires the 'pyiceberg' package. "
+            "Install it with: uv add 'pyiceberg[pyarrow]' --optional table-formats"
+        ) from e
+
+    return StaticTable.from_metadata(str(metadata_file), local_iceberg_properties(metadata_file))
+
+
+def open_iceberg_directory(table_dir: str | Path) -> Any:
+    metadata_file = resolve_iceberg_metadata_file(table_dir)
+    if metadata_file is None:
+        raise FileNotFoundError(f"No Iceberg metadata found under {table_dir}")
+    return open_static_iceberg_table(metadata_file)
 
 
 def is_iceberg_directory(path: str | Path) -> bool:
@@ -63,14 +89,36 @@ class RelocatedIcebergGraph:
     data_files: list[str] = field(default_factory=list)
 
 
-def relocate_iceberg_table(
-    table_dir: str | Path,
-    dest_uri: str,
-    staging_dir: str | Path,
-) -> RelocatedIcebergGraph:
+@dataclass
+class IcebergCurrentFiles:
+    metadata_file: str
+    metadata: Any
+    snapshot: Any
+    manifest_list: str | None
+    manifests: list[tuple[str, Any, list[Any]]]
+    data_files: list[str]
+
+    def relative_paths(self) -> list[str]:
+        graph = [self.metadata_file, *([self.manifest_list] if self.manifest_list else [])]
+        return [*graph, *(relative for relative, _, _ in self.manifests), *self.data_files]
+
+
+def _contained_file(table_path: Path, location: str, recorded: str, kind: str = "file") -> str:
+    relative = recorded[len(location) + 1 :]
+    member = Path(relative)
+    if (
+        not recorded.startswith(f"{location}/")
+        or member.anchor
+        or ".." in member.parts
+        or not (table_path / member).is_file()
+    ):
+        raise ValueError(f"Iceberg table {table_path} refers to a {kind} it does not contain: {recorded}")
+    return relative
+
+
+def read_iceberg_current_files(table_dir: str | Path) -> IcebergCurrentFiles:
     from pyiceberg.io.pyarrow import PyArrowFileIO
-    from pyiceberg.manifest import read_manifest_list, write_manifest, write_manifest_list
-    from pyiceberg.serializers import ToOutputFile
+    from pyiceberg.manifest import DataFileContent, read_manifest_list
     from pyiceberg.table.metadata import TableMetadataUtil
 
     table_path = Path(table_dir)
@@ -78,25 +126,66 @@ def relocate_iceberg_table(
     if metadata_file is None:
         raise ValueError(f"Not an Iceberg table directory: {table_path}")
 
-    dest_prefix = dest_uri.rstrip("/")
     metadata = TableMetadataUtil.parse_obj(json.loads(metadata_file.read_text(encoding="utf-8")))
-    src_prefix = metadata.location.rstrip("/")
+    location = metadata.location.rstrip("/")
+    snapshot = next((s for s in metadata.snapshots if s.snapshot_id == metadata.current_snapshot_id), None)
+    manifest_list = None
+    manifests: list[tuple[str, Any, list[Any]]] = []
+    data_files: set[str] = set()
+    if snapshot is not None:
+        io = PyArrowFileIO()
+        manifest_list = _contained_file(table_path, location, snapshot.manifest_list)
+        for manifest in read_manifest_list(io.new_input(str(table_path / manifest_list))):
+            relative = _contained_file(table_path, location, manifest.manifest_path)
+            manifest[0] = str(table_path / relative)
+            entries = manifest.fetch_manifest_entry(io, discard_deleted=True)
+            if not entries:
+                continue
+            for entry in entries:
+                if entry.data_file.content != DataFileContent.DATA:
+                    raise ValueError(f"Iceberg table {table_path} has delete files, which cannot be moved")
+                data_files.add(_contained_file(table_path, location, entry.data_file.file_path, "data file"))
+            manifests.append((relative, manifest, entries))
+
+    return IcebergCurrentFiles(
+        metadata_file=metadata_file.relative_to(table_path).as_posix(),
+        metadata=metadata,
+        snapshot=snapshot,
+        manifest_list=manifest_list,
+        manifests=manifests,
+        data_files=sorted(data_files),
+    )
+
+
+def relocate_iceberg_table(
+    table_dir: str | Path,
+    dest_uri: str,
+    staging_dir: str | Path,
+) -> RelocatedIcebergGraph:
+    from pyiceberg.io.pyarrow import PyArrowFileIO
+    from pyiceberg.manifest import write_manifest, write_manifest_list
+    from pyiceberg.serializers import ToOutputFile
+
+    table_path = Path(table_dir)
+    source = read_iceberg_current_files(table_path)
+    metadata = source.metadata
+    current = source.snapshot
+
+    dest_prefix = dest_uri.rstrip("/")
+    location = metadata.location.rstrip("/")
     staging = Path(staging_dir)
     (staging / "metadata").mkdir(parents=True, exist_ok=True)
     io = PyArrowFileIO()
     graph_files: dict[str, Path] = {}
+    tag = hashlib.sha256(dest_prefix.encode("utf-8") + (table_path / source.metadata_file).read_bytes()).hexdigest()[
+        :32
+    ]
 
-    current = next((s for s in metadata.snapshots if s.snapshot_id == metadata.current_snapshot_id), None)
     if current is not None:
         specs = {spec.spec_id: spec for spec in metadata.partition_specs}
         relocated_manifests = []
-        for manifest in read_manifest_list(io.new_input(current.manifest_list)):
-            entries = manifest.fetch_manifest_entry(io, discard_deleted=False)
-            for entry in entries:
-                old_path = entry.data_file.file_path
-                if old_path.startswith(src_prefix):
-                    entry.data_file[1] = dest_prefix + old_path[len(src_prefix) :]
-            manifest_rel = f"metadata/reloc-{uuid.uuid4().hex[:8]}.manifest.avro"
+        for index, (_, manifest, entries) in enumerate(source.manifests):
+            manifest_rel = f"metadata/reloc-{tag[:16]}-{index}.manifest.avro"
             with write_manifest(
                 metadata.format_version,
                 specs[manifest.partition_spec_id],
@@ -106,10 +195,8 @@ def relocate_iceberg_table(
                 "null",
             ) as writer:
                 for entry in entries:
-                    status = entry.status.name
-                    if status == "DELETED":
-                        writer.delete(entry)
-                    elif status == "EXISTING":
+                    entry.data_file[1] = f"{dest_prefix}{entry.data_file.file_path[len(location) :]}"
+                    if entry.status.name == "EXISTING":
                         writer.existing(entry)
                     else:
                         writer.add(entry)
@@ -118,7 +205,7 @@ def relocate_iceberg_table(
             relocated_manifests.append(new_manifest)
             graph_files[manifest_rel] = staging / manifest_rel
 
-        list_rel = f"metadata/reloc-{uuid.uuid4().hex[:8]}.avro"
+        list_rel = f"metadata/reloc-{tag[:16]}.avro"
         with write_manifest_list(
             metadata.format_version,
             io.new_output(str(staging / list_rel)),
@@ -139,29 +226,23 @@ def relocate_iceberg_table(
         if (match := _METADATA_VERSION_RE.fullmatch(candidate.name)) is not None
     ]
     next_version = (max(existing_versions) + 1) if existing_versions else 0
-    meta_rel = f"metadata/{next_version:05d}-{uuid.uuid4().hex}.metadata.json"
+    meta_rel = f"metadata/{next_version:05d}-{tag}.metadata.json"
+    update: dict[str, Any] = {
+        "location": dest_prefix,
+        "metadata_log": [],
+        "statistics": [],
+        "partition_statistics": [],
+    }
     if current is not None:
-        new_snapshot = current.model_copy(update={"manifest_list": new_manifest_list})
-        metadata = metadata.model_copy(
-            update={
-                "location": dest_prefix,
-                "snapshots": [new_snapshot],
-                "snapshot_log": [entry for entry in metadata.snapshot_log if entry.snapshot_id == current.snapshot_id],
-                "metadata_log": [],
-            }
-        )
-    else:
-        metadata = metadata.model_copy(update={"location": dest_prefix, "metadata_log": []})
+        update["snapshots"] = [current.model_copy(update={"manifest_list": new_manifest_list})]
+        update["snapshot_log"] = [entry for entry in metadata.snapshot_log if entry.snapshot_id == current.snapshot_id]
+        update["refs"] = {name: ref for name, ref in metadata.refs.items() if ref.snapshot_id == current.snapshot_id}
+    metadata = metadata.model_copy(update=update)
     ToOutputFile.table_metadata(metadata, io.new_output(str(staging / meta_rel)))
     graph_files[meta_rel] = staging / meta_rel
 
-    data_files = sorted(
-        path.relative_to(table_path).as_posix()
-        for path in table_path.rglob("*")
-        if path.is_file() and path.relative_to(table_path).parts[0] != "metadata"
-    )
     return RelocatedIcebergGraph(
         metadata_location=f"{dest_prefix}/{meta_rel}",
         graph_files=graph_files,
-        data_files=data_files,
+        data_files=source.data_files,
     )

@@ -31,14 +31,17 @@ from benchbox.core.flightdata import zip_cache
 from benchbox.utils import tls
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
     DataGenerationManifest,
     load_manifest,
+    read_source_manifest,
     require_manifest_files,
     resolve_compression_metadata,
 )
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.organized_publication import owned_table_paths, retire_manifest
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
 logger = logging.getLogger(__name__)
@@ -102,6 +105,10 @@ def _scale_to_months(scale_factor: float) -> int:
             ceiling_gb,
         )
     return min(months, max_months)
+
+
+def scale_months(scale_factor: float) -> list[tuple[int, int]]:
+    return _months_sequence(_scale_to_months(scale_factor))
 
 
 def _months_sequence(
@@ -371,8 +378,10 @@ class FlightDataDownloader(CompressionMixin, VerbosityMixin):
         except (ChecksumMismatchError, RuntimeError):
             self.force_redownload = True
             self._remove_flights_outputs(flights_path)
-            with contextlib.suppress(OSError):
-                (self.output_dir / MANIFEST_FILENAME).unlink()
+            with contextlib.suppress(OSError, DatagenBackendError):
+                retire_manifest(
+                    self.output_dir, owned_table_paths(self.output_dir, read_source_manifest(self.output_dir))
+                )
             raise
 
         table_files = {

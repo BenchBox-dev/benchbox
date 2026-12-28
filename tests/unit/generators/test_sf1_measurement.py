@@ -34,6 +34,11 @@ def test_all_registry_benchmarks_have_measurement_entry():
     assert not missing, f"benchmarks without measurement entry: {sorted(missing)}"
 
 
+def test_every_measured_benchmark_has_a_baseline_size():
+    unmeasured = set(_load_script().all_benchmark_ids()) - set(_load_baseline()["sizes"])
+    assert not unmeasured, f"measured benchmarks without a baseline size: {sorted(unmeasured)}"
+
+
 def test_measurement_entries_resolve_to_importable_classes():
     mod = _load_script()
     for benchmark, module, cls_name, _ in mod.GENERATORS + mod.BENCHMARK_LEVEL:
@@ -93,10 +98,10 @@ def test_sum_paths_counts_parquet_for_parquet_native_benchmarks(tmp_path):
     assert count == 1
 
 
-def test_only_joinorder_counts_parquet():
+def test_only_parquet_native_benchmarks_count_parquet():
     mod = _load_script()
     flagged = [bid for bid, _, _, extra in mod.GENERATORS + mod.BENCHMARK_LEVEL if extra.get("count_parquet")]
-    assert flagged == ["joinorder"]
+    assert flagged == ["joinorder", "semi_structured"]
 
 
 def test_measure_many_parallel_resolves_alias_without_regenerating(monkeypatch):

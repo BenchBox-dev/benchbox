@@ -9,7 +9,7 @@ from benchbox.core.results import plans_companion
 from benchbox.core.results.plans_companion import RAW_EXPLAIN_OMITTED_KEY, plans_companion_text
 from scripts import verify_seed_intake as verifier
 
-from .test_verify_seed_intake import FIXTURE
+from .test_verify_seed_intake import FIXTURE, POLARS_TEXT, current_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 @pytest.fixture
 def fixture_pair() -> tuple[dict[str, Any], dict[str, Any]]:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans["queries"]["Q1#0:power"]["plan"]["raw_explain_output"] = None
     return primary, plans
 
@@ -78,14 +78,7 @@ def test_power_only_capture_fails_closed_for_unlabeled_rows() -> None:
 
 
 def _polars_text_pair() -> tuple[dict[str, Any], dict[str, Any]]:
-    source = FIXTURE.parents[2] / "polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.json"
-    primary = json.loads(source.read_bytes())
-    plans = json.loads(source.with_suffix(".plans.json").read_bytes())
-    plans["queries"] = {key: entry for key, entry in plans["queries"].items() if "fingerprint_variants" not in entry}
-    plans["plans_captured"] = len({key.partition("#")[0] for key in plans["queries"]})
-    selected = {verifier.normalize_query_id(key.partition("#")[0]) for key in plans["queries"]}
-    primary["queries"] = [row for row in primary["queries"] if verifier.normalize_query_id(row["id"]) in selected]
-    return primary, plans
+    return json.loads(POLARS_TEXT.read_bytes()), json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
 
 
 def test_slimmed_text_plan_with_empty_optimization_hints_still_verifies() -> None:
@@ -112,10 +105,11 @@ def test_unknown_plan_capture_scope_is_refused(fixture_pair: tuple[dict[str, Any
         verifier.check_plans(primary, plans)
 
 
-def test_power_scope_refuses_non_power_entries(fixture_pair: tuple[dict[str, Any], dict[str, Any]]) -> None:
+@pytest.mark.parametrize("key", ["Q1#0:throughput", "Q1#1:throughput:2", "Q1#0:maintenance:2"])
+def test_power_scope_refuses_non_power_entries(fixture_pair: tuple[dict[str, Any], dict[str, Any]], key: str) -> None:
     primary, plans = fixture_pair
     primary["config"]["plan_capture_scope"] = "power"
-    plans["queries"]["Q1#0:throughput"] = plans["queries"]["Q1#0:power"]
+    plans["queries"][key] = plans["queries"]["Q1#0:power"]
     with pytest.raises(verifier.Refusal, match="outside the power phase"):
         verifier.check_plans(primary, plans)
 
@@ -137,4 +131,4 @@ def test_power_scope_accepts_keys_without_a_phase_suffix_but_refuses_named_non_p
     plans["queries"]["Q1#0:maintenance"] = plans["queries"]["Q1#0:power"]
     with pytest.raises(verifier.Refusal, match="outside the power phase"):
         verifier.check_plans(primary, plans)
-    assert verifier._power_only_capture(primary, {"Q1#0": {}, "Q2": {}}) is True
+    assert verifier._power_only_capture(primary, {"Q1#0": {}, "Q2": {}, "Q3#0:power:2": {}}) is True

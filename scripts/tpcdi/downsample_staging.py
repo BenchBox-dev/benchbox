@@ -11,10 +11,10 @@ from benchbox.core.tpcdi.sources.downsample import DEFAULT_SEED, TARGET_SCALES, 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Downsample verified scale factor 3 DIGen staging into a referentially closed test-scale staging "
+        description="Downsample verified scale factor 3 native staging into a referentially closed test-scale staging "
         "directory with its own answer key."
     )
-    parser.add_argument("source", type=Path, help="verified scale factor 3 DIGen staging directory")
+    parser.add_argument("source", type=Path, help="verified scale factor 3 native staging directory")
     parser.add_argument("output", type=Path, help="new, empty output directory")
     parser.add_argument("--scale", type=float, required=True, choices=TARGET_SCALES)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)

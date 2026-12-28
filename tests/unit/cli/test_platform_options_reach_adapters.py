@@ -14,6 +14,7 @@ from click.testing import CliRunner
 import benchbox.platforms.dataframe as dataframe_platforms
 from benchbox.cli.commands.run import run
 from benchbox.cli.config import ConfigManager
+from benchbox.cli.run_platform_resolution import SQL_ONLY_PLATFORM_OPTIONS
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
 from benchbox.core.platform_config import get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
@@ -23,7 +24,7 @@ from benchbox.utils.runtime_env import DriverResolution
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate"})
+CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"})
 PLAN_OPTION_CASES: dict[str, tuple[str, str, Any]] = {
     "plan_max_depth": ("7", "plan_max_depth", 7),
     "plan_capture_timeout_seconds": ("9", "plan_capture_timeout_seconds", 9),
@@ -82,6 +83,7 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
         "shuffle_partitions": ("64", "shuffle_partitions", 64),
         "fetch_mode": ("rows", "fetch_mode", "rows"),
         "allow_third_party_extensions": ("true", "allow_third_party_extensions", True),
+        "table_format": ("delta", "table_format", "delta"),
     },
     "spark": {
         "adaptive_enabled": ("false", "adaptive_enabled", False),
@@ -93,6 +95,7 @@ OPTION_CASES: dict[str, dict[str, tuple[str, str, Any]]] = {
         "memory_limit": ("2GB", "memory_limit", "2GB"),
         "threads": ("3", "thread_limit", 3),
         "temp_directory": ("/var/tmp/duckdb-spill", "temp_directory", "/var/tmp/duckdb-spill"),
+        "max_temp_directory_size": ("4GB", "max_temp_directory_size", "4GB"),
         "fetch_mode": ("rows", "fetch_mode", "rows"),
         "allow_third_party_extensions": ("true", "allow_third_party_extensions", True),
     },
@@ -150,14 +153,29 @@ def _drivers_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _dry_run(tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()) -> dict[str, Any]:
+def _invoke_preview(tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()):
     preview_dir = Path(tempfile.mkdtemp(prefix="preview-", dir=tmp_path))
-    args = ["--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive", *extra_args]
+    args = [
+        "--platform",
+        platform,
+        "--benchmark",
+        "ssb" if platform == "sqlite" else "tpch",
+        "--scale",
+        "0.01",
+        "--non-interactive",
+        *extra_args,
+    ]
     for option in options:
         args.extend(["--platform-option", option])
     result = CliRunner().invoke(run, [*args, "--dry-run", str(preview_dir)], obj={"config": ConfigManager()})
+    return result, preview_dir
+
+
+def _dry_run(tmp_path: Path, platform: str, *options: str) -> dict[str, Any]:
+    result, preview_dir = _invoke_preview(tmp_path, platform, *options)
     assert result.exit_code == 0, result.output
-    return json.loads(next(preview_dir.glob("tpch_*.json")).read_text(encoding="utf-8"))
+    pattern = "ssb_*.json" if platform == "sqlite" else "tpch_*.json"
+    return json.loads(next(preview_dir.glob(pattern)).read_text(encoding="utf-8"))
 
 
 def _dry_run_adapter_class(platform: str) -> type:
@@ -169,7 +187,12 @@ def _dry_run_adapter_class(platform: str) -> type:
 def _constructor_kwargs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    adapter_class = _dry_run_adapter_class(platform)
+    sql_only = SQL_ONLY_PLATFORM_OPTIONS.get(platform, frozenset())
+    if any(option.partition("=")[0] in sql_only for option in options):
+        adapter_class = PlatformRegistry.get_adapter_class(platform)
+        extra_args = (*extra_args, "--mode", "sql")
+    else:
+        adapter_class = _dry_run_adapter_class(platform)
     seen: list[dict[str, Any]] = []
 
     def spy(self: Any, **kwargs: Any) -> None:
@@ -177,7 +200,9 @@ def _constructor_kwargs(
         raise AdapterReached
 
     monkeypatch.setattr(adapter_class, "__init__", spy)
-    _dry_run(tmp_path, platform, *options, extra_args=extra_args)
+    result, preview_dir = _invoke_preview(tmp_path, platform, *options, extra_args=extra_args)
+    assert result.exit_code == 1 and "AdapterReached" in result.output, result.output
+    assert not list(preview_dir.iterdir())
     assert len(seen) == 1, f"{platform} adapter was not constructed"
     return seen[0]
 
@@ -218,7 +243,7 @@ def test_adapter_is_constructed_without_platform_options(
     assert _constructor_kwargs(monkeypatch, tmp_path, platform)
 
 
-@pytest.mark.parametrize("platform", ["datafusion", "gizmosql", "clickhouse"])
+@pytest.mark.parametrize(argnames="platform", argvalues=["datafusion", "gizmosql", "hardcharger", "clickhouse"])
 def test_fetch_mode_option_reaches_the_native_arrow_adapters(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
 ) -> None:
@@ -251,6 +276,24 @@ def test_force_upload_alone_does_not_recreate_the_database(monkeypatch: pytest.M
     kwargs = _constructor_kwargs(monkeypatch, tmp_path, "duckdb", extra_args=("--force", "upload"))
 
     assert not kwargs.get("force_recreate")
+
+
+@pytest.mark.parametrize("platform", ["bigquery", "trino", "presto", "starrocks", "firebolt"])
+@pytest.mark.parametrize("requested", [False, True])
+def test_force_recreate_survives_from_config_on_adapters_that_copy_selected_settings(
+    monkeypatch: pytest.MonkeyPatch, platform: str, requested: bool
+) -> None:
+    adapter_class = _dry_run_adapter_class(platform)
+
+    def record(self: Any, **config: Any) -> None:
+        self.force_recreate = config.get("force_recreate", False)
+
+    monkeypatch.setattr(adapter_class, "__init__", record)
+    options = {"force_recreate": True} if requested else {}
+    config = get_platform_config(DatabaseConfig(type=platform, name=platform, options=options), SYSTEM_PROFILE)
+    config.update(benchmark="tpch", scale_factor=0.01, project_id="p", username="u", password="p", url="http://h")
+
+    assert adapter_class.from_config(config).force_recreate is requested
 
 
 def test_runtime_force_recreate_is_lifted_from_nested_options() -> None:

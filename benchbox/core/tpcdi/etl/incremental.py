@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from typing import Any
 
 from benchbox.core.tpcdi.etl.historical import TransformStep
-from benchbox.core.tpcdi.etl.staging import ETL_DIR, SOURCE_DIALECT, STEPS_BY_NAME, IngestStep, StepResult, run_step
+from benchbox.core.tpcdi.etl.staging import ETL_DIR, STEPS_BY_NAME, IngestStep, StepResult, run_step
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 
 INCREMENTAL_DIR = ETL_DIR / "incremental"
 INCREMENTAL_INGEST_DIR = INCREMENTAL_DIR / "ingest"
@@ -65,7 +66,7 @@ def load_incremental(
     connection: Any,
     batch_id: int,
     *,
-    platform: str = SOURCE_DIALECT,
+    runtime: TPCDIRuntime | None = None,
     steps: Sequence[TransformStep] = INCREMENTAL_STEPS,
 ) -> list[StepResult]:
-    return [run_step(connection, step, platform, {"batch_id": batch_id}, table_exists=True) for step in steps]
+    return [run_step(connection, step, runtime, {"batch_id": batch_id}, table_exists=True) for step in steps]

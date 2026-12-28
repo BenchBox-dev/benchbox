@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+import csv
+import json
+import posixpath
 import re
 import uuid
 from collections.abc import Mapping, Sequence
@@ -17,7 +20,9 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import (
@@ -36,6 +41,8 @@ from ..utils.dependencies import (
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
+from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
 from .presto_trino_utils import normalize_existing_files, show_tables_lower
@@ -48,6 +55,9 @@ except ImportError:
     athena_connect = None
 
 _BARE_FLOAT_ARRAY = re.compile(r"\bFLOAT\s*\[", re.IGNORECASE)
+_ICEBERG_PROPERTY = re.compile(r"'table_type'\s*=\s*'iceberg'", re.IGNORECASE)
+_ICEBERG_TABLE = "iceberg table"
+_LOCATION_CLAUSE = re.compile(r"\bLOCATION\s+'([^']*)'", re.IGNORECASE)
 
 
 def _compact_metadata(payload: Mapping[str, Any]) -> dict[str, Any]:
@@ -70,6 +80,9 @@ ATHENA_STATISTICS_FIELDS = (
 
 
 class AthenaAdapter(PlatformAdapter):
+    connection_target_keys = ("database",)
+    load_staging_suffix = "_staging"
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -118,7 +131,7 @@ class AthenaAdapter(PlatformAdapter):
 
         self.data_format = (config.get("data_format") or "parquet").lower()
         self.default_format = config.get("default_format") or "PARQUET"
-        self.compression = config.get("compression") or "SNAPPY"
+        self.compression = config.get("compression") or DEFAULT_OUTPUT_COMPRESSION_TYPE.upper()
         self.cleanup_staging = config.get("cleanup_staging", True)
 
         self._total_data_scanned_bytes = 0
@@ -467,7 +480,7 @@ class AthenaAdapter(PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -606,7 +619,7 @@ class AthenaAdapter(PlatformAdapter):
 
         return elapsed_seconds(start_time)
 
-    def _external_table_layout(self, table_name: str, is_staging: bool) -> dict[str, Any]:
+    def _external_table_layout(self, table_name: str, is_staging: bool, location: str | None) -> dict[str, Any]:
         root = f"s3://{self.s3_bucket}/{self.s3_prefix}"
         if is_staging:
             return {
@@ -616,7 +629,7 @@ class AthenaAdapter(PlatformAdapter):
                 "field_delimiter": "|",
                 "line_delimiter": "\n",
             }
-        location = f"{root}/{self.database}/{table_name}/"
+        location = location or f"{root}/{self.database}/{table_name}/"
         if self.data_format == "parquet" or self.default_format.upper() == "PARQUET":
             return {"external": True, "stored_as": "PARQUET", "location": location}
         text_layout = {
@@ -629,7 +642,9 @@ class AthenaAdapter(PlatformAdapter):
             return {**text_layout, "field_delimiter": ","}
         return {**text_layout, "field_delimiter": "|", "properties": {"skip.header.line.count": "0"}}
 
-    def _external_table_ddl(self, schema_sql: str, is_staging: bool = False) -> list[str]:
+    def _external_table_ddl(
+        self, schema_sql: str, is_staging: bool = False, locations: Mapping[str, str] | None = None
+    ) -> list[str]:
         from benchbox.utils.dialect_utils import translate_ddl
 
         statements: list[str] = []
@@ -637,7 +652,10 @@ class AthenaAdapter(PlatformAdapter):
             if not statement:
                 continue
             table_name = self._extract_table_name(statement)
-            layout = self._external_table_layout(table_name.strip('"`'), is_staging) if table_name else None
+            layout = None
+            if table_name:
+                name = table_name.strip('"`')
+                layout = self._external_table_layout(name, is_staging, (locations or {}).get(name.lower()))
             statements.extend(
                 translate_ddl(
                     _BARE_FLOAT_ARRAY.sub("DOUBLE[", statement),
@@ -677,33 +695,33 @@ class AthenaAdapter(PlatformAdapter):
             data_files = self._resolve_data_files(benchmark, data_dir)
 
             is_parquet_mode = self.data_format == "parquet"
+            self._check_load_folders(s3_client, data_files, is_parquet_mode)
 
             tables_to_convert = []
             effective_tuning = self.get_effective_tuning_configuration()
 
             for table_name, file_paths in data_files.items():
                 table_name_lower = table_name.lower()
-                uploaded_rows, file_count = self._upload_files_to_s3(
+                uploaded_rows, uploaded_keys = self._upload_files_to_s3(
                     s3_client=s3_client,
                     table_name=table_name,
                     table_name_lower=table_name_lower,
                     file_paths=file_paths,
                     is_parquet_mode=is_parquet_mode,
                 )
-                chunk_info = f" from {file_count} file(s)" if file_count > 1 else ""
+                chunk_info = f" from {len(uploaded_keys)} file(s)" if len(uploaded_keys) > 1 else ""
                 self.log_verbose(f"Uploading data for table: {table_name}{chunk_info}")
 
                 if is_parquet_mode:
-                    tables_to_convert.append((table_name_lower, uploaded_rows))
+                    tables_to_convert.append((table_name_lower, uploaded_rows, uploaded_keys))
                     self.logger.info(f"📤 Uploaded {uploaded_rows:,} rows to staging for {table_name_lower}")
                 else:
-                    row_count, count_verified = self._load_text_mode_table(
+                    table_stats[table_name_lower] = self._load_text_mode_table(
                         cursor=cursor,
                         table_name_lower=table_name_lower,
                         uploaded_rows=uploaded_rows,
                     )
-                    table_stats[table_name_lower] = row_count
-                    if count_verified and effective_tuning is not None:
+                    if effective_tuning is not None:
                         self.apply_ctas_sort(table_name_lower, effective_tuning, connection)
                         self.run_post_load_tunings(table_name_lower, effective_tuning, connection)
 
@@ -747,40 +765,28 @@ class AthenaAdapter(PlatformAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
 
-        s3_client = self._get_s3_client()
         cursor = connection.cursor()
         try:
             data_files = self._resolve_data_files(benchmark, data_dir)
-            external_table_sql = self._build_external_table_statements(benchmark)
+            self.record_external_format("parquet")
+            existing = self._refuse_to_replace_managed_athena_tables(cursor, {name.lower() for name in data_files})
 
-            for table_name, file_paths in data_files.items():
-                table_name_lower = table_name.lower()
-                parquet_files = self._normalize_parquet_files(file_paths)
-                if not parquet_files:
-                    raise ValueError(
-                        f"Athena external mode requires Parquet source files for table '{table_name_lower}'. "
-                        "Generate or convert data to Parquet before using --table-mode external."
-                    )
+            locations = self._upload_external_tables(benchmark, data_files, data_dir)
+            external_table_sql = self._build_external_table_statements(benchmark, locations)
 
-                self._upload_external_parquet_files_to_s3(s3_client, table_name_lower, parquet_files)
-
-                create_table_sql = external_table_sql.get(table_name_lower)
+            for table_name in locations:
+                create_table_sql = external_table_sql.get(table_name)
                 if not create_table_sql:
-                    raise ValueError(f"No CREATE TABLE statement found for table '{table_name_lower}'")
+                    raise ValueError(f"No CREATE TABLE statement found for table '{table_name}'")
 
-                try:
-                    cursor.execute(create_table_sql)
-                except Exception as exc:
-                    if "already exists" in str(exc).lower():
-                        self.log_notice(f"Dropping existing Athena table before recreate: {table_name_lower}")
-                        cursor.execute(f"DROP TABLE IF EXISTS {table_name_lower}")
-                        cursor.execute(create_table_sql)
-                    else:
-                        raise
+                if table_name in existing:
+                    self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
+                    cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+                cursor.execute(create_table_sql)
 
-                cursor.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
+                cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
-                table_stats[table_name_lower] = int(result[0]) if result else 0
+                table_stats[table_name] = int(result[0]) if result else 0
 
         finally:
             cursor.close()
@@ -788,31 +794,83 @@ class AthenaAdapter(PlatformAdapter):
         total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
 
-    def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
-        valid_files = self._normalize_existing_files(file_paths)
-        return [path for path in valid_files if path.suffix.lower() == ".parquet"]
+    def _athena_table_types(self, cursor: Any, names: set[str]) -> list[tuple[str, str]]:
+        escaped_database = self.database.replace("'", "''")
+        cursor.execute(
+            "SELECT table_name, table_type FROM information_schema.tables "
+            f"WHERE table_schema = lower('{escaped_database}')"
+        )
+        return [(name.lower(), table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
 
-    def _upload_external_parquet_files_to_s3(
-        self,
-        s3_client: Any,
-        table_name_lower: str,
-        parquet_files: list[Path],
-    ) -> None:
-        s3_table_path = f"{self.s3_prefix}/{self.database}/{table_name_lower}/"
-        for file_path in parquet_files:
-            s3_key = f"{s3_table_path}{file_path.name}"
-            try:
-                s3_client.upload_file(str(file_path), self.s3_bucket, s3_key)
-                self.logger.debug(f"Uploaded {file_path.name} to s3://{self.s3_bucket}/{s3_key}")
-            except Exception as exc:
-                self.logger.error(f"Failed to upload {file_path}: {exc}")
-                raise
+    def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        cursor = connection.cursor()
+        try:
+            kinds = {}
+            for name, kind, ddl in self._athena_relations(cursor, names):
+                if kind == EXTERNAL_TABLE:
+                    location = _LOCATION_CLAUSE.search(ddl)
+                    native = f"s3://{self.s3_bucket}/{self._build_s3_table_path(name, False)}"
+                    if location and location[1].rstrip("/") == native.rstrip("/"):
+                        kind = TABLE
+                kinds[name] = kind
+            return kinds
+        finally:
+            cursor.close()
 
-    def _build_external_table_statements(self, benchmark: Any) -> dict[str, str]:
+    def _athena_relations(self, cursor: Any, names: set[str]) -> list[tuple[str, str, str]]:
+        relations = []
+        for name, table_type in self._athena_table_types(cursor, names):
+            if table_type == "VIEW":
+                relations.append((name, VIEW, ""))
+                continue
+            cursor.execute(f"SHOW CREATE TABLE {name}")
+            ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+            external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(ddl)
+            relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
+        return relations
+
+    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
+        relations = self._athena_relations(cursor, names)
+        self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
+        self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
+        locations = {}
+        for name, kind, ddl in relations:
+            if kind == EXTERNAL_TABLE:
+                location = _LOCATION_CLAUSE.search(ddl)
+                locations[name] = location[1] if location else ""
+        self.refuse_foreign_external_tables(locations.items(), self._external_upload_root())
+        return set(locations)
+
+    def _external_upload_root(self) -> str:
+        return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        return parquet_source_files(tables, platform="Athena")
+
+    def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
+        from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+
+        files = self._select_external_sources(benchmark, data_files)
+        root = self._external_upload_root()
+        staging = CloudSparkStaging.from_uri(root)
+        staging._client = self._get_s3_client()
+        locations, _, _ = upload_benchmark_tables(
+            staging,
+            benchmark,
+            root_uri=root,
+            file_format="parquet",
+            platform_name=self.platform_name,
+            tables=files,
+            manifest_dir=data_dir,
+            force=self.force_upload,
+        )
+        return locations
+
+    def _build_external_table_statements(self, benchmark: Any, locations: Mapping[str, str]) -> dict[str, str]:
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
         table_sql: dict[str, str] = {}
 
-        for statement in self._external_table_ddl(schema_sql):
+        for statement in self._external_table_ddl(schema_sql, locations=locations):
             table_name = self._extract_table_name(statement)
             if table_name:
                 table_sql[table_name.strip('"`')] = statement
@@ -838,6 +896,79 @@ class AthenaAdapter(PlatformAdapter):
             return f"{self.s3_prefix}/{self.database}_staging/{table_name_lower}/"
         return f"{self.s3_prefix}/{self.database}/{table_name_lower}/"
 
+    def _plan_uploads(self, table_name_lower: str, file_paths: Any, is_parquet_mode: bool) -> list[tuple[Path, str]]:
+        s3_table_path = self._build_s3_table_path(table_name_lower, is_parquet_mode)
+        return [(path, f"{s3_table_path}{path.name}") for path in self._normalize_existing_files(file_paths)]
+
+    def _list_s3_files(self, s3_client: Any, prefix: str) -> dict[str, str]:
+        paginator = s3_client.get_paginator("list_objects_v2")
+        return {
+            obj["Key"]: obj["ETag"]
+            for page in paginator.paginate(Bucket=self.s3_bucket, Prefix=prefix)
+            for obj in page.get("Contents", [])
+            if obj["Size"]
+        }
+
+    def _delete_s3_keys(self, s3_client: Any, keys: list[str]) -> None:
+        for i in range(0, len(keys), 1000):
+            objects = [{"Key": key} for key in keys[i : i + 1000]]
+            errors = s3_client.delete_objects(Bucket=self.s3_bucket, Delete={"Objects": objects}).get("Errors")
+            if errors:
+                failed = ", ".join(f"{error.get('Key')} ({error.get('Code')})" for error in errors[:5])
+                raise RuntimeError(f"S3 did not delete {len(errors)} file(s) in {self.s3_bucket}: {failed}")
+
+    def _reject_unexpected_files(self, folder: str, unexpected: list[str]) -> None:
+        if unexpected:
+            raise ConfigurationError(
+                f"s3://{self.s3_bucket}/{folder} holds {len(unexpected)} file(s) that this load would not replace "
+                f"and Athena would read as data: {', '.join(sorted(unexpected)[:5])}. "
+                "Remove them, or use another database or S3 prefix, then run again."
+            )
+
+    def _load_record_key(self, table_name_lower: str) -> str:
+        return f"{self.s3_prefix}/{self.database}_loads/{table_name_lower}.json"
+
+    def _replaceable_table_files(self, s3_client: Any, table_name_lower: str) -> list[str]:
+        folder = self._build_s3_table_path(table_name_lower, is_parquet_mode=False)
+        files = self._list_s3_files(s3_client, folder)
+        if not files:
+            return []
+        record_key = self._load_record_key(table_name_lower)
+        recorded = {}
+        if record_key in self._list_s3_files(s3_client, record_key):
+            record = json.loads(s3_client.get_object(Bucket=self.s3_bucket, Key=record_key)["Body"].read())
+            recorded = record.get("ctas_files") or {}
+        self._reject_unexpected_files(folder, [key for key, etag in files.items() if recorded.get(key) != etag])
+        return list(files)
+
+    def _record_ctas_files(self, cursor: Any, s3_client: Any, table_name: str) -> None:
+        try:
+            bucket, _, key = cursor.data_manifest_location.removeprefix("s3://").partition("/")
+            manifest = s3_client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
+        except Exception as e:
+            self.logger.warning(
+                f"Could not read Athena's list of the files it wrote for {table_name}: {e}. "
+                "The next load will ask you to remove them."
+            )
+            return
+        written = {uri for row in csv.reader(manifest.splitlines()) for uri in row}
+        listed = self._list_s3_files(s3_client, self._build_s3_table_path(table_name, is_parquet_mode=False))
+        files = {name: etag for name, etag in listed.items() if f"s3://{self.s3_bucket}/{name}" in written}
+        s3_client.put_object(
+            Bucket=self.s3_bucket,
+            Key=self._load_record_key(table_name),
+            Body=json.dumps({"ctas_files": files}).encode(),
+        )
+
+    def _check_load_folders(self, s3_client: Any, data_files: Mapping[str, Any], is_parquet_mode: bool) -> None:
+        for table_name, file_paths in data_files.items():
+            table = table_name.lower()
+            folder = self._build_s3_table_path(table, is_parquet_mode)
+            planned = {key for _, key in self._plan_uploads(table, file_paths, is_parquet_mode)}
+            self._reject_unexpected_files(folder, list(self._list_s3_files(s3_client, folder).keys() - planned))
+            if is_parquet_mode:
+                self._replaceable_table_files(s3_client, table)
+
     def _upload_files_to_s3(
         self,
         s3_client: Any,
@@ -845,14 +976,11 @@ class AthenaAdapter(PlatformAdapter):
         table_name_lower: str,
         file_paths: Any,
         is_parquet_mode: bool,
-    ) -> tuple[int, int]:
-        valid_files = self._normalize_existing_files(file_paths)
-        file_count = len(valid_files)
-        s3_table_path = self._build_s3_table_path(table_name_lower, is_parquet_mode)
+    ) -> tuple[int, list[str]]:
+        uploads = self._plan_uploads(table_name_lower, file_paths, is_parquet_mode)
         uploaded_rows = 0
 
-        for file_path in valid_files:
-            s3_key = f"{s3_table_path}{file_path.name}"
+        for file_path, s3_key in uploads:
             try:
                 s3_client.upload_file(str(file_path), self.s3_bucket, s3_key)
 
@@ -865,44 +993,44 @@ class AthenaAdapter(PlatformAdapter):
                 self.logger.error(f"Failed to upload {file_path}: {e}")
                 raise
 
-        return uploaded_rows, file_count
+        return uploaded_rows, [key for _, key in uploads]
 
-    def _load_text_mode_table(self, cursor: Any, table_name_lower: str, uploaded_rows: int) -> tuple[int, bool]:
+    def _load_text_mode_table(self, cursor: Any, table_name_lower: str, uploaded_rows: int) -> int:
         try:
             cursor.execute(f"MSCK REPAIR TABLE {table_name_lower}")
             self.logger.debug(f"Repaired table {table_name_lower}")
         except Exception as e:
             self.logger.debug(f"MSCK REPAIR for {table_name_lower}: {e}")
 
-        try:
-            cursor.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
-            result = cursor.fetchone()
-            actual_row_count = result[0] if result else 0
-            if actual_row_count != uploaded_rows:
-                self.logger.warning(
-                    f"Row count mismatch for {table_name_lower}: "
-                    f"uploaded {uploaded_rows:,}, table has {actual_row_count:,}"
-                )
-            return actual_row_count, True
-        except Exception as e:
-            self.logger.warning(f"Could not verify row count for {table_name_lower}: {e}")
-            return uploaded_rows, False
+        cursor.execute(f"SELECT COUNT(*) FROM {table_name_lower}")
+        result = cursor.fetchone()
+        actual_row_count = result[0] if result else 0
+        if actual_row_count != uploaded_rows:
+            raise RuntimeError(
+                f"Row count mismatch for {table_name_lower}: uploaded {uploaded_rows:,}, table has {actual_row_count:,}"
+            )
+        return actual_row_count
 
     def _convert_staging_to_parquet(
         self,
         cursor: Any,
-        tables_to_convert: list[tuple[str, int]],
+        tables_to_convert: list[tuple[str, int, list[str]]],
         s3_client: Any,
     ) -> dict[str, int]:
         table_stats = {}
 
-        for table_name, expected_rows in tables_to_convert:
+        for table_name, expected_rows, staged_keys in tables_to_convert:
             staging_table = f"{table_name}_staging"
-            parquet_location = f"s3://{self.s3_bucket}/{self.s3_prefix}/{self.database}/{table_name}/"
+            table_folder = self._build_s3_table_path(table_name, is_parquet_mode=False)
+            parquet_location = f"s3://{self.s3_bucket}/{table_folder}"
 
             try:
+                replaced_keys = self._replaceable_table_files(s3_client, table_name)
                 self.log_notice(f"Dropping existing Athena table before CTAS conversion: {table_name}")
                 cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
+                if replaced_keys:
+                    self.log_notice(f"Deleting {len(replaced_keys)} file(s) from the previous load of {table_name}")
+                    self._delete_s3_keys(s3_client, replaced_keys)
 
                 ctas_sql = f"""
                 CREATE TABLE {table_name}
@@ -915,6 +1043,7 @@ class AthenaAdapter(PlatformAdapter):
                 """
                 self.logger.debug(f"Executing CTAS for {table_name}")
                 cursor.execute(ctas_sql)
+                self._record_ctas_files(cursor, s3_client, table_name)
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()
@@ -922,18 +1051,17 @@ class AthenaAdapter(PlatformAdapter):
                 table_stats[table_name] = actual_row_count
 
                 if actual_row_count != expected_rows:
-                    self.logger.warning(
+                    raise RuntimeError(
                         f"Row count mismatch for {table_name}: expected {expected_rows:,}, got {actual_row_count:,}"
                     )
 
                 self.logger.info(f"✅ Converted {table_name} to Parquet ({actual_row_count:,} rows)")
 
                 if self.cleanup_staging:
-                    self._cleanup_staging(cursor, s3_client, table_name, staging_table)
+                    self._cleanup_staging(cursor, s3_client, table_name, staging_table, staged_keys)
 
             except Exception as e:
                 self.logger.error(f"Failed to convert {table_name} to Parquet: {e}")
-                table_stats[table_name] = expected_rows
                 raise
 
         return table_stats
@@ -944,24 +1072,14 @@ class AthenaAdapter(PlatformAdapter):
         s3_client: Any,
         table_name: str,
         staging_table: str,
+        staged_keys: list[str],
     ) -> None:
         try:
             self.log_notice(f"Dropping staging table {staging_table}")
             cursor.execute(f"DROP TABLE IF EXISTS {staging_table}")
 
-            staging_prefix = f"{self.s3_prefix}/{self.database}_staging/{table_name}/"
-            paginator = s3_client.get_paginator("list_objects_v2")
-
-            objects_to_delete = []
-            for page in paginator.paginate(Bucket=self.s3_bucket, Prefix=staging_prefix):
-                for obj in page.get("Contents", []):
-                    objects_to_delete.append({"Key": obj["Key"]})
-
-            if objects_to_delete:
-                self.log_notice(f"Deleting {len(objects_to_delete)} staging files for {table_name}")
-                for i in range(0, len(objects_to_delete), 1000):
-                    batch = objects_to_delete[i : i + 1000]
-                    s3_client.delete_objects(Bucket=self.s3_bucket, Delete={"Objects": batch})
+            self.log_notice(f"Deleting {len(staged_keys)} staging files for {table_name}")
+            self._delete_s3_keys(s3_client, staged_keys)
 
         except Exception as e:
             self.logger.warning(f"Failed to cleanup staging for {table_name}: {e}")

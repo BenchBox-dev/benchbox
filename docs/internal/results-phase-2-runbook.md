@@ -95,6 +95,44 @@ deletion-only published-results PR, and amend the runbook to record this release
 33)". The `develop` deletion had already landed with the CustomerMgmt XPath fix, before the
 release was given. This release covers only that bundle and its manifest.
 
+On 2026-12-20 the owner released the A0 deletion restriction for five stale Polars TPC-H plan
+paths, on `develop` and on `published-results`. For the four December companions, whose results
+stay: `results-data/bundles/tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261202_041731_10152ebd.plans.json`,
+`results-data/bundles/tpch/polars-df/sf0.01/tpch_sf001_polars_df_20261206_070858_07e6939d.plans.json`,
+`results-data/bundles/tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261202_041503_b96766cf.plans.json` and
+`results-data/bundles/tpch/polars-df/sf0.1/tpch_sf01_polars_df_20261206_064554_b12c174d.plans.json`:
+"Yes. Release it for these companion paths on develop and published-results, record the release in
+the runbook in the same PR, and open the deletion-only published-results PR." For the fifth, the whole
+11 November result `results-data/bundles/tpch_sf01_polars_df_20261111_154204_3d7d3e84` (its `.json`,
+`.manifest.json` and `.plans.json`): "Withdraw the whole 11 November result: bundle, manifest and
+companion, as a deletion-only change under the same release." This release covers only those
+paths.
+
+On 2026-12-24 the owner released the A0 deletion restriction for twelve plan companions of
+published Trino and DataFusion results, whose plans were wrong. The owner was asked "Release the
+A0 deletion restriction for these 12 Trino and DataFusion plan files, on develop and
+published-results?" and chose "Yes, release it for these 12 plan files on both branches
+(recommended: the plans are wrong and can't be repaired)". The results and their timings stay;
+only these companions, their manifest entries and the regenerated indexes change. Nine of the
+twelve are on `published-results` and are removed from both branches. The three 17 December
+companions (`40093193`, `680c7bdb`, `96acf4b3`) were only on `develop` and are removed there. The
+paths:
+
+- `results-data/bundles/ssb/datafusion/sf0.01/ssb_sf001_datafusion_sql_20261206_070712_19926ade.plans.json`
+- `results-data/bundles/ssb/datafusion/sf0.1/ssb_sf01_datafusion_sql_20261206_064515_65ff8cdc.plans.json`
+- `results-data/bundles/ssb/trino/sf0.01/ssb_sf001_trino_sql_20261206_071144_0d7f8ae7.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261202_042121_bf29d14c.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261206_064245_2f5029cd.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261207_195620_ca86d5fd.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.01/tpch_sf001_datafusion_sql_20261217_210957_40093193.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261202_041356_35023301.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261206_070906_48ce74b3.plans.json`
+- `results-data/bundles/tpch/datafusion/sf0.1/tpch_sf01_datafusion_sql_20261217_211552_680c7bdb.plans.json`
+- `results-data/bundles/tpch/trino/sf0.01/tpch_sf001_trino_sql_20261206_071102_c37840ec.plans.json`
+- `results-data/bundles/tpch/trino/sf0.01/tpch_sf001_trino_sql_20261217_204009_96acf4b3.plans.json`
+
+This release covers only those paths.
+
 Fork submissions are validated by `Validate Submission`: a manifest is required, the
 query list must be non-empty, and `summary.validation` must be `passed` with no failed
 measurement evidence. Same-repository PRs run the `ci.yml` corpus checks described in

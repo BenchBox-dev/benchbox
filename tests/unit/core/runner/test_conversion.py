@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
 from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
-from benchbox.core.runner import conversion as conv_module
+from benchbox.core.runner import conversion as conv_module, runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions, ConversionResult
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [
     pytest.mark.unit,
@@ -28,7 +34,7 @@ class _FakeConverter:
             source_format="tbl",
             converted_at="2026-02-09T00:00:00Z",
             conversion_options={"compression": options.compression if options else "snappy"},
-            metadata={"row_groups": 1},
+            metadata={"row_groups": 1, "directory_files": []},
         )
 
 
@@ -93,6 +99,19 @@ def test_update_manifest_with_results_adds_target_format_and_preference(tmp_path
     orchestrator._update_manifest_with_results(manifest, results, target_format="parquet", output_dir=tmp_path)
     assert "parquet" in manifest.tables["customer"].formats
     assert manifest.format_preference[0] == "parquet"
+
+
+def test_partitioned_conversion_produces_a_reusable_manifest(tmp_path):
+    path = tmp_path / MANIFEST_FILENAME
+    (tmp_path / "customer.tbl").write_bytes(b"1|Europe|\n")
+    conv_module.write_manifest(_build_manifest_with_tbl(), path)
+    columns = [{"name": "id", "type": "INTEGER"}, {"name": "region", "type": "VARCHAR"}]
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        path, tmp_path, "parquet", {"customer": {"columns": columns}}, ConversionOptions(partition_cols=["region"])
+    )
+    data = json.loads(path.read_bytes())
+    (entry,) = data["tables"]["customer"]["formats"]["parquet"]
+    assert runner._validate_manifest_entry(entry, tmp_path, "customer")
 
 
 def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
@@ -308,3 +327,128 @@ def test_convert_benchmark_tables_skips_already_parquet_only_tables(monkeypatch,
             schemas={"title": {"columns": [{"name": "id", "type": "INTEGER"}]}},
             options=ConversionOptions(compression="snappy"),
         )
+
+
+def _native_config(name: str, **options):
+    wheel = pytest.importorskip("benchbox_datagen")
+    return BenchmarkConfig(
+        name=name,
+        display_name=name,
+        scale_factor=0.01,
+        options={"datagen_backend": "native", "datagen_backend_version": wheel.__version__, **options},
+    )
+
+
+def _native_benchmark(config: BenchmarkConfig, directory: Path):
+    return get_benchmark_instance(config, benchmark_class=get_core_benchmark_class(config.name), output_dir=directory)
+
+
+def _table_paths(tables) -> list[Path]:
+    return [Path(path) for value in tables.values() for path in (value if isinstance(value, list) else [value])]
+
+
+def test_data_generation_phase_points_benchmark_tables_at_converted_files(tmp_path: Path):
+    pytest.importorskip("deltalake")
+    config = _native_config("ssb", table_format="delta")
+    benchmark = _native_benchmark(config, tmp_path)
+
+    runner._run_data_generation_phase(
+        benchmark, config, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
+    )
+
+    paths = _table_paths(benchmark.tables)
+    assert set(benchmark.tables) == {"customer", "date", "lineorder", "part", "supplier"}
+    assert all((path / "_delta_log").is_dir() for path in paths), paths
+
+
+def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    messages: list[str] = []
+    monkeypatch.setattr(runner, "emit", lambda message, *args, **kwargs: messages.append(message))
+    config = _native_config("tpch")
+
+    def ensure(column: str) -> list[str]:
+        layout = {"table_partition_configs": {"orders": [column]}, "physical_partitioning": True}
+        monkeypatch.setenv(DATA_ORGANIZATION_ENV, json.dumps(layout))
+        messages.clear()
+        assert runner._ensure_data_generated(_native_benchmark(config, tmp_path), config) == (True, False)
+        return list(messages)
+
+    differs = "Cached data configuration differs from this benchmark"
+
+    ensure("o_orderstatus")
+    changed = ensure("o_orderpriority")
+    (tmp_path / MANIFEST_FILENAME).unlink()
+    with pytest.raises(DatagenBackendError, match="manifest does not list it"):
+        ensure("o_orderpriority")
+
+    assert changed[0].startswith(differs)
+    assert messages[0] == "Generating benchmark data..."
+    assert not any(message.startswith(differs) for message in messages)
+
+
+def test_iceberg_conversion_of_a_sibling_folder_table_records_the_path_written(tmp_path):
+    pytest.importorskip("pyiceberg", reason="iceberg conversion needs pyiceberg")
+    source = tmp_path / "tpch" / "customer.tbl"
+    source.parent.mkdir()
+    source.write_text("1|\n2|\n", encoding="utf-8")
+    own = tmp_path / "write_primitives"
+    own.mkdir()
+    manifest = _build_manifest_with_tbl()
+    manifest.tables["customer"].formats["tbl"][0].path = "../tpch/customer.tbl"
+    manifest.tables["customer"].formats["tbl"][0].size_bytes = source.stat().st_size
+    manifest.tables["customer"].formats["tbl"][0].row_count = 2
+    manifest_path = own / MANIFEST_FILENAME
+    conv_module.write_manifest(manifest, manifest_path)
+
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path=manifest_path,
+        output_dir=own,
+        target_format="iceberg",
+        schemas={"customer": {"columns": [{"name": "c_custkey", "type": "INTEGER"}]}},
+        options=ConversionOptions(compression="snappy"),
+    )
+
+    recorded = json.loads(manifest_path.read_text(encoding="utf-8"))["tables"]["customer"]["formats"]["iceberg"][0][
+        "path"
+    ]
+    assert (own / recorded).is_dir()
+
+
+def test_a_stopped_repeat_conversion_withdraws_the_stamp_of_the_first(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    manifest = _build_manifest_with_tbl()
+    manifest.tables["orders"] = TableFormats(formats={"tbl": [ConvertedFileEntry("orders.tbl", 6, 2)]})
+    for table in manifest.tables:
+        (tmp_path / f"{table}.tbl").write_text("1|\n2|\n", encoding="utf-8")
+        manifest.tables[table].formats["tbl"][0].row_count = 2
+    manifest_path = tmp_path / MANIFEST_FILENAME
+    conv_module.write_manifest(manifest, manifest_path)
+
+    def convert(row_group_size: int) -> dict:
+        FormatConversionOrchestrator().convert_benchmark_tables(
+            manifest_path=manifest_path,
+            output_dir=tmp_path,
+            target_format="parquet",
+            schemas={table: {"columns": [{"name": "k", "type": "INTEGER"}]} for table in manifest.tables},
+            options=ConversionOptions(row_group_size=row_group_size),
+        )
+        return json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    first = convert(1000)
+    assert first["parquet_row_group_size"] == 1000
+
+    write = conv_module.ParquetConverter.convert
+
+    def stop_at_orders(self, *args, **kwargs):
+        if kwargs["table_name"] == "orders":
+            raise KeyboardInterrupt("stopped")
+        return write(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(conv_module.ParquetConverter, "convert", stop_at_orders)
+        with pytest.raises(KeyboardInterrupt):
+            convert(2000)
+
+    stopped = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert "parquet" not in stopped["format_preference"]
+    assert not {"parquet_writer", "parquet_row_group_size", "parquet_data_generation_identity_hash"} & stopped.keys()
+    assert convert(1000)["parquet_data_generation_identity_hash"] == first["parquet_data_generation_identity_hash"]

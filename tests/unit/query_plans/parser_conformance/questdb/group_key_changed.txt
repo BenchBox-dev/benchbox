@@ -1,0 +1,6 @@
+GroupBy vectorized: true workers: 10
+  keys: [o_status]
+  values: [sum(o_total),count(o_id)]
+    PageFrame
+        Row forward scan
+        Frame forward scan on: orders

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -160,6 +161,49 @@ class DummyRegistryBenchmark:
 
     def get_dataframe_skip_queries(self):
         return ["optimizer_exists_to_semijoin"]
+
+
+@pytest.mark.parametrize("diagnostics_fail", [False, True])
+def test_paired_diagnostics_do_not_change_measured_result(monkeypatch, diagnostics_fail):
+    now = datetime(2026, 1, 1)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    class TimedAdapter(DummyAdapter):
+        def execute_query(self, ctx, query, query_id=None):
+            nonlocal now
+            now += timedelta(seconds=2)
+            return super().execute_query(ctx, query, query_id)
+
+        def _record_paired_diagnostics(self, builder, ctx, benchmark_config, benchmark_instance, *, execute):
+            nonlocal now
+            now += timedelta(seconds=30)
+            if diagnostics_fail:
+                raise RuntimeError("late engine failure")
+            builder.add_execution_metadata("paired_diagnostics", {"rounds": 1})
+
+    monkeypatch.setattr("benchbox.core.results.builder.datetime", Clock)
+    result = TimedAdapter().run_benchmark(
+        DummyBenchmark({}),
+        benchmark_config=BenchmarkConfig(
+            name="dummy",
+            display_name="Dummy",
+            scale_factor=1.0,
+            options={"power_warmup_iterations": 0, "power_iterations": 1},
+        ),
+        phases=DataFramePhases(load=False, execute=True),
+    )
+    assert result.duration_seconds == 2
+    assert result.validation_status == "NOT_RUN"
+    diagnostics = result.execution_metadata["paired_diagnostics"]
+    if diagnostics_fail:
+        assert diagnostics["status"] == "failed"
+        assert diagnostics["error_type"] == "RuntimeError"
+    else:
+        assert diagnostics["rounds"] == 1
 
 
 def test_fail_fast_on_missing_data(tmp_path):

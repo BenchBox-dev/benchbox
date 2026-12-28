@@ -8,6 +8,7 @@ import logging
 from typing import Any
 
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
+from benchbox.core.platform_manifest import get_all_platform_aliases
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.schemas import DatabaseConfig, SystemProfile
 
@@ -24,11 +25,21 @@ REQUIRED_FROM_CONFIG_KEYS: frozenset[str] = frozenset(
 )
 
 
-DATABASE_ONLY_PLATFORM_OPTIONS: frozenset[str] = frozenset({"force_recreate"})
+DATABASE_ONLY_PLATFORM_OPTIONS: frozenset[str] = frozenset({"force_recreate", "drop_unrelated_tables"})
 
 OPTION_CONFIG_KEYS: dict[str, dict[str, str]] = {"duckdb": {"threads": "thread_limit"}}
 
 _DATABASE_CONFIG_FIELDS: frozenset[str] = frozenset(DatabaseConfig.model_fields)
+
+
+def dataframe_adapter_options(database_config: DatabaseConfig) -> dict[str, Any]:
+    platform = database_config.type.lower()
+    registered = PlatformHookRegistry.list_option_specs(get_all_platform_aliases().get(platform, platform))
+    return {
+        key: value
+        for key, value in database_config.options.items()
+        if key in registered and key not in DATABASE_ONLY_PLATFORM_OPTIONS
+    }
 
 
 def lift_explicit_options(platform: str, options: dict[str, Any], platform_config: dict[str, Any]) -> None:
@@ -66,7 +77,7 @@ def get_platform_config(
 ) -> dict[str, Any]:
     platform_config = {}
 
-    db_config_dict = database_config.model_dump(exclude_none=False)
+    db_config_dict = database_config.model_dump(exclude_none=True)
 
     for field in ["type", "name", "connection_string"]:
         db_config_dict.pop(field, None)
@@ -78,6 +89,10 @@ def get_platform_config(
         platform_config["force_recreate"] = True
     if platform_config.get("force_recreate"):
         platform_config["force"] = True
+    if options.get("drop_unrelated_tables"):
+        platform_config["drop_unrelated_tables"] = True
+    if options.get("force_upload"):
+        platform_config["force_upload"] = True
 
     if benchmark_name:
         platform_config["benchmark"] = benchmark_name

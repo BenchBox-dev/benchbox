@@ -9,6 +9,7 @@ import benchbox.core.run_service as run_service
 import benchbox.core.runner.runner as runner
 from benchbox.core.run_service import SilentVerbosity
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.verbosity import VerbositySettings
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -44,6 +45,23 @@ def test_run_service_adapter_factory_is_a_core_composition_boundary() -> None:
     run_lifecycle.assert_called_once()
     assert run_lifecycle.call_args.kwargs["platform_adapter"] is adapter
     apply_metadata.assert_called_once_with(result, database_config=database_config, platform_adapter=adapter)
+
+
+def test_external_presort_delta_does_not_request_a_table_format(tmp_path) -> None:
+    adapter, _ = runner._configure_lifecycle_adapter(
+        adapter=None,
+        database_config=SimpleNamespace(type="datafusion"),
+        platform_config={"working_dir": str(tmp_path)},
+        benchmark=object(),
+        benchmark_config=SimpleNamespace(scale_factor=0.01, options={"data_organization": {"output_format": "delta"}}),
+        validation_opts=runner.ValidationOptions(),
+        verbosity_settings=VerbositySettings.default(),
+        table_mode="external",
+    )
+
+    adapter.record_external_format("tbl")
+
+    assert adapter.external_format == "tbl"
 
 
 def test_runner_accepts_prebuilt_adapter_without_factory_lookup() -> None:

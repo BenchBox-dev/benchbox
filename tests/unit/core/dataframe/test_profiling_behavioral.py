@@ -74,22 +74,12 @@ class TestAnalyzePolarisPlan:
 
 class TestAnalyzeDatafusionPlan:
     def test_detects_full_table_scan(self):
-        hints = _analyze_datafusion_plan("tableScan some_table")
+        hints = _analyze_datafusion_plan("physical_plan | DataSourceExec: file_groups={1 group}, file_type=parquet")
         assert any("full table scan" in hint.lower() for hint in hints)
 
     def test_no_hint_with_projection(self):
-        hints = _analyze_datafusion_plan("tableScan some_table\nprojection: col_a, col_b")
-        scan_hints = [h for h in hints if "full table scan" in h.lower()]
-        assert len(scan_hints) == 0
-
-    def test_detects_hash_join_without_build(self):
-        hints = _analyze_datafusion_plan("HashJoin: left=orders, right=lineitem")
-        assert any("hash join" in hint.lower() for hint in hints)
-
-    def test_no_hint_hash_join_with_build(self):
-        hints = _analyze_datafusion_plan("HashJoin: left=orders, right=lineitem Build: left")
-        join_hints = [h for h in hints if "hash join" in h.lower()]
-        assert len(join_hints) == 0
+        hints = _analyze_datafusion_plan("physical_plan | DataSourceExec: file_groups={1 group}, projection=[a]")
+        assert hints == []
 
 
 class TestAnalyzePysparkPlan:
@@ -122,7 +112,7 @@ class TestCaptureQueryPlanDispatching:
 
     def test_datafusion_platform(self):
         mock_df = MagicMock()
-        mock_df.logical_plan.return_value = "LogicalPlan: Scan"
+        mock_df.execution_plan.return_value.display_indent.return_value = "ProjectionExec: expr=[a@0 as a]\n"
 
         plan = capture_query_plan(mock_df, "datafusion")
         assert plan is not None
@@ -147,18 +137,12 @@ class TestCaptureQueryPlanDispatching:
 
 
 class TestCaptureDatafusionPlan:
-    def test_uses_explain_when_no_logical_plan(self):
-        mock_df = MagicMock(spec=["explain"])
-        mock_df.explain.return_value = "Explain output"
+    def test_physical_plan_keeps_indentation_behind_the_section_prefix(self):
+        mock_df = MagicMock()
+        mock_df.execution_plan.return_value.display_indent.return_value = "FilterExec: a@0 > 1\n  EmptyExec\n"
 
         plan = capture_datafusion_plan(mock_df)
-        assert plan.plan_text == "Explain output"
-
-    def test_neither_method_available(self):
-        mock_df = MagicMock(spec=[])
-
-        with pytest.raises(TypeError, match="neither logical_plan nor explain"):
-            capture_datafusion_plan(mock_df)
+        assert plan.plan_text == "physical_plan | FilterExec: a@0 > 1\n              |   EmptyExec"
 
 
 class TestCompareExecutionModesNotes:
@@ -438,7 +422,7 @@ class TestQueryPlanData:
     ("helper", "attrs"),
     [
         (capture_polars_plan, {"explain": RuntimeError("boom")}),
-        (capture_datafusion_plan, {"logical_plan": RuntimeError("boom")}),
+        (capture_datafusion_plan, {"execution_plan": RuntimeError("boom")}),
         (capture_pyspark_plan, {"explain": RuntimeError("boom")}),
     ],
 )
@@ -449,3 +433,29 @@ def test_capture_helpers_propagate_failures(helper, attrs):
 
     with pytest.raises(RuntimeError, match="boom"):
         helper(frame)
+
+
+def test_polars_plan_text_is_stable_across_dynamic_predicate_ids():
+    template = 'SORT BY [slice: (0, 20, dynamic_pred: {id}), descending: [true]] [col("revenue")]'
+    ids = ["5f14fd4f-496f-4166-9312-19da34f1a608", "0a1b2c3d-1111-2222-3333-444455556666"]
+    plans = []
+    for plan_id in ids:
+        frame = MagicMock()
+        frame.explain.side_effect = lambda optimized, plan_id=plan_id: (
+            template.format(id=plan_id) if optimized else "logical"
+        )
+        plans.append(capture_polars_plan(frame))
+
+    assert plans[0].plan_text == plans[1].plan_text
+    assert plans[0].plan_data == plans[1].plan_data
+    assert "dynamic_pred: <id:0>" in plans[0].plan_text
+
+
+def test_polars_cache_aliases_remain_distinct_and_literals_survive():
+    from benchbox.core.dataframe.profiling import _stable_polars_plan
+
+    a, b = "5f14fd4f-496f-4166-9312-19da34f1a608", "0a1b2c3d-1111-2222-3333-444455556666"
+    literal = f'FILTER col("CACHE[id: {a}]") == "dynamic_pred: {b}"'
+    text = f"  CACHE[id: {a}]\n  CACHE[id: {b}]\n  CACHE[id: {a}]\n{literal}"
+    assert _stable_polars_plan(text) == f"  CACHE[id: <id:0>]\n  CACHE[id: <id:1>]\n  CACHE[id: <id:0>]\n{literal}"
+    assert _stable_polars_plan(literal) != _stable_polars_plan(literal.replace(b, a))

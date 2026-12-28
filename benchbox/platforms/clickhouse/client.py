@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pyarrow as pa
 
-from .http_insert import HttpEndpoint, http_insert
+from .http_insert import HttpEndpoint, http_insert, http_select_arrow
 from .statements import (
     CREATE_READY,
     DROP,
@@ -127,11 +127,22 @@ class ClickHouseServerConnection:
         self._lightweight_update_tables: set[str] = set()
         self._database: str | None = None
 
-    def insert_stream(self, table: str, insert_format: str, chunks, settings, columns=None) -> int:
+    def insert_stream(self, table: str, insert_format: str, chunks, settings, columns=None, source: str = "") -> int:
+        return http_insert(self._http_endpoint(), table, insert_format, chunks, settings, columns, source)
+
+    def execute_arrow(self, query: str):
+        return http_select_arrow(self._http_endpoint(), query, {"output_format_arrow_string_as_string": 1})
+
+    def close(self) -> None:
+        self._client.disconnect()
+
+    def current_database(self) -> str:
+        return self._current_database()
+
+    def _http_endpoint(self) -> HttpEndpoint:
         if self._http is None:
-            raise RuntimeError("ClickHouse server connection has no HTTP endpoint for bulk inserts")
-        endpoint = replace(self._http, database=self._database) if self._database else self._http
-        return http_insert(endpoint, table, insert_format, chunks, settings, columns)
+            raise RuntimeError("ClickHouse server connection has no HTTP endpoint")
+        return replace(self._http, database=self._database) if self._database else self._http
 
     def execute(self, query, *args, **kwargs):
         if args or not isinstance(query, str):
@@ -215,10 +226,11 @@ class ClickHouseLocalClient:
 
     def execute(self, query: str, params=None):
         try:
-            if query.strip().upper().startswith("INSERT") and params:
+            bound = params if isinstance(params, dict) else None
+            if params and bound is None and query.strip().upper().startswith("INSERT"):
                 return self._execute_insert(query, params)
 
-            table = self._arrow_table(self._query_arrow_stream(query))
+            table = self._arrow_table(self._query_arrow_stream(query, bound))
             columns = [column.to_pylist() for column in table.columns]
             return _ResultProxy(list(zip(*columns)) if columns else [()] * table.num_rows)
 
@@ -231,10 +243,11 @@ class ClickHouseLocalClient:
         except Exception as e:
             raise RuntimeError(f"ClickHouse local query failed: {e}") from e
 
-    def _query_arrow_stream(self, query: str):
+    def _query_arrow_stream(self, query: str, params: dict | None = None):
+        options = {"params": params} if params else {}
         if self._is_persistent:
-            return self._conn.query(query, "ArrowStream")
-        return self._conn.query(query, format="ArrowStream")
+            return self._conn.query(query, "ArrowStream", **options)
+        return self._conn.query(query, format="ArrowStream", **options)
 
     @staticmethod
     def _arrow_table(result):

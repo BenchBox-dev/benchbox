@@ -113,12 +113,6 @@ jobs:
             phases: generate,load,power,throughput,maintenance
             streams: 4
 
-          - benchmark: tpcdi
-            platform: duckdb
-            scale_factor: "5"
-            extras: duckdb
-            official: false
-            capture_plans: false
 
           - benchmark: ssb
             platform: duckdb
@@ -164,21 +158,25 @@ jobs:
       SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
 
     steps:
-      - name: Checkout code
+      - &checkout
+        name: Checkout code
         if: env.SELECTED == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
 
-      - name: Set up Python
+      - &python
+        name: Set up Python
         if: env.SELECTED == 'true'
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
-      - name: Install uv
+      - &uv
+        name: Install uv
         if: env.SELECTED == 'true'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
 
-      - name: Install BenchBox
+      - &install
+        name: Install BenchBox
         if: env.SELECTED == 'true'
         run: uv sync --extra ${{ matrix.extras }}
 
@@ -191,7 +189,7 @@ jobs:
       - name: Start CedarDB
         if: env.SELECTED == 'true' && matrix.platform == 'cedardb'
         env:
-          CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62
+          CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
         run: docker compose -f docker/cedardb/docker-compose.yml up -d --wait
 
       - name: Start Trino
@@ -225,9 +223,6 @@ jobs:
               command+=(--capture-plans)
             fi
           fi
-          if [ "${{ matrix.benchmark }}" = "tpcdi" ]; then
-            command+=(--platform-option allow_third_party_extensions=true)
-          fi
           if [ "${{ matrix.official }}" = "true" ] && [ "${{ matrix.benchmark }}" = "tpch" ]; then
             command+=(--benchmark-option tpch_refresh_functions=true)
           fi
@@ -244,7 +239,8 @@ jobs:
           fi
           "${command[@]}"
 
-      - name: Locate result bundle
+      - &locate
+        name: Locate result bundle
         if: env.SELECTED == 'true'
         id: locate
         shell: bash
@@ -261,7 +257,8 @@ jobs:
           echo "result_file=$RESULT" >> "$GITHUB_OUTPUT"
           echo "Found result bundle: $RESULT"
 
-      - name: Stage bundle in a fresh temp directory
+      - &stage
+        name: Stage bundle in a fresh temp directory
         if: env.SELECTED == 'true'
         shell: bash
         env:
@@ -273,7 +270,8 @@ jobs:
           uv run -- python scripts/stage_seed_corpus_bundle.py --producer ci "$RESULT_FILE" "$DEST"
         id: stage
 
-      - name: Record a failed cell
+      - &record
+        name: Record a failed cell
         if: failure() && env.SELECTED == 'true'
         shell: bash
         run: |
@@ -282,7 +280,8 @@ jobs:
             printf '%s\tjob_failed\n' "$SEED_CELL" > "$SEED_STATUS_FILE"
           fi
 
-      - name: Upload cell status
+      - &status
+        name: Upload cell status
         if: ${{ !cancelled() && env.SELECTED == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -290,7 +289,8 @@ jobs:
           path: seed-status/
           retention-days: 14
 
-      - name: Upload bundle artifact
+      - &upload
+        name: Upload bundle artifact
         if: env.SELECTED == 'true' && steps.stage.outputs.eligible == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -298,10 +298,93 @@ jobs:
           path: ${{ steps.stage.outputs.stage_dir }}/
           retention-days: 14
 
+  tpcdi-cells:
+    name: List the TPC-DI seed cells
+    if: github.event.inputs.plan_capture_measurement != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: List the admitted TPC-DI engines
+        id: list
+        run: |
+          set -euo pipefail
+          uv sync
+          matrix="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-matrix)"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  seed-tpcdi:
+    name: "${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
+    needs: tpcdi-cells
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    permissions:
+      contents: read
+      packages: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.tpcdi-cells.outputs.matrix) }}
+
+    env:
+      SELECTED: ${{ github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == matrix.benchmark }}
+      BENCHBOX_OUTPUT_DIR: ${{ github.workspace }}/benchmark_runs
+      SEED_CELL: ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}
+      SEED_STATUS_FILE: seed-status/${{ matrix.benchmark }}--${{ matrix.platform }}--sf${{ matrix.scale_factor }}.txt
+
+    steps:
+      - *checkout
+      - *python
+      - *uv
+      - *install
+
+      - name: Start the engine's server
+        if: env.SELECTED == 'true'
+        uses: ./.github/actions/tpcdi-engine
+        with:
+          engine: ${{ matrix.platform }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run benchmark
+        if: env.SELECTED == 'true'
+        run: |
+          command=(uv run benchbox run \
+            --platform "${{ matrix.platform }}" \
+            --benchmark "${{ matrix.benchmark }}" \
+            --scale "${{ matrix.scale_factor }}" \
+            --phases generate,load,power)
+          seed_options="$(uv run --no-sync python scripts/tpcdi/compare_cross_engine.py --seed-options "${{ matrix.platform }}")"
+          read -r -a options <<< "$seed_options"
+          for option in "${options[@]}"; do command+=(--platform-option "$option"); done
+          if [ -n "${{ matrix.mode }}" ]; then command+=(--mode "${{ matrix.mode }}"); fi
+          if [ "${{ matrix.ignore_memory_warnings }}" = "true" ]; then
+            command+=(--ignore-memory-warnings)
+          fi
+          "${command[@]}"
+
+      - *locate
+      - *stage
+      - *record
+      - *status
+      - *upload
+
   create-pr:
     name: Open PR with seed corpus bundles
     runs-on: ubuntu-latest
-    needs: generate-seed-corpus
+    needs: [generate-seed-corpus, tpcdi-cells, seed-tpcdi]
     if: always() && github.event.inputs.plan_capture_measurement != 'true'
     permissions:
       actions: read
@@ -433,17 +516,18 @@ jobs:
           `publication/ledger-seed.json` was re-cut against the current
           `develop` tip, and the publication gate suites
           (`make ledger-seed-gates`) passed before this PR was opened. New
-          bundles appear in the seed as `legacy_overlay` until they reach
-          `develop`.
+          bundles appear in the seed as `legacy_overlay` until the next data
+          pull request regenerates it.
 
-          ### Merging
+          ### Review
 
-          After this PR merges into `develop`, run `make ledger-seed-recut` on a
-          branch from `develop` and open a PR with the re-cut
-          `publication/ledger-seed.json`, so the new bundles move from
-          `legacy_overlay` to `accepted`.
+          This PR opens as a draft, so the review waits for CI. Once
+          `results-data` passes on its head, the seed intake handoff marks it
+          ready and requests the review, which then reads the metadata and
+          leaves the attested bundles unread.
           EOF
           gh pr create \
+            --draft \
             --title "chore(data): seed corpus bundles (run ${{ github.run_number }})" \
             --body-file "$BODY_FILE" \
             --base develop \
@@ -452,6 +536,31 @@ jobs:
       - name: No changes to commit
         if: steps.check.outputs.no_changes == 'true'
         run: echo "All generated bundles already exist in the repo - nothing to commit."
+
+  require-tpcdi-cells:
+    name: Require the requested TPC-DI cells to have run
+    needs: [seed-tpcdi, create-pr]
+    if: always() && github.event.inputs.plan_capture_measurement != 'true' && (github.event_name == 'schedule' || github.event.inputs.benchmark == '' || github.event.inputs.benchmark == 'tpcdi')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Download cell statuses
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: seed-status--tpcdi--*
+          path: seed-status/
+          merge-multiple: true
+
+      - name: Fail when no TPC-DI cell ran
+        run: |
+          shopt -s nullglob
+          statuses=(seed-status/tpcdi--*)
+          if [ "${#statuses[@]}" -eq 0 ]; then
+            echo "::error::TPC-DI was requested and no TPC-DI cell ran."
+            exit 1
+          fi
 
   measure-plan-capture:
     name: "plan capture measurement / ${{ matrix.benchmark }} / ${{ matrix.platform }} / sf${{ matrix.scale_factor }}"
@@ -534,6 +643,8 @@ jobs:
 
       - name: Measure capture overhead and companion size
         shell: bash
+        env:
+          BENCHBOX_MACHINE_ID_SALT: plan-capture-measurement-never-published
         run: |
           wall_off=()
           wall_on=()
@@ -541,11 +652,11 @@ jobs:
             wall_off+=("$(cat "$MEASURE_DIR/wall-off-$sample.txt")")
             wall_on+=("$(cat "$MEASURE_DIR/wall-on-$sample.txt")")
           done
-          uv run -- python scripts/measure_seed_plan_capture.py \
+          uv run -- python -m scripts.measure_seed_plan_capture \
             --cell "$MEASURE_CELL" \
             --wall-seconds-off "${wall_off[@]}" \
             --wall-seconds-on "${wall_on[@]}" \
-            --results-dir "$MEASURE_DIR/on-3/results" \
+            --results-dir "$MEASURE_DIR/on-1/results" "$MEASURE_DIR/on-2/results" "$MEASURE_DIR/on-3/results" \
             --output "$MEASURE_DIR/report.json"
 
       - name: Upload measurement report
@@ -556,6 +667,6 @@ jobs:
           path: |
             ${{ env.MEASURE_DIR }}/report.json
             ${{ env.MEASURE_DIR }}/wall-*.txt
-            ${{ env.MEASURE_DIR }}/on-3/results/*.plans.json
+            ${{ env.MEASURE_DIR }}/on-*/staged/*.json
           if-no-files-found: warn
           retention-days: 14

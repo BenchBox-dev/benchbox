@@ -26,54 +26,6 @@ def test_validate_results_exact_accepts_reordered_rows() -> None:
     assert validator.validate_results_exact(original, variant, query_id=3, variant_id=2)
 
 
-def test_tie_aware_accepts_boundary_tie_swap() -> None:
-    validator = ResultValidator()
-    original = [(10, 5), (11, 5), (12, 3), (13, 2), (14, 2)]
-
-    variant = [(10, 5), (11, 5), (12, 3), (99, 2), (14, 2)]
-
-    assert validator.validate_results_exact(original, variant, 1, 0, tie_aware=True)
-
-
-def test_tie_aware_off_by_default_still_strict() -> None:
-    validator = ResultValidator()
-    original = [(10, 5), (11, 5), (12, 3), (13, 2), (14, 2)]
-    variant = [(10, 5), (11, 5), (12, 3), (99, 2), (14, 2)]
-
-    with pytest.raises(ValidationError, match="Value mismatch"):
-        validator.validate_results_exact(original, variant, 1, 0)
-
-
-def test_tie_aware_rejects_non_boundary_value_bug() -> None:
-    validator = ResultValidator()
-    original = [(10, 5), (11, 5), (12, 3), (13, 2), (14, 2)]
-
-    variant = [(10, 4), (11, 5), (12, 3), (13, 2), (14, 2)]
-
-    with pytest.raises(ValidationError):
-        validator.validate_results_exact(original, variant, 1, 0, tie_aware=True)
-
-
-def test_tie_aware_rejects_non_key_bug_on_determined_row() -> None:
-    validator = ResultValidator()
-    original = [(1, "A", 5), (2, "B", 5), (3, "C", 3), (4, "D", 2), (5, "E", 2)]
-
-    variant = [(1, "A", 5), (2, "X", 5), (3, "C", 3), (4, "D", 2), (5, "E", 2)]
-
-    with pytest.raises(ValidationError):
-        validator.validate_results_exact(original, variant, 1, 0, tie_aware=True)
-
-
-def test_tie_aware_rejects_unique_last_row_change() -> None:
-    validator = ResultValidator()
-    original = [(10, 5), (11, 4), (12, 3), (13, 2), (14, 1)]
-
-    variant = [(10, 5), (11, 4), (12, 3), (13, 2), (99, 1)]
-
-    with pytest.raises(ValidationError):
-        validator.validate_results_exact(original, variant, 1, 0, tie_aware=True)
-
-
 def test_calculate_checksum_null_bearing_rows_are_deterministic() -> None:
     rows = [(1, None), (2, "x"), (3, None), (4, "y")]
 
@@ -166,15 +118,6 @@ def test_calculate_checksum_escapes_temporal_payloads() -> None:
 
     two_rows = calculate_checksum([(LiteralA(2026, 1, 1),), (LiteralB(2026, 1, 2),)])
     assert forged != two_rows
-
-
-def test_tie_aware_constant_column_is_not_a_boundary_key() -> None:
-    validator = ResultValidator()
-    original = [(1, "a", 5), (1, "b", 5), (1, "c", 3), (1, "d", 2), (1, "e", 2)]
-    variant = [(1, "a", 4), (1, "b", 5), (1, "c", 3), (1, "d", 2), (1, "e", 2)]
-
-    with pytest.raises(ValidationError):
-        validator.validate_results_exact(original, variant, 1, 0, tie_aware=True)
 
 
 @pytest.mark.parametrize(

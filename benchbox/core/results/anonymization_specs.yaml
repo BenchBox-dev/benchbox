@@ -24,6 +24,7 @@ public_drop_keys:
 - sourceroot
 - credentialfile
 - computeresource
+- icebergmetadatalocations
 public_drop_child_keys:
   compute:
   - resource
@@ -64,6 +65,9 @@ identifier_keys:
   dbname: database
   schema: schema
   schemaname: schema
+  externalschema: schema
+  icebergcatalog: catalog
+  icebergexternalvolume: volume
   bucket: bucket
   bucketname: bucket
   prefix: prefix

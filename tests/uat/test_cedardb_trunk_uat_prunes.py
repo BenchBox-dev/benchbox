@@ -13,9 +13,6 @@ _PRUNED_CELLS = {
     ("transaction_primitives", 0.01): "current transaction is aborted",
     ("transaction_primitives", 0.1): "current transaction is aborted",
     ("transaction_primitives", 1.0): "current transaction is aborted",
-    ("vector_search", 0.01): "CREATE EXTENSION not implemented yet",
-    ("vector_search", 0.1): "CREATE EXTENSION not implemented yet",
-    ("vector_search", 1.0): "CREATE EXTENSION not implemented yet",
 }
 
 _PRESTO_ENGINE_LIMIT_CELLS = {
@@ -65,6 +62,13 @@ def _rule(platform, bench_name, scale):
     )
 
 
+@pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
+def test_cedardb_vector_search_is_blocked_by_execution_support(scale):
+    rule = _rule("cedardb", "vector_search", scale)
+    assert rule is not None
+    assert rule.rule_id == "uat.compat.cedardb.vector_search.benchmark_gate"
+
+
 @pytest.mark.parametrize(("bench_name", "scale"), sorted(_PRUNED_CELLS))
 def test_cedardb_failing_cells_are_pruned_with_run_evidence(bench_name, scale):
     rule = _rule("cedardb", bench_name, scale)
@@ -108,7 +112,7 @@ def test_stage2_enumeration_keeps_only_the_passing_cedardb_cells():
         (cell.benchmark, cell.scale) for cell in enumerate_cells_with_pruning(stage).cells if cell.platform == "cedardb"
     }
 
-    assert len(cells) == 35
+    assert len(cells) == 38
     assert cells.isdisjoint(_PRUNED_CELLS)
     assert ("flightdata", 1.0) in cells
 

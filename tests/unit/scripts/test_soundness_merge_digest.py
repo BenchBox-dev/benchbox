@@ -4,6 +4,7 @@ import importlib
 import os
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -126,46 +127,20 @@ def test_a_thumbs_up_from_anyone_else_is_not_a_signal():
     assert digest.review_signals(pull) == ()
 
 
-def test_a_posted_external_review_after_the_last_content_commit_is_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: Agy\n\nNo findings.", AFTER, "User"),))
-    assert digest.review_signals(pull) == ("external-review:agy",)
-
-
-def test_a_posted_review_from_before_the_last_content_commit_is_not_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: codex", BEFORE, "User"),))
-    assert digest.review_signals(pull) == ()
-
-
 @pytest.mark.parametrize(
     "body",
     [
+        "Reviewer: Agy\n\nNo findings.",
         "**Reviewer:** Codex CLI, read-only",
         "- Reviewer: muse",
         "Soundness review: external agy, plan mode",
         "External reviewer: codex",
+        "External review: codex\n\nVerified clean.",
     ],
 )
-def test_common_review_headings_are_recognised(body):
+def test_a_legacy_external_review_comment_is_not_a_signal(body):
     pull = evidence(comments=(digest.Comment("joeharris76", body, AFTER, "User"),))
-    assert len(digest.review_signals(pull)) == 1
-
-
-def test_a_comment_naming_an_unapproved_reviewer_is_not_a_signal():
-    pull = evidence(comments=(digest.Comment("joeharris76", "Reviewer: my own judgement", AFTER, "User"),))
     assert digest.review_signals(pull) == ()
-
-
-@pytest.mark.parametrize(
-    "comment",
-    [
-        digest.Comment("dev", "Reviewer: codex", AFTER, "User"),
-        digest.Comment("joeharris76", "Reviewer: codex", AFTER, "Bot"),
-        digest.Comment("joeharris76", "Reviewer: codex", AFTER),
-    ],
-    ids=["other-author", "bot-account", "no-type"],
-)
-def test_an_external_review_counts_only_from_a_listed_attester(comment):
-    assert digest.review_signals(evidence(comments=(comment,))) == ()
 
 
 def standin(sha, login="joeharris76", at=AFTER, prefix="", user_type="User", updated_at=None):
@@ -771,10 +746,9 @@ def test_pages_of_a_paginated_read_are_flattened(monkeypatch):
     assert digest.gh_pages("repos/o/r/issues") == [{"n": 1}, {"n": 2}, {"n": 3}]
 
 
-def graphql_threads(nodes, *, more=False):
-    return {
-        "data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": {"hasNextPage": more}, "nodes": nodes}}}}
-    }
+def graphql_threads(nodes, *, more=False, cursor="c"):
+    page_info = {"hasNextPage": more, "endCursor": cursor if more else None}
+    return {"data": {"repository": {"pullRequest": {"reviewThreads": {"pageInfo": page_info, "nodes": nodes}}}}}
 
 
 def thread_node(resolved, login, sha, *, last_edited_at=None, includes_created_edit=False):
@@ -803,8 +777,37 @@ def test_a_thread_with_no_comments_is_skipped(monkeypatch):
     assert digest.collect_threads("o/r", 7) == (digest.Thread(True, "reviewer", HEAD),)
 
 
-def test_more_threads_than_one_page_stops_the_read(monkeypatch):
+def cursor_of(args):
+    return next((arg.split("=", 1)[1] for arg in args if arg.startswith("after=")), None)
+
+
+def test_review_threads_past_one_page_are_all_read(monkeypatch):
+    total = digest.THREAD_PAGE * 2 + 37
+    nodes = [thread_node(n % 2 == 0, f"reviewer{n}", HEAD) for n in range(total)]
+    cursors = []
+
+    def page(*args):
+        cursor = cursor_of(args)
+        cursors.append(cursor)
+        start = 0 if cursor is None else int(cursor)
+        end = min(start + digest.THREAD_PAGE, total)
+        return graphql_threads(nodes[start:end], more=end < total, cursor=str(end))
+
+    monkeypatch.setattr(digest, "gh_json", page)
+    threads = digest.collect_threads("o/r", 7)
+    assert cursors == [None, "100", "200"]
+    assert [thread.started_by for thread in threads] == [f"reviewer{n}" for n in range(total)]
+    assert sum(thread.resolved for thread in threads) == (total + 1) // 2
+
+
+def test_a_thread_cursor_that_does_not_advance_stops_the_read(monkeypatch):
     monkeypatch.setattr(digest, "gh_json", lambda *args: graphql_threads([], more=True))
+    with pytest.raises(digest.ReadError, match="did not advance"):
+        digest.collect_threads("o/r", 7)
+
+
+def test_a_next_page_without_a_cursor_stops_the_read(monkeypatch):
+    monkeypatch.setattr(digest, "gh_json", lambda *args: graphql_threads([], more=True, cursor=""))
     with pytest.raises(digest.ReadError):
         digest.collect_threads("o/r", 7)
 
@@ -912,6 +915,34 @@ def test_apply_opens_issues_and_then_advances_the_checkpoint(stubbed):
     assert digest.main(["--apply"]) == 0
     assert len(stubbed["issues"]) == 1
     assert stubbed["checkpoint"] == [HEAD]
+
+
+@pytest.mark.parametrize(
+    ("waiting", "remaining", "status"),
+    [
+        (digest.MAX_COMMITS_PER_RUN, 0, 0),
+        (digest.MAX_COMMITS_PER_RUN + 1, 1, 0),
+        (digest.MAX_COMMITS_PER_RUN * 2, digest.MAX_COMMITS_PER_RUN, 0),
+        (digest.MAX_COMMITS_PER_RUN * 2 + 1, digest.MAX_COMMITS_PER_RUN + 1, 1),
+    ],
+)
+def test_a_long_backlog_is_read_in_bounded_runs(stubbed, monkeypatch, capsys, waiting, remaining, status):
+    newest_first = [HEAD, *(f"{index:040x}" for index in range(1, waiting)), ON_HISTORY]
+    windows = []
+
+    def git(args, **kwargs):
+        if args[:2] == ["git", "rev-list"]:
+            return "\n".join(newest_first)
+        return fake_git(args, **kwargs)
+
+    monkeypatch.setattr(digest, "run", git)
+    monkeypatch.setattr(digest, "collect_entries", lambda repo, ref, since: windows.append((since, ref)) or [])
+    assert digest.main(["--apply"]) == status
+    assert windows == [(ON_HISTORY, newest_first[remaining])]
+    assert stubbed["checkpoint"] == [newest_first[remaining]]
+    printed = capsys.readouterr()
+    assert (f"{remaining} later commit(s) wait" in printed.out) == bool(remaining)
+    assert ("more than one run reads" in printed.err) == bool(status)
 
 
 def test_a_dry_run_changes_nothing(stubbed):
@@ -1382,15 +1413,12 @@ def test_a_thread_records_the_severity_the_review_titled_its_finding_with(monkey
 
 
 SHA_3030 = "f" * 40
-ATTESTER = {"login": "joeharris76", "type": "User"}
-CLEAN_REVIEW = "External review: codex\n\nVerified clean: no findings on the merged diff."
 NO_SIGNAL_BODY = (
     f"<!-- soundness-gap:{SHA_3030} -->\n"
     f"Commit `{SHA_3030}` (#2915) changed paths on the soundness list and merged to develop.\n\n"
     "Why it is listed: no completed review after the last content commit.\n\n"
     "Soundness-path files:\n- `scripts/check_comment_policy.py`\n\n"
-    "Next step: run an external adversarial review of the commit (codex, muse or agy), post it as a "
-    "comment, and either record a clean result here or open a fix or revert pull request."
+    "Next step: fix it."
 )
 
 
@@ -1398,25 +1426,21 @@ def gap_issue(number, state="open", body=NO_SIGNAL_BODY):
     return {"number": number, "state": state, "body": body}
 
 
-def external_review(body=CLEAN_REVIEW, user=ATTESTER):
-    return {"user": user, "body": body, "html_url": "https://example.test/comment/1"}
+def forbid_comment_reads(endpoint):
+    raise AssertionError(f"the digest read {endpoint}")
 
 
 @pytest.fixture
 def gap_env(monkeypatch):
-    env = {"issues": [], "entries": {}, "comments": {}, "fetched": [], "ran": [], "commented": []}
+    env = {"issues": [], "entries": {}, "fetched": [], "ran": []}
 
     def fetch_entry(repo, sha):
         env["fetched"].append(sha)
         return env["entries"].get(sha)
 
-    def issue_comments(endpoint):
-        env["commented"].append(endpoint)
-        return env["comments"].get(endpoint, [])
-
     monkeypatch.setattr(digest, "list_gap_issues", lambda repo: env["issues"])
     monkeypatch.setattr(digest, "collect_entry", fetch_entry)
-    monkeypatch.setattr(digest, "gh_pages", issue_comments)
+    monkeypatch.setattr(digest, "gh_pages", forbid_comment_reads)
     monkeypatch.setattr(digest, "run", lambda args, **_: env["ran"].append(list(args)) or "")
     return env
 
@@ -1517,83 +1541,63 @@ def test_an_issue_with_no_merged_pull_request_is_not_closed_by_re_evaluation(gap
     assert digest.gap_closures("o/r", []) == []
 
 
-@pytest.mark.parametrize("severity", ["High", "Medium"], ids=["override", "deferred"])
-def test_an_attester_review_closes_a_thread_issue(gap_env, severity):
-    gap_env["issues"] = [gap_issue(44, body=thread_body(severity))]
-    gap_env["comments"]["repos/o/r/issues/44/comments"] = [external_review()]
-    assert [closure.number for closure in digest.gap_closures("o/r", [])] == [44]
+def test_review_text_about_the_issue_does_not_close_a_thread_issue(gap_env):
+    body = verdict_text(HEAD) + f"\n\nFixes #50. The gap left by {SHA_3030} is fixed."
+    gap_env["issues"] = [gap_issue(50, body=thread_body())]
+    gap_env["entries"][SHA_3030] = reviewed_entry(reviews=(review(APP_BOT, HEAD, user_type="Bot", body=body),))
+    assert digest.gap_closures("o/r", []) == []
     assert gap_env["fetched"] == []
 
 
-def test_an_attester_external_review_on_the_issue_closes_it(gap_env):
-    gap_env["issues"] = [gap_issue(31)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/31/comments"] = [external_review()]
-    closures = digest.gap_closures("o/r", [])
-    assert [closure.number for closure in closures] == [31]
-    assert closures[0].summary == "external review by codex from joeharris76"
-    assert "https://example.test/comment/1" in closures[0].comment
-    assert f"<!-- soundness-gap-closed:{SHA_3030} -->" in closures[0].comment
+RELEASE = "release/1.2.x"
+RELEASE_BODY = NO_SIGNAL_BODY.replace("merged to develop.", f"merged to {RELEASE}.")
+MARKED_BODY = NO_SIGNAL_BODY + f"\n<!-- soundness-gap-branch: {RELEASE} -->"
+LEGACY_BODY = f"<!-- soundness-gap:{SHA_3030} -->\nWhy it is listed: {digest.REASON_NO_REVIEW}.\n"
 
 
 @pytest.mark.parametrize(
-    "comment",
+    ("branch", "body", "closes"),
     [
-        external_review(user={"login": "dev", "type": "User"}),
-        external_review(user={"login": "joeharris76", "type": "Bot"}),
-        external_review(user={"login": "chatgpt-codex-connector[bot]", "type": "Bot"}),
-        external_review(body="Looks fine to me."),
-        external_review(body="External review: gemini\n\nVerified clean."),
-        external_review(body="I agree with the\nExternal review: codex\n\nVerified clean."),
-        external_review(body="Verified clean.\n\nExternal review: codex"),
-        external_review(body="Reviewer: codex (queued)\n\nVerified clean."),
-        external_review(body="Soundness review: codex\n\nVerified clean."),
-        external_review(body="External review: codex\n\nNo findings."),
-        external_review(body="External review: codex\n\n- **High**: a defect\n\nVerified clean."),
-        external_review(body="External review: codex\n\n**Low**: a nit\n\nVerified clean."),
-        external_review(body="External review: codex\n\nNot Verified clean yet."),
+        ("develop", NO_SIGNAL_BODY, True),
+        (RELEASE, NO_SIGNAL_BODY, False),
+        ("develop", RELEASE_BODY, False),
+        (RELEASE, RELEASE_BODY, True),
+        ("develop", MARKED_BODY, False),
+        (RELEASE, MARKED_BODY, True),
+        ("develop", LEGACY_BODY, True),
+        (RELEASE, LEGACY_BODY, False),
     ],
     ids=[
-        "non-attester",
-        "attester-bot",
-        "connector",
-        "no-marker",
-        "unlisted-reviewer",
-        "heading-not-first",
-        "heading-last",
-        "reviewer-queued",
-        "soundness-review-form",
-        "no-clean-line",
-        "high-finding",
-        "low-finding",
-        "clean-not-line-start",
+        "develop-gap-develop-run",
+        "develop-gap-release-run",
+        "release-gap-develop-run",
+        "release-gap-release-run",
+        "marker-develop-run",
+        "marker-release-run",
+        "legacy-develop-run",
+        "legacy-release-run",
     ],
 )
-def test_a_comment_that_does_not_qualify_never_closes_a_gap_issue(gap_env, comment):
-    gap_env["issues"] = [gap_issue(32)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/32/comments"] = [comment]
-    assert digest.gap_closures("o/r", []) == []
+def test_only_a_run_of_the_branch_that_opened_the_gap_closes_it(gap_env, monkeypatch, branch, body, closes):
+    monkeypatch.setattr(digest, "_BRANCH", branch)
+    gap_env["issues"] = [gap_issue(50, body=body)]
+    gap_env["entries"][SHA_3030] = reviewed_entry()
+    assert bool(digest.gap_closures("o/r", [])) is closes
 
 
-def test_the_clean_form_may_follow_leading_whitespace_and_name_any_listed_reviewer(gap_env):
-    gap_env["issues"] = [gap_issue(45)]
-    gap_env["entries"][SHA_3030] = unreviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/45/comments"] = [
-        external_review(body="\n External review: agy\nVerified clean")
-    ]
-    assert [closure.summary for closure in digest.gap_closures("o/r", [])] == [
-        "external review by agy from joeharris76"
-    ]
+def test_a_new_gap_issue_records_the_branch_that_opened_it(monkeypatch):
+    entry = digest.classify("c" * 40, "direct push", ["AGENTS.md"], None)
+    monkeypatch.setattr(digest, "_BRANCH", RELEASE)
+    body = digest.gap_issue_body(entry)
+    assert body.endswith(f"<!-- soundness-gap-branch: {RELEASE} -->")
+    assert digest.gap_branch({"body": body}) == RELEASE
 
 
 def test_a_closed_gap_issue_is_never_read_or_modified(gap_env):
     gap_env["issues"] = [gap_issue(34, state="closed")]
     gap_env["entries"][SHA_3030] = reviewed_entry()
-    gap_env["comments"]["repos/o/r/issues/34/comments"] = [external_review()]
     assert digest.gap_closures("o/r", [reviewed_entry()]) == []
     assert gap_env["fetched"] == []
-    assert gap_env["commented"] == []
     assert gap_env["ran"] == []
 
 
@@ -1616,17 +1620,6 @@ def test_the_closure_list_names_each_issue():
         == "\nGap issues to close:\n- #30 (`fffffffff`): review signal found (stand-in)"
     )
     assert digest.render_closures([]) == "\nGap issues to close:\nNone."
-
-
-@pytest.mark.parametrize("body", ["External review: agy\n\nVerified clean.", "External review: codex"])
-def test_the_attested_review_form_is_not_a_pull_request_comment_signal(body):
-    comment = digest.Comment("joeharris76", body, AFTER, "User")
-    assert digest.review_signals(evidence(comments=(comment,))) == ()
-
-
-def test_a_reviewer_line_on_a_pull_request_comment_is_still_a_signal():
-    comment = digest.Comment("joeharris76", "Reviewer: agy\n\nClean.", AFTER, "User")
-    assert digest.review_signals(evidence(comments=(comment,))) == ("external-review:agy",)
 
 
 INSTRUCTION_AT = "2026-10-02T11:49:22Z"
@@ -2070,6 +2063,95 @@ def test_an_inline_withdrawal_is_reported_for_the_pull():
     assert [w.items for w in digest.withdrawn_findings([pull])] == [("D1",)]
 
 
+def withdrawn_line(ids="**D1**"):
+    return f"Reviewed {HEAD} \u00b7 withdrawn as never defects: {ids} (resolve its thread)"
+
+
+def reviewer_review(line="", *, sha=HEAD, at=AFTER, cycle=1, record=True, disputed=("D1",), unverifiable=""):
+    held = (
+        {**protocol_record("SHIP", defects=(), head=sha), "cycle": cycle, "disputed": list(disputed)}
+        if record
+        else None
+    )
+    body = redesigned_body("success", "SHIP", record=held, extra=line, head=sha)
+    return digest.Review(APP_BOT, sha, at, "COMMENTED", "Bot", body, unverifiable=unverifiable)
+
+
+def finding_thread(severity="Medium", **overrides):
+    node = thread_node(True, "benchbox-review", HEAD)
+    node["comments"]["nodes"][0]["body"] = f"**{severity}**: finding\n\n<!-- review-defect: c1-D1 -->"
+    return replace(digest._parse_thread(node), **overrides)
+
+
+def disputed_entry(*reviews, thread=None):
+    pull = evidence(reviews=reviews, threads=(thread or finding_thread(),))
+    return digest.classify("f" * 40, "change", ["AGENTS.md"], pull)
+
+
+@pytest.mark.parametrize("severity", ["Critical", "High"])
+def test_a_withdrawn_high_finding_still_opens_an_issue(severity):
+    entry = disputed_entry(reviewer_review(withdrawn_line()), thread=finding_thread(severity))
+    assert entry.unreviewed_threads == 1
+    assert entry.reason_classes == (digest.CLASS_OVERRIDE,)
+
+
+@pytest.mark.parametrize("severity", ["Medium", "Low"])
+def test_a_finding_the_reviewer_withdrew_on_the_merged_head_opens_no_issue(severity):
+    entry = disputed_entry(
+        reviewer_review(at=PUSHED), reviewer_review(withdrawn_line()), thread=finding_thread(severity)
+    )
+    assert entry.unreviewed_threads == 0
+    assert not entry.needs_attention
+    assert [withdrawal.items for withdrawal in digest.withdrawn_findings([entry.pull])] == [("D1",)]
+
+
+@pytest.mark.parametrize(
+    "reviews",
+    [
+        [{}],
+        [{"line": withdrawn_line(), "sha": OLD, "at": BEFORE}, {}],
+        [{"line": withdrawn_line(), "at": PUSHED}, {}],
+        [{"line": withdrawn_line(), "unverifiable": "it was edited after posting"}],
+        [{"line": withdrawn_line(), "cycle": 2}],
+        [{"line": withdrawn_line("**D2**")}],
+        [{"line": withdrawn_line(), "record": False}],
+        [{"line": withdrawn_line(), "disputed": ()}],
+        [{"line": f"<details><summary>notes</summary>\n\n{withdrawn_line()}\n\n</details>"}],
+    ],
+    ids=[
+        "no-withdrawal",
+        "older-head",
+        "older-review-of-the-head",
+        "edited-review",
+        "other-cycle",
+        "other-defect",
+        "no-record",
+        "not-disputed-in-the-record",
+        "quoted-in-notes",
+    ],
+)
+def test_a_finding_without_a_verified_withdrawal_stays_flagged(reviews):
+    assert disputed_entry(*(reviewer_review(**fields) for fields in reviews)).unreviewed_threads == 1
+
+
+def test_a_withdrawal_of_a_finding_the_record_still_lists_open_stays_flagged(monkeypatch):
+    pull = disputed_entry(reviewer_review(withdrawn_line())).pull
+    assert digest.unreviewed_thread_count(pull) == 0
+    read = digest.review_record
+    monkeypatch.setattr(digest, "review_record", lambda body: {**read(body), "open_defects": [{"id": "D1"}]})
+    assert digest._withdrawn_defects(pull) == frozenset()
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"defect": None}, {"unverifiable": "a review finding was edited after posting"}],
+    ids=["unmarked-thread", "edited-thread"],
+)
+def test_a_thread_that_cannot_be_matched_to_the_withdrawal_stays_flagged(overrides):
+    entry = disputed_entry(reviewer_review(withdrawn_line()), thread=finding_thread(**overrides))
+    assert entry.unreviewed_threads == 1
+
+
 def test_withdrawals_are_skipped_when_no_review_marks_any():
     assert digest.withdrawn_findings([overridden()]) == []
     assert digest.render_withdrawals([]) == ""
@@ -2375,6 +2457,57 @@ def test_collect_pull_verifies_the_gate_reviews_it_reads(monkeypatch):
     )
     (collected,) = digest.collect_pull("o/r", MERGED).reviews
     assert collected.node_id == "PRR_1" and "edited" in collected.unverifiable
+
+
+def raw_review_signals(monkeypatch, *, edited=None, statuses=(), login=APP_LOGIN, user_type="Bot"):
+    serve_verification(monkeypatch, edited=edited, statuses=statuses)
+    raw = {
+        "user": {"login": login, "type": user_type},
+        "commit_id": HEAD,
+        "submitted_at": AFTER,
+        "state": "COMMENTED",
+        "body": verdict_review_body(),
+        "node_id": "PRR_1",
+    }
+    rest = {"reviews": [raw], "reactions": [], "timeline": [], "comments": []}
+    monkeypatch.setattr(digest, "merged_pull_number", lambda repo, sha: 9)
+    monkeypatch.setattr(digest, "gh_json", lambda *args: {"user": {"login": "dev"}, "merged_at": MERGED_AT})
+    monkeypatch.setattr(digest, "collect_commits", lambda *a, **k: (commit(OLD, BEFORE), commit(HEAD, PUSHED)))
+    monkeypatch.setattr(digest, "collect_threads", lambda repo, number: ())
+    statuses_reader = digest.gh_pages
+    monkeypatch.setattr(
+        digest,
+        "gh_pages",
+        lambda endpoint: (
+            rest[endpoint.rsplit("/", 1)[1]]
+            if "/pulls/" in endpoint or "/issues/" in endpoint
+            else statuses_reader(endpoint)
+        ),
+    )
+    return digest.review_signals(digest.collect_pull("o/r", MERGED))
+
+
+def test_a_raw_unedited_app_ship_with_the_apps_own_status_is_a_review_signal(monkeypatch):
+    assert raw_review_signals(monkeypatch, statuses=[app_status("success")]) == ("review",)
+
+
+@pytest.mark.parametrize(
+    ("options", "why"),
+    [
+        ({"edited": {"PRR_1": (None, True)}, "statuses": [app_status("success")]}, "edited"),
+        ({"edited": {"PRR_1": ("2026-10-02T11:30:00Z", False)}, "statuses": [app_status("success")]}, "edited"),
+        (
+            {"statuses": [app_status("success", creator={"login": "joeharris76", "type": "User"})]},
+            "someone else's status",
+        ),
+        ({"statuses": [app_status("failure")]}, "App status disagrees"),
+        ({"statuses": []}, "no status"),
+        ({"statuses": [app_status("success")], "login": "joeharris76", "user_type": "User"}, "not the App"),
+    ],
+    ids=["created-edit", "later-edit", "foreign-status", "disagreeing-status", "no-status", "human-review"],
+)
+def test_a_raw_review_that_fails_verification_is_not_a_review_signal(monkeypatch, options, why):
+    assert raw_review_signals(monkeypatch, **options) == (), why
 
 
 def comment_node(login, body, **edit):

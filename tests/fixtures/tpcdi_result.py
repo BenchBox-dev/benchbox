@@ -16,22 +16,30 @@ from pytest import MonkeyPatch
 from benchbox.core.results import corpus_rule, subscale_policy
 from benchbox.core.results.models import SetupPhase, ValidationPhase
 from benchbox.core.results.schema import build_result_payload
-from benchbox.core.tpcdi import benchmark as benchmark_module, phases
+from benchbox.core.tpcdi import benchmark as benchmark_module, phases, result_block
 from benchbox.core.tpcdi.appendix import load_appendix_sql, stored_sha256
 from benchbox.core.tpcdi.audit import FINAL_BATCH, AuditOutcome, AuditResult, audit_inventory
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord
 from benchbox.core.tpcdi.platform_power import timed_row
+from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.reference_counts import (
     DOWNSAMPLE_REFERENCES,
     NATIVE_SOURCE_DATA_SHA256,
     REFERENCE_SOURCES,
 )
 from benchbox.core.tpcdi.sources import downsample
-from benchbox.core.tpcdi.tools import TOOLS_ARCHIVE_SHA256, TOOLS_DIGEN_VERSION, TOOLS_PDGF_VERSION
 from benchbox.core.tpcdi.validity import evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityExecution, evaluate_visibility
+from benchbox.platforms.duckdb_tpcdi import DuckDBTPCDIHooks
 from benchbox.validation import bundle
+
+
+def duckdb_runtime() -> TPCDIRuntime:
+    profile = profile_for("duckdb", "sql")
+    assert profile is not None
+    return TPCDIRuntime(profile, DuckDBTPCDIHooks(None))
 
 
 def _source_reference(scale_factor: float, provider: str = "digen") -> tuple[str, dict[str, int]]:
@@ -90,9 +98,9 @@ def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
         "source": {
             "provider": "digen",
             "data_generation_version": 1,
-            "digen_version": TOOLS_DIGEN_VERSION,
-            "pdgf_version": TOOLS_PDGF_VERSION,
-            "tools_sha256": TOOLS_ARCHIVE_SHA256,
+            "digen_version": "1.1.0",
+            "pdgf_version": "PDGF v2.5_#1343_b4177",
+            "tools_sha256": "d9c10de5dafa781ddd4df72453f50af2f0c9c7ccfa0cbae99ed0be70a2ede22b",
             "java_major": 8,
             "licence_notice_shown": True,
             "licence_notice": "Read /Users/example/tools/licence.txt before using DIGen.",
@@ -100,6 +108,33 @@ def digen_manifest(scale_factor: float = 3) -> dict[str, Any]:
         },
         "tables": {"digen_report": {"formats": {"txt": [{"checksum": report}]}}},
     }
+
+
+_live_source_evidence = result_block._source_evidence
+_live_source_generator = benchmark_module.source_generator
+
+
+def _stored_digen_source_evidence(manifest: Any, staging_unchanged: bool) -> dict[str, Any]:
+    source = manifest["source"]
+    if source["provider"] != "digen":
+        return _live_source_evidence(manifest, staging_unchanged)
+    (report,) = manifest["tables"]["digen_report"]["formats"]["txt"]
+    return {
+        "provider": source["provider"],
+        "digen_version": source["digen_version"],
+        "pdgf_version": source["pdgf_version"],
+        "tools_sha256": source["tools_sha256"],
+        "report_sha256": report["checksum"],
+        "java_major": source["java_major"],
+        "licence_notice_shown": source["licence_notice_shown"],
+        "staging_unchanged": staging_unchanged,
+    }
+
+
+def _stored_digen_source_generator(source: Any) -> tuple[str, str | None]:
+    if source.get("provider") == "digen":
+        return "legacy", None
+    return _live_source_generator(source)
 
 
 EXPERIMENTAL_STATUS = "experimental"
@@ -223,10 +258,11 @@ def build_complete_payload(
     native: bool = False,
 ) -> dict[str, Any]:
     class Target:
-        allow_third_party_extensions = False
-
         def get_target_dialect(self) -> str:
             return "duckdb"
+
+        def tpcdi_hooks(self) -> Any:
+            return DuckDBTPCDIHooks(self)
 
     manifest = (
         downsampled_manifest(scale_factor)
@@ -248,6 +284,9 @@ def build_complete_payload(
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256=stored_sha256("audit"),
+        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["accepted_audit_receipts"]["duckdb:sql"][-1][
+            "sql_sha256"
+        ],
         pre_steps=_audit_pre_steps(),
         latest_batch=FINAL_BATCH,
     )
@@ -256,7 +295,8 @@ def build_complete_payload(
     )
     with (
         mock.patch.object(phases, "verify_staging", lambda _path: manifest),
-        mock.patch.object(benchmark_module, "prepare_xml_reader", lambda *_args, **_kwargs: None),
+        mock.patch.object(result_block, "_source_evidence", _stored_digen_source_evidence),
+        mock.patch.object(benchmark_module, "source_generator", _stored_digen_source_generator),
         mock.patch.object(benchmark_module, "run_initialization", lambda *_args, **_kwargs: initialization),
         tempfile.TemporaryDirectory() as output,
     ):
@@ -292,3 +332,20 @@ def complete_payload(scale_factor: float = 3, *, native: bool = False) -> dict[s
 
 def scheduled_payload(schedule: Schedule, ei1: float, ei2: float, scale_factor: float = 3) -> dict[str, Any]:
     return build_complete_payload(scale_factor, ei1=ei1, ei2=ei2, schedule=schedule)
+
+
+def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
+    rule = corpus_rule.load_data()
+    for section in ("execution", "config"):
+        payload.setdefault(section, {})["mode"] = "dataframe"
+    payload["platform"]["name"] = "Polars"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    block = payload["benchmark"]["tpcdi"]
+    etl, audit, key = block["etl"], block["audit"], "polars:dataframe"
+    etl["platform"] = "polars"
+    etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
+    etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
+    audit["engine"] = "duckdb-export"
+    audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"]
+    return payload

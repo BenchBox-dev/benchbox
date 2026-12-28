@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import re
+import runpy
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -24,6 +28,9 @@ AGGREGATOR_STEP_NAME = "lint-guard-summary"
 SETUP_STEP_NAMES = {"Install dependencies"}
 
 EXCLUDED_STEPS: dict[str, str] = {
+    "Check QuestDB table ownership and compare TPC-H money with DuckDB": (
+        "The hosted job provides a disposable pinned QuestDB service for live ownership and decimal checks."
+    ),
     "Run promoted regression reproducers": (
         "Promoted slow and medium regression reproducers; they are intentionally CI-gated, run here so they stay "
         "off the unit-test job's critical path, and are not silently represented by the fast local lane."
@@ -71,18 +78,16 @@ MERGE_GATE_GUARD_TOKENS = (
 )
 
 MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
+    ("ci.yml", "code-test", "Run local slow tests in changed files"): "test-changed-slow",
     ("ci.yml", "tuning-liveness", "Run real-CLI tuning liveness matrix"): "tuning-liveness-gate",
     ("ci.yml", "sql-execution-evidence", "Run the executed SQL comparison gate"): "sql-execution-gate",
+    ("ci.yml", "pr-uat-slice", "Run stage 1 of the release gate for seven local engines at scale 0.01"): "uat-sweep",
     ("ci.yml", "package-smoke", "Build package"): "test-package",
     ("ci.yml", "package-smoke", "Run the README first command from the built wheel"): "test-package",
     ("ci.yml", "ci-paths", "Check paths linked from the published site documentation"): "site-linked-paths-check",
     ("ci.yml", "ci-paths", "Check release content"): "release-check",
     ("ci.yml", "ci-paths", "Check changelog fragments"): "changelog-check",
-    (
-        "ci.yml",
-        "text-edit-verdict",
-        "Re-check the changelog entry against the edited title",
-    ): "changelog-check",
+    ("pr-hold.yml", "hold", "Require a changelog entry for the current title"): "changelog-check",
     ("ci.yml", "short-checks", "Enforce comment and docstring policy"): "comment-policy-check",
     ("ci.yml", "short-checks", "Enforce pinned notice drift"): "comment-policy-check",
     ("ci.yml", "api-contract-check", "Verify public API symbols against the released wheel"): "api-contract-check",
@@ -133,15 +138,23 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
-        "native-datagen-parity",
-        "Run TPC-DI at scale 0.01 from the built wheel and prove Java is never invoked",
+        "tpcdi-proof",
+        "Run TPC-DI at scale 0.01 on every admitted engine from the built wheel, prove "
+        "Java is never invoked and compare the warehouses",
     ): (
-        "Builds the wheel, installs it in a clean environment and runs the public scale 0.01 command with a failing "
-        "java shim first on PATH, so it has no Make target (the target count is capped); run it locally with "
-        "make heavy-run CMD='sh <script that puts scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and "
-        "BENCHBOX_JAVA_HOME, runs benchbox run --platform duckdb --benchmark tpcdi --scale 0.01 --phases "
-        "generate,load,power --platform-option allow_third_party_extensions=true, then "
-        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir>>'."
+        "Builds the wheel, installs it with each admitted engine at its qualified version in a clean environment and "
+        "runs the public scale 0.01 command on each engine listed by scripts/tpcdi/compare_cross_engine.py --cells "
+        "(container engines on their compose stack) with a failing java shim first on PATH, so it has no Make "
+        "target (the "
+        "target count is capped); run it locally with make heavy-run CMD='sh <script that puts "
+        "scripts/tpcdi/no_java_shim first on PATH, unsets JAVA_HOME and BENCHBOX_JAVA_HOME, and for each engine in "
+        "uv run -- python scripts/tpcdi/compare_cross_engine.py --cells runs benchbox run --platform <engine> "
+        "--benchmark tpcdi "
+        "--scale 0.01 "
+        "--phases generate,load,power with "
+        "BENCHBOX_TPCDI_WAREHOUSE_EXPORT set, then "
+        "uv run -- python scripts/tpcdi/check_subscale_result.py <output dir> and "
+        "uv run -- python scripts/tpcdi/compare_cross_engine.py on the exports>'."
     ),
     ("ci.yml", "native-datagen-parity", "Run the derived TPC consumer smoke suites on the shipped default"): (
         "Runs the derived TPC consumers' smoke suites on the shipped default backend against the pinned "
@@ -183,6 +196,55 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     (
         "ci.yml",
+        "tpcdi-proof",
+        "Prove a TPC-DI reader sees each step only before or after it during an incremental update",
+    ): (
+        "Reads the warehouse during a real SF 0.01 incremental update on DuckDB, DataFusion, ClickHouse Local and "
+        "Polars Delta, and after a mid-batch failure on each. Run locally with make heavy-run CMD='uv run -- "
+        "python -m pytest "
+        "-m resource_heavy -n 0 tests/integration/core/test_tpcdi_concurrent_reader_visibility.py'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Prove a TPC-DI reader sees each step only before or after it on this engine"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k <engine>'."
+    ),
+    (
+        "ci.yml",
+        "tpcdi-pyspark-readers",
+        "Prove PySpark SQL keeps readers, failed publications and wall-clock times right",
+    ): (
+        "Needs Java 17 or 21 and the Delta Lake jar in PYSPARK_SUBMIT_ARGS. Run locally with "
+        "make heavy-run CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_concurrent_reader_visibility.py -k pyspark_sql' "
+        "with BENCHBOX_REQUIRE_PYSPARK=1."
+    ),
+    ("ci.yml", "tpcdi-engine", "Check that values that cannot be converted fail the Stream Load"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
+        "tests/integration/platforms/test_tpcdi_stream_load_values_live.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Check that a Stream Load with a lost answer loads its rows exactly once"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run locally with "
+        'make heavy-run CMD=\'uv run -- python -m pytest -m "" -n 0 '
+        "tests/integration/platforms/test_stream_load_exactly_once_live.py -k <engine>'."
+    ),
+    ("ci.yml", "tpcdi-engine", "Run TPC-DI at scale 0.01 on this engine and compare the warehouse with DuckDB"): (
+        "Needs the engine's server from docker/<engine>/docker-compose.yml. With it running, run TPC-DI at scale "
+        "0.01 and pass the export to scripts/tpcdi/compare_cross_engine.py."
+    ),
+    (
+        "ci.yml",
+        "tpcdi-proof",
+        "Compare the TPC-DI DataFrame family on Polars, DataFusion, pandas, Dask and PySpark with the canonical SQL at scale 0.01",
+    ): (
+        "Generates TPC-DI staging at SF 0.01, runs the canonical SQL on DuckDB and compares the family-native "
+        "transforms on Polars, DataFusion, pandas and Dask with it after each phase. Run locally with make heavy-run "
+        "CMD='uv run -- python -m pytest -m resource_heavy -n 0 "
+        "tests/integration/core/test_tpcdi_dataframe_family_scale.py'."
+    ),
+    (
+        "ci.yml",
         "native-datagen-pin-parity",
         "Verify the new benchbox-datagen pin at SF 0.01, 0.1, 1 and 10 with result digests",
     ): (
@@ -191,6 +253,20 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "(the target count is capped); run it locally up to SF 1 with make heavy-run "
         "CMD='BENCHBOX_REQUIRE_NATIVE_DATAGEN=1 BENCHBOX_NATIVE_PARITY_SCALES=0.01,0.1,1 uv run -- "
         "python -m pytest tests/integration/test_native_datagen_backend.py -m slow -n 0'."
+    ),
+    (
+        "ci.yml",
+        "datagen-combined-tree",
+        "Run the reference, structural-bounds, stream-receipt and admission tests on the combined tree",
+    ): (
+        "Runs a fixed list of test files after the pull request's base branch is merged into its head in the CI "
+        "checkout. It has no Make target (the target count is capped at 192); to reproduce, merge origin/develop "
+        "into the branch and run uv run -- pytest on the step's file list. make test-fast does not cover it: it "
+        "selects only fast-marked tests on the head alone, and the list includes a medium-marked file."
+    ),
+    ("ci.yml", "datagen-combined-tree", "Merge the latest base branch into the head"): (
+        "Merges the pull request's base branch into its head inside the CI checkout and fails on a conflict; "
+        "run git merge origin/develop in a scratch worktree to reproduce."
     ),
     ("ci.yml", "ci-paths", "Guard SQLGlot adoption on a maintenance line"): (
         "Hosted check on pull requests into a release/X.Y.x line; it reads the pull request base and body, "
@@ -237,9 +313,6 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ),
     ("ci.yml", "windows-tests", "Run the selected and changed test files on Windows"): (
         "Windows-runner execution of the selected test files; the local macOS checkout has no Windows runner equivalent."
-    ),
-    ("ci.yml", "tpch-binary-framing", "Verify bundled dbgen binaries emit clean framing"): (
-        "Cross-platform macOS/Windows binary smoke; the local macOS checkout has no Windows runner equivalent."
     ),
     ("ci.yml", "medium-collect", "Compile sources in parallel before collection"): (
         "Hosted parallel bytecode warm-up for the collection job; it asserts nothing and a local checkout keeps its own __pycache__."
@@ -320,6 +393,10 @@ MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
         "Cache warm-up for the fast lane; it asserts nothing and only shortens collection in the step after it."
     ),
     ("ci.yml", "medium-test", "Run medium speed tier"): "Covered by the local `test-medium` target.",
+    ("ci.yml", "correctness-gate", "Load generated Delta and Iceberg tables on Spark 4.1"): (
+        "Needs PySpark 4.1 over the locked version and Delta and Iceberg packages from Maven; run the file with "
+        "`uv run --with 'pyspark==4.1.*'`."
+    ),
     ("ci.yml", "correctness-gate", "Run bounded real-result correctness gate"): (
         "Covered by the local `test-correctness-gate` target."
     ),
@@ -622,6 +699,68 @@ def test_guard_steps_follow_naming_convention() -> None:
         f"{GUARD_ID_PREFIX!r} + continue-on-error: true for guards, neither "
         "for setup/aggregator steps):\n  " + "\n  ".join(violations)
     )
+
+
+@pytest.mark.parametrize("mismatch", ["pyspark", "scala", "delta-spark"])
+def test_delta_cache_rejects_a_different_installed_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mismatch: str
+) -> None:
+    helper = runpy.run_path(str(REPO_ROOT / ".github/actions/tpcdi-engine/delta_jars.py"))
+    versions = dict(zip(("pyspark", "scala", "delta-spark"), helper["VERSIONS"], strict=True))
+    versions[mismatch] = "0.0.0"
+    for package in ("pyspark", "delta-spark"):
+        info = tmp_path / f"{package.replace('-', '_')}-{versions[package]}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Name: {package}\nVersion: {versions[package]}\n", encoding="utf-8")
+    jars = tmp_path / "pyspark" / "jars"
+    jars.mkdir(parents=True)
+    (jars / f"scala-library-{versions['scala']}.jar").touch()
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(SystemExit, match="Expected Spark/Scala/Delta"):
+        helper["cache_key"]()
+
+
+@pytest.mark.parametrize("statuses", [(503, 200), (404,), (200,)], ids=["transient", "permanent", "corrupt"])
+def test_delta_fetch_verifies_before_install_and_reuses_offline(
+    tmp_path: Path, statuses: tuple[int, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    fetch = runpy.run_path(str(REPO_ROOT / ".github/actions/tpcdi-engine/delta_jars.py"))["verified_jar"]
+    coordinate = "io.delta:delta-storage:4.5.0"
+    payload = b"test jar"
+    digest = hashlib.sha256(payload).hexdigest()
+    requests: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            requests.append(self.path)
+            self.send_response(statuses[min(len(requests), len(statuses)) - 1])
+            self.end_headers()
+            self.wfile.write(b"corrupt" if statuses == (200,) else payload)
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        repository = f"http://127.0.0.1:{server.server_port}"
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        try:
+            if len(statuses) == 1:
+                with pytest.raises(SystemExit) as failure:
+                    fetch(tmp_path, coordinate, digest, repository)
+                assert coordinate in str(failure.value)
+                assert repository in str(failure.value)
+                assert not list(tmp_path.iterdir())
+            else:
+                jar = fetch(tmp_path, coordinate, digest, repository)
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert requests == ["/io/delta/delta-storage/4.5.0/delta-storage-4.5.0.jar"] * len(statuses)
+    if len(statuses) > 1:
+        assert fetch(tmp_path, coordinate, digest, repository).read_bytes() == payload
+        jar.write_bytes(b"wrong cached version")
+        with pytest.raises(SystemExit, match="SHA-256 mismatch"):
+            fetch(tmp_path, coordinate, digest, repository)
 
 
 def test_lint_guard_summary_step_exists() -> None:

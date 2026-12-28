@@ -201,6 +201,8 @@ def test_streaming_compression_integration():
 
 @patch("benchbox.core.tpcds.generator.TPCDSDataGenerator._find_or_build_dsdgen")
 def test_generate_local_prefers_data_organization_over_compression(mock_find_dsdgen, tmp_path: Path):
+    from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
+
     dsdgen_exe = tmp_path / "dsdgen"
     dsdgen_exe.write_text("#!/bin/bash\necho 'mock dsdgen'", encoding="utf-8")
     dsdgen_exe.chmod(0o755)
@@ -215,29 +217,7 @@ def test_generate_local_prefers_data_organization_over_compression(mock_find_dsd
         data_organization=data_org,
         force_regenerate=True,
     )
+    generator.datagen_binding = BoundDatagenBackend("legacy")
 
-    raw_customer = tmp_path / "customer.dat"
-    raw_customer.write_text("1|name|\n", encoding="utf-8")
-    organized = tmp_path / "customer.parquet"
-    organized.write_text("placeholder", encoding="utf-8")
-
-    with (
-        patch.object(generator.validator, "should_regenerate_data", return_value=(True, None)),
-        patch.object(generator, "_prune_stale_table_artifacts", return_value=[]),
-        patch.object(generator, "_run_dsdgen_native", return_value=None),
-        patch.object(
-            generator, "_gather_existing_table_files", return_value={"customer": [raw_customer]}
-        ) as mock_gather,
-        patch.object(generator, "_apply_data_organization", return_value={"customer": [organized]}) as mock_apply,
-        patch.object(generator, "_compress_raw_dat_files") as mock_compress,
-        patch.object(generator, "_validate_file_format_consistency") as mock_validate,
-        patch.object(generator, "_write_manifest") as mock_manifest,
-    ):
-        result = generator._generate_local(tmp_path)
-
-    assert result == {"customer": [organized]}
-    assert mock_gather.call_args_list[0] == call(tmp_path, use_compression=False)
-    mock_apply.assert_called_once_with(tmp_path, {"customer": [raw_customer]})
-    mock_compress.assert_not_called()
-    mock_validate.assert_not_called()
-    mock_manifest.assert_called_once_with(tmp_path, {"customer": [organized]})
+    with pytest.raises(DatagenBackendError, match="legacy generators do not support organized output"):
+        generator._generate_local(tmp_path)

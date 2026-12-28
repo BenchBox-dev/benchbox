@@ -18,8 +18,10 @@ file	_project/scripts/preflight_targets.py
 file	scripts/path_filter_decision.py
 file	.github/path-filters.yml
 file	scripts/pr_arm.py
+file	scripts/pr_combined_tree.py
 file	scripts/pr_landing.py
 file	scripts/pr_open_rest.py
+file	scripts/pr_stale_base.py
 file	scripts/check_pr_attribution.py
 file	_project/scripts/batch_scope_paths.py
 file	_project/scripts/pyproject.toml
@@ -96,8 +98,18 @@ file	benchbox/core/results/schema_policy.py
 file	benchbox/core/results/timing_fields.py
 file	benchbox/core/results/subscale_policy.py
 file	benchbox/core/results/corpus_rule_data.json
+file	benchbox/utils/datagen_contract_registry.py
+file	benchbox/utils/datagen_contract_registry.json
+file	benchbox/utils/datagen_frozen_history.py
+file	benchbox/utils/datagen_contract.py
+file	benchbox/utils/datagen_scale_evidence.py
 prefix	benchbox/core/tpcdi/etl/
 file	benchbox/core/tpcdi/result_block.py
+file	benchbox/core/tpcdi/ci_cells.py
+file	scripts/tpcdi/compare_cross_engine.py
+file	scripts/tpcdi/select_evidence_engines.py
+file	scripts/tpcdi/evidence_rules.py
+file	scripts/tpcdi/local_server.py
 file	benchbox/core/tpcdi/sources/recount.py
 file	scripts/generate_corpus_rule_data.py
 file	scripts/corpus_compliance_snapshot.py
@@ -120,6 +132,7 @@ file	benchbox/core/results/environment.py
 file	_project/scripts/explorer_publish.py
 file	scripts/generate_corpus_inventory.py
 file	scripts/validate_submission.py
+file	scripts/verify_seed_intake.py
 file	scripts/site_inputs.py
 file	scripts/docs_history_filter.py
 file	scripts/check_docs_ownership.py
@@ -169,8 +182,7 @@ file	scripts/measure_sf1_sizes.py
 file	benchbox/utils/datagen_manifest.py
 file	benchbox/utils/datagen_version.py
 prefix	benchbox/utils/format_converters/
-file	scripts/ci_text_edit_verdict.py
-file	.github/workflows/ci-text-edit-refresh.yml
+file	scripts/scheduled_incident_report.py
 file	scripts/release_flow.py
 file	scripts/release_artifact_consumer.py
 file	scripts/release_admitted_dist.py
@@ -214,6 +226,7 @@ file	.github/sqlglot-delivery.json
 file	scripts/sqlglot_delivery.py
 file	.github/workflows/sqlglot-delivery.yml
 file	tests/unit/scripts/test_sqlglot_delivery.py
+file	tests/unit/scripts/test_sqlglot_delivery_medium.py
 file	tests/unit/scripts/test_check_line_sqlglot_adoption.py
 file	tests/unit/workflows/test_sqlglot_delivery_workflow.py
 file	tests/unit/utils/test_dialect_utils.py

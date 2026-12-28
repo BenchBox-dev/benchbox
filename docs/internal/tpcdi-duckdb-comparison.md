@@ -47,20 +47,20 @@ duckrun at that commit requires `duckdb>=1.5.4` and no upper bound. With DuckDB
 
 Everything below lives outside the repository, here under
 `~/Developer/benchmark_runs/tpcdi-duckdb-comparison/` (the 2026-11-22 run used
-`tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a DIGen
-output directory made by BenchBox.
+`tpcdi-dj-comparison/`). `$SF` is the scale factor and `$STAGING` is a staging
+directory made by BenchBox.
 
 1. Generate the staging with BenchBox through the heavy-work lock. The default
-   `benchbox-datagen` backend needs no Java; DIGen runs only with the explicit
-   legacy backend (Java 8 only: set `BENCHBOX_JAVA_HOME` to the Zulu 8 JDK under
-   `~/Developer/tpc-tools`):
+   `benchbox-datagen` backend needs no Java. The 2026-11-22 run used DIGen with
+   Java 8, which BenchBox no longer runs (no published BenchBox release
+   ran it):
 
    ```
    GEN='uv run python gen.py <run-dir>'
    make heavy-run CMD="$GEN"
    ```
 
-   where `gen.py` calls `TPCDIBenchmark(scale_factor=SF, output_dir=...).generate_digen_source_data()`.
+   where `gen.py` calls `TPCDIBenchmark(scale_factor=SF, output_dir=...).generate_source_data()`.
    The manifest hash of every staging is recorded in the results below.
 
 2. Clone and pin, then build the environment:
@@ -154,7 +154,11 @@ Per table present on both sides:
 
 `DImessages` is compared as counts per `(BatchID, MessageType, MessageSource,
 MessageText)`, so timestamps and message data are ignored, and the counts per
-batch and type are printed for both sides. With `--audit` each side runs the
+batch and type are printed for both sides. How often `Visibility_2` runs depends on
+how long a batch takes, so a batch whose `Visibility_2` groups are on one side only
+is accepted, and named in the output, when the other side has `Visibility_2` in
+another batch and none in this one, and this batch's sources and texts are the same
+as those the reporting side logs in its other batch. With `--audit` each side runs the
 official audit and every `(test, batch, description)` outcome is compared. A
 result other than OK on the left side is a finding even when the right side
 agrees, unless an `audit` entry accepts that exact pair.
@@ -234,9 +238,9 @@ transformations, with those tables and `DimTime` kept on both sides.
 
 DimTrade, FactCashBalances, FactHoldings and FactWatches are equal row for row,
 and so are the 52-week highs and lows with their dates. Of the PERatio
-differences at scale 3, 4464 are rows where the implementation falls back to
-Financial rows older than the four calendar quarters before the trading date
-and BenchBox stores no ratio, and 74 are rows where missing quarters change the
+differences at scale 3, 4464 are rows where BenchBox has a ratio and the
+implementation has none, because the company has no Financial row for the
+quarter of the trading date, and 74 are rows where missing quarters change the
 sum. BenchBox computes Yield and PERatio exactly and rounds half away from zero
 (on DuckDB through the `exact_decimal_quotients` rewrite); the implementation
 divides in DOUBLE, so at an exact half cent its value can round the other way.
@@ -251,14 +255,12 @@ audit on DuckDB in one invocation, through the DuckDB adapter:
 
 ```bash
 uv run -- python scripts/tpcdi/run_phases.py --scale-factor 3 \
-  --staging <DIGen output> --database <new .duckdb> --output <result .json> \
-  --allow-third-party-extensions
+  --staging <DIGen output> --database <new .duckdb> --output <result .json>
 ```
 
 The CLI was closed during this comparison. The adapter's load phase first checks the staging
 manifest, refusing staging that changed or was generated at another scale
-factor, and loads the extension that reads CustomerMgmt.xml; neither step is
-timed. It then runs initialization: it drops and
+factor; that step is not timed. It then runs initialization: it drops and
 recreates the warehouse and the raw staging tables, runs Appendix B for BatchID
 0 and stores the completion record's timestamp and the monotonic time taken
 when it commits. The power phase refuses to start unless initialization ran in
@@ -327,7 +329,7 @@ Rules where BenchBox follows the specification and the Databricks project does n
 The warehouses of the implementation that are on disk hold Batch 1 only, so the
 incremental dimension tables are not compared with them; the check is the
 official audit, run with `latest_batch=3` after both updates
-(`tests/integration/core/test_tpcdi_etl_incremental_dims_digen_output.py`).
+(`tests/integration/core/test_tpcdi_etl_incremental_dims_staging_output.py`).
 
 | Scale | Dimension audit rows not OK | DimCustomer rows added (Batch 2 / 3) | DimAccount rows added | Prospect rows inserted |
 |---|---|---|---|---|
@@ -366,7 +368,7 @@ order. Every raw-table read is filtered on the batch of the phase.
 
 The warehouses of the implementation that are on disk hold Batch 1 only, so these
 tables are checked by the official audit run with `latest_batch=3`
-(`tests/integration/core/test_tpcdi_etl_incremental_facts_digen_output.py`).
+(`tests/integration/core/test_tpcdi_etl_incremental_facts_staging_output.py`).
 
 ## Full three-batch power run (2026-11-28)
 
@@ -411,7 +413,7 @@ instead, set `BENCHBOX_TPCDI_STAGING_OUTPUTS` to `3=/absolute/path/to/sf3,5=/abs
 Each directory must contain its staging manifest. Check `make heavy-status`, then run:
 
 ```
-CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_digen_output.py'
+CHECK='uv run -- python -m pytest -n 0 -q -m tpcdi tests/integration/core/test_tpcdi_phases_staging_output.py'
 make heavy-run CMD="$CHECK"
 ```
 
@@ -421,13 +423,64 @@ staging itself; a deselection is not audit evidence.
 
 The 22 `Data visibility` audit rows have visibility messages to compare for the first
 time (Visibility_1 for Batches 1 and 3, Visibility_2 for Batch 2). Negative controls
-in `tests/integration/core/test_tpcdi_phases_digen_output.py` each make the run
+in `tests/integration/core/test_tpcdi_phases_staging_output.py` each make the run
 FAILED and are refused by `publish_admission`: an invalid trade type, a suppressed
 Batch 1 customer-tier alert, an extra Batch 2 customer-tier alert, one Trade row
 removed or the Batch 2 Customer file cut to one row in a copy of staging (manifest check
 bypassed), the incremental limit lowered to 0.001 s, Visibility_2 never run, and
 every gap made late. One missing Batch 2 Customer row is not caught: the audit
 requires at least the Audit table's row count and the prospect-only changes add rows.
+
+## Three-batch comparison (2026-12-23)
+
+`djouallah/tpcdi` at the pinned commit was compared with BenchBox `88620e0ecc`
+after the historical load and after each incremental update, over all 20 tables,
+at scale 3. It is a separate implementation, but it was the reference for
+adapting BenchBox's SQL to DuckDB, so a mistake shared by both would not show.
+
+| Item | Value |
+|---|---|
+| Data | `benchbox-datagen` 0.4.7, manifest `717a22942afaa7eb9197312fdec368c900b89e5526c54f9dd83beeab6a48bfc0` |
+| ETL SQL digest | `4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a` |
+| BenchBox DuckDB | 2.0.1 |
+| Their environment | dbt-core 1.12.8, dbt-duckdb 1.12.0, duckdb 1.5.6, otherwise as pinned above |
+
+Their code does not read the staging unchanged: it looks for
+`Batch1/CustomerMgmt_*.xml`. A second name, `CustomerMgmt_1.xml`, hard-linked to
+the same file was enough for all three batches and all 94 dbt tests; the split and
+the recount of step 3 were not applied. BenchBox ran its phase functions and the
+visibility queries (258 of 258 audit rows OK); their audit read 257 of 258, the
+listed customer tier alert.
+
+The harness exited **1 at all three snapshots**, both before and after the
+entries for this comparison were added to the list. With them, these differences
+stay unlisted:
+
+| Difference | After historical / update 1 / update 2 | Reading |
+|---|---|---|
+| `Audit` row `Generator ONE_YEAR_IN_MILLISECONDS`, `DValue` | 1 / 1 / 1 row | Accepted by the owner. Table 3.2.23 types `DValue` `SNUM(15,5)`, which cannot hold 31557600000. BenchBox stores NULL and records the value in `dvalues_not_stored`; the audit reads neither. |
+| `Prospect` rows only BenchBox keeps | 0 / 18 / 36 rows | Theirs drops agencies missing from the latest file (4.6.14.1). No entry: the warehouses cannot prove the kept row's columns. |
+| `DimCustomer` `CreditRating`, `NetWorth`, `MarketingNameplate` on expired records | 0 / 4 / 11 rows each | Theirs overwrites the record in place (4.4.1.3). No entry: nothing in either warehouse holds the old value. |
+
+Every other difference is accepted by the list: `IsCustomer` for inactive
+customers (4.5.15.1), demographics kept after an agency leaves the file
+(4.6.4.3), a history record for a change that comes only from the Prospect file
+(4.4.1.6.2) with the account, trade, holding, cash and watch keys that follow it,
+visibility rows written on another schedule (7.3.2), and alert rows written
+inside the phase, one per source row (4.5.11.3 allows that and one per symbol).
+
+The staging was regenerated and the differing rows of the run were checked
+against it: all 19 differing customers have BenchBox's demographics from the
+Prospect file of the right batch and no `Customer.txt` row; all 25 extra account
+records belong to them; the 36 kept prospects are in an earlier file and not in
+the latest; `IsCustomer` recomputed from the source files matches BenchBox on all
+15018 rows and differs from theirs on 337. **Rows on which both sides agree were
+not checked against the source files**, except `IsCustomer`.
+
+Not compared: other scales and engines, the adapter's `run_benchmark` path,
+timings, tables outside the 20, `DImessages` timestamps and message data,
+visibility row counts, surrogate security keys (compared as symbol and effective
+date), and exact column types and constraints.
 
 ## Results of the early run (2026-11-22)
 

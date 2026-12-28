@@ -86,7 +86,10 @@ class TestConnectWithDriverSelection:
             )
             result = adapter._connect_with_driver(application_name="Test", connect_timeout=10)
 
+        from psycopg.conninfo import make_conninfo
+
         mock_pg.connect.assert_called_once()
+        assert "dbname=test_db" in make_conninfo(**mock_pg.connect.call_args.kwargs)
         assert result is mock_conn
 
     def test_redshift_connector_call_includes_required_kwargs(self, _mock_redshift_deps):
@@ -1428,18 +1431,6 @@ class TestFilterValidFiles:
         assert len(result) == 1
 
 
-class TestValidateExternalTableRequirements:
-    def test_missing_s3_bucket_raises(self):
-        adapter = _make_adapter()
-        with pytest.raises(ValueError, match="S3 staging"):
-            adapter.validate_external_table_requirements()
-
-    def test_missing_iam_role_raises(self):
-        adapter = _make_adapter(staging_root="s3://bucket/prefix")
-        with pytest.raises(ValueError, match="IAM role"):
-            adapter.validate_external_table_requirements()
-
-
 class TestExecuteQuery:
     def test_successful_query_returns_result_dict(self):
         adapter = _make_adapter()
@@ -1448,13 +1439,12 @@ class TestExecuteQuery:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [("row1",), ("row2",)]
 
-        with patch.object(adapter, "_get_query_statistics", return_value={"execution_time_seconds": 0.1}):
-            result = adapter.execute_query(
-                connection=mock_conn,
-                query="SELECT 1",
-                query_id="Q1",
-                validate_row_count=False,
-            )
+        result = adapter.execute_query(
+            connection=mock_conn,
+            query="SELECT 1",
+            query_id="Q1",
+            validate_row_count=False,
+        )
 
         assert result["query_id"] == "Q1"
         assert result["rows_returned"] == 2
@@ -1485,13 +1475,12 @@ class TestExecuteQuery:
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = []
 
-        with patch.object(adapter, "_get_query_statistics", return_value={}):
-            result = adapter.execute_query(
-                connection=mock_conn,
-                query="SELECT * FROM empty_table",
-                query_id="Q2",
-                validate_row_count=False,
-            )
+        result = adapter.execute_query(
+            connection=mock_conn,
+            query="SELECT * FROM empty_table",
+            query_id="Q2",
+            validate_row_count=False,
+        )
 
         assert result["rows_returned"] == 0
 
@@ -1649,73 +1638,6 @@ class TestGetExistingTables:
 
         result = adapter._get_existing_tables(mock_conn)
         assert result == []
-
-
-class TestGetQueryStatistics:
-    def test_returns_empty_when_no_query_id(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (-1,)
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_returns_empty_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("no such table")
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_provisioned_parses_stl_query(self):
-        adapter = _make_adapter(host="my-cluster.us-east-1.redshift.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (12345,),
-            (12345, 5000000, 4000000, 1024, 512, 2, 2, 0),
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result.get("query_id") == "12345"
-        assert result.get("duration_microsecs") == 5000000
-        assert result.get("aborted") is False
-
-    def test_serverless_parses_sys_query_history(self):
-        adapter = _make_adapter(host="wg.123.us-east-1.redshift-serverless.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (99999,),
-            (99999, 3000000, 3000000, 0, 0, 1, 1, "success"),
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q2")
-        assert result.get("query_id") == "99999"
-        assert result.get("aborted") is False
-
-    def test_returns_empty_when_no_stats_row(self):
-        adapter = _make_adapter(host="my-cluster.us-east-1.redshift.amazonaws.com")
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_cursor.fetchone.side_effect = [
-            (12345,),
-            None,
-        ]
-
-        result = adapter._get_query_statistics(mock_conn, "Q3")
-        assert result == {}
 
 
 class TestNormalizeAndExtractTableName:
@@ -2518,96 +2440,6 @@ class TestGetPlatformInfoWlmPath:
         assert result["platform_version"] == version_row[0]
 
 
-class TestGetQueryStatistics:
-    def test_provisioned_path_returns_stats(self):
-        adapter = _make_adapter(host="mycluster.abc123.us-east-1.redshift.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 12345
-        stats_row = (query_id, 500000, 480000, 0, 0, 1, 1, 0)
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["query_id"] == str(query_id)
-        assert result["duration_microsecs"] == 500000
-        assert result["aborted"] is False
-
-    def test_serverless_path_returns_stats(self):
-        adapter = _make_adapter(host="wg.123456789.us-east-1.redshift-serverless.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 99999
-        stats_row = (query_id, 750000, 700000, 0, 0, 1, 1, "success")
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["query_id"] == str(query_id)
-        assert result["aborted"] is False
-
-    def test_serverless_aborted_status(self):
-        adapter = _make_adapter(host="wg.123456789.us-east-1.redshift-serverless.amazonaws.com")
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        query_id = 77777
-        stats_row = (query_id, 100, 100, 0, 0, 1, 1, "failed")
-
-        mock_cursor.fetchone.side_effect = [(query_id,), stats_row]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result["aborted"] is True
-
-    def test_no_query_id_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (-1,)
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_none_query_id_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = None
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_no_stats_row_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.side_effect = [(12345,), None]
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-    def test_exception_returns_empty(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.execute.side_effect = Exception("table not found")
-
-        result = adapter._get_query_statistics(mock_conn, "Q1")
-        assert result == {}
-
-
 class TestGetPlatformMetadata:
     def test_serverless_cluster_info_path(self):
         adapter = _make_adapter(host="wg.123456789.us-east-1.redshift-serverless.amazonaws.com")
@@ -2907,28 +2739,14 @@ class TestBuildExternalColumnDefinitions:
         with pytest.raises(ValueError, match="No columns found"):
             adapter._build_external_column_definitions(mock_benchmark, "lineitem")
 
-    def test_columns_with_no_name_skipped(self):
+    def test_column_without_a_name_raises(self):
         adapter = _make_adapter(s3_bucket="my-bucket", iam_role="arn:aws:iam::123:role/MyRole")
         mock_benchmark = MagicMock()
         mock_benchmark.get_schema.return_value = {
-            "lineitem": {
-                "columns": [
-                    {"name": "", "type": "INTEGER"},
-                    {"name": "l_orderkey", "type": "BIGINT"},
-                ]
-            }
+            "lineitem": {"columns": [{"name": "", "type": "INTEGER"}, {"name": "l_orderkey", "type": "BIGINT"}]}
         }
 
-        result = adapter._build_external_column_definitions(mock_benchmark, "lineitem")
-        assert "l_orderkey BIGINT" in result
-        assert result.startswith("l_orderkey")
-
-    def test_all_empty_names_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket", iam_role="arn:aws:iam::123:role/MyRole")
-        mock_benchmark = MagicMock()
-        mock_benchmark.get_schema.return_value = {"lineitem": {"columns": [{"name": "", "type": "INTEGER"}]}}
-
-        with pytest.raises(ValueError, match="No valid column definitions"):
+        with pytest.raises(ValueError, match="Column with empty name"):
             adapter._build_external_column_definitions(mock_benchmark, "lineitem")
 
     def test_happy_path_returns_column_defs(self):
@@ -2948,75 +2766,6 @@ class TestBuildExternalColumnDefinitions:
         assert "l_orderkey BIGINT" in result
         assert "l_extendedprice DECIMAL(15,2)" in result
         assert "l_shipdate DATE" in result
-
-
-class TestCreateExternalTables:
-    def test_parquet_path_creates_external_table(self, tmp_path):
-        adapter = _make_adapter(
-            s3_bucket="my-bucket",
-            iam_role="arn:aws:iam::123:role/MyRole",
-        )
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (100,)
-
-        parquet_file = tmp_path / "lineitem.parquet"
-        parquet_file.write_bytes(b"parquet_data")
-
-        mock_benchmark = MagicMock()
-        mock_benchmark.get_schema.return_value = {
-            "lineitem": {
-                "columns": [
-                    {"name": "l_orderkey", "type": "BIGINT"},
-                    {"name": "l_shipdate", "type": "DATE"},
-                ]
-            }
-        }
-
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value={"lineitem": [parquet_file]}),
-            patch.object(adapter, "_filter_valid_files", return_value=[parquet_file]),
-            patch.object(adapter, "_create_s3_client", return_value=MagicMock()),
-            patch.object(
-                adapter, "_upload_external_parquet_files_to_s3", return_value="s3://my-bucket/prefix/lineitem/"
-            ),
-        ):
-            table_stats, total_time, _ = adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
-
-        assert "lineitem" in table_stats
-        assert table_stats["lineitem"] == 100
-
-    def test_no_valid_files_raises_value_error(self, tmp_path):
-        adapter = _make_adapter(
-            s3_bucket="my-bucket",
-            iam_role="arn:aws:iam::123:role/MyRole",
-        )
-
-        mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
-        mock_benchmark = MagicMock()
-
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value={"lineitem": []}),
-            patch.object(adapter, "_filter_valid_files", return_value=[]),
-            patch.object(adapter, "_create_s3_client", return_value=MagicMock()),
-        ):
-            with pytest.raises(ValueError, match="No supported sources"):
-                adapter.create_external_tables(mock_benchmark, mock_conn, tmp_path)
-
-    def test_validate_external_table_requirements_no_bucket_raises(self):
-        adapter = _make_adapter()
-        with pytest.raises(ValueError, match="requires S3 staging"):
-            adapter.validate_external_table_requirements()
-
-    def test_validate_external_table_requirements_no_iam_role_raises(self):
-        adapter = _make_adapter(s3_bucket="my-bucket")
-        with pytest.raises(ValueError, match="requires IAM role"):
-            adapter.validate_external_table_requirements()
 
 
 class TestLoadDataDirectInsertPath:
@@ -3344,28 +3093,19 @@ class TestCacheControlReceiptPersistence:
         payload = RedshiftAdapter._redshift_compute_metadata({"number_of_nodes": 2}, {"num_compute_nodes": 2})
         assert "cache_control" not in payload
 
-    def test_explicitly_enabled_cache_records_receipt_without_session_probe(self):
-        from unittest.mock import Mock, patch
-
+    @pytest.mark.parametrize(("reported", "validated"), [("on", True), ("off", False)])
+    def test_enabled_cache_is_read_back_from_the_session(self, reported, validated):
         adapter = _make_adapter(disable_result_cache=False)
-        assert adapter._cache_control_receipt is None
+        connection = MagicMock()
+        connection.cursor.return_value.fetchone.return_value = (reported,)
+        adapter.configure_for_benchmark(connection, "olap")
 
-        mock_conn = Mock()
-        mock_conn.cursor.return_value = Mock()
-        with patch.object(adapter, "validate_session_cache_control") as mock_validate:
-            adapter.configure_for_benchmark(mock_conn, "olap")
-
-        mock_validate.assert_not_called()
-        assert adapter._cache_control_receipt == {
-            "validated": True,
-            "cache_disabled": False,
-            "settings": {"enable_result_cache_for_session": "ON"},
-            "warnings": [
-                "result cache explicitly left enabled (disable_result_cache=False); "
-                "timings measured under an enabled cache are not comparable clean evidence"
-            ],
-            "errors": [],
-        }
+        receipt = adapter._cache_control_receipt
+        assert receipt["validated"] is validated
+        assert receipt["cache_disabled"] is False
+        assert receipt["settings"] == {"enable_result_cache_for_session": reported}
+        assert bool(receipt["errors"]) is not validated
+        assert any("result cache explicitly left enabled" in text for text in receipt["warnings"]) is validated
 
     def test_enabled_receipt_flows_into_compute_metadata(self):
         from benchbox.platforms.cloud_shared import explicit_cache_enabled_receipt

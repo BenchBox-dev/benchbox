@@ -17,6 +17,7 @@ from benchbox.core.results.loader import (
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from benchbox.core.results.schema import build_plans_payload, build_result_payload, build_tuning_payload
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from tests.fixtures.result_dict_fixtures import make_benchmark_results, make_v2_result_dict, write_v2_result_file
 
 pytestmark = [
@@ -201,7 +202,7 @@ class TestLoadResultFile:
             json.dump(
                 {
                     "version": "2.0",
-                    "run_id": "test",
+                    "run_id": "test-run-001",
                     "plans_captured": 1,
                     "capture_failures": 0,
                     "queries": {
@@ -327,9 +328,7 @@ class TestLoadResultFile:
             load_result_file(result_file)
 
         assert message in str(exc_info.value)
-        assert "schema versions 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, and 2.12" in str(
-            exc_info.value
-        )
+        assert f"and {CURRENT_SCHEMA_VERSION}" in str(exc_info.value)
 
 
 class TestReconstructBenchmarkResults:
@@ -1176,7 +1175,7 @@ class TestTextPlanRoundTrip:
             json.dumps(
                 {
                     "version": "2.0",
-                    "run_id": "test",
+                    "run_id": "test-run-001",
                     "plans_captured": 1,
                     "capture_failures": 0,
                     "queries": {
@@ -1231,3 +1230,18 @@ class TestTextPlanRoundTrip:
 
         with pytest.raises(QueryExecutionContractError, match="Unknown legacy query-result fields"):
             query_execution_from_legacy_dict({"query_id": "1", "execution_time_ms": 1.0, "query_plan_rawx": "x"})
+
+
+@pytest.mark.parametrize("seed", [0, 19620718])
+def test_seed_survives_load_and_save(seed):
+    original = make_benchmark_results(
+        benchmark_id="tpch",
+        benchmark_name="tpch",
+        execution_metadata={"run_config": {"seed": seed}},
+    )
+    saved = build_result_payload(original)
+    resaved = build_result_payload(reconstruct_benchmark_results(saved))
+
+    assert saved["config"]["seed"] == seed
+    assert resaved["config"]["seed"] == seed
+    assert reconstruct_benchmark_results(resaved).execution_metadata["run_config"]["seed"] == seed

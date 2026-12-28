@@ -375,6 +375,8 @@ class DatabaseManager:
             raise PlatformOptionError(str(exc)) from exc
         if gateway_selector is not None:
             config.gateway = gateway_selector
+        if config.execution_mode is None:
+            config.execution_mode = overrides.get("execution_mode")
 
         platform_info = PlatformRegistry.get_platform_info(platform_lower)
         driver_package = config.driver_package or (platform_info.driver_package if platform_info else None)

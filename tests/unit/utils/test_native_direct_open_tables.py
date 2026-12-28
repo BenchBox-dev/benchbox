@@ -1,0 +1,418 @@
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from click.testing import CliRunner
+
+from benchbox.cli.main import cli
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
+from benchbox.core.data_organization.config import parse_file_layout
+from benchbox.core.nyctaxi.downloader import _TripDataDownloader
+from benchbox.core.results.integrity_validator import CheckStatus, ResultIntegrityValidator
+from benchbox.core.results.schema import build_result_payload
+from benchbox.core.runner import runner
+from benchbox.core.runner.conversion import FormatConversionOrchestrator
+from benchbox.core.runner.runner import _attach_datagen_version, _ensure_data_generated
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, SUPERSEDED_TABLES_FILENAME
+from benchbox.utils.datagen_version import resolve_manifest_datagen_hash
+from benchbox.utils.format_converters import ConversionOptions, DeltaConverter
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
+
+wheel = pytest.importorskip("benchbox_datagen")
+deltalake = pytest.importorskip("deltalake")
+pytest.importorskip("pyiceberg")
+
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.medium,
+    pytest.mark.skipif(
+        not hasattr(wheel.FileStat, "sha256"), reason="requires benchbox-datagen with per-file SHA-256 digests"
+    ),
+]
+
+
+def _config(name: str, table_format: str | None = None, codec: str = "snappy") -> BenchmarkConfig:
+    return BenchmarkConfig(
+        name=name,
+        display_name=name,
+        scale_factor=0.01,
+        options={
+            "datagen_backend": "native",
+            "datagen_backend_version": wheel.__version__,
+            **({"table_format": table_format, "table_format_compression": codec} if table_format else {}),
+        },
+    )
+
+
+def _partitioned(config: BenchmarkConfig, layout: str) -> BenchmarkConfig:
+    organization = {"output_format": "parquet", **parse_file_layout(layout)}
+    config.options.setdefault("benchmark_options", {})["data_organization"] = organization
+    return config
+
+
+def _benchmark(config: BenchmarkConfig, directory: Path) -> Any:
+    return get_benchmark_instance(config, benchmark_class=get_core_benchmark_class(config.name), output_dir=directory)
+
+
+def _generate(config: BenchmarkConfig, directory: Path) -> tuple[bool, bool]:
+    return _ensure_data_generated(_benchmark(config, directory), config)
+
+
+def _convert(name: str, directory: Path, target: str) -> None:
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        directory / MANIFEST_FILENAME,
+        directory,
+        target,
+        _benchmark(_config(name), directory).get_schema(),
+        ConversionOptions(compression="snappy"),
+    )
+
+
+def _manifest(directory: Path) -> dict[str, Any]:
+    return json.loads((directory / MANIFEST_FILENAME).read_text(encoding="utf-8"))
+
+
+def _read(path: Path, table_format: str) -> pa.Table:
+    if table_format == "delta":
+        return deltalake.DeltaTable(str(path)).to_pyarrow_table()
+    from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+
+    return open_static_iceberg_table(resolve_iceberg_metadata_file(path)).scan().to_arrow()
+
+
+def _ordered_by_id(table: pa.Table) -> pa.Table:
+    return table.sort_by(table.column_names[0])
+
+
+def _tables(directory: Path, table_format: str) -> dict[str, pa.Table]:
+    return {
+        table: _read(directory / data["formats"][table_format][0]["path"], table_format)
+        for table, data in _manifest(directory)["tables"].items()
+    }
+
+
+def _ordered(table: pa.Table) -> pa.Table:
+    keys = [(field.name, "ascending") for field in table.schema if not pa.types.is_nested(field.type)]
+    return table.sort_by(keys).combine_chunks()
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("name", ["tpch", "tpcds"])
+def test_converting_a_parquet_only_dataset_equals_converting_the_delimited_one(
+    tmp_path: Path, name: str, table_format: str
+) -> None:
+    results = {}
+    for source, requested in (("delimited", None), ("parquet", "parquet")):
+        directory = tmp_path / source
+        _generate(_config(name, requested), directory)
+        converted = CliRunner().invoke(
+            cli, ["convert", "--input", str(directory), "--format", table_format, "--benchmark", name]
+        )
+        assert converted.exit_code == 0, converted.output
+        results[source] = _tables(directory, table_format)
+    assert results["parquet"].keys() == results["delimited"].keys()
+    for table, expected in results["delimited"].items():
+        actual = results["parquet"][table]
+        assert actual.schema.names == expected.schema.names
+        assert actual.schema.types == expected.schema.types, table
+        assert _ordered(actual).equals(_ordered(expected)), table
+    assert not _generate(_config(name, "parquet"), tmp_path / "parquet")[0]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "ssb", "h2odb", "vector_search"])
+def test_a_direct_open_table_request_writes_only_the_tables_and_matches_the_converted_route(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, table_format: str
+) -> None:
+    converted = tmp_path / "converted"
+    _generate(_config(name, "parquet" if name == "vector_search" else None), converted)
+    _convert(name, converted, table_format)
+    expected = _tables(converted, table_format)
+    direct = tmp_path / "direct"
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the direct route wrote intermediate files")
+
+    monkeypatch.setattr(wheel, "write_tables", refuse)
+    assert _generate(_config(name, table_format), direct)[0]
+
+    manifest = _manifest(direct)
+    assert manifest["formats"] == [table_format]
+    table_directories = [direct / data["formats"][table_format][0]["path"] for data in manifest["tables"].values()]
+    for path in direct.rglob("*"):
+        if path.is_file() and path.name != MANIFEST_FILENAME:
+            assert any(path.is_relative_to(directory) for directory in table_directories), path
+    actual = _tables(direct, table_format)
+    assert actual.keys() == expected.keys()
+    for table, rows in expected.items():
+        assert actual[table].column_names == rows.column_names
+        assert _ordered(actual[table].cast(rows.schema)).equals(_ordered(rows)), table
+
+    stamps = {path: path.stat().st_mtime_ns for path in direct.rglob("*") if path.is_file()}
+    assert _generate(_config(name, table_format), direct) == (False, True)
+    _convert(name, direct, table_format)
+    assert {path: path.stat().st_mtime_ns for path in direct.rglob("*") if path.is_file()} == stamps
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_data_cached_by_the_converting_route_is_regenerated_once_and_keeps_user_files(
+    tmp_path: Path, table_format: str
+) -> None:
+    _generate(_config("tpch"), tmp_path)
+    _convert("tpch", tmp_path, table_format)
+    mine = tmp_path / "mine.tbl"
+    mine.write_text("keep")
+
+    assert _generate(_config("tpch", table_format), tmp_path)[0]
+
+    assert mine.read_text(encoding="utf-8") == "keep"
+    assert [path.name for path in tmp_path.rglob("*.tbl")] == [mine.name]
+    assert not (tmp_path / "lineitem").exists()
+    assert not _generate(_config("tpch", table_format), tmp_path)[0]
+
+    assert _generate(_config("tpch", "parquet"), tmp_path)[0]
+    assert (tmp_path / "lineitem.parquet").is_file()
+    assert mine.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_damaged_direct_table_is_repaired_without_rewriting_the_others(tmp_path: Path, table_format: str) -> None:
+    config = _config("ssb", table_format)
+    _generate(config, tmp_path)
+    paths = {
+        table: tmp_path / data["formats"][table_format][0]["path"]
+        for table, data in _manifest(tmp_path)["tables"].items()
+    }
+    damaged = next(paths["customer"].rglob("*.parquet"))
+    damaged.write_bytes(b"damaged")
+    healthy = {path: path.stat().st_mtime_ns for path in paths["supplier"].rglob("*") if path.is_file()}
+
+    assert _generate(config, tmp_path)[0]
+
+    repaired = tmp_path / _manifest(tmp_path)["tables"]["customer"]["formats"][table_format][0]["path"]
+    assert _read(repaired, table_format).num_rows == 300
+    assert {path: path.stat().st_mtime_ns for path in healthy} == healthy
+    assert not _generate(config, tmp_path)[0]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_table_with_a_time_column_is_converted_while_the_others_are_written_directly(
+    tmp_path: Path, table_format: str
+) -> None:
+    config = _config("coffeeshop", table_format)
+    _generate(config, tmp_path)
+    assert [path.name.split(".")[0] for path in tmp_path.glob("*.csv*")] == ["order_lines"]
+    _convert("coffeeshop", tmp_path, table_format)
+    order_lines = _tables(tmp_path, table_format)["order_lines"]
+    assert order_lines.schema.field("order_time").type in (pa.string(), pa.large_string())
+    assert not _generate(config, tmp_path)[0]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_parquet_vector_column_stays_a_list_when_converted(tmp_path: Path, table_format: str) -> None:
+    _generate(_config("vector_search", "parquet"), tmp_path)
+    expected = pq.read_table(tmp_path / "vectors.parquet")
+
+    _convert("vector_search", tmp_path, table_format)
+
+    converted = _tables(tmp_path, table_format)["vectors"]
+    assert _ordered_by_id(converted).column(1).to_pylist() == _ordered_by_id(expected).column(1).to_pylist()
+
+
+def test_parquet_sources_are_read_in_small_batches(tmp_path: Path) -> None:
+    path = tmp_path / "numbers.parquet"
+    pq.write_table(pa.table({"n": range(20_000)}), path)
+
+    batches = list(DeltaConverter().iter_record_batches([path], {"columns": [{"name": "n", "type": "BIGINT"}]}))
+
+    assert sum(batch.num_rows for batch in batches) == 20_000
+    assert max(batch.num_rows for batch in batches) <= 4096
+
+
+@pytest.mark.parametrize("name", ["tpch", "tpcds", "tpch_skew", "vector_search"])
+def test_a_direct_dataset_keeps_the_data_identity_of_the_plain_one(tmp_path: Path, name: str) -> None:
+    _generate(_config(name), tmp_path / "plain")
+    _generate(_config(name, "delta"), tmp_path / "direct")
+    plain, direct = _manifest(tmp_path / "plain"), _manifest(tmp_path / "direct")
+
+    assert direct.get("data_generation_identity_hash") == plain.get("data_generation_identity_hash")
+    assert resolve_manifest_datagen_hash(direct, table_format="delta") == resolve_manifest_datagen_hash(plain)
+    assert not _generate(_config(name, "delta"), tmp_path / "direct")[0]
+
+
+def test_flightdata_reuses_only_the_requested_format_and_codec(tmp_path: Path) -> None:
+    requests = [("delta",), ("iceberg",), ("parquet",), (), ("delta",), ("delta", "zstd"), ()]
+    for request_ in requests:
+        config = _config("flightdata", *request_)
+
+        assert _generate(config, tmp_path)[0], request_
+
+        manifest = _manifest(tmp_path)
+        assert manifest["formats"] == [request_[0] if request_ else "tbl"]
+        if "zstd" in request_:
+            assert manifest["data_organization"]["compression"] == "zstd"
+        assert not _generate(config, tmp_path)[0], request_
+
+
+def test_flightdata_reuses_only_the_requested_layout(tmp_path: Path) -> None:
+    for layout in ("partition=flights.month", None, "partition=flights.month", "partition=flights.year", None):
+        config = _config("flightdata", "parquet")
+        config = _partitioned(config, layout) if layout else config
+
+        assert _generate(config, tmp_path)[0], layout
+        assert ("data_organization" in _manifest(tmp_path)) is bool(layout)
+        assert not _generate(config, tmp_path)[0], layout
+
+
+def test_nyctaxi_accepts_only_synthetic_data_of_the_requested_format_codec_and_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreachable(*args: Any) -> Any:
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unreachable)
+    requests = [(), ("parquet",), ("parquet", "zstd"), ("delta",), ("delta", "zstd"), ("iceberg",)]
+    requests.append(("parquet", "partition=trips.vendor_id"))
+    benchmarks = {}
+    for request_ in requests:
+        config = _config("nyctaxi", *(value for value in request_ if "=" not in value))
+        config.options["benchmark_options"] = {"allow_synthetic_fallback": True}
+        config = _partitioned(config, request_[-1]) if request_ and "=" in request_[-1] else config
+        benchmarks[request_] = _benchmark(config, tmp_path / "-".join(("data", *request_)))
+        benchmarks[request_].generate_data()
+
+    for cached in requests:
+        manifest = _manifest(benchmarks[cached].output_dir)
+        accepted = [name for name, item in benchmarks.items() if item.manifest_matches_datagen_identity(manifest)]
+        assert accepted == [cached]
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_vector_result_from_a_direct_table_has_a_valid_identity(tmp_path: Path, table_format: str) -> None:
+    config = _config("vector_search", table_format)
+    benchmark = _benchmark(config, tmp_path)
+    _ensure_data_generated(benchmark, config)
+    result = make_benchmark_results(
+        benchmark_id="vector_search", benchmark_name="Vector Search", platform="DuckDB", scale_factor=0.01
+    )
+
+    result = _attach_datagen_version(result, benchmark, config=config)
+
+    report = ResultIntegrityValidator().validate(build_result_payload(result))
+    assert not [
+        check for check in report.checks if check.name == "vector_dimensions" and check.status == CheckStatus.FAIL
+    ]
+
+
+def _generations(directory: Path) -> set[Path]:
+    return set(directory.glob("organized/*/*/*"))
+
+
+def _current(directory: Path, table_format: str) -> set[Path]:
+    return {directory / data["formats"][table_format][0]["path"] for data in _manifest(directory)["tables"].values()}
+
+
+def test_replaced_direct_tables_are_removed(tmp_path: Path) -> None:
+    for table_format, codec in [("delta", "snappy"), ("iceberg", "snappy"), ("delta", "zstd")]:
+        _generate(_config("ssb", table_format, codec), tmp_path)
+        assert _generations(tmp_path) == _current(tmp_path, table_format)
+    _generate(_config("ssb"), tmp_path)
+    assert not _generations(tmp_path)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("repaired", [False, True])
+def test_a_replaced_direct_table_holding_a_users_file_is_kept(
+    tmp_path: Path, table_format: str, repaired: bool
+) -> None:
+    _generate(_config("ssb", table_format), tmp_path)
+    paths = {path.name: path for path in _current(tmp_path, table_format)}
+    metadata = paths["customer"] / ("_delta_log" if table_format == "delta" else "metadata")
+    if repaired:
+        notes = [next(paths["customer"].glob("data-*")) / "notes.txt"]
+    else:
+        notes = [paths["customer"] / "notes.txt", metadata / "notes.txt"]
+    for note in notes:
+        note.write_text("mine", encoding="utf-8")
+    if repaired:
+        next(paths["customer"].rglob("*.parquet")).write_bytes(b"damaged")
+        _generate(_config("ssb", table_format), tmp_path)
+
+    _generate(_config("ssb"), tmp_path)
+
+    assert [note.read_text(encoding="utf-8") for note in notes] == ["mine"] * len(notes)
+    assert _generations(tmp_path) == {paths["customer"]}
+
+
+def test_a_run_killed_before_the_removal_leaves_it_to_the_next_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    remove = runner.remove_superseded_tables
+
+    def killed(output_dir: Path) -> None:
+        if (output_dir / MANIFEST_FILENAME).is_file() and _manifest(output_dir)["formats"] == ["iceberg"]:
+            raise KeyboardInterrupt
+        remove(output_dir)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "remove_superseded_tables", killed)
+        with pytest.raises(KeyboardInterrupt):
+            _generate(_config("ssb", "iceberg"), tmp_path)
+    assert len(_generations(tmp_path)) == 10
+
+    assert not _generate(_config("ssb", "iceberg"), tmp_path)[0]
+
+    assert _generations(tmp_path) == _current(tmp_path, "iceberg")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_direct_table_folders_follow_the_umask(tmp_path: Path) -> None:
+    previous = os.umask(0o022)
+    try:
+        _generate(_config("ssb", "delta"), tmp_path)
+    finally:
+        os.umask(previous)
+    for table in _current(tmp_path, "delta"):
+        assert table.parent.stat().st_mode & 0o777 == 0o755
+
+
+def test_converting_a_direct_dataset_names_the_request_that_regenerates_it(tmp_path: Path) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+
+    with pytest.raises(DatagenBackendError, match="--table-format parquet"):
+        _convert("ssb", tmp_path, "parquet")
+
+
+def test_a_legacy_run_over_a_direct_dataset_leaves_the_folder_usable(tmp_path: Path) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    legacy = _config("ssb")
+    legacy.options = {"datagen_backend": "legacy"}
+
+    assert _generate(legacy, tmp_path)[0]
+    assert _generate(_config("ssb"), tmp_path)[0]
+    assert _generate(_config("ssb", "delta"), tmp_path)[0]
+
+
+@pytest.mark.parametrize(
+    "record", ["not json", '{"organized/delta/gone/customer": 1}', '{"organized/delta/gone/customer": {}}', "[1]"]
+)
+def test_an_unusable_cleanup_record_is_dropped_without_removing_anything(tmp_path: Path, record: str) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    tables = _generations(tmp_path)
+    path = tmp_path / SUPERSEDED_TABLES_FILENAME
+    path.write_text(record, encoding="utf-8")
+
+    assert not _generate(_config("ssb", "delta"), tmp_path)[0]
+
+    assert not path.exists()
+    assert _generations(tmp_path) == tables

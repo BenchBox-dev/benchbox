@@ -201,6 +201,13 @@ then reports the local review as unavailable, pushes the update to the same pull
 request and marks it. `make pr-arm` waits until the hosted review-gate passes
 for the new head, and that gate still checks the edit state.
 
+A contributor's fork pull request cannot be handed off. The command stops before
+any push when the branch contains the head of an open fork pull request or
+tracks a branch outside this repository, and when the open pull requests cannot
+be listed. Run `make pr-preflight` locally and follow the fork section of
+`docs/internal/pr-triage.md`. An approved copy of a fork pull request has the
+same limit while the original is open.
+
 ```bash
 make cloud-handoff
 make cloud-handoff ACTION=wait SHA=<the SHA it printed>
@@ -221,8 +228,30 @@ with the prompt in `scripts/cloud_handoff_prompt.txt`; `DRY_RUN=1` prints that
 prompt without pushing. `MODEL=` and `EFFORT=` pass `--model` and `--effort`
 to the CLI; otherwise the account defaults apply. The review inside
 `make pr-open` uses its own pinned models, so these settings do not change
-review quality. A session reports the model it runs on, but not its effort
-level.
+review quality. The final report names the model IDs in the session transcript
+and the session's CLI version, but not its effort level.
+
+`MODEL=` takes an alias such as `sonnet`, which moves to newer models over
+time, or a full model ID such as `claude-sonnet-5-6`, which does not. The
+aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
+the 5.5 models in the versions just before it. Keep the local CLI current, and
+check the model in the final report.
+
+If a report already exists for this commit, a new handoff refuses to start.
+Run the printed `ACTION=wait` command to follow the existing session or
+read its final result. Retry only after the old report is gone. If the session
+stopped without a final report, confirm it has ended before submitting a new
+commit. A stale pending report is never automatically deleted.
+
+If no session ID appears, check the client status and the number of bytes
+received. The diagnostic omits terminal contents because they can contain
+private information. Even if the client exited, check https://claude.ai/code
+for an existing session before trying again.
+
+The target prints the session link and the wait command as soon as the session
+exists. If it then exits 2 because the first report could not be pushed, the
+session is still running: do not start another one. `ACTION=wait` still finds
+the final report.
 
 The session reports on the branch `cloud-handoff/<sha>`, each report a commit
 with an empty tree whose message starts with `<state>: <description>`:
@@ -235,8 +264,15 @@ refuses commit-status writes, while pushes work; no workflow runs on these
 branches.
 
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
-It polls the report branch, prints the final report, deletes the report branch,
-and exits 0 for success, 1 for failure, or 3 when no final report arrives
+It prints the commit before polling. If the branch is missing for five minutes,
+check the SHA and whether another wait already consumed the result. A failed
+read is not a missing branch. Each poll has up to 30 seconds, with up to
+15 seconds reserved for the last read. If the first report push failed, open the
+session link and repeat the wait rather than starting another session.
+
+The wait prints the final report and removes it only if the branch still
+points at that report. A failed removal warns without changing the result.
+The command exits 0 for success, 1 for failure, or 3 when no final report arrives
 within `TIMEOUT` minutes (default 90). On `success`, it reads the reported pull
 request and exits 1 if its branch or commit does not match, or if its title
 or body carries agent or service attribution. The cloud session must not edit

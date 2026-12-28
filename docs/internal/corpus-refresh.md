@@ -54,12 +54,25 @@ A seed PR whose files the review policy's `validated_additions` entry covers is 
 After the develop PR merges, nothing else needs to run: `develop:results-data/` is
 the only accepted corpus.
 
+A seed PR cannot be rebased or have `develop` merged into it, because intake accepts only the
+workflow's own commit. Merge an open seed PR before your own change to `publication/ledger-seed.json`,
+`results-data/compliance-classes.json` or `results-data/corpus-inventory.json`. If a seed PR conflicts,
+close it, dispatch a fresh seed, and state in the new PR why the results were measured again.
+
 `Seed intake handoff` runs when `CI` completes for a pull request. It requests
 review only when the `results-data` job succeeded on the exact current head of
 an open same-repository pull request against `develop` that adds files the
 review policy leaves unread. It rechecks the pull request's head before
 dispatch, so a failed job, a closed pull request, a fork, or a head that moved
 since the job ran leaves the ordinary review path in place.
+
+The seed workflow opens its pull request as a draft, and the review skips
+drafts, so no review runs before `results-data` has passed. When the handoff
+requests review for a draft on a `chore/seed-corpus-` branch, it first marks
+the pull request ready. The first review on that head then finds
+`results-data` green and reads the metadata only. A review that started first
+would read the bundles as code, and a large seed would stop as too large to
+review on that head. The handoff leaves any other draft alone.
 
 ## Freshness ownership
 

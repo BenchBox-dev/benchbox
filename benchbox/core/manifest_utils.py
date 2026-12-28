@@ -26,6 +26,7 @@ def write_generator_manifest(
         compression=resolve_compression_metadata(generator),
         parallel=1,
         seed=None,
+        extra_metadata=getattr(generator, "extra_manifest_metadata", None),
     )
 
     for table, path in table_paths.items():

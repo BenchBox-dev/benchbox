@@ -108,11 +108,16 @@ def _run_preflight(
 ) -> tuple[list[str], str]:
     work = tmp_path / "work"
     (work / "scripts").mkdir(parents=True)
+    (work / "_project" / "scripts").mkdir(parents=True)
     shutil.copy(ROOT / "Makefile", work / "Makefile")
     shutil.copy(ROOT / ".gitignore", work / ".gitignore")
     shutil.copytree(ROOT / "make", work / "make")
     for helper in ("check_primary_clone_clean.sh", "make_timing_shell.sh", "preflight_receipt.py"):
         shutil.copy(ROOT / "scripts" / helper, work / "scripts" / helper)
+    shutil.copy(
+        ROOT / "_project" / "scripts" / "preflight_targets.py",
+        work / "_project" / "scripts" / "preflight_targets.py",
+    )
     (work / "_project" / "decisions").mkdir(parents=True)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -136,7 +141,7 @@ def _run_preflight(
     )
     git_stub.chmod(0o755)
     _git(work, "init", "-q", "-b", "main")
-    _git(work, "add", ".gitignore", "Makefile", "make", "scripts")
+    _git(work, "add", ".gitignore", "Makefile", "make", "scripts", "_project/scripts/preflight_targets.py")
     _git(work, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
     args = ["make", "-s", "pr-preflight"]
     if base is not None:

@@ -15,6 +15,7 @@ from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline
 from benchbox.core.results.builder import RunConfigInput
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import reconstruct_benchmark_results
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -61,7 +62,7 @@ def mixed_corpus(tmp_path_factory: pytest.TempPathFactory) -> Path:
     default = _export_rerun(POLARS_LEGACY, bundles, "rerun-default", 1, engine="default")
     streaming = _export_rerun(POLARS_LEGACY, bundles, "rerun-streaming", 2, engine="streaming")
     rerun_duckdb = _export_rerun(DUCKDB_LEGACY, bundles, "rerun-duckdb", 3)
-    assert [default["version"], streaming["version"], rerun_duckdb["version"]] == ["2.12"] * 3
+    assert [default["version"], streaming["version"], rerun_duckdb["version"]] == [CURRENT_SCHEMA_VERSION] * 3
     assert default["platform"]["variant"] == "polars-df"
     assert streaming["platform"]["variant"] == "polars-df+streaming"
     assert rerun_duckdb["platform"]["variant"] == "duckdb"

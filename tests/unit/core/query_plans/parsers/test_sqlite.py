@@ -43,7 +43,7 @@ def test_operator_type_and_details_helpers():
     assert parser._infer_operator_type("COMPOUND SUBQUERY") == "UNION"
     assert parser._infer_operator_type("something else") == "OTHER"
 
-    details = parser._extract_details("SEARCH TABLE orders USING INDEX idx_orders LEFT JOIN")
+    details = parser._extract_details("SEARCH TABLE orders USING INDEX idx_orders (o_id=?) LEFT-JOIN")
     assert details["table_name"] == "orders"
     assert details["index_name"] == "idx_orders"
     assert details["join_type"] == "left"

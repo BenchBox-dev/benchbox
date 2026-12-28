@@ -130,8 +130,17 @@ class AIPrimitivesBenchmark(BaseBenchmark):
             **self._compression_kwargs,
         )
         bound_backend = resolve_bound_backend(self)
-        bind_datagen_backend(tpch, bound_backend.name or "legacy", bound_backend.version)
+        bind_datagen_backend(
+            tpch,
+            bound_backend.name or "legacy",
+            bound_backend.version,
+            table_format=bound_backend.table_format,
+            parquet_codec=bound_backend.parquet_codec,
+        )
         return tpch
+
+    def _validate_source_layout(self) -> None:
+        self._source_benchmark().data_generator.validate_native_organization()
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         return self._source_benchmark().data_generator.manifest_matches_datagen_identity(manifest)

@@ -423,7 +423,7 @@ def test_json_sort_keys_are_split_with_their_own_direction() -> None:
 
     assert root.sort_keys == [
         {"expr": "count_star()", "direction": "DESC"},
-        {"expr": "c_orders.c_count", "direction": "DESC"},
+        {"expr": "c_orders.c_count NULLS LAST", "direction": "DESC"},
         {"expr": "n_name", "direction": "ASC"},
     ]
     assert root.limit_count is None

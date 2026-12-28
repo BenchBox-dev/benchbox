@@ -1,0 +1,4 @@
+Limit value: 5 skip-rows: 0 take-rows: 5
+    PageFrame
+        Row forward scan
+        Frame forward scan on: orders

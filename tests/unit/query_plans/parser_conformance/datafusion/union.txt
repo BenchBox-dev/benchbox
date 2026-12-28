@@ -1,0 +1,8 @@
+logical_plan | Union
+             |   TableScan: orders projection=[o_id]
+             |   Projection: customers.c_id AS o_id
+             |     TableScan: customers projection=[c_id]
+physical_plan | UnionExec
+              |   DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id], file_type=parquet
+              |   DataSourceExec: file_groups={1 group: [[data/customers.parquet]]}, projection=[c_id@0 as o_id], file_type=parquet
+              |

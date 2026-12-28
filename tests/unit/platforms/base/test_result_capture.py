@@ -174,6 +174,7 @@ class TestExecuteQueryWithPlanCapture:
 
 
 class _MetadataHost(ExecutionEngineHook, ResultCaptureMixin):
+    database_was_reused = False
     table_mode = "native"
     external_format = None
 
@@ -199,6 +200,8 @@ class _MetadataHost(ExecutionEngineHook, ResultCaptureMixin):
         ("tpch", None, "qgen -d (TPC-H default substitution parameters)"),
         ("TPC-H", 17039360, "qgen -r (17039360 + 1000 * stream_id)"),
         ("tpch", 42, "qgen -r (42 + 1000 * stream_id)"),
+        ("tpchavoc", 42, "Q6/Q19: qgen -r (42 + 1000 * stream_id)"),
+        ("TPC-Havoc", None, "Q6/Q19: qgen -d (TPC-H default substitution parameters)"),
     ],
 )
 def test_sql_metadata_records_the_bound_tpch_parameter_set(name, seed, expected):
@@ -216,6 +219,21 @@ def test_sql_metadata_records_the_bound_tpch_parameter_set(name, seed, expected)
         execution_metadata=metadata,
     )
     assert build_result_payload(result)["config"]["query_parameters"] == expected
+
+
+@pytest.mark.parametrize("name", ["tpcds_obt", "read_primitives"])
+@pytest.mark.parametrize(
+    "run_config,expected",
+    [
+        ({"test_execution_type": "power", "iterations": 5}, 5),
+        ({"test_execution_type": "combined", "iterations": 5}, 5),
+        ({"test_execution_type": "combined", "iterations": 5, "_effective_execution_type": "power"}, 1),
+        ({"test_execution_type": "standard", "iterations": 5}, 1),
+    ],
+)
+def test_requested_iterations_match_what_the_run_planned(name, run_config, expected):
+    metadata, _, _ = _MetadataHost()._build_execution_metadata({"benchmark_name": name, **run_config})
+    assert metadata["requested_iterations"] == expected
 
 
 def test_other_sql_benchmarks_keep_their_existing_metadata_shape():

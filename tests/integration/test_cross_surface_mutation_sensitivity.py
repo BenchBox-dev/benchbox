@@ -33,6 +33,7 @@ pytestmark = [
 
 
 _TARGETS: dict[str, str] = {
+    "vector_search": "Q1",
     "ssb": "Q3.1",
     "amplab": "4",
     "coffeeshop": "SA1",

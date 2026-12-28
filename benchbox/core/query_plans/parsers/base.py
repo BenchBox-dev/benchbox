@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
 from benchbox.core.errors import PlanParseError
@@ -187,26 +187,23 @@ class QueryPlanParser(ABC):
         normalized = re.sub(r"[^a-z0-9]+", "_", operator_type.lower())
         return f"{normalized}_{self._operator_id_counter}"
 
-    def _harmonize_join_type(self, native_join_type: str) -> JoinType:
-        normalized = native_join_type.lower().strip()
-
-        if "inner" in normalized:
-            return JoinType.INNER
-        elif "left" in normalized or "left outer" in normalized:
-            return JoinType.LEFT
-        elif "right" in normalized or "right outer" in normalized:
-            return JoinType.RIGHT
-        elif "full" in normalized or "full outer" in normalized:
-            return JoinType.FULL
-        elif "cross" in normalized:
-            return JoinType.CROSS
-        elif "semi" in normalized:
-            return JoinType.SEMI
-        elif "anti" in normalized:
-            return JoinType.ANTI
-        else:
-            logger.debug("Unknown join type '%s', defaulting to INNER", native_join_type)
-            return JoinType.INNER
+    def _harmonize_join_type(self, native_join_type: str) -> JoinType | None:
+        normalized = native_join_type.lower()
+        for keyword, join_type in (
+            ("semi", JoinType.SEMI),
+            ("anti", JoinType.ANTI),
+            ("mark", JoinType.MARK),
+            ("single", JoinType.SINGLE),
+            ("inner", JoinType.INNER),
+            ("left", JoinType.LEFT),
+            ("right", JoinType.RIGHT),
+            ("full", JoinType.FULL),
+            ("cross", JoinType.CROSS),
+        ):
+            if keyword in normalized:
+                return join_type
+        logger.debug("Unknown join type '%s'", native_join_type)
+        return None
 
     def _harmonize_operator_type(self, native_operator: str) -> LogicalOperatorType:
         normalized = native_operator.lower().strip()
@@ -280,6 +277,44 @@ class QueryPlanParser(ABC):
                     pass
 
         return cost, rows
+
+    @staticmethod
+    def _require_plan_text(explain_output: str) -> None:
+        if not explain_output or not explain_output.strip():
+            raise ValueError("Empty EXPLAIN output")
+        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
+            raise ValueError("EXPLAIN returned an error message, not a plan")
+
+    @staticmethod
+    def _linked_roots(
+        nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> list[LogicalOperator]:
+        roots: list[LogicalOperator] = []
+        ancestors: list[tuple[int, LogicalOperator]] = []
+        for node in nodes:
+            operator = convert(node)
+            while ancestors and ancestors[-1][0] >= node[depth_key]:
+                ancestors.pop()
+            siblings = ancestors[-1][1].children if ancestors else roots
+            siblings.append(operator)
+            ancestors.append((node[depth_key], operator))
+        if not roots:
+            raise ValueError("Could not determine root operator")
+        return roots
+
+    @classmethod
+    def _tree_from_last_root(
+        cls, nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> LogicalOperator:
+        return cls._linked_roots(nodes, depth_key, convert)[-1]
+
+    @classmethod
+    def _tree_under_first_root(
+        cls, nodes: list[dict[str, Any]], depth_key: str, convert: Callable[[dict[str, Any]], LogicalOperator]
+    ) -> LogicalOperator:
+        root, *others = cls._linked_roots(nodes, depth_key, convert)
+        root.children.extend(others)
+        return root
 
     def _create_physical_operator(
         self,

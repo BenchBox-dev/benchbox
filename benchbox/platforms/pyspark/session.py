@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.results.platform_options import sanitize_platform_options
-from benchbox.platforms._spark_helpers import spark_aqe_conf_entries
+from benchbox.platforms._spark_helpers import create_session_with_default_codecs, spark_aqe_conf_entries
 from benchbox.platforms.base.spark_logging import suppress_window_exec_warning
 from benchbox.utils.dependencies import get_package_install_message
 
@@ -96,11 +96,8 @@ def detect_java_version(java_home: str | None = None) -> int | None:
     except (subprocess.SubprocessError, FileNotFoundError, PermissionError):
         return None
 
-    version_line = (result.stderr or result.stdout).splitlines()
-    if not version_line:
-        return None
-    line = version_line[0]
-    if '"' not in line:
+    line = next((text for text in (result.stderr or result.stdout).splitlines() if " version " in text), None)
+    if line is None or '"' not in line:
         return None
     version_str = line.split('"')[1]
     major = version_str.split(".")[0]
@@ -317,7 +314,7 @@ class SparkSessionManager:
             if key != "spark.driver.extraJavaOptions":
                 builder = builder.config(key, value)
 
-        session = builder.getOrCreate()
+        session = create_session_with_default_codecs(builder, SparkSession, dict(config.extra_configs))
 
         spark_log_level = "WARN" if config.verbose else "ERROR"
         session.sparkContext.setLogLevel(spark_log_level)

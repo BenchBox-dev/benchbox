@@ -1,25 +1,18 @@
-override BENCHBOX_MAKEFILE_ROOT := $(dir $(realpath $(lastword $(MAKEFILE_LIST))))
+override BENCHBOX_MAKEFILE_ROOT := $(dir $(realpath $(lastword $(value MAKEFILE_LIST))))
 
-PR_FANOUT_JOBS ?= 4
-PR_REVIEW_BASE ?= develop
-PR_REVIEW_PR_LIMIT ?= 1000
-PR_REVIEW_MAX_COMMENTS ?= 0
+include $(BENCHBOX_MAKEFILE_ROOT)make/command-line-values.mk
+
 PR_REVIEW_INCLUDE_RESOLVED ?= 0
 PR_REVIEW_INCLUDE_POST_MERGE ?= 0
 PR_REVIEW_FAIL_ON_PENDING ?= 0
-PR_REVIEW_EXECUTOR_SANDBOX ?= workspace-write
-PR_REVIEW_EXECUTOR_APPROVAL ?= never
-PR_STATUS_LIMIT ?= 20
-PR_STATUS_ALL_OPEN_LIMIT ?= 1000
-DEV_LOOP_METRICS_DAYS ?= 30
 DEV_LOOP_METRICS_ARGS ?=
-AUDIT_SHA_TARGET_REF ?= origin/develop
-AUDIT_SHA_REQUIRE_CURRENT ?=
+export AUDIT_SHA_TARGET_REF ?= origin/develop
+export AUDIT_SHA_REQUIRE_CURRENT ?=
 JOINORDER_BUILD_DIR ?= $(HOME)/Developer/benchmark_runs/joinorder/build/joinorder-imdb-2013-v1
-JOINORDER_POSTGRES_DB ?= imdb
-JOINORDER_POSTGRES_USER ?= postgres
-JOINORDER_QUERIES ?= _project/joinorder/build-inputs/queries
-JOINORDER_REFERENCE ?= _project/joinorder/reference_cardinalities.json
+export JOINORDER_POSTGRES_DB ?= imdb
+export JOINORDER_POSTGRES_USER ?= postgres
+export JOINORDER_QUERIES ?= _project/joinorder/build-inputs/queries
+export JOINORDER_REFERENCE ?= _project/joinorder/reference_cardinalities.json
 
 DEVELOPMENT_TREE_ONLY_TARGETS := \
 	correctness-gate-digests-regen ledger-seed-gates ledger-seed-recut row-count-references-regen \
@@ -69,11 +62,11 @@ $(MAKE_TIMED_TARGETS): SHELL := $(MAKE_TIMING_SHELL)
 $(MAKE_TIMED_TARGETS): export BENCHBOX_MAKE_TIMING_TARGET = $@
 $(MAKE_TIMED_TARGETS): export BENCHBOX_MAKE_TIMING_GOALS = $(MAKECMDGOALS)
 
-MAKE_TIMINGS_DAYS ?= 30
-MAKE_TIMINGS_SLOWEST ?= 5
+export MAKE_TIMINGS_DAYS ?= 30
+export MAKE_TIMINGS_SLOWEST ?= 5
 .PHONY: make-timings-report
 make-timings-report:
-	@uv run -- python scripts/make_timing.py report --days "$(MAKE_TIMINGS_DAYS)" --slowest "$(MAKE_TIMINGS_SLOWEST)"
+	@uv run -- python scripts/make_timing.py report --days "$${MAKE_TIMINGS_DAYS:-}" --slowest "$${MAKE_TIMINGS_SLOWEST:-}"
 
 include $(BENCHBOX_MAKEFILE_ROOT)make/pr-landing.mk
 

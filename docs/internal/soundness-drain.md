@@ -3,7 +3,9 @@
 # Soundness-PR drain digest
 
 Post-merge `soundness-review-gap` issues, and how to close one, are covered in
-[section 6 of `merge-queue-governance.md`](merge-queue-governance.md#6-post-merge-soundness-digest).
+[section 6 of `merge-and-trunk-governance.md`](merge-and-trunk-governance.md#6-post-merge-soundness-digest).
+Fix a gap in a pull request that says `Fixes #<this issue>`, or close the issue
+with a comment linking the evidence that it is already fixed or was not a defect.
 
 ## The signal, and what it is not
 

@@ -13,6 +13,7 @@ from benchbox.core.results.schema import compute_plan_capture_stats
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.platforms.dataframe.benchmark_mixin import DataFramePhases, DataFrameRunOptions
 from benchbox.platforms.dataframe.expression_family import ExpressionFamilyAdapter
+from scripts.verify_seed_intake import check_plans
 
 pytestmark = [
     pytest.mark.unit,
@@ -38,8 +39,11 @@ class _Frame:
     def collect(self) -> dict[str, int]:
         return {"rows": 1}
 
-    def logical_plan(self) -> str:
+    def execution_plan(self) -> _Frame:
         self._maybe_fail()
+        return self
+
+    def display_indent(self) -> str:
         return "plan text"
 
 
@@ -191,6 +195,14 @@ def test_helper_failure_is_counted_and_persisted(platform, tmp_path):
     assert payload["errors"][0]["query_id"] == "Q1"
     assert payload["errors"][0]["error"] == "explain exploded"
 
+    target = ResultExporter(output_dir=tmp_path / "public", anonymize=True).export_result(result, ["json"])["json"]
+    primary = json.loads(target.read_bytes())
+    companion = json.loads(target.with_suffix(".plans.json").read_bytes())
+    assert "explain exploded" not in json.dumps([primary, companion])
+    assert primary["queries"][0]["plan_capture_error"] == companion["errors"][0]["error"]
+    assert companion["errors"][0]["reason"] == "explain_failed"
+    check_plans(primary, companion)
+
 
 def test_partial_failure_across_iterations_is_not_masked():
     adapter = _Adapter("Polars")
@@ -279,7 +291,10 @@ def test_same_query_id_failure_in_other_iteration_and_test_type_is_not_masked():
     _, failures, errors = compute_plan_capture_stats(query_results, capture_plans=True, existing_errors=[])
 
     assert failures == 2
-    assert errors == []
+    assert [(error["query_id"], error["reason"]) for error in errors] == [
+        ("Q1", "not_captured"),
+        ("Q2", "not_captured"),
+    ]
 
 
 def test_failure_cause_recovered_from_row_when_error_list_empty():

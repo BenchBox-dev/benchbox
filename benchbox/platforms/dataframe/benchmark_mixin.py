@@ -74,6 +74,7 @@ from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 from benchbox.core.tpc_spec import apply_load_end_seed
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.client_region import discover_client_region
+from benchbox.platforms.base.dataset_upload import require_source_files
 from benchbox.platforms.base.result_capture import ResultCaptureMixin
 from benchbox.platforms.dataframe._result_helpers import (
     build_failure_result_dict,
@@ -95,6 +96,7 @@ from benchbox.utils.run_deadline import (
     share_partial_query_results,
     stop_requested_before_query,
 )
+from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -105,6 +107,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 console = quiet_console
+
+
+def _measurement_iterations(options: dict[str, Any]) -> int:
+    raw = options.get("power_iterations")
+    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if raw is None else int(raw)
 
 
 def _record_power_stop(builder: Any) -> None:
@@ -247,6 +254,11 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
+def _measurement_iterations(options: dict[str, Any]) -> int:
+    requested = options.get("power_iterations")
+    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
+
+
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
     return RunConfigInput(
         compression_type=options_map.get("compression_type"),
@@ -260,6 +272,12 @@ def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execut
         query_parameters=_describe_query_parameters(benchmark_config),
         execution_engine=execution_engine,
     )
+
+
+def _record_run_config(builder: ResultBuilder, benchmark_config: Any, options: dict[str, Any], engine: Any) -> None:
+    builder.set_run_config(_run_config_input(benchmark_config, options, engine))
+    if normalize_benchmark_id(benchmark_config.name) in {"tpcds_obt", "read_primitives"}:
+        builder.add_execution_metadata("requested_iterations", _measurement_iterations(options))
 
 
 def _apply_official_load_end_seed(
@@ -419,6 +437,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _resolve_load_format(self, table_name: str, file_paths: list[Path], format_hint: str | None) -> str:
         if not file_paths:
             raise ValueError(f"No files provided for table '{table_name}'")
+        refuse_repeated_sources({table_name: file_paths})
 
         if format_hint == "parquet":
             format_type = "parquet"
@@ -519,14 +538,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         monitor: Any | None = None,
         **run_config: Any,
     ) -> BenchmarkResults:
-        phases = phases or DataFramePhases()
-        if isinstance(options, dict):
-            options = DataFrameRunOptions(**options)
-        else:
-            options = options or DataFrameRunOptions()
+        from benchbox.core.run_service import RunRefusedError
 
-        if benchmark_config is None:
-            benchmark_config = self._extract_benchmark_config(benchmark, run_config)
+        benchmark_config = self._resolve_benchmark_config(benchmark, run_config, benchmark_config)
+        phases = phases or DataFramePhases()
+        options = DataFrameRunOptions(**options) if isinstance(options, dict) else options or DataFrameRunOptions()
 
         platform_name = self.platform_name
         scale_factor = getattr(benchmark_config, "scale_factor", 1.0)
@@ -559,7 +575,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         options_map = getattr(benchmark_config, "options", {}) or {}
         self.normalize_plan_literals = bool(options_map.get("normalize_plan_literals", False))
-        builder.set_run_config(_run_config_input(benchmark_config, options_map, self.requested_execution_engine))
+        _record_run_config(builder, benchmark_config, options_map, self.requested_execution_engine)
 
         client_link = _client_link_block_for_dataframe(benchmark_config, options_map)
         if client_link is not None:
@@ -697,13 +713,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     capture_errors=capture_errors,
                 )
 
-            self._attach_applied_tuning_ledger(builder)
-            self._stamp_host_load(builder, host_load_start)
-            builder.mark_completed()
-            self._finalize_engine_observation(platform_info)
-            return builder.build()
-
-        except (PlanCaptureError, RunTimeoutError):
+        except (PlanCaptureError, RunTimeoutError, RunRefusedError):
             raise
         except Exception as e:
             logger.error(f"DataFrame benchmark failed: {e}")
@@ -712,11 +722,71 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 {"error": str(e), "error_type": type(e).__name__},
             )
             builder.add_execution_metadata("error", str(e))
-            self._attach_applied_tuning_ledger(builder)
-            self._stamp_host_load(builder, host_load_start)
-            builder.mark_completed()
-            self._finalize_engine_observation(platform_info)
+            self._finish_measurement(builder, host_load_start, platform_info)
             return builder.build()
+
+        self._finish_measurement(builder, host_load_start, platform_info)
+        return self._build_with_diagnostics(builder, ctx, benchmark_config, benchmark, phases)
+
+    def _build_with_diagnostics(
+        self, builder: Any, ctx: Any, config: BenchmarkConfig, benchmark: Any, phases: DataFramePhases
+    ) -> BenchmarkResults:
+        try:
+            self._record_paired_diagnostics(builder, ctx, config, benchmark, execute=phases.execute)
+        except (PlanCaptureError, RunTimeoutError):
+            raise
+        except Exception as exc:
+            logger.exception("Paired diagnostics failed after measurement")
+            builder.add_execution_metadata(
+                "paired_diagnostics", {"version": 1, "status": "failed", "error_type": type(exc).__name__}
+            )
+        result = builder.build()
+        if benchmark_defines_dataframe_hook(benchmark, "finalize_dataframe_result"):
+            benchmark.finalize_dataframe_result(result)
+        return result
+
+    def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
+        self._attach_applied_tuning_ledger(builder)
+        self._stamp_host_load(builder, host_load_start)
+        builder.mark_completed()
+        self._finalize_engine_observation(platform_info)
+
+    def _record_paired_diagnostics(
+        self,
+        builder: Any,
+        ctx: Any,
+        benchmark_config: BenchmarkConfig,
+        benchmark_instance: Any | None,
+        *,
+        execute: bool,
+    ) -> None:
+        if not execute:
+            return
+        options = getattr(benchmark_config, "options", {}) or {}
+        if (
+            getattr(benchmark_instance, "paired", False) is not True
+            and (options.get("benchmark_options") or {}).get("paired") is not True
+        ):
+            return
+        from benchbox.platforms.dataframe.paired import run_paired_diagnostics
+
+        if run_stop_requested():
+            return
+        havoc = normalize_benchmark_id(getattr(benchmark_config, "name", "")) == "tpchavoc"
+        stream_id = self._power_iteration_stream_id(benchmark_config, 0) if havoc else 0
+        with self._stream_parameter_scope(benchmark_config, stream_id, benchmark_instance) if havoc else nullcontext():
+            diagnostics = run_paired_diagnostics(
+                self,
+                ctx,
+                benchmark_instance,
+                _measurement_iterations(options),
+                self._build_query_filter(benchmark_config),
+            )
+            if havoc:
+                from benchbox.core.tpchavoc.revenue import revenue_inputs
+
+                diagnostics["parameters"] = revenue_inputs()
+        builder.add_execution_metadata("paired_diagnostics", diagnostics)
 
     @staticmethod
     def _stamp_host_load(builder: Any, start_snapshot: dict[str, Any]) -> None:
@@ -751,13 +821,23 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 "(skip_dataframe_data_loading); load_benchmark_into_context loads data in a "
                 "discrete phase and does not apply - drive such a benchmark through run_benchmark."
             )
-        ctx = self.create_context()
         run_config: dict[str, Any] = {}
         if scale_factor is not None:
             run_config["scale_factor"] = scale_factor
-        config = self._extract_benchmark_config(benchmark, run_config)
+        config = self._resolve_benchmark_config(benchmark, run_config)
+        ctx = self.create_context()
         self._load_data_phase(ctx, config, benchmark, Path(data_dir), options or DataFrameRunOptions())
         return ctx
+
+    def _resolve_benchmark_config(
+        self, benchmark: Any, run_config: dict[str, Any], config: BenchmarkConfig | None = None
+    ) -> BenchmarkConfig:
+        from benchbox.core.run_service import RunRefusedError, decimal_refusal
+
+        reason = decimal_refusal(self.platform_name, benchmark)
+        if reason:
+            raise RunRefusedError(reason)
+        return config if config is not None else self._extract_benchmark_config(benchmark, run_config)
 
     def _extract_benchmark_config(self, benchmark: Any, run_config: dict[str, Any]) -> BenchmarkConfig:
         if hasattr(benchmark, "config") and isinstance(benchmark.config, BenchmarkConfig):
@@ -805,10 +885,13 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         missing: dict[str, list[Path]] = {}
         for table_name, file_path in paths.items():
             file_list = file_path if isinstance(file_path, list) else [file_path]
-            for entry in file_list:
-                entry_path = entry if isinstance(entry, Path) else Path(entry)
-                if not entry_path.exists():
-                    missing.setdefault(table_name, []).append(entry_path)
+            try:
+                require_source_files(table_name, file_list)
+            except ConfigurationError:
+                absent = [path for path in file_list if not path.exists()]
+                if not absent:
+                    raise
+                missing[table_name] = absent
         return missing
 
     @staticmethod
@@ -824,7 +907,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 error_type="MissingDataError",
                 error_message=f"Missing data files: {missing_list}{more}",
             )
-        missing_summary = "; ".join(f"{t}: {len(p)} file(s)" for t, p in missing_paths.items())
+        missing_summary = "; ".join(f"{table}: {stats.error_message}" for table, stats in per_table_stats.items())
         raise DataLoadingError(
             "Data files not found. Missing: "
             f"{missing_summary}. Run with --phases generate,load or --force-regenerate to recreate data.",
@@ -1015,24 +1098,31 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             logger.info(f"Using prepared data: {len(prepared_paths)} tables")
             return prepared_paths
 
+        from benchbox.core.run_service import refuse_organized_parquet
+
+        refuse_organized_parquet(platform_name, benchmark_instance)
+
         data_paths = self._resolve_data_paths(benchmark_instance, data_dir, options, loader)
 
         if not data_paths:
             raise ValueError("No data source available. Either provide data_dir or generate data first.")
 
-        if options.prefer_parquet:
-            data_paths = _prepare_data_or_raise()
+        refuse_organized_parquet(platform_name, benchmark_instance, data_paths.values())
 
         missing_paths = self._find_missing_paths(data_paths)
         if missing_paths and benchmark_instance and hasattr(benchmark_instance, "generate_data"):
             logger.info("Missing data files detected, regenerating benchmark data...")
             data_paths = self._generate_benchmark_data(benchmark_instance)
-            if options.prefer_parquet:
-                data_paths = _prepare_data_or_raise()
             missing_paths = self._find_missing_paths(data_paths)
 
         if missing_paths:
             self._raise_missing_paths_error(missing_paths)
+        if options.prefer_parquet:
+            data_paths = _prepare_data_or_raise()
+
+        refuse_repeated_sources(
+            {table: paths if isinstance(paths, list) else [paths] for table, paths in data_paths.items()}
+        )
 
         self.plan_local_roots = self._collect_plan_local_roots(data_paths, data_dir)
 
@@ -1068,6 +1158,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 )
             builder.set_phase_status("power_test", "COMPLETED")
             _record_power_stop(builder)
+            if normalize_benchmark_id(benchmark_config.name) == "read_primitives":
+                from benchbox.core.read_primitives.sampling import sampling_draws
+
+                if draws := sampling_draws(results):
+                    builder.add_execution_metadata("sampling", draws)
             return results
 
         from benchbox.platforms.dataframe.tpch_full_spec import (
@@ -1179,15 +1274,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     ) -> list[dict[str, Any]]:
         config_options = getattr(benchmark_config, "options", {}) or {}
         warmup_iterations_raw = config_options.get("power_warmup_iterations")
-        measurement_iterations_raw = config_options.get("power_iterations")
         warmup_iterations = (
             GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS if warmup_iterations_raw is None else int(warmup_iterations_raw)
         )
-        measurement_iterations = (
-            GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
-            if measurement_iterations_raw is None
-            else int(measurement_iterations_raw)
-        )
+        measurement_iterations = _measurement_iterations(config_options)
 
         query_filter = self._build_query_filter(benchmark_config)
 
@@ -1592,7 +1682,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
         message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message)
+        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
         if getattr(self, "strict_plan_capture", False):
             raise PlanCaptureError(
                 reason="unsupported",
@@ -1601,10 +1691,10 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                 details=message,
             )
 
-    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str) -> None:
+    def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):
             self.plan_capture_errors: list[dict[str, Any]] = []
-        self.plan_capture_errors.append({"query_id": query_id, "error": message})
+        self.plan_capture_errors.append({"query_id": query_id, "error": message, "reason": reason})
 
         if not getattr(self, "_plan_capture_warning_emitted", False):
             self._plan_capture_warning_emitted = True

@@ -28,13 +28,19 @@ repository the session or the script belongs to. Relative paths are resolved
 against the payload's `cwd`; `..`, symlinks and a differently cased path on a
 case-insensitive filesystem are compared by file identity.
 
-Targets it reads: `path`, `file_path`, `notebook_path`, `paths`, the
-`[PATH#TAG]` headers, `MV DEST` lines and `*** Update File:`-style headers of an
-edit `input` (so every section of a multi-file edit and every move destination
-is checked), and `file://` URLs. Targets with any other URI scheme (`xd://`,
-`local://`, `ssh://`, `conflict://`, `proc://`, `agent://`, `out://`,
-`artifact://`) are not files and are ignored; `./xd://x` is a real relative
-path and is checked.
+Targets it reads: `path`, `file_path`, `notebook_path`, `paths`, patch-mode
+`edits[].rename`, and `file://` URLs, plus the section headers of an edit
+`input` or `command`, so every file of a multi-file edit and every move
+destination is checked. The input's first non-blank line picks the format:
+`@@:open PATH` headers for omp's default sloppy mode, `# PATH` headers outside
+backtick code fences for magic mode, and otherwise `*** Update File:`-style
+headers, `[PATH#TAG]` headers with a four-uppercase-hex tag, and `MV DEST` lines for apply-patch
+and hashline. Body text is never read as a target, so a bracketed prose line
+such as `[PLACEHOLDER: ...]` is not a path. Targets with any other URI scheme (`xd://`,
+`local://`, `ssh://`, `proc://`, `agent://`, `out://`, `artifact://`) are
+ignored; `./xd://x` is a real relative path and is checked. omp's
+`conflict://` targets are ignored too, although writing one edits the
+conflicted file.
 
 The refusal gives the absolute path inside the linked worktree that matches the
 session (by session id), or the cwd's own worktree, or the most recently
@@ -43,8 +49,22 @@ one nested under the primary), paths under the primary's `.git`, paths outside
 the repository, and read-only tools. Set `BENCHBOX_ALLOW_MAIN_CLONE_WRITE=1` to
 authorize primary-clone writes.
 
+A write tool call in which the guard finds no target at all is refused when the
+payload's `cwd` is inside the primary clone, because a format the guard cannot
+read would otherwise pass unchecked. That happened after omp switched its
+default edit format to `@@:open` on 2026-12-11: on 2026-12-17 one relative
+multi-file edit changed 13 tracked files in the primary clone. The refusal says
+to use absolute worktree paths or teach the guard the new format. The same
+call from a linked worktree, or with only internal URI targets such as
+`local://`, is allowed. `tests/unit/test_primary_clone_write_guard.py` holds a
+sample payload for each omp edit mode (apply_patch, hashline, patch, replace,
+sloppy, magic).
+
 On an internal error (unparseable payload, git missing or slow) the hook allows
-the call and prints `failed open on internal error`. Failing closed would block
+the call and prints `failed open on internal error` to stderr. The omp module
+passes on the guard's stderr only for a refusal, so omp does not show that
+message. A Git command that exits with an error allows the call silently.
+Failing closed would block
 every edit in every worktree whenever the hook itself breaks; the failing
 preflight below still catches a leaked write. The configured commands also allow
 the call when the script is absent from the checkout the session started in.
@@ -53,7 +73,7 @@ the call when the script is absent from the checkout the session started in.
 | --- | --- | --- |
 | omp | `.omp/hooks/pre/primary-clone-write-guard.ts` (`tool_call` handler returning `block`), loaded from `<cwd>/.omp` | **Proven live** (2026-11-12): a relative write in the primary was blocked, a worktree write allowed, the override honoured, and the hook applied inside omp subagents. The module is also executed under Node or Bun by `tests/unit/test_primary_clone_write_guard.py`. |
 | Claude Code | `.claude/settings.json` `hooks.PreToolUse`, matcher `Write\|Edit\|MultiEdit\|NotebookEdit` | **Proven live** (2026-11-15, Claude Code 2.1.323): `claude -p` started in the primary clone and asked to create a file with its Write tool was refused with the guard's message, and no file was created. On 2026-11-17 the same version refused a relative-path Write and Edit made by a Task subagent. |
-| Codex | `.codex/hooks.json` `PreToolUse`, matcher `apply_patch\|Edit\|Write` | **Not enforced for `apply_patch`** (2026-11-15): codex-cli 0.162.1 started in the primary clone created a file there with `apply_patch`. In a scratch repository with a catch-all `PreToolUse` hook that exits 2, codex-cli 0.162.1 and 0.169.0 both ran the session, prompt and stop hooks but never called `PreToolUse` for `apply_patch`, and the file was created (openai/codex#27833, open). The guard script itself refuses the `apply_patch` payload. Codex writes in the primary clone, including new files, are caught only afterwards by the preflight backstop. |
+| Codex | `.codex/hooks.json` `PreToolUse`, matcher `apply_patch\|Edit\|Write` | **Not enforced for `apply_patch`** (2026-11-15): codex-cli 0.162.1 started in the primary clone created a file there with `apply_patch`. In a scratch repository with a catch-all `PreToolUse` hook that exits 2, codex-cli 0.162.1 and 0.169.0 both ran the session, prompt and stop hooks but never called `PreToolUse` for `apply_patch`, and the file was created (openai/codex#27833, open). The guard script itself refuses the `apply_patch` payload. Codex writes in the primary clone, including new files, are caught only afterwards by the preflight backstop, so start Codex with `codex -C <worktree>`. |
 
 The instruction audit (`_project/scripts/agent_instruction_audit.py`) pins all
 three surfaces. `.claude/settings.json` and `.codex/hooks.json` must equal the one approved hook structurally, so any
@@ -63,10 +83,14 @@ reviewed change. Any other file under `.codex/`, `.omp/hooks/` or
 `.omp/extensions/` fails. All three paths run code CI through
 `.github/path-filters.yml`.
 
-Gaps: shell commands (`bash`, `sed -i`, `cat >`) are not inspected; a hook only
+Gaps: shell commands (`bash`, `sed -i`, `cat >`), `eval` cells and `lsp`
+renames are not inspected; a hook only
 runs from a checkout that already contains it, so a primary clone behind
-`origin/develop` has none until it is updated; the Codex trust
-prompt can be declined. The preflight below is the backstop for all of these.
+`origin/develop` has none until it is updated; omp looks for hooks only in the
+`.omp` folder of the directory it starts in, so a session started in a
+subfolder has none; the Codex trust
+prompt can be declined. The preflight below is the backstop for all of these,
+within the limits listed under "The check".
 `BENCHBOX_AGENT_PRIMARY_CLONE`, a test override, points both the hook and the
 preflight at another worktree of the same repository. They honour it only when
 it names a worktree that `git worktree list` reports; any other value, such as

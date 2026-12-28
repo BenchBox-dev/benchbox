@@ -115,10 +115,22 @@ def _sqlite_explain() -> str:
     return "QUERY PLAN\n2|0|SEARCH orders USING INDEX idx_orders (id=?)"
 
 
+def _polars_explain(rows: int) -> str:
+    return (
+        "AGGREGATE[maintain_order: false]\n"
+        '  [col("a").sum()] BY [col("b")]\n'
+        "  FROM\n"
+        "  Parquet SCAN [<redacted>/orders.parquet]\n"
+        "  PROJECT 2/4 COLUMNS\n"
+        f"  ESTIMATED ROWS: {rows}"
+    )
+
+
 _FILE_FIXTURES: dict[str, str] = {
     "duckdb": "motherduck_duckdb_explain_sample.json",
     "motherduck": "motherduck_duckdb_explain_sample.json",
     "gizmosql": "motherduck_duckdb_explain_sample.json",
+    "hardcharger": "motherduck_duckdb_explain_sample.json",
     "clickhouse": "clickhouse_explain_plan_sample.txt",
     "clickhouse-local": "clickhouse_explain_plan_sample.txt",
     "clickhouse-server": "clickhouse_explain_plan_sample.txt",
@@ -141,6 +153,7 @@ _FILE_FIXTURES: dict[str, str] = {
     "azure_synapse": "azure_synapse_explain_sample.xml",
     "fabric_warehouse": "fabric_warehouse_showplan_sample.txt",
     "bigquery": "bigquery_query_plan_sample.json",
+    "cedardb": "cedardb_captured_tpch13.txt",
 }
 
 _INLINE_FIXTURES: dict[str, str] = {
@@ -149,6 +162,7 @@ _INLINE_FIXTURES: dict[str, str] = {
     "redshift": _redshift_explain(100, "55.00"),
     "datafusion": _datafusion_explain(48),
     "sqlite": _sqlite_explain(),
+    "polars": _polars_explain(48),
 }
 
 
@@ -163,6 +177,7 @@ _ESTIMATE_PAIRS: dict[str, tuple[str, str]] = {
     "datafusion": (_datafusion_explain(48), _datafusion_explain(90_000)),
     "postgresql": (_postgresql_explain(5, 125.5), _postgresql_explain(70_000, 9_000_000.0)),
     "redshift": (_redshift_explain(100, "55.00"), _redshift_explain(99_000, "990000.00")),
+    "polars": (_polars_explain(5), _polars_explain(90_000)),
 }
 
 

@@ -157,7 +157,7 @@ class TestReadPrimitivesBenchmark:
         benchmark = ReadPrimitivesBenchmark(scale_factor=small_scale_factor, output_dir=str(temp_dir))
         assert benchmark.scale_factor == small_scale_factor
         assert benchmark._name == "Read Primitives Benchmark"
-        assert benchmark._version == "1.0"
+        assert int(benchmark._version.split(".")[0]) == benchmark.query_manager.catalog_version
 
     def test_get_queries(self):
 

@@ -195,7 +195,7 @@ class TestDuckDBParquetHandler:
         insert_call = connection.execute.call_args_list[1]
         insert_sql = insert_call[0][0]
         assert "INSERT INTO customer" in insert_sql
-        assert f"read_parquet('{parquet_file}')" in insert_sql
+        assert f"read_parquet('{parquet_file}', hive_partitioning=false)" in insert_sql
 
     def test_load_table_dry_run_mode(self, handler, adapter, tmp_path):
 
@@ -222,7 +222,7 @@ class TestDuckDBParquetHandler:
         assert adapter.capture_sql.called
         call_args = adapter.capture_sql.call_args
         assert "INSERT INTO customer" in call_args[0][0]
-        assert f"read_parquet('{parquet_file}')" in call_args[0][0]
+        assert f"read_parquet('{parquet_file}', hive_partitioning=false)" in call_args[0][0]
         assert call_args[0][1] == "load_data"
         assert call_args[0][2] == "customer"
 

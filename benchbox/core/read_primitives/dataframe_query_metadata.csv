@@ -17,7 +17,7 @@ orderby_simple|Simple Order By|Simple ORDER BY single column|S||
 orderby_multi|Multi-Column Order By|ORDER BY multiple columns|S||
 orderby_desc|Descending Order By|ORDER BY with descending sort|S||
 topn|Top-N Query|Top-N query with ORDER BY and LIMIT|S||
-limit|Simple Limit|Simple LIMIT without ORDER BY|C||
+limit|Simple Limit|First 100 rows by order key and line number; same query as limit_ordered|C||
 limit_ordered|Ordered Limit|LIMIT clause with ordering on large result set|S||
 string_like|String LIKE|String LIKE pattern matching|F||
 string_starts_with|String Starts With|String starts_with pattern matching|F||

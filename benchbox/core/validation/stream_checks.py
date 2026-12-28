@@ -13,6 +13,7 @@ from benchbox.core.expected_results.row_count_references import (
     INTEGRITY_BENCHMARKS,
     QUERY_IDS,
     RowCountReference,
+    StreamReference,
     has_reference,
     load_row_count_reference,
 )
@@ -35,7 +36,8 @@ from benchbox.core.results.query_status import (
     REFERENCE_DATA_DIFFERS_REASON,
 )
 from benchbox.utils.datagen_backend import BoundDatagenBackend
-from benchbox.utils.datagen_version import VERIFIED_QUERY_GENERATOR_VERSIONS
+from benchbox.utils.datagen_contract import installed_contract_problem
+from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD, PURPOSE_QUERY_GENERATION, entries_current
 
 CHECK_EXACT = "exact"
 CHECK_INVARIANT = "invariant"
@@ -139,8 +141,12 @@ def reference_registry_key(benchmark_type: str) -> str:
     return benchmark_type
 
 
-def unverified_native_query_generator(version: str | None) -> bool:
-    return version is None or version not in VERIFIED_QUERY_GENERATOR_VERSIONS
+def unverified_native_query_generator() -> str | None:
+    for benchmark in ("tpch", "tpcds"):
+        problem = installed_contract_problem(benchmark, (PURPOSE_QUERY_GENERATION,))
+        if problem is not None:
+            return problem
+    return None
 
 
 def native_draw_wrapped(statement: str, scale: float, generation: QueryGeneration) -> bool:
@@ -164,7 +170,7 @@ def canonical_benchmark(benchmark_type: str) -> str | None:
 
 def normalize_statement_id(benchmark: str, query_id: str | int) -> str:
     text = str(query_id).strip()
-    if benchmark == "tpcds":
+    if benchmark in {"tpcds", "tpcds_obt"}:
         match = re.fullmatch(r"[Qq]?(\d+)([a-dA-D]?)", text)
         return f"{int(match.group(1))}{match.group(2).lower()}" if match else text
     match = re.search(r"(\d+)", text)
@@ -316,6 +322,28 @@ def _range_bounds(
     return None
 
 
+def _query_backend_mismatch(
+    benchmark: str, statement: str, scale: float, generation: QueryGeneration, reference: RowCountReference | None
+) -> str | None:
+    native = _native_run_backend()
+    if benchmark == "tpcds_obt" and reference is not None:
+        recorded = reference.provenance["generator"]["query_generation"].get(ENTRIES_FIELD) or {}
+        if native is None or not entries_current(
+            "tpcds", PURPOSE_QUERY_GENERATION, recorded.get(PURPOSE_QUERY_GENERATION)
+        ):
+            return "the OBT reference requires the native parameter generator used to record its counts."
+    if native is None:
+        return None
+    if (problem := unverified_native_query_generator()) is not None:
+        return f"the native query generator's output contract is not the one the corpus replay verified: {problem}"
+    if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
+        return (
+            f"native query generation wrapped the parameter list of query {statement!r} at scale factor "
+            f"{scale:g}, so the row counts recorded from dsqgen do not apply."
+        )
+    return None
+
+
 def decide_row_count(
     benchmark_type: str,
     query_id: str | int,
@@ -332,6 +360,18 @@ def decide_row_count(
         raise ValueError(f"stream checks cover TPC-H and TPC-DS, not {benchmark_type!r}")
     scale = float(scale_factor or 1.0)
     statement = normalize_statement_id(benchmark, query_id)
+    if benchmark == "tpcds_obt" and statement not in QUERY_IDS[benchmark]:
+        from benchbox.core.tpcds_obt.dataframe_queries import REGISTRY
+
+        if statement in REGISTRY:
+            return ValidationResult(
+                is_valid=True,
+                query_id=statement,
+                expected_row_count=None,
+                actual_row_count=actual_row_count,
+                validation_mode=ValidationMode.SKIP,
+                warning_message="The TPC-DS OBT SQL reference does not cover DataFrame queries.",
+            )
     reference = reference_for(benchmark, scale)
     multi_part_parent = benchmark == "tpcds" and statement in tpcds_known_query_ids()
     if reference is not None and statement not in QUERY_IDS[benchmark] and not multi_part_parent:
@@ -366,28 +406,9 @@ def decide_row_count(
         if data_refreshed
         else None
     )
-    native_backend = _native_run_backend()
-    if native_backend is not None:
-        if unverified_native_query_generator(native_backend.version):
-            return _skip(
-                statement,
-                actual_row_count,
-                generation,
-                bound,
-                REFERENCE_DATA_DIFFERS_REASON,
-                f"benchbox-datagen {native_backend.version or 'of unknown version'} is not a version whose queries "
-                "the corpus replay verified against qgen and dsqgen, so the recorded row counts do not apply.",
-            )
-        if benchmark == "tpcds" and native_draw_wrapped(statement, scale, generation):
-            return _skip(
-                statement,
-                actual_row_count,
-                generation,
-                bound,
-                REFERENCE_DATA_DIFFERS_REASON,
-                f"native query generation wrapped the parameter list of query {statement!r} at scale factor "
-                f"{scale:g}, so the row counts recorded from dsqgen do not apply.",
-            )
+    mismatch = _query_backend_mismatch(benchmark, statement, scale, generation, reference)
+    if mismatch is not None:
+        return _skip(statement, actual_row_count, generation, bound, REFERENCE_DATA_DIFFERS_REASON, mismatch)
     if reference is not None and statement not in QUERY_IDS[benchmark]:
         return _result(
             statement,
@@ -521,6 +542,22 @@ def _empty_rollup_skip(
     )
 
 
+def _unshipped_draw_skip(
+    statement: str, actual: int, generation: QueryGeneration, bound: StructuralBound
+) -> ValidationResult:
+    text = f"OBT query {statement!r} has no shipped exact draw for seed {generation.seed}."
+    return _skip(statement, actual, generation, bound, PARAMETER_SENSITIVE_REASON, text)
+
+
+def _exact_entry(
+    reference: RowCountReference, generation: QueryGeneration, refreshed: bool, data_independent_only: bool
+) -> StreamReference | None:
+    default_parameters = generation.seed is None and generation.streams_index is None
+    if refreshed or (data_independent_only and not default_parameters):
+        return None
+    return reference.exact_stream(generation.seed, generation.streams_index)
+
+
 def _decide_against_reference(
     benchmark: str,
     statement: str,
@@ -532,36 +569,67 @@ def _decide_against_reference(
     refreshed_skip: Callable[[], ValidationResult] | None = None,
     data_independent_only: bool = False,
 ) -> ValidationResult | None:
-    default_parameters = generation.seed is None and generation.streams_index is None
-    entry = (
-        None
-        if refreshed_skip is not None or (data_independent_only and not default_parameters)
-        else reference.exact_stream(generation.seed, generation.streams_index)
+    result = _check_against_reference(
+        benchmark, statement, actual, scale, generation, reference, bound, refreshed_skip, data_independent_only
     )
-    if entry is not None:
-        expected = entry.row_counts[statement]
-        if actual != expected:
-            return _empty_rollup_skip(statement, benchmark, actual, expected, generation, bound) or _failure(
-                statement,
-                benchmark,
-                actual,
-                generation,
-                CHECK_EXACT,
-                f"exactly {expected}",
-                f"reference stream {entry.query_parameters}",
-                reference,
-                expected,
-            )
-        return _result(
+    if (
+        benchmark == "tpcds_obt"
+        and result is not None
+        and result.is_valid
+        and _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only) is None
+    ):
+        return _unshipped_draw_skip(statement, actual, generation, bound)
+    return result
+
+
+def _decide_exact(
+    benchmark: str,
+    statement: str,
+    actual: int,
+    generation: QueryGeneration,
+    reference: RowCountReference,
+    bound: StructuralBound,
+    entry: StreamReference,
+) -> ValidationResult:
+    expected = entry.row_counts[statement]
+    if actual != expected:
+        return _empty_rollup_skip(statement, benchmark, actual, expected, generation, bound) or _failure(
             statement,
+            benchmark,
             actual,
             generation,
-            valid=True,
-            check=CHECK_EXACT,
-            bound=f"exactly {expected}",
-            expected=expected,
-            reference=reference,
+            CHECK_EXACT,
+            f"exactly {expected}",
+            f"reference stream {entry.query_parameters}",
+            reference,
+            expected,
         )
+    return _result(
+        statement,
+        actual,
+        generation,
+        valid=True,
+        check=CHECK_EXACT,
+        bound=f"exactly {expected}",
+        expected=expected,
+        reference=reference,
+    )
+
+
+def _check_against_reference(
+    benchmark: str,
+    statement: str,
+    actual: int,
+    scale: float,
+    generation: QueryGeneration,
+    reference: RowCountReference,
+    bound: StructuralBound,
+    refreshed_skip: Callable[[], ValidationResult] | None = None,
+    data_independent_only: bool = False,
+) -> ValidationResult | None:
+    entry = _exact_entry(reference, generation, refreshed_skip is not None, data_independent_only)
+    if entry is not None:
+        return _decide_exact(benchmark, statement, actual, generation, reference, bound, entry)
     integrity = reference.integrity
     if (
         refreshed_skip is None
@@ -663,13 +731,13 @@ def stream_checks_record(benchmark_id: str, scale_factor: float, query_rows: lis
         reference = reference_for(benchmark, TPCH_RANGE_SCALE)
     references = []
     reference_applied = any(kind in counts for kind in REFERENCE_CHECK_KINDS)
-    if reference_applied and reference is not None and reference.file_sha256 and reference.integrity is not None:
+    if reference_applied and reference is not None and reference.receipt_sha256 and reference.integrity is not None:
         references.append(
             {
                 "benchmark": benchmark,
                 "scale_factor": reference.scale_factor,
                 "file": f"{benchmark}_row_counts_sf{reference.scale_factor:g}.json",
-                "sha256": reference.file_sha256,
+                "sha256": reference.receipt_sha256,
                 "data_stamp": reference.data_stamp,
                 "query_generation_hash": reference.query_generation_hash,
                 "sample_draws": reference.integrity.draws,

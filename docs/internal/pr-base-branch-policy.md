@@ -72,13 +72,18 @@ checks red. It always reports:
   `develop` after the parent merges. The other `ci.yml` jobs then do not
   start, so a PR that cannot merge uses no further runners.
 
-`ci.yml` also listens for `edited` and `ready_for_review`, so retargeting a PR
-or marking a draft ready re-evaluates it. A PR pointed at a feature branch, or
-a draft marked ready, must not keep a stale result. It does not listen for
-`converted_to_draft`: a draft cannot merge, and converting to draft can only
-relax the check, which runs again when the PR is marked ready. On a ready PR
-against a non-integration base, all five units are red by
-design. This is expected, not a separate defect.
+`ci.yml` listens for `ready_for_review`, so marking a draft ready re-evaluates
+it. It does not listen for `edited`: retargeting a PR, or changing its title or
+body, starts no CI run. The required `hold` check
+(`.github/workflows/pr-hold.yml`) does run on an edit, and fails when the PR's
+base differs from the base the newest CI run for the head was started against.
+After a retarget, push the rebased head, or close and reopen the PR, then run
+`make pr-rerun PR=<n>` if an older failed check remains.
+
+`ci.yml` also does not listen for `converted_to_draft`: a draft cannot merge,
+and converting to draft can only relax the check, which runs again when the PR
+is marked ready. On a ready PR against a non-integration base, all five units
+are red by design. This is expected, not a separate defect.
 
 Unit pins live in `tests/unit/workflows/test_stacked_pr_base_guard.py`.
 

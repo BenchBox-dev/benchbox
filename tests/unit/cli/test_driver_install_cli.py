@@ -39,7 +39,19 @@ def test_dry_run_never_installs_even_when_install_is_enabled_everywhere(installe
         + MISMATCH_OPTIONS,
     )
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
+    assert "0.0.1" in result.output
+    assert "Dry run completed" not in result.output
+    assert not list(tmp_path.glob("tpch_duckdb_*"))
+    assert installer == []
+
+
+def test_dataframe_preview_never_installs_a_mismatched_driver(installer, monkeypatch):
+    from benchbox.platforms import get_adapter
+
+    monkeypatch.setenv("BENCHBOX_DRIVER_AUTO_INSTALL", "1")
+    with pytest.raises(RuntimeError, match="0.0.1"):
+        get_adapter("polars", mode="dataframe", driver_version="0.0.1", driver_auto_install=True, dry_run=True)
     assert installer == []
 
 

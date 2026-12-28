@@ -4,6 +4,10 @@ import inspect
 import sys
 from functools import cache
 from importlib import metadata
+from pathlib import Path
+from typing import Any
+
+from benchbox.utils.hive_paths import hive_key_types, outer_hive_keys
 
 RUNTIME_MODULE_PREFIX = "_polars_runtime_"
 RUNTIME_PACKAGE_ABSENT = "absent"
@@ -28,6 +32,27 @@ def reader_rechunk_option(reader: str, rechunk: bool) -> dict[str, bool]:
     if reader_accepts(reader, "rechunk"):
         return {"rechunk": rechunk}
     return {}
+
+
+def scan_hive_parquet(
+    file_paths: list[Path], column_types: dict[str, str], *, rechunk: bool, n_rows: int | None = None
+) -> Any | None:
+    if not hive_key_types(file_paths, column_types):
+        return None
+    import polars as pl
+
+    from benchbox.core.dataframe.data_loader import hive_arrow_keys
+
+    keys = pl.from_arrow(hive_arrow_keys(file_paths, column_types).empty_table())
+    outer = dict.fromkeys(outer_hive_keys(file_paths, column_types), pl.String)
+    return pl.scan_parquet(
+        file_paths,
+        glob=False,
+        hive_partitioning=True,
+        hive_schema={**outer, **keys.schema},
+        n_rows=n_rows,
+        **reader_rechunk_option("scan_parquet", rechunk),
+    ).select(list(column_types))
 
 
 def reader_rechunk_effective(rechunk: bool) -> bool:

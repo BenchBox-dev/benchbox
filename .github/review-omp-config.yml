@@ -1,17 +1,22 @@
 modelRoles:
   smol: openai-codex/gpt-6-luna:xhigh
-  default: anthropic/claude-sonnet-5-5:high
-  review: anthropic/claude-opus-5-5:medium
-  plan: anthropic/claude-opus-5-5:xhigh
-  slow: anthropic/claude-fable-5-2:medium
+  default: anthropic/claude-sonnet-5-6:high
+  review: anthropic/claude-opus-5-6:medium
+  plan: anthropic/claude-opus-5-6:xhigh
+  slow: anthropic/claude-opus-5-6:max
 retry:
   fallbackOn: usage-limit
   fallbackChains:
     openai-codex/gpt-6-luna:
-      - anthropic/claude-sonnet-5-5:medium
-    anthropic/claude-sonnet-5-5:
+      - anthropic/claude-sonnet-5-6:medium
+    anthropic/claude-sonnet-5-6:
       - openai-codex/gpt-6.2-sol:medium
-    anthropic/claude-opus-5-5:
+    anthropic/claude-opus-5-6:
+      - openai-codex/gpt-6.3-astra:medium
       - openai-codex/gpt-6.2-sol:high
-    anthropic/claude-fable-5-2:
-      - openai-codex/gpt-6.2-astra:high
+    anthropic/claude-opus-5-6:xhigh:
+      - openai-codex/gpt-6.3-astra:xhigh
+      - openai-codex/gpt-6.2-sol:max
+    anthropic/claude-opus-5-6:max:
+      - openai-codex/gpt-6.3-astra:max
+      - openai-codex/gpt-6.2-sol:max

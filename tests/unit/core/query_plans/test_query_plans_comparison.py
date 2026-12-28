@@ -492,7 +492,7 @@ class TestFingerprintVersionMismatchInComparison:
             ),
         )
 
-    def test_version_mismatch_falls_back_to_tree_walk_even_if_fingerprints_equal(self):
+    def test_version_mismatch_is_not_comparable_even_if_fingerprints_equal(self):
         plan1 = self._plan()
         plan2 = self._plan()
         plan2.plan_fingerprint = plan1.plan_fingerprint
@@ -502,9 +502,9 @@ class TestFingerprintVersionMismatchInComparison:
 
         result = compare_query_plans(plan1, plan2)
 
+        assert result.comparable is False
         assert result.plans_identical is False
         assert result.fingerprints_match is False
-        assert result.similarity.overall_similarity == 1.0
 
     def test_same_version_trusted_equal_fingerprints_uses_fast_path(self):
         plan1 = self._plan()

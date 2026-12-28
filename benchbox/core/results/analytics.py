@@ -9,14 +9,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.execution_variant import table_mode_label, table_mode_tag
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences, modes_comparable
 from benchbox.core.results.execution_variant import (
     IncomparableVariantsError,
     bundle_variant_differences,
     read_execution_variant,
+    read_table_mode,
     variants_comparable,
 )
 from benchbox.core.results.metrics import calculate_named_metric, percentile_ms, sample_stdev_ms
+from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.regression_policy import (
     classify_change,
     classify_severity,
@@ -65,16 +69,40 @@ def _extract_run_identity(data: dict[str, Any]) -> tuple[str, dict[str, Any], st
     return run_platform, benchmark_block, run_benchmark
 
 
-def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
-    timings: dict[str, float] = {}
+def _measured_queries(run_data: dict) -> list[NormalizedQuery]:
+    havoc = _extract_run_identity(run_data)[2] == "tpchavoc"
+    measured = []
     for query in run_data.get("queries", []):
-        if query.get("run_type") != "measurement":
-            continue
         qid = str(query.get("id", ""))
-        runtime = query.get("ms")
-        if qid and runtime is not None:
-            timings[qid] = float(runtime)
-    return timings
+        if qid and query.get("run_type") == "measurement":
+            measured.append(
+                NormalizedQuery(
+                    query_id=normalize_query_id(qid) if havoc else qid,
+                    execution_time_ms=query.get("ms"),
+                    status=query.get("status", "UNKNOWN"),
+                    run_type="measurement",
+                    test_type=query.get("test_type"),
+                )
+            )
+    return measured
+
+
+def _extract_keyed_timings(run_data: dict) -> dict[str, float]:
+    return representative_query_times(_measured_queries(run_data))
+
+
+def _failed_queries(run_data: dict) -> set[str]:
+    return {query.query_id for query in _measured_queries(run_data) if is_failed_query_status(query.status)}
+
+
+def _run_reference(run: dict[str, Any]) -> dict[str, Any]:
+    return {key: run[key] for key in ("file", "platform", "benchmark", "timestamp")}
+
+
+def _discard_queries(query_ids: set[str], *timings: dict[str, float]) -> None:
+    for query_id in query_ids:
+        for times in timings:
+            times.pop(query_id, None)
 
 
 def _classify_query_changes(
@@ -218,11 +246,18 @@ def _load_trend_data_point(
     metric_value = calculate_named_metric(timings, metric_lower)
     timestamp_str = _resolve_timestamp_str(data.get("run", {}).get("timestamp"), file_path)
 
-    from benchbox.core.results.query_workload_policy import stored_query_revisions_key
+    from benchbox.core.results.query_workload_policy import (
+        VECTOR_SEARCH_COUNT_METADATA_KEY,
+        stored_query_revisions_key,
+        vector_search_count_tag,
+    )
 
     workload_revision = stored_query_revisions_key(
         run_benchmark,
-        {"query_revisions": benchmark_block.get("query_revisions")},
+        {
+            "query_revisions": benchmark_block.get("query_revisions"),
+            VECTOR_SEARCH_COUNT_METADATA_KEY: vector_search_count_tag(data),
+        },
     )
 
     return {
@@ -235,6 +270,7 @@ def _load_trend_data_point(
         "metric": metric_lower,
         "value": round(metric_value, 2),
         "_workload_revision": workload_revision,
+        "_table_tag": table_mode_tag(*read_table_mode(data)),
     }
 
 
@@ -408,6 +444,14 @@ def detect_regressions(
                 }
             )
 
+    failed = _failed_queries(newer_run["data"])
+    _discard_queries(failed | _failed_queries(older_run["data"]), older_timings, newer_timings)
+
+    missing: set[str] = set()
+    if older_run["benchmark"] == newer_run["benchmark"] == "tpchavoc":
+        missing = older_timings.keys() ^ newer_timings.keys()
+        _discard_queries(missing, older_timings, newer_timings)
+
     regressions, improvements, stable = _classify_query_changes(older_timings, newer_timings, threshold_percent)
 
     all_queries = set(older_timings.keys()) | set(newer_timings.keys())
@@ -417,20 +461,7 @@ def detect_regressions(
 
     payload: dict[str, Any] = {
         "status": "completed",
-        "comparison": {
-            "baseline": {
-                "file": older_run["file"],
-                "platform": older_run["platform"],
-                "benchmark": older_run["benchmark"],
-                "timestamp": older_run["timestamp"],
-            },
-            "current": {
-                "file": newer_run["file"],
-                "platform": newer_run["platform"],
-                "benchmark": newer_run["benchmark"],
-                "timestamp": newer_run["timestamp"],
-            },
-        },
+        "comparison": {"baseline": _run_reference(older_run), "current": _run_reference(newer_run)},
         "summary": {
             "total_queries": len(all_queries),
             "regressions": len(regressions),
@@ -444,6 +475,13 @@ def detect_regressions(
         "regressions": regressions,
         "improvements": improvements[:5],
     }
+    if failed:
+        payload["failed_queries"] = sorted(failed)
+        payload["summary"]["failed_queries"] = len(failed)
+    if missing:
+        payload["missing_queries"] = sorted(missing)
+    if (failed or missing) and not all_queries:
+        payload["summary"]["total_runtime_delta_percent"] = None
     if separated_queries:
         payload["separated_queries"] = separated_queries
     return payload
@@ -472,7 +510,9 @@ def get_performance_trends(
 
     runs: list[dict[str, Any]] = []
     target_revision: str | None = None
+    target_table_tag: str | None = None
     excluded_other_workload_runs = 0
+    excluded_other_table_mode_runs = 0
     for file_path in result_files:
         if len(runs) >= limit:
             break
@@ -480,8 +520,13 @@ def get_performance_trends(
         if data_point is None:
             continue
         point_revision = data_point.pop("_workload_revision", "")
+        point_table_tag = data_point.pop("_table_tag")
         if target_revision is None:
             target_revision = point_revision
+            target_table_tag = point_table_tag
+        elif point_table_tag != target_table_tag:
+            excluded_other_table_mode_runs += 1
+            continue
         elif point_revision != target_revision:
             excluded_other_workload_runs += 1
             continue
@@ -515,6 +560,10 @@ def get_performance_trends(
         response["workload_revision"] = target_revision
     if excluded_other_workload_runs:
         response["excluded_other_workload_runs"] = excluded_other_workload_runs
+    if target_table_tag:
+        response["table_mode"] = table_mode_label(target_table_tag)
+    if excluded_other_table_mode_runs:
+        response["excluded_other_table_mode_runs"] = excluded_other_table_mode_runs
     return response
 
 
@@ -562,6 +611,9 @@ def aggregate_results(
             workload_tag = bundle_query_workload_tag(data)
             if workload_tag:
                 group_key = f"{group_key}/{workload_tag}"
+            table_tag = table_mode_tag(*read_table_mode(data))
+            if table_tag:
+                group_key = f"{group_key}/{table_tag}"
             groups.setdefault(group_key, []).append(
                 {
                     "file": file_path.name,

@@ -47,7 +47,7 @@ def _build_configs(scale_factor: float) -> tuple[BenchmarkConfig, DatabaseConfig
             "glue_version": os.getenv("GLUE_VERSION", "4.0"),
             "aws_profile": os.getenv("AWS_PROFILE"),
             "default_format": "parquet",
-            "compression": "snappy",
+            "compression": "zstd",
         },
     )
 

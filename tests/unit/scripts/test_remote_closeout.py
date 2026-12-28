@@ -82,6 +82,11 @@ def fresh_gate_passes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def combined_tree_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", lambda *_args: [])
+
+
+@pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith("GIT_"):
@@ -871,6 +876,20 @@ def test_withdraw_refuses_an_unbound_pr(world: World, capsys: pytest.CaptureFixt
     assert gh.calls == []
 
 
+def test_arm_refuses_when_the_combined_tree_gate_refuses(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple] = []
+
+    def refuse(*args: object) -> list[str]:
+        seen.append(args)
+        return ["develop moved a datagen path; run make pr-refresh"]
+
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", refuse)
+    assert "develop moved a datagen path; run make pr-refresh" in _refusal(world, ready_pr, capsys)
+    assert seen[0][1:] == (REPO, 7, world.head, "develop")
+
+
 def test_arm_refuses_a_withdrawn_pr(world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     assert remote_closeout.withdraw("7", run=ready_pr) == 0
     assert "the PR is withdrawn; re-arm it with make pr-landing-remote ACTION=ready" in _refusal(
@@ -1133,6 +1152,34 @@ def test_the_remote_target_runs_the_script_its_action_names(tmp_path: Path, acti
     env = _make_env(tmp_path, "pr-landing-remote", f"ACTION={action}", "PR=7")
     assert (tmp_path / "argv").read_text(encoding="utf-8").split() == ["run", "--no-project", "--", "python", *script]
     assert env["REMOTE_CLOSEOUT_ACTION"] == action
+
+
+def _no_project_scripts() -> list[str]:
+    launch = re.compile(r"uv run --no-project -- python (?:\$\(BENCHBOX_MAKEFILE_ROOT\))?(\S+\.py)")
+    texts = [path.read_text(encoding="utf-8") for path in [ROOT / "Makefile", *(ROOT / "make").glob("*.mk")]]
+    return sorted({script for text in texts for script in launch.findall(text)})
+
+
+def test_the_remote_commands_are_among_the_scripts_checked_without_dependencies() -> None:
+    assert {"scripts/remote_closeout.py", "scripts/remote_review.py"} <= set(_no_project_scripts())
+
+
+@pytest.mark.parametrize("script", _no_project_scripts())
+def test_a_script_run_without_the_project_imports_without_third_party_packages(script: str) -> None:
+    probe = (
+        "import runpy, sys; sys.modules['yaml'] = None; sys.path.insert(0, sys.argv[1].rsplit('/', 1)[0]); "
+        "runpy.run_path(sys.argv[1], run_name='probe')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-S", "-c", probe, (ROOT / script).as_posix()],
+        cwd=ROOT,
+        env={key: value for key, value in os.environ.items() if key != "PYTHONPATH"},
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @skip_on_windows

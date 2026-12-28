@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -238,11 +239,14 @@ class TestAWSGlueAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
-            with tempfile.TemporaryDirectory() as tmpdir:
+            counts = {"lineitem": 60175, "orders": 15000}
+            with (
+                tempfile.TemporaryDirectory() as tmpdir,
+                patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)),
+            ):
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, tmpdir)
 
-            assert "lineitem" in result_dict
-            assert "orders" in result_dict
+            assert result_dict == counts
             mock_staging_instance.upload_tables.assert_not_called()
 
     def test_load_data_new_tables(self):
@@ -252,8 +256,7 @@ class TestAWSGlueAdapterDataLoading:
             patch("benchbox.platforms.aws.glue_adapter.boto3") as mock_boto3,
         ):
             mock_staging_instance = MagicMock()
-            mock_staging_instance.tables_exist.return_value = False
-            mock_staging_instance.upload_tables.return_value = {
+            mock_staging_instance.stage_dataset.return_value = {
                 "lineitem": "s3://bucket/lineitem/",
                 "orders": "s3://bucket/orders/",
             }
@@ -263,6 +266,9 @@ class TestAWSGlueAdapterDataLoading:
             mock_glue_client = MagicMock()
             mock_session.client.return_value = mock_glue_client
             mock_boto3.Session.return_value = mock_session
+            mock_glue_client.get_table.return_value = {
+                "Table": {"TableType": "EXTERNAL_TABLE", "Parameters": {"benchbox_managed": "true"}}
+            }
 
             from benchbox.platforms.aws import AWSGlueAdapter
 
@@ -274,14 +280,19 @@ class TestAWSGlueAdapterDataLoading:
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
             with tempfile.TemporaryDirectory() as tmpdir:
                 source_dir = Path(tmpdir)
-                (source_dir / "lineitem.parquet").write_text("data")
-                (source_dir / "orders.parquet").write_text("data")
+                pa = pytest.importorskip("pyarrow")
+                pq = pytest.importorskip("pyarrow.parquet")
+                for table in ("lineitem", "orders"):
+                    pq.write_table(pa.table({"id": [1]}), source_dir / f"{table}.parquet")
 
-                result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
+                counts = {"lineitem": 1, "orders": 1}
+                with patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)):
+                    result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
+                assert result_dict == counts
 
             assert "lineitem" in result_dict
             assert "orders" in result_dict
-            mock_staging_instance.upload_tables.assert_called_once()
+            mock_staging_instance.stage_dataset.assert_called_once()
 
 
 class TestAWSGlueAdapterJobStatus:

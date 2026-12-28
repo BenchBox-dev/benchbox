@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import sys
+import time
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -148,6 +151,55 @@ class TestPySparkDataFrameAdapter:
         assert adapter._spark is None
 
         adapter.close()
+
+    def test_typed_timestamps_sent_to_a_remote_master_keep_their_wall_clock(self, monkeypatch):
+        pa = pytest.importorskip("pyarrow")
+        table = pa.table(
+            {"at": pa.array([datetime(2017, 3, 12, 2, 30), None, datetime(2017, 11, 5, 1, 30)], pa.timestamp("us"))}
+        )
+        try:
+            with monkeypatch.context() as environment:
+                environment.setenv("TZ", "Asia/Kolkata")
+                time.tzset()
+                with PySparkDataFrameAdapter(
+                    master="local[2]", app_name="BenchBox-Tests", driver_memory="1g", shuffle_partitions=2
+                ) as adapter:
+                    monkeypatch.setattr(adapter, "_runs_in_local_mode", lambda: False)
+                    conf = adapter.spark.conf
+                    previous = conf.get("spark.sql.session.timeZone")
+                    conf.set("spark.sql.session.timeZone", "America/New_York")
+                    try:
+                        ctx = adapter.create_context()
+                        frame = ctx.from_arrow(table)
+
+                        texts = [row[0] for row in frame.native.selectExpr("cast(at as string)").collect()]
+                        assert sorted(texts, key=str) == ["2017-03-12 02:30:00", "2017-11-05 01:30:00", None]
+                        assert ctx.to_arrow(frame).equals(table)
+                    finally:
+                        conf.set("spark.sql.session.timeZone", previous)
+        finally:
+            time.tzset()
+
+    def test_arrow_tables_are_read_from_disk_and_keep_their_values(self):
+        pa = pytest.importorskip("pyarrow")
+        table = pa.table(
+            {
+                "amount": pa.array([Decimal("1.25"), None, Decimal("-3.50")], pa.decimal128(8, 2)),
+                "day": pa.array([date(2000, 2, 29), None, date(1800, 1, 1)], pa.date32()),
+                "at": pa.array([datetime(2000, 2, 29, 23, 59, 59, 5), None, datetime(1900, 1, 1)], pa.timestamp("us")),
+                "name": pa.array(["", None, "a,b"], pa.string()),
+            }
+        )
+
+        with PySparkDataFrameAdapter(
+            master="local[2]", app_name="BenchBox-Tests", driver_memory="1g", shuffle_partitions=2
+        ) as adapter:
+            ctx = adapter.create_context()
+            frame = ctx.from_arrow(table)
+
+            assert frame.native.inputFiles()
+            assert ctx.to_arrow(frame).sort_by("name").equals(table.sort_by("name"))
+            assert ctx.to_arrow(ctx.from_arrow(table.slice(0, 0))).equals(table.slice(0, 0))
 
 
 @pytest.mark.skipif(_SKIP_PYSPARK, reason=_SKIP_REASON)

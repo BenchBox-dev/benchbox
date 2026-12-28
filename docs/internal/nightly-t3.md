@@ -14,7 +14,7 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 
 | Label | Job | What it checks |
 |-------|-----|----------------|
-| `t3:matrix` | `matrix` | Wheel build and install smoke on Python 3.11 to 3.14 across Ubuntu, macOS, and Windows, plus one bundled `dbgen` and one `dsdgen` run per runner. |
+| `t3:matrix` | `matrix` | Wheel build and install smoke on Python 3.11 to 3.14 across Ubuntu and Windows, plus one bundled `dbgen` and one `dsdgen` run per runner. |
 | `t3:extension` | `extension` | DuckDB `datasketches` community-extension smoke, which catches upstream rebuilds. |
 | `t3:throughput` | `throughput` | DuckDB TPC-H SF1 `run-official --streams 3` cell, plus the DuckDB throughput integration tests. It fails when a requested stream is missing or fails, and evaluates the Throughput@Size floor from retained baselines of scheduled `nightly-v2.yml` runs and of the retained scheduled runs of the retired Nightly Validation workflow, which it finds through the Actions runs endpoint filtered by the retired workflow path, because the workflows endpoint no longer lists a workflow whose file was deleted. The newest 30 retired runs from the last 90 days (the artifact retention) are read, and an empty result is reported as a notice with the count. |
 | `t3:throughput-cedardb` | `throughput-cedardb` | CedarDB TPC-H SF1 `run-official --streams 3` cell from the `ghcr.io/benchbox-dev/cedardb` image seeded by the `mirror-cedardb` job. It gates the nightly signal. |
@@ -32,6 +32,8 @@ red domain does not hide the others, and each domain uploads its own artifacts.
 | `t3:integration` | `integration` | The non-slow, non-live integration suite and the `requires_table_formats` presorted-generation tests, one matrix leg each, with JUnit uploaded as `t3-integration-<suite>`. |
 | `t3:parity` | `parity` | Runs `make parity-check`: parity fixtures match their Python source. The pull-request lane runs the same check only when visualization paths change. |
 | `t3:sqlglot-generator` | `sqlglot-generator` | Deterministic generated SQLGlot translation cases (PostgreSQL to DuckDB, 1024 cases, 300 s deadline, seeded by the run id) after validating the known-failure policy. A discovered divergence fails the domain and uploads the replay artifact `t3-sqlglot-generator`. |
+| `t3:oldest-table-readers` | `oldest-table-readers` | Installs the lowest `deltalake` and `pyiceberg` that `pyproject.toml` allows (`uv pip compile --resolution lowest-direct`) and runs the table-parts, repair, conversion and codec tests against them. A failure means the code needs a newer release: raise the minimum in `pyproject.toml`. |
+| `t3:mirror-tpcdi` | `mirror-tpcdi` | Seeds the digest-pinned `ghcr.io/benchbox-dev` mirrors of the TPC-DI server images that the `tpcdi-engine` jobs in `ci.yml` and the TPC-DI SF3 evidence jobs pull. |
 | `t3:mirror-questdb` | `mirror-questdb` | Seeds the digest-pinned `ghcr.io/benchbox-dev/questdb` mirror that the pull-request QuestDB service in `ci.yml` pulls. |
 | `t3:mirror-postgres17` | `mirror-postgres17` | Seeds the digest-pinned `ghcr.io/benchbox-dev/postgres` PostgreSQL 17 mirror that the pull-request SQL execution evidence job in `ci.yml` and the `t3:sql-execution-gate-obt` domain pull. |
 
@@ -61,7 +63,7 @@ limit). Measured runtimes were not recorded in the legacy files.
 | Nightly Validation `duckdb-preview` | schedule, dispatch | DuckDB 2.0 preview (`1.6.0.dev379`) compatibility suite | Red job | 20 | **Drop** (owner decision 2026-10-27). Compatibility with an unreleased DuckDB preview is not a supported-platform commitment. Re-add it when DuckDB 2.0 is a release target. |
 | Nightly Validation `pyspark-tests` | schedule, dispatch | `make test-pyspark`, `continue-on-error` | Never red | default | **Drop** (owner decision 2026-10-27). It could not fail the run, and PySpark is not a supported nightly platform. |
 | Nightly Validation `test` | schedule, dispatch | Lint, type check and fast tier with coverage on Ubuntu 3.11 to 3.14, macOS 3.12, Windows 3.11 and 3.12 (Windows `continue-on-error`) | Red leg | 90 | **Drop**. The fast tier runs on every pull request and trunk commit (`ci.yml`, `trunk.yml`, including a Python 3.14 leg and macOS and Windows legs), `t3:windows` is the daily Windows backstop, `t3:matrix` covers every interpreter on every OS, and `trunk-coverage.yml` owns coverage. |
-| Nightly Validation `binary-framing` | schedule, dispatch | Bundled `dbgen` framing guard on three OSes | Red leg | default | **Drop**, already ported: `t3:matrix` runs the same test on every Python 3.12 runner and `ci.yml` runs it per pull request. |
+| Nightly Validation `binary-framing` | schedule, dispatch | Bundled `dbgen` framing guard on three OSes | Red leg | default | **Drop**, already ported: `t3:matrix` runs the same test on every Python 3.12 runner. Pull request CI no longer runs it (owner decision 2026-12-15). |
 | Nightly Validation `test-package` | schedule, dispatch | Wheel build and install smoke on Ubuntu and Windows | Red leg | default | **Drop**, already ported: `t3:matrix` builds and installs the wheel on three OSes and four interpreters. |
 | Nightly Validation `check-test-patterns` | schedule, dispatch | `scripts/check_patch_safety.py` | Red job | default | **Drop**: `ci.yml` runs the same script on every pull request. |
 | Nightly Validation `scheduled-workflow-liveness` | schedule, dispatch | Every scheduled workflow has a recent scheduled run | Red job | 10 | **Drop**, already ported as `t3:liveness`. |
@@ -126,8 +128,8 @@ The net budget blocks: added normalized seconds minus the baseline time of
 removed tests, plus the growth of paired moved tests over their old baseline
 time, over 5.0 s fails the job. When the committed baseline manifest carries
 `ceiling_state.over: true` the budget is 0 s, so any positive net blocks; when
-`ceiling_state` is absent the 5.0 s budget applies. The duration refresh does not
-write `ceiling_state` yet, so the 0 s budget takes effect only once it does.
+`ceiling_state` is absent the 5.0 s budget applies. Every duration refresh
+records `ceiling_state`.
 The per-test bucket (an added fast test over 3.0 normalized seconds; over 1.0 s
 warns), the marker-credit flag, the shared-growth flag and the 1.10 ratio rule
 are report-only and never change the job outcome. The marker-credit flag fires
@@ -213,6 +215,36 @@ only while they name the same source runs and always requires the same anchor
 model and units. Moving the ceiling to a newer baseline is a separate by-hand edit
 that updates the formula inputs and the baseline commit together.
 
+The ceiling is in seconds on one CPU model, the `anchor` in
+`quality/fast-duration-ceiling.json`. A refresh needs at least two source runs on
+that model. With fewer, the ceiling check stops the refresh with "the baseline is
+anchored on median" and opens no baseline pull request. Dispatch the refresh again
+once newer merged pull requests have run on that model. Do not edit the ceiling
+or its units to get past the error.
+
+### Landing a refresh
+
+One run can open two pull requests, `chore/fast-baseline-*` and
+`chore/medium-durations-*`. Nothing merges them automatically. Just before it
+opens its own pull request, each job looks for earlier ones of the same kind and
+ends red if any is open, even one held on purpose. A new `chore/medium-durations-*`
+pull request also closes the earlier ones. For each pull request:
+
+1. Create a worktree at its head:
+   `make worktree-create BRANCH=chore/land-<name> BASE=origin/<pr-branch>`.
+2. From that worktree, run `make pr-arm PR=<n> WAIT=50`, then
+   `make pr-status FOR=merged PR=<n>`. If the review marks the pull request too
+   large, ask the owner for a stand-in review.
+3. Remove the worktree with
+   `make worktree-finish WORKTREE_PATH=<path> EXPECTED_HEAD_OID=<head> PR=<n> APPLY=1`.
+   `PR=<n>` is needed because the local branch name differs from the pull request's.
+
+If the "Fast-tier duration is over its ceiling" issue is open, close it by hand
+once `ceiling_state.over` is `false` in
+`tests/fixtures/fast_tier_baseline/manifest.json` on `develop`, and cite the
+merged pull request. The workflow does not close it, because it ends before its
+pull request merges.
+
 Each refresh summary (job summary and pull-request body, produced by
 `scripts/duration_refresh_report.py`) reports the `Run fast tests` step median
 per CPU model for source pull-request runs and recent Trunk runs, the collection
@@ -268,21 +300,43 @@ keeps at most one open issue carrying that domain's `t3:<domain>` label and adds
 no other labels. The job reads each domain's result and decides as follows:
 
 1. A failed domain with an open issue comments only when the failure signature
-   differs from the signature recorded in the last bot comment. The signature is
-   the sorted names of the failed jobs for the domain, stored in the comment as a
-   hidden `t3-signature` marker. `throughput-cedardb` and `fullspec-cedardb` list
+   differs from the latest `t3-signature` marker in the issue or its comments.
+   Only markers from GitHub Actions count. The signature covers all failed
+   cells, test IDs, qualification gate failures and timed-out jobs, even when
+   only the first ten appear in the issue. Changed causes notify `joeharris76`.
+   The reporter includes failed step numbers, not raw diagnostics. If GitHub
+   cannot list jobs, it warns, reports known failures and fails the report
+   if it cannot classify a cancellation. `throughput-cedardb` and `fullspec-cedardb` list
    their image mirror job and their database job separately, so a mirror failure
    and a database failure carry different signatures.
 2. A failed domain with no open issue reopens the issue for that label that was
    closed most recently, if it was closed within the last 14 days, and comments
-   on it. Otherwise it creates a new issue.
-3. A passing domain closes its open issue with a link to the passing run.
+   on it. Otherwise it creates a new issue. Nightly T3, Docker integration,
+   trunk UAT and TPC-DS official qualification all use this window and assign
+   new and reopened incidents to `joeharris76`. Assignment failure warns but
+   does not prevent reporting.
+3. A passing domain closes its open issue with a link to the passing run
+   only when its helper jobs also passed. The throughput status requires
+   both engines to pass. A matrix needs a success for every configured leg.
+   Repeated failures refresh a bot-authored issue body without a new comment.
+   On human-authored issues, the reporter records new trunk sources and reruns
+   in a comment without mentioning the owner. Only the latest develop run with verifiable recovery
+   evidence can close issues. Retrying only the report can deliver missing
+   notifications and closes. Rerunning validation cannot close incidents. Trunk UAT
+   and TPC-DS qualification require manual closure until producer evidence
+   can be independently verified. A passing job alone cannot close either incident.
+   The reporter looks back up to 31 days for a successful shared delivery.
+   Earlier job names that no longer match a domain get a separate incident
+   for manual review. It restores missed failures before considering recovery, including
+   failures from before a validation rerun. If it cannot read that history,
+   it reports known failures but leaves issues open and fails the report.
 4. A domain whose job result is `cancelled` after starting execution (such as a
    `timeout-minutes` kill) opens or updates its issue with signature `timeout:<job>`.
    A queue-cancelled job (zero executed steps) with an open issue gets one comment
    per run, "no verdict (cancelled or timed out)", and never creates, reopens, or
-   closes an issue. A cancelled image mirror job also counts as no verdict for its domain.
-5. A skipped domain (drift on a non-Monday, or an unselected domain during single-domain
+   closes an issue. The same distinction applies to image mirrors and helper jobs.
+5. Skipping a required scheduled job fails the report. A deliberately skipped
+   domain (drift on a non-Monday, or an unselected domain during single-domain
    dispatch) changes nothing. For drift the report log records the `drift-gate`
    selection, so a deliberate skip (`run=false`) is distinguishable from a failed selection.
 

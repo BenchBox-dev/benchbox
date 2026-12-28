@@ -173,7 +173,6 @@ class VortexConverter(BaseFormatConverter):
                 raise
 
         metadata = {
-            "compression": opts.compression,
             "num_columns": len(column_names),
         }
 
@@ -191,7 +190,6 @@ class VortexConverter(BaseFormatConverter):
             source_format=source_format,
             converted_at=self.get_current_timestamp(),
             conversion_options={
-                "compression": opts.compression,
                 "merge_shards": opts.merge_shards,
                 "validate_row_count": opts.validate_row_count,
                 "vortex_writer": vortex_writer,

@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable, Iterable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from tests.uat.phases import (
     report as report_phase,
 )
 from tests.uat.runner import CellResult, SubmitTerminalState
+from tests.uat.timeouts import handling_stop_signals
 
 
 @dataclass(frozen=True)
@@ -63,11 +65,7 @@ class SweepCancelled(KeyboardInterrupt):
         self.signal_name = signal_name
 
 
-_SHIM_NOT_INSTALLED = object()
-
-
-def _install_sweep_sigterm_shim(log_dir: Path, phase_holder: list[str | None]) -> object | None:
-
+def _cancelling_on_stop_signals(log_dir: Path, phase_holder: list[str | None]) -> AbstractContextManager[None]:
     def _raise_cancelled(signum: int, _frame: object) -> None:
         signal_name = signal.Signals(signum).name
         exec_phase.append_lifecycle_log(
@@ -77,20 +75,7 @@ def _install_sweep_sigterm_shim(log_dir: Path, phase_holder: list[str | None]) -
         )
         raise SweepCancelled(signal_name)
 
-    try:
-        return signal.signal(signal.SIGTERM, _raise_cancelled)
-    except (ValueError, OSError):
-        return _SHIM_NOT_INSTALLED
-
-
-def _restore_sweep_sigterm_shim(previous: object | None) -> None:
-    if previous is _SHIM_NOT_INSTALLED:
-        return
-    restore_to = signal.SIG_DFL if previous is None else previous
-    try:
-        signal.signal(signal.SIGTERM, restore_to)
-    except (ValueError, OSError, TypeError):
-        pass
+    return handling_stop_signals(_raise_cancelled)
 
 
 def capture_run_source_info(repo_root: Path | None = None) -> RunSourceInfo:
@@ -263,8 +248,7 @@ def run_sweep(
 
     source_info = capture_run_source_info()
     phase_holder: list[str | None] = [None]
-    sigterm_prev = _install_sweep_sigterm_shim(log_dir, phase_holder)
-    try:
+    with _cancelling_on_stop_signals(log_dir, phase_holder):
         return _run_sweep_phases(
             config,
             now=now,
@@ -276,8 +260,6 @@ def run_sweep(
             phase_holder=phase_holder,
             shard_platforms=shard_platforms,
         )
-    finally:
-        _restore_sweep_sigterm_shim(sigterm_prev)
 
 
 def _print_disabled_gate_warnings(config: UATConfig) -> None:
@@ -469,6 +451,7 @@ def _run_sweep_phases(
                 result_paths,
                 output_tsv=output_tsv,
                 floor=config.validate.validator_clean_rate_floor,
+                release_gate_runtime_envelopes=config.compatibility.release_gate_runtime_envelopes,
             )
             phase_exit_codes[phase] = vr.exit_code()
             validate_result = vr
@@ -505,7 +488,17 @@ def _run_sweep_phases(
                     container_engine=container_engine,
                 )
                 break
-            result_paths = [r.result_path for r in execute_outcome.results if r.result_path and r.status == "passed"]
+            result_paths = [
+                r.result_path
+                for r in execute_outcome.results
+                if r.result_path
+                and r.status == "passed"
+                and not (
+                    config.compatibility.release_gate_runtime_envelopes
+                    and r.platform == "duckdb"
+                    and r.benchmark == "tpchavoc"
+                )
+            ]
             submissions_dir = exec_phase.default_submissions_dir(config, now=now)
             pr = run_package(
                 config,
@@ -854,8 +847,11 @@ def run_sweep_from_path(
     stress_overrides: dict[str, str | float | None] | None = None,
     dry_run_override: bool | None = None,
     platform_shard: Iterable[str] | None = None,
+    scale_override: float | None = None,
 ) -> SweepResult:
     config = load_config(config_path)
+    if scale_override is not None:
+        config = replace(config, scales=replace(config.scales, override=scale_override))
     shard_platforms: tuple[str, ...] | None = None
     if platform_shard:
         shard_platforms = tuple(dict.fromkeys(platform_shard))

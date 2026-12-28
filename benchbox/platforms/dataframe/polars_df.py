@@ -7,6 +7,7 @@ from __future__ import annotations
 import inspect
 import logging
 import re
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ except ImportError:
     POLARS_AVAILABLE = False
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
     ExecutionEngineUnavailableError,
@@ -40,6 +42,7 @@ from benchbox.platforms.polars_compat import (
     default_collect_engine,
     reader_rechunk_effective,
     reader_rechunk_option,
+    scan_hive_parquet,
 )
 from benchbox.utils.polars_collection import collect_engine_option, collect_frame
 
@@ -230,6 +233,11 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
     def platform_name(self) -> str:
         return "Polars"
 
+    def tpcdi_hooks(self) -> Any:
+        from benchbox.platforms.dataframe.polars_tpcdi import PolarsTPCDIHooks
+
+        return PolarsTPCDIHooks()
+
     @property
     def collect_engine(self) -> str:
         return self._engine_receipt.applied_native["collect_kwargs"].get("engine", DEFAULT_EXECUTION_ENGINE)
@@ -307,7 +315,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
                 for name, normalized_type in temporal_columns.items()
             }
 
-        lf = pl.scan_csv(path, **scan_kwargs)
+        lf = pl.scan_csv(path, glob=False, **scan_kwargs)
 
         return lf
 
@@ -317,7 +325,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if self.n_rows is not None:
             scan_kwargs["n_rows"] = self.n_rows
 
-        lf = pl.scan_parquet(path, **scan_kwargs)
+        lf = pl.scan_parquet(path, glob=False, hive_partitioning=False, **scan_kwargs)
 
         schema = lf.collect_schema()
         cat_cols = [name for name, dtype in schema.items() if dtype == pl.Categorical]
@@ -325,6 +333,12 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
             lf = lf.with_columns([pl.col(c).cast(pl.String) for c in cat_cols])
 
         return lf
+
+    def _load_hive_parquet_files(self, file_paths: list[Path], column_types: dict[str, str]) -> PolarsLazyDF:
+        frame = scan_hive_parquet(file_paths, column_types, rechunk=self.rechunk, n_rows=self.n_rows)
+        if frame is None:
+            raise ValueError(f"No declared types for the partition columns of {file_paths[0]}")
+        return frame
 
     def collect(self, df: PolarsLazyDF) -> PolarsDF:
         if isinstance(df, pl.LazyFrame):
@@ -609,6 +623,84 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         if partition_by:
             return cd_expr.over(partition_by)
         return cd_expr
+
+    @staticmethod
+    def _ordered_permutation(order_by: Sequence[OrderKey]) -> tuple[list[PolarsExpr], dict[str, list[bool]]]:
+        keys = [pl.col(key.column) for key in order_by]
+        directions = {
+            "descending": [key.descending for key in order_by],
+            "nulls_last": [key.nulls_last for key in order_by],
+            "maintain_order": True,
+        }
+        return keys, directions
+
+    def _in_order(
+        self,
+        value: PolarsExpr,
+        order_by: Sequence[OrderKey],
+        partition_by: Sequence[str],
+        transform: Any,
+    ) -> PolarsExpr:
+        keys, options = self._ordered_permutation(order_by)
+        inverse = pl.arg_sort_by(keys, **options).arg_sort()
+        ordered = transform(value.sort_by(keys, **options)).gather(inverse)
+        return ordered.over(list(partition_by)) if partition_by else ordered
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> PolarsExpr:
+        keys, options = self._ordered_permutation(order_by)
+        position = pl.arg_sort_by(keys, **options).arg_sort() + 1
+        return position.over(list(partition_by)) if partition_by else position
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> PolarsExpr:
+        return self._in_order(pl.col(column), order_by, partition_by, lambda ordered: ordered.shift(-1))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> PolarsExpr:
+        return self._in_order(pl.col(column), order_by, partition_by, lambda ordered: ordered.forward_fill())
+
+    def with_calendar_window(
+        self,
+        df: PolarsLazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> PolarsLazyDF:
+        period = f"{months}mo"
+        windows = [
+            getattr(pl.col(aggregate.column), aggregate.kind)()
+            .rolling(order_by, period=period, closed="right")
+            .over(list(partition_by))
+            .alias(name)
+            for name, aggregate in aggregates.items()
+        ]
+        return df.sort([*partition_by, order_by], maintain_order=True).with_columns(windows)
+
+    def cast_arrow_type(self, column: PolarsExpr, arrow_type: Any) -> PolarsExpr:
+        import pyarrow as pa
+
+        return column.cast(pl.from_arrow(pa.array([], type=arrow_type)).dtype)
+
+    def parse_text(self, column: PolarsExpr, arrow_type: Any) -> PolarsExpr:
+        import pyarrow as pa
+
+        if pa.types.is_date(arrow_type):
+            return column.str.to_date("%Y-%m-%d")
+        if pa.types.is_timestamp(arrow_type):
+            return column.str.to_datetime(time_unit=arrow_type.unit)
+        if pa.types.is_time(arrow_type):
+            return column.str.to_time("%H:%M:%S")
+        if pa.types.is_boolean(arrow_type):
+            return column.replace_strict({"true": True, "false": False}, return_dtype=pl.Boolean)
+        return self.cast_arrow_type(column, arrow_type)
+
+    def arrow_to_native(self, table: Any) -> PolarsLazyDF:
+        return pl.from_arrow(table).lazy()
+
+    def native_to_arrow(self, df: PolarsLazyDF) -> Any:
+        return self.materialize(df).to_arrow()
 
     def union_all(self, *dataframes: PolarsLazyDF) -> PolarsLazyDF:
         if len(dataframes) == 0:

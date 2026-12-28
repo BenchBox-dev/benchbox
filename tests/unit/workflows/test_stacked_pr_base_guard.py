@@ -16,7 +16,6 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "ci.yml"
 JOB = "ci-paths"
 STEP_NAME = "Check base branch"
-TEXT_EDIT_SKIP = "${{ !(github.event.action == 'edited' && !github.event.changes.base) }}"
 
 INTEGRATION_BRANCHES = {"develop"}
 
@@ -49,26 +48,20 @@ def test_stacked_pr_base_guard_has_no_branch_filter() -> None:
     assert "paths" not in pull_request, "ci.yml is path-filtered, so a stacked PR could still report nothing"
 
 
-def test_stacked_pr_base_guard_reevaluates_when_a_pr_is_retargeted() -> None:
-    types = (_triggers(_load())["pull_request"] or {}).get("types", [])
-    assert "edited" in types, "guard does not re-evaluate on retarget; a repointed PR keeps a stale pass"
-    assert "opened" in types
-
-
 def test_stacked_pr_base_guard_reevaluates_when_draft_status_changes() -> None:
     types = (_triggers(_load())["pull_request"] or {}).get("types", [])
     assert "ready_for_review" in types, "guard does not re-evaluate when a draft becomes ready"
     assert "converted_to_draft" not in types, (
         "a draft cannot merge and converting to draft only relaxes the guard, so it must not re-run every lane"
     )
-    assert sorted(types) == sorted(["opened", "synchronize", "reopened", "edited", "ready_for_review"]), (
+    assert sorted(types) == sorted(["opened", "synchronize", "reopened", "ready_for_review"]), (
         "ci.yml pull_request types changed; every listed event re-runs the guard and the CI lanes"
     )
 
 
 def test_stacked_pr_base_guard_names_integration_branches_and_can_fail() -> None:
     job = _job()
-    assert job.get("if") == TEXT_EDIT_SKIP, "ci-paths must run on every PR event except a title or body edit"
+    assert "if" not in job, "ci-paths must run on every PR event"
     assert job["steps"][0].get("name") == STEP_NAME, "the base check must run before any PR code is checked out"
     step = job["steps"][0]
     body = str(step.get("run", ""))

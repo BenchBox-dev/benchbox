@@ -34,6 +34,7 @@ PARQUET_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.NATIVE,
+        "hardcharger": SupportLevel.NATIVE,
         "datafusion": SupportLevel.NATIVE,
         "clickhouse": SupportLevel.NATIVE,
         "clickhouse-cloud": SupportLevel.NATIVE,
@@ -41,6 +42,7 @@ PARQUET_CAPABILITY = FormatCapability(
         "snowflake": SupportLevel.NATIVE,
         "bigquery": SupportLevel.NATIVE,
         "redshift": SupportLevel.NATIVE,
+        "glue": SupportLevel.NATIVE,
         "postgresql": SupportLevel.EXTENSION,
         "pg_duckdb": SupportLevel.EXTENSION,
         "sqlite": SupportLevel.EXTENSION,
@@ -58,6 +60,22 @@ PARQUET_CAPABILITY = FormatCapability(
         "athena": SupportLevel.NATIVE,
         "lakesail": SupportLevel.NATIVE,
         "quanton": SupportLevel.NATIVE,
+        "dask": SupportLevel.NATIVE,
+        "doris": SupportLevel.NATIVE,
+        "starrocks": SupportLevel.EXTENSION,
+        "singlestore": SupportLevel.EXTENSION,
+        "questdb": SupportLevel.EXTENSION,
+        "gizmosql": SupportLevel.NATIVE,
+        "motherduck": SupportLevel.NATIVE,
+        "timescaledb": SupportLevel.EXTENSION,
+        "paradedb": SupportLevel.EXTENSION,
+        "citus": SupportLevel.EXTENSION,
+        "ducklake": SupportLevel.NATIVE,
+        "starburst": SupportLevel.NATIVE,
+        "velox": SupportLevel.NATIVE,
+        "pg-mooncake": SupportLevel.EXTENSION,
+        "snowpark-connect": SupportLevel.NATIVE,
+        "pyspark": SupportLevel.NATIVE,
     },
 )
 
@@ -76,6 +94,7 @@ DELTA_CAPABILITY = FormatCapability(
     supported_platforms={
         "databricks": SupportLevel.NATIVE,
         "duckdb": SupportLevel.EXTENSION,
+        "hardcharger": SupportLevel.EXTENSION,
         "datafusion": SupportLevel.EXTENSION,
         "trino": SupportLevel.EXTENSION,
         "presto": SupportLevel.EXTENSION,
@@ -103,6 +122,7 @@ ICEBERG_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.EXPERIMENTAL,
+        "hardcharger": SupportLevel.EXPERIMENTAL,
         "datafusion": SupportLevel.EXTENSION,
         "trino": SupportLevel.EXTENSION,
         "presto": SupportLevel.EXTENSION,
@@ -168,6 +188,7 @@ DUCKLAKE_CAPABILITY = FormatCapability(
     },
     supported_platforms={
         "duckdb": SupportLevel.NATIVE,
+        "hardcharger": SupportLevel.NATIVE,
     },
 )
 
@@ -181,16 +202,22 @@ CAPABILITIES_REGISTRY: dict[str, FormatCapability] = {
 }
 
 PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
-    "duckdb": ["tbl", "parquet", "csv", "ducklake", "vortex", "delta"],
+    "duckdb": ["tbl", "parquet", "csv", "ducklake", "vortex", "delta", "iceberg"],
+    "hardcharger": ["tbl", "parquet", "csv", "ducklake", "delta", "iceberg"],
     "datafusion": ["tbl", "parquet", "csv", "delta", "iceberg", "vortex"],
     "clickhouse": ["tbl", "parquet", "csv"],
     "clickhouse-cloud": ["tbl", "parquet", "csv"],
     "snowflake": ["tbl", "parquet", "csv"],
     "redshift": ["tbl", "parquet", "csv"],
+    "glue": ["parquet"],
     "postgresql": ["tbl", "parquet", "csv"],
     "pg_duckdb": ["tbl", "parquet", "csv"],
     "sqlite": ["tbl", "parquet", "csv"],
     "athena": ["tbl", "csv"],
+    "firebolt": ["tbl", "csv"],
+    "synapse": ["tbl", "csv"],
+    "databend": ["tbl", "csv"],
+    "influxdb": ["tbl", "csv"],
     "bigquery": ["parquet", "tbl", "csv"],
     "databricks": ["delta", "parquet", "tbl", "csv"],
     "trino": ["iceberg", "delta", "parquet", "tbl", "csv"],
@@ -206,6 +233,29 @@ PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "fabric-spark": ["delta", "iceberg", "parquet", "tbl", "csv"],
     "lakesail": ["parquet", "tbl", "csv"],
     "quanton": ["iceberg", "hudi", "delta", "parquet", "tbl", "csv"],
+    "dask": ["tbl", "parquet", "csv"],
+    "doris": ["tbl", "parquet", "csv"],
+    "starrocks": ["tbl", "parquet", "csv"],
+    "singlestore": ["tbl", "parquet", "csv"],
+    "questdb": ["tbl", "parquet", "csv"],
+    "gizmosql": ["tbl", "parquet", "csv"],
+    "motherduck": ["parquet"],
+    "timescaledb": ["tbl", "parquet", "csv"],
+    "paradedb": ["tbl", "parquet", "csv"],
+    "citus": ["tbl", "parquet", "csv"],
+    "ducklake": ["tbl", "parquet", "csv"],
+    "starburst": ["tbl", "parquet", "csv"],
+    "velox": ["tbl", "parquet", "csv"],
+    "pg-mooncake": ["tbl", "parquet", "csv"],
+    "snowpark-connect": ["tbl", "parquet", "csv"],
+    "pyspark": ["tbl", "parquet", "csv"],
+}
+
+UNVERIFIED_SUPPORT_NOTES: dict[tuple[str, str], str] = {
+    ("snowpark-connect", "parquet"): (
+        "Parquet loading on Snowpark Connect is covered by offline loader tests only "
+        "and has not been run against a live account."
+    ),
 }
 
 PREFER_PLATFORM_FORMAT_ORDER: set[str] = {
@@ -214,6 +264,7 @@ PREFER_PLATFORM_FORMAT_ORDER: set[str] = {
 
 EXTERNAL_PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
     "athena": ["parquet"],
+    "synapse": ["parquet"],
     "clickhouse-cloud": ["iceberg", "parquet", "tbl", "csv"],
     "snowflake": ["iceberg", "delta", "parquet", "tbl", "csv"],
     "bigquery": ["delta", "iceberg", "parquet", "tbl", "csv"],
@@ -224,7 +275,7 @@ EXTERNAL_PLATFORM_FORMAT_PREFERENCES: dict[str, list[str]] = {
 def normalize_platform_key(platform_name: str) -> str:
     import re
 
-    key = platform_name.strip().lower()
+    key = platform_name.strip().lower().removesuffix("-df")
 
     if key in PLATFORM_FORMAT_PREFERENCES:
         return key
@@ -233,10 +284,20 @@ def normalize_platform_key(platform_name: str) -> str:
         "clickhouse cloud": "clickhouse-cloud",
         "clickhouse (cloud)": "clickhouse-cloud",
         "clickhouse (local)": "clickhouse",
+        "clickhouse (server)": "clickhouse",
+        "clickhouse local": "clickhouse",
+        "clickhouse server": "clickhouse",
+        "clickhouse-local": "clickhouse",
+        "clickhouse-server": "clickhouse",
         "fabric lakehouse": "fabric-lakehouse",
         "fabric warehouse": "fabric_dw",
         "azure synapse": "synapse",
+        "firebolt (core)": "firebolt",
+        "firebolt (cloud)": "firebolt",
+        "influxdb (core)": "influxdb",
+        "influxdb (cloud)": "influxdb",
         "pyspark sql": "pyspark",
+        "apache doris": "doris",
     }
     if key in _DISPLAY_NAME_MAP:
         return _DISPLAY_NAME_MAP[key]
@@ -257,11 +318,12 @@ def normalize_platform_key(platform_name: str) -> str:
         "fabricspark": "fabric-spark",
         "fabriclakehouse": "fabric-lakehouse",
         "athenaspark": "athena-spark",
+        "awsglue": "glue",
     }
     if key in _CLASS_NAME_MAP:
         return _CLASS_NAME_MAP[key]
 
-    hyphenated = key.replace(" ", "-")
+    hyphenated = re.sub(r"[ _]", "-", key)
     if hyphenated in PLATFORM_FORMAT_PREFERENCES:
         return hyphenated
 
@@ -308,6 +370,8 @@ def _has_required_external_config(
         return True
 
     if platform_key == "redshift":
+        if _config_value(platform_config, "external_table_action") != "create":
+            return True
         if not (_config_value(platform_config, "s3_bucket") or _config_value(platform_config, "staging_root")):
             return False
         if format_name in {"delta", "iceberg"}:
@@ -340,6 +404,8 @@ def _get_support_level(
     if normalized_mode == "external":
         if not _has_required_external_config(platform_key, format_name, platform_config):
             return None
+        if platform_key == "synapse" and format_name == "parquet":
+            return SupportLevel.NATIVE
         if platform_key == "snowflake" and format_name in {"delta", "iceberg"}:
             return SupportLevel.EXTENSION
         if platform_key in {"bigquery", "redshift"} and format_name in {"delta", "iceberg"}:
@@ -356,6 +422,8 @@ def get_supported_formats(
     platform_config: Mapping[str, Any] | None = None,
 ) -> list[str]:
     key = normalize_platform_key(platform_name)
+    if key == "questdb" and _config_value(platform_config, "loading_method") == "ilp":
+        return ["tbl", "csv"]
     supported = []
 
     preference_order = _get_preference_order(key, table_mode)
@@ -364,6 +432,13 @@ def get_supported_formats(
         capability = CAPABILITIES_REGISTRY.get(fmt)
         if not capability:
             supported.append(fmt)
+            continue
+
+        if (
+            key == "duckdb"
+            and fmt == "iceberg"
+            and _config_value(platform_config, "requested_table_format") != "iceberg"
+        ):
             continue
 
         support_level = _get_support_level(key, fmt, table_mode, platform_config=platform_config)
@@ -406,6 +481,10 @@ def is_format_supported(
     key = normalize_platform_key(platform_name)
     support_level = _get_support_level(key, format_name, table_mode, platform_config=platform_config)
     return support_level is not None and support_level != SupportLevel.NOT_SUPPORTED
+
+
+def unverified_support_note(platform_name: str, format_name: str) -> str | None:
+    return UNVERIFIED_SUPPORT_NOTES.get((normalize_platform_key(platform_name), format_name))
 
 
 def get_format_capability(format_name: str) -> FormatCapability | None:

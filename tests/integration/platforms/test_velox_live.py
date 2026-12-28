@@ -4,6 +4,8 @@ import os
 
 import pytest
 
+from benchbox.core.execution_engine import QueryObservationTarget
+
 VELOX_ENDPOINT = os.environ.get("VELOX_ENDPOINT", "sc://localhost:50051")
 VELOX_GLUTEN_JAR = os.environ.get("VELOX_GLUTEN_JAR", "")
 VELOX_DEPLOYMENT = os.environ.get("VELOX_DEPLOYMENT", "remote")
@@ -71,28 +73,18 @@ class TestVeloxSQLSmoke:
         assert "client_library_version" in info
         assert "platform_version" in info
 
-    def test_tpch_q1_velox_active(self, adapter):
+    def test_tpch_q1_runs_natively(self, adapter):
         connection = adapter.create_connection()
         try:
-            info = adapter.get_platform_info(connection=connection)
-            assert info.get("velox_active") is True, (
-                f"velox_active is not True - Gluten plugin may not be loaded. "
-                f"Probe plan: {info.get('velox_probe_plan', '(not captured)')}"
-            )
-
             connection.sql(
                 "CREATE TABLE IF NOT EXISTS velox_smoke_t "
                 "(l_quantity DOUBLE, l_extendedprice DOUBLE, l_discount DOUBLE) "
                 "USING PARQUET"
             )
             connection.sql("INSERT INTO velox_smoke_t VALUES (1.0, 100.0, 0.1), (2.0, 200.0, 0.05)")
-            plan = adapter.get_query_plan(
-                connection,
-                "SELECT sum(l_quantity), sum(l_extendedprice * (1 - l_discount)) FROM velox_smoke_t",
-            )
-            assert "Velox native execution: YES" in plan, (
-                f"Expected VeloxColumnar nodes in plan but got:\n{plan[:1000]}"
-            )
+            query = "SELECT sum(l_quantity), sum(l_extendedprice * (1 - l_discount)) FROM velox_smoke_t"
+            observed = adapter.observe_execution_engine(QueryObservationTarget(connection, query, "q1"))
+            assert observed in ("velox", "mixed"), f"Velox executed nothing natively: {observed}"
         finally:
             try:
                 connection.sql("DROP TABLE IF EXISTS velox_smoke_t")

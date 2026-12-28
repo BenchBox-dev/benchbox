@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shlex
 import subprocess
 import sys
 from collections import defaultdict
@@ -26,8 +27,15 @@ _ROOTED_INCLUDE = re.compile(r"^include \$\(BENCHBOX_MAKEFILE_ROOT\)(?P<path>\S+
 
 _FENCED_BLOCK = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`\n]+)`")
-_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))[^()]*\)")
-_MAKE_COMMAND = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+([^\n;&|)\\]+)", re.MULTILINE)
+_COMMAND_SUBSTITUTION = re.compile(r"\$\((?!MAKE\))(?P<body>[^()]*)\)")
+_MAKE_KEYWORD = re.compile(r"(?:^|[ \t;&|(])(?:\$\(MAKE\)|make)[ \t]+", re.MULTILINE)
+_CONTROL_WORDS = frozenset({"then", "do", "else", "if", "elif", "while", "until", "!"})
+_COMMAND_WRAPPERS = frozenset({"env", "exec", "command", "time", "nohup", "nice", "sudo"})
+_WRAPPED_COMMANDS = _COMMAND_WRAPPERS | {"make"}
+_PUNCTUATION = frozenset("();&|<>")
+_SEPARATORS = frozenset("();&|")
+_COMMAND_END = frozenset("\n;&|)\\")
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:::=|[:+?]?=)")
 _TARGET_NAME = re.compile(r"[a-z][a-z0-9.-]*[a-z0-9]")
 _OPTIONS_WITH_VALUE = {"-C", "-f", "-I", "-o", "-W"}
 
@@ -120,21 +128,134 @@ def _with_includes_expanded(root: Path, path: Path) -> str:
     return "".join(parts)
 
 
-def named_targets(markdown: str) -> set[str]:
-    code = "\n".join(_FENCED_BLOCK.findall(markdown) + _INLINE_CODE.findall(markdown))
-    code = _COMMAND_SUBSTITUTION.sub("", code)
+class UnbalancedQuoteError(ValueError):
+    def __init__(self, line: int) -> None:
+        super().__init__(f"unbalanced quote in a make command on line {line}")
+        self.line = line
+
+
+def _scan(code: str, start: int, stop: int, *, until_command_end: bool) -> tuple[str, int]:
+    quote = ""
+    index = start
+    while index < stop:
+        char = code[index]
+        if char == "\\" and quote != "'" and not (until_command_end and not quote):
+            index += 2
+            continue
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (index == 0 or code[index - 1] in " \t\n;&|("):
+            newline = code.find("\n", index, stop)
+            if newline < 0:
+                return ("" if until_command_end else "#"), stop
+            index = newline
+            continue
+        elif until_command_end and char in _COMMAND_END:
+            return quote, index
+        index += 1
+    return quote, min(index, stop)
+
+
+def _quote_state(code: str, stop: int) -> str:
+    return _scan(code, 0, stop, until_command_end=False)[0]
+
+
+def _command_end(code: str, start: int) -> int | None:
+    quote, end = _scan(code, start, len(code), until_command_end=True)
+    return None if quote else end
+
+
+def _command_targets(words: list[str]) -> set[str]:
     named: set[str] = set()
-    for command in _MAKE_COMMAND.finditer(code):
-        tokens = iter(command.group(1).split())
-        for token in tokens:
-            if token in _OPTIONS_WITH_VALUE:
-                next(tokens, None)
-            elif token.startswith("-") or "=" in token:
-                continue
-            elif _TARGET_NAME.fullmatch(token):
-                named.add(token)
-            else:
-                break
+    tokens = iter(words)
+    for token in tokens:
+        if token in _OPTIONS_WITH_VALUE:
+            next(tokens, None)
+        elif assignment := _ASSIGNMENT.match(token):
+            for invocation in _make_invocations(token[assignment.end() :]):
+                named |= _command_targets(invocation)
+        elif token.startswith("-"):
+            continue
+        elif _TARGET_NAME.fullmatch(token):
+            named.add(token)
+        else:
+            break
+    return named
+
+
+def _code_targets(code: str, first_line: int) -> set[str]:
+    named: set[str] = set()
+    position = 0
+    while keyword := _MAKE_KEYWORD.search(code, position):
+        state = _quote_state(code, keyword.start())
+        if state == "#":
+            end = next((i for i in range(keyword.end(), len(code)) if code[i] in _COMMAND_END), len(code))
+            named |= _command_targets(code[keyword.end() : end].split())
+            position = end
+            continue
+        if state:
+            position = keyword.start() + 1
+            continue
+        line = first_line + code.count("\n", 0, keyword.end())
+        end = _command_end(code, keyword.end())
+        if end is None:
+            raise UnbalancedQuoteError(line)
+        named |= _command_targets(shlex.split(code[keyword.end() : end], comments=True))
+        position = end
+    return named
+
+
+def _is_punctuation(token: str) -> bool:
+    return bool(token) and set(token) <= _PUNCTUATION
+
+
+def _wrapper_argument(tokens: list[str], index: int) -> bool:
+    token = tokens[index]
+    if token.startswith("-") or _ASSIGNMENT.match(token):
+        return True
+    return tokens[index - 1].startswith("-") and index + 1 < len(tokens) and tokens[index + 1] in _WRAPPED_COMMANDS
+
+
+def _make_invocations(text: str) -> list[list[str]]:
+    lexer = shlex.shlex(text.replace("$(MAKE)", "make"), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        return []
+    invocations: list[list[str]] = []
+    command_start = True
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if _is_punctuation(token):
+            command_start = bool(_SEPARATORS & set(token))
+        elif command_start and (token in _CONTROL_WORDS or _ASSIGNMENT.match(token)):
+            continue
+        elif command_start and token in _COMMAND_WRAPPERS:
+            while index < len(tokens) and _wrapper_argument(tokens, index):
+                index += 1
+        elif command_start:
+            command_start = False
+            if token == "make":
+                end = next((i for i in range(index, len(tokens)) if _is_punctuation(tokens[i])), len(tokens))
+                invocations.append(tokens[index:end])
+                index = end
+    return invocations
+
+
+def _without_foreign_substitution(substitution: re.Match[str]) -> str:
+    return substitution[0] if _make_invocations(substitution["body"]) else ""
+
+
+def named_targets(markdown: str) -> set[str]:
+    named: set[str] = set()
+    for block in (*_FENCED_BLOCK.finditer(markdown), *_INLINE_CODE.finditer(markdown)):
+        code = _COMMAND_SUBSTITUTION.sub(_without_foreign_substitution, block[1])
+        named |= _code_targets(code, markdown.count("\n", 0, block.start(1)) + 1)
     return named
 
 
@@ -155,11 +276,27 @@ def missing_documented_targets(root: Path) -> dict[str, list[str]]:
     return dict(missing)
 
 
+def unbalanced_quotes(root: Path) -> list[str]:
+    problems: list[str] = []
+    for path in documentation(root):
+        try:
+            named_targets(path.read_text(encoding="utf-8"))
+        except UnbalancedQuoteError as error:
+            problems.append(f"{path.relative_to(root).as_posix()}:{error.line}: {error}")
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fail if documentation names a make target that does not exist.")
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     arguments = parser.parse_args(argv)
-    missing = missing_documented_targets(arguments.root.resolve())
+    root = arguments.root.resolve()
+    problems = unbalanced_quotes(root)
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if problems:
+        return 1
+    missing = missing_documented_targets(root)
     for target, paths in sorted(missing.items()):
         print(f"make {target}: no such target, named in {', '.join(paths)}", file=sys.stderr)
     if missing:

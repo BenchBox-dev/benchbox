@@ -7,12 +7,12 @@ from __future__ import annotations
 import dataclasses
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
 from benchbox.core.dataframe.context import DataFrameContextImpl
-from benchbox.core.dataframe.engine import SPARK_ENGINES
+from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
 from benchbox.core.dataframe.profiling import (
     MemoryTracker,
     QueryExecutionProfile,
@@ -22,6 +22,7 @@ from benchbox.core.dataframe.profiling import (
 )
 from benchbox.core.dataframe.query import DataFrameQuery
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
+from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.errors import PlanCaptureError
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
@@ -33,6 +34,7 @@ from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
     declared_string_columns,
+    declared_table_types,
     declared_temporal_columns,
     resolve_dataframe_csv_dialect,
 )
@@ -42,8 +44,10 @@ from benchbox.platforms.dataframe.unified_frame import (
     UnifiedLazyFrame,
     UnifiedWhen,
     _defer_datafusion_operation,
+    datafusion_average,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
 
 if TYPE_CHECKING:
     pass
@@ -72,6 +76,30 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             return value
         is_string = isinstance(value, str)
         return UnifiedExpr(self._adapter.lit(value), _is_string_literal=is_string, _literal_value=value)
+
+    def least(self, *exprs: Any) -> UnifiedExpr:
+        return self._horizontal_extreme("least", *exprs)
+
+    def greatest(self, *exprs: Any) -> UnifiedExpr:
+        return self._horizontal_extreme("greatest", *exprs)
+
+    @_defer_datafusion_operation
+    def _horizontal_extreme(self, operation: str, *exprs: Any) -> UnifiedExpr:
+        columns = [self.lit(expr).native for expr in exprs]
+        if len(columns) == 1:
+            return UnifiedExpr(columns[0])
+        if self._adapter.platform_name in SPARK_ENGINES:
+            from pyspark.sql import functions as spark_f
+
+            return UnifiedExpr(getattr(spark_f, operation)(*columns))
+        if self._adapter.platform_name == DataFrameEngine.DATAFUSION:
+            from datafusion import functions as df_f
+
+            return UnifiedExpr(getattr(df_f, operation)(*columns))
+        import polars as pl
+
+        extreme = pl.min_horizontal if operation == "least" else pl.max_horizontal
+        return UnifiedExpr(extreme(*columns))
 
     def element(self) -> UnifiedExpr:
         return UnifiedExpr(self._adapter.element())
@@ -182,6 +210,32 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         partition_by: list[str] | None = None,
     ) -> Expr:
         return self._adapter.window_cume_dist(order_by, partition_by)
+
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_row_number(order_by, partition_by))
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_lead(column, order_by, partition_by))
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> UnifiedExpr:
+        return UnifiedExpr(self._adapter.ordered_last_non_null(column, order_by, partition_by))
+
+    def cast_arrow_type(self, column: Any, arrow_type: Any) -> UnifiedExpr:
+        native = column.native if isinstance(column, UnifiedExpr) else column
+        return UnifiedExpr(self._adapter.cast_arrow_type(native, arrow_type))
+
+    def parse_text(self, column: Any, arrow_type: Any) -> UnifiedExpr:
+        native = column.native if isinstance(column, UnifiedExpr) else column
+        return UnifiedExpr(self._adapter.parse_text(native, arrow_type))
+
+    def from_arrow(self, table: Any) -> UnifiedLazyFrame:
+        return UnifiedLazyFrame(self._adapter.arrow_to_native(table), self._adapter)
+
+    def to_arrow(self, frame: Any) -> Any:
+        native = frame.native if isinstance(frame, UnifiedLazyFrame) else frame
+        return self._adapter.native_to_arrow(native)
 
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
         return cast(LazyDF, self._adapter.union_all(*dataframes))
@@ -343,9 +397,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
             return UnifiedExpr(F.avg(column))
 
         if platform == "DataFusion":
-            from datafusion import functions as df_f
-
-            return UnifiedExpr(df_f.avg(df_col(column)))
+            return UnifiedExpr(datafusion_average(df_col(column)))
 
         import polars as pl
 
@@ -654,6 +706,40 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
     ) -> Expr:
         raise NotImplementedError(f"{type(self).__name__} does not implement window_cume_dist")
 
+    def ordered_row_number(self, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_row_number")
+
+    def ordered_lead(self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_lead")
+
+    def ordered_last_non_null(
+        self, column: str, order_by: Sequence[OrderKey], partition_by: Sequence[str] = ()
+    ) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement ordered_last_non_null")
+
+    def with_calendar_window(
+        self,
+        df: LazyDF,
+        *,
+        partition_by: Sequence[str],
+        order_by: str,
+        months: int,
+        aggregates: Mapping[str, CalendarAggregate],
+    ) -> LazyDF:
+        raise NotImplementedError(f"{type(self).__name__} does not implement with_calendar_window")
+
+    def cast_arrow_type(self, column: Expr, arrow_type: Any) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement cast_arrow_type")
+
+    def parse_text(self, column: Expr, arrow_type: Any) -> Expr:
+        raise NotImplementedError(f"{type(self).__name__} does not implement parse_text")
+
+    def arrow_to_native(self, table: Any) -> LazyDF:
+        raise NotImplementedError(f"{type(self).__name__} does not implement arrow_to_native")
+
+    def native_to_arrow(self, df: LazyDF) -> Any:
+        raise NotImplementedError(f"{type(self).__name__} does not implement native_to_arrow")
+
     @abstractmethod
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
         pass
@@ -687,7 +773,10 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         first_file = file_paths[0]
 
         if format_type == "parquet":
-            df = self._load_parquet_files(file_paths)
+            if hive_partition_keys(first_file):
+                df = self._load_hive_parquet_files(file_paths, declared_table_types(benchmark, table_name))
+            else:
+                df = self._load_parquet_files(file_paths)
         else:
             effective_delimiter = delimiter or ("|" if format_type == "tbl" else ",")
             has_header = format_type == "csv" and delimiter is None
@@ -826,7 +915,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                         )
                 except Exception as e:
                     plan_capture_error = str(e)
-                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error)
+                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error, reason="explain_failed")
                     if getattr(self, "strict_plan_capture", False):
                         raise PlanCaptureError(
                             reason="capture_error",
@@ -877,6 +966,10 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             execution_time = profile.execution_time_ms / 1000.0
             return self._build_dataframe_query_failure(qid, execution_time, e, logger), profile
 
+    def _load_hive_parquet_files(self, file_paths: list[Path], column_types: dict[str, str]) -> LazyDF:
+        require_hive_parquet_support(self.platform_name, {file_paths[0].parts[-2]: file_paths})
+        return self._load_parquet_files(file_paths)
+
     def _load_parquet_files(self, file_paths: list[Path]) -> LazyDF:
         if len(file_paths) == 1:
             return self.read_parquet(file_paths[0])
@@ -916,8 +1009,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         if len(dfs) == 1:
             return dfs[0]
 
-        logger.warning("DataFrame concatenation not implemented, returning first")
-        return dfs[0]
+        raise NotImplementedError(f"{type(self).__name__} does not implement _concat_dataframes")
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None

@@ -43,8 +43,10 @@ on:
           - integration
           - parity
           - sqlglot-generator
+          - oldest-table-readers
           - mirror-questdb
           - mirror-postgres17
+          - mirror-tpcdi
 
 concurrency:
   group: nightly-t3-${{ github.ref }}
@@ -72,6 +74,15 @@ jobs:
     with:
       images: '["questdb"]'
 
+  mirror-tpcdi:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-tpcdi' }}
+    uses: ./.github/workflows/mirror-ci-images.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      images: '["starrocks","doris","trino","databend"]'
+
   mirror-postgres17:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'mirror-postgres17' || inputs.domain == 'sql-execution-gate-obt' }}
     uses: ./.github/workflows/mirror-ci-images.yml
@@ -89,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
       - name: Checkout code
@@ -318,7 +329,7 @@ jobs:
     outputs:
       cedardb_sweep_outcome: ${{ steps.cedardb-sweep.outcome }}
     env:
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62
+      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -458,7 +469,7 @@ jobs:
       contents: read
       packages: read
     env:
-      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62
+      CEDARDB_IMAGE: ghcr.io/benchbox-dev/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950
     steps:
       - name: Checkout code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -491,6 +502,34 @@ jobs:
             --cells-glob "$HOME/Developer/benchmark_runs/logs/uat_fullspec_cedardb_tpcds_nightly_*/cells.jsonl" \
             --platform cedardb --benchmark tpcds --scale 1 --streams 4
 
+      - name: Stage sanitized CedarDB validation failures
+        id: stage-cedardb-failures
+        if: failure()
+        run: |
+          uv run --no-sync -- python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from benchbox.core.results.platform_options import sanitize_platform_options
+          from benchbox.mcp.errors import scrub_secret_material
+
+          def scrub(value):
+              if isinstance(value, str):
+                  return scrub_secret_material(value)
+              if isinstance(value, list):
+                  return [scrub(item) for item in value]
+              if isinstance(value, dict):
+                  return {key: scrub(item) for key, item in value.items()}
+              return value
+
+          results = Path.home() / "Developer/benchmark_runs/results"
+          for source in (results / "failed").glob("tpcds_sf1_cedardb_sql_*.failed.json"):
+              payload = sanitize_platform_options(json.loads(source.read_text(encoding="utf-8")))
+              target = results / "diagnostics" / source.name
+              target.parent.mkdir(exist_ok=True)
+              target.write_text(json.dumps(scrub(payload)), encoding="utf-8")
+          PY
+
       - name: Upload CedarDB full-specification UAT logs and results
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -499,6 +538,7 @@ jobs:
           path: |
             ~/Developer/benchmark_runs/logs/uat_fullspec_cedardb_*
             ~/Developer/benchmark_runs/results/tpcds_sf1_*.json
+            ~/Developer/benchmark_runs/results/diagnostics/tpcds_sf1_cedardb_sql_*.failed.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -1111,6 +1151,67 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  oldest-table-readers:
+    name: "t3:oldest-table-readers | lowest deltalake and pyiceberg"
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'oldest-table-readers' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Install the lowest deltalake and pyiceberg that pyproject.toml allows
+        run: |
+          set -euo pipefail
+          uv pip compile pyproject.toml --extra table-formats --resolution lowest-direct --no-deps --no-header --no-annotate \
+            | grep -E '^(deltalake|pyiceberg)==' > "$RUNNER_TEMP/oldest-table-readers.txt"
+          test "$(wc -l < "$RUNNER_TEMP/oldest-table-readers.txt")" -eq 2
+          cat "$RUNNER_TEMP/oldest-table-readers.txt"
+          uv pip install --python .venv/bin/python -r "$RUNNER_TEMP/oldest-table-readers.txt"
+
+      - name: Run the table-parts, repair, conversion and codec tests
+        run: >
+          uv run --no-sync -- python -m pytest
+          -m "not stress and not live_integration and not resource_heavy"
+          tests/unit/core/test_native_table_parts.py
+          tests/unit/cli/test_datagen_parts.py
+          tests/unit/cli/test_native_file_layouts.py
+          tests/unit/utils/test_native_direct_open_tables.py
+          tests/unit/utils/test_native_tpc_organization.py
+          tests/unit/platforms/test_datafusion_open_tables_medium.py
+          tests/unit/utils/test_organized_table_repair.py
+          tests/unit/core/runner/test_conversion.py
+          tests/unit/core/runner/test_interrupted_conversion.py
+          tests/unit/core/runner/test_legacy_replacement.py
+          tests/unit/core/runner/test_default_codec.py
+          tests/unit/utils/format_converters/test_format_converters_base.py
+          tests/unit/utils/format_converters/test_delta_converter.py
+          tests/unit/utils/format_converters/test_iceberg_converter.py
+          tests/unit/utils/test_delta_export.py
+          tests/unit/utils/test_iceberg_layout.py
+          tests/integration/test_open_table_formats.py
+          --junitxml=oldest-table-readers.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: t3-oldest-table-readers
+          path: oldest-table-readers.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
   sqlglot-generator:
     name: "t3:sqlglot-generator | generated translation pilot"
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.domain == '' || inputs.domain == 'all' || inputs.domain == 'sqlglot-generator' }}
@@ -1183,7 +1284,7 @@ jobs:
           retention-days: 14
 
   report:
-    name: Report T3 results
+    name: "Report T3 results | incidents drift=${{ needs.drift-gate.outputs.run }}"
     needs:
       - mirror-cedardb
       - matrix
@@ -1206,8 +1307,10 @@ jobs:
       - integration
       - parity
       - sqlglot-generator
+      - oldest-table-readers
       - mirror-questdb
       - mirror-postgres17
+      - mirror-tpcdi
     if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.ref == 'refs/heads/develop') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1216,144 +1319,17 @@ jobs:
       contents: read
       issues: write
     env:
-      GH_TOKEN: ${{ github.token }}
       NEEDS_JSON: ${{ toJSON(needs) }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       DOC_URL: ${{ github.server_url }}/${{ github.repository }}/blob/develop/docs/internal/nightly-t3.md
     steps:
-      - name: Open, update, or close one issue per domain
-        shell: bash
-        run: |
-          set -euo pipefail
-          reopen_days=14
-          marker_prefix='<!-- t3-signature:'
-          result_of() {
-            printf '%s' "$NEEDS_JSON" | jq -r --arg j "$1" '.[$j].result // "skipped"'
-          }
-          if raw_jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" --jq '.jobs' 2>/dev/null)"; then
-            run_jobs_json="$(printf '%s\n' "$raw_jobs" | jq -s 'add // []')"
-          else
-            run_jobs_json='[]'
-          fi
-          domain_had_execution_timeout() {
-            local domain_label="$1"
-            printf '%s' "$run_jobs_json" | jq -e --arg prefix "${domain_label} |" \
-              'any(.[]; .conclusion == "cancelled" and ((.name | startswith($prefix)) or .name == ($prefix | sub(" \\|$"; ""))) and ((.steps // []) | length) > 0)' >/dev/null 2>&1
-          }
-          for job in matrix extension throughput throughput-cedardb fullspec-chdb fullspec-cedardb drift quarantine liveness windows tpcds-obt sql-execution-gate-obt security cross-engine integration-smoke integration parity sqlglot-generator mirror-questdb mirror-postgres17; do
-            domain="$job"
-            label="t3:${domain}"
-            result="$(result_of "$job")"
-            failure_detail="Domain job result: ${result}."
-            case "$job" in
-              throughput) legs="throughput throughput-signal" ;;
-              drift) legs="drift-gate drift" ;;
-              throughput-cedardb) legs="mirror-cedardb throughput-cedardb" ;;
-              fullspec-cedardb) legs="mirror-cedardb fullspec-cedardb" ;;
-              *) legs="$job" ;;
-            esac
-            failed_jobs=""
-            cancelled_jobs=""
-            for leg in $legs; do
-              case "$(result_of "$leg")" in
-                failure) failed_jobs="${failed_jobs}${leg}"$'\n' ;;
-                cancelled) cancelled_jobs="${cancelled_jobs}${leg}"$'\n' ;;
-              esac
-            done
-            signature="$(printf '%s' "$failed_jobs" | sed '/^$/d' | LC_ALL=C sort | paste -sd, -)"
-            if [ "$job" = throughput-cedardb ] && [ "$(result_of mirror-cedardb)" = failure ]; then
-              failure_detail="CedarDB image mirror infrastructure failed; throughput cell result: ${result}."
-            fi
-            if [ "$job" = fullspec-cedardb ] && [ "$(result_of mirror-cedardb)" = failure ]; then
-              failure_detail="CedarDB image mirror infrastructure failed; full-specification cell result: ${result}."
-            fi
-            if [ "$job" = throughput ] && [ "$(result_of throughput-signal)" = failure ]; then
-              failure_detail="The nightly/throughput-uat commit status was not published; throughput job result: ${result}."
-            fi
-            if [ "$job" = drift ] && [ "$(result_of drift-gate)" = failure ]; then
-              failure_detail="Drift selection (drift-gate) failed, so drift checks did not run; drift job result: ${result}."
-            fi
-            if [ -n "$signature" ]; then
-              result=failure
-              failure_detail="${failure_detail} Failed jobs: ${signature}."
-            elif [ -n "$cancelled_jobs" ]; then
-              if domain_had_execution_timeout "$label"; then
-                result=failure
-                signature="timeout:${job}"
-                failure_detail="Domain job timed out (cancelled after starting execution). Failed jobs: ${signature}."
-              else
-                result=cancelled
-              fi
-            fi
-            echo "${label}: ${result}"
-            if [ "$job" = drift ] && [ "$result" = skipped ]; then
-              echo "Drift not selected: drift-gate ran and chose run=$(printf '%s' "$NEEDS_JSON" | jq -r '.["drift-gate"].outputs.run // "unknown"')."
-            fi
-
-            existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label "$label" \
-              --limit 1 --json number --jq '.[0].number // empty')"
-
-            case "$result" in
-              failure)
-                marker="${marker_prefix} ${signature} -->"
-                comment="Nightly T3 run ${GITHUB_RUN_ID} failed for \`${label}\` on $(date -u +%F): ${RUN_URL}. ${failure_detail}
-          ${marker}"
-                if [ -n "$existing" ]; then
-                  recorded="$(gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
-                    --jq '[.body, (.comments[].body)] | map(select(contains("<!-- t3-signature:"))) | last // ""' \
-                    | sed -n 's/.*<!-- t3-signature: \(.*\) -->.*/\1/p' | tail -n 1)"
-                  if [ "$recorded" = "$signature" ]; then
-                    echo "No new comment on issue #${existing}: failure signature unchanged (${signature})."
-                  else
-                    gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$comment"
-                    echo "Updated issue #${existing}"
-                  fi
-                else
-                  cutoff="$(( $(date -u +%s) - reopen_days * 86400 ))"
-                  recent="$(gh issue list --repo "$GITHUB_REPOSITORY" --state closed --label "$label" \
-                    --limit 100 --json number,closedAt \
-                    | jq -r --argjson cutoff "$cutoff" \
-                      '[.[] | select((.closedAt | fromdateiso8601) >= $cutoff)] | sort_by(.closedAt) | last | .number // empty')"
-                  if [ -n "$recent" ]; then
-                    gh issue reopen "$recent" --repo "$GITHUB_REPOSITORY"
-                    gh issue comment "$recent" --repo "$GITHUB_REPOSITORY" --body "$comment"
-                    echo "Reopened issue #${recent}"
-                  else
-                    gh label create "$label" --repo "$GITHUB_REPOSITORY" \
-                      --description "Nightly T3 ${domain} domain is red" --color B60205 >/dev/null 2>&1 || true
-                    body="The nightly T3 \`${domain}\` domain failed.
-
-          - Run: ${RUN_URL}
-          - Commit: ${GITHUB_SHA}
-          - Failure: ${failure_detail}
-          - Artifacts: attached to the run (names start with \`t3-${domain}\` where the domain uploads any)
-
-          The owner fixes or reverts within one working day. See ${DOC_URL} for the response policy. This issue stays open while the domain is red and closes when a nightly run passes.
-          ${marker}"
-                    gh issue create --repo "$GITHUB_REPOSITORY" --label "$label" \
-                      --title "Nightly T3 ${domain} failing" --body "$body"
-                  fi
-                fi
-                ;;
-              success)
-                if [ -n "$existing" ]; then
-                  gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
-                    --body "Nightly T3 run ${GITHUB_RUN_ID} passed for \`${label}\`: ${RUN_URL}"
-                  gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed
-                  echo "Closed issue #${existing}"
-                fi
-                ;;
-              cancelled)
-                if [ -n "$existing" ]; then
-                  gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" \
-                    --body "Nightly T3 run ${GITHUB_RUN_ID} has no verdict (cancelled or timed out) for \`${label}\`: ${RUN_URL}"
-                  echo "Commented on issue #${existing}: no verdict"
-                else
-                  echo "No issue change for ${label} (cancelled, no open issue)."
-                fi
-                ;;
-              *)
-                echo "No issue change for ${label} (${result})."
-                ;;
-            esac
-          done
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/scheduled_incident_report.py
+          sparse-checkout-cone-mode: false
+      - name: Report scheduled incidents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 scripts/scheduled_incident_report.py nightly-v2

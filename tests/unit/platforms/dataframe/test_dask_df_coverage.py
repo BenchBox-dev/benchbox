@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import sys
 from types import SimpleNamespace
 
@@ -249,7 +250,7 @@ def test_apply_tuning_and_setup_distributed_paths(monkeypatch, tmp_path):
     assert fake_config_calls
 
 
-def test_local_resource_envelope_defaults_are_capped(monkeypatch):
+def test_local_defaults_cap_workers_and_leave_memory_to_dask(monkeypatch):
     adapter = _make_adapter()
     adapter.use_distributed = True
     defaults = SimpleNamespace(
@@ -264,7 +265,7 @@ def test_local_resource_envelope_defaults_are_capped(monkeypatch):
 
     assert adapter.n_workers == 2
     assert adapter.threads_per_worker == 2
-    assert adapter._memory_limit == "2GB"
+    assert adapter._memory_limit is None
     assert adapter._spill_to_disk is True
 
 
@@ -451,3 +452,40 @@ def test_get_platform_info_and_error_tolerance():
     )
     info2 = adapter.get_platform_info()
     assert info2["platform"] == "Dask"
+
+
+def test_a_hard_stop_writes_thread_stacks_and_the_dask_cluster_state_next_to_the_cell_log(monkeypatch, tmp_path):
+    from rich.console import Console
+
+    from benchbox.cli import run_time_limit
+    from benchbox.utils.run_deadline import STOP_DIAGNOSTICS_ENV, RunDeadline, active_run_deadline
+
+    dump = tmp_path / "dask-df_h2odb_1.stop-diagnostics.txt"
+    monkeypatch.setenv(STOP_DIAGNOSTICS_ENV, str(dump))
+    monkeypatch.setattr(run_time_limit, "console", Console(record=True))
+    monkeypatch.setattr(run_time_limit, "end_descendant_processes", lambda: None)
+    monkeypatch.setattr(run_time_limit.logging, "shutdown", lambda: None)
+    monkeypatch.setattr(run_time_limit.os, "_exit", lambda code: None)
+    cluster = mod.LocalCluster(
+        n_workers=1, threads_per_worker=1, processes=False, protocol="tcp://", host="127.0.0.1", dashboard_address=None
+    )
+    monkeypatch.setattr(mod, "LocalCluster", lambda **kwargs: cluster)
+    adapter = _make_adapter()
+    adapter._configured_spill_directory = tmp_path / "spill"
+    deadline = RunDeadline(5)
+    deadline.enter_phase("power")
+    deadline.enter_query("9")
+    try:
+        with active_run_deadline(deadline):
+            adapter._setup_distributed()
+            run_time_limit.hard_stop(deadline)
+    finally:
+        adapter.close()
+
+    text = dump.read_text(encoding="utf-8")
+    assert "phase=power query=9" in text
+    assert "## thread MainThread" in text
+    assert "test_a_hard_stop_writes_thread_stacks_and_the_dask_cluster_state_next_to_the_cell_log" in text
+    state = json.loads(text.split("## dask cluster state\n", 1)[1])
+    assert len(state["workers"]) == 1
+    assert "task_states" in state and "processing" in state

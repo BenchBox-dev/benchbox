@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-import scripts.check_make_targets as make_targets
 from tests.uat import _cli
 from tests.uat.config import validate_config
 from tests.utilities.paths import REPO_ROOT
@@ -216,9 +215,11 @@ def test_sweep_main_forwards_dry_run_override(monkeypatch, capsys):
         def exit_code(self):
             return 0
 
-    def fake_run_sweep_from_path(config_path, *, dry_run_override=None, stress_overrides=None, platform_shard=None):
+    def fake_run_sweep_from_path(
+        config_path, *, dry_run_override=None, stress_overrides=None, platform_shard=None, scale_override=None
+    ):
         assert stress_overrides is None
-        calls.append((config_path, dry_run_override, platform_shard))
+        calls.append((config_path, dry_run_override, platform_shard, scale_override))
         return StubResult()
 
     monkeypatch.setattr("tests.uat.orchestrator.run_sweep_from_path", fake_run_sweep_from_path)
@@ -227,8 +228,28 @@ def test_sweep_main_forwards_dry_run_override(monkeypatch, capsys):
     )
 
     assert rc == 0
-    assert calls == [(Path("tests/uat/configs/uat-2026-05-02.yaml"), True, ["duckdb", "sqlite"])]
+    assert calls == [(Path("tests/uat/configs/uat-2026-05-02.yaml"), True, ["duckdb", "sqlite"], None)]
     assert '"phase_exit_codes"' in capsys.readouterr().out
+
+
+def test_sweep_scale_override_plans_every_cell_at_that_one_scale(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path))
+    _cli.main(
+        [
+            "sweep",
+            "--config",
+            "tests/uat/configs/release-gate-01-native-dataframe.yaml",
+            "--platforms",
+            "duckdb",
+            "--scale-override",
+            "0.01",
+            "--dry-run",
+        ]
+    )
+
+    planned = json.loads(capsys.readouterr().out)["planned_cells"]
+    assert planned
+    assert {cell.rsplit("@", 1)[1] for cell in planned} == {"0.01"}
 
 
 def test_sweep_main_names_failed_cells_with_exit_status(tmp_path, monkeypatch, capsys):
@@ -358,38 +379,6 @@ def test_stress_main_forwards_platform_benchmark_scale_as_stress_overrides(monke
     out = capsys.readouterr().out
     assert '"phase_exit_codes"' in out
     assert "abort_reason" not in out
-
-
-def test_make_uat_sweep_forwards_dry_run_variable():
-    makefile = make_targets.makefile_sources(REPO_ROOT)
-    target = makefile.split("uat-sweep:", maxsplit=1)[1].split("# make uat-stress", maxsplit=1)[0]
-
-    assert "[DRY_RUN=1]" in target
-    assert "$(if $(DRY_RUN),--dry-run,)" in target
-
-
-def test_make_uat_docker_cleanup_defaults_to_dry_run_and_supports_apply():
-    dry_run = subprocess.run(
-        ["make", "--no-print-directory", "-n", "uat-docker-cleanup"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    apply = subprocess.run(
-        ["make", "--no-print-directory", "-n", "uat-docker-cleanup", "APPLY=1", "PREFIX=benchbox-uat-test"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-
-    assert dry_run.returncode == 0, dry_run.stderr
-    assert "docker-cleanup" in dry_run.stdout
-    assert "--apply" not in dry_run.stdout
-    assert apply.returncode == 0, apply.stderr
-    assert '--prefix "benchbox-uat-test"' in apply.stdout
-    assert "--apply" in apply.stdout
 
 
 @pytest.mark.parametrize(

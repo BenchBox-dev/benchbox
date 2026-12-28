@@ -15,17 +15,21 @@ from benchbox.cli.commands.run import (
     _build_benchmark_config,
     _build_execution_context_from_plan,
     _capture_resolved_run_plan,
+    _datagen_backend_option_entries,
     _derive_execution_type,
     _emit_load_failure_marker,
     _force_recreate_requested,
     _resolve_data_organization,
+    _resolve_run_datagen_backend,
     _resolve_run_request,
+    _table_format_option_entries,
     _tuning_override_entries,
     _warn_unofficial_subscale,
 )
 from benchbox.cli.composite_params import (
     CompressionConfig,
     ForceConfig,
+    TableFormatConfig,
 )
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.orchestrator import BenchmarkOrchestrator, resolved_deployment_mode
@@ -45,6 +49,7 @@ from benchbox.cli.run_resolution import (
     resolve_quick_restart_atomically,
 )
 from benchbox.cli.shared import console
+from benchbox.cli.tpcdi_inputs import print_tpcdi_notes
 from benchbox.cli.tuning_resolver import (
     TuningMode,
     TuningResolution,
@@ -58,6 +63,7 @@ from benchbox.cli.tuning_runtime import (
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
+from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.verbosity import VerbositySettings
 
 _GUIDED_CREDENTIAL_PLATFORMS = frozenset(
@@ -148,7 +154,7 @@ def _resolve_quick_restart_atomically(
         explicit_fields=_explicit_run_fields(s),
         resolve=lambda state: _resolve_run_request(
             state,
-            apply_default_scale=False,
+            from_command_line=False,
             tuning_non_interactive=True,
         ),
         data_organization_environment=DATA_ORGANIZATION_ENV,
@@ -201,7 +207,7 @@ def _interactive_try_quick_restart(s: types.SimpleNamespace) -> bool:
     benchmark_info = bench_manager.benchmarks.get(s.benchmark, {})
 
     try:
-        bench_manager.validate_scale_factor(s.benchmark, s.scale)
+        bench_manager.validate_scale_factor(s.benchmark, s.scale, s.platform, s.database_config.execution_mode)
     except ValueError as e:
         console.print(f"[red]❌ {e}[/red]")
         if s.logger:
@@ -248,15 +254,22 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     interactive_platform_options = getattr(s, "_interactive_platform_options", None)
     if interactive_platform_options:
         s.parsed_platform_options = dict(interactive_platform_options)
-    _resolve_data_organization(s, resolve_dataframe=False)
-    if s.data_organization_payload is not None:
-        s.benchmark_config.options["data_organization"] = s.data_organization_payload
-    else:
-        s.benchmark_config.options.pop("data_organization", None)
+    _interactive_resolve_data_organization(s)
     if s.df_tuning_config:
         s.benchmark_config.options["df_tuning_config"] = s.df_tuning_config
     else:
         s.benchmark_config.options.pop("df_tuning_config", None)
+
+
+def _interactive_resolve_data_organization(s: types.SimpleNamespace) -> None:
+    _resolve_data_organization(s, resolve_dataframe=False)
+    _resolve_run_datagen_backend(s)
+    for option in ("table_format", "table_format_compression", "data_organization"):
+        s.benchmark_config.options.pop(option, None)
+    s.benchmark_config.options.update(_table_format_option_entries(s))
+    s.benchmark_config.options.update(_datagen_backend_option_entries(s, s.resolved_datagen_backend))
+    if s.data_organization_payload is not None:
+        s.benchmark_config.options["data_organization"] = s.data_organization_payload
 
 
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
@@ -364,7 +377,9 @@ def _interactive_prompt_output_and_format(
         selected_format, selected_compression = prompt_table_format_fn(s.database_config.type)
         if selected_format:
             s.table_format_value = selected_format
+            s.table_format = TableFormatConfig(format=selected_format)
             if selected_compression:
+                s.table_format = TableFormatConfig(selected_format, selected_compression, compression_explicit=True)
                 s.table_format_compression = selected_compression
 
 
@@ -556,11 +571,6 @@ def _interactive_tuning_step(s: types.SimpleNamespace, system_profile: Any) -> N
     else:
         s.benchmark_config.options.pop("df_tuning_config", None)
 
-    if s.table_format_value is not None:
-        s.benchmark_config.options["table_format"] = s.table_format_value
-    if s.table_format_compression is not None:
-        s.benchmark_config.options["table_format_compression"] = s.table_format_compression
-
 
 def _finalize_normal_interactive_plan(s: types.SimpleNamespace) -> None:
     assert s.database_config is not None
@@ -631,6 +641,9 @@ def _finalize_normal_interactive_plan(s: types.SimpleNamespace) -> None:
     else:
         s.benchmark_config.options["df_tuning_config"] = plan.dataframe_tuning_config
     s.database_config.execution_mode = plan.resolved_mode
+    warning = scale_limit_warning(s.benchmark, plan.scale, s.platform, plan.resolved_mode)
+    if warning:
+        console.print(f"[yellow]{warning}[/yellow]")
 
 
 def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile: Any) -> None:
@@ -647,6 +660,8 @@ def _interactive_preflight_and_execute(s: types.SimpleNamespace, system_profile:
         s.benchmark_config.link_probe = not getattr(s, "no_link_probe", False)
         if getattr(s, "concurrency", None) is not None:
             s.benchmark_config.concurrency = s.concurrency
+    if getattr(s, "file_layout", None) is not None:
+        s.benchmark_config.options["file_layout"] = s.file_layout
     if _run_stages_through_cloud_storage(s) and not s.output:
         console.print()
         console.print("[red]❌ Error: Cloud platform requires --output parameter[/red]")
@@ -791,6 +806,7 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
         else:
             console.print(f"\n[green]✅ Benchmark completed with status: {result.validation_status}[/green]")
             console.print(f"Result ID: [cyan]{result.execution_id}[/cyan]")
+            print_tpcdi_notes(result)
             for format_name, filepath in exported_files.items():
                 console.print(f"{format_name.upper()}: [dim]{filepath}[/dim]")
 
@@ -831,7 +847,7 @@ def _interactive_handle_result(s: types.SimpleNamespace, result: Any, orchestrat
             iterations=s.resolved_run_plan.iterations,
             non_replayable_options=list(s.resolved_run_plan.non_replayable_options),
             output=s.output,
-            additional_options={"table_mode": s.table_mode},
+            additional_options={"table_mode": s.table_mode, "table_codec": s.resolved_run_plan.requested_table_codec},
         )
     else:
         _emit_load_failure_marker(result)

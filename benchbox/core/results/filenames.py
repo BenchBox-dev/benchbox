@@ -11,7 +11,7 @@ def normalize_platform_for_filename(platform: str) -> str:
         if base.endswith(suffix):
             base = base[: -len(suffix)]
             break
-    return base.replace("-", "_")
+    return base.replace("-", "_").replace(":", "_")
 
 
 def abbreviate_mode_for_filename(mode: str) -> str:
@@ -42,7 +42,7 @@ def build_result_filename_base(
         abbrev_mode = abbreviate_mode_for_filename(mode)
         platform_part = f"{normalized_platform}_{abbrev_mode}"
     else:
-        platform_part = platform.lower().replace("-", "_")
+        platform_part = platform.lower().replace("-", "_").replace(":", "_")
 
     base = f"{benchmark_id}_{sf_str}_{platform_part}_{timestamp_str}"
     if execution_id:

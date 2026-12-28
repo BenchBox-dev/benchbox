@@ -1,0 +1,13 @@
+[
+    {
+        "name": "SEQ_SCAN",
+        "children": [],
+        "extra_info": {
+            "Table": "memory.main.orders",
+            "Type": "Sequential Scan",
+            "Projections": "o_id",
+            "Filters": "(o_total > 10.0)",
+            "Estimated Cardinality": "200"
+        }
+    }
+]

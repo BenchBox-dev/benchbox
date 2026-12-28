@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -22,7 +23,7 @@ except ImportError:
 
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
-from benchbox.platforms.polars_compat import reader_rechunk_effective, reader_rechunk_option
+from benchbox.platforms.polars_compat import reader_rechunk_effective, reader_rechunk_option, scan_hive_parquet
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +121,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 scale_factor=config["scale_factor"],
                 platform="polars",
                 tuning_config=config.get("tuning_config"),
+                table_mode=config.get("table_mode"),
             )
 
             working_dir = data_dir / db_filename
@@ -302,6 +304,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         if not data_source or not data_source.tables:
             raise ValueError(f"No data files found in {data_dir}")
 
+        if self.table_mode == "external":
+            data_source.tables = self._select_external_sources(benchmark, data_source.tables)
+
         table_stats = {}
         per_table_timings = {}
 
@@ -317,6 +322,8 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             table_name_lower = table_name.lower()
 
             format_hint = data_source.table_formats.get(table_name) or data_source.table_formats.get(table_name_lower)
+            if self.table_mode == "external":
+                self.record_external_format(format_hint or self._detect_file_format(valid_files)[0])
             row_count = self._load_table(connection, table_name_lower, valid_files, data_dir, format_hint=format_hint)
 
             table_duration = elapsed_seconds(table_start)
@@ -336,17 +343,23 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
         return table_stats, total_duration, per_table_timings
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        from benchbox.platforms.base.local_sources import FILE_FORMATS, exact_local_sources
+
+        return exact_local_sources(tables, platform="polars", formats=FILE_FORMATS)
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         return self.load_data(benchmark, connection, data_dir)
 
     def _detect_file_format(self, file_paths: list[Path]) -> tuple[str, str]:
-        from benchbox.platforms.base.utils import detect_file_format
+        from benchbox.utils.file_format import detect_data_format
 
-        format_info = detect_file_format(file_paths)
-        format_type = "parquet" if format_info.format_type == "parquet" else "csv"
-        return format_type, format_info.delimiter
+        file_format = detect_data_format(file_paths[0])
+        if file_format == "parquet":
+            return "parquet", ""
+        return "csv", "|" if file_format == "tbl" else ","
 
     def _load_table(
         self,
@@ -372,7 +385,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Loading {table_name} from {len(file_paths)} file(s), format: {format_type}")
 
         if format_type == "parquet":
-            lf = self._load_parquet(file_paths)
+            types = {column["name"]: column["type"] for column in columns}
+            partitioned = scan_hive_parquet(file_paths, types, rechunk=self.rechunk)
+            lf = partitioned if partitioned is not None else self._load_parquet(file_paths)
         else:
             lf = self._load_csv(file_paths, delimiter, column_names)
 
@@ -383,16 +398,12 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         return row_count
 
     def _load_parquet(self, file_paths: list[Path]) -> pl.LazyFrame:
-        if len(file_paths) == 1:
-            return pl.scan_parquet(file_paths[0], **reader_rechunk_option("scan_parquet", self.rechunk))
-
-        parent_dir = file_paths[0].parent
-        if all(f.parent == parent_dir for f in file_paths):
-            pattern = str(parent_dir / "*.parquet")
-            return pl.scan_parquet(pattern, **reader_rechunk_option("scan_parquet", self.rechunk))
-
-        lfs = [pl.scan_parquet(f, **reader_rechunk_option("scan_parquet", self.rechunk)) for f in file_paths]
-        return cast(pl.LazyFrame, pl.concat(lfs))
+        return pl.scan_parquet(
+            file_paths,
+            glob=False,
+            hive_partitioning=False,
+            **reader_rechunk_option("scan_parquet", self.rechunk),
+        )
 
     def _load_csv(
         self,
@@ -410,6 +421,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
         scan_kwargs: dict[str, Any] = {
+            "glob": False,
             "separator": delimiter,
             "has_header": False,
             **reader_rechunk_option("scan_csv", self.rechunk),
@@ -426,21 +438,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             else:
                 scan_kwargs["new_columns"] = column_names
 
-        if len(file_paths) == 1:
-            lf = pl.scan_csv(file_paths[0], **scan_kwargs)
-        else:
-            parent_dir = file_paths[0].parent
-            if all(f.parent == parent_dir for f in file_paths):
-                ext = file_paths[0].suffix
-                if ext.isdigit():
-                    base_name = file_paths[0].stem.rsplit(".", 1)[0]
-                    pattern = str(parent_dir / f"{base_name}*")
-                else:
-                    pattern = str(parent_dir / f"*{ext}")
-                lf = pl.scan_csv(pattern, **scan_kwargs)
-            else:
-                lfs = [pl.scan_csv(f, **scan_kwargs) for f in file_paths]
-                lf = pl.concat(lfs)
+        lf = pl.scan_csv(file_paths, **scan_kwargs)
 
         if has_trailing and column_names:
             lf = lf.drop(TRAILING_DUMMY_COLUMN)
@@ -467,8 +465,13 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             "'duckdb' or 'postgresql' for SQL benchmarks."
         )
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from benchbox.platforms.base.validation import unrelated_storage_entries
+
+        return unrelated_storage_entries(self, self.working_dir)
+
     def check_database_exists(self, **connection_config) -> bool:
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if not working_dir.exists():
             return False
@@ -478,7 +481,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         import shutil
 
-        working_dir = Path(connection_config.get("working_dir", self.working_dir))
+        working_dir = self.working_dir
 
         if working_dir.exists():
             self.logger.warning(f"Removing Polars working directory: {working_dir}")

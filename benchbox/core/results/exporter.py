@@ -32,9 +32,16 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
 from benchbox.core.results.models import BenchmarkResults
-from benchbox.core.results.normalizer import normalize_result_dict
+from benchbox.core.results.normalizer import (
+    NormalizedQuery,
+    is_failed_query_status,
+    normalize_result_dict,
+    representative_query_runs,
+    representative_query_times,
+)
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
+from benchbox.core.results.query_workload_policy import vector_recall_comparison
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
@@ -50,6 +57,7 @@ from benchbox.core.results.schema_policy import (
     result_schema_version_value,
 )
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
+from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 from benchbox.core.runtime_paths import resolve_results_dir
 from benchbox.utils.cloud_storage import create_path_handler, is_cloud_path
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
@@ -73,6 +81,35 @@ def _redact_usernames(value: Any) -> Any:
     if isinstance(value, list):
         return [_redact_usernames(item) for item in value]
     return value
+
+
+def compatibility_warnings(comparison: dict[str, Any]) -> list[tuple[str, str, str]]:
+    checks = (("Data generation", "generation_compatibility"), ("Tuning", "tuning_compatibility"))
+    recorded = ((label, comparison.get(key) or {}) for label, key in checks)
+    return [
+        (label, str(check.get("status") or "unknown"), str(check["warning"]))
+        for label, check in recorded
+        if check.get("warning")
+    ]
+
+
+def vector_recall_line(comparison: dict[str, Any]) -> str | None:
+    recall = comparison.get("vector_recall")
+    if not recall:
+        return None
+    sides = [f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")]
+    return "Q5 recall@10: " + "; ".join([*sides, *filter(None, [recall.get("note")])])
+
+
+def _comparison_notices_html(comparison: dict[str, Any]) -> str:
+    warnings_html = "".join(
+        '<div class="metric regressed" style="margin-bottom: 20px;">'
+        f"<h3>{label} warning</h3>"
+        f"<p>{html_escape(warning, quote=True)}</p></div>"
+        for label, _, warning in compatibility_warnings(comparison)
+    )
+    recall = vector_recall_line(comparison)
+    return warnings_html + (f"<p>{html_escape(recall, quote=True)}</p>" if recall else "")
 
 
 class ResultExporter:
@@ -353,6 +390,7 @@ class ResultExporter:
             "stream",
             "class",
             "label",
+            "run_type",
         ]
         outcome_columns = list(outcome_words(outcome_for_result(result)))
 
@@ -381,6 +419,7 @@ class ResultExporter:
                         query.get("iteration", ""),
                         query.get("stream_id", ""),
                         *outcome_columns,
+                        query.get("run_type", ""),
                     ]
                 )
 
@@ -403,6 +442,7 @@ class ResultExporter:
                         query.get("iteration", ""),
                         query.get("stream_id", ""),
                         *outcome_columns,
+                        query.get("run_type", ""),
                     ]
                 )
 
@@ -640,12 +680,16 @@ class ResultExporter:
         if len(results) > 10:
             self.console.print(f"\n[dim]... and {len(results) - 10} more results[/dim]")
 
+    @staticmethod
+    def _result_version(data: dict[str, Any]) -> Any:
+        return data.get("result_schema_version") or data.get("version") or "unknown"
+
     def load_result_from_file(self, filepath: Path) -> dict[str, Any] | None:
         try:
             with open(filepath, encoding="utf-8") as handle:
                 data = json.load(handle)
 
-            version = data.get("result_schema_version") or data.get("version") or "unknown"
+            version = self._result_version(data)
             return {"data": data, "version": version, "result_schema_version": version, "filepath": filepath}
 
         except Exception as exc:
@@ -738,8 +782,7 @@ class ResultExporter:
 
     @staticmethod
     def _is_failed_query_status(status: str | None) -> bool:
-        normalized = str(status or "").strip().upper()
-        return bool(normalized) and normalized not in {"SUCCESS", "UNKNOWN", "SKIPPED"}
+        return is_failed_query_status(status)
 
     @staticmethod
     def _failed_query_entry(
@@ -848,11 +891,23 @@ class ResultExporter:
             if failed_entry is not None:
                 failed_queries.append(failed_entry)
                 continue
-            if transition is not None or ResultExporter._normalized_status(current_query) == "SKIPPED":
+            if transition is not None:
                 continue
 
-            baseline_time = baseline_query.get("execution_time_ms") or 0
+            baseline_time = baseline_query.get("execution_time_ms")
             current_time = current_query["execution_time_ms"]
+            status = ResultExporter._normalized_status(baseline_query)
+            if baseline_time is None or status == "SKIPPED" or ResultExporter._is_failed_query_status(status):
+                incomparable_queries.append(
+                    {
+                        "query_id": query_id,
+                        "baseline_status": status,
+                        "baseline_time_ms": baseline_time,
+                        "current_time_ms": current_time,
+                        "reason": f"Baseline status: {status}; no comparable timing",
+                    }
+                )
+                continue
             change = ((current_time - baseline_time) / baseline_time * 100) if baseline_time else 0
             query_comparisons.append(
                 {
@@ -884,27 +939,50 @@ class ResultExporter:
 
         return query_comparisons, incomparable_queries, missing_queries, failed_queries, transitions
 
-    def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
-        baseline_result = self.load_result_from_file(baseline_path)
-        current_result = self.load_result_from_file(current_path)
+    @staticmethod
+    def _performance_changes(perf_baseline: dict[str, Any], perf_current: dict[str, Any]) -> dict[str, Any]:
+        changes: dict[str, Any] = {}
+        for metric in ("total_execution_time", "average_query_time"):
+            if metric in perf_baseline and metric in perf_current:
+                baseline_value = perf_baseline[metric]
+                current_value = perf_current[metric]
+                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
+                changes[metric] = {
+                    "baseline": baseline_value,
+                    "current": current_value,
+                    "change_percent": round(change, 2),
+                    "improved": current_value < baseline_value,
+                }
+        return changes
 
-        if not baseline_result or not current_result:
-            return {
-                "error": "Failed to load one or both result files",
-                "baseline_loaded": bool(baseline_result),
-                "current_loaded": bool(current_result),
-            }
+    def compare_results(
+        self,
+        baseline_path: Path,
+        current_path: Path,
+        *,
+        loaded_data: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        if loaded_data is None:
+            baseline_result = self.load_result_from_file(baseline_path)
+            current_result = self.load_result_from_file(current_path)
 
-        for loaded in (baseline_result, current_result):
-            if is_legacy_tpcdi_bundle(loaded["data"]):
+            if not baseline_result or not current_result:
+                return {
+                    "error": "Failed to load one or both result files",
+                    "baseline_loaded": bool(baseline_result),
+                    "current_loaded": bool(current_result),
+                }
+            loaded_data = (baseline_result["data"], current_result["data"])
+
+        for data in loaded_data:
+            if is_legacy_tpcdi_bundle(data):
                 return {
                     "error": LEGACY_TPCDI_REFUSAL,
                     "error_code": "VALIDATION_ERROR",
                     "details": {"benchmark": "tpcdi", "legacy": True},
                 }
 
-        baseline_data = baseline_result["data"]
-        current_data = current_result["data"]
+        baseline_data, current_data = loaded_data
         mode_differences = bundle_mode_differences(baseline_data, current_data)
         if mode_differences:
             return {
@@ -912,33 +990,24 @@ class ResultExporter:
                 "error_code": "VALIDATION_ERROR",
                 "details": {"differences": mode_differences},
             }
-        baseline_version = baseline_result.get("result_schema_version") or baseline_result.get("version", "unknown")
-        current_version = current_result.get("result_schema_version") or current_result.get("version", "unknown")
+        baseline_version = self._result_version(baseline_data)
+        current_version = self._result_version(current_data)
 
         perf_baseline = self._extract_performance_metrics(baseline_data)
         perf_current = self._extract_performance_metrics(current_data)
-
         comparison: dict[str, Any] = {
             "baseline_file": baseline_path.name if self.anonymize else str(baseline_path),
             "current_file": current_path.name if self.anonymize else str(current_path),
             "baseline_version": baseline_version,
             "current_version": current_version,
             "generation_compatibility": self._check_run_compatibility(baseline_data, current_data),
-            "performance_changes": {},
+            "tuning_compatibility": check_tuning_compatibility(baseline_data, current_data),
+            "performance_changes": self._performance_changes(perf_baseline, perf_current),
             "query_comparisons": [],
         }
 
-        for metric in ["total_execution_time", "average_query_time"]:
-            if metric in perf_baseline and metric in perf_current:
-                baseline_value = perf_baseline[metric]
-                current_value = perf_current[metric]
-                change = ((current_value - baseline_value) / baseline_value * 100) if baseline_value else 0
-                comparison["performance_changes"][metric] = {
-                    "baseline": baseline_value,
-                    "current": current_value,
-                    "change_percent": round(change, 2),
-                    "improved": current_value < baseline_value,
-                }
+        if recall := vector_recall_comparison(baseline_data, current_data):
+            comparison["vector_recall"] = recall
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)
@@ -946,14 +1015,22 @@ class ResultExporter:
             self._compare_query_maps(baseline_data, current_data, baseline_queries, current_queries)
         )
         comparison["query_comparisons"] = query_comparisons
+        if self._comparison_benchmark_id(baseline_data, current_data) == "tpchavoc":
+            current_only = sorted(current_queries.keys() - baseline_queries.keys())
+            if current_only:
+                comparison["current_only_queries"] = current_only
         if missing_queries:
             comparison["missing_queries"] = missing_queries
         if failed_queries:
             comparison["failed_queries"] = failed_queries
 
-        if transitions:
-            if incomparable_queries:
-                comparison["incomparable_queries"] = incomparable_queries
+        if incomparable_queries:
+            comparison["incomparable_queries"] = incomparable_queries
+        if (
+            transitions
+            or {len(baseline_queries), len(current_queries)} != {len(query_comparisons)}
+            or perf_baseline["timed_runs"] != perf_current["timed_runs"]
+        ):
             comparison["performance_changes"] = self._comparable_performance_changes(query_comparisons)
 
         if comparison["query_comparisons"] or incomparable_queries or missing_queries or failed_queries:
@@ -1004,16 +1081,24 @@ class ResultExporter:
     def _missing_failed_html(comparison: dict[str, Any]) -> str:
         missing_queries = comparison.get("missing_queries", [])
         failed_queries = comparison.get("failed_queries", [])
-        if not missing_queries and not failed_queries:
+        current_only = comparison.get("current_only_queries", [])
+        if not missing_queries and not failed_queries and not current_only:
             return ""
-        rows = [
-            f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>missing</td><td>absent from current run</td></tr>"
-            for q in missing_queries
-        ] + [
-            f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>failed</td>"
-            f"<td>{html_escape(str(q.get('reason') or q.get('status') or 'failed'), quote=True)}</td></tr>"
-            for q in failed_queries
-        ]
+        rows = (
+            [
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>missing</td><td>absent from current run</td></tr>"
+                for q in missing_queries
+            ]
+            + [
+                f"<tr><td>{html_escape(str(key), quote=True)}</td><td>missing</td><td>absent from baseline</td></tr>"
+                for key in current_only
+            ]
+            + [
+                f"<tr><td>{html_escape(str(q['query_id']), quote=True)}</td><td>failed</td>"
+                f"<td>{html_escape(str(q.get('reason') or q.get('status') or 'failed'), quote=True)}</td></tr>"
+                for q in failed_queries
+            ]
+        )
         return (
             "<h2>Missing or Failed Queries</h2><table><tr><th>Query</th><th>Kind</th><th>Detail</th></tr>"
             + "".join(rows)
@@ -1022,27 +1107,41 @@ class ResultExporter:
 
     def _extract_performance_metrics(self, data: dict[str, Any]) -> dict[str, Any]:
         normalized = normalize_result_dict(data)
+        times = [ms for runs in representative_query_runs(normalized.queries).values() for ms in runs]
+        total_ms = sum(times) if times else normalized.total_time_ms or 0
+        average_ms = total_ms / len(times) if times else normalized.avg_time_ms or 0
         return {
             "total_queries": normalized.total_queries,
             "successful_queries": normalized.passed_queries,
             "failed_queries": normalized.failed_queries,
-            "total_execution_time": (normalized.total_time_ms or 0) / 1000,
-            "average_query_time": (normalized.avg_time_ms or 0) / 1000,
+            "timed_runs": len(times),
+            "total_execution_time": total_ms / 1000,
+            "average_query_time": average_ms / 1000,
         }
 
     def _extract_query_map(self, data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        from benchbox.core.results.query_normalizer import normalize_query_id
+
         normalized = normalize_result_dict(data)
         extracted: dict[str, dict[str, Any]] = {}
+
+        def query_key(query: NormalizedQuery) -> str:
+            return normalize_query_id(query.query_id) if normalized.benchmark_id == "tpchavoc" else query.query_id
+
         for q in normalized.queries:
-            existing = extracted.get(q.query_id)
+            key = query_key(q)
+            existing = extracted.get(key)
             if existing is not None and self._is_failed_query_status(existing.get("status")):
                 continue
-            extracted[q.query_id] = {
-                "query_id": q.query_id,
+            extracted[key] = {
+                "query_id": key,
                 "execution_time_ms": q.execution_time_ms,
                 "rows_returned": q.rows_returned,
                 "status": q.status,
             }
+        for key, time_ms in representative_query_times(normalized.queries, query_key).items():
+            if not self._is_failed_query_status(extracted[key]["status"]):
+                extracted[key]["execution_time_ms"] = time_ms
         return extracted
 
     def _assess_performance_change(self, performance_changes: dict[str, Any]) -> str:
@@ -1079,15 +1178,6 @@ class ResultExporter:
         summary = comparison.get("summary", {})
         performance_changes = comparison.get("performance_changes", {})
         query_comparisons = comparison.get("query_comparisons", [])
-        generation = comparison.get("generation_compatibility") or {}
-        generation_warning = str(generation.get("warning") or "")
-        generation_warning_html = (
-            '<div class="metric regressed" style="margin-bottom: 20px;">'
-            "<h3>Data generation warning</h3>"
-            f"<p>{html_escape(generation_warning, quote=True)}</p></div>"
-            if generation_warning
-            else ""
-        )
         total_queries_compared = html_escape(str(summary.get("total_queries_compared", 0)), quote=True)
         improved_queries = html_escape(str(summary.get("improved_queries", 0)), quote=True)
         regressed_queries = html_escape(str(summary.get("regressed_queries", 0)), quote=True)
@@ -1098,7 +1188,7 @@ class ResultExporter:
 
         incomparable_queries = comparison.get("incomparable_queries", [])
         incomparable_html = (
-            "<h2>Workload Transitions (Separated Queries)</h2>"
+            "<h2>Separated Queries</h2>"
             "<table><tr><th>Query</th><th>Baseline Revision</th><th>Baseline (ms)</th>"
             "<th>Current Revision</th><th>Current (ms)</th><th>Reason</th></tr>"
             + "".join(
@@ -1141,7 +1231,7 @@ class ResultExporter:
             <h1>Performance Comparison Report</h1>
             <p>Generated: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}</p>
         </div>
-        {generation_warning_html}
+        {_comparison_notices_html(comparison)}
         <div class="summary">
             <div class="metric neutral">
                 <h3>Queries Compared</h3>

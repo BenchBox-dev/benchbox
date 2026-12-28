@@ -30,6 +30,11 @@ REJECTED = pytest.mark.parametrize(
         ("agent name with its own address", "feat: x\n\nCo-Authored-By: Claude <claude@example.com>"),
         ("agent name, unrelated address", "feat: x\n\nCo-Authored-By: Codex <codex@somewhere.org>"),
         ("session trailer", "feat: x\n\nClaude-Session: https://claude.ai/code/session_abc"),
+        ("subject ending in an agent name", "chore(deps): adopt a new pin CLAUDE\n\nWhy it changed."),
+        ("subject ending in a bracketed agent name", "fix: x [CLAUDE]"),
+        ("agent name before a pull request number", "fix: x CLAUDE (#123)"),
+        ("subject ending in another agent name", "fix: x [CODEX]"),
+        ("agent subject below a comment and a blank line", "# note\n\nfix: x GEMINI"),
     ],
 )
 
@@ -40,6 +45,11 @@ ACCEPTED = pytest.mark.parametrize(
         ("human named like a vendor", "feat: x\n\nCo-Authored-By: Claudia Gemini-Lopez <claudia@example.com>"),
         ("no trailer at all", "feat: x"),
         ("commented-out trailer", "feat: x\n\n# Co-Authored-By: Claude <noreply@anthropic.com>"),
+        ("subject naming a product", "docs: explain Claude Code setup"),
+        ("subject ending in a product name", "feat: add cloud handoffs for Codex"),
+        ("subject ending in an agent file name", "docs: shorten CLAUDE.md"),
+        ("agent name ending a body line", "feat: x\n\nRead by CLAUDE"),
+        ("revert of an older subject", 'Revert "fix: x CLAUDE (#123)"\n\nThis reverts commit abc.'),
     ],
 )
 
@@ -57,10 +67,11 @@ def test_accepts_human_attribution(tmp_path: Path, label: str, message: str) -> 
     assert result.returncode == 0, f"{label} should have been accepted: {result.stderr}"
 
 
-def test_authorized_trailer_is_declarable(tmp_path: Path) -> None:
+@pytest.mark.parametrize("message", ["feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>", "feat: x CLAUDE"])
+def test_authorized_attribution_is_declarable(tmp_path: Path, message: str) -> None:
     result = _run(
         tmp_path,
-        "feat: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+        message,
         env={"PATH": "/usr/bin:/bin", "BENCHBOX_ALLOW_AGENT_COAUTHOR": "1"},
     )
     assert result.returncode == 0, result.stderr

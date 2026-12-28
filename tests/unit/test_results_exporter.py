@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import json
 import stat
 import sys
@@ -21,7 +22,9 @@ from benchbox.core.results.models import (
     TableCreationStats,
 )
 from benchbox.core.results.plans_companion import plans_companion_text
+from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.validation.bundle import ValidationResult, _validate_bundle
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [
     pytest.mark.unit,
@@ -222,8 +225,8 @@ def test_exporter_serializes_execution_phases(tmp_path):
 
     import benchbox
 
-    assert payload["result_schema_version"] == "2.12"
-    assert payload["version"] == "2.12"
+    assert payload["result_schema_version"] == CURRENT_SCHEMA_VERSION
+    assert payload["version"] == CURRENT_SCHEMA_VERSION
     assert payload["export"]["benchbox_version"] == benchbox.__version__
     assert payload["run"]["id"] == "test-run"
     assert payload["benchmark"]["id"] == "tpch"
@@ -591,3 +594,22 @@ def test_exporter_rejects_unsupported_type(tmp_path, caplog) -> None:
         exporter.export_result(LegacyResult(), formats=["json"])
 
     assert any("Failed to export" in record.message or "Error" in record.levelname for record in caplog.records)
+
+
+@pytest.mark.parametrize("cloud", [False, True])
+def test_csv_export_tells_warmup_rows_from_measured_rows(tmp_path, cloud):
+    result = make_benchmark_results(
+        query_results=[
+            {"query_id": "1", "status": "SUCCESS", "execution_time_ms": 9.0, "run_type": "warmup"},
+            {"query_id": "1", "status": "SUCCESS", "execution_time_ms": 5.0, "run_type": "measurement"},
+        ]
+    )
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    exporter.is_cloud_output = cloud
+
+    exported = exporter.export_result(result, ["csv"])
+
+    with open(exported["csv"], newline="", encoding="utf-8") as handle:
+        header, *rows = list(csv.reader(handle))
+    assert header[-1] == "run_type"
+    assert [row[-1] for row in rows] == ["warmup", "measurement"]

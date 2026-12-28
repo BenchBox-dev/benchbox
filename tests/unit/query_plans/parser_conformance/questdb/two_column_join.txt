@@ -1,0 +1,10 @@
+SelectedRecord
+    Hash Join Light
+      condition: c.c_region=o.o_region and c.c_id=o.o_cust
+        PageFrame
+            Row forward scan
+            Frame forward scan on: orders
+        Hash
+            PageFrame
+                Row forward scan
+                Frame forward scan on: customers

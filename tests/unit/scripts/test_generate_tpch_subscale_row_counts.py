@@ -11,7 +11,9 @@ import zstandard
 
 from benchbox.core.expected_results import row_count_references as references
 from benchbox.core.expected_results.query_generation import current_query_generation_hash
+from benchbox.core.expected_results.structural_bounds import StructuralBound
 from benchbox.utils.datagen_backend import DatagenBackendSelection, manifest_backend_name
+from benchbox.utils.datagen_contract import registry_output_stamp
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -170,7 +172,12 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
             {
                 "benchmark": "ssb",
                 "scale_factor": 0.01,
-                **current_datagen_stamp("ssb", backend=manifest_backend, backend_version=generator_version),
+                **current_datagen_stamp(
+                    "ssb",
+                    backend=manifest_backend,
+                    backend_version=generator_version,
+                    output_stamp=registry_output_stamp("ssb", 0.01, generator_version) if native else None,
+                ),
                 "generator_binary_sha256": binary_digest,
             },
         )
@@ -193,7 +200,8 @@ def test_ssb_reference_load_rebuilds_stale_data(tmp_path, monkeypatch, native, s
         manifest["scale_factor"] = 1
     elif stale == "generator-version":
         if native:
-            generator_version = "2"
+            entries = manifest["output_contract_entries"]["freshness"]
+            entries[next(iter(entries))] = "0" * 64
         else:
             binary_digest = "b" * 64
     elif stale == "engine-version":
@@ -236,7 +244,8 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
     monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
     monkeypatch.setattr(sample, "sql_factory", lambda *args: lambda draw: lambda *args: "sample")
-    monkeypatch.setattr(sample, "structural_bound", lambda *args: None)
+    monkeypatch.setattr(sample, "structural_bound", lambda *args: StructuralBound(limit=3))
+    monkeypatch.setattr(sample, "structural_bounds_identity", lambda benchmark: "test-query-generation")
     monkeypatch.setattr(loader, "REFERENCE_ENGINES", ("duckdb",))
 
     def load(*args, backend):
@@ -248,7 +257,11 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     monkeypatch.setattr(loader, "data_checksum", lambda path: {"sha256": "same-source"})
     monkeypatch.setattr(loader, "open_counters", lambda roots: ({"duckdb": lambda sql: observed}, lambda: None))
     monkeypatch.setattr(loader, "engine_versions", lambda: {"duckdb": "1"})
-    monkeypatch.setattr(loader, "generator_identity", lambda *args: {"data_stamp": {}, "query_generation": {}})
+    monkeypatch.setattr(
+        loader,
+        "generator_identity",
+        lambda *args: {"data_stamp": {}, "query_generation": {"query_generation_hash": "test-query-generation"}},
+    )
     monkeypatch.setattr(loader, "build_payload", lambda **kwargs: kwargs)
     monkeypatch.setattr(loader, "write", lambda payload: payload)
 
@@ -262,6 +275,44 @@ def test_tpc_reference_reruns_stream_and_sample_evidence_after_rebuilding(tmp_pa
     assert rebuilt["integrity"]["invariant_counts"] == {"1": 3}
     if producer is tpcds_generator:
         assert rebuilt["streams"][1]["row_counts"] == {"1": 3}
+
+
+@pytest.mark.parametrize(("count", "error"), [(100, None), (101, "Q1: 101"), (None, "no applicable bounds")])
+def test_obt_integrity_only_reports_applied_structural_checks(tmp_path, monkeypatch, count, error) -> None:
+    sample = tpch_generator.sample
+    draw = SimpleNamespace(group="seedless", label="draw")
+    query_ids = ("2",) if count is None else ("1", "2")
+    monkeypatch.setattr(sample, "QUERY_IDS", {"tpcds_obt": query_ids})
+    monkeypatch.setattr(sample, "agreement_subset", lambda draws: draws)
+    monkeypatch.setattr(sample, "draws_of", lambda groups: [draw])
+    monkeypatch.setattr(sample, "sql_factory", lambda *args: None)
+    monkeypatch.setattr(sample, "counts_for_draws", lambda *args, **kwargs: {"draw": {"1": count, "2": 200}})
+    monkeypatch.setattr(sample.gen, "REFERENCE_ENGINES", ("duckdb",))
+
+    def sample_integrity() -> dict:
+        integrity, _, _ = sample.integrity_section(
+            "tpcds_obt",
+            0.01,
+            None,
+            {},
+            {},
+            tmp_path / "unused-cache.json",
+            tmp_path,
+            versions={"duckdb": "1"},
+            generator={
+                "data_stamp": {},
+                "query_generation": {"query_generation_hash": current_query_generation_hash("tpcds_obt")},
+            },
+            checksum={"sha256": "source"},
+            regenerate="unused",
+        )
+        return integrity
+
+    if error:
+        with pytest.raises(SystemExit, match=error):
+            sample_integrity()
+    else:
+        assert sample_integrity()["sample"]["structural_check"] == {"statements": 1, "violations": 0}
 
 
 def test_ssb_recomputes_row_counts_and_digests_for_a_replacement_load(tmp_path, monkeypatch) -> None:
@@ -315,6 +366,12 @@ def test_the_data_checksum_is_stable_across_shard_listing_order_and_ignores_the_
 
     assert gen.data_checksum(first)["sha256"] == gen.data_checksum(second)["sha256"]
     assert "dbgen_version" not in gen.data_checksum(first)["tables"]
+
+
+def test_reference_checksum_rejects_duplicate_shards(tmp_path) -> None:
+    _manifest(tmp_path, {"orders": [("orders.parquet", b"data"), ("./orders.parquet", b"data")]})
+    with pytest.raises(ValueError, match="Duplicate reference shard for orders"):
+        gen.data_checksum(tmp_path)
 
 
 def test_the_data_checksum_changes_when_a_table_changes(tmp_path) -> None:
@@ -425,3 +482,23 @@ def test_every_committed_tpch_reference_is_bound_to_the_current_query_templates(
     for scale in references.reference_scales("tpch"):
         reference = references.load_row_count_reference("tpch", scale)
         assert reference.provenance["generator"]["query_generation"]["query_generation_hash"] == expected, scale
+
+
+def test_open_counters_with_parquet_sources_reads_same_shards_in_duckdb_and_datafusion(tmp_path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    shard1 = tmp_path / "part1.parquet"
+    shard2 = tmp_path / "part2.parquet"
+    pq.write_table(pa.table({"k": ["01", "02"]}), shard1)
+    pq.write_table(pa.table({"k": ["03"]}), shard2)
+
+    counters, close = gen.open_counters({}, parquet_sources={"sample_tbl": [shard1, shard2]})
+    try:
+        assert set(counters) == {"duckdb", "datafusion"}
+        assert counters["duckdb"]("SELECT k FROM sample_tbl WHERE k = '01'") == 1
+        assert counters["datafusion"]("SELECT k FROM sample_tbl WHERE k = '01'") == 1
+        assert counters["duckdb"]("SELECT k FROM sample_tbl") == 3
+        assert counters["datafusion"]("SELECT k FROM sample_tbl") == 3
+    finally:
+        close()

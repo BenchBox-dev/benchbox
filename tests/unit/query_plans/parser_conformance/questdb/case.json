@@ -1,0 +1,268 @@
+{
+ "platform": "questdb",
+ "parser": "QuestDBQueryPlanParser",
+ "engine_version": "10.4.0",
+ "source": "Local server: QuestDBAdapter.get_query_plan over the PostgreSQL wire protocol, first execution of each statement text. QuestDB has no EXISTS, so semi, anti and subquery use the closest join rewrites",
+ "setup": [
+  "orders(o_id INTEGER, o_cust INTEGER, o_region INTEGER, o_total DOUBLE, o_status VARCHAR): 1000 rows (i, i % 100, i % 5, i, 's' || i % 3)",
+  "customers(c_id INTEGER, c_region INTEGER, c_name VARCHAR): 100 rows (i, i % 5, 'n' || i)"
+ ],
+ "not_printed": {},
+ "shapes": {
+  "filter": {
+   "sql": "SELECT o_id FROM orders WHERE o_total > 10",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "filter": [
+     "10<o_total"
+    ]
+   }
+  },
+  "inner": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o JOIN customers c ON o.o_cust = c.c_id",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ],
+    "join_type": [
+     "inner"
+    ],
+    "join_condition": [
+     "c.c_id=o.o_cust"
+    ]
+   }
+  },
+  "left": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o LEFT JOIN customers c ON o.o_cust = c.c_id",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ],
+    "join_type": [
+     "left"
+    ],
+    "join_condition": [
+     "c.c_id=o.o_cust"
+    ]
+   }
+  },
+  "semi": {
+   "sql": "SELECT o.o_id FROM orders o JOIN (SELECT DISTINCT c_id FROM customers) c ON o.o_cust = c.c_id",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ],
+    "join_type": [
+     "inner"
+    ],
+    "join_condition": [
+     "c.c_id=o.o_cust"
+    ],
+    "group_keys": [
+     "c_id"
+    ],
+    "aggregates": [
+     "count(*)"
+    ]
+   }
+  },
+  "anti": {
+   "sql": "SELECT o.o_id FROM orders o LEFT JOIN customers c ON o.o_cust = c.c_id WHERE c.c_id IS NULL",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ],
+    "join_type": [
+     "left"
+    ],
+    "join_condition": [
+     "c.c_id=o.o_cust"
+    ],
+    "filter": [
+     "c.c_id=null"
+    ]
+   }
+  },
+  "two_column_join": {
+   "sql": "SELECT o.o_id, c.c_name FROM orders o JOIN customers c ON o.o_cust = c.c_id AND o.o_region = c.c_region",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ],
+    "join_type": [
+     "inner"
+    ],
+    "join_condition": [
+     "c.c_id=o.o_cust",
+     "c.c_region=o.o_region"
+    ]
+   }
+  },
+  "group_two_aggregates": {
+   "sql": "SELECT o_region, SUM(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "group_keys": [
+     "o_region"
+    ],
+    "aggregates": [
+     "sum(o_total)",
+     "count(o_id)"
+    ]
+   }
+  },
+  "order_by": {
+   "sql": "SELECT o_id, o_total FROM orders ORDER BY o_total DESC, o_id ASC",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "sort_keys": [
+     [
+      "o_total",
+      "DESC"
+     ],
+     [
+      "o_id",
+      "ASC"
+     ]
+    ]
+   }
+  },
+  "limit": {
+   "sql": "SELECT o_id FROM orders LIMIT 5",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "limit": [
+     5
+    ]
+   }
+  },
+  "top_n": {
+   "sql": "SELECT o_id FROM orders ORDER BY o_total DESC LIMIT 5",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "sort_keys": [
+     [
+      "o_total",
+      "DESC"
+     ]
+    ],
+    "limit": [
+     5
+    ]
+   }
+  },
+  "union": {
+   "sql": "SELECT o_id FROM orders UNION ALL SELECT c_id FROM customers",
+   "expect": {
+    "table": [
+     "orders",
+     "customers"
+    ]
+   }
+  },
+  "subquery": {
+   "sql": "SELECT o_id FROM orders CROSS JOIN (SELECT avg(o_total) a FROM orders) s WHERE o_total > a",
+   "expect": {
+    "table": [
+     "orders",
+     "orders"
+    ],
+    "join_type": [
+     "cross"
+    ],
+    "filter": [
+     "s.a<orders.o_total"
+    ],
+    "aggregates": [
+     "avg(o_total)"
+    ]
+   }
+  },
+  "filter_changed": {
+   "sql": "SELECT o_id FROM orders WHERE o_total > 500",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "filter": [
+     "500<o_total"
+    ]
+   }
+  },
+  "aggregate_changed": {
+   "sql": "SELECT o_region, MIN(o_total), COUNT(o_id) FROM orders GROUP BY o_region",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "group_keys": [
+     "o_region"
+    ],
+    "aggregates": [
+     "min(o_total)",
+     "count(o_id)"
+    ]
+   }
+  },
+  "order_changed": {
+   "sql": "SELECT o_id, o_total FROM orders ORDER BY o_total ASC, o_id ASC",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "sort_keys": [
+     [
+      "o_total",
+      "ASC"
+     ],
+     [
+      "o_id",
+      "ASC"
+     ]
+    ]
+   }
+  },
+  "limit_changed": {
+   "sql": "SELECT o_id FROM orders LIMIT 7",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "limit": [
+     7
+    ]
+   }
+  },
+  "group_key_changed": {
+   "sql": "SELECT o_status, SUM(o_total), COUNT(o_id) FROM orders GROUP BY o_status",
+   "expect": {
+    "table": [
+     "orders"
+    ],
+    "group_keys": [
+     "o_status"
+    ],
+    "aggregates": [
+     "sum(o_total)",
+     "count(o_id)"
+    ]
+   }
+  }
+ },
+ "known_gaps": {}
+}

@@ -85,9 +85,9 @@ def test_check_fails_on_edited_value(scratch_copy, capsys):
 def test_check_fails_when_manual_review_due_missing(scratch_copy):
     evidence, pricing = scratch_copy
     text = pricing.read_text(encoding="utf-8")
-    due_line = "    manual_review_due: '2026-12-17'\n"
-    assert text.count(due_line) == len(MANUAL_TABLES)
-    pricing.write_text(text.replace(due_line, "", 1), encoding="utf-8")
+    due_lines = [line for line in text.splitlines(keepends=True) if line.startswith("    manual_review_due: ")]
+    assert len(due_lines) == len(MANUAL_TABLES)
+    pricing.write_text(text.replace(due_lines[0], "", 1), encoding="utf-8")
     with pytest.raises(generator.PricingGeneratorError, match="manual_review_due"):
         generator.run_check(evidence, pricing)
 
@@ -363,14 +363,57 @@ def test_refresh_fails_closed_when_node_missing_from_offer(scratch_copy, monkeyp
 
 def test_refresh_records_moved_price_with_new_date(scratch_copy, monkeypatch):
     evidence, pricing = scratch_copy
+    unchanged_retrieved = yaml.safe_load(evidence.read_text(encoding="utf-8"))["redshift_node_prices"]["retrieved"]
     monkeypatch.setattr(generator, "fetch_aws_region_offer", _recorded_aws_offer)
     monkeypatch.setattr(generator, "fetch_azure_region_items", _moved_fabric_rows)
     assert generator.run_refresh(evidence, pricing, today="2026-09-19") == 0
     revised = yaml.safe_load(evidence.read_text(encoding="utf-8"))
     assert revised["fabric_cu_prices"]["tiers"]["us"]["price"] == "0.19"
     assert revised["fabric_cu_prices"]["retrieved"] == "2026-09-19"
-    assert revised["redshift_node_prices"]["retrieved"] == "2026-09-18"
+    assert revised["redshift_node_prices"]["retrieved"] == unchanged_retrieved
     assert b"  us: 0.19" in pricing.read_bytes()
+
+
+API_TABLES = (
+    "redshift_node_prices",
+    "athena_price_per_tb",
+    "synapse_dedicated_dwu_prices",
+    "synapse_serverless_price_per_tb",
+    "fabric_cu_prices",
+    "databricks_dbu_prices_azure",
+)
+
+
+def test_reverify_records_fetch_date_and_publication_for_unchanged_prices(scratch_copy, monkeypatch):
+    evidence, pricing = scratch_copy
+    before = yaml.safe_load(evidence.read_text(encoding="utf-8"))
+
+    def _republished_aws_offer(url_template, region):
+        _, products, terms = _recorded_aws_offer(url_template, region)
+        return "2026-12-11T18:36:04Z", products, terms
+
+    monkeypatch.setattr(generator, "fetch_aws_region_offer", _republished_aws_offer)
+    monkeypatch.setattr(generator, "fetch_azure_region_items", _recorded_azure_rows)
+    assert generator.run_refresh(evidence, pricing, today="2026-12-19", reverify=True) == 0
+    revised = yaml.safe_load(evidence.read_text(encoding="utf-8"))
+    assert {table: revised[table]["retrieved"] for table in API_TABLES} == dict.fromkeys(API_TABLES, "2026-12-19")
+    assert revised["redshift_node_prices"]["upstream_published"] == "2026-12-11T18:36:04Z"
+    assert revised["athena_price_per_tb"]["upstream_published"] == "2026-12-11T18:36:04Z"
+    assert revised["redshift_node_prices"]["nodes"] == before["redshift_node_prices"]["nodes"]
+    assert revised["fabric_cu_prices"]["tiers"] == before["fabric_cu_prices"]["tiers"]
+    assert "retrieved: '2026-12-19'" in pricing.read_text(encoding="utf-8")
+
+
+def test_reverify_refuses_moved_prices_without_writing(scratch_copy, monkeypatch):
+    evidence, pricing = scratch_copy
+    before_evidence = evidence.read_bytes()
+    before_pricing = pricing.read_bytes()
+    monkeypatch.setattr(generator, "fetch_aws_region_offer", _recorded_aws_offer)
+    monkeypatch.setattr(generator, "fetch_azure_region_items", _moved_fabric_rows)
+    with pytest.raises(generator.PricingGeneratorError, match="prices moved"):
+        generator.run_refresh(evidence, pricing, today="2026-12-19", reverify=True)
+    assert evidence.read_bytes() == before_evidence
+    assert pricing.read_bytes() == before_pricing
 
 
 @pytest.fixture()

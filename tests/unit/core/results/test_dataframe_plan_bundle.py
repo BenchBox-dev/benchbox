@@ -4,9 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from benchbox.cli.commands.show_plan import _find_query
 from benchbox.core.query_plans.comparison import build_execution_map
-from benchbox.core.results.loader import _reconstruct_query_results
+from benchbox.core.results.loader import _reconstruct_query_results, find_plan_execution
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
 from benchbox.core.results.schema import build_plans_payload
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
@@ -153,4 +152,47 @@ def test_plan_lookups_skip_warmup_rows_without_plans():
     )
 
     assert build_execution_map(results)["Q1"]["query_plan"] is rows[1]["query_plan"]
-    assert _find_query(results, "Q1")["query_plan"] is rows[1]["query_plan"]
+    assert find_plan_execution(results, "Q1")["query_plan"] is rows[1]["query_plan"]
+
+
+def _power_row(run: int | None, plan: QueryPlanDAG) -> dict:
+    row = {
+        "query_id": "Q1",
+        "status": "SUCCESS",
+        "stream_id": 0,
+        "iteration": 1,
+        "run_type": "measurement",
+        "test_type": "power",
+        "query_plan": plan,
+        "plan_fingerprint": plan.plan_fingerprint,
+    }
+    if run is not None:
+        row["run"] = run
+    return row
+
+
+def test_second_run_power_plans_get_their_own_entries_and_reattach_by_run():
+    from benchbox.core.results.loader import _index_plan_entries, _lookup_plan_entry
+
+    plan_a, plan_b = _plan("a"), _plan("b")
+    results = make_benchmark_results(
+        benchmark_id="tpch",
+        benchmark_name="tpch",
+        platform="datafusion-df",
+        scale_factor=1.0,
+        execution_id="two_run",
+        timestamp=datetime(2025, 1, 1),
+        duration_seconds=1.0,
+        total_queries=2,
+        successful_queries=2,
+        query_plans_captured=1,
+        query_results=[_power_row(None, plan_a), _power_row(2, plan_b)],
+    )
+
+    payload = build_plans_payload(results)
+    assert sorted(payload["queries"]) == ["Q1#0:power", "Q1#0:power:2"]
+    indexed = _index_plan_entries(payload)
+    first = _lookup_plan_entry(indexed, "Q1", 0, "power", None)
+    second = _lookup_plan_entry(indexed, "Q1", 0, "power", 2)
+    assert first["fingerprint"] == plan_a.plan_fingerprint
+    assert second["fingerprint"] == plan_b.plan_fingerprint

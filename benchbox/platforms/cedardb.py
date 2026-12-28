@@ -43,11 +43,25 @@ class CedarDBAdapter(PostgreSQLAdapter):
     forced_partition_strategy = "HASH"
     post_load_index_cluster_supported = False
     supports_refresh_functions = True
+    supports_extensions = False
     plan_capture_phase_eligible = True
+    explain_analyze_options = ("ANALYZE",)
+
+    def tpcdi_hooks(self) -> Any:
+        if type(self) is not CedarDBAdapter:
+            return None
+        from benchbox.platforms.postgresql_tpcdi import CedarDBTPCDIHooks
+
+        return CedarDBTPCDIHooks(self)
 
     @property
     def platform_name(self) -> str:
         return "CedarDB"
+
+    def get_query_plan_parser(self):
+        from benchbox.core.query_plans.parsers.cedardb import CedarDBQueryPlanParser
+
+        return CedarDBQueryPlanParser()
 
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
@@ -75,7 +89,7 @@ class CedarDBAdapter(PostgreSQLAdapter):
     def prepare_sql_for_execution(self, sql: str) -> str:
         from benchbox.utils.dialect_utils import apply_rewrites_or_original
 
-        if "/" not in sql:
+        if "/" not in sql or not self._workload_expects_true_division():
             return sql
         return apply_rewrites_or_original(
             sql,
@@ -83,6 +97,17 @@ class CedarDBAdapter(PostgreSQLAdapter):
             [("decimal_division_to_double", {})],
             lambda error: self.log_very_verbose(f"Division rewrite skipped (unparseable CedarDB SQL): {error}"),
         )
+
+    def _workload_expects_true_division(self) -> bool:
+        from benchbox.core.query_catalog_base import is_native_dialect
+
+        benchmark = getattr(self, "benchmark", None)
+        if benchmark is None:
+            return False
+        source_dialect = getattr(benchmark, "_source_dialect", None)
+        if source_dialect is None:
+            source_dialect = getattr(getattr(benchmark, "_impl", None), "_source_dialect", None)
+        return not (isinstance(source_dialect, str) and is_native_dialect(source_dialect, POSTGRES_DIALECT))
 
     def execute_query(
         self,

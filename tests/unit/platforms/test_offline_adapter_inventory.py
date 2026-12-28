@@ -60,6 +60,7 @@ ADAPTER_DIALECTS: dict[str, str] = {
     "paradedb": "postgres",
     "citus": "postgres",
     "gizmosql": "duckdb",
+    "hardcharger": "duckdb",
 }
 
 
@@ -180,7 +181,7 @@ def _bare_adapter(key: str):
 
 
 def test_inventory_conserves_all_concrete_adapters() -> None:
-    assert len(ADAPTER_COORDINATES) == 50
+    assert len(ADAPTER_COORDINATES) == 51
     assert set(ADAPTER_DIALECTS) == set(ADAPTER_COORDINATES)
 
 

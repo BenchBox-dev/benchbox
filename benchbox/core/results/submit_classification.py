@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections import Counter
 from collections.abc import Mapping
 from enum import Enum
@@ -95,15 +94,18 @@ def classify_loaded_result(result: Any) -> SubmitTerminalState:
 
 
 def classify_result_path(result_json: Path | str | None) -> SubmitTerminalState:
+    return classify_result_with_payload(result_json)[0]
+
+
+def classify_result_with_payload(
+    result_json: Path | str | None,
+) -> tuple[SubmitTerminalState, dict[str, Any] | None]:
     if result_json is None:
-        return SubmitTerminalState.missing_manifest
-    path = Path(result_json).expanduser()
-    if not path.exists():
-        return SubmitTerminalState.missing_manifest
+        return SubmitTerminalState.missing_manifest, None
     try:
-        result, _raw = load_result_file(path)
+        result, raw = load_result_file(Path(result_json).expanduser())
     except FileNotFoundError:
-        return SubmitTerminalState.missing_manifest
-    except (json.JSONDecodeError, UnicodeDecodeError, OSError, ResultLoadError, UnsupportedSchemaError):
-        return SubmitTerminalState.bundle_load_error
-    return classify_loaded_result(result)
+        return SubmitTerminalState.missing_manifest, None
+    except (ValueError, OSError, ResultLoadError, UnsupportedSchemaError):
+        return SubmitTerminalState.bundle_load_error, None
+    return classify_loaded_result(result), raw

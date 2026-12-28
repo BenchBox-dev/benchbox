@@ -25,7 +25,9 @@ platform name, so two execution variants of one platform (for example
 runs of one variant do not pad the floor. A bundle that ran in a container (recorded in
 `environment.execution_class` or attested in its manifest sidecar) adds a `^container`
 suffix, so a container run and a native run of one engine are distinct identities; a bundle
-that records no class stays native (see `CORPUS_NOTES.md`, "Execution-class identity"). Versions of
+that records no class stays native (see `CORPUS_NOTES.md`, "Execution-class identity"). A bundle
+that read external files adds an `!external-<format>` suffix in the same way (see
+`CORPUS_NOTES.md`, "Table-mode identity"). Versions of
 one platform never add identities: the floor counts platforms, engine settings and container runs,
 not versions (see [Version-over-version cohorts](#version-over-version-cohorts)).
 
@@ -224,9 +226,8 @@ gate when changed.
    `results-data/README.md` for what is currently committed.
 3. The workflow re-cuts `publication/ledger-seed.json` against the current
    `develop` tip and runs `make ledger-seed-gates` before it opens its PR.
-   New bundles enter the seed as `legacy_overlay`. After the seed PR merges,
-   run `make ledger-seed-recut` on a branch from `develop` and open a PR with
-   the result, which moves those bundles to `accepted`.
+   New bundles enter the seed as `legacy_overlay`, and the next data PR moves
+   them to `accepted`. No follow-up PR is needed.
 
 ### Version-over-version cohorts
 
@@ -321,9 +322,17 @@ so it does not change measured times. The staging script anonymizes the
 loads it. A plan that fails to capture is recorded in the companion and does not fail
 the cell.
 
-The official SF 1 cells do not capture plans. A multi-stream run keeps one plan per
-query per stream, so their companions would be several megabytes for TPC-H and tens
-of megabytes for TPC-DS, beyond what the Explorer's plan viewer loads.
+The official SF 1 DuckDB cells (`plan_capture: power` in the workflow matrix) capture
+plans for the power test only, with `--no-analyze-plans --plan-config scope:power`.
+A plan for every throughput stream would make their companions several megabytes for
+TPC-H and tens of megabytes for TPC-DS, beyond what the Explorer's plan viewer loads.
+The other official SF 1 cells do not capture plans.
+
+These power plans are estimated `EXPLAIN` plans taken after the timed work, not
+observed execution plans. For TPC-H the refresh functions have already run by then, so
+a plan describes the query against the refreshed tables. An official TPC-H run
+executes the power test twice; the second run's plans are keyed `Q<n>#0:power:2` so
+that each of the 44 power executions has its own entry.
 
 ## Storage Layout
 

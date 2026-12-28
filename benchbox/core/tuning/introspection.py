@@ -762,7 +762,7 @@ def corroborate(ledger: AppliedTuningLedger, introspected_state: IntrospectedSta
         state_error = "introspection truncated (catalog row bound hit)"
 
     entries: list[ReceiptEntry] = []
-    for stmt in (s for s in ledger.statements if s.status != HARNESS_DEFAULT):
+    for stmt in (s for s in ledger.statements if s.status != HARNESS_DEFAULT and s.mechanism != HARNESS_DEFAULT):
         if stmt.status == STATEMENT_FAILED:
             is_transient_failure = stmt.phase == PHASE_SESSION and not stmt.mechanism
             reason = (

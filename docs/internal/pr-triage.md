@@ -190,9 +190,7 @@ lookup mechanism before updating the digest.
 
 `.github/workflows/trunk.yml` tests `develop` on pushes (fast lane,
 four-shard medium tier, correctness gate and required-local-cases), and builds
-the verified release distribution artifact. Develop pushes use a per-commit
-`trunk-${{ github.sha }}` concurrency group (`cancel-in-progress: false`,
-restored 2026-11-06), so every delivered push runs; when multiple commits merge
+the verified release distribution artifact. When multiple commits merge
 before a green run (or a push event is dropped), a red run covers every commit
 merged since the last green run. A missing
 push event still needs separate recovery. A red develop tip is a trunk
@@ -204,7 +202,7 @@ authorization, because every PR opened on a red tip inherits the breakage. Armin
 stays refused until that authorization exists; see
 [Fix-forward authorization](../agent/merge-authority.md#fix-forward-authorization).
 The revert flow is unchanged. The green-unmerged sweep does not report it.
-See [Merge and trunk governance](merge-queue-governance.md).
+See [Merge and trunk governance](merge-and-trunk-governance.md).
 
 ## Fork pull requests
 
@@ -215,9 +213,12 @@ linked issue. Never use a review stand-in on a fork pull request, and never chec
 out or run fork code in a `pull_request_target` job.
 
 1. **Get CI running on the fork head.** The repository requires approval for
-   runs from first-time contributors, so a fork's own pushes wait at
-   `action_required`. A maintainer push to the branch starts the runs without
-   approval.
+   runs from first-time contributors, so `pull_request` runs on the fork's head
+   wait at `action_required`. A maintainer push does not avoid this: on #5046
+   the first attempt of the CI run waited for approval after each of two
+   maintainer pushes (runs 50503412492 and 50520755231) and again after the pull
+   request was reopened (run 50535703212). Read the change, then approve the
+   waiting runs for the exact head after every push.
 2. **Fix accepted defects on the contributor's branch.** `maintainerCanModify`
    lets a maintainer push there. Add new commits or fast-forward the branch;
    never force-push it. Bring in `origin/develop` with a merge commit when the
@@ -226,6 +227,11 @@ out or run fork code in a `pull_request_target` job.
    When you narrow a pull request, say why in a comment and add a short
    maintainer note at the top of its description, because the squash message
    comes from it.
+
+   Run `make pr-preflight` locally before you push. `make cloud-handoff`
+   refuses a branch that contains an open fork pull request's head or tracks a
+   branch outside this repository, because it would open a second pull request
+   for the same work.
 3. **Let the fork release probe report.** `.github/workflows/release-v2-probe.yml`
    runs a base-only `probe-fork` job for fork pull requests: it checks out the
    base branch tip, not the fork, and posts `release-v2 probe` as success when
@@ -265,4 +271,14 @@ out or run fork code in a `pull_request_target` job.
 
 Copy a fork pull request onto a BenchBox branch only when the change needs
 repository secrets or changes release inputs. Say so on the original pull
-request first, and credit the contributor when the copy merges.
+request first, and credit the contributor when the copy merges. The copy also
+runs preflight locally while the original is open.
+
+After the merge, retire the local worktree with the pull request's number. The
+lookup by branch name finds nothing, because the branch belongs to the fork:
+
+```bash
+gh pr view <n> --json headRefOid --jq .headRefOid
+make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> PR=<n>
+make worktree-finish WORKTREE_PATH=<worktree> EXPECTED_HEAD_OID=<that oid> PR=<n> APPLY=1
+```

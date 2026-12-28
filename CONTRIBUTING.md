@@ -54,7 +54,7 @@ Required CI on `develop` reports five unit results (`core`, `explorer`, `results
 
 ### CI lanes
 
-The canonical policy is [Merge and trunk governance](docs/internal/merge-queue-governance.md).
+The canonical policy is [Merge and trunk governance](docs/internal/merge-and-trunk-governance.md).
 The workflows serve different purposes:
 
 | Lane | Trigger and purpose |
@@ -72,8 +72,8 @@ content/docs checks without that suite; a `.md` suffix alone does not make a cha
 For example, `CONTRIBUTING.md`, agent instructions and selected internal runbooks explicitly
 route to code CI.
 
-`.github/path-filters.yml` adds content, skill-integrity, packaging, binary-framing and
-visualization checks. Coverage-impact selection currently runs in shadow mode (`SELECTION_SHADOW` in
+`.github/path-filters.yml` adds content, skill-integrity, packaging and visualization
+checks. Coverage-impact selection currently runs in shadow mode (`SELECTION_SHADOW` in
 `scripts/coverage_test_selection.py`): it records the proposed selection but escalates to the complete medium tier. Selected Windows tests,
 tuning, SQL-execution evidence, publication/API contracts and Trunk-lane changes have
 additional conditional jobs. Read the `ci-paths` summary and decision artifacts for the
@@ -456,7 +456,8 @@ a pull request that adds text there. A pull request that changes shipped code
 Preview with `make changelog-preview` and validate with `make changelog-check`.
 `make pr-open` runs the same required-entry check against your PR title before
 pushing. Fragments are one file per pull request, so they cannot conflict.
-Title edits re-run the entry rule in the `tooling (text edit)` check.
+The required `hold` check applies the entry rule to the current title, so a title
+edit re-runs it.
 See [changelog.d/README.md](changelog.d/README.md).
 
 We follow semantic versioning.

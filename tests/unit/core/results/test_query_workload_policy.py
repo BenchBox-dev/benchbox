@@ -20,8 +20,13 @@ from benchbox.core.results.query_workload_policy import (
     CLICKBENCH_Q43_QUERY_ID,
     CLICKBENCH_Q43_REVISION_LIMIT_OFFSET,
     CLICKBENCH_Q43_REVISION_UNPAGINATED,
+    VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN,
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
     current_query_revisions,
     effective_query_revisions,
+    find_query_revision_transitions,
+    find_results_query_revision_transitions,
 )
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import _attach_query_revisions
@@ -73,6 +78,177 @@ def test_clickbench_results_carry_query_revisions_through_payload_and_loader():
     payload = build_result_payload(result)
     assert payload["benchmark"]["query_revisions"] == expected
     assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+
+def test_vector_search_separates_exact_and_hnsw_q5_results():
+    result = _attach_query_revisions(
+        make_benchmark_results(benchmark_id="vector_search", benchmark_name="Vector Search", platform="DuckDB")
+    )
+    expected = {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_HNSW}
+    assert result.query_revisions == expected
+    payload = build_result_payload(result)
+    assert reconstruct_benchmark_results(payload).query_revisions == expected
+
+    del payload["benchmark"]["query_revisions"]
+    assert effective_query_revisions(payload) == (
+        {VECTOR_SEARCH_Q5_QUERY_ID: VECTOR_SEARCH_Q5_REVISION_EXACT_SCAN},
+        True,
+    )
+
+
+def test_exported_vector_ids_separate_only_changed_q5_timings(tmp_path):
+    def save(name, elapsed, indexed):
+        result = make_benchmark_results(
+            benchmark_id="vector_search",
+            benchmark_name="Vector Search",
+            platform="DuckDB",
+            total_queries=2,
+            successful_queries=2,
+            query_results=[
+                {
+                    "query_id": query,
+                    "status": "SUCCESS",
+                    "execution_time_seconds": seconds,
+                    "rows_returned": 10,
+                    "run_type": "measurement",
+                }
+                for query, seconds in (("Q1", 0.01), ("Q5", elapsed))
+            ],
+        )
+        payload = build_result_payload(_attach_query_revisions(result))
+        payload["benchmark"].update(GEN)
+        if not indexed:
+            del payload["benchmark"]["query_revisions"]
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    baseline = save("old", 0.005, False)
+    current = save("current", 0.05, True)
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    report = exporter.compare_results(baseline, current)
+    assert [q["query_id"] for q in report["query_comparisons"]] == ["1"]
+    assert report["incomparable_queries"][0]["query_id"] == "5"
+    assert "Q5" in report["generation_compatibility"]["warning"]
+    assert report["performance_changes"]["total_execution_time"]["change_percent"] == 0
+    assert not _check_regression(report, 0.10)
+    assert PlatformComparison.from_files([baseline, current]).validate().common_queries == ["1"]
+    trend = detect_regressions(tmp_path, platform="DuckDB", benchmark="vector_search", threshold_percent=10)
+    assert trend["regressions"] == []
+    assert trend["summary"]["total_queries"] == 1
+    assert len(trend["separated_queries"]) == 1
+
+    indexed = save("indexed", 0.005, True)
+    comparable = exporter.compare_results(indexed, current)
+    assert {q["query_id"] for q in comparable["query_comparisons"]} == {"1", "5"}
+    assert _check_regression(comparable, 0.10)
+
+
+@pytest.mark.parametrize("mode,keys", [("dataframe", ("Q6v1", "Q19v1")), ("sql", ("5_v1",)), ("sql", ())])
+def test_unchanged_havoc_runs_keep_the_historical_cohort(mode, keys):
+    result = make_benchmark_results(
+        benchmark_id="tpchavoc", execution_metadata={"mode": mode}, query_results=[{"query_id": key} for key in keys]
+    )
+    assert _attach_query_revisions(result).query_revisions is None
+
+
+def test_havoc_comparison_excludes_only_changed_sql_variants(tmp_path):
+    keys = ("6_v10", "19_v1", "1_v7", "5_v1")
+    result = make_benchmark_results(benchmark_id="tpchavoc", query_results=[{"query_id": key} for key in keys])
+    assert set(_attach_query_revisions(result).query_revisions) == {"6_v10", "19_v1", "1_v7"}
+    bundle = make_v2_result_dict(
+        benchmark_id="tpchavoc",
+        benchmark_name="TPC-Havoc",
+        queries=[
+            {"id": key, "ms": 10.0, "rows": 1, "status": "SUCCESS", "run_type": "measurement", "iter": 1, "stream": 0}
+            for key in keys
+        ],
+    )
+    bundle["benchmark"].update(GEN)
+    baseline, current = tmp_path / "old.json", tmp_path / "new.json"
+    baseline.write_text(json.dumps(bundle))
+    bundle["benchmark"]["query_revisions"] = result.query_revisions
+    current.write_text(json.dumps(bundle))
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    mixed = exporter.compare_results(baseline, current)
+    assert [q["query_id"] for q in mixed["query_comparisons"]] == ["5_v1"]
+    same = exporter.compare_results(current, current)
+    assert {q["query_id"] for q in same["query_comparisons"]} == set(keys)
+
+
+def _havoc_bundle(*keys, platform="DuckDB", timestamp="2026-12-03T12:00:00"):
+    result = make_benchmark_results(benchmark_id="tpchavoc", query_results=[{"query_id": key} for key in keys])
+    bundle = make_v2_result_dict(
+        benchmark_id="tpchavoc",
+        benchmark_name="TPC-Havoc",
+        platform=platform,
+        timestamp=timestamp,
+        queries=[
+            {"id": key, "ms": 10.0, "rows": 1, "status": "SUCCESS", "run_type": "measurement", "iter": 1, "stream": 0}
+            for key in keys
+        ],
+    )
+    bundle["benchmark"].update(GEN, query_revisions=_attach_query_revisions(result).query_revisions)
+    return bundle
+
+
+@pytest.mark.parametrize("left,right", [("6_v1", "19_v1"), ("19_v1", "6_v1")])
+@pytest.mark.parametrize("overlap", [False, True])
+def test_havoc_subsets_report_missing_coverage_not_transitions(tmp_path, left, right, overlap):
+    old = _havoc_bundle(left, *(["Q6v2"] if overlap else []))
+    new = _havoc_bundle(right, *(["6_v2"] if overlap else []), timestamp="2026-12-03T13:00:00")
+    new["queries"][0]["ms"] = 500
+    baseline, current = tmp_path / "old.json", tmp_path / "new.json"
+    baseline.write_text(json.dumps(old))
+    current.write_text(json.dumps(new))
+    exporter = ResultExporter(output_dir=tmp_path, anonymize=False)
+    comparison = exporter.compare_results(baseline, current)
+    assert not comparison.get("incomparable_queries")
+    assert [q["query_id"] for q in comparison["query_comparisons"]] == (["6_v2"] if overlap else [])
+    assert [q["query_id"] for q in comparison["missing_queries"]] == [left]
+    assert comparison["current_only_queries"] == [right]
+    assert not comparison["generation_compatibility"]["warning"]
+    meta = SimpleNamespace(benchmark_name="TPC-Havoc", platform="DuckDB", scale_factor=1.0)
+    for report in (
+        _format_text_comparison(comparison, meta, meta, show_all=True),
+        _format_markdown_comparison(comparison, meta, meta, show_all=True),
+        _format_html_comparison(comparison, meta, meta),
+        Path(exporter.export_comparison_report(comparison, tmp_path / "report.html")).read_text(encoding="utf-8"),
+    ):
+        assert left in report and right in report
+        assert "from baseline" in report and "from current run" in report
+        assert "Workload transition" not in report
+    history = detect_regressions(tmp_path, benchmark="tpchavoc")
+    assert set(history["missing_queries"]) == {left, right}
+    assert history["summary"]["total_runtime_delta_percent"] == (0 if overlap else None)
+    assert not history.get("separated_queries")
+    new["platform"]["name"] = "DataFusion"
+    current.write_text(json.dumps(new))
+    platforms = PlatformComparison.from_files([baseline, current])
+    validation = platforms.validate()
+    assert validation.is_valid == overlap
+    if overlap:
+        report = platforms.compare()
+        assert list(report.query_comparisons) == ["6_v2"]
+        assert not report.metadata.get("workload_transitions")
+    else:
+        assert "No common queries found across all platforms" in validation.errors
+
+
+def test_havoc_revisions_require_known_absence_to_rule_out_historical_changes():
+    keys = {f"{q}_v{v}" for q in (6, 19) for v in range(1, 11)} | {"1_v7"}
+    modern = _havoc_bundle(*sorted(keys))
+    historical = _havoc_bundle("Q6v1")
+    del historical["benchmark"]["query_revisions"]
+    assert set(find_query_revision_transitions(historical, modern)) == {"6_v1"}
+    assert set(find_query_revision_transitions(modern, historical)) == {"6_v1"}
+    loaded = reconstruct_benchmark_results(modern)
+    legacy = SimpleNamespace(benchmark_id="tpchavoc", per_query_timings=[{"query_id": "Q19v10"}])
+    assert set(find_results_query_revision_transitions([loaded, legacy])) == {"19_v10"}
+    del historical["queries"]
+    del legacy.per_query_timings
+    assert set(find_query_revision_transitions(historical, modern)) == keys
+    assert set(find_results_query_revision_transitions([legacy, loaded])) == keys
 
 
 def test_non_clickbench_results_do_not_stamp_query_revisions():
@@ -158,6 +334,49 @@ def test_compare_results_separates_pre_and_post_q43_while_keeping_other_queries_
         assert CLICKBENCH_Q43_REVISION_UNPAGINATED in rendered
         assert CLICKBENCH_Q43_REVISION_LIMIT_OFFSET in rendered
         assert "Separated Queries" in rendered or "SEPARATED QUERIES" in rendered
+
+
+@pytest.mark.parametrize("status,ms", [("FAILED", 20), ("SKIPPED", None), ("SUCCESS", None)])
+def test_unusable_baseline_is_reported_without_a_false_regression(tmp_path, status, ms):
+    baseline, current = tmp_path / "baseline.json", tmp_path / "current.json"
+    for path, state, time in ((baseline, status, ms), (current, "SUCCESS", 10)):
+        bundle = make_v2_result_dict(queries=[{"id": "1", "ms": time, "rows": 1, "status": state}])
+        path.write_text(json.dumps(bundle))
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(baseline, current)
+    assert result["query_comparisons"] == []
+    assert result["performance_changes"] == {}
+    assert result["summary"]["separated_queries"] == 1
+    (excluded,) = result["incomparable_queries"]
+    assert excluded["query_id"] == "1"
+    assert excluded["baseline_status"] == status
+    assert excluded["current_time_ms"] == 10
+    assert not _check_regression(result, 0.1)
+    meta = SimpleNamespace(benchmark_name="TPC-H", platform="DuckDB", scale_factor=0.01)
+    assert excluded["reason"] in _format_text_comparison(result, meta, meta, show_all=False)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_catalog_expansion_does_not_change_shared_query_totals(tmp_path: Path, reverse: bool):
+    paths = [tmp_path / "old.json", tmp_path / "new.json"]
+    queries = [{"id": "count_star", "ms": 10, "rows": 1, "status": "SUCCESS"}]
+    for path in paths:
+        bundle = make_v2_result_dict(
+            benchmark_id="read_primitives",
+            benchmark_name="Read Primitives",
+            queries=queries,
+            total_ms=sum(q["ms"] for q in queries),
+        )
+        path.write_text(json.dumps(bundle))
+        queries.append({"id": "optimizer_simplify_singleton", "ms": 1000, "rows": 1, "status": "SUCCESS"})
+
+    if reverse:
+        paths.reverse()
+    result = ResultExporter(output_dir=tmp_path, anonymize=False).compare_results(*paths)
+    for metric in ("total_execution_time", "average_query_time"):
+        change = result["performance_changes"][metric]
+        assert change["baseline"] == change["current"] == 0.01
+    assert result["summary"]["total_queries_compared"] == 1
+    assert _check_regression(result, 0.1) is reverse
 
 
 def test_compare_results_keeps_q43_when_both_runs_share_revision(tmp_path: Path):

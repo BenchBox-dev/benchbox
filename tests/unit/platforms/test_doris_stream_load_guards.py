@@ -69,9 +69,11 @@ class TestStreamLoadResponse:
         )
         assert result["NumberLoadedRows"] == 60175
 
-    def test_publish_timeout_accepted(self) -> None:
-        result = _adapter()._handle_stream_load_response(
-            _resp(200, {"Status": "Publish Timeout", "NumberLoadedRows": 10}),
+    def test_publish_timeout_accepted_once_visible(self) -> None:
+        adapter = _adapter()
+        adapter._stream_load_label_state = lambda _label: "VISIBLE"
+        result = adapter._handle_stream_load_response(
+            _resp(200, {"Status": "Publish Timeout", "Label": "l", "NumberLoadedRows": 10}),
             context="Stream Load",
         )
         assert result["NumberLoadedRows"] == 10

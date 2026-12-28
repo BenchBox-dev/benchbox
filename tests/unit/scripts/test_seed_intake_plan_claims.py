@@ -9,7 +9,7 @@ from benchbox.core.query_plans.visualization import VisualizationOptions, render
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from scripts import verify_seed_intake as verifier
 
-from .test_verify_seed_intake import FIXTURE
+from .test_verify_seed_intake import FIXTURE, current_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -154,7 +154,7 @@ def _deep_scan_properties(plan: dict[str, Any]) -> dict[str, Any]:
 
 def test_published_plan_with_physical_estimates_renders() -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plan = plans["queries"]["Q1#0:power"]["plan"]
     options = VisualizationOptions(show_physical=True)
     verifier.check_plans(primary, plans)
@@ -181,7 +181,7 @@ def test_published_plan_with_physical_estimates_renders() -> None:
 )
 def test_rejects_invalid_deep_physical_estimates(field: str, value: Any, reason: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     _deep_scan_properties(plans["queries"]["Q1#0:power"]["plan"])[field] = value
     with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
@@ -190,12 +190,12 @@ def test_rejects_invalid_deep_physical_estimates(field: str, value: Any, reason:
 @pytest.mark.parametrize("version", ["2.0", "2.1", "2.2", "2.3", "2.4"])
 def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     primary["result_schema_version"] = primary["version"] = plans["version"] = version
     primary["queries"].append({"id": "Q99", "ms": 1, "status": "SUCCESS"})
     with pytest.raises(verifier.Refusal, match="without plan evidence"):
         verifier.check_plans(primary, plans)
-    plans["errors"] = [{"query_id": "Q99", "error": "Query plan not captured"}]
+    plans["errors"] = [{"query_id": "Q99", "error": "Plan capture failed; details withheld.", "reason": "not_captured"}]
     plans["capture_failures"] += 1
     verifier.check_plans(primary, plans)
 
@@ -203,7 +203,7 @@ def test_legacy_scored_query_in_a_mixed_primary_needs_plan_evidence(version: str
 @pytest.mark.parametrize("flag", [True, None, 0, "false"])
 def test_truncation_declaration_cannot_certify_a_complete_plan(flag: Any) -> None:
     primary = json.loads(FIXTURE.read_bytes())
-    plans = json.loads(FIXTURE.with_suffix(".plans.json").read_bytes())
+    plans = current_plans()
     plans["truncated"] = flag
     with pytest.raises(verifier.Refusal, match="truncated or indeterminate"):
         verifier.check_plans(primary, plans)
@@ -221,3 +221,15 @@ def test_run_claim_must_correspond_to_an_actual_execution(first_run: int | None)
     verifier.check_plan_attachments(rows, {"queries": {}, "errors": claims})
     with pytest.raises(verifier.Refusal, match="do not identify an uncaptured"):
         verifier.check_plan_attachments(rows, {"queries": {}, "errors": [claims[0], dict(error, run=1, iteration=2)]})
+
+
+def test_second_run_power_rows_need_their_own_run_qualified_entries() -> None:
+    row = {"id": "Q1", "ms": 1, "status": "SUCCESS", "run_type": "measurement", "stream": 0, "test_type": "power"}
+    rows = [row, dict(row, run=2)]
+
+    def entry(marker: str) -> dict[str, Any]:
+        return {"plan": {"marker": marker}, "fingerprint": marker * 64}
+
+    with pytest.raises(verifier.Refusal, match="1 run/stream/test-type groups"):
+        verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a")}})
+    verifier.check_plan_attachments(rows, {"queries": {"Q1#0:power": entry("a"), "Q1#0:power:2": entry("b")}})

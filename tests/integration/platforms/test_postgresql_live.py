@@ -3,7 +3,13 @@
 
 
 import json
+import os
+import subprocess
+import sys
+import uuid
+from pathlib import Path
 
+import psycopg
 import pytest
 
 from benchbox.platforms.postgresql import PostgreSQLAdapter
@@ -217,3 +223,166 @@ class TestLivePostgreSQLTPCHRefreshIngest:
         _check_rf1_bad_row_is_atomic(refresh_connection, tmp_path, _load_sf001_base_postgres)
 
         assert refresh_connection.execute("SELECT 1").fetchone()[0] == 1
+
+
+def _connect(database: str):
+    return psycopg.connect(
+        host="localhost", port=5432, user="benchbox", password="benchbox", dbname=database, autocommit=True
+    )
+
+
+def _row_counts(database: str) -> dict[str, int]:
+    with _connect(database) as connection:
+        names = connection.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").fetchall()
+        return {name: connection.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0] for (name,) in names}
+
+
+@pytest.fixture
+def user_database():
+    skip_unless_docker_service("localhost", 5432, platform="PostgreSQL")
+    name = f"benchbox_user_{uuid.uuid4().hex[:8]}"
+    with _connect("postgres") as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+    yield name
+    with _connect("postgres") as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+def _run_tpch(database: str, output: Path, *extra: str, username: str = "benchbox") -> subprocess.CompletedProcess[str]:
+    options = {"host": "localhost", "port": 5432, "username": username, "password": "benchbox", "database": database}
+    command = [sys.executable, "-m", "benchbox.cli.main", "run", "--platform", "postgresql", "--benchmark", "tpch"]
+    command += ["--scale", "0.01", "--phases", "generate,load", "--non-interactive", "--output", str(output), *extra]
+    for name, value in options.items():
+        command += ["--platform-option", f"{name}={value}"]
+    environment = {**os.environ, "BENCHBOX_RESULTS_DIR": str(output / "results")}
+    return subprocess.run(command, capture_output=True, text=True, timeout=600, env=environment)
+
+
+_PARTITIONED_TUNING = """
+primary_keys: {enabled: false}
+foreign_keys: {enabled: false}
+table_tunings:
+  lineitem:
+    table_name: lineitem
+    partitioning: [{name: l_shipdate, type: DATE, order: 1}]
+  orders:
+    table_name: orders
+    partitioning: [{name: o_orderdate, type: DATE, order: 1}]
+"""
+
+
+def _create_user_tables(database: str) -> None:
+    with _connect(database) as connection:
+        connection.execute("CREATE TABLE orders (id integer, note text)")
+        connection.execute("INSERT INTO orders VALUES (1, 'mine'), (2, 'mine'), (3, 'mine')")
+        connection.execute("CREATE TABLE customer (id integer, name text)")
+        connection.execute("INSERT INTO customer VALUES (1, 'Ada'), (2, 'Grace')")
+
+
+def _table_id(database: str, table: str) -> int:
+    with _connect(database) as connection:
+        return connection.execute("SELECT %s::regclass::oid::bigint", (table,)).fetchone()[0]
+
+
+class TestLivePostgreSQLExistingDatabase:
+    def test_users_own_tables_with_benchmark_names_are_not_dropped(self, user_database, tmp_path):
+        _create_user_tables(user_database)
+
+        run = _run_tpch(user_database, tmp_path)
+
+        output = run.stdout + run.stderr
+        assert _row_counts(user_database) == {"orders": 3, "customer": 2}, output[-6000:]
+        assert run.returncode != 0
+        message = " ".join(output.split())
+        assert f"database '{user_database}'" in message
+        assert "no BenchBox marker" in message
+
+    def test_a_table_the_role_cannot_read_keeps_the_database(self, user_database, tmp_path):
+        role = f"{user_database}_owner"
+        with _connect("postgres") as admin:
+            admin.execute(f"CREATE ROLE \"{role}\" LOGIN PASSWORD 'benchbox'")
+            admin.execute(f'ALTER DATABASE "{user_database}" OWNER TO "{role}"')
+        try:
+            with _connect(user_database) as connection:
+                connection.execute("CREATE TABLE payroll (id integer)")
+                connection.execute("INSERT INTO payroll VALUES (1), (2)")
+            first = _run_tpch(user_database, tmp_path, username=role)
+            assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+            with _connect(user_database) as connection:
+                connection.execute("DROP TABLE lineitem")
+
+            second = _run_tpch(user_database, tmp_path, username=role)
+
+            output = second.stdout + second.stderr
+            with _connect(user_database) as connection:
+                assert connection.execute("SELECT count(*) FROM payroll").fetchone() == (2,), output[-6000:]
+            assert second.returncode != 0
+            assert "payroll" in output
+        finally:
+            with _connect("postgres") as admin:
+                admin.execute(f'DROP DATABASE IF EXISTS "{user_database}" WITH (FORCE)')
+                admin.execute(f'DROP ROLE "{role}"')
+
+    def test_force_datagen_replaces_the_users_tables(self, user_database, tmp_path):
+        _create_user_tables(user_database)
+
+        run = _run_tpch(user_database, tmp_path, "--force", "datagen")
+
+        assert run.returncode == 0, (run.stdout + run.stderr)[-6000:]
+        assert _row_counts(user_database)["orders"] == 15000
+
+    def test_forced_rerun_accepts_partitions_and_extension_tables_and_refuses_an_unrelated_partitioned_table(
+        self, user_database, tmp_path
+    ):
+        tuning = tmp_path / "partitioned.yaml"
+        tuning.write_text(_PARTITIONED_TUNING, encoding="utf-8")
+        options = ("--tuning", str(tuning), "--force", "datagen")
+        first = _run_tpch(user_database, tmp_path, *options)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        with _connect(user_database) as connection:
+            connection.execute("CREATE TABLE spatial_ref_sys (srid integer)")
+            connection.execute("ALTER EXTENSION plpgsql ADD TABLE spatial_ref_sys")
+        second = _run_tpch(user_database, tmp_path, *options)
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        loaded = _row_counts(user_database)
+        assert "spatial_ref_sys" not in loaded
+        with _connect(user_database) as connection:
+            assert connection.execute(
+                "SELECT count(*) > 1 FROM pg_inherits WHERE inhparent = 'lineitem'::regclass"
+            ).fetchone()[0]
+            connection.execute("CREATE TABLE payroll (id integer) PARTITION BY RANGE (id)")
+            connection.execute("CREATE TABLE payroll_1 PARTITION OF payroll FOR VALUES FROM (1) TO (9)")
+            connection.execute("INSERT INTO payroll VALUES (1), (2)")
+
+        refused = _run_tpch(user_database, tmp_path, *options)
+
+        assert refused.returncode != 0
+        assert "belong to this benchmark (payroll)" in " ".join((refused.stdout + refused.stderr).split())
+        assert _row_counts(user_database) == {**loaded, "payroll": 2, "payroll_1": 2}
+
+    def test_incomplete_benchbox_database_is_rebuilt_without_force(self, user_database, tmp_path):
+        first = _run_tpch(user_database, tmp_path)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        exported = [path.read_text(encoding="utf-8") for path in (tmp_path / "results").rglob("*.json")]
+        assert exported
+        assert not [text for text in exported if "benchbox_database_marker" in text]
+        complete = _row_counts(user_database)
+        with _connect(user_database) as connection:
+            connection.execute("DROP TABLE lineitem")
+
+        second = _run_tpch(user_database, tmp_path)
+
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        assert _row_counts(user_database) == complete
+
+    def test_complete_database_without_a_marker_is_reused(self, user_database, tmp_path):
+        first = _run_tpch(user_database, tmp_path)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        with _connect(user_database) as connection:
+            connection.execute("DROP TABLE benchbox_database_marker")
+        before = _table_id(user_database, "orders")
+
+        second = _run_tpch(user_database, tmp_path)
+
+        assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
+        assert _table_id(user_database, "orders") == before

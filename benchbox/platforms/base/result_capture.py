@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
+from benchbox.core.execution_engine import statements_are_unmeasured
 from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
@@ -30,6 +31,7 @@ from benchbox.core.results.query_execution import (
     query_execution_from_legacy_dict,
     query_execution_to_legacy_dict,
 )
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import (
     DEFAULT_PLAN_MAX_DEPTH,
     DEFAULT_RAW_OUTPUT_MAX_BYTES,
@@ -136,6 +138,11 @@ def _plan_capture_public_id(query_id: str) -> str:
     return _PLAN_CAPTURE_KEY_SUFFIX_RE.sub("", query_id)
 
 
+def parse_plan_query_filter(plan_queries: str | None) -> set[str] | None:
+    selected = {q.strip() for q in (plan_queries or "").split(",") if q.strip()}
+    return selected or None
+
+
 def _plan_capture_budget(setting_seconds: float | None) -> tuple[float | None, bool]:
     budget = limit_to_remaining(setting_seconds)
     run_limited = current_run_deadline() is not None and (setting_seconds is None or budget < setting_seconds)
@@ -146,6 +153,21 @@ def _record_run_limited_plan_capture() -> None:
     deadline = current_run_deadline()
     if deadline is not None:
         deadline.record_timeout("plan capture was cut off by the run time limit")
+
+
+_EXPLAIN_ERROR = threading.local()
+
+
+def note_explain_error(exc: object) -> None:
+    _EXPLAIN_ERROR.message = str(exc)
+
+
+def _run_explain(
+    get_query_plan: Callable[..., str | None], connection: Any, query: str
+) -> tuple[str | None, str | None]:
+    _EXPLAIN_ERROR.message = None
+    output = get_query_plan(connection, query)
+    return output, _EXPLAIN_ERROR.message
 
 
 def _call_abandoning_after(func: Callable[..., Any], seconds: float, *args: Any) -> tuple[Any, bool]:
@@ -627,7 +649,7 @@ class ResultCaptureMixin:
         log_warning: bool = True,
     ) -> None:
         error_record = {
-            "query_id": str(query_id),
+            "query_id": _plan_capture_public_id(str(query_id)),
             "platform": self.platform_name,
             "reason": reason,
         }
@@ -672,27 +694,43 @@ class ResultCaptureMixin:
             )
         return policy, DEFAULT_RAW_OUTPUT_MAX_BYTES
 
+    def _unsupported_plan_message(self) -> str:
+        return f"not supported: {self.platform_name} has no query plan capture"
+
+    def _unrecorded_plan_error(self, query_id: str) -> dict[str, str]:
+        if type(self).get_query_plan_parser is ResultCaptureMixin.get_query_plan_parser:
+            reason, error = "not_supported", self._unsupported_plan_message()
+        elif not self._plan_query_selected(query_id):
+            reason, error = "not_selected", "not selected by the plan_queries filter"
+        else:
+            reason, error = "not_captured", "no query plan was captured for this execution"
+        return {"platform": self.platform_name, "reason": reason, "error": error}
+
     def capture_query_plan(self, connection: Any, query: str, query_id: str) -> tuple[Any, float]:
         if not self.capture_plans:
             return None, 0.0
 
-        if self.plan_query_filter and (
-            query_id not in self.plan_query_filter and _plan_capture_public_id(query_id) not in self.plan_query_filter
-        ):
+        if not self._plan_query_selected(query_id):
+            return None, 0.0
+
+        if getattr(self.get_query_plan, "__func__", None) is ResultCaptureMixin.get_query_plan:
+            self._record_plan_capture_failure(
+                query_id, reason="not_supported", message=self._unsupported_plan_message()
+            )
             return None, 0.0
 
         if self.analyze_plans and not getattr(self, "_analyze_plans_notice_printed", False):
             self._analyze_plans_notice_printed = True
             quiet_console.print(
-                "[bold yellow]Notice:[/bold yellow] plan capture re-executes each query "
-                "(analyze_plans=True); timings are not comparable to non-capture runs."
+                "[bold yellow]Notice:[/bold yellow] EXPLAIN ANALYZE can re-execute read queries "
+                "on supported platforms; timings may not be comparable to non-capture runs."
             )
 
         start_time = time.perf_counter()
 
         budget, run_limited = _plan_capture_budget(self.plan_capture_timeout_seconds)
         try:
-            explain_output, timed_out = _call_abandoning_after(self.get_query_plan, budget, connection, query)
+            outcome, timed_out = _call_abandoning_after(_run_explain, budget, self.get_query_plan, connection, query)
         except PlanCaptureError:
             raise
         except Exception as exc:
@@ -724,15 +762,14 @@ class ResultCaptureMixin:
             )
             return None, capture_time_ms
 
-        return self._parse_captured_plan(query_id, explain_output, start_time)
+        explain_output, explain_error = outcome
+        return self._parse_captured_plan(query_id, explain_output, start_time, explain_error)
 
     def capture_spark_dataframe_plan(self, dataframe: Any, query_id: str) -> tuple[Any, float]:
         if not self.capture_plans:
             return None, 0.0
 
-        if self.plan_query_filter and (
-            query_id not in self.plan_query_filter and _plan_capture_public_id(query_id) not in self.plan_query_filter
-        ):
+        if not self._plan_query_selected(query_id):
             return None, 0.0
 
         from benchbox.core.dataframe.profiling import capture_pyspark_plan, redact_plan_local_paths
@@ -775,13 +812,14 @@ class ResultCaptureMixin:
         query_id: str,
         explain_output: str | None,
         start_time: float,
+        explain_error: str | None = None,
     ) -> tuple[Any, float]:
         if not explain_output:
             capture_time_ms = (time.perf_counter() - start_time) * 1000
             self._record_plan_capture_failure(
                 query_id,
                 reason="explain_failed",
-                message="No EXPLAIN output returned",
+                message=explain_error or "No EXPLAIN output returned",
             )
             return None, capture_time_ms
 
@@ -849,6 +887,12 @@ class ResultCaptureMixin:
         self.query_plans_captured += 1
         return plan, capture_time_ms
 
+    def _plan_query_selected(self, query_id: str) -> bool:
+        if not self.plan_query_filter:
+            return True
+        wanted = normalize_query_id(_plan_capture_public_id(str(query_id)))
+        return any(normalize_query_id(selected) == wanted for selected in self.plan_query_filter)
+
     def _plan_capture_in_scope(self) -> bool:
         return plan_capture_in_scope(
             getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None)
@@ -863,6 +907,8 @@ class ResultCaptureMixin:
         query_id: str,
     ) -> None:
         if not getattr(self, "capture_plans", False) or result.get("status") != "SUCCESS":
+            return
+        if statements_are_unmeasured():
             return
         if not self._plan_capture_in_scope():
             return
@@ -1155,6 +1201,8 @@ class ResultCaptureMixin:
             error_field="error",
         )
         compatibility_result["first_row"] = first_row
+        if timing_fields and "platform_timing" in timing_fields:
+            compatibility_result["platform_timing"] = timing_fields["platform_timing"]
         return compatibility_result
 
     def _build_query_failure_result(
@@ -1274,7 +1322,7 @@ class ResultCaptureMixin:
         }
 
         total_rows_loaded = sum(table_stats.values()) if table_stats else 0
-        data_size_mb = self._calculate_data_size(benchmark.output_dir) if hasattr(benchmark, "output_dir") else 0.0
+        data_size_mb = self._calculate_data_size(benchmark)
 
         return benchmark.create_enhanced_benchmark_result(
             platform=self.platform_name,
@@ -1499,12 +1547,18 @@ class ResultCaptureMixin:
         if self.table_mode == "external":
             return self._setup_reused_external_phases(benchmark, connection)
 
-        quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
+        initialize = getattr(type(benchmark), "run_skipped_data_load", None)
+        if callable(initialize):
+            quiet_console.print("✅ Database being reused - the benchmark initializes it again")
+        else:
+            quiet_console.print("✅ Database being reused - skipping schema creation and data loading")
         schema_time = 0.0
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
         loading_time = 0.0
         table_stats = {}
-        if hasattr(benchmark, "get_schema"):
+        if callable(initialize):
+            table_stats = initialize(benchmark, self, connection)
+        elif hasattr(benchmark, "get_schema"):
             schema = benchmark.get_schema()
             if isinstance(schema, dict):
                 self.logger.debug(f"Collecting table stats for {len(schema)} tables from reused database")
@@ -1768,7 +1822,7 @@ class ResultCaptureMixin:
                 "external_format": self.external_format,
                 "table_format": run_config.get("table_format"),
                 "table_format_compression": (
-                    run_config.get("table_format_compression") if run_config.get("table_format") else None
+                    None if self.database_was_reused else run_config.get("table_format_compression")
                 ),
                 "table_format_partition_cols": (
                     run_config.get("table_format_partition_cols") if run_config.get("table_format") else None
@@ -1782,7 +1836,25 @@ class ResultCaptureMixin:
             execution_metadata["run_config"]["seed_source"] = run_config["seed_source"]
         from benchbox.core.results.builder import normalize_benchmark_id
 
-        if normalize_benchmark_id(str(run_config.get("benchmark_name") or "")) == "tpch":
+        benchmark_id = normalize_benchmark_id(str(run_config.get("benchmark_name") or ""))
+        if benchmark_id in {"tpcds_obt", "read_primitives"}:
+            from benchbox.core.constants import GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS
+
+            execution_type = run_config.get("test_execution_type", "standard")
+            execution_metadata["requested_iterations"] = (
+                run_config.get("iterations", GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
+                if execution_type in ("power", "combined") and not run_config.get("_effective_execution_type")
+                else 1
+            )
+        if benchmark_id == "tpcds_obt":
+            requested = (run_config.get("options") or {}).get("requested_phases") or ()
+            if requested:
+                execution_metadata["run_config"]["phases"] = list(requested)
+            if execution_type in ("throughput", "combined") or "throughput" in requested:
+                from benchbox.core.throughput.entrypoints import requested_stream_count
+
+                execution_metadata["run_config"]["streams"] = requested_stream_count(run_config)
+        if benchmark_id == "tpch":
             from benchbox.core.tpch.benchmark import describe_query_parameters
 
             seed = run_config.get("seed")
@@ -1793,6 +1865,12 @@ class ResultCaptureMixin:
                 None if seed is None else int(seed),
                 execution_type=execution_type,
                 requested_phases=set((run_config.get("options") or {}).get("requested_phases") or []),
+            )
+        elif benchmark_id == "tpchavoc":
+            from benchbox.core.tpch.benchmark import describe_query_parameters
+
+            execution_metadata["run_config"]["query_parameters"] = (
+                f"Q6/Q19: {describe_query_parameters(run_config.get('seed'))}"
             )
         tuning_profile_metadata = self._build_tuning_profile_metadata(run_config)
         if tuning_profile_metadata:

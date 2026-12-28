@@ -10,8 +10,17 @@ import shutil
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
+
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 logger = logging.getLogger(__name__)
+
+
+def delta_writer_properties() -> Any:
+    from deltalake import WriterProperties
+
+    return WriterProperties(compression=DEFAULT_OUTPUT_COMPRESSION_TYPE.upper())
 
 
 class DeltaExportError(RuntimeError):
@@ -112,6 +121,7 @@ def export_delta_to_parquet(
             dataset,
             str(staging_dir),
             format="parquet",
+            file_options=ds.ParquetFileFormat().make_write_options(compression=DEFAULT_OUTPUT_COMPRESSION_TYPE),
             partitioning=partitioning,
             basename_template="part-{i}.parquet",
             max_rows_per_file=max_rows_per_file,

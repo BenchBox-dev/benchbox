@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -14,6 +15,8 @@ from benchbox.core.results.query_plan_models import (
 )
 
 logger = logging.getLogger(__name__)
+
+_JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?$")
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -32,6 +35,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         ("orderby", LogicalOperatorType.SORT),
         ("limit", LogicalOperatorType.LIMIT),
         ("output", LogicalOperatorType.PROJECT),
+        ("filterproject", LogicalOperatorType.FILTER),
         ("project", LogicalOperatorType.PROJECT),
         ("filter", LogicalOperatorType.FILTER),
         ("union", LogicalOperatorType.UNION),
@@ -41,6 +45,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
 
     def __init__(self, platform_name: str = "presto_trino"):
         super().__init__(platform_name)
+        self._referenced_fragments: set[str] = set()
+        self._expanded_fragments: set[str] = set()
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
         if not explain_output or not explain_output.strip():
@@ -51,15 +57,24 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         except json.JSONDecodeError as exc:
             raise ValueError(f"EXPLAIN output is not valid JSON: {exc}") from exc
 
+        self._referenced_fragments = set()
+        self._expanded_fragments = set()
+
         fragments = self._extract_fragments(payload)
         if fragments is not None:
             root_id = min(fragments, key=lambda fid: self._fragment_sort_key(fid))
+            self._expanded_fragments.add(root_id)
             root = self._build_operator(fragments[root_id], fragments=fragments, visited={root_id})
         else:
             root_node = self._find_root_node(payload)
             if root_node is None:
                 raise ValueError("No plan node found in EXPLAIN (FORMAT JSON) output")
             root = self._build_operator(root_node)
+
+        missing = self._referenced_fragments - self._expanded_fragments
+        if missing:
+            ids = ", ".join(sorted(missing, key=self._fragment_sort_key))
+            raise ValueError(f"EXPLAIN output references plan fragments that were never expanded: {ids}")
 
         return QueryPlanDAG(
             query_id=query_id,
@@ -107,31 +122,52 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             if isinstance(child, dict)
         ]
 
-        if fragments:
-            children.extend(self._expand_remote_sources(node, name, fragments, visited or set()))
+        is_remote = self._is_remote_source(name)
+        source_ids = (
+            self._source_fragment_ids(node)
+            if is_remote or self._extract_descriptor_field(node, ("sourceFragmentIds",))
+            else []
+        )
+        self._referenced_fragments.update(source_ids)
+        if fragments and is_remote:
+            children.extend(self._expand_remote_sources(source_ids, fragments, visited or set()))
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
             table = self._extract_table(node, details)
             if table:
-                kwargs["table_name"] = table
+                kwargs["table_name"] = self._unqualified_table(table)
+        if logical_type in (LogicalOperatorType.SCAN, LogicalOperatorType.FILTER):
             predicate = self._extract_descriptor_field(
                 node, ("filterPredicate",)
             ) or self._extract_identifier_predicate(node)
             if predicate and predicate.strip():
                 kwargs["filter_expressions"] = [predicate.strip()]
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(name, details, node)
-            condition = self._extract_join_condition(node, details)
-            if condition:
-                kwargs["join_conditions"] = [condition]
+            kwargs["join_type"] = self._classify_join_type(name)
+            conditions = [
+                condition
+                for condition in (
+                    self._extract_join_condition(node, details),
+                    self._extract_descriptor_field(node, ("filter",)),
+                )
+                if condition
+            ]
+            if conditions:
+                kwargs["join_conditions"] = conditions
         elif logical_type == LogicalOperatorType.AGGREGATE:
+            functions = self._extract_aggregate_functions(node)
+            if functions:
+                kwargs["aggregation_functions"] = functions
             keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by"))
             if not keys:
                 name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
                 keys = name_keys.group(1) if name_keys else None
             if keys:
-                kwargs["group_by_keys"] = [k.strip() for k in re.split(r"[,\s]+", keys.strip("[] ")) if k.strip()]
+                kwargs["group_by_keys"] = split_top_level(bracketed(keys))
+
+        if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
+            kwargs.update(self._extract_ordering(node, name, logical_type))
 
         physical_op = self._create_physical_operator(
             name or "Unknown",
@@ -149,20 +185,41 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             **kwargs,
         )
 
+    def _extract_ordering(self, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> dict[str, Any]:
+        identifier = node.get("identifier")
+        body = identifier.strip().removeprefix("[").removesuffix("]") if isinstance(identifier, str) else ""
+        compact = re.match(r"(\d+)(?: by \((.*)\))?(?:\]\[[^\]]*)*$", body)
+        count = self._extract_descriptor_field(node, ("count", "limit")) or (compact.group(1) if compact else None)
+        order = self._extract_descriptor_field(node, ("orderBy",)) or (compact.group(2) if compact else None)
+        if order is None and compact is None and logical_type == LogicalOperatorType.SORT:
+            order = body
+
+        fields: dict[str, Any] = {}
+        if count and count.isdigit():
+            fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
+        sort_keys = []
+        for entry in split_top_level(bracketed(order or "")):
+            sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
+        if sort_keys:
+            fields["sort_keys"] = sort_keys
+        return fields
+
+    @staticmethod
+    def _is_remote_source(name: str) -> bool:
+        normalized = name.lower().replace(" ", "")
+        return "remotesource" in normalized or "remotemerge" in normalized
+
     def _expand_remote_sources(
         self,
-        node: dict[str, Any],
-        name: str,
+        source_ids: list[str],
         fragments: dict[str, dict[str, Any]],
         visited: set[str],
     ) -> list[LogicalOperator]:
-        if "remotesource" not in name.lower().replace(" ", ""):
-            return []
-        source_ids = self._source_fragment_ids(node)
         spliced: list[LogicalOperator] = []
         for fid in source_ids:
             if fid in visited or fid not in fragments:
                 continue
+            self._expanded_fragments.add(fid)
             spliced.append(self._build_operator(fragments[fid], fragments, visited | {fid}))
         return spliced
 
@@ -245,26 +302,34 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         return predicate.removesuffix("]").strip() or None
 
     @staticmethod
-    def _classify_join_type(name: str, details: str, node: dict[str, Any]) -> JoinType:
-        haystack = f"{name} {details}".lower()
-        descriptor = node.get("descriptor")
-        if isinstance(descriptor, dict):
-            haystack += (
-                " " + str(descriptor.get("type", "")).lower() + " " + str(descriptor.get("criteria", "")).lower()
-            )
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+    def _classify_join_type(name: str) -> JoinType:
+        node_kind = re.split(r"[\[(]", name.lower().replace(" ", ""), maxsplit=1)[0]
         for keyword, join_type in (
+            ("semi", JoinType.SEMI),
+            ("anti", JoinType.ANTI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in node_kind:
                 return join_type
         return JoinType.INNER
+
+    @staticmethod
+    def _unqualified_table(table: str) -> str:
+        without_scale = re.sub(r":sf[\d.]+$", "", table.strip())
+        return re.split(r"[.:]", without_scale)[-1].strip('"')
+
+    @staticmethod
+    def _extract_aggregate_functions(node: dict[str, Any]) -> list[str]:
+        details = node.get("details")
+        lines = details.splitlines() if isinstance(details, str) else details
+        if not isinstance(lines, list):
+            return []
+        assigned = (str(line).split(":=", 1) for line in lines)
+        expressions = (re.sub(r"\s*\(\d+:\d+\)\s*$", "", parts[1]).strip() for parts in assigned if len(parts) == 2)
+        return [expression for expression in expressions if "(" in expression]
 
     def _extract_join_condition(self, node: dict[str, Any], details: str) -> str | None:
         criteria = self._extract_descriptor_field(node, ("criteria", "on", "condition"))
@@ -275,6 +340,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             return match.group(1).strip()
         identifier = node.get("identifier")
         if isinstance(identifier, str):
+            criteria_list = re.match(r"\[(\(.*=.*\))\](?:\[|$)", identifier.strip())
+            if criteria_list and " AND " in criteria_list.group(1):
+                return criteria_list.group(1)
             eq = re.search(r"\(([^)]*=[^)]*)\)", identifier)
             if eq:
                 return eq.group(1).strip()

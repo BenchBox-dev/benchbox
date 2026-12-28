@@ -9,6 +9,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionError
+from benchbox.cli.composite_params import CompressionConfig
 from benchbox.cli.platform import (
     get_platform_alias_mode,
     normalize_platform_name,
@@ -16,13 +17,23 @@ from benchbox.cli.platform import (
 )
 from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
 from benchbox.cli.shared import console, set_quiet_output
+from benchbox.cli.tpcdi_inputs import resolve_tpcdi_input_layout
 from benchbox.cli.verbose_logging import setup_verbose_logging
-from benchbox.core.benchmark_registry import get_benchmark_default_scale
+from benchbox.core.benchmark_registry import (
+    get_benchmark_default_scale,
+    get_presort_table_configs,
+    presort_capable_benchmarks,
+)
+from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
 from benchbox.platforms.adapter_factory import _reject_removed_platform
+from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.utils.datagen_backend import PARQUET_CODECS
+from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
+from benchbox.utils.native_datagen import native_output_request
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -58,6 +69,9 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     if not tuning_arg:
         return False
     return tuning_arg.strip().lower() != "notuning"
+
+
+SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}
 
 
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:
@@ -115,6 +129,22 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.error(f"Gateway option error: {exc}")
         s.ctx.exit(1)
+
+
+def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
+    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()).intersection(
+        getattr(s, "explicit_platform_option_keys", ())
+    )
+    if s.resolved_mode != "dataframe" or not unused:
+        return
+    message = (
+        f"--platform-option {', '.join(sorted(unused))} applies to SQL mode only; "
+        f"{s.platform_key} DataFrame mode does not use it. Remove it, or run with --mode sql."
+    )
+    console.print(f"[red]❌ {message}[/red]")
+    if s.logger:
+        s.logger.error(message)
+    s.ctx.exit(1)
 
 
 def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
@@ -357,6 +387,17 @@ def _resolve_platform_mode(s: types.SimpleNamespace) -> None:
     if s.logger and s.resolved_mode:
         s.logger.debug(f"Resolved execution mode for {platform_key}: {s.resolved_mode}")
     _resolve_execution_engine(s, platform_key)
+    _refuse_sql_only_options_in_dataframe_mode(s)
+
+
+def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | None:
+    from benchbox.core.run_service import RunRefusedError, require_vector_search_route
+
+    try:
+        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+    except RunRefusedError as exc:
+        return str(exc)
+    return None
 
 
 def _check_benchmark_platform_compatibility(s: types.SimpleNamespace) -> None:
@@ -369,6 +410,9 @@ def _check_benchmark_platform_compatibility(s: types.SimpleNamespace) -> None:
         gated_platform = s.platform_key
 
     block_reason = PlatformRegistry.get_benchmark_block_reason(gated_platform, s.benchmark)
+
+    if block_reason is None and s.benchmark == "vector_search":
+        block_reason = _vector_search_refusal(s, gated_platform)
 
     if block_reason is None:
         return
@@ -407,46 +451,277 @@ def _interactive_resolve_mode_for_selected_platform(s: types.SimpleNamespace) ->
         s.database_config.execution_mode = s.resolved_mode
 
 
-def _build_data_organization_from_tuning(unified_tuning: Any) -> dict[str, Any] | None:
+_DATABASE_INGESTION_METHODS = {"ctas", "vacuum_sort", "liquid_clustering"}
+_FILE_CLUSTERING_METHODS = {"z_order", "hilbert"}
+_DATABASE_CLUSTERING_PLATFORMS = {"timescaledb"}
+_SORT_DIRECTIONS = ("asc", "desc")
+
+
+def _normalized_sort_direction(table_name: str, column: Any) -> str:
+    direction = str(column.sort_order).strip().lower()
+    if direction not in _SORT_DIRECTIONS:
+        raise ValueError(
+            f"Invalid sort direction '{column.sort_order}' for {table_name}.{column.name}; "
+            f"expected one of {', '.join(_SORT_DIRECTIONS)}"
+        )
+    return direction
+
+
+def _is_database_liquid_clustering(platform_opts: Any) -> bool:
+    strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
+    return strategy in {"liquid_clustering", "liquid_clustering_auto"} or bool(
+        getattr(platform_opts, "liquid_clustering_enabled", False)
+    )
+
+
+def _build_data_organization_from_tuning(unified_tuning: Any, platform: str | None = None) -> dict[str, Any] | None:
     if unified_tuning is None:
         return None
+
+    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
+    method = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").strip().lower()
+    database_clustering = method in _DATABASE_INGESTION_METHODS or (
+        method not in _FILE_CLUSTERING_METHODS
+        and (_is_database_liquid_clustering(platform_opts) or platform in _DATABASE_CLUSTERING_PLATFORMS)
+    )
 
     table_configs: dict[str, list[dict[str, str]]] = {}
     table_partition_configs: dict[str, list[str]] = {}
     table_cluster_configs: dict[str, list[str]] = {}
 
     table_tunings = getattr(unified_tuning, "table_tunings", {}) or {}
-    for table_name, table_tuning in table_tunings.items():
+    for raw_table_name, table_tuning in table_tunings.items():
+        table_name = raw_table_name.casefold()
+        if table_name in table_configs or table_name in table_partition_configs or table_name in table_cluster_configs:
+            raise ValueError(f"Table '{table_name}' has conflicting tuning entries that differ only by case")
         sorting = sorted(getattr(table_tuning, "sorting", []) or [], key=lambda c: c.order)
         partitioning = sorted(getattr(table_tuning, "partitioning", []) or [], key=lambda c: c.order)
         clustering = sorted(getattr(table_tuning, "clustering", []) or [], key=lambda c: c.order)
 
+        if sorting and clustering and not database_clustering:
+            raise ValueError(f"Table '{table_name}' cannot specify both sorting and file clustering")
         if sorting:
-            table_configs[table_name] = [{"name": c.name, "order": str(c.sort_order).lower()} for c in sorting]
+            table_configs[table_name] = [
+                {"name": c.name, "order": _normalized_sort_direction(table_name, c)} for c in sorting
+            ]
         if partitioning:
             table_partition_configs[table_name] = [c.name for c in partitioning]
-        if clustering:
+        if clustering and not database_clustering:
             table_cluster_configs[table_name] = [c.name for c in clustering]
 
     if not table_configs and not table_partition_configs and not table_cluster_configs:
         return None
 
-    platform_opts = getattr(unified_tuning, "platform_optimizations", None)
-    method = "z_order"
-    method_hint = str(getattr(platform_opts, "sorted_ingestion_method", "auto") or "auto").lower()
-    databricks_strategy = str(getattr(platform_opts, "databricks_clustering_strategy", "") or "").lower()
-    if databricks_strategy in {"liquid_clustering", "liquid_clustering_auto"} or getattr(
-        platform_opts, "liquid_clustering_enabled", False
-    ):
-        method = "liquid_clustering"
-    elif method_hint == "hilbert":
-        method = "hilbert"
-    elif method_hint == "z_order" or getattr(platform_opts, "z_ordering_enabled", False):
-        method = "z_order"
-
     return {
         "table_configs": table_configs,
         "table_partition_configs": table_partition_configs,
         "table_cluster_configs": table_cluster_configs,
-        "clustering_method": method,
+        "clustering_method": "z_order" if method == "auto" or method in _DATABASE_INGESTION_METHODS else method,
     }
+
+
+def _resolve_data_organization_payload(
+    benchmark_name: str | None,
+    presort: str | None,
+    tuning_payload: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if presort not in {"parquet-sorted", "delta-sorted", "iceberg-sorted"}:
+        return tuning_payload
+
+    if tuning_payload is not None:
+        if presort in {"delta-sorted", "iceberg-sorted"}:
+            payload = dict(tuning_payload)
+            payload["output_format"] = "delta" if presort == "delta-sorted" else "iceberg"
+            return payload
+        return tuning_payload
+
+    benchmark_key = (benchmark_name or "").lower()
+    output_format_map = {
+        "parquet-sorted": "parquet",
+        "delta-sorted": "delta",
+        "iceberg-sorted": "iceberg",
+    }
+    output_format = output_format_map[presort]
+
+    table_configs = get_presort_table_configs(benchmark_key) if benchmark_key else None
+    if table_configs:
+        return {"table_configs": table_configs, "output_format": output_format}
+
+    if benchmark_key:
+        supported = ", ".join(sorted(presort_capable_benchmarks()))
+        raise ValueError(f"--presort sorted modes are currently supported for {supported} benchmarks")
+    return tuning_payload
+
+
+def _sorts_led_by_partition_hints(
+    payload: dict[str, Any], file_partitions: dict[str, list[str]]
+) -> dict[str, list[dict[str, str]]]:
+    table_configs = dict(payload.get("table_configs", {}))
+    for table, columns in payload.get("table_partition_configs", {}).items():
+        in_path = {column.casefold() for column in file_partitions.get(table, ())}
+        hints = {column.casefold(): column for column in columns if column.casefold() not in in_path}
+        if hints:
+            table_configs[table] = [{"name": column, "order": "asc"} for column in hints.values()] + [
+                column for column in table_configs.get(table, []) if column["name"].casefold() not in hints
+            ]
+    return table_configs
+
+
+def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) -> dict[str, Any] | None:
+    platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
+    tuning = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+    s.table_format_compression = _resolve_table_format_compression(s)
+    if str(s.benchmark or "").lower() == "tpcdi":
+        layout = resolve_tpcdi_input_layout(s, tuning, compression_disabled)
+        s.table_format_compression = None
+        return layout
+    layout = _apply_file_layout(
+        _resolve_data_organization_payload(s.benchmark, s.presort, tuning),
+        getattr(s, "file_layout", None),
+        platform,
+        _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
+    )
+    if layout is not None:
+        codec = _organized_codec(s.table_format, _requested_table_compression(s))
+        if codec is not None:
+            layout["compression"] = s.table_format_compression = codec
+    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+        s.table_format_compression = None
+    return layout
+
+
+def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:
+    if table_format is None:
+        return {}
+    presort_format = (presort or "").removesuffix("-sorted")
+    if presort_format in {"parquet", "delta", "iceberg"} and presort_format != table_format:
+        raise ValueError(
+            f"--presort {presort} writes {presort_format} files but --table-format asks for {table_format}; "
+            "name the same format in both"
+        )
+    return {"output_format": table_format, "compression": codec}
+
+
+def _with_layout_output(payload: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
+    if output.get("output_format") == "vortex":
+        raise ValueError(
+            "Vortex files cannot be sorted, clustered or partitioned during generation; "
+            "use --table-format parquet, delta or iceberg, or remove the file layout"
+        )
+    return {**payload, **output}
+
+
+def _apply_file_layout(
+    payload: dict[str, Any] | None,
+    file_layout: str | None,
+    platform: str | None,
+    output: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    if file_layout is None:
+        return payload and _with_layout_output(payload, output or {})
+    settings = parse_file_layout(file_layout)
+    partitions = settings.get("table_partition_configs", {})
+    if settings.keys() & {"table_configs", "table_cluster_configs"}:
+        raise ValueError(
+            "--file-layout sort= and cluster= apply to the tpcdi source files only; "
+            "other benchmarks sort through --presort or a tuning file"
+        )
+    if payload is None and not partitions:
+        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    merged = {**_with_layout_output(payload or {}, output or {}), **settings}
+    if partitions:
+        merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
+        if merged.get("output_format", "parquet") == "parquet" and not supports_hive_parquet(platform):
+            raise ValueError(
+                f"{platform} cannot load Hive-partitioned Parquet; use one of "
+                f"{', '.join(sorted(HIVE_PARQUET_PLATFORMS))}, or add --presort delta-sorted or iceberg-sorted"
+            )
+    return merged
+
+
+def _writes_tables_directly(s: types.SimpleNamespace) -> bool:
+    if s.table_format is None:
+        return False
+    if s.benchmark is None:
+        return s.table_format.format == "parquet"
+    options = {
+        "table_format": s.table_format.format,
+        "table_format_partition_cols": s.table_format.partition_cols,
+        "datagen_backend": s.datagen_backend,
+    }
+    return native_output_request(normalize_benchmark_name(s.benchmark), options, scale_factor=s.scale) is not None
+
+
+def _explicit_parquet_codec(table_format: Any, compression: Any) -> str | None:
+    cli_codec = compression.type if compression is not None else None
+    named = table_format.compression if table_format is not None and table_format.compression_explicit else None
+    explicit = {codec for codec in (named, cli_codec) if codec}
+    supported = ", ".join(PARQUET_CODECS)
+    if len(explicit) > 1:
+        raise click.BadParameter(
+            f"Conflicting Parquet codecs {sorted(explicit)}; choose one of: {supported}", param_hint="--compression"
+        )
+    codec = next(iter(explicit), None)
+    if codec is not None and codec not in PARQUET_CODECS:
+        raise click.BadParameter(
+            f"Parquet compression '{codec}' is not supported; supported Parquet codecs: {supported}",
+            param_hint="--compression",
+        )
+    return codec
+
+
+def _compression_level_refusal() -> click.BadParameter:
+    return click.BadParameter(
+        f"Parquet codecs ({', '.join(PARQUET_CODECS)}) take no compression level", param_hint="--compression"
+    )
+
+
+def _organized_codec(table_format: Any, compression: Any) -> str | None:
+    codec = _explicit_parquet_codec(table_format, compression)
+    if compression is not None and compression.level is not None:
+        raise _compression_level_refusal()
+    return codec
+
+
+def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
+    codec = s.requested_compression.type if s.requested_compression is not None else None
+    writes_parquet = s.table_format is not None and s.table_format.format == "parquet"
+    if codec in {"snappy", "bzip2", "xz"} and not writes_parquet and not _writes_tables_directly(s):
+        raise click.BadParameter(
+            f"Invalid compression type '{codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
+        )
+
+
+def _requested_table_compression(s: types.SimpleNamespace) -> Any:
+    requested = getattr(s, "requested_compression", None)
+    if requested is not None:
+        return requested
+    saved = getattr(s, "saved_table_codec", None)
+    if saved is None or (s.table_format is not None and s.table_format.compression_explicit):
+        return None
+    return CompressionConfig(type=saved, enabled=saved != "none")
+
+
+def _requested_table_codec(s: types.SimpleNamespace) -> str | None:
+    requested = _requested_table_compression(s)
+    if requested is not None:
+        return requested.type if requested.type in PARQUET_CODECS else None
+    table_format = getattr(s, "table_format", None)
+    return table_format.compression if table_format is not None and table_format.compression_explicit else None
+
+
+def _table_format_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    entries = {"table_format": s.table_format_value, "table_format_compression": s.table_format_compression}
+    return {key: value for key, value in entries.items() if value is not None}
+
+
+def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
+    table_format = s.table_format
+    compression = _requested_table_compression(s)
+    direct = _writes_tables_directly(s)
+    if not direct and (table_format is None or table_format.format != "parquet"):
+        return table_format.compression if table_format else DEFAULT_OUTPUT_COMPRESSION_TYPE
+    codec = _explicit_parquet_codec(table_format, compression) or DEFAULT_OUTPUT_COMPRESSION_TYPE
+    if direct and compression is not None and compression.level is not None:
+        raise _compression_level_refusal()
+    return codec

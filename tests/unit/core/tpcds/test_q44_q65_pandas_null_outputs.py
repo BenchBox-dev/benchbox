@@ -62,7 +62,7 @@ def _cell(tmp_path, monkeypatch, query, tables, file_format, *, backend="pandas"
 
 def _assert_rows(expected, actual, query, key):
     validator = ResultValidator()
-    validator.validate_results_exact(expected, actual, query, 0, order_aware=True, order_by=key, tie_aware=True)
+    validator.validate_results_exact(expected, actual, query, 0, order_aware=True, order_by=key)
     null_position = next((i, j) for i, row in enumerate(expected) for j, value in enumerate(row) if value is None)
     i, j = null_position
     mutated = list(actual)
@@ -70,7 +70,7 @@ def _assert_rows(expected, actual, query, key):
     row[j] = math.nan
     mutated[i] = tuple(row)
     with pytest.raises(ValidationError):
-        validator.validate_results_exact(expected, mutated, query, 0, order_aware=True, order_by=key, tie_aware=True)
+        validator.validate_results_exact(expected, mutated, query, 0, order_aware=True, order_by=key)
 
 
 @pytest.mark.parametrize("file_format", ["csv", "parquet"])

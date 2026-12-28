@@ -16,8 +16,8 @@ ignore_imports =
     benchbox.utils.path_utils -> benchbox.core.runtime_paths
     benchbox.utils.dialect_utils -> benchbox.core.platform_manifest
     benchbox.utils.format_selection -> benchbox.platforms.base.format_capabilities
+    benchbox.core.benchmark_mixins -> benchbox.platforms.base.data_loading
     benchbox.core.benchmark_registry -> benchbox
-    benchbox.core.dryrun -> benchbox
     benchbox.core.expected_results.loader -> benchbox
     benchbox.core.tpcds.c_tools -> benchbox
     benchbox.core.tpcds.generator.manager -> benchbox
@@ -42,9 +42,11 @@ ignore_imports =
     benchbox.core.manifest.preferences -> benchbox.platforms.base.format_capabilities
     benchbox.core.platform_registry -> benchbox.platforms.base
     benchbox.core.runner.runner -> benchbox.platforms
+    benchbox.core.runner.runner -> benchbox.platforms.base.data_loading
     benchbox.core.runner.runner -> benchbox.platforms.base.format_capabilities
     benchbox.core.runner.runner -> benchbox.platforms.base.runtime_metadata
     benchbox.core.runner.runner -> benchbox.platforms.dataframe.benchmark_mixin
+    benchbox.core.semi_structured.engines -> benchbox.platforms.spark
     benchbox.core.tpcds.dataframe_queries.rollup_helper -> benchbox.platforms.dataframe.unified_frame
     benchbox.core.tpcds.dataframe_queries.rollup_helper -> benchbox.platforms.dataframe.unified_pandas_frame
     benchbox.core.tpchavoc.equivalence -> benchbox.platforms.clickhouse.query_rewrites
@@ -54,7 +56,6 @@ ignore_imports =
     benchbox.core.tpchavoc.equivalence -> benchbox.platforms.duckdb
     benchbox.core.tpchavoc.equivalence -> benchbox.platforms.postgresql
     benchbox.core.transactional.questdb_sql -> benchbox.platforms.questdb_rewrites
-    benchbox.core.write_primitives.benchmark -> benchbox.platforms.base.data_loading
     benchbox.core.write_primitives.benchmark -> benchbox.platforms.duckdb
 
 [importlinter:contract:experimental-isolated]

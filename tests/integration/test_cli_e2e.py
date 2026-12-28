@@ -44,9 +44,15 @@ def _prepare_clickhouse_stub(stub_root: Path) -> Path:
     chdb_package_dir = stub_root / "chdb"
     session_dir = chdb_package_dir / "session"
     session_dir.mkdir(parents=True, exist_ok=True)
+    metadata_dir = stub_root / "chdb-4.5.0.dist-info"
+    metadata_dir.mkdir()
+    (metadata_dir / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: chdb\nVersion: 4.5.0\n",
+        encoding="utf-8",
+    )
 
     (chdb_package_dir / "__init__.py").write_text(
-        "chdb_version = (0, 10, 0)\n"
+        "chdb_version = (4, 5, 0)\n"
         "class _StubConnection:\n"
         "    def query(self, _sql, format='CSV'):\n"
         "        return ''\n"
@@ -108,7 +114,7 @@ def test_cli_dry_run_generates_expected_artifacts(tmp_path: Path, database: str)
         "--platform",
         database,
         "--benchmark",
-        "tpch",
+        "ssb" if database == "sqlite" else "tpch",
         "--scale",
         "0.01",
         "--dry-run",
@@ -167,11 +173,12 @@ def test_cli_dry_run_data_only_mode(tmp_path: Path):
 
     json_outputs = list(output_dir.glob("tpch_data-only_*.json"))
     yaml_outputs = list(output_dir.glob("tpch_data-only_*.yaml"))
-    query_dirs = [path for path in output_dir.glob("tpch_data-only_queries_*") if path.is_dir()]
+    schema_outputs = list(output_dir.glob("tpch_data-only_schema_*.sql"))
 
     assert json_outputs, f"No JSON output generated. Stdout:\n{result.stdout}"
     assert yaml_outputs, f"No YAML output generated. Stdout:\n{result.stdout}"
-    assert query_dirs, f"No query directory generated. Stdout:\n{result.stdout}"
+    assert schema_outputs, f"No schema file generated. Stdout:\n{result.stdout}"
+    assert not list(output_dir.glob("*_queries_*"))
 
 
 @pytest.mark.integration

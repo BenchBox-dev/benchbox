@@ -197,15 +197,34 @@ def convert_rows(answer: dict[str, Any], sql_types: list[str]) -> list[tuple[Any
     ]
 
 
+def _rounding_allowed(entry: KnownDifference | None, index: int, value: Any, sql_type: str) -> bool:
+    if entry is None:
+        return True
+    if entry.display_columns is not None and index not in entry.display_columns:
+        return False
+    if entry.print_width is None or not _is_number(value):
+        return True
+    scale = re.fullmatch(r"DECIMAL\(\d+,\s*(\d+)\)", sql_type.upper())
+    if scale is None:
+        return False
+    full = Decimal(str(value)).quantize(Decimal(1).scaleb(-int(scale[1])), ROUND_HALF_UP)
+    return len(format(full, "f")) > entry.print_width
+
+
 def display_rounded(
-    actual: list[tuple[Any, ...]], answer: dict[str, Any], sql_types: list[str]
+    actual: list[tuple[Any, ...]],
+    answer: dict[str, Any],
+    sql_types: list[str],
+    entry: KnownDifference | None = None,
 ) -> list[tuple[Any, ...]]:
     if len(actual) != len(answer["rows"]):
         return actual
     return [
         tuple(
             _display_cell(value, text, kind, answer["null_tokens"])
-            for value, text, kind in zip(row, printed, sql_types, strict=True)
+            if _rounding_allowed(entry, index, value, kind)
+            else value
+            for index, (value, text, kind) in enumerate(zip(row, printed, sql_types, strict=True))
         )
         for row, printed in zip(actual, answer["rows"], strict=True)
     ]
@@ -360,9 +379,10 @@ def classified_rows(
         cells = []
         for index, (value, text, kind) in enumerate(zip(row, printed, sql_types, strict=True)):
             replaced = value
-            if DISPLAY_PRECISION in classes:
+            allowed = _rounding_allowed(entry, index, value, kind)
+            if DISPLAY_PRECISION in classes and allowed:
                 replaced = _display_cell(replaced, text, kind, null_tokens)
-            if replaced is value and index in entry.columns:
+            if replaced is value and allowed and index in entry.columns:
                 if HALF_BOUNDARY_ROUNDING in classes:
                     replaced = _half_boundary_cell(replaced, text, kind, null_tokens)
                 if FLOAT_DETAIL in classes and replaced is value:
@@ -383,10 +403,10 @@ def side_classification(
     rows: list[tuple[Any, ...]],
     expected: list[tuple[Any, ...]],
     answer: dict[str, Any],
-    sql_types: list[str],
     query: str,
     sql: str,
     columns: list[tuple[str, str]],
+    dialect: str = "duckdb",
 ) -> dict[str, str] | None:
     if entry is None or item[f"{side}_to_printed"]["status"] == "match":
         return None
@@ -398,8 +418,8 @@ def side_classification(
         classes = entry.classes[:count]
         if RETURNS_DIFFERENCE in classes or MALFORMED_OFFICIAL_ANSWER in classes:
             break
-        transformed = classified_rows(rows, expected, answer, sql_types, entry, classes)
-        if compare_rows(expected, transformed, query, sql, columns)["status"] == "match":
+        transformed = classified_rows(rows, expected, answer, [kind for _, kind in columns], entry, classes)
+        if compare_rows(expected, transformed, query, sql, columns, dialect)["status"] == "match":
             return {"class": classes[-1]}
     if answer["file"] in entry.variant_files and answer["null_order"] == "first":
         return {"class": NULL_ORDER_VARIANT}
@@ -412,30 +432,34 @@ def compare_rows(
     query: str,
     sql: str,
     columns: list[tuple[str, str]] | None = None,
+    dialect: str = "duckdb",
 ) -> dict[str, Any]:
     from benchbox.core.equivalence.cross_surface import (
         _derived_order_plan,
-        _is_truncated_top_n,
         _order_by_result_key,
         _plan_order_violation,
     )
     from benchbox.core.equivalence.dataframe_surface import _normalize_value
     from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError
 
-    order_by = _order_by_result_key(sql)
+    platform_columns = None
+    if dialect != "duckdb":
+        from benchbox.core.tpcds.schema.registry import TABLES
+
+        platform_columns = frozenset(column.name.lower() for table in TABLES for column in table.columns)
+    order_by = _order_by_result_key(sql, platform_columns=platform_columns, platform_dialect=dialect)
     try:
         ResultValidator(strip_strings=True).validate_results_exact(
             [tuple(_normalize_value(value) for value in row) for row in expected],
             [tuple(_normalize_value(value) for value in row) for row in actual],
-            int(re.sub(r"\D", "", query)),
+            statement_number(query),
             0,
             order_aware=bool(order_by),
             order_by=order_by,
-            tie_aware=_is_truncated_top_n(sql),
         )
         if order_by is None and columns and len(actual) > 1:
-            plan = _derived_order_plan(sql, lambda: columns)
-            if plan.terms:
+            plan = _derived_order_plan(sql, lambda: columns, platform_columns, dialect)
+            if plan.terms or plan.status.computed:
                 try:
                     violation = _plan_order_violation(plan, actual)
                 except ImportError as exc:
@@ -487,21 +511,31 @@ def receipt_generator(identity: dict[str, Any]) -> dict[str, Any]:
     return {"backend": identity["backend"], "version": identity["version"]}
 
 
-def render_statements(values: dict[str, Any], dialect: str, backend: str) -> dict[str, str]:
+def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tuple[dict[str, str], dict[str, str]]:
+    from benchbox.core.equivalence.cross_surface import output_projection_names
     from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
     from benchbox.tpcds import TPCDS
 
     dsqgen = dsqgen_for_backend(backend)
     implementation = TPCDS(scale_factor=1.0)._impl
     sqls: dict[str, str] = {}
+    specification_sqls: dict[str, str] = {}
     for query in STATEMENTS:
         number = statement_number(query)
         raw = dsqgen.generate_with_parameters(query, values[str(number)], scale_factor=1.0, seed=1)
         translated = implementation.translate_query_text(raw, "netezza", dialect)
-        sqls[query] = implementation._apply_target_dialect_overrides(
+        executed = implementation._apply_target_dialect_overrides(
             number, translated, dialect, variant="b" if query.endswith("b") else None
         )
-    return sqls
+        before = output_projection_names(translated, dialect)
+        after = output_projection_names(executed, dialect)
+        if before is None or after is None:
+            raise ValueError(f"Qualification cannot parse the output columns of statement {query}")
+        if before != after:
+            raise ValueError(f"Qualification dialect override changed the output columns of statement {query}")
+        sqls[query] = executed
+        specification_sqls[query] = translated
+    return sqls, specification_sqls
 
 
 def prepare_inputs(answers_dir: Path, dialect: str, backend: str | None = None) -> dict[str, Any]:
@@ -529,7 +563,7 @@ def prepare_inputs(answers_dir: Path, dialect: str, backend: str | None = None) 
         if definition.expression_impl is None or definition.pandas_impl is None:
             raise ValueError(f"Missing qualification implementation: {registry_id}")
         ADAPTERS[number](document["values"][str(number)])
-    sqls = render_statements(document["values"], dialect, backend)
+    sqls, order_sqls = render_statements(document["values"], dialect, backend)
     if len(sqls) != 103:
         raise ValueError("Qualification SQL inventory must contain all 103 statements")
     return {
@@ -540,6 +574,7 @@ def prepare_inputs(answers_dir: Path, dialect: str, backend: str | None = None) 
         "parameters_sha256": sha256(_PARAMETERS),
         "parameter_values_hash": parameter_hash(document["values"]),
         "sql": sqls,
+        "order_sql": order_sqls,
         "answers": answers,
         "generator": generator,
         "templates": inputs["templates"],
@@ -562,15 +597,19 @@ def evaluate_statement(
     candidate: list[tuple[Any, ...]] | None = None,
     *,
     dialect: str = "duckdb",
+    order_sql: str | None = None,
 ) -> dict[str, Any]:
     if dialect != "duckdb":
         sql = translate_sql_query(sql, "duckdb", source_dialect=dialect, identify=False, strict=True)
+        if order_sql is not None:
+            order_sql = translate_sql_query(order_sql, "duckdb", source_dialect=dialect, identify=False, strict=True)
         columns = [
             (name, _comparison_type(kind, reference, index, dialect)) for index, (name, kind) in enumerate(columns)
         ]
+    order_sql = sql if order_sql is None else order_sql
     types = [kind for _, kind in columns]
     sides = ("sql", "dataframe") if candidate is not None else ("sql",)
-    parity = compare_rows(reference, candidate, query, sql, columns) if candidate is not None else None
+    parity = compare_rows(reference, candidate, query, order_sql, columns, dialect) if candidate is not None else None
     comparisons = []
     answer_error = False
     entry = KNOWN.get(query)
@@ -594,14 +633,16 @@ def evaluate_statement(
         item = {"file": answer["file"], "sha256": answer["sha256"], "null_order": answer["null_order"]}
         rows_by_side = {"sql": reference, "dataframe": candidate}
         for side in sides:
-            item[f"{side}_to_printed"] = compare_rows(expected, rows_by_side[side], query, sql, columns)
+            item[f"{side}_to_printed"] = compare_rows(expected, rows_by_side[side], query, order_sql, columns, dialect)
         for side in sides:
             if item[f"{side}_to_printed"]["status"] != "match":
                 rows = rows_by_side[side]
                 item[f"{side}_to_printed_display"] = compare_rows(
-                    expected, display_rounded(rows, answer, types), query, sql, columns
+                    expected, display_rounded(rows, answer, types, entry), query, order_sql, columns, dialect
                 )
-                label = side_classification(entry, item, side, rows, expected, answer, types, query, sql, columns)
+                label = side_classification(
+                    entry, item, side, rows, expected, answer, query, order_sql, columns, dialect
+                )
                 if label is not None:
                     item[f"{side}_classification"] = label
         comparisons.append(item)
@@ -619,6 +660,26 @@ def evaluate_statement(
         "nonempty": any(value is not None for row in reference for value in row),
         "classification": printed_classification(query, status, comparisons, sides),
     }
+
+
+COMPARISON_DETAIL_LIMIT = 2000
+_COMPARISON_KEYS = (
+    "sql_to_printed",
+    "sql_to_printed_display",
+    "dataframe_to_printed",
+    "dataframe_to_printed_display",
+)
+
+
+def comparison_detail(evaluation: dict[str, Any]) -> str | None:
+    lines: list[str] = []
+    for item in evaluation["comparisons"]:
+        results = [item] if item.get("status") == "error" else [item[key] for key in _COMPARISON_KEYS if key in item]
+        lines.extend(f"{item['file']}: {result['detail']}" for result in results if result.get("detail"))
+    parity = evaluation["parity"]
+    if parity is not None and parity.get("detail"):
+        lines.append(f"dataframe_to_sql: {parity['detail']}")
+    return "; ".join(dict.fromkeys(lines))[:COMPARISON_DETAIL_LIMIT] or None
 
 
 def _expected_rows(evaluation: dict[str, Any], answers: list[dict[str, Any]]) -> int | None:
@@ -649,7 +710,9 @@ def qualify_tpcds(
             if query == "17":
                 answers = [_unwrap_q17_answer(answer) for answer in answers]
             columns, reference = execute(sql)
-            evaluation = evaluate_statement(query, sql, columns, reference, answers, dialect=dialect)
+            evaluation = evaluate_statement(
+                query, sql, columns, reference, answers, dialect=dialect, order_sql=inputs["order_sql"][query]
+            )
         except Exception as exc:
             results.append(StatementResult(query, sql_hash, None, None, "error", elapsed_seconds(started), str(exc)))
             continue
@@ -663,6 +726,7 @@ def qualify_tpcds(
                 statement_verdict(evaluation["status"], evaluation["classification"], failures),
                 elapsed_seconds(started),
                 "; ".join(failures) or None,
+                comparison_detail(evaluation) if failures else None,
             )
         )
     audit = inputs["specification_audit"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -158,6 +159,63 @@ def test_declaring_a_gate_input_inert_is_a_violation(path: str, kind: str, tmp_p
     rules = tuple(load_manifest_rules(manifest, inert._VALID_KINDS, "inert path"))
     violations = inert.gate_input_violations(rules)
     assert any(violation.startswith(path + " ") for violation in violations)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "reports/batch.json",
+        "reports/*.json",
+        "reports/",
+        "reports/b[01].json",
+        "./reports/batch.json",
+        "/reports/batch.json",
+        "reports//batch.json",
+        "reports\\batch.json",
+        "reports/../reports/batch.json",
+        "reports/./batch.json",
+    ],
+)
+def test_review_data_is_never_an_exemption_from_ci(tmp_path: Path, path: str) -> None:
+    manifest = tmp_path / "inert-paths.txt"
+    manifest.write_text(f"prefix\treports/\ndata\t{path}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from _project.scripts.inert_paths import is_inert_path; "
+            "print(*(is_inert_path(path) for path in sys.argv[1:]))",
+            "reports/batch.json",
+            "reports/other.json",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "INERT_PATH_MANIFEST": str(manifest)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if path == "reports/batch.json":
+        assert proc.returncode == 0, proc.stderr
+        assert proc.stdout.strip() == "False True"
+    else:
+        assert proc.returncode != 0 and "exact canonical repository file path" in proc.stderr
+
+
+@pytest.mark.parametrize("path", sorted(inert.GATE_INPUT_FILES))
+def test_loading_a_manifest_that_declares_a_gate_input_as_data_fails(path: str, tmp_path: Path) -> None:
+    manifest = tmp_path / "inert-paths.txt"
+    manifest.write_text(f"file\tdocs/**\ndata\t{path}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, "-c", "import _project.scripts.inert_paths"],
+        cwd=ROOT,
+        env={**os.environ, "INERT_PATH_MANIFEST": str(manifest)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode != 0
+    assert f"{path} is read by" in proc.stderr
+    assert "cannot be declared as data" in proc.stderr
 
 
 def test_loading_a_manifest_that_declares_a_gate_input_inert_fails(tmp_path: Path) -> None:
@@ -581,3 +639,61 @@ def test_inert_rule_kinds_compose_the_vendored_matcher(tmp_path: Path) -> None:
     patterns = tuple(rule.pattern for rule in rules if rule.kind == "except")
     assert inert.matches_exception("docs/agent/review.md", patterns)
     assert not inert.matches_exception("docs/other.md", patterns)
+
+
+def test_scan_traversal_selects_the_same_nodes_as_ast_walk() -> None:
+    source = """
+import os
+from pathlib import Path as P
+
+typed: str = "x/typed"
+
+@register("x/decorator", key=str("x/keyword"))
+def outer(a=Path("x/default"), *, b="x/kwonly"):
+    async def inner():
+        async for name in ("x/async",):
+            yield f"x/{name}"
+
+    class Holder:
+        items = [x / "x/elt" for x in roots if (y := x.joinpath("x/walrus"))]
+        table = {k: {v for v in k} for k in (g for g in P("x/gen"))}
+
+    for path in ["x/for"]:
+        match path:
+            case "x/case" if exists("x/guard"):
+                open(path)
+            case {"key": Path(name="x/pattern")}:
+                pass
+    try:
+        from . import sibling
+    except (OSError, errors("x/handler")):
+        read(ROOT / "x/except")
+    else:
+        lambda: "x/lambda"
+    finally:
+        with open("x/finally") as handle:
+            handle.read()
+"""
+    scanned = (
+        ast.Assign,
+        ast.AnnAssign,
+        ast.NamedExpr,
+        ast.For,
+        ast.AsyncFor,
+        ast.comprehension,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.BinOp,
+        ast.Call,
+        ast.Import,
+        ast.ImportFrom,
+    )
+    tree = ast.parse(source)
+    expected = [
+        node
+        for node in ast.walk(tree)
+        if type(node) in scanned or isinstance(node, ast.Constant) and isinstance(node.value, str) and "/" in node.value
+    ]
+
+    assert {type(node) for node in expected} == {*scanned, ast.Constant}
+    assert sorted(map(ast.dump, inert._walk(tree))) == sorted(map(ast.dump, expected))

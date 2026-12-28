@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "LakeSail SQL mode no longer fails with NO_ACTIVE_SESSION when the database already exists."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A LakeSail run no longer stops the Sail server it started when a database validation connection closes."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark DataFrame mode refuses --platform-option table_format instead of ignoring it."
+    }
+  ]
+}

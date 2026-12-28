@@ -12,6 +12,12 @@ import tempfile
 import time
 from pathlib import Path
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.datagen_wheel_limits import LINUX, MAC, PLAIN_LIMITS, Cells
+
 GIB = 1 << 30
 MIB = 1 << 20
 PROBE_SCALE = 0.01
@@ -35,19 +41,6 @@ TABLE_SUBSETS = {
     "vector_search_queries": ("vector_search", ["vector_queries"]),
 }
 
-SKEW_BUDGETS = {
-    (1.0, "tbl"): (8.0, 1536),
-    (1.0, "parquet"): (10.0, 1536),
-    (10.0, "tbl"): (80.0, 2048),
-    (10.0, "parquet"): (100.0, 2048),
-}
-SYNTHETIC_BUDGETS = {
-    (1.0, "tbl"): (5.0, 512),
-    (1.0, "parquet"): (6.0, 512),
-    (10.0, "tbl"): (50.0, 1024),
-    (10.0, "parquet"): (60.0, 1024),
-}
-
 TABLES_KEY = "__tables__"
 
 GROUPS: dict[str, list[tuple[str, str, dict | None]]] = {
@@ -60,14 +53,11 @@ GROUPS: dict[str, list[tuple[str, str, dict | None]]] = {
         (f"{name}", benchmark, {TABLES_KEY: tables}) for name, (benchmark, tables) in TABLE_SUBSETS.items()
     ],
 }
-FLIGHTDATA_BUDGETS = {
-    **SYNTHETIC_BUDGETS,
-    (1.0, "tbl"): (45.0, 768),
-    (1.0, "parquet"): (60.0, 768),
-    (10.0, "tbl"): (450.0, 1024),
-    (10.0, "parquet"): (600.0, 1024),
-}
-TABLE_BY_GROUP = {"tpch_skew": SKEW_BUDGETS, "flightdata": FLIGHTDATA_BUDGETS}
+
+
+def budget_table(benchmark: str, system: str = sys.platform) -> Cells:
+    return PLAIN_LIMITS[benchmark][LINUX if system.startswith("linux") else MAC]
+
 
 CHILD = """
 import json, resource, sys, time
@@ -136,8 +126,7 @@ def host_record() -> dict:
 def measure_cell(
     label: str, benchmark: str, options: dict | None, scale: float, fmt: str, args: argparse.Namespace
 ) -> dict:
-    budgets = TABLE_BY_GROUP.get(benchmark, SYNTHETIC_BUDGETS)
-    wall_budget, rss_budget = budgets[(scale, fmt)]
+    wall_budget, rss_budget = budget_table(benchmark)[(scale, fmt)]
     workdir = Path(args.workdir)
     cell = {
         "case": label,

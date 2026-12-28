@@ -25,11 +25,15 @@ def _modules() -> tuple[ModuleType, ...]:
     return tuple(sorted(modules, key=lambda module: module.ORDER))
 
 
-def rewrite_query(sql: str, columns_of: ColumnsOf | None = None) -> str:
+def rewrite_query(sql: str, columns_of: ColumnsOf | None = None, decimal_columns: frozenset[str] = frozenset()) -> str:
     modules = _modules()
     active = [module for module in modules if getattr(module, "applies", None) is None or module.applies(sql)]
 
     def transform(expression):
+        if decimal_columns:
+            for column in expression.find_all(exp.Column):
+                if column.name.lower() in decimal_columns:
+                    column.meta["questdb_decimal"] = True
         expression = factor_shared_or_conjuncts(expression)
         if columns_of is not None:
             expression = reassign_join_predicates(expression, columns_of)

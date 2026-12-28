@@ -59,10 +59,11 @@ Required status checks:
 - hold (integration 15368)
 - review-gate (integration 5201041)
 - release-v2 probe (integration 15368)
+- verify (integration 15368)
 ```
 
 Every context is bound to the App that posts it, so a status or check run
-from any other source does not satisfy it. The six result contexts are check
+from any other source does not satisfy it. The seven job contexts are check
 runs of GitHub Actions jobs (`integration_id` 15368); a commit status posted
 with a personal token or another App under the same name does not count.
 `review-gate` is bound to the `benchbox-review` App
@@ -84,8 +85,10 @@ Five of these contexts are always-reporting result jobs in
 it passes at once for a change confined to inert paths (see Inert-path
 manifest in `docs/internal/review-v2.md`). `hold` comes from
 `.github/workflows/pr-hold.yml` and fails while the PR carries the
-`no-auto-merge` label, read live from the API on every run including a re-run;
-it re-runs when a label is added or removed.
+`no-auto-merge` label, while its newest CI run did not use its current base, or
+while its title needs a changelog fragment it lacks. It reads all three live
+from the API on every run including a re-run, and re-runs when a label is added
+or removed or the title, description or base is edited.
 `.github/workflows/review-request.yml` reports no check: it runs a no-op
 `review-event` job on review edited and dismissed events only, and its
 completion makes `review-gate` re-evaluate that head.
@@ -101,12 +104,12 @@ Markdown routes to the `docs` unit alone unless a test or audit reads it. `.gith
 
 | Context | Runs for | Jobs it requires |
 | --- | --- | --- |
-| `core` | `benchbox/`, `tests/`, packaging, executable docs code; framing also on test infrastructure or bundled binary changes | lint, unit tests, the coverage-impact medium selection on every PR (changes to paths listed as inert by `.github/inert-paths.txt` are inert; any other fail-closed escalation runs the heavy tier instead), and when heavy inputs change the medium tests, correctness gate, required local-engine cases, plan-capture gate and DataFusion integration; macOS/Windows TPC-H binary framing on heavy or framing inputs; when a change touches Python under `tests/`, `scripts/`, `_project/scripts/` or `benchbox/`, the `windows-tests` job runs the fast tier of the test files the coverage selection picks plus every changed test file on `windows-latest` with Python 3.12 (`ci-paths` publishes them as `windows-test-files.txt`; the nightly `t3:windows` domain stays the full-suite backstop); package smoke and dependency audit on packaging changes |
+| `core` | `benchbox/`, `tests/`, packaging, executable docs code | lint, unit tests, the coverage-impact medium selection on every PR (changes to paths listed as inert by `.github/inert-paths.txt` are inert; any other fail-closed escalation runs the heavy tier instead), and when heavy inputs change the medium tests, correctness gate, required local-engine cases, plan-capture gate and DataFusion integration; when a change touches Python under `tests/`, `scripts/`, `_project/scripts/` or `benchbox/`, the `windows-tests` job runs the fast tier of the test files the coverage selection picks plus every changed test file on `windows-latest` with Python 3.12 (`ci-paths` publishes them as `windows-test-files.txt`; the nightly `t3:windows` domain stays the full-suite backstop); package smoke and dependency audit on packaging changes |
 | `explorer` | explorer pipeline, parity fixtures, `benchbox/core/results/`, `results-data/` | CLI-versus-explorer parity fixtures |
 | `results-data` | `results-data/`, submission validator, `benchbox/core/results/` | corpus inventory and validation, submission validator sync, corpus and explorer-pipeline contract tests |
 | `docs` | `docs/`, examples, the prompt catalog, CLI and registries | example and docs reference validation, docs generators, spell check |
 | `tooling` | every event | content guard, skill integrity, and audit checks by path |
-| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_APP_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
+| `review-gate` | every PR, from `develop` code on trusted triggers | `benchbox-review` success `review-verdict` status on the current head, or the stand-in approval; inert-only changes report success. Open review threads are enforced by the ruleset's required thread resolution, not by this status. Posted by the `benchbox-review` App from the verdict run right after its review and from `review-gate.yml` for stand-in comments, head and base changes and the scheduled sweep, so it needs `REVIEW_CLIENT_ID` and `REVIEW_APP_PRIVATE_KEY` in the `review` environment, else nothing is posted and the head cannot merge |
 
 The Windows PR selection excludes tests changed only on `develop` unless the PR changes them or the
 coverage, importer or reader selection reaches them. POSIX-only repository
@@ -184,7 +187,8 @@ The PUT replaces the whole rule list, so the payload carries every rule:
           {"context": "tooling", "integration_id": 15368},
           {"context": "hold", "integration_id": 15368},
           {"context": "review-gate", "integration_id": 5201041},
-          {"context": "release-v2 probe", "integration_id": 15368}
+          {"context": "release-v2 probe", "integration_id": 15368},
+          {"context": "verify", "integration_id": 15368}
         ]
       }
     },
@@ -197,11 +201,45 @@ The PUT replaces the whole rule list, so the payload carries every rule:
 
 Current-base checks are not required. With no merge queue and about thirty
 merges a day, the strict policy would invalidate every open PR on every merge.
+It was on for under three hours on 2026-12-22 and put 28 of 37 open PRs behind.
 Instead, `trunk.yml` runs the fast lane, medium tests, correctness gate and
 required local-engine cases after each merge; revert a red run with
 `make trunk-revert`. When two PRs each pass on an older base but together break
 an invariant, that run catches it after merge. If this happens more than about
 once a week, turn the strict policy back on.
+
+The `verify` job in `verify-seed-intake.yml` must also pass on seed PRs. It
+reports skipped on other PRs, which GitHub accepts. Reserve this job name for
+seed intake: the ruleset binds the Actions app and context, not a workflow path.
+A seed PR can still merge on a verdict reached against an older `develop`. That
+race is accepted rather than closed with the strict policy, because the policy
+applies to every PR and not only to seeds. After each merge `trunk.yml` checks
+the corpus inventory, runs `results-data/validate_corpus.py` and runs the ledger
+tests on the merged tree. It does not compare a seed with its producer again.
+
+One combination is checked before merge. The `datagen-combined-tree` job in
+`ci.yml` runs on pull requests that change the `benchbox-datagen` pin
+(`pyproject.toml` or `uv.lock`), `benchbox/core/expected_results/reference_row_counts/`,
+the query-generation inputs (`query_generation.py`, `benchbox/_binaries/`, the
+OBT catalog, `tpcds/c_tools.py`) or the contract registry, frozen history and
+scale evidence. It merges the latest base branch into the pull request head,
+fails with an error naming the conflicting files if the merge conflicts, then
+runs the reference, structural-bounds, stream-receipt and admission tests. That
+catches one PR that stamps references for one library version combined with
+another that moves the pin. It is aggregated into `core`, so it adds no required
+context; the other combinations are still caught only after merge.
+
+The job records the base commit it merged as the `datagen-combined-tree-base`
+artifact of the CI run. `make pr-arm` refuses a pull request that changes any of
+those paths when the base branch has since changed one of them, comparing from
+the recorded commit (a `pyproject.toml` or `uv.lock` change counts only when it
+touches the `benchbox-datagen` lines). It also refuses when no record exists for
+the head. The CI flag and the arm gate use one classifier,
+`scripts/pr_combined_tree.py`, so the job runs exactly when the gate requires a
+record, and a classifier failure fails the path-flag step. The refusal names the
+paths and the refresh step: `make pr-refresh`, `make pr-preflight` and `make pr-open`
+on `develop`, merging `origin/<base>` and pushing on a release line, either of which
+starts CI on a new head; `make pr-rerun` does not help, because it re-runs failed jobs only.
 
 **Relaxing one required context to repair a broken base.**
 
@@ -387,9 +425,9 @@ checker's rule unchanged: success when only exempt paths changed, when the
 App's latest `review-verdict` status on the head is success,
 or when a valid stand-in covers the exact head, and failure otherwise.
 
-The workflow posts the context only when `REVIEW_APP_ID` and
+The workflow posts the context only when `REVIEW_CLIENT_ID` and
 `REVIEW_APP_PRIVATE_KEY` are set as secrets in the `review` environment; when
-either is missing it only logs the decision with `--no-post`. With the check
+either is missing the job fails at its first step and posts nothing. With the check
 required, a head that never receives the context cannot merge. Check that both
 names exist with
 `gh api repos/BenchBox-dev/benchbox/environments/review/secrets --jq '.secrets[].name'`
@@ -490,10 +528,14 @@ The soundness gate, as operated:
   checkout-free readiness job. The probe verifies full installation permissions
   and access to BenchBox alone, then revokes its temporary read-only token.
   Authentication creates and revokes a token but changes no repository content,
-  pull request or merge setting. Readiness failure blocks publication. Refresh
+  pull request or merge setting. Readiness failure blocks publication. The
+  arming job, which does not wait for readiness, runs the same probe as its
+  first step, before checkout, so a failure there blocks arming. Refresh
   preparation never receives the key or a token. The owner configures
-  `SQLGLOT_DELIVERY_APP_ID` and `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs
-  contents and pull-requests write, metadata read, and no other permissions.
+  `SQLGLOT_DELIVERY_APP_ID` (the numeric ID that the probe compares with the
+  installation), `SQLGLOT_DELIVERY_CLIENT_ID` (used to mint tokens) and
+  `SQLGLOT_DELIVERY_APP_PRIVATE_KEY`; the App needs contents and pull-requests
+  write, metadata read, and no other permissions.
 - Durable holds are **draft** and label **`no-auto-merge`**. Arming checks both
   (`make pr-arm-auto-merge`, `pr-arm` and `pr-ready` refuse to arm). The nightly
   green-unmerged sweep never enables auto-merge and does not classify either
@@ -552,8 +594,8 @@ once, so delete the legacy `release` branch before the first line is created.
 
 Ruleset name: `release-branches`, targets `refs/heads/release/**`.
 
-Pull requests into a maintenance line pass the same gate as `develop`: squash
-merge only, the same required contexts, resolved review threads, no force
+Pull requests into a maintenance line pass the same gate as `develop` except
+seed intake: squash merge only, resolved review threads, no force
 push. The ruleset has no bypass actors, so once a line exists a push made with
 the owner's credentials is refused as well. It carries no `creation` or
 `deletion` rule; those belong to `release-branch-lifecycle` below.
@@ -640,8 +682,8 @@ Required status checks:
 
 `review-gate` is bound to the `benchbox-review` App (`integration_id` 5201041)
 and the `release-v2 probe` commit status to the GitHub Actions App (`integration_id` 15368),
-as on `develop`; the drift check requires the two required-check lists to be
-identical. The `review` environment already admits `release/*`, and `trunk.yml`
+as on `develop`. The drift check compares each branch with its own list.
+The `review` environment already admits `release/*`, and `trunk.yml`
 runs on pushes to `release/**`. The gate workflow, the review workflow and the
 reviewer policy (`.github/review.yml`) gate `develop` and `release/*`, so a pull
 request into `release/X.Y.x` reports `review-gate` from the base tip's policy.
@@ -1003,9 +1045,9 @@ Long-running UAT is hosted release UAT in `release-v2.yml`; for the optional loc
 campaign, see `docs/internal/release-guide.md` "UAT matrix campaign evidence".
 
 The release PR gate that consumed the canary summary (`validate-base`, in the
-retired `validate-release-pr.yml`) no longer exists, and `release-v2.yml` does
-not read the canary. A stale or red canary therefore does not block a tag by
-itself; the maintainer checks the latest `release-canary.yml` run before tagging
+retired `validate-release-pr.yml`) no longer exists. `release-v2.yml` admission
+instead runs `scripts/release_canary_freshness.py`, which requires a fresh green
+canary on an ancestor of the tagged commit, so a canary that stays red blocks a tag
 (see `release-guide.md`). Scheduled canary runs start from the default branch,
 then check out `develop` before running release evidence and recording
 `commit_sha` in `release-canary-summary.json`.

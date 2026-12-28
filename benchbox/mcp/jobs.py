@@ -24,6 +24,7 @@ from benchbox.core.benchmark_registry import get_all_benchmarks
 from benchbox.core.run_selection import resolve_run_selection
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
 from benchbox.core.throughput.containment import await_quiescence, track_outstanding_results, tracked_stream_ids
+from benchbox.core.tpcdi.run_gate import tpcdi_platform
 from benchbox.mcp.schemas import (
     validate_execution_engine,
     validate_iterations,
@@ -1515,7 +1516,12 @@ def _public_status(job: JobRecord) -> dict[str, Any]:
         "error_code": job.error_code,
     }
     status["outcome"] = _public_outcome(job)
-    scale_note, _ = _check_scale_factor(str(job.request.get("benchmark", "")), job.request.get("scale_factor", 0.01))
+    scale_note, _ = _check_scale_factor(
+        str(job.request.get("benchmark", "")),
+        job.request.get("scale_factor", 0.01),
+        str(job.request.get("platform", "")),
+        job.request.get("mode"),
+    )
     status["warnings"] = [scale_note] if scale_note else []
     if job.state == "unknown":
         status["outcome_note"] = (
@@ -1548,6 +1554,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         principal = authenticated_principal()
+        platform = tpcdi_platform(platform, benchmark)
         try:
             normalized_platform_options = validate_platform_options(platform, platform_options)
             resolved_execution_engine = validate_execution_engine(platform, execution_engine)
@@ -1559,7 +1566,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         except ValueError as exc:
             raise MCPError(-32602, str(exc)) from exc
         try:
-            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations)
+            refuse_unsupported_run(benchmark, platform=platform, phases=phases, iterations=iterations, mode=mode)
         except RunRefusedError as exc:
             raise MCPError(-32602, str(exc)) from exc
         request = {
@@ -1584,7 +1591,7 @@ def register_durable_job_tools(mcp: MCPServer, runtime: DurableJobRuntime) -> No
         job, created = await anyio.to_thread.run_sync(
             lambda: runtime.repository.submit(principal.principal_id, request, idempotency_key=idempotency_key)
         )
-        started = {**_public_status(job), "created": created}
+        started: dict[str, Any] = {**_public_status(job), "created": created}
         limit_warning = run_limit_warning(platform, timeout_seconds, mode)
         if limit_warning:
             started["warnings"] = [*started.get("warnings", []), limit_warning]

@@ -90,6 +90,7 @@ BENCHMARK_LEVEL: list[tuple[str, str, str, dict]] = [
     ("joinorder", "benchbox.core.joinorder.benchmark", "JoinOrderBenchmark", {"count_parquet": True}),
     ("tpcds_obt", "benchbox.core.tpcds_obt.benchmark", "TPCDSOBTBenchmark", {"output_format": "dat"}),
     ("datavault", "benchbox.core.datavault.benchmark", "DataVaultBenchmark", {}),
+    ("semi_structured", "benchbox.core.semi_structured.benchmark", "SemiStructuredBenchmark", {"count_parquet": True}),
 ]
 
 

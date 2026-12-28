@@ -13,6 +13,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from benchbox.utils import host_lock
 from tests.uat import docker_assets, managed_runtime, matrix, mocker_launch
+from tests.uat.timeouts import handling_stop_signals
 
 DOCUMENT_ONLY_PLATFORMS = frozenset()
 
@@ -94,6 +95,16 @@ def _bring_down(
         details = result.error or result.stderr or result.stdout or f"exit {result.returncode}"
         print(f"UAT bring-down failed for {spec.platform}: {details}", file=sys.stderr)
         return result.returncode or 1
+    if remove_volumes:
+        sweep = docker_assets.sweep_leaked_mocker_volumes(project_name, spec, dry_run=dry_run)
+        for volume_name in sweep.removed:
+            print(f"removed volume {volume_name}")
+        if sweep.failures:
+            print(
+                f"UAT bring-down left volumes for {spec.platform}: {'; '.join(sweep.failures)}",
+                file=sys.stderr,
+            )
+            return 1
     if not dry_run:
         matrix.invalidate_reachability_cache_after_lifecycle_change()
     print(f"UAT bring-down OK for {spec.platform} (project={project_name})")
@@ -133,6 +144,56 @@ def _start_stack(
     )
     print(result.command)
     return result
+
+
+def _prepull(
+    spec: docker_assets.DockerPlatformSpec,
+    project_name: str,
+    compose_env: dict[str, str],
+    *,
+    timeout_s: int,
+    dry_run: bool,
+) -> int:
+    built = None
+    if mocker_launch.applies(spec):
+        try:
+            built = mocker_launch.build_images(
+                spec,
+                project_name,
+                env=compose_env,
+                runner=docker_assets.run_docker_command,
+                timeout_s=timeout_s,
+                dry_run=dry_run,
+            )
+        except docker_assets.DockerAssetError as exc:
+            print(f"UAT prepull (build) failed for {spec.platform}: {exc}", file=sys.stderr)
+            return 2
+    if built is not None:
+        print(built.command)
+        if not built.succeeded:
+            print(f"UAT prepull (build) failed for {spec.platform}: {built.stderr}", file=sys.stderr)
+            return built.returncode
+        print(f"UAT prepull OK for {spec.platform} (project={project_name})")
+        return 0
+    prepull_steps = (
+        ("pull", docker_assets.compose_pull_command(spec, project_name)),
+        ("build", docker_assets.compose_build_command(spec, project_name)),
+    )
+    for label, argv_cmd in prepull_steps:
+        result = docker_assets.run_docker_command(
+            argv_cmd,
+            dry_run=dry_run,
+            timeout_s=timeout_s,
+            cwd=docker_assets.REPO_ROOT,
+            env=compose_env,
+        )
+        print(result.command)
+        if not result.succeeded:
+            details = result.error or result.stderr or result.stdout or f"exit {result.returncode}"
+            print(f"UAT prepull ({label}) failed for {spec.platform}: {details}", file=sys.stderr)
+            return result.returncode or 1
+    print(f"UAT prepull OK for {spec.platform} (project={project_name})")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -219,25 +280,7 @@ def main(argv: list[str] | None = None) -> int:
         return _bring_down(spec, project_name, compose_env, remove_volumes=args.remove_volumes, dry_run=args.dry_run)
 
     if args.prepull_only:
-        prepull_steps = (
-            ("pull", docker_assets.compose_pull_command(spec, project_name)),
-            ("build", docker_assets.compose_build_command(spec, project_name)),
-        )
-        for label, argv_cmd in prepull_steps:
-            result = docker_assets.run_docker_command(
-                argv_cmd,
-                dry_run=args.dry_run,
-                timeout_s=args.prepull_timeout_s,
-                cwd=docker_assets.REPO_ROOT,
-                env=compose_env,
-            )
-            print(result.command)
-            if not result.succeeded:
-                details = result.error or result.stderr or result.stdout or f"exit {result.returncode}"
-                print(f"UAT prepull ({label}) failed for {platform}: {details}", file=sys.stderr)
-                return result.returncode or 1
-        print(f"UAT prepull OK for {platform} (project={project_name})")
-        return 0
+        return _prepull(spec, project_name, compose_env, timeout_s=args.prepull_timeout_s, dry_run=args.dry_run)
 
     if not args.dry_run:
         admission = _admit_bring_up(platform, spec, compose_env)
@@ -274,5 +317,10 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _stop_on_signal(signum: int, _frame: object) -> None:
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    with handling_stop_signals(_stop_on_signal):
+        raise SystemExit(main())

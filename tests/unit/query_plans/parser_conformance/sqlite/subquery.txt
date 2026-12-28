@@ -1,0 +1,4 @@
+QUERY PLAN
+2|0|SCAN orders
+9|0|SCALAR SUBQUERY 1
+14|9|SCAN orders

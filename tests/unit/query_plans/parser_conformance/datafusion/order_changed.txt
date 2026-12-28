@@ -1,0 +1,5 @@
+logical_plan | Sort: orders.o_total ASC NULLS LAST, orders.o_id ASC NULLS LAST
+             |   TableScan: orders projection=[o_id, o_total]
+physical_plan | SortExec: expr=[o_total@1 ASC NULLS LAST, o_id@0 ASC NULLS LAST], preserve_partitioning=[false]
+              |   DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id, o_total], file_type=parquet, sort_order_for_reorder=[o_total@1 ASC NULLS LAST, o_id@0 ASC NULLS LAST]
+              |

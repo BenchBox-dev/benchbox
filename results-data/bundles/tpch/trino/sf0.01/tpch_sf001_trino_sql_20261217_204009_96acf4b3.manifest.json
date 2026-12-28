@@ -1,0 +1,10 @@
+{
+  "bundle_file": "tpch_sf001_trino_sql_20261217_204009_96acf4b3.json",
+  "bundle_hash": "a13d0de92ee0cd1c2bde4af3d214598f7c595336d67bdf318840a8fd394d2f54",
+  "companion_hashes": {},
+  "funding": "unspecified",
+  "manifest_version": "1.0",
+  "producer": "ci",
+  "result_source": "internal",
+  "submitted_by": "maintainer"
+}

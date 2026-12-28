@@ -11,7 +11,8 @@ WORKFLOWS = Path(__file__).resolve().parents[3] / ".github" / "workflows"
 ENV_ACTION = Path(__file__).resolve().parents[3] / ".github" / "actions" / "release-uat-env" / "action.yml"
 
 PINNED_JOBS = {
-    "ci.yml": {"code-test", "medium-test", "correctness-gate"},
+    "ci.yml": {"code-test", "medium-test", "correctness-gate", "native-datagen-parity", "tpcdi-proof"},
+    "release-canary.yml": {"credential-free-non-fast"},
     "trunk-coverage.yml": {"medium-test"},
     "trunk.yml": {"fast", "medium-test", "correctness-gate", "required-local-cases"},
     "nightly-v2.yml": {"quarantine", "integration-smoke", "integration"},

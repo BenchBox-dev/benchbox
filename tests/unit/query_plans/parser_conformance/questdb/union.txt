@@ -1,0 +1,7 @@
+Union All
+    PageFrame
+        Row forward scan
+        Frame forward scan on: orders
+    PageFrame
+        Row forward scan
+        Frame forward scan on: customers

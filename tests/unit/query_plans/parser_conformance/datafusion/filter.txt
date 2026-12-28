@@ -1,0 +1,7 @@
+logical_plan | Projection: orders.o_id
+             |   Filter: orders.o_total > Float64(10)
+             |     TableScan: orders projection=[o_id, o_total], partial_filters=[orders.o_total > Float64(10)]
+physical_plan | FilterExec: o_total@1 > 10, projection=[o_id@0]
+              |   RepartitionExec: partitioning=RoundRobinBatch(10), input_partitions=1
+              |     DataSourceExec: file_groups={1 group: [[data/orders.parquet]]}, projection=[o_id, o_total], file_type=parquet, predicate=o_total@3 > 10, pruning_predicate=o_total_null_count@1 != row_count@2 AND o_total_max@0 > 10, required_guarantees=[]
+              |

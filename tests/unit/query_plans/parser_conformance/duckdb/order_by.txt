@@ -1,0 +1,51 @@
+[
+    {
+        "name": "PROJECTION",
+        "children": [
+            {
+                "name": "ORDER_BY",
+                "children": [
+                    {
+                        "name": "PROJECTION",
+                        "children": [
+                            {
+                                "name": "SEQ_SCAN",
+                                "children": [],
+                                "extra_info": {
+                                    "Table": "memory.main.orders",
+                                    "Type": "Sequential Scan",
+                                    "Projections": [
+                                        "o_id",
+                                        "o_total"
+                                    ],
+                                    "Estimated Cardinality": "1000"
+                                }
+                            }
+                        ],
+                        "extra_info": {
+                            "Projections": [
+                                "CAST(#0 AS SMALLINT)",
+                                "#1"
+                            ],
+                            "Estimated Cardinality": "1000"
+                        }
+                    }
+                ],
+                "extra_info": {
+                    "Order By": [
+                        "o_total DESC",
+                        "o_id ASC"
+                    ],
+                    "Estimated Cardinality": "1000"
+                }
+            }
+        ],
+        "extra_info": {
+            "Projections": [
+                "CAST(#0 AS INTEGER)",
+                "#1"
+            ],
+            "Estimated Cardinality": "1000"
+        }
+    }
+]

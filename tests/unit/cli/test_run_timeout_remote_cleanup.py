@@ -394,6 +394,7 @@ def test_the_hard_stop_function_waits_only_for_what_is_left_of_the_grace(monkeyp
     deadline.register_remote_cleanup(FailingAdapter(), lambda: order.append("cancelled"), "Stub")
     deadline.start_remote_cleanup()
     deadline.write_partial_result = lambda: order.append("partial result")
+    deadline.register_diagnostic(deadline, "probe", lambda: str(order.append("diagnostics")))
     monkeypatch.setattr(run_time_limit, "console", Console(record=True))
     monkeypatch.setattr(run_time_limit, "end_descendant_processes", lambda: order.append("ended children"))
     monkeypatch.setattr(run_time_limit.os, "_exit", lambda code: order.append(f"exit {code}"))
@@ -401,4 +402,4 @@ def test_the_hard_stop_function_waits_only_for_what_is_left_of_the_grace(monkeyp
     with active_run_deadline(deadline):
         run_time_limit.hard_stop(deadline)
 
-    assert order == ["cancelled", "partial result", "ended children", "exit 124"]
+    assert order == ["cancelled", "partial result", "diagnostics", "ended children", "exit 124"]

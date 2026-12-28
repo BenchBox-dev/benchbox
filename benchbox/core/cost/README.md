@@ -304,7 +304,8 @@ Cost: 0.5 credits × $2.00 per credit = $1.00
 
 **Pricing** (on-demand per-TiB rates from
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
-- US / EU / Asia multi-region: $6.25/TiB
+- US / EU multi-region: $6.25/TiB (BigQuery has no Asia multi-region, so
+  `asia` is priced as an unknown location)
 - US single-regions: $6.25/TiB
 - EU / Asia single-regions: $6.875/TiB, with published regional overrides in
   `pricing_data.yaml` (for example, Europe West 1 is $7.50/TiB).
@@ -393,7 +394,7 @@ Cost: 1 hour × 4 nodes × $3.26 per node-hour = $13.04
 **Pricing** (AWS Premium tier; full per-cloud table in
 [`pricing_data.yaml`](./pricing_data.yaml), the source of truth):
 - All-purpose compute: $0.55/DBU
-- Jobs compute: $0.20/DBU
+- Jobs compute: $0.15/DBU
 - SQL Classic / warehouse: $0.22/DBU
 - SQL Pro (`sql_compute`): $0.55/DBU
 - Serverless SQL: $0.70/DBU

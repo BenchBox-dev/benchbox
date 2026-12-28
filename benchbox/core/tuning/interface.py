@@ -11,6 +11,8 @@ from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any, Literal, Optional
 
+from benchbox.core.tuning.hnsw_settings import canonicalize_hnsw_settings, hnsw_settings_errors
+
 
 class TuningType(Enum):
     PARTITIONING = "partitioning"
@@ -1047,6 +1049,7 @@ class PlatformOptimizationConfiguration:
     spark_allow_unknown_keys: bool = False
     clickhouse_settings: dict[str, str | int | float] = field(default_factory=dict)
     clickhouse_query_settings: dict[str, dict[str, dict[str, str | int | float]]] = field(default_factory=dict)
+    hnsw_settings: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.spark_allow_unknown_keys, bool):
@@ -1054,6 +1057,7 @@ class PlatformOptimizationConfiguration:
         self.spark = _canonicalize_spark_config(self.spark, self.spark_allow_unknown_keys)
         self.clickhouse_settings = _canonicalize_clickhouse_settings(self.clickhouse_settings, "clickhouse_settings")
         self.clickhouse_query_settings = _canonicalize_clickhouse_query_settings(self.clickhouse_query_settings)
+        self.hnsw_settings = canonicalize_hnsw_settings(self.hnsw_settings)
         valid_modes = {"off", "auto", "force"}
         valid_methods = {"auto", "ctas", "z_order", "hilbert", "liquid_clustering", "vacuum_sort"}
         valid_dbx_strategies = {"z_order", "liquid_clustering", "liquid_clustering_auto", "none"}
@@ -1164,6 +1168,8 @@ class PlatformOptimizationConfiguration:
                 benchmark: {query: dict(sorted(settings.items())) for query, settings in sorted(queries.items())}
                 for benchmark, queries in sorted(self.clickhouse_query_settings.items())
             }
+        if self.hnsw_settings:
+            result["hnsw_settings"] = dict(self.hnsw_settings)
         return result
 
     @classmethod
@@ -1202,6 +1208,7 @@ class PlatformOptimizationConfiguration:
             spark_allow_unknown_keys=data.get("spark_allow_unknown_keys", False),
             clickhouse_settings=data.get("clickhouse_settings"),
             clickhouse_query_settings=data.get("clickhouse_query_settings"),
+            hnsw_settings=data.get("hnsw_settings"),
         )
 
 
@@ -1358,6 +1365,24 @@ class UnifiedTuningConfiguration:
         for target_table, entry_columns in targets.items():
             self._record_layout_slot(target_table, slot, list(entry_columns))
         return True
+
+    @staticmethod
+    def applies_constraint(platform: str, constraint_type: TuningType) -> bool:
+        from benchbox.core.tuning.capability_registry import get_capability, unapplied_reason
+
+        capability = get_capability(platform, constraint_type)
+        if capability is None:
+            return constraint_type.is_compatible_with_platform(platform)
+        return unapplied_reason(capability, None) is None
+
+    def disable_unapplied_constraints(self, platform: str) -> list[str]:
+        disabled: list[str] = []
+        for attr, constraint_type in self._CONSTRAINT_CHECKS:
+            constraint = getattr(self, attr)
+            if constraint.enabled and not self.applies_constraint(platform, constraint_type):
+                constraint.enabled = False
+                disabled.append(constraint_type.value)
+        return disabled
 
     @staticmethod
     def layout_unapplied_reason(platform: str, layout_type: TuningType) -> Optional[str]:
@@ -1580,6 +1605,7 @@ class UnifiedTuningConfiguration:
         self,
         platform: str,
         schema_primary_keys: Mapping[str, Sequence[str]] | None = None,
+        benchmark_id: str | None = None,
     ) -> tuple[list[str], list[str]]:
         errors: list[str] = []
         warnings: list[str] = []
@@ -1616,6 +1642,7 @@ class UnifiedTuningConfiguration:
             warnings.append(
                 f"'spark' session-config map is not applied by platform '{platform}'; run on spark or velox to apply it"
             )
+        errors.extend(hnsw_settings_errors(self.platform_optimizations.hnsw_settings, platform_key, benchmark_id))
         resolved_key = resolve_platform_key(platform_key)
         if (
             self.platform_optimizations.clickhouse_settings or self.platform_optimizations.clickhouse_query_settings

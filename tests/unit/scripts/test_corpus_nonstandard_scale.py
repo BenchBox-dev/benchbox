@@ -356,6 +356,9 @@ MIRRORED_RUNTIME = (
     "benchbox/core/results/corpus_rule_data.json",
     "benchbox/core/results/corpus_score.py",
     "benchbox/core/results/comparison_identity.py",
+    "benchbox/utils/datagen_contract_registry.py",
+    "benchbox/utils/datagen_contract_registry.json",
+    "benchbox/utils/datagen_frozen_history.py",
     "benchbox/core/results/comparison_identity.json",
 )
 MIRROR_CASES = [

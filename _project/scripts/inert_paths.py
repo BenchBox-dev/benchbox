@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import gc
 import json
 import os
 import posixpath
@@ -43,9 +44,27 @@ GATE_INPUT_FILES = {
     "_project/scripts/project_references_baseline.txt": "project reference check",
 }
 READERS_PATH = Path(__file__).resolve().parents[1] / "inert-doc-readers.json"
-_VALID_KINDS = frozenset({"file", "glob", "prefix", "regex", "except"})
+_VALID_KINDS = frozenset({"file", "glob", "prefix", "regex", "except", "data"})
 _RULES = load_rules(DATA_PATH, _VALID_KINDS, "inert path")
-_EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind != "except")
+_DATA_FILES = frozenset(rule.pattern for rule in _RULES if rule.kind == "data")
+
+
+def _is_exact_repo_path(path: str) -> bool:
+    segments = path.split("/")
+    return (
+        normalize_path(path) == path
+        and not path.endswith("/")
+        and not any(char in path for char in "*?[")
+        and all(segment not in {"", ".", ".."} for segment in segments)
+    )
+
+
+for _path in sorted(_DATA_FILES):
+    if not _is_exact_repo_path(_path):
+        raise ValueError(f"{DATA_PATH}: data requires an exact canonical repository file path: {_path!r}")
+    if _path in GATE_INPUT_FILES:
+        raise ValueError(f"{_path} is read by {GATE_INPUT_FILES[_path]} and cannot be declared as data")
+_EXEMPT_RULES = tuple(rule for rule in _RULES if rule.kind not in {"except", "data"})
 EXCEPT_PATTERNS = tuple(rule.pattern for rule in _RULES if rule.kind == "except")
 
 
@@ -107,7 +126,7 @@ MAX_CANDIDATE_SEGMENTS = 8
 
 
 def matches_exemption(path: str, rules: tuple = _EXEMPT_RULES) -> bool:
-    return rules_match(path, rules)
+    return normalize_path(path) not in _DATA_FILES and rules_match(path, rules)
 
 
 def matches_exception(path: str, patterns: tuple[str, ...] = EXCEPT_PATTERNS) -> bool:
@@ -135,12 +154,59 @@ def _target_names(target: ast.expr) -> list[str]:
     return []
 
 
+_SCANNED_NODES = frozenset(
+    {
+        ast.Assign,
+        ast.AnnAssign,
+        ast.NamedExpr,
+        ast.For,
+        ast.AsyncFor,
+        ast.comprehension,
+        ast.FunctionDef,
+        ast.AsyncFunctionDef,
+        ast.BinOp,
+        ast.Call,
+        ast.Import,
+        ast.ImportFrom,
+    }
+)
+_CHILDLESS_FIELDS = frozenset({"ctx", "op", "ops", "id", "attr", "arg", "name", "names", "module"})
+
+
+class _ChildFields(dict):
+    def __missing__(self, node_type: type[ast.AST]) -> tuple[str, ...]:
+        self[node_type] = tuple(field for field in node_type._fields if field not in _CHILDLESS_FIELDS)
+        return self[node_type]
+
+
+_CHILD_FIELDS = _ChildFields()
+
+
 def _walk(tree: ast.AST) -> tuple[ast.AST, ...]:
-    nodes = getattr(tree, "_inert_nodes", None)
-    if nodes is None:
-        nodes = tuple(ast.walk(tree))
-        tree._inert_nodes = nodes
-    return nodes
+    kept = getattr(tree, "_inert_nodes", None)
+    if kept is None:
+        kept = []
+        level = [tree]
+        while level:
+            below: list[ast.AST] = []
+            for node in level:
+                node_type = type(node)
+                if node_type is ast.Constant:
+                    if isinstance(node.value, str) and "/" in node.value:
+                        kept.append(node)
+                    continue
+                if node_type in _SCANNED_NODES:
+                    kept.append(node)
+                for field in _CHILD_FIELDS[node_type]:
+                    value = getattr(node, field, None)
+                    if type(value) is list:
+                        below += [child for child in value if isinstance(child, ast.AST)]
+                    elif isinstance(value, ast.AST):
+                        below.append(value)
+            level = below
+        kept = tuple(kept)
+        tree._inert_nodes = kept
+    return kept
 
 
 def _collect_bindings(tree: ast.AST) -> dict[str, list[ast.expr]]:
@@ -466,6 +532,18 @@ def scan_tree(repo_root: str | Path) -> dict[str, list[str]]:
 def scan_tree_reads(
     repo_root: str | Path,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, list[str]]]:
+    collecting = gc.isenabled()
+    gc.disable()
+    try:
+        return _scan_tree_reads(repo_root)
+    finally:
+        if collecting:
+            gc.enable()
+
+
+def _scan_tree_reads(
+    repo_root: str | Path,
+) -> tuple[dict[str, list[str]], dict[str, list[str]], dict[str, list[str]]]:
     root = Path(repo_root)
     tracked = tracked_files(root)
     basenames = basename_index(tracked)
@@ -491,9 +569,10 @@ def scan_tree_reads(
             hits.discard(own)
             if hits:
                 refs[own] = sorted(hits)
-            exact = (candidates | path_constants(tree)) & tracked
-            constants = expand_globs(path_constants(tree), directories)
-            indirect = (exact | constants) - {own}
+            constants = path_constants(tree)
+            exact = (candidates | constants) & tracked
+            globbed = expand_globs(constants, directories)
+            indirect = (exact | globbed) - {own}
             if indirect:
                 reads[own] = sorted(indirect)
             executed = (imported_modules(tree, own, tracked) | {path for path in exact if path.endswith(".py")}) - {own}

@@ -1,0 +1,182 @@
+<!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
+
+# Generating a dataset with independent workers
+
+On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
+not start them for you.
+
+The measurements used one machine. In a TPC-H scale 10 run with four parts and benchbox-datagen 0.4.6,
+the ordinary writer took 20.6 seconds. Four workers took 24.1 seconds plus 3.6 seconds for verification.
+These results do not establish a speedup or verify that locks work across machines.
+
+If workers share a directory, its filesystem must support advisory locks visible to every worker and
+atomic renames. An object-store prefix is not a shared directory. For delimited data you can instead
+copy each worker's files and stamps into one directory before verification.
+
+## Workflow
+
+1. Choose the part count `N` once for the whole dataset. Every node must use the same benchmark, scale factor and `N`.
+2. On each node, write that node's parts into the same directory:
+
+   ```bash
+   benchbox datagen --benchmark tpch --scale 100 --datagen-part 3/8 --output ./data/tpch_sf100
+   ```
+
+   Parts write delimited files (`lineitem.tbl.3`, ...) into the same directory `benchbox run --output` reads: the
+   `--output` path, with `<benchmark>_sf<scale>` appended unless it already ends with that name. The command prints the
+   directory it wrote.
+3. When every worker finishes, verify the assembled directory once. For Delta Lake and Iceberg, keep
+   the original shared path; do not copy the files.
+
+   ```bash
+   benchbox datagen --verify-parts ./data/tpch_sf100
+   ```
+
+   Verification passes when parts 1 to `N` are all present, every stamp agrees on benchmark, scale, seed, options,
+   library version and `N`, the listed files exist with the recorded sizes, the per-table row sums equal the library's
+   row counts, and the library's pinned `parts/<N>/<scale>` boundary case (where it defines one) matches the installed
+   library. Each defect is reported by name. On success it writes `_datagen_manifest.json`.
+4. Load as usual: `benchbox run --platform <platform> --benchmark tpch --scale 100 --output ./data/tpch_sf100`.
+
+A directory that holds part stamps without a manifest from `--verify-parts` is refused by `benchbox run` with an error
+that names the missing verification, so a half-assembled set is never loaded or regenerated over.
+
+## If a worker stops unexpectedly
+
+Retry the interrupted assignment and verify the assembled set. A killed worker may leave a hidden
+`.part-attempt-*` directory. Verification ignores it, but `replace-part-set` refuses to switch
+datasets while any such directory exists.
+
+Workers release the publication lock while they generate files. An idle lock, directory age or
+a process ID on one machine cannot tell you whether another worker is using the directory.
+BenchBox therefore leaves it alone.
+
+1. Stop readers, workers and scheduled retries on every host.
+2. Check the exact directory named in the refusal. If you cannot confirm it belongs to the
+   interrupted attempt, leave it in place. Never follow a link or use a wildcard to move files.
+3. Move only that directory to a private location outside all datasets and backups. Leave the
+   replacement journal, manifest, stamps, lock files and published table directories in place.
+4. If a replacement was interrupted, resume it with `replace-part-set --recover` now. Recovery
+   also refuses leftover staging. If it reports another attempt, repeat the checks above.
+5. Verify the resulting datasets with `benchbox datagen --verify-parts DIR`. If no replacement
+   had started, verify both sets before trying the replacement again.
+
+## Syntax
+
+| Form | Meaning |
+|---|---|
+| `K/N` | Part `K` of `N` (1-based) |
+| `A-B/N` | Consecutive parts `A` through `B` of `N` in one run |
+
+`N` is at least 2 and `1 <= A <= B <= N`. Tables the library cannot split (for example the TPC-H `nation` and `region`
+tables) are written whole by whichever run includes part 1.
+
+## Assigning ranges
+
+The number of parts need not equal the number of cores or workers. For example, split 32 parts
+among four workers by assigning `1-8/32`, `9-16/32`, `17-24/32` and `25-32/32`. Start the second worker with:
+
+```bash
+benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output ./data/tpcds_sf1000
+```
+
+The union of all nodes' output is the single-machine `N`-part run, byte for byte.
+
+## Delta Lake and Iceberg parts
+
+Add `--format delta` or `--format iceberg` to write each part as Parquet files for that table format:
+
+```bash
+benchbox datagen --benchmark tpch --scale 100 --format iceberg --datagen-part 3/8 --output ./data/tpch_sf100
+benchbox datagen --verify-parts ./data/tpch_sf100
+benchbox run --platform duckdb --benchmark tpch --scale 100 --table-format iceberg --output ./data/tpch_sf100
+```
+
+Workers only write data files and a receipt for each one. No table exists until one `--verify-parts` run has checked
+every part. That run commits each table and writes `_datagen_manifest.json` last. Committing registers the files as
+they are; it does not read or rewrite them. Each table is committed separately, so do not read the directory until the
+command succeeds.
+
+- Every worker must write to the same local or shared POSIX directory. Unlike delimited parts, these files cannot be
+  gathered by copying, and a verified dataset cannot be moved or used with `benchbox replace-part-set`. Object stores
+  and catalogs are not supported.
+- To choose a codec, use `benchbox run --phases generate --table-format iceberg:zstd --datagen-part 3/8`. All parts must
+  use the same format and codec.
+- Parts keep the generator's row order. To sort, cluster or partition a table, generate the whole dataset in one run.
+- Delta Lake has no time-of-day type, so `coffeeshop` parts need Iceberg.
+
+If `--verify-parts` reports a missing or damaged file, run that part again and then verify again. Only the damaged file
+is replaced, as a new table version. If `--verify-parts` is interrupted, run it again: it finishes the same version. If
+table metadata was changed by another tool, verification fails and leaves the table alone. Generate into a new
+directory in that case.
+
+Replaced files and older table versions stay on disk, because earlier snapshots still refer to them. BenchBox does not
+delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
+intend to repair again.
+
+## What is refused
+
+`--datagen-part` fails with an explicit error for the legacy backend, for benchmarks the library generates as source
+files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
+`--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
+
+Supported benchmarks are `tpch`, `tpcds`, `ssb`, `tpch_skew` (moderate), `h2odb`, `vector_search`
+(128 dimensions), `coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and
+synthetic `flightdata` below scale 0.1. Only `tsbs_devops` and `flightdata` accept a generation seed.
+NYC Taxi and larger FlightData runs normally download source files. Part mode does not substitute synthetic
+data for downloads. Use the default benchmark options. Delimited output is uncompressed.
+
+Workers stage a range before publishing its parts. Only a published stamp records completed work.
+After an interruption, retry the missing parts or repeat the original range. For example, `3/8` can
+be retried independently after `1-4/8`. Finish writing before verification and loading.
+Given the same inputs, library and part count, the names, lengths and bytes are identical across assignments.
+A retry compares SHA-256 as well as size. It leaves matching files and timestamps alone, stages missing or
+damaged files and replaces them only if they match the recorded output. Verify the assembled directory again.
+For different inputs or a different part count use a fresh directory. Do not use `--force` to replace a part set.
+
+## Replace a complete dataset offline
+
+Build and verify a sibling directory first. Allow space for both sets. Stop readers and writers of both,
+and obtain the SHA-256 of the current `_datagen_manifest.json` before approving the switch.
+
+```bash
+digest=$(shasum -a 256 ./tpch_sf1/_datagen_manifest.json | cut -d' ' -f1)
+benchbox replace-part-set ./tpch_sf1 --with ./staged_sf1 --expect-manifest-sha256 "$digest" --readers-stopped
+```
+
+The command retains the old directory as a backup. After an interruption keep both sets offline and use
+`benchbox replace-part-set ./tpch_sf1 --recover complete --readers-stopped` or substitute `rollback`
+to restore the old layout. Do not remove the journal manually.
+
+## Spark
+
+For delimited files, assign logical parts to Spark tasks, not to executor IDs. Each executor needs the same
+BenchBox and generator versions and the same shared directory. With an existing Spark session `spark`:
+
+```python
+def write_part(k):
+    from pathlib import Path
+    from benchbox.core.native_parts import generate_part_slice, parse_part_spec
+
+    generate_part_slice("tpch", 1, Path("/shared/tpch_sf1"), parse_part_spec(f"{k}/4"))
+
+spark.sparkContext.parallelize(range(1, 5), 4).foreach(write_part)
+```
+
+After the action succeeds, run `benchbox datagen --verify-parts /shared/tpch_sf1` once. A killed task can
+leave a hidden `.part-attempt-*` directory. It is not published data. Retry the failed part; never remove
+staging while workers are active. Before an offline switch, stop all workers, verify the set and move any
+abandoned staging directories outside both datasets.
+
+For Spark-managed Parquet, follow the [Arrow recipe](https://github.com/BenchBox-dev/benchbox-datagen#spark).
+Spark chooses the file names and layout. Compare rows, not Parquet bytes. Do not use `--verify-parts` on that output.
+
+To reproduce the local qualification with Java 17 and PySpark, run
+`make heavy-run CMD='uv run -- python _project/scripts/qualify_part_set_spark.py'` from the BenchBox checkout.
+The two local executor JVMs exercised task failure and retry. DuckDB compared all eight TPC-H tables
+at scale 0.01 in both directions, including duplicate rows. This was not a multi-host test.
+
+Run this check and `_project/scripts/measure_part_sets.py` manually when you need local evidence.
+The Spark check starts multiple JVMs, and the measurement writes and rereads full datasets. Neither
+is needed to generate or verify your own data.

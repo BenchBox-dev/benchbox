@@ -56,7 +56,7 @@ def test_hold_job_reads_live_labels_not_the_event_payload() -> None:
     step = job["steps"][0]
     assert "github.event.pull_request.labels" not in WORKFLOW.read_text(encoding="utf-8")
     assert "gh api" in step["run"]
-    assert _load()["permissions"] == {"pull-requests": "read"}
+    assert _load()["permissions"] == {"actions": "read", "contents": "read", "pull-requests": "read"}
 
 
 def test_runbook_requires_the_hold_context() -> None:

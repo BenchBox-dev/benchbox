@@ -11,7 +11,7 @@ Commit 62a0c9b0f8dc0eaad44f0f9bcf94ee97e68cbc27; harness output `/home/runner/wo
 | S | 10 | 0 | 0.07 | hash | SpillingHashJoin |  |
 | N | 10 | 0 | 0.08 | hash | SpillingHashJoin |  |
 
-## Setting sweep on the notuning arm
+## Setting sweep (fresh client against notuning database)
 
 | Candidate | Settings | Result | Rows | Peak memory (GiB) | Seconds | Error |
 |---|---|---|---|---|---|---|

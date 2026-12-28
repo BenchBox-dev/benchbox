@@ -41,9 +41,14 @@ class _RuleEntry:
     decision: CompatibilityDecision
     min_version: str | None
     max_version: str | None
+    before_version: str | None
+
+    @property
+    def versioned(self) -> bool:
+        return any((self.min_version, self.max_version, self.before_version))
 
     def matches_version(self, platform_version: str | None) -> bool:
-        if self.min_version is None and self.max_version is None:
+        if not self.versioned:
             return True
         pv = _coerce_version(platform_version)
         if pv is None:
@@ -51,6 +56,8 @@ class _RuleEntry:
         if self.min_version is not None and pv < Version(self.min_version):
             return False
         if self.max_version is not None and pv > Version(self.max_version):
+            return False
+        if self.before_version is not None and pv >= Version(self.before_version):
             return False
         return True
 
@@ -72,6 +79,7 @@ class CompatibilityRegistry:
         query_id: str | None = None,
         min_version: str | None = None,
         max_version: str | None = None,
+        before_version: str | None = None,
     ) -> None:
         key: _RegistryKey = (phase, platform, benchmark, query_id)
         entries = self._rules.setdefault(key, [])
@@ -81,10 +89,11 @@ class CompatibilityRegistry:
                     existing.decision == decision
                     and existing.min_version == min_version
                     and existing.max_version == max_version
+                    and existing.before_version == before_version
                 ):
                     return
                 raise CompatibilityRegistryConflict(f"Duplicate rule_id '{decision.rule_id}' at key {key}")
-        entries.append(_RuleEntry(decision.rule_id, decision, min_version, max_version))
+        entries.append(_RuleEntry(decision.rule_id, decision, min_version, max_version, before_version))
 
     def resolve(self, ctx: CompatibilityContext) -> CompatibilityDecision | None:
         tiers: list[_RegistryKey] = [
@@ -99,9 +108,8 @@ class CompatibilityRegistry:
             matching = [e for e in entries if e.matches_version(ctx.platform_version)]
             if not matching:
                 continue
-            versioned = [e for e in matching if e.min_version or e.max_version]
-            unversioned = [e for e in matching if not e.min_version and not e.max_version]
-            candidates = versioned if versioned else unversioned
+            versioned = [e for e in matching if e.versioned]
+            candidates = versioned or matching
             if len(candidates) > 1:
                 ids = ", ".join(e.rule_id for e in candidates)
                 raise CompatibilityRegistryConflict(f"Multiple rules match context {ctx}: {ids}")

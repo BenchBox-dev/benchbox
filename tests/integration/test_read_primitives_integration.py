@@ -259,7 +259,7 @@ class TestReadPrimitivesBenchmarkExtended:
                 info = primitives_benchmark.get_benchmark_info()
 
                 assert info["name"] == "Read Primitives Benchmark"
-                assert info["version"] == "1.0"
+                assert info["version"] == f"{primitives_benchmark.query_manager.catalog_version}.0"
                 assert info["scale_factor"] == primitives_benchmark.scale_factor
                 assert info["total_queries"] == 2
                 assert info["categories"] == ["aggregation", "window", "filter"]

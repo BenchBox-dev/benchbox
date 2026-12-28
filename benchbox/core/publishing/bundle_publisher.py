@@ -12,11 +12,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
-from benchbox.core.results.corpus_rule import tpcdi_public_refusal
+from benchbox.core.results.corpus_rule import facts_from_result, tpcdi_public_refusal
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
 from benchbox.core.results.status import bundle_non_clean_reason, result_non_clean_reason
-from benchbox.validation.bundle import COMPANION_SUFFIXES, NON_RESULT_SUFFIXES
+from benchbox.validation.bundle import COMPANION_SUFFIXES, NON_RESULT_SUFFIXES, obt_eligibility_errors
 
 from .store import PublicationRecord, PublicationStore, build_reference
 
@@ -135,6 +135,11 @@ def _validate_source_bundle_for_publication(bundle_path: Path) -> list[str]:
     reason = bundle_non_clean_reason(data) or result_non_clean_reason(result) or tpcdi_public_refusal(data)
     if reason:
         return [f"Source bundle is not a clean pass: {reason}"]
+    if facts_from_result(data).public_validation_refused:
+        return ["Source bundle is not a clean pass: validation_status=no_reference"]
+    obt_errors = obt_eligibility_errors(data, allow_retained=False)
+    if obt_errors:
+        return [f"Source bundle is not a clean pass: {obt_errors[0]}"]
     return []
 
 

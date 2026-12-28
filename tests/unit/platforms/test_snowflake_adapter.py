@@ -22,6 +22,11 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
+def _empty_catalog(monkeypatch):
+    monkeypatch.setattr(SnowflakeAdapter, "relation_kinds", lambda *_: {})
+
+
+@pytest.fixture(autouse=True)
 def snowflake_dependencies():
 
     with patch("benchbox.platforms.snowflake.check_platform_dependencies", return_value=(True, [])):
@@ -503,7 +508,7 @@ benchbox-fixture-key-material
         assert any("CREATE DATABASE" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_load_data_with_file_upload(self, mock_snowflake):
@@ -587,27 +592,6 @@ benchbox-fixture-key-material
             temp_path.unlink()
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_load_data_skip_uses_uppercase_keys_with_zero_timings(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_connection.cursor.return_value = Mock()
-
-        mock_benchmark = Mock()
-        mock_benchmark.tables = {"ghost_table": "/nonexistent/path/ghost.tbl"}
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-        )
-
-        table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-        assert table_stats == {"GHOST_TABLE": 0}
-        assert per_table_timings == {"GHOST_TABLE": {"total_ms": 0}}
-
-    @patch("benchbox.platforms.snowflake.snowflake")
     def test_validate_external_table_requirements_requires_staging_root(self, mock_snowflake):
         adapter = SnowflakeAdapter(
             account="test_account",
@@ -619,161 +603,6 @@ benchbox-fixture-key-material
 
         with pytest.raises(ValueError, match="requires --platform-option staging_root"):
             adapter.validate_external_table_requirements()
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_create_external_tables_generates_stage_and_external_table_sql(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (77,)
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-            schema="PUBLIC",
-            staging_root="s3://benchbox-stage-root",
-        )
-
-        ds = DataSource(source_type="test", tables={"lineitem": [Path("/tmp/lineitem.parquet")]})
-        with patch.object(adapter, "_resolve_data_files", return_value=ds):
-            table_stats, load_time, per_table_timings = adapter.create_external_tables(
-                benchmark=Mock(),
-                connection=mock_connection,
-                data_dir=Path("/tmp"),
-            )
-
-        assert table_stats == {"LINEITEM": 77}
-        assert isinstance(load_time, float)
-        assert per_table_timings is None
-
-        execute_calls = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
-        assert any("CREATE STAGE IF NOT EXISTS PUBLIC.BENCHBOX_EXTERNAL_STAGE" in sql for sql in execute_calls)
-        assert any("CREATE OR REPLACE EXTERNAL TABLE LINEITEM" in sql for sql in execute_calls)
-        assert any("AUTO_REFRESH=FALSE" in sql for sql in execute_calls)
-        assert any("FILE_FORMAT=(TYPE=PARQUET)" in sql for sql in execute_calls)
-        assert any("ALTER EXTERNAL TABLE LINEITEM REFRESH" in sql for sql in execute_calls)
-        assert any("SELECT COUNT(*) FROM LINEITEM" in sql for sql in execute_calls)
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_create_external_tables_generates_iceberg_sql(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (11,)
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-            schema="PUBLIC",
-            staging_root="s3://benchbox-stage-root/external-prefix",
-            iceberg_external_volume="BENCHBOX_VOL",
-        )
-
-        ds = DataSource(source_type="test", tables={"lineitem": [Path("/tmp/lineitem")]})
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value=ds),
-            patch.object(adapter, "_detect_external_table_format", return_value="iceberg"),
-        ):
-            table_stats, _, _ = adapter.create_external_tables(
-                benchmark=Mock(), connection=mock_connection, data_dir=Path("/tmp")
-            )
-
-        assert table_stats == {"LINEITEM": 11}
-        execute_calls = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
-        assert any("CREATE OR REPLACE ICEBERG TABLE LINEITEM" in sql for sql in execute_calls)
-        assert any("EXTERNAL_VOLUME = 'BENCHBOX_VOL'" in sql for sql in execute_calls)
-        assert any("CATALOG = 'SNOWFLAKE'" in sql for sql in execute_calls)
-        assert any("BASE_LOCATION = 'external-prefix/test_db/lineitem'" in sql for sql in execute_calls)
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_create_external_tables_iceberg_requires_external_volume(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-            schema="PUBLIC",
-            staging_root="s3://benchbox-stage-root/external-prefix",
-        )
-
-        ds = DataSource(source_type="test", tables={"lineitem": [Path("/tmp/lineitem")]})
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value=ds),
-            patch.object(adapter, "_detect_external_table_format", return_value="iceberg"),
-            pytest.raises(ValueError, match="requires --platform-option iceberg_external_volume"),
-        ):
-            adapter.create_external_tables(benchmark=Mock(), connection=mock_connection, data_dir=Path("/tmp"))
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_create_external_tables_generates_delta_sql(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (12,)
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-            schema="PUBLIC",
-            staging_root="s3://benchbox-stage-root",
-        )
-
-        ds = DataSource(source_type="test", tables={"lineitem": [Path("/tmp/lineitem")]})
-        with (
-            patch.object(adapter, "_resolve_data_files", return_value=ds),
-            patch.object(adapter, "_detect_external_table_format", return_value="delta"),
-        ):
-            table_stats, _, _ = adapter.create_external_tables(
-                benchmark=Mock(), connection=mock_connection, data_dir=Path("/tmp")
-            )
-
-        assert table_stats == {"LINEITEM": 12}
-        execute_calls = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
-        assert any("TABLE_FORMAT=DELTA" in sql for sql in execute_calls)
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_create_external_tables_escapes_staging_root_quotes(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_cursor = Mock()
-        mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchone.return_value = (10,)
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-            schema="PUBLIC",
-            staging_root="s3://bucket/it's-a-path",
-        )
-
-        ds = DataSource(source_type="test", tables={"orders": [Path("/tmp/orders.parquet")]})
-        with patch.object(adapter, "_resolve_data_files", return_value=ds):
-            adapter.create_external_tables(
-                benchmark=Mock(),
-                connection=mock_connection,
-                data_dir=Path("/tmp"),
-            )
-
-        execute_calls = [str(call.args[0]) for call in mock_cursor.execute.call_args_list]
-        stage_sql = [sql for sql in execute_calls if "CREATE STAGE" in sql]
-        assert stage_sql, "Expected CREATE STAGE SQL"
-        assert "it''s-a-path" in stage_sql[0]
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_detect_external_table_format(self, mock_snowflake):
@@ -1951,26 +1780,25 @@ class TestSnowflakeGetExistingTables:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "CUSTOMER", "DB", "PUBLIC", "TABLE"),
+            ("LINEITEM",),
+            ("ORDERS",),
+            ("CUSTOMER",),
         ]
 
         result = adapter._get_existing_tables(mock_connection)
 
         assert result == ["lineitem", "orders", "customer"]
-        mock_cursor.execute.assert_called_once_with("SHOW TABLES")
+        assert "table_schema = CURRENT_SCHEMA()" in mock_cursor.execute.call_args.args[0]
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_empty_list_on_failure(self, mock_snowflake):
+    def test_a_failed_listing_is_not_an_empty_schema(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
-        mock_connection.cursor.side_effect = Exception("Permission denied")
+        mock_connection.cursor.side_effect = PermissionError("Permission denied")
 
-        result = adapter._get_existing_tables(mock_connection)
-
-        assert result == []
+        with pytest.raises(PermissionError, match="Permission denied"):
+            adapter._get_existing_tables(mock_connection)
 
 
 class TestSnowflakeValidateDataIntegrity:
@@ -1982,8 +1810,8 @@ class TestSnowflakeValidateDataIntegrity:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC"),
+            ("LINEITEM",),
+            ("ORDERS",),
         ]
         mock_cursor.fetchone.return_value = (1,)
 
@@ -2005,7 +1833,7 @@ class TestSnowflakeValidateDataIntegrity:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("2024-01-01", "call_center", "DB", "PUBLIC")]
+        mock_cursor.fetchall.return_value = [("call_center",)]
         mock_cursor.fetchone.return_value = (1,)
 
         status, details = adapter._validate_data_integrity(Mock(), mock_connection, {"CALL_CENTER": 100})

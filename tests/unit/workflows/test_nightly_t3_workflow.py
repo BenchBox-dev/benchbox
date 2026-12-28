@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -41,6 +40,7 @@ DOMAIN_JOBS = {
     "integration": "t3:integration",
     "parity": "t3:parity",
     "sqlglot-generator": "t3:sqlglot-generator",
+    "oldest-table-readers": "t3:oldest-table-readers",
 }
 
 _PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
@@ -122,7 +122,11 @@ def test_workflow_dispatch_accepts_domain_selector_and_gates_domains() -> None:
     domain_input = _triggers(workflow)["workflow_dispatch"]["inputs"]["domain"]
     assert domain_input["type"] == "choice"
     assert domain_input["default"] == "all"
-    assert set(domain_input["options"]) == {"all"} | set(DOMAIN_JOBS) | {"mirror-questdb", "mirror-postgres17"}
+    assert set(domain_input["options"]) == {"all"} | set(DOMAIN_JOBS) | {
+        "mirror-questdb",
+        "mirror-postgres17",
+        "mirror-tpcdi",
+    }
     for job_id in DOMAIN_JOBS:
         if job_id == "drift":
             assert "'drift'" in str(workflow["jobs"]["drift-gate"]["if"])
@@ -407,7 +411,7 @@ def test_wheel_matrix_covers_python_versions_and_operating_systems() -> None:
     job = _load()["jobs"]["matrix"]
     matrix = job["strategy"]["matrix"]
     assert matrix["python-version"] == ["3.11", "3.12", "3.13", "3.14"]
-    assert set(matrix["os"]) == {"ubuntu-latest", "macos-latest", "windows-latest"}
+    assert set(matrix["os"]) == {"ubuntu-latest", "windows-latest"}
     text = _run_text(job)
     assert "generate_data" in text and "TPCH" in text and "TPCDS" in text, "dbgen and dsdgen must run per OS"
 
@@ -480,6 +484,35 @@ def test_quarantine_detect_step_gates_environment_setup(tmp_path: Path, has_mark
         assert "steps.detect.outputs.has_tests == 'true'" in str(step.get("if", ""))
 
 
+def test_cedardb_failure_upload_keeps_stream_evidence_without_credentials(tmp_path: Path) -> None:
+    steps = _steps(_load()["jobs"]["fullspec-cedardb"])
+    stage = next(step for step in steps if step.get("id") == "stage-cedardb-failures")
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    failed = tmp_path / "Developer/benchmark_runs/results/failed"
+    failed.mkdir(parents=True)
+    source = failed / "tpcds_sf1_cedardb_sql_20261223_030459_1b2df91f.failed.json"
+    query = {"id": "81", "stream": 7, "rows": 0, "error": "login failed: password=not-public"}
+    payload = {"result": {"queries": [query], "platform": {"password": "not-public"}}}
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    (failed / source.name.replace("cedardb", "duckdb")).write_text("{}", encoding="utf-8")
+    assert stage["if"] == "failure()" and upload["if"] == "always()" and steps.index(stage) < steps.index(upload)
+    result = _run_workflow_script(
+        f'uv() {{ shift 3; "{sys.executable}" -; }}\n' + stage["run"],
+        tmp_path,
+        {"HOME": str(tmp_path), "PYTHONPATH": str(REPO_ROOT)},
+    )
+    assert result.returncode == 0, result.stderr
+    paths = [
+        path for pattern in upload["with"]["path"].splitlines() for path in tmp_path.glob(pattern.removeprefix("~/"))
+    ]
+    [diagnostic] = paths
+    assert diagnostic.name == source.name
+    text = diagnostic.read_text(encoding="utf-8")
+    assert "not-public" not in text
+    saved = json.loads(text)["result"]["queries"][0]
+    assert (saved["id"], saved["stream"], saved["rows"]) == ("81", 7, 0)
+
+
 def test_every_domain_job_uploads_artifacts() -> None:
     jobs = _load()["jobs"]
     without = [
@@ -499,82 +532,12 @@ def test_write_permissions_are_scoped_to_reporting_and_image_publication() -> No
     issue_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("issues") == "write"}
     package_writers = {name for name, job in jobs.items() if (job.get("permissions") or {}).get("packages") == "write"}
     assert issue_writers == {"report"}
-    assert package_writers == {"mirror-cedardb", "mirror-questdb", "mirror-postgres17"}
+    assert package_writers == {"mirror-cedardb", "mirror-questdb", "mirror-postgres17", "mirror-tpcdi"}
     assert jobs["report"]["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
     assert jobs["mirror-cedardb"]["permissions"] == {"contents": "read", "packages": "write"}
     assert jobs["sql-execution-gate-obt"]["permissions"] == {"contents": "read", "packages": "read"}
     for name in DOMAIN_JOBS:
         assert "write" not in (jobs[name].get("permissions") or {}).values()
-
-
-@pytest.mark.parametrize(
-    "mirror_result, cell_result, existing, expected_action",
-    [
-        ("failure", "skipped", False, "create"),
-        ("failure", "success", False, "create"),
-        ("failure", "success", True, "comment"),
-        ("success", "failure", False, "create"),
-        ("success", "success", True, "close"),
-        ("success", "skipped", True, None),
-    ],
-)
-def test_report_keeps_mirror_failures_visible_and_optional_skips_unchanged(
-    tmp_path: Path, mirror_result: str, cell_result: str, existing: bool, expected_action: str | None
-) -> None:
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
-        "    output.write(json.dumps(args) + '\\n')\n"
-        "if args[:2] == ['issue', 'list'] and 't3:throughput-cedardb' in args and os.environ['EXISTING'] == 'true':\n"
-        "    print('42')\n"
-        "elif args[:1] == ['api']:\n"
-        "    print('[]')\n",
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["throughput-cedardb"]["result"] = cell_result
-    needs["mirror-cedardb"] = {"result": mirror_result}
-    call_path = tmp_path / "gh-calls.jsonl"
-    result = _run_workflow_script(
-        _load()["jobs"]["report"]["steps"][0]["run"],
-        tmp_path,
-        {
-            "NEEDS_JSON": json.dumps(needs),
-            "GH_CALLS": str(call_path),
-            "EXISTING": str(existing).lower(),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-            "DOC_URL": "https://example.test/docs",
-        },
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in call_path.read_text(encoding="utf-8").splitlines()]
-    mutations = [args for args in calls if args[:2] in [["issue", "create"], ["issue", "comment"], ["issue", "close"]]]
-    if expected_action is None:
-        assert mutations == []
-    else:
-        assert any(args[:2] == ["issue", expected_action] for args in mutations)
-        assert all(
-            "t3:throughput-cedardb" in args or "t3:fullspec-cedardb" in args or "42" in args for args in mutations
-        )
-    if mirror_result == "failure":
-        assert not any(args[:2] == ["issue", "close"] for args in mutations)
-        body = next(
-            args[args.index("--body") + 1]
-            for args in mutations
-            if "--body" in args and ("t3:throughput-cedardb" in args or "42" in args)
-        )
-        assert "CedarDB image mirror infrastructure failed" in body
-        assert f"throughput cell result: {cell_result}" in body
 
 
 def test_actions_are_pinned_by_sha() -> None:
@@ -671,46 +634,6 @@ def test_throughput_cedardb_domain_runs_the_cell_from_the_mirrored_image() -> No
     assert "--platform cedardb --benchmark tpch --scale 1 --streams 3" in text
 
 
-def test_report_attributes_cedardb_mirror_failure_to_both_cedardb_domains(tmp_path: Path) -> None:
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a') as output:\n"
-        "    output.write(json.dumps(args) + '\\n')\n",
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    needs = {job: {"result": "skipped"} for job in DOMAIN_JOBS}
-    needs["mirror-cedardb"] = {"result": "failure"}
-    call_path = tmp_path / "gh-calls.jsonl"
-    result = _run_workflow_script(
-        _load()["jobs"]["report"]["steps"][0]["run"],
-        tmp_path,
-        {
-            "NEEDS_JSON": json.dumps(needs),
-            "GH_CALLS": str(call_path),
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-            "DOC_URL": "https://example.test/docs",
-        },
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in call_path.read_text(encoding="utf-8").splitlines()]
-    issue_creates = [args for args in calls if args[:2] == ["issue", "create"]]
-    labels = {args[args.index("--label") + 1]: args[args.index("--body") + 1] for args in issue_creates}
-    assert set(labels) == {"t3:throughput-cedardb", "t3:fullspec-cedardb"}
-    assert "CedarDB image mirror infrastructure failed" in labels["t3:throughput-cedardb"]
-    assert "throughput cell result: skipped" in labels["t3:throughput-cedardb"]
-    assert "full-specification cell result: skipped" in labels["t3:fullspec-cedardb"]
-
-
 def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_published() -> None:
     job = _load()["jobs"]["throughput-signal"]
     text = _run_text(job)
@@ -741,7 +664,7 @@ def test_throughput_signal_publishes_the_commit_status_the_retiring_workflow_pub
         (
             "cedardb",
             "docker/cedardb/docker-compose.yml",
-            "docker://docker.io/cedardb/cedardb@sha256:dbbacb16b24421a9a123cd1d065e2a049c60b7cc6060d7db2f3cccbf69f5ff62",
+            "docker://docker.io/cedardb/cedardb@sha256:f3b000b1fab79779c114e8bbd3b2b2bb7f6d0a3cbedcb70e8e98a04642ae6950",
         ),
         (
             "postgres",
@@ -999,7 +922,7 @@ def test_sql_execution_gate_obt_runs_the_obt_gate_against_ghcr_postgres() -> Non
     assert gate_step["env"]["BENCHBOX_POSTGRES_DSN"].startswith("postgresql://benchbox:benchbox@")
 
 
-QUESTDB_DIGEST = "sha256:67eaed863ebb2383227919ea9a5499a4a39ceca3862c20b974c84a10e11cdf89"
+QUESTDB_DIGEST = "sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00"
 
 
 def _run_questdb_copy(
@@ -1069,5 +992,5 @@ def test_uat_questdb_compose_pins_the_same_digest_as_the_mirror() -> None:
     compose = (REPO_ROOT / "docker/questdb/docker-compose.yml").read_text(encoding="utf-8")
     match = re.search(r"image: \$\{QUESTDB_IMAGE:-questdb/questdb:([^@}]+)@(sha256:[0-9a-f]{64})\}", compose)
     assert match is not None
-    assert match.group(1) == "10.0.1"
+    assert match.group(1) == "10.4.0"
     assert match.group(2) == QUESTDB_DIGEST

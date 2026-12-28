@@ -15,7 +15,9 @@ import yaml
 
 import scripts.check_make_targets as make_targets
 from benchbox.core.results.anonymization import public_pseudonym_salt_path
+from benchbox.core.tpcdi.ci_cells import admitted_ci_cells, seed_matrix
 from benchbox.validation.bundle import _manifest_declares_internal_source
+from tests.unit.scripts.test_verify_seed_intake import FIXTURE as SEED_PRIMARY, current_plans
 
 pytestmark = [
     pytest.mark.unit,
@@ -72,7 +74,15 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
     cells = set()
     for entry in entries:
         assert "cloud" not in entry["platform"]
-        assert entry["extras"] in {"duckdb", "datafusion", "polars", "clickhouse-local", "postgresql", "trino"}
+        assert set(entry["extras"].replace("--extra", " ").split()) <= {
+            "duckdb",
+            "datafusion",
+            "polars",
+            "clickhouse-local",
+            "postgresql",
+            "trino",
+            "table-formats",
+        }
         cohorts.setdefault((entry["benchmark"], entry["scale_factor"]), set()).add(entry["platform"])
         cells.add((entry["benchmark"], entry["platform"], entry["scale_factor"]))
 
@@ -83,23 +93,55 @@ def test_supported_matrix_has_at_least_three_local_identities_per_ranked_cohort(
         ("tpcds", "1"): {"duckdb", "clickhouse-local", "cedardb"},
         ("ssb", "0.01"): {"duckdb", "datafusion", "polars-df", "trino"},
         ("ssb", "0.1"): {"duckdb", "datafusion", "polars-df"},
-        ("tpcdi", "5"): {"duckdb"},
     }
-    assert all(len(platforms) >= 3 for key, platforms in cohorts.items() if key[0] != "tpcdi")
-    assert len(entries) == len(cells) == 21
+    assert all(len(platforms) >= 3 for platforms in cohorts.values())
+    assert len(entries) == len(cells) == 20
 
 
-def test_tpcdi_cell_runs_the_gated_duckdb_workload_without_java() -> None:
+def test_tpcdi_cells_run_the_gated_workload() -> None:
+    from benchbox.cli.platform_hooks import PlatformHookRegistry
     from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
-    job = _workflow()["jobs"]["generate-seed-corpus"]
-    (cell,) = [entry for entry in job["strategy"]["matrix"]["include"] if entry["benchmark"] == "tpcdi"]
-    phases = cell.get("phases", "generate,load,power")
-    assert tpcdi_refusal(platform=cell["platform"], phases=phases, official=cell["official"]) is None
+    jobs = _workflow()["jobs"]
+    static = jobs["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    assert not [entry for entry in static if entry["benchmark"] == "tpcdi"]
+    job = jobs["seed-tpcdi"]
+    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.tpcdi-cells.outputs.matrix) }}"
+    assert job["timeout-minutes"] == "${{ matrix.timeout_minutes }}"
+    assert jobs["create-pr"]["needs"] == ["generate-seed-corpus", "tpcdi-cells", "seed-tpcdi"]
     assert not [step for step in job["steps"] if "setup-java" in step.get("uses", "")]
     (run,) = [step for step in job["steps"] if step.get("name") == "Run benchmark"]
-    assert '"${{ matrix.benchmark }}" = "tpcdi"' in run["run"]
-    assert "allow_third_party_extensions=true" in run["run"]
+    assert "--phases generate,load,power" in run["run"]
+    assert "--ignore-memory-warnings" in run["run"]
+    assert "compare_cross_engine.py --seed-options" in run["run"]
+    for cell in seed_matrix(admitted_ci_cells()):
+        mode = cell["mode"] or None
+        assert (
+            tpcdi_refusal(platform=cell["platform"], mode=mode, phases=["generate", "load", "power"], official=False)
+            is None
+        )
+        assert "platform_options" not in cell
+
+
+@pytest.mark.parametrize(
+    ("statuses", "expected"),
+    [([], 1), (["ssb--duckdb--sf1.txt"], 1), (["tpcdi--postgresql--sf3.txt"], 0)],
+)
+def test_run_fails_when_requested_tpcdi_cells_did_not_run(tmp_path: Path, statuses: list[str], expected: int) -> None:
+    job = _workflow()["jobs"]["require-tpcdi-cells"]
+    assert job["needs"] == ["seed-tpcdi", "create-pr"]
+    assert job["if"].startswith("always() && ")
+    assert "github.event.inputs.benchmark == 'tpcdi'" in job["if"]
+    assert "github.event.inputs.benchmark == ''" in job["if"]
+    assert " / " not in job["name"]
+    (tmp_path / "seed-status").mkdir()
+    for name in statuses:
+        (tmp_path / "seed-status" / name).write_text("cell\teligible\n", encoding="utf-8")
+
+    script = {step["name"]: step["run"] for step in job["steps"] if "run" in step}["Fail when no TPC-DI cell ran"]
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=tmp_path, check=False)
+
+    assert result.returncode == expected
 
 
 def _stage_bundle(
@@ -140,6 +182,24 @@ def _stage_bundle(
         env=environment,
     )
     return process, destination
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_staging_refuses_a_cell_whose_plans_intake_would_refuse(tmp_path: Path, broken: bool) -> None:
+    primary = json.loads(SEED_PRIMARY.read_bytes())
+    plans = current_plans()
+    if broken:
+        next(iter(plans["queries"].values()))["plan"]["logical_root"]["operator_id"] = ""
+
+    process, destination = _stage_bundle(
+        tmp_path, primary, (".plans.json",), companion_payloads={".plans.json": plans}, producer="ci"
+    )
+
+    status = (tmp_path / "seed-status.txt").read_text(encoding="utf-8")
+    assert process.returncode == int(broken), process.stderr
+    assert f"eligible={str(not broken).lower()}" in (tmp_path / "github-output").read_text(encoding="utf-8")
+    assert ("plans_refused: bundle.plans.json" in status) is broken
+    assert (destination / "bundle.plans.json").is_file() is not broken
 
 
 def test_seed_workflow_never_stages_uncertain_bundles(tmp_path: Path) -> None:
@@ -553,6 +613,13 @@ def test_seed_corpus_pr_targets_develop() -> None:
     assert "--base release" not in run
 
 
+def test_seed_corpus_pr_opens_as_a_draft_on_the_seed_branch_prefix() -> None:
+    steps = _create_pr_steps()
+
+    assert "--draft" in steps["Open pull request"]
+    assert _rendered_head_branch(steps["Create PR branch and commit"]).startswith("chore/seed-corpus-")
+
+
 def test_seed_corpus_pr_regenerates_and_stages_inventory() -> None:
     steps = _workflow()["jobs"]["create-pr"]["steps"]
     names = [step.get("name") for step in steps]
@@ -707,12 +774,11 @@ def test_ledger_seed_gate_target_runs_the_publication_suites() -> None:
     assert re.search(r"^ledger-seed-recut:\n(?:\t.*\n)*\t\$\(MAKE\) ledger-seed-gates$", makefile, re.MULTILINE)
 
 
-def test_seed_pr_body_recuts_against_develop_after_merge() -> None:
+def test_seed_pr_body_describes_the_ledger_seed_against_develop() -> None:
     body = " ".join(_create_pr_steps()["Open pull request"].split())
 
     assert "re-cut against the current `develop` tip" in body
     assert "published-results" not in body
-    assert "After this PR merges into `develop`, run `make ledger-seed-recut`" in body
 
 
 def _local_run_payload() -> dict[str, Any]:
@@ -843,10 +909,10 @@ def test_a_run_with_no_status_artifact_is_not_verified(tmp_path: Path) -> None:
 
 def test_only_cells_without_plannable_queries_skip_plan_capture() -> None:
     workflow = _workflow()
-    entries = workflow["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    entries = _workflow()["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
     run_step = next(
         step["run"] for step in workflow["jobs"]["generate-seed-corpus"]["steps"] if step.get("name") == "Run benchmark"
     )
     assert 'if [ "${{ matrix.capture_plans }}" != "false" ]; then' in run_step
-    uncaptured = {(entry["benchmark"], entry["platform"]) for entry in entries if entry.get("capture_plans") is False}
-    assert uncaptured == {("tpcdi", "duckdb")}
+    assert not [entry for entry in entries if entry.get("capture_plans") is False]
+    assert all(cell["capture_plans"] is False for cell in seed_matrix(admitted_ci_cells()))

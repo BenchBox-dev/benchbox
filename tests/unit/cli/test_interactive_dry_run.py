@@ -342,6 +342,21 @@ class TestDisplayInteractivePreview:
         assert "s3://bucket/path" in result
         assert "30-60 minutes" in result
 
+    @pytest.mark.parametrize("codec", ["snappy", "zstd"])
+    def test_previewed_parquet_command_names_only_the_codec_it_writes(self, codec):
+        output = StringIO()
+        display_interactive_preview(
+            database_config=self._create_mock_database_config(),
+            benchmark_config=self._create_mock_benchmark_config(
+                compression_level=3, options={"table_format": "parquet", "table_format_compression": codec}
+            ),
+            phases=["power"],
+            console_obj=Console(file=output, width=200),
+        )
+        command = output.getvalue().split("Equivalent CLI command:")[1]
+        assert f"--table-format parquet:{codec}" in command
+        assert "--compression" not in command
+
     def test_preview_shows_cli_command(self):
 
         import re
@@ -498,6 +513,19 @@ class TestDisplayInteractivePreview:
         result = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
         assert "--table-format parquet" in result
 
+    def test_preview_shows_no_codec_for_a_format_without_one(self):
+        output = StringIO()
+        display_interactive_preview(
+            database_config=self._create_mock_database_config(),
+            benchmark_config=self._create_mock_benchmark_config(options={"table_format": "vortex"}),
+            phases=["power"],
+            console_obj=Console(file=output, width=200),
+        )
+        preview = output.getvalue()
+        format_row = next(line for line in preview.splitlines() if "Table Format:" in line)
+        assert "zstd" not in format_row
+        assert "--table-format vortex:" not in preview
+
     def test_preview_omits_format_when_not_set(self):
         import re
 
@@ -630,7 +658,7 @@ class TestDisplayInteractivePreviewAllParams:
             compress_data=True,
             compression_type="zstd",
             compression_level=9,
-            options={"table_format": "delta", "table_format_compression": "zstd"},
+            options={"table_format": "delta", "table_format_compression": "snappy"},
         )
 
         display_interactive_preview(
@@ -668,7 +696,7 @@ class TestDisplayInteractivePreviewAllParams:
         assert "--tuning tuned" in result
         assert "--seed 42" in result
         assert "--table-mode external" in result
-        assert "--table-format delta:zstd" in result
+        assert "--table-format delta:snappy" in result
         assert "--compression zstd:9" in result
         assert "--force all" in result
         assert "--official" in result
@@ -729,7 +757,7 @@ class TestDisplayInteractivePreviewAllParams:
             display_name="TPC-H",
             scale_factor=0.01,
             compress_data=False,
-            options={"table_format": "iceberg", "table_format_compression": "zstd"},
+            options={"table_format": "iceberg", "table_format_compression": "snappy"},
         )
 
         display_interactive_preview(
@@ -740,7 +768,7 @@ class TestDisplayInteractivePreviewAllParams:
         )
 
         result = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
-        assert "--table-format iceberg:zstd" in result
+        assert "--table-format iceberg:snappy" in result
 
 
 class TestPromptPhases:
@@ -1197,7 +1225,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["2", "2"]
         fmt, compression = prompt_table_format("duckdb")
         assert fmt == "parquet"
-        assert compression == "zstd"
+        assert compression == "snappy"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")
@@ -1217,7 +1245,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["4", "1"]
         fmt, compression = prompt_table_format("databricks")
         assert fmt == "delta"
-        assert compression == "snappy"
+        assert compression == "zstd"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")
@@ -1237,7 +1265,7 @@ class TestPromptTableFormat:
         mock_prompt.side_effect = ["2", "4"]
         fmt, compression = prompt_table_format("duckdb")
         assert fmt == "parquet"
-        assert compression is None
+        assert compression == "none"
 
     @patch("benchbox.cli.benchmarks.Prompt.ask")
     @patch("benchbox.cli.benchmarks.Confirm.ask")
@@ -1306,16 +1334,12 @@ class TestPromptPlatformOptions:
     def test_duckdb_memory_limit(self, mock_confirm, mock_prompt):
 
         mock_confirm.return_value = True
-        mock_prompt.side_effect = [
-            "arrow",
-            "16GB",
-            "",
-            "",
-            "",
-            "",
-        ]
+        mock_prompt.side_effect = lambda prompt, **kwargs: {
+            "Enter memory_limit": "16GB",
+            "Enter max_temp_directory_size": "4GB",
+        }.get(prompt, kwargs.get("default", ""))
         result = prompt_platform_options("duckdb")
-        assert "memory_limit" in result
+        assert result["max_temp_directory_size"] == "4GB"
         assert result["memory_limit"] == "16GB"
 
     @patch("benchbox.cli.benchmarks.Confirm.ask")

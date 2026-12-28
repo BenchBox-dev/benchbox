@@ -224,14 +224,17 @@ def test_scheduled_lane_fails_on_gate_failures_stays_private_and_preserves_failu
     report_job = workflow["jobs"]["report"]
     assert "github.event_name == 'schedule'" in report_job["if"]
     assert report_job["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
-    assert "timeout:qualification-report" in report_job["steps"][0]["run"]
     uploads = [step for step in job["steps"] if "upload-artifact@" in step.get("uses", "")]
     assert len(uploads) == 1 and uploads[0]["if"] == "always()"
     assert "*.jsonl" in uploads[0]["with"]["path"]
     assert "cache" not in uploads[0]["with"]["path"]
-    summary_step = job["steps"][-2]
+    steps = {step["name"]: step for step in job["steps"]}
+    summary_step = steps["Summarize qualification results"]
     assert summary_step["if"] == "always()" and "REPORT_OUTCOME" in summary_step["env"]
     assert "benchbox.core.tpcds.qualification.summary" in summary_step["run"]
+    cleanup = steps["Delete private qualification rows"]
+    assert cleanup["if"] == "always()" and "TPCDS_PRIVATE_ROWS_DIR" in cleanup["run"]
+    assert "private" not in uploads[0]["with"]["path"]
 
 
 def _appendix_fixture():
@@ -378,7 +381,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     monkeypatch.setattr(PolarsDataFrameAdapter, "load_benchmark_into_context", lambda *args, **kwargs: context)
     monkeypatch.setattr(runner, "STATEMENTS", ("1",))
     events = tmp_path / "first.jsonl"
-    assert runner.worker(job, "polars", events, data_dir) == 0
+    assert runner.worker(job, "polars", events, data_dir, tmp_path) == 0
     loaded_event = json.loads(events.read_text(encoding="utf-8").splitlines()[0])
     assert loaded_event["data_sha256"] == {
         "first/customer.dat": library.sha256(generated[0]),
@@ -393,7 +396,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     prepared["answers"]["1"].append(valid_answer)
     job.write_text(json.dumps(prepared), encoding="utf-8")
     malformed_events = tmp_path / "malformed.jsonl"
-    assert runner.worker(job, "polars", malformed_events, data_dir) == 1
+    assert runner.worker(job, "polars", malformed_events, data_dir, tmp_path) == 1
     malformed = json.loads(malformed_events.read_text(encoding="utf-8").splitlines()[-1])
     assert malformed["status"] == "error"
     assert malformed["dataframe_to_sql"] == result["dataframe_to_sql"]
@@ -406,13 +409,13 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
     prepared["answers"]["1"][0]["columns"] = ["C_CUSTOMER_ID"]
     prepared["answers"]["1"][0]["rows"] = [["wrong-customer"]]
     job.write_text(json.dumps(prepared), encoding="utf-8")
-    assert runner.worker(job, "polars", tmp_path / "wrong.jsonl", tmp_path / "data") == 1
+    assert runner.worker(job, "polars", tmp_path / "wrong.jsonl", tmp_path / "data", tmp_path) == 1
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: [generated[0], generated[0]])
     with pytest.raises(ValueError, match="Duplicate qualification data path"):
-        runner.worker(job, "polars", tmp_path / "duplicate.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "duplicate.jsonl", data_dir, tmp_path)
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: [[binary]])
     with pytest.raises(ValueError, match="not in the subpath"):
-        runner.worker(job, "polars", tmp_path / "outside.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "outside.jsonl", data_dir, tmp_path)
     monkeypatch.setattr(FixtureBenchmark, "generate_data", lambda self: generated)
     monkeypatch.setattr(
         FixtureBenchmark,
@@ -426,7 +429,7 @@ def test_worker_binds_real_query_1_and_detects_wrong_official_values(tmp_path, m
         ),
     )
     with pytest.raises(ValueError, match="Missing qualification schema table: customer"):
-        runner.worker(job, "polars", tmp_path / "missing-table.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "missing-table.jsonl", data_dir, tmp_path)
 
 
 def _native_worker_fixture(tmp_path, monkeypatch, manifest_backend):
@@ -487,7 +490,7 @@ def _native_worker_fixture(tmp_path, monkeypatch, manifest_backend):
 def test_native_worker_does_not_require_dbgen_version_rows(tmp_path, monkeypatch):
     job, data_dir, loaded_tables, stop = _native_worker_fixture(tmp_path, monkeypatch, "benchbox-datagen")
     with pytest.raises(stop):
-        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir, tmp_path)
     assert len(loaded_tables) == 24
     assert "dbgen_version" not in loaded_tables
 
@@ -495,16 +498,18 @@ def test_native_worker_does_not_require_dbgen_version_rows(tmp_path, monkeypatch
 def test_worker_refuses_data_from_a_different_generator_than_prepared(tmp_path, monkeypatch):
     job, data_dir, _, _ = _native_worker_fixture(tmp_path, monkeypatch, "legacy")
     with pytest.raises(ValueError, match="Qualification data came from legacy"):
-        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir)
+        runner.worker(job, "polars", tmp_path / "events.jsonl", data_dir, tmp_path)
 
 
 @pytest.mark.parametrize("table_changed", [False, True])
 def test_engine_identity_records_generator_metadata_but_rejects_schema_table_drift(
     tmp_path, monkeypatch, table_changed
 ):
+    from benchbox.core.dataframe import capabilities
     from benchbox.core.tpcds.schema.registry import TABLES
     from benchbox.core.tpcds.schema.tables import DBGEN_VERSION
 
+    monkeypatch.setattr(capabilities, "MEASURED_PEAKS", {})
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     table_files = {}
@@ -555,7 +560,7 @@ def test_engine_identity_records_generator_metadata_but_rejects_schema_table_dri
     monkeypatch.setattr(
         runner, "_ENGINES", {name: definition for name, definition in runner._ENGINES.items() if name != "datafusion"}
     )
-    assert runner.main(["--output-dir", str(tmp_path)]) == int(table_changed)
+    assert runner.main(["--output-dir", str(tmp_path), "--private-dir", f"{tmp_path}-private"]) == int(table_changed)
     events = [json.loads(line) for line in (tmp_path / "pandas.jsonl").read_text().splitlines()]
     assert any(event["event"] == "generation_metadata_difference" for event in events)
     assert any(event["event"] == "input_drift" for event in events) == table_changed
@@ -628,67 +633,78 @@ def test_kill_worker_tolerates_a_worker_that_already_exited(monkeypatch):
     assert process.waited
 
 
-@pytest.mark.parametrize(
-    ("steps", "expect_create"),
-    [
-        ([{"name": "Run qualification report"}], True),
-        ([], False),
-    ],
-)
-def test_qualification_report_job_elevates_timeout_cancelled_run_to_incident(
-    tmp_path: Path, steps: list[dict[str, str]], expect_create: bool
-) -> None:
-    import os
-    import shutil
-    import sys
-
-    from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
-
-    skip_without_posix_shell()
-    if shutil.which("jq") is None:
-        pytest.skip("report execution requires jq")
-    workflow = yaml.safe_load(
-        (Path(__file__).resolve().parents[4] / ".github/workflows/tpcds-official-qualification.yml").read_text(
-            encoding="utf-8"
+def _fake_supervise(spawned):
+    def fake(command, events, log, query_seconds, overall_seconds, max_rss_bytes=0):
+        if "--prepare-worker" in command:
+            (events.parent / "inputs.json").write_text("{}", encoding="utf-8")
+            return 0
+        engine = command[command.index("--worker") + 1]
+        spawned.append(engine)
+        hashes = {"store.dat": "a"}
+        runner.emit(
+            events,
+            {"event": "loaded", "engine": engine, "table_data_sha256": hashes, "generator_metadata_sha256": {}},
         )
+        for query in library.STATEMENTS:
+            runner.emit(events, {"event": "query_result", "engine": engine, "query": query})
+        return 0
+
+    return fake
+
+
+def _run_main(tmp_path, monkeypatch, cap_gib):
+    spawned = []
+    monkeypatch.setenv("BENCHBOX_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(runner, "supervise", _fake_supervise(spawned))
+    code = runner.main(
+        ["--output-dir", str(tmp_path), "--private-dir", f"{tmp_path}-private", "--max-rss-gib", str(cap_gib)]
     )
-    calls_path = tmp_path / "gh-calls.jsonl"
-    gh = tmp_path / "gh"
-    gh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, os, sys\n"
-        "from pathlib import Path\n"
-        "args = sys.argv[1:]\n"
-        "with Path(os.environ['GH_CALLS']).open('a', encoding='utf-8') as out:\n"
-        "    out.write(json.dumps(args) + '\\n')\n"
-        "if args[:1] == ['api']:\n"
-        "    print(os.environ['RUN_JOBS_JSON'])\n",
-        encoding="utf-8",
+    records = [json.loads(line) for line in (tmp_path / "summary.jsonl").read_text(encoding="utf-8").splitlines()]
+    return code, spawned, {r["engine"]: r for r in records if r["event"] == "engine_result"}
+
+
+def test_runner_refuses_pandas_without_spawning_when_the_measured_floor_exceeds_the_cap(tmp_path, monkeypatch):
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 0
+    assert spawned == ["polars", "datafusion"]
+    pandas = results["pandas"]
+    assert pandas["status"] == "not_qualified" and pandas["completed"] == 0
+    assert pandas["required_bytes"] == 9_684_066_304 and pandas["cap_bytes"] == 9 * 1024**3
+    assert pandas["measurement"] == {"run_id": "49206511442", "date": "2026-12-14"}
+    assert results["polars"]["status"] == results["datafusion"]["status"] == "match"
+    event = json.loads((tmp_path / "pandas.jsonl").read_text(encoding="utf-8"))
+    assert event["event"] == "not_qualified" and event["required_bytes"] == 9_684_066_304
+
+
+def test_runner_spawns_pandas_when_the_cap_exceeds_the_measured_floor(tmp_path, monkeypatch):
+    from benchbox.core.dataframe import capabilities
+
+    lower = capabilities.MeasuredPeak(peak_bytes=8 * 1024**3, run_id="r", date="d")
+    monkeypatch.setitem(
+        capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0), lower
     )
-    gh.chmod(0o755)
-    script = workflow["jobs"]["report"]["steps"][0]["run"]
-    result = run_posix_shell(
-        'set -eo pipefail\nexport PATH="$PWD:$PATH"\n' + script,
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "GH_CALLS": str(calls_path),
-            "RUN_JOBS_JSON": json.dumps([{"name": "qualification-report", "conclusion": "cancelled", "steps": steps}]),
-            "JOB_RESULT": "cancelled",
-            "GITHUB_REPOSITORY": "example/repo",
-            "GITHUB_RUN_ID": "123",
-            "GITHUB_SHA": "abc",
-            "RUN_URL": "https://example.test/run/123",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8").splitlines()]
-    creates = [args for args in calls if args[:2] == ["issue", "create"]]
-    if expect_create:
-        assert len(creates) == 1
-        assert "timeout:qualification-report" in creates[0][creates[0].index("--body") + 1]
-    else:
-        assert creates == []
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 0
+    assert spawned == ["polars", "pandas", "datafusion"]
+    assert results["pandas"]["status"] == "match"
+
+
+def test_runner_fails_when_no_engine_qualifies(tmp_path, monkeypatch):
+    from benchbox.core.dataframe import capabilities
+
+    peak = capabilities.MEASURED_PEAKS[(capabilities.OFFICIAL_QUALIFICATION, "tpcds", "pandas", 1.0)]
+    for engine in ("polars", "datafusion"):
+        monkeypatch.setitem(
+            capabilities.MEASURED_PEAKS, (capabilities.OFFICIAL_QUALIFICATION, "tpcds", engine, 1.0), peak
+        )
+    code, spawned, results = _run_main(tmp_path, monkeypatch, 9)
+    assert code == 1
+    assert spawned == []
+    assert {result["status"] for result in results.values()} == {"not_qualified"}
+
+
+def test_runner_never_refuses_on_a_modeled_estimate_alone(monkeypatch):
+    assert runner.measured_floor("polars", 1) is None
+    assert runner.measured_floor("datafusion", 1) is None
+    assert runner.measured_floor("pandas", 10 * 1024**3) is None
