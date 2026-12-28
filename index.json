@@ -50177,9 +50177,9 @@
     },
     "native-harness-and-test-consolidation-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T04:49:25Z",
-        "generation": "f7636a4b75374e419bc7ae3cd1045c2f",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:16Z",
+        "generation": "f36abb31e2ff4a6f86c97220246f2533",
+        "renewals": 1,
         "worker": "native-datagen-adopt"
       },
       "needs": [
