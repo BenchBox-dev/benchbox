@@ -44,6 +44,9 @@ class ConnectionLifecycleMixin:
     _creation_connection: Any = None
     _creation_namespace: tuple[str, ...] = ()
     _new_marker_connection: Any = None
+    _new_marker_namespace: tuple[str, ...] = ()
+    _deferred_marker = False
+    _pending_marker_commit = True
     marks_server_database = False
     guards_unmarked_tables = False
     resets_tables_in_place = False
@@ -466,7 +469,7 @@ class ConnectionLifecycleMixin:
             self.logger.error(f"Failed to remove database: {e}")
             raise RuntimeError(f"Could not remove existing database: {e}") from e
 
-    def write_database_marker(self, connection: Any, *, commit_marker: bool = True) -> None:
+    def write_database_marker(self, connection: Any, *, commit_marker: bool = True, defer: bool = False) -> None:
         if self.dry_run or getattr(self, "dry_run_mode", False):
             return
         if self.database_marker_write_sql:
@@ -477,11 +480,9 @@ class ConnectionLifecycleMixin:
             and getattr(self, "table_mode", "native") != "external"
             and not getattr(self, "skip_database_management", False)
         ):
-            self._mark_new_server_database(connection, commit_marker=commit_marker)
+            self._mark_new_server_database(connection, commit_marker=commit_marker, defer=defer)
 
-    def _mark_new_server_database(self, connection: Any, *, commit_marker: bool) -> None:
-        from benchbox.core.tuning.metadata import TuningMetadataManager
-
+    def _mark_new_server_database(self, connection: Any, *, commit_marker: bool, defer: bool) -> None:
         self._create_database_container(connection)
         try:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
@@ -501,21 +502,27 @@ class ConnectionLifecycleMixin:
                 and not self._unrelated_tables(existing)
                 and not self.unlisted_objects_in_database(connection)
             ):
-                TuningMetadataManager(self, connection=connection).create_marker_table(
-                    DATABASE_MARKER, schema=self._marker_table_schema()
-                )
-                if commit_marker:
-                    self._commit_if_supported(connection)
-                self._new_marker_connection = connection
+                raw = self._raw_schema_connection(connection)
+                namespace = self._creation_target(raw)
+                if not self._marker_is_pending(raw):
+                    if not defer:
+                        self._publish_server_marker(raw, commit_marker)
+                    self._new_marker_connection = raw
+                    self._new_marker_namespace = namespace
+                    self._deferred_marker = defer
+                    self._pending_marker_commit = commit_marker
                 marked = True
         except Exception as e:
             self.logger.debug(f"Could not mark the database: {e}")
         if not marked:
-            self.logger.warning(
-                "Could not mark this database as made by BenchBox. If this load is interrupted, the next run "
-                "will not replace its tables. In that case use another database name"
-                f"{self._replacement_advice('replace them')}"
-            )
+            self._warn_unmarked_database()
+
+    def _warn_unmarked_database(self) -> None:
+        self.logger.warning(
+            "Could not mark this database as made by BenchBox. If this load is interrupted, the next run "
+            "will not replace its tables. In that case use another database name"
+            f"{self._replacement_advice('replace them')}"
+        )
 
     def _replacement_advice(self, action: str) -> str:
         if self.manual_drop_hint:
@@ -561,7 +568,7 @@ class ConnectionLifecycleMixin:
         previous = getattr(self, "benchmark_instance", None)
         self.benchmark_instance = benchmark
         try:
-            self.write_database_marker(connection, commit_marker=commit_marker)
+            self.write_database_marker(connection, commit_marker=commit_marker, defer=True)
             unmarked_mode = getattr(self, "table_mode", "native") == "external" or getattr(
                 self, "skip_database_management", False
             )
@@ -574,21 +581,41 @@ class ConnectionLifecycleMixin:
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
         return tuple(str(getattr(self, key, "")) for key in ("project_id", "dataset_id", "database", "schema"))
 
-    def _scope_created_tables(self, connection: Any) -> None:
-        from benchbox.core.tuning.applied_ledger import RecordingConnection
+    @staticmethod
+    def _query_creation_target(connection: Any, sql: str) -> tuple[str, ...]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(sql)
+            row = cursor.fetchone()
+            if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
+                return tuple(row)
+            return ()
+        finally:
+            cursor.close()
 
-        if isinstance(connection, RecordingConnection):
-            connection = connection._conn
+    @staticmethod
+    def _raw_schema_connection(connection: Any) -> Any:
+        from benchbox.core.tuning.applied_ledger import RecordingConnection
+        from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
+
+        while isinstance(connection, (RecordingConnection, PlatformAdapterConnection)):
+            connection = connection._conn if isinstance(connection, RecordingConnection) else connection.connection
+        return connection
+
+    def _scope_created_tables(self, connection: Any) -> None:
+        connection = self._raw_schema_connection(connection)
         namespace = self._creation_target(connection)
         if self._creation_connection is not connection or self._creation_namespace != namespace:
             self._session_created_tables = frozenset()
             self._creation_connection = connection
             self._creation_namespace = namespace
 
-    def remember_created_table(self, statement: str, *, created: Callable[[], bool] | None = None) -> None:
+    def remember_created_table(self, statement: str, *, created: Callable[[], bool] | None = None) -> str | None:
         match = _CREATED_TABLE_RE.match(split_leading_sql_comments(statement)[1].lstrip())
         if match and (not match[1] or (created is not None and created())):
             self.remember_created_table_name(match[2])
+            return match[2]
+        return None
 
     def remember_created_table_name(self, name: str) -> None:
         if self._creation_namespace:
@@ -604,26 +631,80 @@ class ConnectionLifecycleMixin:
             return
         if existing is None:
             existing = {name.lower() for name in self._get_existing_tables(connection)}
-        if not self._proves_ownership(connection, existing):
+        if self._marker_is_pending(connection) or not self._proves_ownership(connection, existing):
             self._refuse_to_replace(unproven)
 
-    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
-        if not self.force_recreate and self._new_marker_connection is connection:
-            from benchbox.core.tuning.metadata import TuningMetadataManager
+    def _marker_is_pending(self, connection: Any) -> bool:
+        raw = self._raw_schema_connection(connection)
+        return (
+            raw is not None
+            and self._new_marker_connection is raw
+            and self._new_marker_namespace == self._creation_target(raw)
+        )
 
-            marker = DATABASE_MARKER
-            if schema := self._marker_table_schema():
-                marker = f"{schema}.{marker}"
-            TuningMetadataManager(self, connection=connection)._create_table(f"DROP TABLE IF EXISTS {marker}")
+    @staticmethod
+    def nonreplacing_schema_statement(statement: str) -> str:
+        prefix, sql = split_leading_sql_comments(statement)
+        return prefix + re.sub(
+            r"^(\s*CREATE)(?:\s+OR\s+REPLACE)?(\s+TABLE\b)(?:\s+IF\s+NOT\s+EXISTS\b)?",
+            r"\1\2",
+            sql,
+            flags=re.IGNORECASE,
+        )
+
+    def nonreplacing_schema_sql(self, sql: str, dialect: str) -> str:
+        from benchbox.utils.dialect_utils import split_sql_statements
+
+        return ";\n".join(self.nonreplacing_schema_statement(stmt) for stmt in split_sql_statements(sql, dialect))
+
+    def may_replace_schema_tables(self, connection: Any) -> bool:
+        if self.force_recreate:
+            return True
+        if self.is_dry_run or self._marker_is_pending(connection):
+            return False
+        return DATABASE_MARKER in {name.lower() for name in self._get_existing_tables(connection)}
+
+    def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        TuningMetadataManager(self, connection=connection).create_marker_table(
+            DATABASE_MARKER, schema=self._marker_table_schema()
+        )
+        if should_commit:
+            self._commit_if_supported(connection)
+
+    def _finish_pending_marker(self, connection: Any) -> None:
+        if self._marker_is_pending(connection):
+            if self._deferred_marker:
+                try:
+                    self._publish_server_marker(self._raw_schema_connection(connection), self._pending_marker_commit)
+                except Exception as error:
+                    self.logger.debug(f"Could not mark the database: {error}")
+                    self._warn_unmarked_database()
             self._new_marker_connection = None
-            self._refuse_to_replace({table_name.strip('"`').lower()})
+
+    def _discard_pending_marker(self, connection: Any) -> None:
+        if not self._marker_is_pending(connection):
+            return
+        if self._deferred_marker:
+            self._new_marker_connection = None
+            return
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        marker = DATABASE_MARKER
+        if schema := self._marker_table_schema():
+            marker = f"{schema}.{marker}"
+        TuningMetadataManager(self, connection=connection)._create_table(f"DROP TABLE IF EXISTS {marker}")
+        self._new_marker_connection = None
+
+    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
         self.require_ownership(connection, (table_name,), existing)
 
     def require_ownership_to_overwrite(self, connection: Any, table_names: Iterable[str]) -> None:
         if self.is_dry_run:
             return
         existing = {name.lower() for name in self._get_existing_tables(connection)}
-        self.require_ownership(connection, {name.lower() for name in table_names} & existing, existing)
+        self.require_ownership(connection, table_names, existing)
 
     @staticmethod
     def _commit_if_supported(connection: Any) -> None:

@@ -435,9 +435,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         self._table_column_cache: dict[str, frozenset[str]] = {}
         self._decimal_columns: frozenset[str] = frozenset()
 
-    def write_database_marker(self, connection: Any, *, commit_marker: bool = True) -> None:
+    def write_database_marker(self, connection: Any, *, commit_marker: bool = True, defer: bool = False) -> None:
         if not self.is_dry_run:
-            self._mark_new_server_database(connection, commit_marker=commit_marker)
+            self._mark_new_server_database(connection, commit_marker=commit_marker, defer=defer)
 
     def _replacement_advice(self, action: str) -> str:
         return f" (on QuestDB, another server), or re-run with --force datagen to {action}."
@@ -627,7 +627,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         try:
             if not self.is_dry_run and not getattr(self, "database_was_reused", False):
                 self.benchmark = self.benchmark_instance = benchmark
-                self.write_database_marker(connection)
+                self.write_database_marker(connection, defer=True)
                 benchmark_tables = getattr(benchmark, "tables", None)
                 candidates = list(benchmark_tables) if isinstance(benchmark_tables, dict) else []
                 candidates.extend(name for stmt in statements for name in [self._extract_table_name(stmt)] if name)
@@ -641,7 +641,11 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                         f"Pre-dropping {len(droppable)} benchmark table(s) before schema creation: "
                         f"{', '.join(droppable)}"
                     )
+                existing = set(self._get_existing_tables(connection))
                 for table_name in droppable:
+                    if not self.force_recreate and table_name.lower() not in existing:
+                        continue
+                    self.require_ownership_to_drop(connection, table_name, existing)
                     try:
                         self.log_notice(f'Dropping table if it exists: "{table_name}"')
                         cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
@@ -677,6 +681,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 for statement in to_run:
                     try:
                         cursor.execute(statement)
+                        name = self.remember_created_table(statement)
+                        if name is not None:
+                            self._record_primitive_table_created(benchmark, connection, name)
                     except Exception as e:
                         if statement.strip().upper().startswith("CREATE TABLE"):
                             critical_failures.append((statement[:80], str(e)))

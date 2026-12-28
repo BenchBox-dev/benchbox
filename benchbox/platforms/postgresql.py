@@ -450,7 +450,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             cursor.close()
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
-        connection.rollback()
         return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
 
     def drop_database(
@@ -640,6 +639,9 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.rollback()
                     self.logger.error(f"Schema statement failed even without FK constraints: {e2}")
                     raise
+            name = self.remember_created_table(stmt)
+            if name is not None:
+                self._record_primitive_table_created(benchmark, connection, name)
             for child in partition_children:
                 cursor.execute(child)
 

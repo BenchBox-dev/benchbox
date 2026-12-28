@@ -200,6 +200,65 @@ def test_tables_created_in_a_shared_database_load_again_in_the_same_session_only
     assert server.tables["someone_elses"] == ["row"]
 
 
+def test_a_catalog_miss_does_not_authorize_bigquery_overwrite(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("benchbox.platforms.bigquery.bigquery", MagicMock())
+    server = _Server({"orders": ["mine"]})
+    adapter = _bigquery(monkeypatch, server)
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: [])
+    data = tmp_path / "orders.tbl"
+    data.write_text("1|\n")
+    source = DataSource(source_type="test", tables={"orders": [data]})
+    monkeypatch.setattr(adapter, "_resolve_data_files", lambda *_: source)
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter.load_data(SimpleNamespace(), server, tmp_path)
+    assert server.tables["orders"] == ["mine"]
+
+
+def test_bigquery_load_cannot_fall_back_from_created_uppercase_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("benchbox.platforms.bigquery.bigquery", MagicMock())
+    adapter = BigQueryAdapter(project_id="p", dataset_id="d")
+    server = _Server({"orders": ["mine"]})
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: ["orders"])
+    monkeypatch.setattr(adapter, "_resolve_target_table", lambda *_: ("orders", "lowercase_table"))
+    adapter._scope_created_tables(server)
+    adapter.remember_created_table_name("ORDERS")
+    data = tmp_path / "orders.tbl"
+    data.write_text("1|\n")
+
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter._load_table_direct(server, "orders", [data])
+
+    assert server.tables["orders"] == ["mine"]
+
+
+def test_snowflake_load_cannot_fall_back_from_created_uppercase_name(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("benchbox.platforms.snowflake.check_platform_dependencies", lambda *a, **k: (True, []))
+    server = _Server({"orders": ["mine"]})
+    adapter = _snowflake(monkeypatch, server)
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: ["orders"])
+    adapter._scope_created_tables(server)
+    adapter.remember_created_table_name("ORDERS")
+    data = tmp_path / "orders.tbl"
+    data.write_text("1|\n")
+    execute = server.execute
+
+    def missing_stage(sql: str, params: Any = None) -> None:
+        if sql.startswith("PUT") and "@%ORDERS" in sql:
+            raise RuntimeError("does not exist or not authorized")
+        execute(sql, params)
+
+    monkeypatch.setattr(server, "execute", missing_stage)
+    with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
+        adapter._load_table_from_stage(server, "orders", "ORDERS", [data], connection=server)
+
+    assert server.tables["orders"] == ["mine"]
+
+
 def test_snowflake_create_proof_does_not_follow_connection_to_another_schema(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

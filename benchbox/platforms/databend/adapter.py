@@ -302,7 +302,9 @@ class DatabendAdapter(PlatformAdapter):
                         connection.exec(statement)
                     else:
                         raise
-                self.remember_created_table(statement)
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
             self.logger.info("Schema created")
 

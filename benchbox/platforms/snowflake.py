@@ -1022,15 +1022,7 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor.close()
 
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        cursor = connection.cursor()
-        try:
-            cursor.execute("SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
-            row = cursor.fetchone()
-            if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
-                return tuple(row)
-            return ()
-        finally:
-            cursor.close()
+        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         self._guard_greybeam_database_write()
@@ -1049,7 +1041,7 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             self._create_database_container(connection)
 
-            if self._should_skip_schema_creation(benchmark, connection):
+            if not self._marker_is_pending(connection) and self._should_skip_schema_creation(benchmark, connection):
                 elapsed_time = elapsed_seconds(start_time)
                 self.log_operation_complete(
                     "Snowflake schema creation", details=f"Skipped (existing data is valid) in {elapsed_time:.2f}s"
@@ -1066,9 +1058,10 @@ class SnowflakeAdapter(PlatformAdapter):
 
             from benchbox.platforms.cloud_shared import split_leading_sql_comments
 
+            replace = self.may_replace_schema_tables(connection)
             statements = [
-                statement
-                for statement in translate_ddl(schema_sql, self.get_target_dialect(), or_replace=True)
+                statement if replace else self.nonreplacing_schema_statement(statement)
+                for statement in translate_ddl(schema_sql, self.get_target_dialect(), or_replace=replace)
                 if split_leading_sql_comments(statement)[1].strip()
             ]
 
@@ -1081,7 +1074,9 @@ class SnowflakeAdapter(PlatformAdapter):
             for i, statement in enumerate(statements, 1):
                 self.log_very_verbose(f"Executing statement {i}/{len(statements)}: {statement[:100]}...")
                 cursor.execute(statement)
-                self.remember_created_table(statement, created=created_table)
+                name = self.remember_created_table(statement, created=created_table)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
             self.log_verbose("Schema created successfully")
 
@@ -1119,7 +1114,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
             def load_one(table_name: str, valid_files: list[Path]) -> int:
                 return self._load_table_from_stage(
-                    cursor, table_name, table_name.upper(), valid_files, data_source, benchmark
+                    cursor, table_name, table_name.upper(), valid_files, data_source, benchmark, connection=connection
                 )
 
             def on_table_loaded(table_name: str, table_name_upper: str, row_count: int) -> None:
@@ -1511,7 +1506,13 @@ class SnowflakeAdapter(PlatformAdapter):
         valid_files: list[Path],
         data_source: DataSource | None = None,
         benchmark: Any = None,
+        *,
+        connection: Any = None,
     ) -> int:
+        def require_fallback_ownership() -> None:
+            if connection is not None and not self.may_replace_schema_tables(connection):
+                self._refuse_to_replace({table_name})
+
         stage_name = f"@%{table_name_upper}"
         target_table = table_name_upper
         self.log_very_verbose(f"Using stage: {stage_name}")
@@ -1537,6 +1538,7 @@ class SnowflakeAdapter(PlatformAdapter):
                     cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
                 except Exception as e:
                     if "does not exist or not authorized" in str(e):
+                        require_fallback_ownership()
                         stage_name = f'@%"{table_name}"'
                         target_table = f'"{table_name}"'
                         cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
@@ -1573,6 +1575,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 cursor.execute(copy_command)
             except Exception as e:
                 if target_table != f'"{table_name}"' and "does not exist or not authorized" in str(e):
+                    require_fallback_ownership()
                     target_table = f'"{table_name}"'
                     copy_command = f"""
                     COPY INTO {target_table}

@@ -94,9 +94,13 @@ def _interrupted_load(storage: Path, monkeypatch: pytest.MonkeyPatch, **config: 
 
     def create_one_table(benchmark: Any, connection: sqlite3.Connection) -> float:
         connection.execute("CREATE TABLE orders (id INTEGER)")
+        return 0.0
+
+    def interrupt(*args: Any) -> Any:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(adapter, "create_schema", create_one_table)
+    monkeypatch.setattr(adapter, "load_data", interrupt)
     with pytest.raises(KeyboardInterrupt):
         adapter.open_loaded_database(adapter.benchmark_instance)
     return adapter
@@ -174,10 +178,11 @@ def _next_run_after_an_interrupted_load(storage: Path, benchmark_class: type) ->
     benchmark = benchmark_class(scale_factor=1.0, output_dir=storage.parent / "data")
     adapter.benchmark_instance = next_run.benchmark_instance = benchmark
 
-    def interrupt(benchmark: Any, connection: sqlite3.Connection) -> float:
+    def interrupt(*args: Any) -> Any:
         raise KeyboardInterrupt
 
-    adapter.create_schema = interrupt
+    adapter.create_schema = lambda benchmark, connection: 0.0
+    adapter.load_data = interrupt
     with pytest.raises(KeyboardInterrupt):
         adapter.open_loaded_database(benchmark)
     assert _tables(storage) == {"benchbox_database_marker"}
@@ -480,6 +485,25 @@ def test_an_interrupted_load_is_replaced_by_the_next_run(tmp_path: Path, monkeyp
 
     assert len(adapter.drop_calls) == 1
     assert _sql(storage, "SELECT count(*) FROM sqlite_master") == [(0,)]
+
+
+def test_an_interrupted_schema_preserves_ambiguous_tables(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    adapter = _ServerAdapter(storage)
+
+    def interrupt(benchmark: Any, connection: sqlite3.Connection) -> float:
+        connection.execute("CREATE TABLE orders (id INTEGER)")
+        raise KeyboardInterrupt
+
+    adapter.create_schema = interrupt
+    with pytest.raises(KeyboardInterrupt):
+        adapter.open_loaded_database(adapter.benchmark_instance)
+
+    next_run = _ServerAdapter(storage)
+    with pytest.raises(RuntimeError, match="no BenchBox marker"):
+        next_run.create_connection()
+    assert next_run.drop_calls == []
+    assert _tables(storage) == {"orders"}
 
 
 def test_force_replaces_a_database_without_a_marker(tmp_path: Path) -> None:

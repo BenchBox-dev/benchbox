@@ -55,7 +55,7 @@ class _StatefulConn:
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
 
         if sql_clean.startswith("SELECT source_digest, scale, spec_version, created_at FROM"):
-            return SimpleNamespace(fetchall=lambda: [("unfinished", "0.01", "1", "2026-08-05T00:00:00Z")])
+            return SimpleNamespace(fetchall=lambda: [("0" * 64, "0.01", "1", "2026-08-05T00:00:00Z")])
 
         m = re.search(r"SELECT COUNT\(\*\) FROM \"?([a-zA-Z0-9_]+)\"?", sql_clean)
         if m:
@@ -66,7 +66,7 @@ class _StatefulConn:
 
         m = re.search(r'DROP TABLE IF EXISTS "?([a-zA-Z0-9_]+)"?', sql_clean)
         if m:
-            self.counts[m.group(1)] = 0
+            self.counts.pop(m.group(1), None)
             return SimpleNamespace(fetchone=lambda: None, fetchall=list)
 
         m = re.search(r'INSERT INTO "?([a-zA-Z0-9_]+)"? SELECT .+? FROM "?([a-zA-Z0-9_]+)"?', sql_clean)

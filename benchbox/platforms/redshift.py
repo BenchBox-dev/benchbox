@@ -1208,13 +1208,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     table_name = self._extract_table_name(statement)
                     if table_name:
                         table_name_lower = table_name.strip('"').lower()
-                        if table_name_lower in existing:
+                        if self.force_recreate or table_name_lower in existing:
                             self.require_ownership_to_drop(connection, table_name_lower, existing)
-                        drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
-                        self.log_notice(f"Executing destructive schema reset: {drop_statement}")
-                        cursor.execute(drop_statement)
+                            drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
+                            self.log_notice(f"Executing destructive schema reset: {drop_statement}")
+                            cursor.execute(drop_statement)
 
                 cursor.execute(statement)
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
                 self.logger.info(f"Executed schema statement: {statement[:100]}...")
 
             self.logger.info("Schema created")
@@ -2365,6 +2368,9 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             return self._native_tables(cursor)
         finally:
             cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
 
     def _native_tables(self, cursor: Any) -> list[str]:
         cursor.execute(

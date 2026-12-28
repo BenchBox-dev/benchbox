@@ -1035,9 +1035,8 @@ class TestSetupAndTeardown:
 
     def test_teardown_drops_tables(self, wp_benchmark):
 
-        wp_benchmark._staging_ownership_recorded = lambda _connection: True
         mock_conn = Mock()
-        mock_conn.execute.return_value.fetchall.return_value = []
+        mock_conn.execute.return_value.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
 
         wp_benchmark.teardown(mock_conn)
 
@@ -1069,8 +1068,6 @@ class TestSetupAndTeardown:
 
     def test_setup_uses_datafusion_dialect_for_staging_tables(self, wp_benchmark, monkeypatch):
 
-        wp_benchmark._staging_ownership_recorded = lambda _connection: True
-
         class _Result:
             def __init__(self, row=(1,)):
                 self._row = row
@@ -1083,7 +1080,7 @@ class TestSetupAndTeardown:
 
         mock_conn = Mock()
         mock_conn.execute.return_value = _Result((1,))
-        monkeypatch.setattr(wp_benchmark, "_table_exists", lambda conn, table_name: False)
+        monkeypatch.setattr(wp_benchmark, "_staging_table_present", lambda conn, table_name: False)
 
         requested_dialects: list[str] = []
 
@@ -1454,7 +1451,18 @@ def fast_conn():
     conn = MagicMock()
     conn.execute.return_value = MagicMock()
     conn.execute.return_value.fetchone.return_value = (100,)
-    conn.execute.return_value.fetchall.return_value = [("unfinished", "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    cursor = conn.execute.return_value
+    cursor.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    dropped = set()
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE IF EXISTS "):
+            dropped.add(sql.split()[-1])
+        elif sql.startswith("SELECT 1 FROM ") and (table := sql.split()[3]) in dropped:
+            raise RuntimeError(f"table {table} does not exist")
+        return cursor
+
+    conn.execute.side_effect = execute
     return conn
 
 
@@ -1469,7 +1477,6 @@ def test_generate_data_calls_generator_and_returns_list(fast_bench):
 
 
 def test_setup_success_creates_and_populates_tables(fast_bench, fast_conn):
-    fast_bench._staging_ownership_recorded = lambda _connection: True
     with (
         patch.object(fast_bench, "_acquire_setup_lock", return_value=True),
         patch.object(fast_bench, "_release_setup_lock"),
@@ -1721,13 +1728,18 @@ def test_populate_staging_tables_required_empty_source_raises(fast_bench):
         fast_bench._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
 
-def test_reset_truncate_exception_is_silenced(fast_bench):
-    fast_bench._staging_ownership_recorded = lambda _connection: True
-    conn = MagicMock()
-    conn.execute.side_effect = Exception("TRUNCATE not supported")
+def test_reset_truncate_exception_is_silenced(fast_bench, fast_conn):
+    result = fast_conn.execute.return_value
+
+    def execute(sql):
+        if sql.startswith("TRUNCATE TABLE"):
+            raise RuntimeError("TRUNCATE not supported")
+        return result
+
+    fast_conn.execute.side_effect = execute
 
     with patch.object(fast_bench, "_populate_staging_tables"):
-        fast_bench.reset(conn)
+        fast_bench.reset(fast_conn)
 
 
 def test_is_setup_returns_true_when_all_tables_populated(fast_bench, fast_conn):

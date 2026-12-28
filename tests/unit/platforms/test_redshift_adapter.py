@@ -2324,6 +2324,7 @@ class TestSchemaDdl:
     def _executed(self, ddl):
         adapter = _make_adapter()
         cursor = MagicMock()
+        cursor.fetchall.return_value = [("benchbox_database_marker",), ("orders",)]
         connection = MagicMock()
         connection.cursor.return_value = cursor
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):

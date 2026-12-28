@@ -621,7 +621,18 @@ class TestPopulateStagingTables:
 def _owned_connection():
     connection = MagicMock()
     connection.execute.return_value.fetchone.return_value = (1,)
-    connection.execute.return_value.fetchall.return_value = [("unfinished", "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    cursor = connection.execute.return_value
+    cursor.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    dropped = set()
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE IF EXISTS "):
+            dropped.add(sql.split()[-1])
+        elif sql.startswith("SELECT 1 FROM ") and (table := sql.split()[3]) in dropped:
+            raise RuntimeError(f"table {table} does not exist")
+        return cursor
+
+    connection.execute.side_effect = execute
     return connection
 
 
@@ -650,7 +661,6 @@ class TestSetup:
         conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (5,)
 
-        wp._staging_ownership_recorded = lambda _connection: True
         with (
             patch.object(wp, "_acquire_setup_lock", return_value=True),
             patch.object(wp, "_release_setup_lock"),
@@ -750,10 +760,15 @@ class TestReset:
             mock_pop.assert_called_once()
 
     def test_handles_truncate_exception(self, wp):
-        conn = MagicMock()
-        conn.execute.side_effect = Exception("truncate not supported")
+        conn = _owned_connection()
+        result = conn.execute.return_value
 
-        wp._staging_ownership_recorded = lambda _connection: True
+        def execute(sql):
+            if sql.startswith("TRUNCATE TABLE"):
+                raise RuntimeError("truncate not supported")
+            return result
+
+        conn.execute.side_effect = execute
         with patch.object(wp, "_populate_staging_tables", return_value={}):
             wp.reset(conn)
 

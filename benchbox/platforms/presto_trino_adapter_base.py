@@ -530,6 +530,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             extract_table_name=self._extract_table_name,
             log_notice=self.log_notice,
             require_ownership_to_drop=self.require_ownership_to_drop,
+            on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
         )
         return elapsed_seconds(start_time)
 

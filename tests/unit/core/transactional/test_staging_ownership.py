@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib
 import re
+import sqlite3
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,7 +11,9 @@ import pytest
 
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.sqlite import SQLiteAdapter
 from tests.unit.core.transactional.test_staging_provenance import _grow_tpch_source, _minimal_tpch_conn, _rows
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.duckdb, pytest.mark.database]
@@ -406,7 +409,7 @@ def test_teardown_release_follows_a_record_written_with_a_faster_clock(conn, ben
     owner = benchmark_class(scale_factor=0.01)
     owner.setup(_QuestDBConnection(conn), dialect="questdb")
     conn.execute(
-        "UPDATE benchbox_staging_manifest_v3 SET created_at = '2099-08-05T00:00:00Z' WHERE source_digest != 'unfinished'"
+        "UPDATE benchbox_staging_manifest_v3 SET created_at = '2099-08-05T00:00:00Z' WHERE length(source_digest) = 64"
     )
 
     owner.teardown(_QuestDBConnection(conn))
@@ -459,7 +462,7 @@ def test_two_benchmarks_share_one_questdb_database_and_stay_owned(conn: Any) -> 
     assert _rows(conn, "txn_orders") == 6
     assert _rows(conn, "update_ops_orders") == 6
     assert transaction.is_setup(questdb)
-    assert write._staging_ownership_recorded(questdb)
+    assert write._owned_staging_tables(questdb)
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
@@ -523,10 +526,12 @@ def test_bigquery_setup_creates_the_same_tables_used_by_reset(conn: Any) -> None
 def test_only_the_table_that_was_checked_is_emptied_or_dropped(conn: Any, call: str) -> None:
     names = list(_schema(TransactionPrimitivesBenchmark).STAGING_TABLES)
     bigquery = _BigQueryNames(conn, names)
-    assert TransactionPrimitivesBenchmark(scale_factor=0.01).record_staging_ownership(bigquery, "bigquery")
+    owner = TransactionPrimitivesBenchmark(scale_factor=0.01)
+    assert owner.record_staging_ownership(bigquery, "bigquery")
     for name in names:
         _empty_table(conn, TransactionPrimitivesBenchmark, name)
         conn.execute(f"ALTER TABLE {name} RENAME TO {name}__upper")
+        owner.record_created_staging_table(bigquery, name)
         _user_table(conn, name)
 
     getattr(TransactionPrimitivesBenchmark(scale_factor=0.01), call)(bigquery)
@@ -568,8 +573,8 @@ class _PostgresTransaction:
     def execute(self, sql: str, *args: Any) -> Any:
         if self.aborted:
             raise RuntimeError("current transaction is aborted")
-        if probe := re.fullmatch(r"""SELECT to_regclass\('"(\w+)"'\) IS NOT NULL""", sql):
-            sql = f"SELECT COUNT(*) > 0 FROM information_schema.tables WHERE table_name = '{probe[1]}'"
+        if probe := re.search(r"""to_regclass\('"(\w+)"'\)""", sql):
+            sql = f"SELECT true FROM information_schema.tables WHERE table_name = '{probe[1]}'"
         try:
             return self.conn.execute(sql, *args)
         except duckdb.Error:
@@ -593,7 +598,62 @@ def test_a_fresh_benchmark_resets_and_tears_down_its_postgres_tables(
 
     assert not postgres.aborted
     assert not benchmark_class(scale_factor=0.01)._table_exists(conn, table)
-    assert not benchmark_class(scale_factor=0.01)._staging_ownership_recorded(conn)
+    assert not benchmark_class(scale_factor=0.01)._owned_staging_tables(conn)
+
+
+def test_interrupted_transaction_setup_does_not_claim_an_uncreated_table(conn):
+    benchmark = TransactionPrimitivesBenchmark(scale_factor=0.01)
+    with pytest.raises(KeyboardInterrupt):
+        benchmark.setup(_InterruptedConnection(conn, "txn_orders"))
+    _user_table(conn, "txn_customer")
+
+    with pytest.raises(RuntimeError, match="txn_customer"):
+        TransactionPrimitivesBenchmark(scale_factor=0.01).setup(conn)
+
+    assert conn.execute("SELECT * FROM txn_customer").fetchall() == [("mine",)]
+
+
+@pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
+def test_sqlite_direct_schema_records_real_created_tables(tmp_path, benchmark_class, table):
+    path = tmp_path / "staging.sqlite"
+    benchmark = benchmark_class(scale_factor=0.01)
+    with sqlite3.connect(path) as connection:
+        SQLiteAdapter(database_path=str(path)).create_schema(benchmark, connection)
+        assert connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+        assert table in benchmark_class(scale_factor=0.01)._owned_staging_tables(connection)
+
+
+def test_manifest_history_is_read_without_sampling(conn):
+    owner = TransactionPrimitivesBenchmark(scale_factor=0.01)
+    owner.setup(conn)
+
+    def execute_query(connection, sql, *args, **kwargs):
+        rows = connection.execute(sql).fetchall()
+        return {"status": "SUCCESS", "first_row": rows[-1] if rows else None, "rows_returned": len(rows)}
+
+    adapter = SimpleNamespace(get_target_dialect=lambda: "standard", execute_query=execute_query)
+    wrapped = PlatformAdapterConnection(conn, adapter)
+
+    assert TransactionPrimitivesBenchmark(scale_factor=0.01).is_setup(wrapped)
+
+
+def test_postgres_fallback_manifest_does_not_authorize_local_table(conn):
+    benchmark = TransactionPrimitivesBenchmark(scale_factor=0.01)
+    benchmark.setup(conn)
+    conn.execute("CREATE SCHEMA other")
+    conn.execute("SET search_path='other,main'")
+    _user_table(conn, "other.txn_orders")
+
+    class ScopedPostgres(_PostgresTransaction):
+        def execute(self, sql, *args):
+            if "n.nspname = current_schema()" in sql and "benchbox_staging_manifest_v3" in sql:
+                return SimpleNamespace(fetchone=lambda: (False,))
+            return super().execute(sql, *args)
+
+    with pytest.raises(RuntimeError, match="outside the current schema"):
+        TransactionPrimitivesBenchmark(scale_factor=0.01).teardown(ScopedPostgres(conn))
+
+    assert conn.execute("SELECT * FROM other.txn_orders").fetchall() == [("mine",)]
 
 
 def test_direct_primitives_create_preserves_caller_transaction():
@@ -632,7 +692,7 @@ def test_direct_create_schema_then_setup_needs_no_force(tmp_path: Any, benchmark
 
 
 @pytest.mark.parametrize(("benchmark_class", "table"), _BENCHMARKS)
-def test_an_interrupted_direct_create_schema_can_be_set_up(tmp_path: Any, benchmark_class: type, table: str) -> None:
+def test_an_unacknowledged_direct_create_is_not_claimed(tmp_path: Any, benchmark_class: type, table: str) -> None:
     benchmark, adapter, connection = _direct_adapter(tmp_path, benchmark_class)
 
     class _Interrupted:
@@ -651,7 +711,7 @@ def test_an_interrupted_direct_create_schema_can_be_set_up(tmp_path: Any, benchm
         assert _columns(connection, table)
 
         benchmark_class(scale_factor=0.01).teardown(connection)
-        assert not benchmark_class(scale_factor=0.01)._table_exists(connection, table)
+        assert _rows(connection, table) == 0
     finally:
         adapter.close_connection(connection)
 
@@ -667,6 +727,6 @@ def test_direct_create_schema_does_not_claim_a_users_empty_table(
             adapter.create_schema(benchmark, connection)
 
         assert _rows(connection, table) == 0
-        assert not benchmark_class(scale_factor=0.01)._staging_ownership_recorded(connection)
+        assert not benchmark_class(scale_factor=0.01)._owned_staging_tables(connection)
     finally:
         adapter.close_connection(connection)

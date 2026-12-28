@@ -336,6 +336,8 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         dialect = (getattr(self, "_setup_dialect", None) or "standard").lower()
         if dialect in ("databricks", "bigquery", "starrocks"):
             return "STRING"
+        if dialect == "tsql":
+            return "VARCHAR(255)"
         return "TEXT" if dialect == "singlestore" else "VARCHAR"
 
     def _ensure_staging_manifest_table(self, connection: DatabaseConnection) -> None:
@@ -352,10 +354,24 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def _manifest_rows(self, connection: DatabaseConnection, manifest: str) -> list[tuple[Any, ...]]:
         benchmark_id, _scale, _spec = self._staging_provenance_key()
-        cursor = connection.execute(
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+        from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
+
+        sql = (
             "SELECT source_digest, scale, spec_version, created_at FROM "
             f"{self._quote_identifier(manifest)} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
         )
+        if isinstance(connection, PlatformAdapterConnection):
+            native = connection.connection
+            manager = TuningMetadataManager(connection.platform_adapter, connection=native)
+            if (
+                any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
+                or manager._is_spark_session(native)
+                or callable(getattr(connection.platform_adapter, "fetch_rows", None))
+            ):
+                return manager._fetch_all(native, sql)
+            return connection.fetch_materialized_rows(sql)
+        cursor = connection.execute(sql)
         if (error := failed_platform_error(cursor)) is not None:
             raise RuntimeError(f"Failed to read the staging manifest: {error}")
         return cursor.fetchall()
@@ -400,7 +416,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             return ()
         if not valid_scale or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", spec):
             return ()
-        if digest not in {"unfinished", "released"} and not re.fullmatch(r"[0-9a-f]{64}", digest):
+        if digest.startswith("created:"):
+            fingerprint, _, receipt = digest.removeprefix("created:").partition(":")
+            if (
+                fingerprint != self._staging_names_digest()
+                or not re.fullmatch(r"[1-9a-f][0-9a-f]*", receipt)
+                or int(receipt, 16).bit_length() > len(self._STAGING_TABLE_NAMES)
+            ):
+                return ()
+        elif digest not in {"unfinished", "released"} and not re.fullmatch(r"[0-9a-f]{64}", digest):
             return ()
         return digest, scale, spec
 
@@ -409,33 +433,47 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             found = getattr(connection, "dialect", None)
             if isinstance(found, str) and found:
                 dialect = found
-            elif type(connection).__module__.split(".")[0] in {"psycopg", "psycopg2"}:
-                dialect = "postgres" if not connection.autocommit else self._setup_dialect
+            elif self._setup_dialect == "standard" and type(connection).__module__.split(".")[0] in {
+                "psycopg",
+                "psycopg2",
+            }:
+                dialect = "postgres"
             else:
                 dialect = self._setup_dialect
         self._setup_dialect = dialect
         return dialect
 
-    def _staging_ownership_recorded(self, connection: DatabaseConnection) -> bool:
+    def _owned_staging_tables(self, connection: DatabaseConnection) -> set[str]:
         if (row := self._newest_manifest_row(connection)) is not None:
-            return bool(row and row[0] != "released")
+            if not row or row[0] in {"released", "unfinished"}:
+                return set()
+            if row[0].startswith("created:"):
+                bits = int(row[0].rsplit(":", 1)[1], 16)
+                return {name for index, name in enumerate(sorted(self._STAGING_TABLE_NAMES)) if bits & (1 << index)}
+            return set(self._STAGING_TABLE_NAMES)
         for legacy in self._LEGACY_STAGING_MANIFEST_TABLES:
             try:
                 row = self._newest_manifest_row(connection, legacy)
             except Exception as e:
                 self.log_verbose(f"Staging manifest {legacy} not readable ({e})")
-                return False
+                return set()
             if row is not None:
-                return bool(row and row[0] not in {"unfinished", "released"})
-        return False
+                return set(self._STAGING_TABLE_NAMES) if row and re.fullmatch(r"[0-9a-f]{64}", row[0]) else set()
+        return set()
 
     def require_staging_ownership(self, connection: DatabaseConnection) -> None:
-        if not self._staging_ownership_recorded(connection):
-            self._refuse_existing_staging_tables(connection)
-            raise RuntimeError("No staging ownership record found. Run setup() before resetting staged data.")
+        owned = self._owned_staging_tables(connection)
+        self._refuse_existing_staging_tables(connection, owned)
+        if owned != set(self._STAGING_TABLE_NAMES):
+            raise RuntimeError("No complete staging ownership record found. Run setup() before resetting staged data.")
 
-    def _refuse_existing_staging_tables(self, connection: DatabaseConnection) -> None:
-        if present := self._present_staging_tables(connection):
+    def _refuse_existing_staging_tables(self, connection: DatabaseConnection, owned: set[str] | None = None) -> None:
+        self._refuse_staging_names(
+            [name for name in self._present_staging_tables(connection) if not owned or name not in owned]
+        )
+
+    def _refuse_staging_names(self, present: list[str]) -> None:
+        if present:
             raise RuntimeError(
                 f"refusing to replace table(s) {', '.join(present)}: the staging manifest "
                 f"({self._STAGING_MANIFEST_TABLE}) does not record that BenchBox made them. They were left unchanged. "
@@ -444,18 +482,20 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def record_staging_ownership(self, connection: DatabaseConnection, dialect: str, force: bool = False) -> bool:
         self._adopt_dialect(connection, dialect)
-        if self._staging_ownership_recorded(connection):
-            return True
-        if not force and self._present_staging_tables(connection):
+        owned = self._owned_staging_tables(connection)
+        if not force and any(name not in owned for name in self._present_staging_tables(connection)):
             return False
+        if owned:
+            return True
         self._record_staging_manifest(connection, "unfinished")
         return True
 
     def _remove_nothing_unless_owned(self, connection: DatabaseConnection) -> bool:
-        if self._staging_ownership_recorded(connection):
+        owned = self._owned_staging_tables(connection)
+        present = self._present_staging_tables(connection)
+        if owned == set(self._STAGING_TABLE_NAMES):
             self._record_staging_manifest(connection, "released")
             return False
-        present = self._present_staging_tables(connection)
         self.logger.warning(
             f"Teardown removed nothing: the staging manifest ({self._STAGING_MANIFEST_TABLE}) does not record that "
             f"BenchBox made the staging tables{' (' + ', '.join(present) + ')' if present else ''}. "
@@ -464,15 +504,32 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         return True
 
     def _prepare_staging_tables(self, connection: DatabaseConnection, source_tables: list[str], force: bool) -> bool:
-        owned = force or self._staging_ownership_recorded(connection)
-        if not owned:
-            self._refuse_existing_staging_tables(connection)
-        elif not force and self._staging_manifest_matches(connection, source_tables):
-            return False
-        self._record_staging_manifest(connection, "unfinished")
-        if owned:
+        owned = set(self._STAGING_TABLE_NAMES) if force else self._owned_staging_tables(connection)
+        if force and self._setup_dialect in {"postgres", "postgresql"}:
+            self._present_staging_tables(connection)
+        if not force:
+            self._refuse_existing_staging_tables(connection, owned)
+            if owned and self._staging_manifest_matches(connection, source_tables):
+                return False
+        rebuild = owned == set(self._STAGING_TABLE_NAMES)
+        if not owned or rebuild:
+            self._record_staging_manifest(connection, "unfinished")
+        if rebuild:
             self._drop_legacy_staging_manifests(connection)
-        return owned
+        return rebuild
+
+    def _require_existing_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
+        if table_name not in self._owned_staging_tables(connection):
+            self._refuse_staging_names([table_name])
+
+    def _staging_names_digest(self) -> str:
+        return hashlib.sha256(",".join(sorted(self._STAGING_TABLE_NAMES)).encode()).hexdigest()
+
+    def record_created_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
+        if table_name in self._STAGING_TABLE_NAMES:
+            owned = self._owned_staging_tables(connection) | {table_name}
+            bits = sum(1 << index for index, name in enumerate(sorted(self._STAGING_TABLE_NAMES)) if name in owned)
+            self._record_staging_manifest(connection, f"created:{self._staging_names_digest()}:{bits:x}")
 
     def _write_staging_manifest(self, connection: DatabaseConnection, source_tables: list[str]) -> None:
         self._record_staging_manifest(connection, self._staging_source_digest(connection, source_tables))

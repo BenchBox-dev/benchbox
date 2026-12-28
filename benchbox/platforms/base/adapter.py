@@ -140,10 +140,15 @@ class _ManifestStreamCapability:
 def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
     @functools.wraps(create_schema)
     def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
-        self._staging_ownership_claim(benchmark, connection)
-        elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
+        try:
+            self._staging_ownership_claim(benchmark, connection)
+            elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
+        except BaseException:
+            if isinstance(self, PlatformAdapter):
+                self._discard_pending_marker(connection)
+            raise
         if isinstance(self, PlatformAdapter):
-            self._new_marker_connection = None
+            self._finish_pending_marker(connection)
         return elapsed
 
     wrapper.__dict__["records_staging_ownership"] = True
@@ -184,6 +189,33 @@ class PlatformAdapter(
 
     def effective_config_values(self) -> dict[str, Any]:
         return {}
+
+    @staticmethod
+    def _is_primitive_staging_table(benchmark: Any, name: str) -> bool:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        return isinstance(target, TransactionalBenchmarkBase) and name.lower() in target._STAGING_TABLE_NAMES
+
+    def _record_primitive_script(self, benchmark: Any, connection: Any, script: str, dialect: str) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+        from benchbox.utils.dialect_utils import split_sql_statements
+
+        if isinstance(getattr(benchmark, "_impl", benchmark), TransactionalBenchmarkBase):
+            for statement in split_sql_statements(script, dialect):
+                self._record_primitive_ddl(benchmark, connection, statement)
+
+    def _record_primitive_ddl(self, benchmark: Any, connection: Any, statement: str) -> None:
+        self._record_primitive_table_created(benchmark, connection, self.remember_created_table(statement))
+
+    def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if table_name is not None and isinstance(target, TransactionalBenchmarkBase):
+            raw = self._raw_schema_connection(connection)
+            wrapped = raw if hasattr(raw, "execute") else PlatformAdapterConnection(raw, self)
+            target.record_created_staging_table(wrapped, table_name.lower())
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
@@ -1280,11 +1312,13 @@ class PlatformAdapter(
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = self._load_directory(benchmark)
 
-        self.write_database_marker(connection)
+        self.write_database_marker(connection, defer=True)
 
         if self.table_mode == "external":
             with loading_from(checked_source):
-                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+                phases = self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+            self._finish_pending_marker(connection)
+            return phases
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None
@@ -1307,6 +1341,7 @@ class PlatformAdapter(
                     execute_verbs=self.ledger_execute_verbs,
                 )
             schema_time = self.create_schema(benchmark, schema_connection)
+        self._finish_pending_marker(connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
         tuning_metadata_saved = False

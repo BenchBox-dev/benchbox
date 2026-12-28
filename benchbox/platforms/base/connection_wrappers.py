@@ -219,6 +219,24 @@ class PlatformAdapterConnection:
             )
         return PlatformAdapterCursor(result)
 
+    def fetch_materialized_rows(self, query: str) -> list[tuple[Any, ...]]:
+        from benchbox.core.primitives_benchmark_utils import failed_platform_error
+        from benchbox.platforms.base.result_capture import materialized_result_validation
+
+        rows: list[tuple[Any, ...]] | None = None
+
+        def retain(_query_id: str, materialized: Any) -> None:
+            nonlocal rows
+            rows = [tuple(row) for row in materialized]
+
+        with materialized_result_validation(retain):
+            cursor = self.execute(query)
+        if (error := failed_platform_error(cursor)) is not None:
+            raise RuntimeError(error)
+        if rows is None:
+            raise RuntimeError("The adapter did not return unsampled rows for the staging manifest.")
+        return rows
+
     def commit(self):
         transaction_connection = self.connection
         if not hasattr(transaction_connection, "commit"):

@@ -27,7 +27,8 @@ pytestmark = [
 
 @pytest.fixture(autouse=True)
 def _unguarded_schema_creation(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection: None)
+    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection, **kwargs: None)
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda self, connection: [])
 
 
 @pytest.fixture(autouse=True)

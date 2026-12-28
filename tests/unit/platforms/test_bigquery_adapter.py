@@ -301,7 +301,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
-            adapter._get_existing_tables = lambda _connection: []
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -342,7 +342,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
-            adapter._get_existing_tables = lambda _connection: []
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -379,7 +379,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
-            adapter._get_existing_tables = lambda _connection: []
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert table_stats["TEST_TABLE"] == 100
@@ -420,7 +420,7 @@ class TestBigQueryAdapter:
             )
 
             with patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket):
-                adapter._get_existing_tables = lambda _connection: []
+                adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
                 table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -1242,6 +1242,7 @@ class TestBigQueryAdapter:
 
             mock_query_job.result.side_effect = [mock_result(), mock_result()]
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, total_time, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, tmpdir)
 
             assert "CUSTOMER" in table_stats
@@ -1292,6 +1293,7 @@ class TestBigQueryAdapter:
             mock_query_job.result.return_value = [(2,)]
             mock_connection.query.return_value = mock_query_job
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, total_time, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, tmpdir)
 
             assert "NATION" in table_stats

@@ -379,6 +379,7 @@ def execute_schema_statements(
     extract_table_name: Callable[[str], str | None],
     log_notice: Callable[[str], None],
     require_ownership_to_drop: Callable[[Any, str], None],
+    on_created: Callable[[str], None] | None = None,
 ) -> None:
     cursor = connection.cursor()
 
@@ -399,6 +400,8 @@ def execute_schema_statements(
                         raise
                 else:
                     raise
+            if on_created is not None:
+                on_created(statement)
 
         logger.info("Schema created")
 

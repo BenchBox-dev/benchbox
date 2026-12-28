@@ -553,6 +553,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 logger=self.logger,
                 require_ownership_to_drop=self.require_ownership_to_drop,
                 on_location_collision=self._remove_orphaned_table_location,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
 

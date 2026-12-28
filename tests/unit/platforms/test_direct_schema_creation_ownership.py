@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.core.tuning.applied_ledger import PHASE_DDL, AppliedTuningLedger, recording_connection
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
@@ -15,6 +16,7 @@ from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.lakesail import LakeSailAdapter
+from benchbox.platforms.postgresql import PostgreSQLAdapter
 from benchbox.platforms.presto import PrestoAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
@@ -232,15 +234,62 @@ def test_a_table_the_listing_missed_is_not_dropped(adapter: Any) -> None:
 
 
 @pytest.mark.parametrize("adapter", ["databend"], indirect=True)
-def test_a_marker_created_during_schema_creation_does_not_prove_a_hidden_table(adapter: Any) -> None:
+@pytest.mark.parametrize("recording", [False, True])
+def test_a_marker_created_during_schema_creation_does_not_prove_a_hidden_table(adapter: Any, recording: bool) -> None:
     server = _Server({"orders": list(_USER_ROWS)})
     server.unlisted = {"orders"}
+    connection = server
+    if recording:
+        adapter.benchmark_instance = _BENCHMARK
+        adapter.write_database_marker(server)
+        connection = recording_connection(server, AppliedTuningLedger(), PHASE_DDL, execute_verbs=("exec",))
 
     with pytest.raises(RuntimeError, match="refusing to replace.*orders"):
-        adapter.create_schema(_BENCHMARK, server)
+        adapter.create_schema(_BENCHMARK, connection)
 
     assert server.tables["orders"] == _USER_ROWS
     assert DATABASE_MARKER not in server.tables
+
+
+@pytest.mark.parametrize("adapter", ["bigquery", "snowflake", "redshift", "synapse"], indirect=True)
+def test_hidden_schema_collision_is_not_destroyed(adapter: Any) -> None:
+    server = _Server({"orders": list(_USER_ROWS)})
+    server.unlisted = {"orders"}
+
+    with pytest.raises(RuntimeError, match="orders"):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert server.tables["orders"] == _USER_ROWS
+
+
+@pytest.mark.parametrize("adapter", ["databend"], indirect=True)
+def test_interrupted_schema_does_not_publish_a_database_marker(adapter: Any) -> None:
+    server = _Server({"orders": list(_USER_ROWS)})
+    server.unlisted = {"orders"}
+    execute = server.execute
+
+    def interrupt(sql: str, params: Any = None) -> None:
+        execute(sql, params)
+        if re.search(r"\bCREATE TABLE [`\"]?lineitem\b", sql, re.IGNORECASE):
+            raise KeyboardInterrupt
+
+    server.execute = interrupt
+    with pytest.raises(KeyboardInterrupt):
+        adapter.create_schema(_BENCHMARK, server)
+
+    assert "lineitem" in server.tables
+    assert DATABASE_MARKER not in server.tables
+    assert server.tables["orders"] == _USER_ROWS
+
+
+def test_postgres_marker_inspection_does_not_roll_back_caller_work() -> None:
+    server = _Server()
+    caller_transaction = ["inserted by caller"]
+    server.rollback = caller_transaction.clear
+    adapter = SimpleNamespace(schema="public", supports_extensions=False)
+
+    assert PostgreSQLAdapter.unlisted_objects_in_database(adapter, server) == []
+    assert caller_transaction == ["inserted by caller"]
 
 
 def test_redshift_does_not_borrow_a_marker_from_a_case_variant(monkeypatch: pytest.MonkeyPatch) -> None:

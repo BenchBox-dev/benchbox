@@ -712,12 +712,14 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            self.require_ownership_to_drop(connection, table_name)
-                            cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            cursor.execute(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        cursor.execute(statement)
                     else:
                         raise
+                self._record_primitive_ddl(benchmark, connection, statement)
 
             self.logger.info("Schema created")
 

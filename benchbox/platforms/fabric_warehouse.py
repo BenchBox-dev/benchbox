@@ -414,23 +414,32 @@ class FabricWarehouseAdapter(PlatformAdapter):
         try:
             self._create_database_container(connection)
             self.benchmark = self.benchmark_instance = benchmark
-            self.write_database_marker(connection)
+            self.write_database_marker(connection, defer=True)
             self._scope_created_tables(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
             statements = translate_ddl(schema_sql, self.get_target_dialect(), schema=self.schema)
+            existing = set(self._get_existing_tables(connection))
 
             for statement in statements:
                 table_name = self._extract_table_name(statement)
                 if not table_name:
                     continue
 
-                self.drop_table(connection, table_name)
+                if table_name.lower() in existing:
+                    self.require_ownership_to_drop(connection, table_name, existing)
+                    self.drop_table(connection, table_name)
 
                 self.log_verbose(f"Creating table: {table_name}")
                 cursor.execute(statement)
-                self.remember_created_table_name(table_name)
+                name = self.remember_created_table(statement)
+                if name is None and table_name.lower() in existing:
+                    self.remember_created_table_name(table_name)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
         except pyodbc.Error as e:
             error_msg = str(e)

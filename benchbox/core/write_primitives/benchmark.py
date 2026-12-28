@@ -635,16 +635,22 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
             created_tables = []
             for table_name in STAGING_TABLES:
-                table_existed = self._table_exists(connection, table_name)
+                table_existed = self._staging_table_present(connection, table_name)
+                if table_existed and not replace_in_place:
+                    self._require_existing_staging_table(connection, table_name)
+                    continue
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))
                     if replace_in_place
-                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True)
+                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True).replace(
+                        "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1
+                    )
                 )
                 try:
                     create_res = connection.execute(create_sql)
                     if (err := failed_platform_error(create_res)) is not None:
                         raise RuntimeError(f"Failed to create {table_name}: {err}")
+                    self.record_created_staging_table(connection, table_name)
                     if not table_existed:
                         created_tables.append(table_name)
                         self.log_verbose(f"Created {table_name}")

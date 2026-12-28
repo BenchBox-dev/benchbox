@@ -546,6 +546,7 @@ def run_spark_schema_creation_loop(
     logger: logging.Logger,
     require_ownership_to_drop: Callable[[Any, str], None],
     on_location_collision: Callable[[Any, str], None] | None = None,
+    on_created: Callable[[str], None] | None = None,
 ) -> None:
     for statement in statements:
         statement = statement.strip() if statement else ""
@@ -576,3 +577,5 @@ def run_spark_schema_creation_loop(
             if on_location_collision is not None and "location_already_exists" in error_lower:
                 on_location_collision(spark, table_name)
             _run_schema_statement(spark, statement)
+        if on_created is not None:
+            on_created(statement)

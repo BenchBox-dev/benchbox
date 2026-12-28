@@ -560,6 +560,7 @@ class TestAdapterCreateSchema:
             _remove_orphaned_table_location=lambda *a, **k: None,
             claim_database_for_schema=lambda *a, **k: None,
             _staging_ownership_claim=lambda *a, **k: None,
+            _record_primitive_ddl=lambda *a, **k: None,
             require_ownership_to_drop=lambda *a, **k: None,
         )
 
@@ -590,6 +591,7 @@ class TestAdapterCreateSchema:
             _staging_ownership_claim=lambda *a, **k: None,
             remember_created_table=lambda *a, **k: None,
             _scope_created_tables=lambda *a, **k: None,
+            may_replace_schema_tables=lambda *a, **k: True,
             logger=logging.getLogger("test"),
         )
 
