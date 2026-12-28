@@ -271,8 +271,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
     def _server_gluten_version(self, spark: Any) -> str | None:
         try:
             if self.deployment == "remote":
-                return spark.conf.get("spark.benchbox.gluten.version", None)
-            return str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+                query = "SELECT reflect('org.apache.gluten.GlutenBuildInfo', 'VERSION')"
+                version = str(spark.sql(query).collect()[0][0])
+            else:
+                version = str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+            return version if version[:1].isdigit() else None
         except Exception as e:
             self.logger.debug(f"Could not read Gluten version: {e}")
             return None
@@ -316,7 +319,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
-            platform_info["gluten_version"] = self._server_gluten_version(spark) or self.gluten_version
+            server_version = self._server_gluten_version(spark)
+            if server_version:
+                platform_info["engine_version"] = server_version
+                platform_info["engine_version_source"] = "gluten_build_info"
+            platform_info["gluten_version"] = server_version or self.gluten_version
 
         else:
             platform_info["platform_version"] = None

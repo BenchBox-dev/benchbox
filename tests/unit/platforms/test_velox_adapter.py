@@ -548,9 +548,7 @@ class TestVeloxPlatformInfo:
 
         adapter = VeloxAdapter(_deployment_selector="remote")
         connection = MagicMock()
-        connection.conf.get.side_effect = lambda key, default=None: (
-            stated if key == "spark.benchbox.gluten.version" else default
-        )
+        connection.sql.return_value.collect.return_value = [(stated or "<unknown>",)]
 
         assert adapter.get_platform_info(connection)["gluten_version"] == recorded
 

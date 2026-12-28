@@ -31,7 +31,13 @@ def check_identity(cell: CiCell, data: dict, block: dict) -> None:
     assert block["audit"]["engine"] == role, (name, block["audit"]["engine"], role)
     profile = profile_for(*cell.key)
     if profile.server_engine:
-        recorded = str(data["platform"].get("version"))
+        platform = data["platform"]
+        if expected != corpus_rule._platform_key("velox"):
+            recorded = str(platform.get("version"))
+        elif platform.get("engine_version_source") == "gluten_build_info":
+            recorded = str(platform.get("engine_version"))
+        else:
+            recorded = "unknown"
         qualified = rf"(?<![0-9.]){re.escape(profile.qualified_version)}(?![0-9])"
         assert re.search(qualified, recorded), (name, recorded, profile.qualified_version)
 
