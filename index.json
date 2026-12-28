@@ -33194,17 +33194,12 @@
       "title": "Select cloud handoff provider by verified subscription headroom"
     },
     "cloud-handoff-wait-silent-without-handoff-20261225": {
-      "claim": {
-        "expires_at": "2026-12-29T05:24:01Z",
-        "generation": "e0cadda7ad714b1e8da7b14140ac4b21",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
-      },
+      "claim": null,
       "needs": [
         "cloud-handoff-report-ownership-and-wait-20261228"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Make cloud-handoff ACTION=wait say at once when the commit has no hand-off"
     },
     "cloud-integration-test-gaps": {

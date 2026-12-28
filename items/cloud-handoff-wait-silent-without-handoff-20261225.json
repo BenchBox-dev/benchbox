@@ -13,6 +13,7 @@
     "Existing tests in tests/unit/scripts/test_cloud_handoff.py pass unchanged.",
     "Merged PR with required CI green and hosted review SHIP."
   ],
+  "closing_note": "Merged #5497 as a07721836057 on develop. 93 focused tests including local bare Git retries, immediate finals, changed refs and cleanup failures, real process timeout, missing-branch grace, transient errors, and reserved final-read budget. Cloud preflight, hosted SHIP and CI 52226644655 passed on f61e57c948.",
   "context": "2026-12-27: the external review (finding F19) also noted that a git call can run past the wait deadline, because _run has no time limit. No hang has been shown, so the gate above stands. cloud-handoff-errored-report-branch-blocks-retry-20261205 now also covers old reports read as new ones and changes the same functions: deliver the two together or one after the other.\n\n2026-12-28 on abb3d91e43: absent ref on a local bare remote emitted only the terminal stalled line (exit 3). A harmless git shim delaying ls-remote for one second took 1.02s against a 60ms wait budget, proving a subprocess can run past the deadline. Bound it. Leave the 20-minute pending-state policy to cloud-handoff-progress-heartbeat-20261208.",
   "description": "## Problem\n`make cloud-handoff ACTION=wait SHA=<sha>` prints nothing when no report branch exists for that commit. It polls for up to 90 minutes, then says \"stalled: no final report\". A wrong commit therefore looks like a slow session.\n\nChecked on develop d15d6bb7e3, for a commit that was never handed off: with a 0.2 minute limit the only output was the stall line, exit code 3.\n\nOn 2026-12-25 a wait on #5323 was started before the new commit existed and polled the old one until it was stopped by hand. On 2026-12-24 another wait gave no output for 56 minutes, although the report for the handed-off commit had been there for 38. That is probably the same mistake, but the commit it was polling was not recorded.\n\n`start` writes \"pending: cloud session started\" for the commit, so a missing branch means a wrong commit, or a report that a finished wait has already read and deleted.\n\n## Change\n- Print the commit being waited for when the wait starts.\n- If its report branch is still missing after a short grace period, stop with a clear message that names the commit and both possible causes.\n\n## Decision gates\n- Before choosing the grace period, check whether any supported flow starts the wait before `start` has pushed its first report. If one does, record it and set the period to cover it.\n- The missing time limit on the script's git calls (`_run`) is a possible second cause of silence, but no hang was shown. Do not add a limit here without a reproduction.\n- `cloud-handoff-progress-heartbeat-20261208` changes the same loop. If it is in progress, deliver both together.\n\n## Verification rubric\nPass: a wait on a commit with no report branch ends within the grace period; a normal wait, and one whose report appears during the grace period, behave as before.\nFail: a failed read of the remote is treated as a missing branch.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Keep the meaning of exit codes 0, 1 and 3. Never delete a report branch in the new path.",
   "links": [
@@ -69,6 +70,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "63fde09fa39d4984a0860338101cf42d",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T05:24:16Z",
+      "client": "omp-coding-agent",
+      "generation": "e0cadda7ad714b1e8da7b14140ac4b21",
+      "op": "finish",
+      "op_id": "eb38acbd6fbd43c4afd35a7ce1d8a26e",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
