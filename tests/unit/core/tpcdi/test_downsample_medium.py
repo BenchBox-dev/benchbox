@@ -1054,9 +1054,13 @@ def test_trade_flags_keep_nonfinite_and_malformed_input_behavior(tmp_path: Path)
     assert answer_key.trade_flags(fields, 0, path) == (False, False, True)
     fields[answer_key.TRADE_PRICE_COLUMN] = "NaN"
     assert answer_key.trade_flags(fields, 0, path) == (False, False, False)
-    fields[answer_key.TRADE_CHARGE_COLUMN] = "1__2"
-    with pytest.raises(recount.RecountError, match="'1__2' where T_CHRG must be a number"):
-        answer_key.trade_flags(fields, 0, path)
+    fields[answer_key.TRADE_PRICE_COLUMN] = "Infinity"
+    fields[answer_key.TRADE_QUANTITY_COLUMN] = "0"
+    assert answer_key.trade_flags(fields, 0, path) == (False, False, False)
+    for malformed in ("1__2", "sNaN", "NaN12"):
+        fields[answer_key.TRADE_CHARGE_COLUMN] = malformed
+        with pytest.raises(recount.RecountError, match=f"'{malformed}' where T_CHRG must be a number"):
+            answer_key.trade_flags(fields, 0, path)
 
 
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])

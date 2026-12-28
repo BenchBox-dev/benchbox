@@ -5,10 +5,8 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Context, Decimal, DecimalException
-from math import isfinite, isnan
+from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Context, Decimal, Inexact, InvalidOperation
 from pathlib import Path
-from sys import float_info
 
 from benchbox.core.tpcdi.sources import recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, batch_dir, check_deadline, read_batch_date
@@ -58,8 +56,8 @@ PROSPECT_AGENCY_COLUMN = 0
 PROSPECT_MATCH_COLUMNS = (2, 1, 5, 6, 7)
 FINWIRE_TYPE_OFFSET = 15
 MAX_TRADE_ID = 1 << 31
-TRADE_VALUE_CONTEXT = Context(prec=MAX_PREC, Emin=MIN_EMIN, Emax=MAX_EMAX)
-TRADE_VALUE_LOWER_BOUND_FACTOR = 1 - 8 * float_info.epsilon
+TRADE_VALUE_CONTEXT = Context(prec=MAX_PREC, Emin=MIN_EMIN, Emax=MAX_EMAX, traps=[Inexact])
+MISPLACED_NUMERIC_SEPARATOR = re.compile(r"(?<!\d)_|_(?!\d)")
 
 ONE_DAY_MS = 86_400_000
 ONE_QUARTER_MS = 7_889_400_000
@@ -218,11 +216,16 @@ def _integer(text: str, path: Path, what: str) -> int:
         raise RecountError(f"{path} holds {text!r} where {what} must be an integer") from None
 
 
-def _decimal(text: str, path: Path, what: str) -> float:
-    try:
-        return float(text)
-    except ValueError:
-        raise RecountError(f"{path} holds {text!r} where {what} must be a number") from None
+def _decimal(text: str, path: Path, what: str) -> Decimal:
+    if "_" not in text or not MISPLACED_NUMERIC_SEPARATOR.search(text):
+        try:
+            value = Decimal(text)
+        except InvalidOperation:
+            pass
+        else:
+            if not value.is_nan() or text.strip().lstrip("+-").lower() == "nan":
+                return value
+    raise RecountError(f"{path} holds {text!r} where {what} must be a number") from None
 
 
 def _trade_type_code(trade_type: str, path: Path) -> int:
@@ -244,34 +247,17 @@ def trade_flags(fields: list[str], offset: int, path: Path) -> tuple[bool, bool,
     price = fields[TRADE_PRICE_COLUMN + offset]
     if not price:
         return canceled, False, False
-    approx_price = _decimal(price, path, "T_TRADE_PRICE")
+    exact_price = _decimal(price, path, "T_TRADE_PRICE")
     quantity = _integer(fields[TRADE_QUANTITY_COLUMN + offset], path, "T_QTY")
-    value = approx_price * quantity
-    commission = fields[TRADE_COMMISSION_COLUMN + offset]
-    charge = fields[TRADE_CHARGE_COLUMN + offset]
-    approx_commission = _decimal(commission, path, "T_COMM")
-    approx_charge = _decimal(charge, path, "T_CHRG")
-    lower_bound = value * TRADE_VALUE_LOWER_BOUND_FACTOR
-    if (
-        approx_commission < lower_bound
-        and approx_charge < lower_bound
-        and approx_price >= float_info.min
-        and quantity > 0
-        and isfinite(value)
-    ):
-        return canceled, False, False
     try:
-        exact_price = Decimal(price)
-        if exact_price.is_finite():
-            exact_value = TRADE_VALUE_CONTEXT.multiply(exact_price, quantity)
-            return (
-                canceled,
-                not isnan(approx_commission) and Decimal(commission) > exact_value,
-                not isnan(approx_charge) and Decimal(charge) > exact_value,
-            )
-    except DecimalException:
-        pass
-    return canceled, approx_commission > value, approx_charge > value
+        value = TRADE_VALUE_CONTEXT.multiply(exact_price, quantity)
+    except Inexact:
+        raise RecountError(f"{path} holds a trade value outside the decimal range") from None
+    commission = _decimal(fields[TRADE_COMMISSION_COLUMN + offset], path, "T_COMM")
+    charge = _decimal(fields[TRADE_CHARGE_COLUMN + offset], path, "T_CHRG")
+    if value.is_nan():
+        return canceled, False, False
+    return canceled, not commission.is_nan() and commission > value, not charge.is_nan() and charge > value
 
 
 def _trade_rows(path: Path, batch: int, codes: bytearray | None) -> tuple[AuditRow, ...]:
