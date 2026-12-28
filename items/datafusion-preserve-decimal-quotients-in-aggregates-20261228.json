@@ -2,7 +2,9 @@
   "acceptance": [
     "Reproduce with both aggregate forms, mixed final and aggregate-input divisions in one statement, nested projections and a control where totals divide once. Prove user-visible values and types, not rendered substrings.",
     "Keep decimal terms exact; do not use a query-wide float fallback, change a denominator or algebraically replace a sum of ratios with a ratio of sums. Preserve approved official exceptions and the existing rounded quotient and literal-ratio cases. Use the existing translation boundary, no regex substitution or unapproved fork release. If an unsupported operation cannot be represented exactly, do not silently approximate; record a concrete owner gate before changing scope.",
-    "Run the focused ordinary SQL tests on the integrated adapter, existing cross-surface equivalence gates, and review the final diff for collateral precision or performance regressions. Link tested SHA, result and merged PR before closure."
+    "Run the focused ordinary SQL tests on the integrated adapter, existing cross-surface equivalence gates, and review the final diff for collateral precision or performance regressions. Link tested SHA, result and merged PR before closure.",
+    "Cause removed: #5506 no longer adds decimal_division_to_double to DataFusion (cfded9722f, widened in bc7ee6966c).",
+    "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed."
   ],
   "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.",
   "description": "#5506's adapter applies decimal_division_to_double to every quotient. Preserve the ordinary exact-money policy without replacing exact sums of decimal terms with floating point. Owner: exact-money-everywhere-20261227 (exact stored amounts/sums/differences/products; exact totals then final ratio, explicit published exceptions only). Coordinate on the same PR before freezing proof.",
@@ -17,6 +19,14 @@
       "op": "create",
       "op_id": "8c36bc7bd4474096b7e657e0448dc50f",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:46:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fe9e2ba754f24954b9ce63cf2826110e",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
