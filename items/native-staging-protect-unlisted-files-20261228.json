@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Before count-driven or other staging replacement, compare each existing relative name and size to a valid staging manifest. Reject foreign files, symlinks, path escapes, malformed evidence and changed sizes before any deletion. Verify an unlisted Batch1/keep.txt and existing staging both survive refusal.",
+    "An interrupted nonempty directory without evidence is preserved. Error guidance tells the user how to choose a fresh directory or clear it manually. Remove the old manifest last; preserve the generation marker. Known, owned staging still regenerates when the scale or contract changes.",
+    "Use focused native and downsample staging checks and the existing publication gates. No new digest pass, source identity change, release or large run."
+  ],
+  "description": "A familiar Batch1 directory does not prove ownership of its contents. Replace the recursive deletion by a complete, fail-closed ownership check before allowing split-count changes to trigger regeneration. Reuse manifest entry fields and shared prepare_output_dir; no new stamping system.",
+  "sessions": [
+    {
+      "actor": "parq-stage-owner-20261228",
+      "at": "2026-12-28T14:08:09Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ce8177319b7e450f80e096c4fd753474",
+      "session_id": "9a777b6dbae5462ba1c59566749485df"
+    }
+  ]
+}
