@@ -370,8 +370,9 @@ def test_canonical_bundle_export_anonymizes_plans_raw_explain_output(monkeypatch
                     "plan": {
                         "query_id": "1",
                         "platform": "duckdb",
-                        "logical_root": None,
+                        "logical_root": {"operator_type": "Scan", "operator_id": "1", "table_name": "lineitem"},
                         "raw_explain_output": "SEQ_SCAN /Users/alice/data/lineitem.parquet",
+                        "plan_data": {"optimized_plan": "local optimizer details"},
                     },
                 }
             },
@@ -388,7 +389,10 @@ def test_canonical_bundle_export_anonymizes_plans_raw_explain_output(monkeypatch
     with open(plans_path, encoding="utf-8") as handle:
         plans_data = json.load(handle)
 
-    assert "raw_explain_output" not in plans_data["queries"]["1"]["plan"]
+    published = plans_data["queries"]["1"]["plan"]
+    assert published["logical_root"]["table_name"] == "lineitem"
+    assert "raw_explain_output" not in published
+    assert "plan_data" not in published
 
 
 def test_canonical_bundle_export_keeps_plans_raw_explain_output_when_not_anonymized(monkeypatch, tmp_path):
@@ -406,8 +410,9 @@ def test_canonical_bundle_export_keeps_plans_raw_explain_output_when_not_anonymi
                     "plan": {
                         "query_id": "1",
                         "platform": "duckdb",
-                        "logical_root": None,
+                        "logical_root": {"operator_type": "Scan", "operator_id": "1", "table_name": "lineitem"},
                         "raw_explain_output": "SEQ_SCAN /Users/alice/data/lineitem.parquet",
+                        "plan_data": {"optimized_plan": "local optimizer details"},
                     },
                 }
             },
@@ -425,6 +430,7 @@ def test_canonical_bundle_export_keeps_plans_raw_explain_output_when_not_anonymi
         plans_data = json.load(handle)
 
     assert plans_data["queries"]["1"]["plan"]["raw_explain_output"] == "SEQ_SCAN /Users/alice/data/lineitem.parquet"
+    assert plans_data["queries"]["1"]["plan"]["plan_data"]["optimized_plan"] == "local optimizer details"
 
 
 def test_canonical_bundle_export_anonymizes_operator_platform_metadata(monkeypatch, tmp_path):

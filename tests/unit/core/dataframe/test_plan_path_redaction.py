@@ -160,9 +160,15 @@ def test_exported_plans_companion_has_no_local_paths(tmp_path, anonymize):
     for forbidden in _forbidden(tmp_path):
         assert forbidden not in text
     assert find_public_path_leaks(payload) == []
-    entry = payload["queries"]["Q1#0:power"]
-    assert entry["plan"]["plan_text"] == plan.plan_text
-    assert "fingerprint" not in entry
+    if anonymize:
+        assert payload["queries"] == {}
+        assert "plan_text" not in text
+        (error,) = payload["errors"]
+        assert (error["query_id"], error["test_type"], error["reason"]) == ("Q1", "power", "raw_plan_withheld")
+    else:
+        entry = payload["queries"]["Q1#0:power"]
+        assert entry["plan"]["plan_text"] == plan.plan_text
+        assert "fingerprint" not in entry
     assert build_plans_payload(result)["queries"]["Q1#0:power"]["plan"]["plan_text"] == plan.plan_text
 
 
