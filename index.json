@@ -36838,9 +36838,9 @@
     },
     "database-marker-follow-ups-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:31:55Z",
-        "generation": "9962cef076844049b8b3348acacf3720",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:12Z",
+        "generation": "a48cb6feb13d46f7bb074fbc7bcd857b",
+        "renewals": 1,
         "worker": "native-datagen-marker-followups"
       },
       "needs": [

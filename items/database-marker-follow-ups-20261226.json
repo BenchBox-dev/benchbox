@@ -83,6 +83,15 @@
       "op": "take",
       "op_id": "62e37bcc2c6a41909a2585fbd83c366d",
       "session_id": "128b25dcfdfe43729f02eceecdab0f1a"
+    },
+    {
+      "actor": "native-datagen-marker-followups",
+      "at": "2026-12-28T18:42:12Z",
+      "client": "omp-coding-agent",
+      "generation": "a48cb6feb13d46f7bb074fbc7bcd857b",
+      "op": "take",
+      "op_id": "ba129850ec39466aba0f77c9b5fa8a9a",
+      "session_id": "35299f7c93b4474c8623aa094e705011"
     }
   ]
 }
