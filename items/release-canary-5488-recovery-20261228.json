@@ -4,7 +4,10 @@
     "For each current correction require focused positive and negative tests, relevant real engine checks through heavy lock, reviewed merge, and no disruption of other Spark users.",
     "Verify natural post-fix canary with six executed shards, all original eight and new four passing, no failures or unexpected skips, fresh SHA and #5488 recovery. Do not substitute a manual pass for natural evidence."
   ],
-  "context": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.\n\nSource and artifact diagnosis: on 52205843935 five watchdog breaches follow the five passing TPC-DI Spark cases, retaining idle 4.61–4.69 GiB JVMs. Job 161439685120 explicitly SIGTERMed both the DuckLake CLI and the JVM; in 161439685128 and 120 the later Py4J clients hit dead gateways. Spark sampling failed before result analysis in 0.707s in 161439685220, about 29 min after the JVM was killed. Truncated CLI output cannot establish the exact exception. Run Spark sampling independently and in sequence; do not suppress any failures.",
+  "acceptance_met": [
+    "Map all four to evidenced causes, not merely the failing assertions. Separate any independent fixes and owners. Verify eight former regressions still execute."
+  ],
+  "context": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.\n\nSource and artifact diagnosis: on 52205843935 five watchdog breaches follow the five passing TPC-DI Spark cases, retaining idle 4.61–4.69 GiB JVMs. Job 161439685120 explicitly SIGTERMed both the DuckLake CLI and the JVM; in 161439685128 and 120 the later Py4J clients hit dead gateways. Spark sampling failed before result analysis in 0.707s in 161439685220, about 29 min after the JVM was killed. Truncated CLI output cannot establish the exact exception. Run Spark sampling independently and in sequence; do not suppress any failures.\n\nCanary change in fix/canary-spark-memory: shared module lifetime for the TPC-DI gateway and explicit adapter closes. Helper suite 56 passed, Ruff and comment checks green, pre-existing PhaseRecord annotation warning at test_tpcdi_concurrent_reader_visibility.py:249. Real 12-case sequence under Java 21 submitted through heavy-run; no altered limits. Work remains in this session.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -68,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dd7ce940ac224f5b8e5693fb27390696",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:09:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "eab2f3ef49f14f6fa69f52d1936fc8d2",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
