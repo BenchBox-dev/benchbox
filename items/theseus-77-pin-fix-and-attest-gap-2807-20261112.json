@@ -17,6 +17,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
       "text": "upstream-pr — Also implement the upstream correction by PR in joeharris76/theseus if still needed. Separate repository and review; a maintainer release is still required before a BenchBox pin."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:57:58Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
+      "text": "retire-premise — Supersede the old pin condition for this finding. Post evidence to Theseus #77 and BenchBox #2807 and close both as inapplicable to the documented GitHub.com behavior, provided final verification holds. No new release or change to the trust rule."
     }
   ],
   "description": "Soundness-gap issue BenchBox-dev/benchbox#2807 (commit 9c005a17a, PR #2769) stays open on one live Medium finding: the retarget timing race in Theseus's pull_request_target state trust (joeharris76/theseus#77, still open at origin/main 9588ca8). The engine fix is tracked in Theseus under item theseus-77-pin-fix-and-attest-gap-2807-20261112. After a Theseus release contains it, promote .github/theseus-lock.json to that release through the normal lock-update flow, then run an external review (codex, muse or agy) of the fixed trust check and the #2807 threads, and have a listed attester post the clean result on #2807 so the soundness digest closes it. Do not post an attestation while the race is present in the pinned version. An owner decision to accept the race explicitly is the owner's call only.\nBlocked: waiting on a Theseus release containing Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 (joeharris76/theseus#77).",
@@ -71,6 +80,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b679053399e6460591b767e9e2de0825",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:57:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "bfc2ad230ad247b6af5890c977694818",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
