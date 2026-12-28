@@ -26,6 +26,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, chat message",
       "text": "\"proceed. tell PARQ to own and complete the subset\": the external-table (PARQ) session owns and delivers this item for 0.6.1."
+    },
+    {
+      "actor": "parq-profiles-20261228",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T11:58:14Z",
+      "session": "cdd7a4e51dcc4b51808c071aeade7a46",
+      "source": "Owner choice dialog: local storage recovery, 28 December 2026",
+      "text": "Keep all admission and watchdog limits. Owner will free at least 10 GiB on this Mac personally. Continue independent work and retry these two measurements when admission permits. This capacity decision does not amend delivery, acceptance or release requirements."
     }
   ],
   "description": "## Problem\nFive format tables disagree. The prepared branch `fix/format-profiles-and-dialects` merges them, but it breaks `platform_manifest.py --check` and lint-imports. Trino and Presto list external formats that their loader registers as Parquet. CSV reads lose leading zeros and null markers. DataFusion loads text tables into memory: 281 MB for a 98 MB file, against 41 MB with a lazy read.\n\n## Outcome\nOne ordered table supplies every format decision and lists only proven loaders, and delimited files keep their values.\n\n## Decision gates\n- Update the two checks that import deleted names. Do not restore aliases.\n- Remove support levels and capability objects only where nothing reads them. Keep exported protocols such as NativeTableLoader.\n- List a format only with a loader-level test. PySpark SQL stays excluded.\n- Rebase after #5427; both change data_loading.py and datafusion_df.py.\n\n## Verification rubric\nPass: every registered platform resolves, and source lines fall overall. Fail: a format is listed by inheritance alone.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -305,6 +314,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "df373e4061f94504995093e42ae30f95",
+      "session_id": "cdd7a4e51dcc4b51808c071aeade7a46"
+    },
+    {
+      "actor": "parq-profiles-20261228",
+      "at": "2026-12-28T11:58:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "62e3dac384194f17aab066c4cf615512",
       "session_id": "cdd7a4e51dcc4b51808c071aeade7a46"
     }
   ]
