@@ -125,6 +125,7 @@ tests/unit/scripts/test_corpus_translator_version.py
 tests/unit/scripts/test_coverage_map_staleness.py
 tests/unit/scripts/test_coverage_test_selection.py
 tests/unit/scripts/test_dev_loop_pr_metrics.py
+tests/unit/scripts/test_doris_failed_reads.py
 tests/unit/scripts/test_export_docs_data.py
 tests/unit/scripts/test_fast_tier_calibration_plugin.py
 tests/unit/scripts/test_generate_changelog_entry.py
