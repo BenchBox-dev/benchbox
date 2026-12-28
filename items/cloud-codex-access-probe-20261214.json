@@ -4,8 +4,7 @@
     "Report sanitized dry-run push to a unique nonprotected ref, GitHub PR capability, gh and uv presence. A 403 or unsupported safe credential mechanism blocks this item, not offline work.",
     "After access succeeds, bootstrap with gateway disabled: exit 0, history=full and nonshallow verified. Document environment allowlist, setup and reproducible selection without manual browser steps. Never treat success of CLI alone as proof."
   ],
-  "blocked_reason": "Native Git push denied HTTP 403. Owner/provider must enable supported repository write access or establish network-secret isolation and redirect guarantees before provisioning. No readable token or Create PR substitute.",
-  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.\n\n2026-12-16: New Codex Cloud native dry-run probe matched origin and exact fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. Git push --dry-run exited 128, HTTP 403. No publication attempted. See cloud-codex-trusted-publisher-design-20261216 for separate design only.",
+  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.\n\n2026-12-16: New Codex Cloud native dry-run probe matched origin and exact fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. Git push --dry-run exited 128, HTTP 403. No publication attempted. See cloud-codex-trusted-publisher-design-20261216 for separate design only.\n\n2026-12-28: Root cause of the HTTP 403 found and fixed. The ChatGPT Codex Connector GitHub App was not installed on the BenchBox-dev organisation; the public repository stayed readable without it. The owner installed it for all organisation repositories (contents, pull_requests and workflows write). A fresh codex exec --cloud --json session on CLI 0.177.3 then matched origin, fetched develop at 7008ec8521521488d86e8f8c3dd4c03f307a3f87, and git push --dry-run to an unused ref exited 0. UID 1000, gh and uv present, not shallow, 72 s in total. Nothing was published.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -110,6 +109,14 @@
       "op": "update",
       "op_id": "28e615cf8d3ab1ba1c62601a765e4220",
       "session_id": "b8bd67b68c4a4b838f3d9330e38cfc13"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T13:22:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "be1c0a8cb5a2b6edd59dd079f8e7e6a1",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
