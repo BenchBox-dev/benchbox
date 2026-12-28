@@ -76092,6 +76092,13 @@
       "status": "done",
       "title": "Write Primitives: architecture fixes for sketch validation and DataFrame aggregate-state ops"
     },
+    "write-primitives-cleanup-leaves-changed-prices-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Restore the original prices after two Write Primitives updates"
+    },
     "write-primitives-postgres-execution-coverage": {
       "claim": null,
       "needs": [],

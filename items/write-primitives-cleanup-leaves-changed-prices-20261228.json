@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Both operations leave the staging table equal to the original rows after two full runs on DuckDB and ClickHouse Local (test; fails on develop).",
+    "Every supported dialect still translates the changed text (existing tests).",
+    "The changelog says that earlier runs left changed prices and what to do about it.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "description": "## Problem\nWrite Primitives runs a cleanup after each update, and the staging table is only built once. For two updates the cleanup does not undo the write, on every platform. Measured on DuckDB at SF 0.01:\n- update_computed_column: order 1 goes from 172799.49 to 173051.74 after one run and 173304.36 after two (15 rows).\n- update_conditional_multi_column: order 39 goes from 326565.37 to 272137.81 and then 226781.51, and its priority changes (4 prices, 23 priorities).\nEach later run therefore starts from different data. Validation does not notice, because it only counts rows.\n\n## Outcome\nAfter write, validation and cleanup, the staging rows equal the originals, however often the operation runs.\n\n## Change\nCorrect the two cleanups in benchbox/core/write_primitives/catalog/operations.yaml. For the second one, restore the rows from orders with a pattern the catalog already uses.\n\n## Decision gates\n- If the second fix needs a new mechanism, ship the first alone and ask.\n\n## Verification rubric\nPass: write, validate and cleanup run twice through execute_operation on DuckDB and ClickHouse Local, and every price and priority equals the original. Fail: only the row count is compared.\n\n## Guardrails\n- No change to the measured write statements outside ClickHouse.\n- Failing test first, medium tier. No tolerance, skip or weaker check.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:25:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e94600c3152e87716d46e1aa1da4ed06",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
