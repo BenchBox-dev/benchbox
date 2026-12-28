@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -463,6 +464,10 @@ class NativeObtGeneration:
     output_stamp: dict[str, Any] = field(default_factory=dict)
 
 
+def supports_source_parts(module: ModuleType) -> bool:
+    return "parts" in inspect.signature(module.write_source_files).parameters
+
+
 def write_native_obt(
     scale_factor: float,
     output_dir: Path,
@@ -472,12 +477,18 @@ def write_native_obt(
     table_format: str,
     compression: str | None = None,
     threads: int | None = None,
+    parts: int = 1,
 ) -> NativeObtGeneration:
     validate_native_scale("tpcds_obt", scale_factor)
     options: dict[str, Any] = {"dimension_mode": dimension_mode, "channels": channels, "format": table_format}
     if table_format == "parquet":
         options["compression"] = validate_parquet_codec(compression)
     module = load_benchbox_datagen()
+    if parts > 1 and not supports_source_parts(module):
+        raise DatagenBackendError(
+            "Splitting TPC-DS OBT requires a benchbox-datagen build with write_source_files(parts=...). "
+            "Install a compatible build or omit the parts setting."
+        )
     output_stamp = new_output_stamp("tpcds_obt", float(scale_factor))
     output_dir.mkdir(parents=True, exist_ok=True)
     stats = module.write_source_files(
@@ -486,6 +497,7 @@ def write_native_obt(
         output_dir,
         threads,
         options,
+        **({"parts": parts} if parts > 1 else {}),
     )
     manifest_path = next(Path(stat.path) for stat in stats if stat.table == f"{OBT_TABLE}_manifest")
     listed = json.loads(manifest_path.read_text(encoding="utf-8"))["output_files"]
@@ -1735,6 +1747,7 @@ __all__ = [
     "paths_exist",
     "read_parquet_writer",
     "single_or_list",
+    "supports_source_parts",
     "write_native_obt",
     "write_native_organized_tables",
     "generate_native_benchmark_tables",
