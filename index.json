@@ -50247,6 +50247,16 @@
       "status": "open",
       "title": "Honor native Skew presets, vector dimensions and TSBS settings in worker slices"
     },
+    "native-part-source-integration-20261228": {
+      "claim": null,
+      "needs": [
+        "native-part-source-tpcdi-20261228",
+        "native-part-source-obt-20261228"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Integrate independent TPC-DI and OBT sources into the verified dataset workflow"
+    },
     "native-part-source-obt-20261228": {
       "claim": null,
       "needs": [
