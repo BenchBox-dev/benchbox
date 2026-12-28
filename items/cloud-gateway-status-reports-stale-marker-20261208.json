@@ -4,6 +4,7 @@
     "Tests cover reachable, stale-marker and no-marker cases.",
     "docs/agent/cloud-builder.md no longer asks builders to check the port by hand."
   ],
+  "closing_note": "PR #5085 merged as 97c871711bd244fa88fc42ee74f2169ce57dad20. Gateway status checks the recorded live daemon and loopback listener and rewrites stale state to unreachable. Tests cover no marker, a live recorded listener, and daemon/proxy failures; docs tell builders to use the status command. 51 targeted tests passed, exact-head cloud preflight receipt passed, hosted gate SHIP, and normal arming merged the PR.",
   "context": "2026-12-14: fix/cloud-gateway-live-status a78d288097, status tests passed for live proxy, dead daemon, stopped listener and no marker, shell syntax and comment checks passed. Shared builder hardening PR with cloud-verify-raw-logs-unredacted-20261208; do not duplicate.\n\n2026-12-14: Final hardening branch head 9094d954ac after making fixture cleanup unambiguous to ty. All 51 builder tests and ty passed. Local preflight blocked at 43.27 GiB free.\n\n2026-12-16: Claude Max signed in, disk recovered, local memory pressure still elevated. Use existing pushed head; require matching SHA, verified report and PR, hosted review, CI and merge before finish.",
   "decisions": [
     {
@@ -125,6 +126,15 @@
       "generation": "aa3a233c35524fb98f85dfa2960b6f38",
       "op": "take",
       "op_id": "999d3eae19733e32dd5de197d8a6d3cc",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T16:40:28Z",
+      "client": "omp-coding-agent",
+      "generation": "aa3a233c35524fb98f85dfa2960b6f38",
+      "op": "finish",
+      "op_id": "4b1d2ba10107fc92b3bf4532691ccd50",
       "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
