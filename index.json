@@ -64114,7 +64114,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Adjudicate soundness gaps #2807, #4764, #5008, #5299 and #5351 against current develop"
     },
     "soundness-dead-exception-report-20261022": {
