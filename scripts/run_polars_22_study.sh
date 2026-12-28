@@ -58,8 +58,10 @@ gate() {
       for b in tpch tpcds ssb clickbench; do
         backend="--backend expression"
         [ "$b" = clickbench ] && backend=""
-        make heavy-run CMD="$py -c 'import polars,sys; sys.exit(0 if polars.__version__ == \"$v\" else 97)' && $py -m benchbox.core.equivalence.cross_surface --benchmark $b --execution-engine $engine $backend" > "$root/gate-$b-$v-$setup.log" 2>&1
-        rc=$?
+        rcfile="$root/gate-$b-$v-$setup.rc"
+        make heavy-run CMD="$py -c 'import polars,sys; sys.exit(0 if polars.__version__ == \"$v\" else 97)' && $py -m benchbox.core.equivalence.cross_surface --benchmark $b --execution-engine $engine $backend; echo \$? > $rcfile" > "$root/gate-$b-$v-$setup.log" 2>&1
+        [ -s "$rcfile" ] || stop "gate $b $v $setup did not run; see $root/gate-$b-$v-$setup.log"
+        rc=$(cat "$rcfile")
         [ "$rc" = 97 ] && stop "installed polars is not $v"
         printf '%s\t%s\t%s\t%s\n' "$b" "$v" "$setup" "$rc" >> "$root/gate-statuses.tsv"
         echo "study gate $b $v $setup exit $rc"

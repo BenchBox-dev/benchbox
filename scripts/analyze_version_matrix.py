@@ -353,8 +353,11 @@ def assess_record(spec: MatrixSpec, qualification: dict[str, Any], record: dict[
     if record["outcome"] != "completed":
         return [f"outcome {record['outcome']}"]
     reasons: list[str] = []
-    if spec.quiet_host is not None and not (record.get("quiet_admission") or {}).get("admitted"):
-        reasons.append("the round started without quiet-host admission")
+    if spec.quiet_host is not None:
+        if not (record.get("round_admission") or {}).get("admitted"):
+            reasons.append("the round started without quiet-host admission")
+        if not (record.get("invocation_check") or {}).get("passed"):
+            reasons.append("the host failed the pressure or memory check before this invocation")
     if float(record["scale"]) != qualification["scale_factor"]:
         reasons.append(f"scale {record['scale']} differs from the qualification scale {qualification['scale_factor']}")
     if record.get("rechunk_effective") is not False:

@@ -16,7 +16,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -30,7 +30,14 @@ import psutil
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_tree import tree_footprint_bytes
-from benchbox.utils.resource_limits import AdmissionResult, admit_heavy_work, heavy_memory_budget_gib
+from benchbox.utils.resource_limits import (
+    AdmissionResult,
+    HostPressure,
+    admit_heavy_work,
+    evaluate_admission,
+    heavy_memory_budget_gib,
+    read_host_pressure,
+)
 from scripts.version_matrix_specs import (
     GIB,
     SPECS,
@@ -724,11 +731,15 @@ class MatrixDeadlineReached(RuntimeError):
 
 
 def admit_quiet_host(
-    spec: MatrixSpec, admit: Callable[..., AdmissionResult] = admit_heavy_work
+    spec: MatrixSpec,
+    admit: Callable[..., AdmissionResult] = admit_heavy_work,
+    *,
+    wait_s: float | None = None,
 ) -> dict[str, Any] | None:
     if spec.quiet_host is None:
         return None
-    result = admit(spec.quiet_host, retry_window_seconds=spec.quiet_wait_s)
+    window = spec.quiet_wait_s if wait_s is None else min(spec.quiet_wait_s, wait_s)
+    result = admit(spec.quiet_host, retry_window_seconds=window, retry_interval_seconds=spec.quiet_sample_s)
     pressure = result.pressure
     admission = {
         "admitted": result.admitted,
@@ -739,8 +750,27 @@ def admit_quiet_host(
         "pressure_level": pressure.pressure_level,
     }
     if not result.admitted:
-        raise QuietHostRefused(f"host was not quiet within {spec.quiet_wait_s:g}s: {'; '.join(result.refusals)}")
+        raise QuietHostRefused(f"host was not quiet within {window:g}s: {'; '.join(result.refusals)}")
     return admission
+
+
+def check_invocation(spec: MatrixSpec, read: Callable[[], HostPressure] = read_host_pressure) -> dict[str, Any] | None:
+    if spec.quiet_host is None:
+        return None
+    pressure = read()
+    refusals = evaluate_admission(pressure, replace(spec.quiet_host, max_load_ratio=0.0, min_free_disk_gib=0.0))
+    return {
+        "passed": not refusals,
+        "refusals": list(refusals),
+        "available_gib": pressure.available_gib,
+        "pressure_level": pressure.pressure_level,
+    }
+
+
+def _record_stop(manifest: dict[str, Any], where: Mapping[str, Any], reason: str) -> None:
+    manifest.setdefault("stops", []).append(
+        {**where, "stopped_at": datetime.now(tz=timezone.utc).isoformat(), "reason": reason}
+    )
 
 
 def run_cell(
@@ -754,9 +784,10 @@ def run_cell(
     env: dict[str, str],
     log_path: Path,
     memory_limit_bytes: int | None = None,
+    round_admission: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     installed = prepare_cell_environment(cell, spec, repo_root=repo_root, env=env, log_path=log_path)
-    quiet_admission = admit_quiet_host(spec)
+    invocation_check = check_invocation(spec)
     spill_dir = output_dir / "spill" / f"round{round_index}-{cell.benchmark}-{cell.version}-{cell.setup}"
     if spill_dir.exists():
         shutil.rmtree(spill_dir)
@@ -840,7 +871,8 @@ def run_cell(
         "free_disk_before_gib": before["free_disk_gib"],
         "free_disk_after_gib": after["free_disk_gib"],
         "installed": installed,
-        **({"quiet_admission": quiet_admission} if quiet_admission is not None else {}),
+        **({"round_admission": round_admission} if round_admission is not None else {}),
+        **({"invocation_check": invocation_check} if invocation_check is not None else {}),
         "result_path": result_path.relative_to(output_dir).as_posix()
         if result_path is not None and output_dir in result_path.parents
         else None,
@@ -876,6 +908,7 @@ def _resume_progress(
     retried: dict[tuple[int, Cell], int] = {}
     stopped = manifest.pop("in_flight", None)
     if stopped is not None:
+        _record_stop(manifest, stopped, "stopped outside the runner")
         attempts = stopped.get("attempts", 1)
         if attempts >= OUTSIDE_STOP_ATTEMPTS:
             manifest["records"].append(_stopped_outside_runner(spec, stopped))
@@ -985,6 +1018,7 @@ def run_polars_matrix(
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
         manifest["round_order"][str(round_index)] = [cell.cell_id for cell in order]
+        round_admission: dict[str, Any] | None = None
         for position, cell in enumerate(order, start=1):
             if (round_index, cell) in recorded:
                 continue
@@ -999,8 +1033,15 @@ def run_polars_matrix(
             }
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
-                if deadline_s is not None and elapsed_seconds(started) >= deadline_s:
+                remaining = None if deadline_s is None else deadline_s - elapsed_seconds(started)
+                if remaining is not None and remaining <= 0:
                     raise MatrixDeadlineReached(f"deadline of {deadline_s:g}s reached before this cell")
+                if round_admission is None:
+                    round_admission = admit_quiet_host(spec, wait_s=remaining)
+                    if deadline_s is not None and elapsed_seconds(started) >= deadline_s:
+                        raise MatrixDeadlineReached(
+                            f"deadline of {deadline_s:g}s reached while waiting for a quiet host"
+                        )
                 record = run_cell(
                     spec,
                     cell,
@@ -1011,22 +1052,21 @@ def run_polars_matrix(
                     env=env,
                     log_path=log_path,
                     memory_limit_bytes=memory_limit_bytes,
+                    round_admission=round_admission,
                 )
             except BaseException as exc:
-                stopped = manifest.pop("in_flight")
-                manifest.setdefault("stops", []).append(
-                    {
-                        **stopped,
-                        "stopped_at": datetime.now(tz=timezone.utc).isoformat(),
-                        "reason": f"{type(exc).__name__}: {exc}",
-                    }
-                )
+                _record_stop(manifest, manifest.pop("in_flight"), f"{type(exc).__name__}: {exc}")
                 _write_json(output_dir / MANIFEST_NAME, manifest)
                 raise
-            del manifest["in_flight"]
+            where = manifest.pop("in_flight")
             manifest["records"].append(record)
             _write_json(output_dir / MANIFEST_NAME, manifest)
-            check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
+            try:
+                check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
+            except BaseException as exc:
+                _record_stop(manifest, where, f"after the cell: {type(exc).__name__}: {exc}")
+                _write_json(output_dir / MANIFEST_NAME, manifest)
+                raise
     manifest["complete"] = True
     _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest

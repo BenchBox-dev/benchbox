@@ -503,6 +503,115 @@ def test_a_resumed_matrix_retries_a_stopped_configuration_once_then_records_it(
     assert (manifest["records"][2].get("outcome") == "stopped-outside-runner") is recorded_stop
     assert "in_flight" not in manifest
     assert manifest["complete"] is True
+    assert [(stop["position"], stop["reason"]) for stop in manifest["stops"]] == [(3, "stopped outside the runner")]
+
+
+def test_a_pin_change_after_a_cell_is_recorded_as_a_stop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    pins = iter([dict(PINS), {**PINS, "pyarrow": "changed"}])
+    monkeypatch.setattr(run_version_matrix, "current_pins", lambda *args: next(pins))
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(RuntimeError, match="pyarrow"):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+        )
+
+    manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert len(ran) == len(manifest["records"]) == 1
+    (stop,) = manifest["stops"]
+    assert stop["position"] == 1
+    assert stop["reason"].startswith("after the cell: RuntimeError")
+
+
+def test_a_quiet_host_wait_that_outlasts_the_deadline_does_not_start_the_cell(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    elapsed = iter([10.0, 200.0])
+    monkeypatch.setattr(run_version_matrix, "elapsed_seconds", lambda start: next(elapsed))
+    waits: list[float | None] = []
+
+    def admit(spec: Any, *, wait_s: float | None = None) -> dict[str, Any]:
+        waits.append(wait_s)
+        return {"admitted": True}
+
+    monkeypatch.setattr(run_version_matrix, "admit_quiet_host", admit)
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(run_version_matrix.MatrixDeadlineReached, match="waiting for a quiet host"):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            deadline_s=100.0,
+        )
+
+    assert waits == [90.0]
+    assert ran == []
+
+
+def test_the_quiet_host_gate_runs_once_per_round_not_per_invocation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    admissions: list[int] = []
+
+    def admit(spec: Any, *, wait_s: float | None = None) -> dict[str, Any]:
+        admissions.append(len(ran))
+        return {"admitted": True}
+
+    monkeypatch.setattr(run_version_matrix, "admit_quiet_host", admit)
+
+    run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=tmp_path / "out",
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=2,
+        qualification=qualification,
+    )
+
+    per_round = len(spec.cells())
+    assert admissions == [0, per_round]
+    assert len(ran) == 2 * per_round
+
+
+def _pressure(level: int, available_gib: float) -> HostPressure:
+    return HostPressure(
+        total_gib=16.0,
+        available_gib=available_gib,
+        swap_used_percent=0.0,
+        pressure_level=level,
+        memorystatus_level=None,
+        disks=(),
+        vms=None,
+        load_average_5m=9.0,
+    )
+
+
+@pytest.mark.parametrize(("level", "available_gib", "passed"), [(1, 9.0, True), (2, 9.0, False), (1, 4.0, False)])
+def test_each_invocation_checks_pressure_and_memory_but_not_load(
+    level: int, available_gib: float, passed: bool
+) -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(need_gib=8.0, max_load_ratio=0.2))
+
+    check = run_version_matrix.check_invocation(spec, lambda: _pressure(level, available_gib))
+
+    assert check is not None
+    assert check["passed"] is passed
+    assert run_version_matrix.check_invocation(_small_spec(), lambda: _pressure(level, available_gib)) is None
 
 
 def test_a_configuration_that_fails_inside_the_runner_is_not_left_in_flight(
@@ -575,13 +684,17 @@ def test_a_quiet_host_study_waits_for_admission_and_records_it() -> None:
     spec = replace(_small_spec(), quiet_host=AdmissionPolicy(need_gib=8.0), quiet_wait_s=60.0)
     calls: list[float] = []
 
-    def admit(policy: AdmissionPolicy, *, retry_window_seconds: float) -> AdmissionResult:
+    def admit(
+        policy: AdmissionPolicy, *, retry_window_seconds: float, retry_interval_seconds: float
+    ) -> AdmissionResult:
         calls.append(retry_window_seconds)
+        assert retry_interval_seconds == 15.0
         return _admission(True)
 
     admission = run_version_matrix.admit_quiet_host(spec, admit)
+    run_version_matrix.admit_quiet_host(spec, admit, wait_s=5.0)
 
-    assert calls == [60.0]
+    assert calls == [60.0, 5.0]
     assert admission is not None
     assert admission["admitted"] is True
     assert admission["load_average_5m"] == 1.0
@@ -602,15 +715,20 @@ def test_rounds_without_quiet_host_admission_do_not_qualify(tmp_path: Path) -> N
     )
     records = _full_records(TIMINGS)
     for record in records:
-        if (record["version"], record["setup"]) != ("2.0.0", "C"):
-            record["quiet_admission"] = {"admitted": True}
+        cell = (record["version"], record["setup"])
+        if cell != ("2.0.0", "C"):
+            record["round_admission"] = {"admitted": True}
+        record["invocation_check"] = {"passed": cell != ("2.0.0", "B")}
 
     result = analyzer.analyze(spec, [_write_manifest(tmp_path, spec, records)], qualification_path)
 
     assert _cell(result, "2.0.0", "A")["qualified"] is True
-    busy = _cell(result, "2.0.0", "C")
-    assert busy["qualified"] is False
-    assert "the round started without quiet-host admission" in json.dumps(busy["reasons"])
+    unadmitted = _cell(result, "2.0.0", "C")
+    assert unadmitted["qualified"] is False
+    assert "the round started without quiet-host admission" in json.dumps(unadmitted["reasons"])
+    failed_check = _cell(result, "2.0.0", "B")
+    assert failed_check["qualified"] is False
+    assert "failed the pressure or memory check" in json.dumps(failed_check["reasons"])
 
 
 @pytest.mark.parametrize(

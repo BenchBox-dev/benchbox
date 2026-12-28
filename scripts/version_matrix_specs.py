@@ -77,6 +77,7 @@ class MatrixSpec:
     compare_previous_version: bool = False
     quiet_host: AdmissionPolicy | None = None
     quiet_wait_s: float = 0.0
+    quiet_sample_s: float = 15.0
 
     @property
     def key(self) -> str:
@@ -182,7 +183,11 @@ class MatrixSpec:
         if self.qualification_commit_bound:
             snapshot["qualification_commit_bound"] = True
         if self.quiet_host is not None:
-            snapshot["quiet_host"] = {**asdict(self.quiet_host), "wait_s": self.quiet_wait_s}
+            snapshot["quiet_host"] = {
+                **asdict(self.quiet_host),
+                "wait_s": self.quiet_wait_s,
+                "sample_s": self.quiet_sample_s,
+            }
         return snapshot
 
     def accepts_without_evidence(self, validation: str | None) -> bool:
