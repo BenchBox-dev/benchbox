@@ -58158,7 +58158,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Diagnose and restore the release canary after #5488"
     },
     "release-canary-green-after-0-5-0": {
