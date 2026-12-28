@@ -55764,7 +55764,8 @@
     "pvm-current-22-publish-and-certify": {
       "claim": null,
       "needs": [
-        "pvm-current-22-qualify-and-measure"
+        "pvm-current-22-qualify-and-measure",
+        "pvm22-unrank-historical-ssb"
       ],
       "priority": "medium-high",
       "status": "open",
