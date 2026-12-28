@@ -6,6 +6,17 @@
   ],
   "blocked_reason": "Owner choice required before withdrawing documented DataFrame claims or enabling any cloud route.",
   "context": "At 8ad17e63b9 only 7 of 18 advertised DataFrame modes reach a registered runner. All 11 in the description fail routing after accounting for optional drivers. DatabricksDataFrameAdapter is not a complete DataFrame runner: suffix routing strips -df, no family/is_dataframe_adapter, SQL run_benchmark. Dry-run fallback masks this. Owner question: stop advertising all 11 as runnable DataFrame modes, keeping SQL modes and existing implementation paths, or retain the preview listings as explicitly unavailable? Do not remove the Databricks platform key or enable paid execution. Test the registry in both directions against _DATAFRAME_PLATFORM_ROWS; cover explicit and default modes, driver errors, and dry-run parity.",
+  "decisions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T01:18:48Z",
+      "session": "6682330c23634dce8ed306962a6055fa",
+      "source": "Owner choice dialog 2026-12-28 UTC, query-plan verification session. Note: “delegate a subagent to identify the root cause of the items you have found.”",
+      "text": "Leave the registry unchanged and defer the mode correction."
+    }
+  ],
   "description": "## Problem\nThe platform registry lists DataFrame mode for databricks, databricks-df, glue, emr-serverless, athena-spark, dataproc, dataproc-serverless, fabric-spark, synapse-spark, snowpark-connect and quanton, but creating the adapter fails with \"Unknown DataFrame platform\". Found on 2026-12-24 at 190f33a0ad: get_adapter was run for databricks, databricks-df and glue, and the DataFrame factory step for the rest.\n\n## Change\nFor each platform, either connect the DataFrame adapter that already exists or stop advertising the mode. Do not write new adapters here.\n\n## Decision gate\nIf a platform has a DataFrame adapter in the code that is only unregistered, list it and ask the owner before enabling it: enabling a cloud platform invites billable runs. Removing a mode the published docs promise is also an owner decision.\n\n## Verification rubric\n- A test over the registry: every advertised mode creates its adapter, or fails only for a missing package or credential.\n- The CLI message for an unavailable mode names the modes that work.\n- The published platform table matches the registry.\n\n## Guardrails\nNo cloud calls and no spend. Do not remove SQL modes.",
   "sessions": [
     {
@@ -22,6 +33,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b5e1333cf2d849bfb856a7653273222b",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:18:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a95e0dc97e0848669d4d377f3d35eaf0",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
