@@ -7,7 +7,7 @@
     "CedarDB is proven on a live server. If none can run, the item stays open and says so.",
     "Independent review, merged pull request, changelog fragment, and release lead told."
   ],
-  "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.\n\nLive proof https://github.com/BenchBox-dev/benchbox/actions/runs/52333821429 passed on SQLGlot #304 head 33e95695e2 using consumer 31181d3771. ClickHouse job 161859809736 and CedarDB 161859917161 include Q4/Q66 both standalone and OBT. 568 control statements unchanged including 192 PostgreSQL; eight intended changes. Release lead notified. Awaiting conditional fork publication and verified BenchBox adoption.",
+  "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.\n\nLive proof https://github.com/BenchBox-dev/benchbox/actions/runs/52333821429 passed on SQLGlot #304 head 33e95695e2 using consumer 31181d3771. ClickHouse job 161859809736 and CedarDB 161859917161 include Q4/Q66 both standalone and OBT. 568 control statements unchanged including 192 PostgreSQL; eight intended changes. Release lead notified. Awaiting conditional fork publication and verified BenchBox adoption.\n\nOfficial App pin merged in #5530. Accepted review finding: qualification still reduced CedarDB to the PostgreSQL dialect, skipping the exact SUM rewrites. Corrected by reusing tpcds_query_target for qualification; Q4/Q66 rendered on real native inputs. 224 scoped tests passed including chDB totals. New consumer 21c9fce7e4.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -103,6 +103,14 @@
       "generation": "124f457229c14bb39365cb50650cd844",
       "op": "take",
       "op_id": "f6e5fac9231f45e2874bc4bc0f0e8b26",
+      "session_id": "1423f7e09fe74478a75814217d3dc99e"
+    },
+    {
+      "actor": "native-datagen-server-division",
+      "at": "2026-12-28T19:13:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2f735e17927643818904edfdacc7011d",
       "session_id": "1423f7e09fe74478a75814217d3dc99e"
     }
   ]
