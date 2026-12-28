@@ -76,8 +76,11 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
         adapter = _adapter(database, tuning_enabled=True, tuning_config=tuning)
         result = adapter.run_benchmark(benchmark)
         [q5] = {row["status"] for row in result.query_results if row["query_id"] == "Q5"}
-        assert result.tuning_validation_status == "applied_verified"
-        assert result.applied_tuning_ledger["receipt"]["entries"][-1]["evidence"] == {"ef_search": ef_search}
+        assert result.tuning_validation_status == ("applied_unverified" if runs else "applied_verified")
+        receipt = result.applied_tuning_ledger["receipt"]
+        assert receipt["corroborated"] is (not runs)
+        [entry] = [row for row in receipt["entries"] if row["verdict"] == "corroborated"]
+        assert entry["evidence"] == {"ef_search": ef_search}
         statements = [entry.statement for entry in adapter._applied_tuning_ledger.tuning_statements]
         with psycopg.connect(**server) as connection:
             [(oid,)] = connection.execute("SELECT oid FROM pg_database WHERE datname = %s", (database,)).fetchall()

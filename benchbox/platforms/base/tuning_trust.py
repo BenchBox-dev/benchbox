@@ -44,7 +44,11 @@ def corroborate_applied_ledger(
             state = introspector.introspect(connection, ledger)
         receipt = corroborate(ledger, state)
         if receipt.corroborated:
-            status = APPLIED_VERIFIED
+            if adapter.database_was_reused and any(stmt.live_readback for stmt in ledger.statements):
+                receipt.corroborated = False
+                receipt.error = "Temporary settings were verified, not the reused database layout"
+            else:
+                status = APPLIED_VERIFIED
         return status, receipt.to_payload()
     except Exception as exc:
         adapter.logger.debug("applied-ledger corroboration degraded: %s", exc)
