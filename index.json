@@ -65597,15 +65597,10 @@
       "title": "Fork: drop_literal_row_source must only fire for a provably single-row source"
     },
     "sqlglot-fork-rewrite-semantics-20261226": {
-      "claim": {
-        "expires_at": "2026-12-29T03:46:44Z",
-        "generation": "eabb58dd1c1b404eb153c6158094e5f5",
-        "renewals": 1,
-        "worker": "sqlglot-fork-session"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Fork: fix Presto casts, CTE merging, quoted names, parenthesised filters and decorrelation growth"
     },
     "sqlglot-fork-tpcdi-batch2-rewrites-20261216": {
