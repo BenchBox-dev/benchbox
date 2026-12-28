@@ -62286,15 +62286,10 @@
       "title": "benchbox show-plan --format json writes wrapped, invalid JSON when redirected to a file"
     },
     "show-plan-tree-hides-analyzed-step-timings-20261224": {
-      "claim": {
-        "expires_at": "2026-12-29T01:30:19Z",
-        "generation": "4cd6e75b5f2740ea86e9f3c8c7bfc471",
-        "renewals": 0,
-        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "show-plan hides the step timings and row counts that --analyze-plans captured"
     },
     "shrink-followup-catalog-schema-validation": {

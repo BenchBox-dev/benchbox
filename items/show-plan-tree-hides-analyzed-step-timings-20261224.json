@@ -9,6 +9,7 @@
     "PR merged with the rubric tests; hosted review SHIP; merge SHA recorded.",
     "Real show-plan output with step timings recorded."
   ],
+  "closing_note": "Merged #5483 into develop as b25bcf736b61727923723e26b1bd987a2aa9efef; hosted SHIP at 86b4de373e, required gates and fast-duration passed. 670 focused tests passed, including native PostgreSQL, embedded scans and mixed plans. Preserves stored plans, fingerprints and capture policy. CLI/MCP use the actual engine, show CedarDB rows and omit unverified times. DuckDB saved-bundle CLI and GizmoSQL/Hardcharger live evidence in context. Separate GizmoSQL TPC-DI job failed during download, before any comparison.",
   "context": "#5307 merged as 3032dd79e1 (2026-12-24): each step of an analyzed plan shows measured rows and time. Units: DuckDB timing is seconds, excludes child steps and is summed over threads, based on a DuckDB 2.0.1 run; PostgreSQL time is milliseconds per loop and includes child steps, from its documentation. Static plans are unchanged.\nStill open: PostgreSQL was tested with constructed JSON, and MotherDuck and GizmoSQL were not run. Also show-plan prints plan text as Rich markup, so anything in square brackets disappears (reproduced: aggs=[sum(x)] prints as aggs=). A follow-up PR fixes the brackets and uses real PostgreSQL output. Do not close before it merges.\n\nPR mapping: #5321 closed as superseded; bracket fix and real PostgreSQL 16.2 fixture are in #5326. MotherDuck and GizmoSQL were not run.\n\n#5326 merged as 6d28b5705f on 2026-12-25; hosted review SHIP, no open findings. Bracket fix and real PostgreSQL 16.2 output are in it. DuckDB 2.0.1 tree with step times checked on merged code. Left: units for MotherDuck, GizmoSQL and Hardcharger, which support --analyze-plans and have not been run.\n\n2026-12-27: 02d775c27f uses result engine identity without changing stored data. Local GizmoSQL 1.42.5 and Hardcharger 2.15.1 executed a filtered grouped scan twice and with a changed filter, static and analyzed. Stable repeat, different changed fingerprint, 9989 filtered rows/3 groups. GizmoSQL DuckDB profile: cpu_time 0.000661207 seconds = wrapper operator_timing 0.00000025 + child cpu_time 0.000660957. Tree: Scan rows=9,989, time=0.058 ms (step only, all threads). Hardcharger distributed and MotherDuck hybrid timing scope remains unverified: rows only. CedarDB has actual rows but pipeline times. PostgreSQL 16.2 recorded fixture uses inclusive ms and rows per loop, never executed when loops=0; TimescaleDB/ParadeDB/Citus not independently timed; pg_duckdb and pg_mooncake wrapper counts are not embedded work. No cloud spend. 668 tests passed including saved-bundle CLI and MCP, latency labels, and static plan cases.\n\nSaved-bundle CLI replay at 02d775c27f: DuckDB 2.0.1 EXPLAIN (ANALYZE, FORMAT JSON) SELECT sum(range) FROM range(100), then show-plan --run r.json --query-id 1 exited 0. Aggregate: rows=1, time=0.269 ms (step only, all threads); Project: rows=100, time=0.001 ms. Reproduce with tests/unit/cli/commands/test_show_plan_coverage.py::test_show_plan_prints_measured_values_from_saved_bundle. Extra parallel timing experiment was denied local admission for memory pressure; not evidence for distributed engines.",
   "decisions": [
     {
@@ -94,6 +95,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "837346a50d254b139d579897c5c25f98",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:51:33Z",
+      "client": "omp-coding-agent",
+      "generation": "4cd6e75b5f2740ea86e9f3c8c7bfc471",
+      "op": "finish",
+      "op_id": "ab7f33ca8c3c49ae887285374b96a8c4",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
