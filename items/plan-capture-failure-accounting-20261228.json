@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "With successful and failed warmups, assert no stored entry, count or error; preserve measured iterations and stream, including BigQuery completed-job capture. Verify power-only, all, throughput-only and strict capture with both native and DataFrame paths.",
+    "Replay malformed, empty and error plans and a valid Other node. Preserve a useful sanitized reason and distinguish unsupported, unrequested, text-only, failed and usable. No false success or blanket rejection of unknown operators.",
+    "Round-trip failure-only and mixed companions. CLI show-plan, compare, compare-plans and MCP select the matching reason without suggesting capture was never requested, exposing engine diagnostics or contaminating JSON. Check Dask, pandas, cuDF, Polars and DataFusion; preserve legacy behavior for absent fields.",
+    "Verify public privacy, real stream/iteration binding, review and merge; record residual unverified routes. No change to the platform registry."
+  ],
+  "description": "Follow capture from the runner to the failure record, export, reload and readers. BigQuery bypasses the shared unmeasured-statement check. Parser exceptions become generic failures. Empty Spark output, error-shaped plans and raw text may count as structural capture. Dask is lazy, not eager; the DataFrame throughput path and primitive workloads may never request a plan. Do not add a new format or invent absent fields. Keep the existing raw-text legacy read path, do not change timing boundaries or expand engine capabilities. No live spend. Land separately from the release display fix.",
+  "links": [
+    "plan-fields-missing-for-unpublished-engines-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:20:52Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bb25b873ebf243ccb6107e9862a4fa9c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
