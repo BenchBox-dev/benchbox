@@ -45494,6 +45494,13 @@
       "status": "open",
       "title": "Resolve soundness gap #4764 with commit-specific evidence"
     },
+    "github-incident-5008": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Resolve soundness gap #5008 with commit-specific evidence"
+    },
     "github-org-transfer-00-decision-and-runbook": {
       "claim": null,
       "needs": [],
