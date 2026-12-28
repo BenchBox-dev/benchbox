@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import gzip
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tests.utilities.paths import REPO_ROOT
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="runs in the Linux server container")
+
+
+def record(query_id: str, statement: str, message: str, *, state: str = "ERR", at: str = "01:00:00.000") -> str:
+    return (
+        f"AuditLogger 2026-12-26 {at} [query] |QueryId={query_id}|Timestamp=2026-12-26 {at}"
+        f"|Client=10.9.8.7:5555|User=root|Db=tpcdi_reader|State={state}|ErrorCode=1105"
+        f"|ErrorMessage={message}|Time(ms)=5|StmtType=SELECT|StmtId=1|Stmt={statement}\n"
+    )
+
+
+def capture(logs: Path) -> str:
+    completed = subprocess.run(
+        ["bash", "scripts/tpcdi/doris_failed_reads.sh", str(logs)],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert completed.returncode == 0, completed.stderr
+    return completed.stdout
+
+
+EMPTY = "errCode = 2, detailMessage = "
+
+
+@posix_only
+def test_an_empty_message_read_of_any_table_is_printed_with_its_stack(tmp_path):
+    (tmp_path / "fe.audit.log").write_text(
+        record("aaa-1", "SELECT count(*), max(batchid) FROM dimtrade", EMPTY)
+        + record("bbb-2", "SELECT 1 FROM healthy", "", state="OK"),
+        encoding="utf-8",
+    )
+    with gzip.open(tmp_path / "fe.audit.log.20261226-1.gz", "wt", encoding="utf-8") as rotated:
+        rotated.write(record("ccc-3", "SELECT sum(cash) FROM factcashbalances", EMPTY, at="00:00:00.000"))
+    (tmp_path / "fe.warn.log").write_text(
+        "RuntimeLogger WARN execute Exception. stmt[1, aaa-1]\njava.lang.NullPointerException\n\tat Planner.plan\n",
+        encoding="utf-8",
+    )
+
+    output = capture(tmp_path)
+
+    assert "failed statements in audit: 2" in output
+    assert "failed with an empty message: 2" in output
+    assert "Stmt=SELECT count(*), max(batchid) FROM dimtrade" in output
+    assert "Stmt=SELECT sum(cash) FROM factcashbalances" in output
+    assert "java.lang.NullPointerException" in output
+    assert "healthy" not in output
+
+
+@posix_only
+def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
+    statement = "SELECT * FROM t WHERE a = 'secret-value' AND b = \"other-secret\" " + "x" * 5000
+    (tmp_path / "fe.audit.log").write_text(record("ddd-4", statement, EMPTY), encoding="utf-8")
+    (tmp_path / "fe.log").write_text(
+        "WARN stmt ddd-4 select 'traced-secret'\nWARN password=hunter2 ddd-4\n" + "y" * 5000 + "\n", encoding="utf-8"
+    )
+
+    output = capture(tmp_path)
+
+    for hidden in ("secret-value", "other-secret", "traced-secret", "hunter2", "10.9.8.7"):
+        assert hidden not in output
+    assert "a = '?'" in output
+    assert max(len(line) for line in output.splitlines()) < 1400
+
+
+@posix_only
+def test_only_the_latest_failures_and_ten_traces_are_printed(tmp_path):
+    (tmp_path / "fe.audit.log").write_text(
+        "".join(
+            record(f"other-{n:03d}", f"SELECT {n} FROM t", "errCode = 2, detailMessage = boom", at=f"02:00:{n:02d}.000")
+            for n in range(60)
+        )
+        + "".join(record(f"empty-{n:03d}", "SELECT 1 FROM t", EMPTY, at=f"03:00:{n:02d}.000") for n in range(25)),
+        encoding="utf-8",
+    )
+    (tmp_path / "fe.warn.log").write_text("", encoding="utf-8")
+
+    output = capture(tmp_path)
+
+    assert "failed with an empty message: 25" in output
+    assert "other-059" in output
+    assert "other-019" not in output
+    assert output.count("\n=== ") == 10
+
+
+@posix_only
+def test_without_an_empty_message_the_latest_exceptions_are_shown(tmp_path):
+    (tmp_path / "fe.audit.log").write_text("", encoding="utf-8")
+    (tmp_path / "fe.warn.log").write_text("WARN query failed\njava.lang.IllegalStateException\n", encoding="utf-8")
+
+    output = capture(tmp_path)
+
+    assert "failed statements in audit: 0" in output
+    assert "java.lang.IllegalStateException" in output
