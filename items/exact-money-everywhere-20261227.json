@@ -1,12 +1,12 @@
 {
   "acceptance": [
     "The guard test covers every benchmark schema, DataFrame engine and SQL type map. Its only exceptions are those in decisions 4 to 10, each named by query.",
-    "Each remaining float cast near money is listed here and is the final step of an average or ratio.",
+    "List all money-to-float conversions: final ratios/averages or named exceptions only.",
     "A table here gives every registered platform as exact, refused or not run, with the test or run behind it. Databricks and Snowpark DataFrames are included.",
     "The release session has the sentences for \"Before you upgrade\". They name the exceptions and do not call 0.6.1 exact everywhere.",
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "exact-division-clickhouse-cedardb-20261228 is done, with both platforms proven through the BenchBox query path.",
-    "Before this closes, 0.5.0 is adopted and the DataFusion quotient item is done, and the money label is proven in both the BenchBox producer and the published site."
+    "Close after 0.5.0 adoption and the quotient fix. Prove the Explorer data and the consumer on merged site next; no deployment."
   ],
   "context": "The owner chose on 2026-12-27 that 0.6.1 waits for this work and keeps its version number.",
   "decisions": [
@@ -110,7 +110,7 @@
       "text": "#5506, file safety, table safety, result labels and the generator adoption may merge, and generator 0.5.0 may be published, once tests, a review by a non-author and required checks pass. Not BenchBox 0.6.1 itself. All sessions resume; 1324 does the audit proof, 1420 finishes #5501 after #5506."
     }
   ],
-  "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nEach item this one needs fixes one part. Nothing else proves the whole rule, or stops a later change from breaking it.\n\n## Outcome\nA permanent test and one table show, for every registered platform and benchmark, that money is exact, refused, or not present.\n\n## Change\n- Limit the guard test's exceptions to decisions 4 to 10. Generate the platform list from the registry and link existing evidence; keep no second list by hand.\n- Search queries, loaders, rewrites, result capture and TPC-DI for casts of money to a float. Keep only the final division of an average or ratio.\n\n## Decision gates\n- A platform that cannot be shown to be exact is refused, or listed as not run with the reason. It is never listed as exact.\n- A new fault becomes its own item, and this item stays open until it is fixed.\n\n## Verification rubric\nPass: the guard has only the exceptions named in decisions 4 to 10, and every platform has evidence. Fail: a claim rests on a type name without a load or a test.\n\n## Guardrails\n- Repository rules in AGENTS.md apply (worktree, identity, arming, heavy-work lock).\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
+  "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Outcome\nA permanent test and one table show, for every registered platform and benchmark, that money is exact, refused, or not present.\n\n## Change\n- Limit the guard test's exceptions to decisions 4 to 10. Generate the platform list from the registry and link existing evidence; keep no second list by hand.\n- Search queries, loaders, rewrites, result capture and TPC-DI for casts of money to a float. Allow final ratios and named exceptions only.\n\n## Decision gates\n- A platform that cannot be shown to be exact is refused, or listed as not run with the reason. It is never listed as exact.\n- A new fault becomes its own item, and this item stays open until it is fixed.\n\n## Verification rubric\nPass: the guard has only the exceptions named in decisions 4 to 10, and every platform has evidence. Fail: a claim rests on a type name without a load or a test.\n\n## Guardrails\n- Repository rules in AGENTS.md apply (worktree, identity, arming, heavy-work lock).\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -254,6 +254,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "583497b01b1b460490a2e650dd6a3cf3",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:21:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a2704de0ed5b4ba6aa4799b84b87d50a",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
