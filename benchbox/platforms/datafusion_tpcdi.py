@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 
-class _VisibilitySession(DataFusionConnectionCompat):
+class _SharedCatalogSession(DataFusionConnectionCompat):
     def __init__(self, writer: DataFusionConnectionCompat):
         from datafusion import SessionContext
 
@@ -95,11 +95,13 @@ class DataFusionTPCDIHooks(TPCDIHooks):
     def __init__(self) -> None:
         self._visibility_lock = Lock()
 
-    def prepare_session(self, connection: DataFusionConnectionCompat) -> None:
-        connection.execute(f"SET {DECIMAL_LITERALS_SETTING} = false")
+    def visibility_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
+        return _SharedCatalogSession(connection)
 
-    def visibility_session(self, connection: DataFusionConnectionCompat) -> _VisibilitySession:
-        return _VisibilitySession(connection)
+    def audit_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
+        session = _SharedCatalogSession(connection)
+        session.execute(f"SET {DECIMAL_LITERALS_SETTING} = false")
+        return session
 
     def execute(
         self,
@@ -108,7 +110,7 @@ class DataFusionTPCDIHooks(TPCDIHooks):
         parameters: Mapping[str, Any] | None = None,
     ) -> DataFusionCursorCompat:
         bound = dict(parameters) if parameters else None
-        if isinstance(connection, _VisibilitySession):
+        if isinstance(connection, _SharedCatalogSession):
             with self._visibility_lock:
                 return self._execute(connection, sql, bound, eager=True)
         statement = connection._strip_leading_comments(sql)

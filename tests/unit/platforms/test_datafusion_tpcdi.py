@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -17,17 +18,27 @@ from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING, DataFusionAdapter, DataFusionConnectionCompat
+from benchbox.platforms.datafusion import (
+    DECIMAL_LITERALS_SETTING,
+    PLAIN_STRING_TYPES_SETTING,
+    DataFusionAdapter,
+    DataFusionConnectionCompat,
+)
 from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
-@pytest.fixture
-def warehouse():
+def _callers_session(decimal_literals: str = "false") -> DataFusionConnectionCompat:
     datafusion = pytest.importorskip("datafusion")
     config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
-    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+    config = config.set(DECIMAL_LITERALS_SETTING, decimal_literals)
+    return DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+
+
+@pytest.fixture
+def warehouse():
+    connection = _callers_session()
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
@@ -325,6 +336,51 @@ def test_the_registered_profiles_rendered_audit_executes_on_an_initialized_wareh
     assert appendix.modifications[-1] == "decorrelate_aggregate_scalar_subqueries"
     for statement in appendix.statements():
         runtime.hooks.execute(connection, statement).fetchall()
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["success", "failure"])
+@pytest.mark.parametrize(("decimal_literals", "total"), [("true", Decimal("0.3")), ("false", 0.1 + 0.2)])
+def test_a_run_leaves_the_callers_literal_setting_alone(monkeypatch, decimal_literals, total, fails):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    if fails:
+        monkeypatch.setattr(runtime.hooks, "execute", Mock(side_effect=RuntimeError("engine stopped")))
+        with pytest.raises(RuntimeError, match="engine stopped"):
+            run_initialization(connection, runtime=runtime)
+    else:
+        run_initialization(connection, runtime=runtime)
+    with pytest.raises(Exception, match="missing_table"):
+        runtime.hooks.audit_session(connection).execute("SELECT * FROM missing_table")
+
+    result = connection.execute("SELECT 0.1 + 0.2").fetchone()[0]
+
+    assert (type(result), result) == (type(total), total)
+
+
+@pytest.mark.parametrize("beyond", ["10.41", "9.59"])
+@pytest.mark.parametrize("decimal_literals", ["true", "false"])
+def test_the_audit_reads_the_callers_rows_and_keeps_its_tolerance(decimal_literals, beyond):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    session = runtime.hooks.audit_session(connection)
+    (statement,) = audit.audit_statements(TPCDI_PROFILE)
+
+    def report(earnings_per_share):
+        connection.execute(
+            "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', 1000.00, 100.00, "
+            f"{earnings_per_share}, 10.00, 0.10, 1.00, 1.00, 1.00, 10, 10)"
+        )
+
+    def verdict():
+        rows = runtime.hooks.execute(session, statement).fetchall()
+        return next(row[2] for row in rows if row[0] == "Financial EPS")
+
+    for accepted in ("10.00", "10.40", "9.60"):
+        report(accepted)
+    assert verdict() == "OK"
+    report(beyond)
+    assert verdict() == "Bad EPS"
 
 
 def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):
