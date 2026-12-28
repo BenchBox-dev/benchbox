@@ -42314,7 +42314,11 @@
         "write-primitives-cleanup-leaves-changed-prices-20261228",
         "datafusion-preserve-decimal-quotients-in-aggregates-20261228",
         "adopt-benchbox-datagen-0-4-12-20261228",
-        "exact-division-clickhouse-cedardb-20261228"
+        "exact-division-clickhouse-cedardb-20261228",
+        "primitives-bulk-decimal-prices-20261228",
+        "tpcdi-exact-trade-recount-20261228",
+        "tpcds-exact-money-thresholds-20261228",
+        "result-digest-decimal-identity-20261228"
       ],
       "priority": "high",
       "status": "open",
