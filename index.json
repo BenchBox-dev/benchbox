@@ -38445,8 +38445,8 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
-      "title": "Qualify part-set generation on a real multi-host shared filesystem"
+      "status": "open",
+      "title": "Document the single-host evidence boundary for independent workers"
     },
     "datagen-part-set-performance": {
       "claim": null,
