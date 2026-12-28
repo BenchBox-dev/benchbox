@@ -55569,9 +55569,9 @@
     },
     "public-plan-diagnostics-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T05:20:58Z",
-        "generation": "fe7a4c1addb84a99a71685bbeae0ec2c",
-        "renewals": 0,
+        "expires_at": "2026-12-29T06:35:47Z",
+        "generation": "5c875a55760348518a3725f866309876",
+        "renewals": 1,
         "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
       },
       "needs": [],
