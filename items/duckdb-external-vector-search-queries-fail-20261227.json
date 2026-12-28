@@ -11,7 +11,11 @@
     "Close when the PR is merged with a changelog fragment if users see the change, required CI and hosted review. Tell the benchbox-site tracker the result, because docs/benchmarks/vector-search.md lists what is refused."
   ],
   "acceptance_met": [
-    "Decision gate: measure Q1 with the cast in the external view against native mode on the same data. If the cast converts every row in every query and so changes what is measured, choose the refusal and record why. Check Q5 too: it needs a fixed-width column for its index."
+    "Decision gate: measure Q1 with the cast in the external view against native mode on the same data. If the cast converts every row in every query and so changes what is measured, choose the refusal and record why. Check Q5 too: it needs a fixed-width column for its index.",
+    "Either the external view casts the embeddings to the declared width and the queries return the same rows as native mode, or the run is refused before it starts with a message that names native mode.",
+    "A local DuckDB test covers CSV and Parquet.",
+    "MotherDuck, which shares the view code, is covered by the same decision.",
+    "Fail: a query returns different IDs or order from native mode, or the refusal comes after data has been generated."
   ],
   "context": "Decision gate: if a cast changes what the benchmark measures, for example by converting every row in every query, prefer the refusal and record why. Guardrails: no change to native mode or to other benchmarks' views.\n\n2026-12-27: gate, fail conditions and guardrails written out as criteria; the findings are unchanged.\n\n2026-12-28 DuckDB 2.0.1 tiny SQL proof: read_csv produced VARCHAR, read_parquet produced FLOAT[], typed view projections to FLOAT[3] produced the same cosine answers as native data. This does not prove acceptable cost or all six queries. The required SF 0.01 timing and Q5 gate did not start: heavy-run admission returned 76 after 60 minutes (43.29 GiB free, minimum 50; memory pressure 2). Keep the support/refusal decision open until a qualified run.\n\n2026-12-28: DuckDB 2.0.1, 1 thread, datagen 0.4.11, SF 0.01 seed 123, 10,000×128. Typed external projections returned identical Q1 answers and verified Q5 HNSW on FLOAT[128] from CSV and Parquet. After warmup, 5-run Q1 medians ms: native 0.980, read_parquet with FLOAT[] cast 5.887, read_csv with VARCHAR cast 190.113. EXPLAIN ANALYZE includes both readers. Separate cast vs inherent reader costs before deciding on refusal or support.\n\n2026-12-28 gate, DuckDB 2.0.1, SF 0.01, seed 123, 10,000 x 128, same source data. CSV read VARCHAR and Parquet FLOAT[]; a FLOAT[128] view gave identical ordered Q1 answers and Q5 used the index on the fixed-width copy. The external Q1 plans converted all 10,000 rows on each execution (native median 0.980 ms, Parquet 5.887 ms, CSV 190.113 ms, five samples after warmup; these include file access, not cast-only cost). Choose the specified early refusal for both DuckDB and MotherDuck rather than time per-row conversion.",
   "description": "Vector Search in external mode on DuckDB is accepted, but its queries fail: DuckDB reads the embeddings from CSV as text and from Parquet as variable-length lists, not as fixed-width vectors. Reproduced locally on 2026-12-27 at SF 0.01 with the default CSV files and with Parquet. The failure is an error, not a wrong result.",
@@ -62,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "51ce990640f3439b8e24d905bb26a1d6",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T15:18:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "672c102cf62040bab4e2d1d638a97e4a",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
