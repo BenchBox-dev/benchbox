@@ -27453,9 +27453,9 @@
     },
     "adopt-benchbox-datagen-0-4-12-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:04:38Z",
-        "generation": "2d1a1350c6e4492e99a2778a87cd2422",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:24Z",
+        "generation": "231432f446574afa8cdb580b0dee35c1",
+        "renewals": 1,
         "worker": "native-datagen-files"
       },
       "needs": [],
