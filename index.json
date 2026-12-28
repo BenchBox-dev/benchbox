@@ -37200,7 +37200,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Eleven platforms advertise DataFrame mode that cannot start"
     },
     "dataframe-parameter-substitution-parity": {

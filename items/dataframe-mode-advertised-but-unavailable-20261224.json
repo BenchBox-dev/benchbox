@@ -4,8 +4,7 @@
     "PR merged with the registry test; merge SHA recorded.",
     "Docs table checked against the registry."
   ],
-  "blocked_reason": "Owner choice required before withdrawing documented DataFrame claims or enabling any cloud route.",
-  "context": "At 8ad17e63b9 only 7 of 18 advertised DataFrame modes reach a registered runner. All 11 in the description fail routing after accounting for optional drivers. DatabricksDataFrameAdapter is not a complete DataFrame runner: suffix routing strips -df, no family/is_dataframe_adapter, SQL run_benchmark. Dry-run fallback masks this. Owner question: stop advertising all 11 as runnable DataFrame modes, keeping SQL modes and existing implementation paths, or retain the preview listings as explicitly unavailable? Do not remove the Databricks platform key or enable paid execution. Test the registry in both directions against _DATAFRAME_PLATFORM_ROWS; cover explicit and default modes, driver errors, and dry-run parity.",
+  "context": "At 8ad17e63b9 only 7 of 18 advertised DataFrame modes reach a registered runner. All 11 in the description fail routing after accounting for optional drivers. DatabricksDataFrameAdapter is not a complete DataFrame runner: suffix routing strips -df, no family/is_dataframe_adapter, SQL run_benchmark. Dry-run fallback masks this. Owner question: stop advertising all 11 as runnable DataFrame modes, keeping SQL modes and existing implementation paths, or retain the preview listings as explicitly unavailable? Do not remove the Databricks platform key or enable paid execution. Test the registry in both directions against _DATAFRAME_PLATFORM_ROWS; cover explicit and default modes, driver errors, and dry-run parity.\n\nOwner reply 2026-12-28 UTC: “Leave the registry unchanged and defer the mode correction.” Root cause investigation only. Do not change registration, docs claims, SQL support, or enable paid routes.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -41,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a95e0dc97e0848669d4d377f3d35eaf0",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:18:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5cb3d73cb7874044a4f2e17359bd0991",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
