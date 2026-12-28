@@ -41580,7 +41580,9 @@
     },
     "duckdb-external-vector-search-queries-fail-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "vector-search-duckdb-fixed-width-workload-20261228"
+      ],
       "priority": "low",
       "status": "open",
       "title": "Make external Vector Search work on DuckDB, or refuse it before the run"
