@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
-from collections.abc import Iterable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -29,7 +30,12 @@ logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
 _STAGING_OWNER = ".owner"
+_STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
+
+
+def _publication(output_dir: Path) -> AbstractContextManager[None]:
+    return publication_lock(output_dir.resolve(), wait=True)
 
 
 @contextmanager
@@ -37,7 +43,7 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     from benchbox.utils.host_lock import try_lock, unlock
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    with publication_lock(output_dir, wait=True):
+    with _publication(output_dir):
         _remove_abandoned_staging(output_dir)
         work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
         owner = (Path(work.name) / _STAGING_OWNER).open("a+b")
@@ -45,7 +51,7 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     try:
         yield Path(work.name)
     finally:
-        with publication_lock(output_dir, wait=True):
+        with _publication(output_dir):
             unlock(owner.fileno())
             owner.close()
             work.cleanup()
@@ -62,7 +68,71 @@ def _remove_abandoned_staging(output_dir: Path) -> None:
             if not try_lock(owner.fileno()):
                 continue
             unlock(owner.fileno())
+        if (staging / _STAGING_MOVES).exists():
+            _record_placed_files(output_dir)
         shutil.rmtree(staging)
+
+
+@contextmanager
+def publishing_files(
+    output_dir: Path,
+    owned: Mapping[str, Iterable[str]],
+    expected: Iterable[str] = (),
+    *,
+    companions: Collection[str] = (),
+) -> Iterator[Path]:
+    listed = {name for names in owned.values() for name in names}
+    refuse_unlisted_files(output_dir, (*expected, *companions), listed)
+    with staged_output(output_dir) as staging:
+        work = staging / "output"
+        work.mkdir()
+        yield work
+        moves = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
+        with _publication(output_dir):
+            _place_files(staging, output_dir, moves, listed, companions)
+
+
+def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collection[str]) -> None:
+    for name in names:
+        target = output_dir / name
+        if target.is_symlink() or (name not in listed and target.exists()):
+            raise _unowned_file_error(target, unlisted=True)
+
+
+def _place_files(
+    staging: Path,
+    output_dir: Path,
+    moves: Mapping[str, Path],
+    listed: Collection[str],
+    companions: Collection[str] = (),
+) -> None:
+    refuse_unlisted_files(output_dir, moves, listed)
+    added = {name: path.relative_to(staging).as_posix() for name, path in moves.items()}
+    publish_json(
+        staging / _STAGING_MOVES,
+        {name: source for name, source in added.items() if name not in listed and name not in companions},
+    )
+    try:
+        for name in sorted(moves, key=lambda name: (name in companions, name)):
+            _place_staged_file(moves[name], output_dir / name)
+    finally:
+        _record_placed_files(output_dir)
+
+
+def _record_placed_files(output_dir: Path) -> None:
+    if names := _unreplaced_table_paths(output_dir):
+        record_replaceable_files(output_dir, names)
+
+
+def _placed_files(output_dir: Path) -> dict[str, set[str]]:
+    placed: dict[str, set[str]] = {}
+    for moves in output_dir.glob(f"{STAGING_PREFIX}*/{_STAGING_MOVES}"):
+        if moves.is_symlink() or moves.parent.is_symlink():
+            continue
+        for name, source in _read_json(moves).items():
+            if not (moves.parent / source).exists():
+                placed.setdefault(re.split(r"[./]", name, maxsplit=1)[0], set()).add(name)
+    return placed
 
 
 def _conversion_files(directory: Path, table_format: str) -> dict[str, str]:
@@ -100,7 +170,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
     with staged_output(directory.parent.resolve()) as staging:
         work = staging / "output"
         work.mkdir()
-        with publication_lock(directory.parent.resolve(), wait=True):
+        with _publication(directory.parent):
             record = directory / _CONVERSION_RECORDS[table_format]
             files = _conversion_files(directory, table_format)
             receipt = file_sha256(record) if record.exists() else None
@@ -209,7 +279,7 @@ def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
     owned = set()
     for name in names:
         relative = PurePosixPath(str(name))
-        single_file = len(relative.parts) == 1 and relative.name.startswith(f"{table}.")
+        single_file = len(relative.parts) == 1 and relative.name.startswith((f"{table}.", f"{table}_"))
         if ".." not in relative.parts and (relative.parts[:1] == (table,) or single_file):
             owned.add(relative.as_posix())
     return owned
@@ -217,12 +287,14 @@ def _table_paths(table: str, names: Iterable[Any]) -> set[str]:
 
 def _unreplaced_table_paths(output_dir: Path) -> dict[str, set[str]]:
     path = output_dir / REPLACED_FILES_FILENAME
-    if path.is_symlink() or not path.is_file():
-        return {}
-    try:
-        recorded = {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
-    except (ValueError, AttributeError, TypeError) as exc:
-        raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
+    recorded: dict[str, set[str]] = {}
+    if path.is_file() and not path.is_symlink():
+        try:
+            recorded = {table: _table_paths(table, names) for table, names in json.loads(path.read_bytes()).items()}
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise DatagenBackendError(f"Unreadable record of replaced files {path}: {exc}") from exc
+    for table, names in _placed_files(output_dir).items():
+        recorded.setdefault(table, set()).update(_table_paths(table, names))
     for table, names in recorded.items():
         if f"{table}/**" in names:
             names.remove(f"{table}/**")
@@ -245,7 +317,7 @@ def _include_conversions(output_dir: Path, table: str, names: set[str]) -> None:
 def owned_table_paths(output_dir: Path, manifest: Mapping[str, Any] | None) -> dict[str, set[str]]:
     owned = _unreplaced_table_paths(output_dir)
     for table, data in ((manifest or {}).get("tables") or {}).items():
-        formats = data.get("formats", {}) if isinstance(data, dict) else {}
+        formats = data.get("formats", {}) if isinstance(data, dict) else {"tbl": data}
         files = owned.setdefault(table, set())
         for fmt, entries in formats.items():
             for entry in entries:
@@ -273,14 +345,18 @@ def record_replaceable_files(output_dir: Path, names: Mapping[str, Iterable[str]
     publish_json(output_dir / REPLACED_FILES_FILENAME, pending)
 
 
-def retire_manifest(
-    output_dir: Path, owned: Mapping[str, set[str]], planned: Mapping[str, Iterable[str]] | None = None
-) -> None:
-    names = {table: set(paths) for table, paths in owned.items()}
-    for table, paths in (planned or {}).items():
-        names.setdefault(table, set()).update(paths)
-    record_replaceable_files(output_dir, names)
+def retire_manifest(output_dir: Path, owned: Mapping[str, set[str]]) -> None:
+    record_replaceable_files(output_dir, owned)
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
+
+
+def retire_tables(output_dir: Path, owned: Mapping[str, set[str]], tables: Collection[str]) -> dict[str, set[str]]:
+    retire_manifest(output_dir, owned)
+    for table in tables:
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [])
+    kept = {table: names for table, names in owned.items() if table not in tables}
+    record_replaceable_files(output_dir, kept)
+    return kept
 
 
 def _published_name(table: str, staged: Path, index: int, count: int) -> str:
@@ -378,17 +454,22 @@ def publish_staged_tables(
         }
         for table, parts in tables.items()
     }
-    with publication_lock(output_dir, wait=True):
+    with _publication(output_dir):
         for table, targets in plan.items():
             if any("/" in name for name in targets):
                 _check_table_directory(output_dir, table, targets, owned.get(table, set()))
-        retire_manifest(output_dir, owned, plan)
-        for table, targets in plan.items():
+        moves = {}
+        for targets in plan.values():
             for name, part in targets.items():
-                target = output_dir / name
-                if matches_digest(target, part.size_bytes, part.sha256):
-                    continue
-                _place_staged_file(part.path, target)
+                if matches_digest(output_dir / name, part.size_bytes, part.sha256):
+                    part.path.unlink()
+                else:
+                    moves[name] = part.path
+        listed = {name for names in owned.values() for name in names}
+        refuse_unlisted_files(output_dir, moves, listed)
+        retire_manifest(output_dir, owned)
+        _place_files(staging, output_dir, moves, listed)
+        for table, targets in plan.items():
             remove_replaced_files(output_dir, table, owned.get(table, ()), [output_dir / name for name in targets])
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
@@ -411,7 +492,7 @@ def record_superseded_tables(output_dir: Path) -> None:
                         "files": [file["path"] for file in files],
                     }
         if replaced:
-            with publication_lock(output_dir, wait=True):
+            with _publication(output_dir):
                 publish_json(record_path, {**_read_json(record_path), **replaced})
     except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         logger.warning("Not recording the replaced tables of %s: %s", output_dir, exc)
@@ -425,7 +506,7 @@ def remove_superseded_tables(output_dir: Path) -> None:
     if not manifest:
         return
     try:
-        with publication_lock(output_dir, wait=True):
+        with _publication(output_dir):
             try:
                 if record_path.is_symlink():
                     raise ValueError("the record is a symlink")
@@ -502,13 +583,16 @@ __all__ = [
     "matches_digest",
     "owned_table_paths",
     "publish_staged_tables",
+    "publishing_files",
     "record_replaceable_files",
     "record_superseded_tables",
+    "refuse_unlisted_files",
     "refuse_unowned_files",
     "remove_replaced_files",
     "remove_replaced_tables",
     "remove_superseded_tables",
     "retire_manifest",
+    "retire_tables",
     "staged_output",
     "verify_dataset_digests",
 ]
