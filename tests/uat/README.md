@@ -155,10 +155,22 @@ make uat-docker-cleanup APPLY=1
 
 The first command is a dry run that prints an inventory and the commands it would run. The second applies the cleanup.
 
-The recovery command removes only compose-labelled projects whose name
+For UAT switches (`APPLY`, `DOWN`, `REMOVE_VOLUMES`, `DRY_RUN`, `NO_CLEANUP`),
+only `1` enables the switch. `0`, `false` and an empty value disable it.
+Other values are errors. Omit `APPLY` to preview cleanup.
+
+The default Docker recovery command removes only compose-labelled projects whose name
 starts with the UAT prefix (`benchbox-uat` by default). It also reports
 non-UAT Docker resources with creation time and a manual cleanup command,
 but it never deletes them automatically.
+
+For Apple containers, preview with `make uat-docker-cleanup ENGINE=container MODE=max`
+before considering host-wide cleanup. This mode removes unrelated and in-use
+containers, volumes, networks and images, prunes the host and deletes the image
+builder. The project prefix does not limit it. Applying it requires both
+`APPLY=1` and typing `DELETE ALL` at the terminal prompt. Noninteractive Make
+calls cannot confirm. The Python CLI accepts `--apply --confirm-max`.
+Use `owned` for routine cleanup. `images` also removes shared images.
 
 ## Config lifecycle
 

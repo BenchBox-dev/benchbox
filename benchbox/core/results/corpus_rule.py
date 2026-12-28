@@ -147,6 +147,7 @@ HELD_KNOWN_DEFECT = "known_defect"
 HELD_FAILED_VALIDATION = "failed_validation"
 HELD_RETIRED_XML_READER = "retired_xml_reader"
 HELD_RETIRED_TABLE_PUBLICATION = "retired_table_publication"
+HELD_RETIRED_MARKET_HISTORY = "retired_market_history"
 
 BAND_STANDARD = "standard"
 BAND_SUBSCALE = "subscale"
@@ -237,8 +238,17 @@ RETIRED_STRATEGIES = (
     RetiredStrategy("starrocks", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
     RetiredStrategy("doris", "apply", "shadow_swap", HELD_RETIRED_TABLE_PUBLICATION, _RETIRED_PUBLICATION_LABEL),
 )
-RETIRED_HELD_REASONS = frozenset(row.held_reason for row in RETIRED_STRATEGIES)
-HELD_LABELS.update({row.held_reason: row.label for row in RETIRED_STRATEGIES})
+_SF3_MARKET_HISTORY_SELF_JOIN_RUNS = (
+    ("5484ad8d", "2026-12-20T05:41:57.761620"),
+    ("08a780dd", "2026-12-23T10:23:38.897740"),
+    ("5e494e70", "2026-12-24T08:14:26.462213"),
+)
+_RETIRED_LABELS = {
+    **{row.held_reason: row.label for row in RETIRED_STRATEGIES},
+    HELD_RETIRED_MARKET_HISTORY: "Not ranked: the earlier market history query is not comparable with the current one",
+}
+RETIRED_HELD_REASONS = frozenset(_RETIRED_LABELS)
+HELD_LABELS.update(_RETIRED_LABELS)
 
 
 def derived_results_disclaimer(benchmark: str) -> str:
@@ -1759,6 +1769,10 @@ def _retired_strategy(data: Mapping[str, Any], benchmark: Mapping[str, Any]) -> 
     etl = _mapping(_mapping(benchmark.get("tpcdi")).get("etl"))
     strategies = _mapping(etl.get("strategies"))
     platform = _platform_key(etl.get("platform") or _mapping(data.get("platform")).get("name"))
+    if etl and benchmark.get("scale_factor") == 3:
+        run = _mapping(data.get("run"))
+        if (run.get("id"), run.get("timestamp")) in _SF3_MARKET_HISTORY_SELF_JOIN_RUNS:
+            return HELD_RETIRED_MARKET_HISTORY
     return next(
         (
             row.held_reason
