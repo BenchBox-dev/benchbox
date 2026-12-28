@@ -216,7 +216,10 @@ def test_function_names_are_mapped_to_questdb_equivalents(source, expected):
 
 def test_decimal_cast_keeps_select_and_write_statements():
     select = "SELECT CAST(a AS DECIMAL(15,4)) / CAST(b AS DECIMAL(15,4)) FROM t"
-    assert rewrite_query(select) == select
+    assert (
+        rewrite_query(select)
+        == "SELECT ((CAST(a AS DECIMAL(15, 4))) * 1.000000000000000000m) / CAST(b AS DECIMAL(15, 4)) FROM t"
+    )
     assert rewrite_query("INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s") == (
         "INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s"
     )

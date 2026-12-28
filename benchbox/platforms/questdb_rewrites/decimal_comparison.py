@@ -52,7 +52,7 @@ def _is_decimal(node: exp.Expr) -> bool:
         return _is_decimal(node.this)
     if isinstance(node, _ARITHMETIC):
         left, right = node.this, node.expression
-        if isinstance(node, exp.Mul):
+        if isinstance(node, (exp.Mul, exp.Div)):
             return _is_decimal(left) or _is_decimal(right)
         return (_is_decimal(left) and (isinstance(right, exp.Literal) or _is_decimal(right))) or (
             isinstance(left, exp.Literal) and _is_decimal(right)
@@ -143,7 +143,9 @@ def _rewrite_insert(insert: exp.Insert) -> None:
 
 
 def transform(expression: exp.Expr) -> exp.Expr:
-    if not any(_fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)):
+    if not expression.find(exp.Avg, exp.Div) and not any(
+        _fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)
+    ):
         return expression
     if isinstance(expression, exp.Insert):
         _rewrite_insert(expression)
@@ -164,4 +166,11 @@ def transform(expression: exp.Expr) -> exp.Expr:
                 for item in scope.expression.selects
                 if item.alias_or_name and _is_decimal(item)
             }
-    return expression.transform(_rewrite)
+    expression = expression.transform(_rewrite)
+    for node in list(expression.find_all(exp.Div, exp.Avg)):
+        if isinstance(node, exp.Avg) and _is_decimal(node.this):
+            node.replace(exp.Anonymous(this="AVG", expressions=[node.this, exp.Literal.number(18)]))
+        elif isinstance(node, exp.Div) and (_is_decimal(node.this) or _is_decimal(node.expression)):
+            product = exp.Mul(this=exp.Paren(this=node.this), expression=exp.Literal.number("1.000000000000000000m"))
+            node.set("this", exp.Paren(this=product))
+    return expression

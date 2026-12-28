@@ -98,12 +98,17 @@ def test_tpch_q11_decimal_times_integer(tmp_path):
     ddl = ddl.replace("partsupp", name)
     data = tmp_path / "partsupp.csv"
     data.write_text("1,1,3,0.10,first\n2,2,7,0.17,second\n")
-    sql = f"SELECT SUM(ps_supplycost * ps_availqty) * 0.0001 FROM {name}"
+    sql = f"SELECT SUM(ps_supplycost * ps_availqty) * 0.0001, AVG(ps_supplycost), SUM(ps_supplycost) / 8 FROM {name}"
     with duckdb.connect() as reference, psycopg.connect(**adapter._get_connection_params(), autocommit=True) as conn:
         reference.execute(ddl)
         reference.execute(f"COPY {name} FROM '{data.as_posix()}' (HEADER false, DELIMITER ',')")
         expected = reference.execute(sql).fetchone()
-        assert expected == (Decimal("0.000149"),)
+        assert expected and tuple(Decimal(str(value)) for value in expected) == (
+            Decimal("0.000149"),
+            Decimal("0.135"),
+            Decimal("0.03375"),
+        )
+        expected = tuple(Decimal(str(value)) for value in expected)
         (statement,) = translate_ddl(
             ddl, "questdb", type_map=QUESTDB_TYPE_MAP, drop_type_parameters=QUESTDB_PARAMETERLESS_TYPES
         )
