@@ -74681,12 +74681,17 @@
       "title": "Stop treating benchbox-datagen 0.4.3 Vector Search results as fixed-count"
     },
     "vector-index-setup-failure-repeats-per-query-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T15:09:16Z",
+        "generation": "2a0100f7fad34fdd84255f1282cf2cdb",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [
         "vector-search-q5-run-evidence-20261228"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Do not rebuild the Vector Search index for every Q5 run after setup fails"
     },
     "vector-parquet-byte-cap-layout": {
