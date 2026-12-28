@@ -37201,7 +37201,9 @@
         "worker": "native-datagen-reuse"
       },
       "needs": [
-        "native-no-digest-reuse-and-single-evaluator-20261226"
+        "native-no-digest-reuse-and-single-evaluator-20261226",
+        "datafusion-preserve-decimal-quotients-in-aggregates-20261228",
+        "tpcdi-datafusion-audit-proof-20261228"
       ],
       "priority": "high",
       "status": "active",
