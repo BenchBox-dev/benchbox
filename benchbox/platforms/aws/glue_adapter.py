@@ -228,6 +228,11 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             return boto3.Session(region_name=self.region)
 
     def create_connection(self) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="AWS Glue",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             client = self._get_glue_client()
             client.get_databases(MaxResults=1)

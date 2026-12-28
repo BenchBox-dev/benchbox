@@ -60,7 +60,7 @@ def _eliminate_starrocks_qualify() -> None:
 
 def _prepare_starrocks_expression(expression):
     _eliminate_starrocks_qualify()
-    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date")
+    return apply_rewrite("date_column_integer_arithmetic", expression, "starrocks", suffix="_date", copy=False)
 
 
 SCHEMA_DDL_SCOPE = "schema_ddl"
@@ -101,7 +101,7 @@ def _restore_rollup_row(expression, tgt: str):
     strategy = ROLLUP_EMPTY_INPUT_ROW_STRATEGIES.get(tgt)
     if strategy is None:
         return expression
-    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy)
+    return apply_rewrite("rollup_empty_input_row", expression, tgt, strategy=strategy, copy=False)
 
 
 NO_IDENTIFY_DIALECTS = frozenset(
@@ -651,10 +651,10 @@ def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[st
     if tgt == "questdb":
         from benchbox.utils.questdb_subqueries import rewrite_subqueries
 
-        expression = rewrite_subqueries(expression.copy())
+        expression = rewrite_subqueries(expression)
 
     if tgt in QUALIFY_ELIMINATING_DIALECTS:
-        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt)
+        expression = apply_rewrite("hoist_qualify_outer_clauses", expression, tgt, copy=False)
     if tgt == "doris":
         _keep_full_outer_join("doris")
         for doris_rewrite, doris_args in (
@@ -662,14 +662,14 @@ def _adapt_expression_for_target(expression, tgt: str, date_columns: Iterable[st
             ("date_column_integer_arithmetic", {"suffix": "_date"}),
             ("rollup_empty_input_row", {}),
         ):
-            expression = apply_rewrite(doris_rewrite, expression, tgt, **doris_args)
+            expression = apply_rewrite(doris_rewrite, expression, tgt, copy=False, **doris_args)
     if tgt == "singlestore":
         _keep_full_outer_join("singlestore")
     expression = _restore_rollup_row(expression, tgt)
     if tgt == "sqlite":
-        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt)
+        expression = apply_rewrite("fold_between_literal_arithmetic", expression, tgt, copy=False)
         if date_columns:
-            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns)
+            expression = apply_rewrite("mark_date_columns", expression, tgt, date_columns=date_columns, copy=False)
     if tgt == "starrocks":
         expression = _prepare_starrocks_expression(expression)
     return expression
@@ -679,16 +679,19 @@ def _apply_presto_family_rewrites(expression, src: str, tgt: str, schema_columns
     if tgt not in PRESTO_FAMILY_DIALECTS:
         return expression
     if src in BACKSLASH_GROUP_REFERENCE_DIALECTS:
-        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt)
+        expression = apply_rewrite("backslash_group_references_to_dollar", expression, tgt, copy=False)
     if schema_columns is None:
         return expression
-    expression = apply_rewrite("expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables)
+    expression = apply_rewrite(
+        "expand_group_by_aliases", expression, tgt, source_columns=schema_columns.tables, copy=False
+    )
     return apply_rewrite(
         "mark_date_columns",
         expression,
         tgt,
         date_columns=schema_columns.dates,
         timestamp_columns=schema_columns.timestamps,
+        copy=False,
     )
 
 
@@ -746,8 +749,8 @@ def translate_sql_query(
             if expression is None:
                 continue
             for rewrite_name, rewrite_args in rewrites or ():
-                rewrite_args = dict(rewrite_args)
-                expression = apply_rewrite(rewrite_name, expression, rewrite_args.pop("dialect", src), **rewrite_args)
+                rewrite_options = {"dialect": src, "copy": False, **rewrite_args}
+                expression = apply_rewrite(rewrite_name, expression, **rewrite_options)
             expression = _adapt_expression_for_target(expression, tgt, date_columns)
             expression = _apply_presto_family_rewrites(expression, src, tgt, schema_columns)
             statement_sql = _generate_sql(
@@ -958,9 +961,9 @@ def apply_rewrites(sql: str, dialect: str, rewrites: Sequence[tuple[str, dict]],
             raise ValueError("No SQL statement to rewrite")
         rewritten_statements = []
         for original in originals:
-            rewritten = original
+            rewritten = original.copy() if keep_unchanged and rewrites else original
             for name, args in rewrites:
-                rewritten = _rewrite_tree(name, rewritten, resolved, **args)
+                rewritten = _rewrite_tree(name, rewritten, resolved, **{"copy": False, **args})
             rewritten_statements.append(rewritten)
         if keep_unchanged and rewritten_statements == originals:
             result = sql
@@ -1087,6 +1090,30 @@ def rewrite_sql_tree(
         return sql
     _record_rewrite_outcome(dialect, resolved, strict_mode, "success")
     return result
+
+
+def date_range_frames_to_day_numbers(sql: str) -> str:
+    def transform(query):
+        from benchbox._vendor.sqlglot import exp
+
+        for window in query.find_all(exp.Window):
+            frame = window.args.get("spec")
+            if frame is None or frame.args.get("kind") != "RANGE":
+                continue
+            day_bounds = {
+                side: bound
+                for side in ("start", "end")
+                if isinstance(bound := frame.args.get(side), exp.Interval) and bound.text("unit").upper() == "DAY"
+            }
+            if not day_bounds:
+                continue
+            for side, bound in day_bounds.items():
+                frame.set(side, exp.Literal.number(bound.this.name))
+            for key in window.args["order"].expressions:
+                key.set("this", exp.Anonymous(this="UNIX_DATE", expressions=[key.this]))
+        return query
+
+    return rewrite_sql_tree(sql, "spark", transform)
 
 
 def _duckdb_lambda_uses_parameters(lambda_node: Any) -> bool:
@@ -1494,7 +1521,7 @@ def create_table_shape(ddl: str, source_dialect: str = "standard") -> tuple[str,
     return tree.this.this.name.lower(), columns, key
 
 
-def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str], list[str]]:
+def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None, list[str]]:
     from benchbox._vendor import sqlglot
     from benchbox._vendor.sqlglot import exp
 
@@ -1503,14 +1530,12 @@ def split_ranking_clauses(sql: str, column_names: list[str]) -> tuple[int | None
     if isinstance(tree, exp.Subquery) or any(inner is not limit for inner in tree.find_all(exp.Limit)):
         raise ValueError("Unsupported pinned statement shape")
     order = tree.args.get("order")
-    keys: list[str] = []
     terms: list[str] = []
     for ordered in order.expressions if order is not None else ():
         term = ordered.copy()
         term.set("this", _output_column_term(ordered.this.copy(), column_names, tree.selects))
-        keys.append(term.this.sql("duckdb"))
         terms.append(term.sql("duckdb"))
-    return None if limit is None else int(limit.expression.name), keys, terms
+    return None if limit is None else int(limit.expression.name), terms
 
 
 def _output_column_term(node: Any, names: list[str], projections: list[Any]) -> Any:

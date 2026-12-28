@@ -161,11 +161,18 @@ def test_non_mapping_spark_rejected():
         PlatformOptimizationConfiguration.from_dict({"spark": ["spark.a=1"]})
 
 
-def test_spark_only_change_moves_hash_but_not_drift_marker():
+@pytest.mark.parametrize(
+    "run_scoped",
+    [
+        {"spark": {"spark.sql.shuffle.partitions": "200"}},
+        {"hnsw_settings": {"ef_search": 512, "m": 32}},
+        {"clickhouse_query_settings": {"tpch": {"6": {"max_threads": 4}}}},
+        {"clickhouse_settings": {"max_threads": 4, "max_insert_threads": 2}},
+    ],
+)
+def test_run_scoped_change_moves_hash_but_not_drift_marker(run_scoped):
     baseline = UnifiedTuningConfiguration()
-    tuned = UnifiedTuningConfiguration.from_dict(
-        {"platform_optimizations": {"spark": {"spark.sql.shuffle.partitions": "200"}}}
-    )
+    tuned = UnifiedTuningConfiguration.from_dict({"platform_optimizations": run_scoped})
 
     assert tuned.get_configuration_hash() != baseline.get_configuration_hash()
     assert _platform_hash(tuned) == _platform_hash(baseline)
@@ -173,6 +180,17 @@ def test_spark_only_change_moves_hash_but_not_drift_marker():
     layout_changed = UnifiedTuningConfiguration()
     layout_changed.platform_optimizations.auto_compact_enabled = True
     assert _platform_hash(layout_changed) != _platform_hash(baseline)
+
+    tuned.platform_optimizations.auto_compact_enabled = True
+    assert _platform_hash(tuned) == _platform_hash(layout_changed)
+
+
+def test_database_loaded_with_query_settings_by_an_earlier_version_is_reloaded_once():
+    optimizations = {"clickhouse_query_settings": {"tpch": {"6": {"max_threads": 4}}}}
+    config = UnifiedTuningConfiguration.from_dict({"platform_optimizations": optimizations})
+    earlier_hash = TuningMetadataManager._hash_section(config.platform_optimizations.to_dict())
+
+    assert _platform_hash(config) != earlier_hash
 
 
 def test_non_empty_spark_reports_session_config_tuning_type():

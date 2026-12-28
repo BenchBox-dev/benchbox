@@ -34,8 +34,6 @@ jobs:
         run: |
           set -euo pipefail
           BASE_SHA="$BASE_SHA_INPUT"
-          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           if git fetch origin "pull/${PR_NUMBER}/merge" 2>/dev/null; then
             MERGE_SHA=$(git rev-parse FETCH_HEAD)
             git fetch origin "pull/${PR_NUMBER}/head"
@@ -46,12 +44,17 @@ jobs:
             if [ "$(git rev-parse --verify --quiet "${MERGE_SHA}^2")" != "$HEAD_SHA" ]; then
               echo "::warning::pull/${PR_NUMBER}/merge does not merge head $HEAD_SHA yet; checking the head commit instead"
               MERGE_SHA="$HEAD_SHA"
+            else
+              BASE_SHA=$(git rev-parse --verify "${MERGE_SHA}^1")
+              git checkout --quiet --detach "$BASE_SHA"
             fi
           else
             echo "::warning::Could not fetch origin pull/${PR_NUMBER}/merge (likely conflicts), falling back to head SHA"
             MERGE_SHA="$HEAD_SHA"
             git fetch origin "$HEAD_SHA"
           fi
+          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           git merge-base "$BASE_SHA" "$MERGE_SHA" >/dev/null || {
             echo "::error::No merge base between BASE_SHA $BASE_SHA and MERGE_SHA $MERGE_SHA; the changed-path checks cannot see this PR's changes"
             exit 1
@@ -87,7 +90,7 @@ jobs:
 
       - name: Reject validator or workflow changes in a submission PR
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.shas.outputs.base_sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
         run: |
           set -euo pipefail
@@ -121,7 +124,7 @@ jobs:
 
       - name: Reject non-maintainer vendor/ additions
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.shas.outputs.base_sha }}
           MERGE_SHA: ${{ env.MERGE_SHA }}
           AUTHOR_ASSOCIATION: ${{ github.event.pull_request.author_association }}
         run: |

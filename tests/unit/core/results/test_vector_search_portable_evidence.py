@@ -188,17 +188,39 @@ def test_impossible_or_undersampled_statistics_are_refused(mutate) -> None:
         SchemaV2Validator().validate(payload)
 
 
-def test_duckdb_evidence_cannot_claim_the_pgvector_revision_or_pair() -> None:
-    mislabeled = _payload("DuckDB", DUCKDB_EVIDENCE)
-    mislabeled["benchmark"]["query_revisions"]["Q5"] = VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW
-    with pytest.raises(SchemaV2ValidationError):
-        SchemaV2Validator().validate(mislabeled)
-    with pytest.raises(Exception, match="vector_search"):
-        reconstruct_benchmark_results(json.loads(json.dumps(mislabeled)))
-    wrong_operator = _payload("DuckDB", DUCKDB_EVIDENCE)
-    wrong_operator["benchmark"]["vector_search"]["operator"] = "Index Scan"
-    with pytest.raises(SchemaV2ValidationError):
-        SchemaV2Validator().validate(wrong_operator)
+@pytest.mark.parametrize(
+    ("platform", "revision", "operator"),
+    [
+        ("Trino", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("MotherDuck", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("PostgreSQL", "duckdb-hnsw", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "duckdb-hnsw", "Index Scan"),
+        ("DuckDB", "postgresql-pgvector-hnsw", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "exact-scan", "HNSW_INDEX_SCAN"),
+        ("DuckDB", "duckdb-hnsw-banana", "HNSW_INDEX_SCAN"),
+        ("DuckDB", None, "HNSW_INDEX_SCAN"),
+    ],
+)
+def test_duckdb_evidence_requires_matching_platform_revision_and_scan(platform, revision, operator):
+    payload = _payload("DuckDB", DUCKDB_EVIDENCE)
+    payload["platform"]["name"] = platform
+    payload["benchmark"]["query_revisions"]["Q5"] = revision
+    payload["benchmark"]["vector_search"]["operator"] = operator
+    with pytest.raises(SchemaV2ValidationError, match="vector_search"):
+        SchemaV2Validator().validate(payload)
+    with pytest.raises(ValueError, match="vector_search"):
+        reconstruct_benchmark_results(payload)
+    assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+
+
+@pytest.mark.parametrize("version", ["2.13", "2.16"])
+def test_unversioned_duckdb_probe_from_legacy_and_direct_runs_loads(version):
+    payload = _legacy_payload() if version == "2.13" else _payload("DuckDB", DUCKDB_EVIDENCE)
+    payload["version"] = payload["result_schema_version"] = version
+    del payload["benchmark"]["query_revisions"]
+    SchemaV2Validator().validate(payload)
+    assert Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
+    assert reconstruct_benchmark_results(payload).vector_search == payload["benchmark"]["vector_search"]
 
 
 def test_pgvector_cannot_be_backdated_to_duckdb_only_schema() -> None:
@@ -270,12 +292,15 @@ def test_hnsw_settings_survive_the_round_trip_and_never_share_a_cohort(platform,
     ("version", "suffix"),
     [("2.15", "-ef_search-512"), ("2.16", "-ef_search-0"), ("2.16", "-m-32-ef_search-512"), ("2.16", "-tuned")],
 )
-def test_postgresql_settings_need_schema_2_16_and_the_canonical_form(version, suffix) -> None:
-    payload = _payload("PostgreSQL", POSTGRESQL_EVIDENCE)
+@pytest.mark.parametrize(("platform", "evidence"), [("DuckDB", DUCKDB_EVIDENCE), ("PostgreSQL", POSTGRESQL_EVIDENCE)])
+def test_hnsw_settings_need_schema_2_16_and_the_canonical_form(version, suffix, platform, evidence) -> None:
+    payload = _payload(platform, evidence)
     payload["version"] = payload["result_schema_version"] = version
     payload["benchmark"]["query_revisions"]["Q5"] += suffix
     with pytest.raises(SchemaV2ValidationError, match="vector_search"):
         SchemaV2Validator().validate(payload)
+    with pytest.raises(ValueError, match="vector_search"):
+        reconstruct_benchmark_results(payload)
     assert not Draft202012Validator(json.loads(DEFAULT_OUTPUT.read_text(encoding="utf-8"))).is_valid(payload)
 
 
@@ -294,7 +319,7 @@ def test_the_run_summary_shows_recall_with_a_tuned_q5_latency() -> None:
     result = _result("DuckDB", DUCKDB_EVIDENCE, tunings_applied=TUNED)
     result.query_results[0]["execution_time_ms"] = 10.0
     chart = generate_post_run_summary(result, color=False).query_histogram
-    assert "Q5 recall@10: 90.0% (duckdb-hnsw-ef_search-512-m-32)" in chart
+    assert "Q5 recall@10: 90.0% over 100 probes (duckdb-hnsw-ef_search-512-m-32)" in chart
 
 
 @pytest.mark.parametrize("output_format", ["text", "markdown", "html", "json"])
@@ -316,8 +341,43 @@ def test_compare_shows_recall_with_tuned_q5_latency(output_format, tmp_path) -> 
     revision = "duckdb-hnsw-ef_search-512-m-32"
     if output_format == "json":
         assert json.loads(text)["vector_recall"] == {
-            "baseline": f"40.0% ({revision})",
-            "current": f"90.0% ({revision})",
+            "baseline": f"40.0% over 100 probes ({revision})",
+            "current": f"90.0% over 100 probes ({revision})",
         }
     else:
-        assert f"Q5 recall@10: baseline 40.0% ({revision}); current 90.0% ({revision})" in text
+        assert (
+            f"Q5 recall@10: baseline 40.0% over 100 probes ({revision}); current 90.0% over 100 probes ({revision})"
+        ) in text
+        assert "not comparable" not in text
+
+
+@pytest.mark.parametrize("older_schema", ["2.13", "2.14"])
+@pytest.mark.parametrize("newer_schema", ["2.15", "2.16"])
+@pytest.mark.parametrize("output_format", ["text", "markdown", "html", "json"])
+def test_compare_marks_recall_from_different_probe_counts(older_schema, newer_schema, output_format, tmp_path) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+
+    paths = []
+    for version, evidence in (
+        (older_schema, {**DUCKDB_EVIDENCE, "recall_at_10": 0.4}),
+        (newer_schema, DUCKDB_EVIDENCE),
+    ):
+        payload = build_result_payload(_result("DuckDB", evidence))
+        payload.update({key: version for key in ("version", "result_schema_version") if key in payload})
+        if version == older_schema:
+            for key in COHORT_KEYS:
+                del payload["benchmark"]["vector_search"][key]
+            payload["benchmark"]["vector_search"]["latency_ms"] = {"p50": 3.0, "p95": 4.0, "p99": 5.0}
+        path = tmp_path / f"{version}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        paths.append(str(path))
+    report = tmp_path / "report"
+    result = CliRunner().invoke(cli, ["compare", *paths, "--format", output_format, "--output", str(report)])
+
+    assert result.exit_code == 0, result.output
+    text = report.read_text(encoding="utf-8")
+    assert "40.0% over 1 probe (duckdb-hnsw)" in text
+    assert "90.0% over 100 probes (duckdb-hnsw)" in text
+    assert "not comparable: recall was measured on different numbers of probes" in text

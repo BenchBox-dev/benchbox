@@ -214,6 +214,9 @@ class RedshiftQueryPlanParser(QueryPlanParser):
         if normalized.startswith("xn "):
             normalized = normalized[3:]
 
+        if normalized.endswith(" join"):
+            return LogicalOperatorType.JOIN
+
         for key, value in self.OPERATOR_MAP.items():
             if key in normalized:
                 return value
@@ -223,7 +226,11 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     def _extract_join_type(self, operator_str: str) -> JoinType:
         normalized = operator_str.lower()
 
-        if "left" in normalized:
+        if "anti" in normalized or normalized.endswith(" not in join"):
+            return JoinType.ANTI
+        elif "semi" in normalized or normalized.endswith(" in join"):
+            return JoinType.SEMI
+        elif "left" in normalized:
             return JoinType.LEFT
         elif "right" in normalized:
             return JoinType.RIGHT
@@ -231,9 +238,5 @@ class RedshiftQueryPlanParser(QueryPlanParser):
             return JoinType.FULL
         elif "cross" in normalized:
             return JoinType.CROSS
-        elif "semi" in normalized:
-            return JoinType.SEMI
-        elif "anti" in normalized:
-            return JoinType.ANTI
         else:
             return JoinType.INNER

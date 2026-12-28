@@ -725,7 +725,11 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             try:
                 return self._regenerate(target_dir, output_dir, validation_result)
             except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
+                if (
+                    not self.uses_native_datagen
+                    and self.should_use_compression()
+                    and self._data_organization_config is None
+                ):
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
@@ -733,6 +737,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
     def _regenerate(
         self, target_dir: Path, output_dir: Path | None, validation_result: Any
     ) -> dict[str, Path | list[Path]]:
+        if self.uses_native_datagen:
+            return self._generate_native(target_dir)
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose_enabled:
             self.logger.info("Removed %d stale TPC-H table artifacts before regeneration", len(removed_stale))

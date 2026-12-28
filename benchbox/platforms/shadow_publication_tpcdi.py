@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from benchbox.core.tpcdi.database_hooks import DatabaseAPIHooks
@@ -23,8 +22,6 @@ PUBLICATION_ORDER = (
     "factmarkethistory",
     "factwatches",
 )
-_NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
-_STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 
 
 class Rows:
@@ -45,18 +42,6 @@ class Rows:
 
     def close(self) -> None:
         return None
-
-
-def bind_named_parameters(sql: str, parameters: Mapping[str, Any], literal: Callable[[Any], str]) -> str:
-    def bind(segment: str) -> str:
-        return _NAMED_PARAMETER.sub(lambda match: literal(parameters[match[1]]), segment)
-
-    pieces = []
-    position = 0
-    for quoted_text in _STRING_LITERAL.finditer(sql):
-        pieces += [bind(sql[position : quoted_text.start()]), quoted_text.group()]
-        position = quoted_text.end()
-    return "".join(pieces) + bind(sql[position:])
 
 
 class ShadowPublicationHooks(DatabaseAPIHooks):
