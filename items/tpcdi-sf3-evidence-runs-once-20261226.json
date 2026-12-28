@@ -4,7 +4,7 @@
     "A test shows that an unreadable base or malformed digest data fails the workflow instead of skipping the evidence.",
     "The first merged-code pull request that adds a digest and touches evidence paths shows exactly one SF3 matrix; its run IDs are recorded here."
   ],
-  "context": "2026-12-26: the TPC-DI session (4672) will include this in ci/tpcdi-digest-only-evidence, stacked on fix/ci-tested-merge-parent, with the five expected results as tests. This item closes on that merge plus the observed single run.",
+  "context": "2026-12-26: the TPC-DI session (4672) will include this in ci/tpcdi-digest-only-evidence, stacked on fix/ci-tested-merge-parent, with the five expected results as tests. This item closes on that merge plus the observed single run.\n\nSingle-run change merged in #5438 and preserved by #5479/#5480. #5432 (93c453e31d) mixed source + digest: required workflow 52166380079 passed all 18 SF3 comparisons; 52166379480 selected no advisory jobs. Checked the SF3 workflow entry point at bcc0c9b22: manual scale list step with empty base selected all 18 for 3/5/10, no benchmark dispatch. Missing SHA (40 zeroes) failed standalone path screen, advisory and required selectors with exit 1 and no selected output. Malformed catalogue refused by both selectors; 21 focused selection and CLI tests passed including digest-only, mixed, evidence-only and unrelated paths.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -55,6 +55,14 @@
       "op": "take",
       "op_id": "32a9c33db435599482e31dbcc5b2d84e",
       "session_id": "35cad6c7f9aa48e69020adec9440915a"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T01:10:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "57cae818e5664fb7961d1ba67452dcd3",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
 }
