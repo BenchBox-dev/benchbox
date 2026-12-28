@@ -52884,10 +52884,15 @@
       "title": "Accept --table-format parquet on platforms whose loaders already read Parquet, and check before generating"
     },
     "parquet-columns-checked-before-register-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T11:57:29Z",
+        "generation": "6d6fc94d3fee4df39d3ccdec3635a1fe",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check every Parquet file's columns before Snowflake and Glue register a table"
     },
     "patch-and-redistribute-tpcds-dsdgen-subscale-support": {
