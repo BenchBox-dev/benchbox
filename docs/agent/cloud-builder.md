@@ -280,8 +280,9 @@ the title or body after `make pr-open`.
 
 `make pr-arm`, `make pr-arm-remote` and `make pr-landing-ready ARM=1` refuse to
 arm a pull request whose live title or body carries attribution. The
-`pr-attribution` workflow runs only trusted base-branch code with read-only
-permissions. It reports late edits but does not stop an already-armed or manual
+`pr-attribution` workflow checks out its own trusted revision (`github.workflow_sha`)
+with read-only permissions, even for a results-only target branch.
+It reports late edits but does not stop an already-armed or manual
 merge. To inspect a timed-out handoff, open the linked cloud session. Do not use
 `claude --teleport`: it moves the session to the local machine.
 
