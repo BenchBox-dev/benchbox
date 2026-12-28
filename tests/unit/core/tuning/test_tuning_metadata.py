@@ -1178,6 +1178,8 @@ class _FakeCursor:
         elif upper.startswith("INSERT INTO"):
             self._table.append(tuple(params))
             self._result = []
+        elif upper.startswith("SELECT TO_REGCLASS("):
+            self._result = (True,)
         elif "SELECT COUNT(*)" in upper and "LIMIT 1" in upper:
             self._result = (1,)
         elif "WHERE TABLE_NAME =" in upper:

@@ -38,6 +38,7 @@ _PLATFORM_KEY_ALIASES = {
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
+_POSTGRES_CATALOG_PLATFORMS = frozenset({"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus"})
 _TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
@@ -761,20 +762,7 @@ class TuningMetadataManager:
                 )
                 result.add_error("Table tuning column attributes drifted from persisted database metadata")
 
-    _INDEX_PLAIN_FORM_PLATFORMS = frozenset(
-        {
-            "duckdb",
-            "motherduck",
-            "sqlite",
-            "postgresql",
-            "timescaledb",
-            "pg_duckdb",
-            "pg_mooncake",
-            "paradedb",
-            "citus",
-            "cedardb",
-        }
-    )
+    _INDEX_PLAIN_FORM_PLATFORMS = _POSTGRES_CATALOG_PLATFORMS | {"duckdb", "motherduck", "sqlite", "cedardb"}
     _INDEX_TSQL_PLATFORMS = frozenset({"synapse"})
 
     def _first_row_query(self, select_sql: str) -> str:
@@ -1067,9 +1055,8 @@ class TuningMetadataManager:
             return self._table_exists
 
         try:
-            dialect = getattr(self.platform_adapter, "get_target_dialect", None)
             with self._managed_connection() as conn:
-                if callable(dialect) and dialect() == "postgres":
+                if self._platform_key() in _POSTGRES_CATALOG_PLATFORMS:
                     name = self._format_literal(self._metadata_table_name)
                     row = self._fetch_one(conn, f"SELECT to_regclass({name}) IS NOT NULL")
                     self._table_exists = bool(_first_column(row))

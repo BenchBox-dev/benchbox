@@ -59,16 +59,27 @@ def transactional_postgres():
         yield Connection()
 
 
-def test_postgres_missing_layout_does_not_abort_validation_or_first_write(transactional_postgres):
+@pytest.mark.parametrize("platform", ["postgresql", "timescaledb", "pg-duckdb", "pg-mooncake", "paradedb", "citus"])
+def test_postgres_missing_layout_does_not_abort_validation_or_first_write(transactional_postgres, platform):
     connection = transactional_postgres
     adapter = SQLiteAdapter(database_path=":memory:")
-    adapter.get_target_dialect = lambda: "postgres"
+    adapter.platform_config = {"type": platform}
     adapter.load_file_layout = "new-layout"
 
     adapter.require_loaded_file_layout(connection)
     assert connection.cursor().execute("SELECT 1").fetchone() == (1,)
     adapter.record_loaded_file_layout(connection)
     assert TuningMetadataManager(adapter, connection=connection).loaded_layouts() == {"new-layout"}
+
+
+def test_firebolt_uses_its_metadata_table_without_postgres_catalog_functions():
+    adapter = SQLiteAdapter(database_path=":memory:")
+    adapter.platform_config = {"type": "firebolt"}
+    adapter.get_target_dialect = lambda: "postgres"
+    adapter.load_file_layout = "recorded"
+    with closing(sqlite3.connect(":memory:")) as connection:
+        adapter.record_loaded_file_layout(connection)
+        assert TuningMetadataManager(adapter, connection=connection).loaded_layouts() == {"recorded"}
 
 
 ONE_FILE = ("hits.tbl",)
