@@ -53461,12 +53461,17 @@
       "title": "Add a blocking plan-capture CI gate (the highest escaped-defect-density subsystem has no required check)"
     },
     "plan-capture-failure-accounting-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T15:22:00Z",
+        "generation": "cc0c658178dd4dda99ec91a5351d3cc5",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [
         "query-plan-windows-selection-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make plan failures and unsupported modes visible without counting warmups"
     },
     "plan-capture-followups-batch-notes-20261112": {
