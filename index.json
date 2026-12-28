@@ -53317,10 +53317,15 @@
       "title": "benchbox run --plan-config queries:<id> does not limit plan capture or analysis on SQL platforms"
     },
     "plan-fields-missing-for-unpublished-engines-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T00:57:02Z",
+        "generation": "231395b42738494fb12efa7c3d8b125b",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Capture and store query plans consistently on every platform"
     },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
