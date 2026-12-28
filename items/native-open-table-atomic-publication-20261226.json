@@ -17,6 +17,15 @@
       "session": "abac2d77962c40b58a282a12769926a1",
       "source": "Owner choice dialog, 2026-12-26 (native datagen adversarial review, Decision 3)",
       "text": "Keep flat output_dir for single-file Parquet/text and extend the existing organized/<format>/<gen-id>/<table> directory scheme with pre-write recording, per-generation locking, atomic manifest swap, and lock-checked GC for multi-file/open-table generations, replacing native-direct-parquet-converters-and-derived-deferral-1."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:08:04Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data generation session, choice dialogs (forms 1 and 2), 2026-12-28",
+      "text": "Work that is not part of 0.6.1 may merge into develop when it is ready. It does not wait for 0.6.1 to be published."
     }
   ],
   "description": "## Problem\nOld table folders stay on disk after a changed sort key, a direct call in another format, a killed run or a format switch. A killed sort also leaves its spill file. Repeating an Iceberg conversion doubles the folder.\n\n## Outcome\nAfter a successful run, only the folders the manifest lists and those a live run is using remain.\n\n## Change\n- Tie clean-up to the moment the manifest is replaced, so direct calls are covered. Keep the lock on each table folder, because it protects a run that is still loading.\n- Hold that lock on the benchmark object, not in a module-wide table, and check that it was acquired.\n- Hash each file once when a partitioned Parquet conversion is repeated.\n\n## Decision gates\n- Delete a folder only if every file in it is proven: listed in a receipt with the same size, or a name only the library uses in a folder without a receipt.\n- A missing or unreadable manifest removes nothing.\n- Repair rewrites the damaged table into a new folder. Do not add hard links.\n\n## Verification rubric\nPass: every stray-file case keeps the folder. Fail: a file is judged by its folder name alone.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -60,6 +69,14 @@
       "op": "update",
       "op_id": "0143d6dac25a48d6b237eefe07b12ef1",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:08:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8be1d4476689255091f28cbc41f0fa66",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
