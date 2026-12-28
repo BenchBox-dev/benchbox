@@ -32930,15 +32930,10 @@
       "title": "Cloud result bundles omit cache receipts, versions, regions and compliance class on some platforms"
     },
     "cloud-codex-access-probe-20261214": {
-      "claim": {
-        "expires_at": "2026-12-29T13:26:04Z",
-        "generation": "d4a71dfda97c4d908eca78dcf24cedbe",
-        "renewals": 0,
-        "worker": "codex-cloud-parity-20261228"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Prove Codex CLI environment selection, exact checkout and scoped publication access"
     },
     "cloud-codex-parity-acceptance-20261214": {
