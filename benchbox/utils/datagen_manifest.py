@@ -436,15 +436,10 @@ class DataGenerationManifest:
             target.parent.mkdir(parents=True, exist_ok=True)
             stamp_file_digests(manifest, target.parent)
 
-        written = target.with_name(f".{target.name}.writing") if isinstance(target, Path) else target
-        with written.open("w", encoding="utf-8") as fh:
-            json.dump(manifest, fh, indent=2, sort_keys=False)
-            fh.write("\n")
+        from benchbox.utils.part_publication import publish_json
 
+        publish_json(target, manifest, sort_keys=False, allow_nan=True)
         if isinstance(target, Path):
-            from benchbox.utils.organized_publication import remove_superseded_tables
-
-            written.replace(target)
             forget_replaced_files(target.parent, manifest)
             remove_superseded_tables(target.parent)
         return target
@@ -623,10 +618,9 @@ def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
 
 def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path:
     stamp_file_digests(manifest, output_dir)
-    target = output_dir / MANIFEST_FILENAME
-    with target.open("w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2)
-    return target
+    from benchbox.utils.part_publication import publish_json
+
+    return publish_json(output_dir / MANIFEST_FILENAME, manifest, sort_keys=False, allow_nan=True, end="")
 
 
 def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:

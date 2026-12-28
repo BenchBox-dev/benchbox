@@ -658,7 +658,20 @@ def test_volume_sweep_reports_a_store_it_could_not_list(cli, tmp_path, mocker_en
     sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
 
     assert len(sweep.failures) == 1 and f"{cli} volume ls" in sweep.failures[0]
-    assert run.stores == {"mocker": [], "container": [], cli: ["p-data"]}
+    assert run.stores == {"mocker": ["p-data"], "container": ["p-data"]}
+
+
+@pytest.mark.parametrize("content", [None, "volumes: [", "volumes: [data]", ""])
+def test_volume_sweep_rejects_unreadable_compose_overlay(tmp_path, mocker_engine, content):
+    spec = _spec_with_volume_keys(tmp_path, ("data",))
+    overlay = tmp_path / "extra.yml"
+    if content is not None:
+        overlay.write_text(content)
+    spec = docker_assets.DockerPlatformSpec(platform="scratch", compose_files=(*spec.compose_files, overlay))
+    run = _volume_stores(["p-data"], ["p-data"])
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
+    assert "extra.yml" in sweep.failures[0]
+    assert run.stores == {"mocker": ["p-data"], "container": ["p-data"]}
 
 
 def test_sweep_leaked_mocker_volumes_is_noop_on_docker_engine(tmp_path, monkeypatch):

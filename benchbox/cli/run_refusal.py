@@ -24,6 +24,7 @@ def exit_if_run_refused(
     iterations: int | None = None,
     official: bool = False,
     mode: str | None = None,
+    table_mode: str | None = None,
 ) -> None:
     if platform and normalize_tpc_benchmark_id(benchmark) == "tpcdi":
         from benchbox.cli.platform import get_platform_alias_mode, normalize_platform_name
@@ -39,6 +40,7 @@ def exit_if_run_refused(
             iterations=iterations,
             official=official,
             mode=mode,
+            table_mode=table_mode,
         )
     except RunRefusedError as exc:
         exit_run_refused(exc)

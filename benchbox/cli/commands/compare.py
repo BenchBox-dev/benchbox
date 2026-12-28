@@ -1455,10 +1455,15 @@ def _compare_plans(
     plan_threshold: float = 0.0,
 ) -> dict[str, Any] | None:
     from benchbox.core.query_plans.comparison import ENGINES_DIFFER_WARNING, generate_plan_comparison_summary
+    from benchbox.core.results.plan_diagnostics import VERSION_CAUSE, not_comparable_causes, plan_failure_warnings
 
     for results in (baseline, current):
         if load_error := getattr(results, "plans_load_error", None):
             click.secho(f"Warning: plans file exists but failed to load: {load_error}", fg="yellow", err=True)
+
+    failure_warnings = plan_failure_warnings({"baseline": baseline, "current": current})
+    for warning in failure_warnings:
+        click.echo(warning, err=True)
 
     try:
         summary = generate_plan_comparison_summary(
@@ -1470,14 +1475,17 @@ def _compare_plans(
         click.secho(f"Warning: Plan comparison failed: {e}", fg="yellow", err=True)
         return None
 
+    causes = not_comparable_causes(summary.structural_differences) if summary.plans_not_comparable else []
     if summary.plans_not_comparable:
-        click.echo(
-            f"Note: {summary.plans_not_comparable} query plan pairs were saved with different BenchBox "
-            "versions and cannot be compared.",
-            err=True,
+        explanation = (
+            "were saved with different BenchBox versions and cannot be compared"
+            if causes == [VERSION_CAUSE]
+            else f"cannot be compared: {'; '.join(causes)}"
         )
+        click.echo(f"Note: {summary.plans_not_comparable} query plan pairs {explanation}.", err=True)
     elif summary.plans_compared == 0:
-        click.secho(_missing_plans_note(baseline, current), fg="yellow", err=True)
+        if not failure_warnings:
+            click.secho(_missing_plans_note(baseline, current), fg="yellow", err=True)
         return None
 
     compared_changes = [change for change in summary.structural_differences if change.change_type != "not_comparable"]
@@ -1508,6 +1516,7 @@ def _compare_plans(
         "plans_unchanged": summary.plans_unchanged,
         "plans_changed": summary.plans_changed,
         "plans_not_comparable": summary.plans_not_comparable,
+        **({"not_comparable_reasons": causes} if causes else {}),
         "regressions_detected": len(regressions),
         "threshold_applied": plan_threshold,
         "engines_differ": summary.engines_differ,
@@ -1756,7 +1765,7 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
     if plan_comparison.get("warning"):
         lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
     if plans_not_comparable:
-        lines.extend([f"> {_plans_not_checked_note(plans_not_comparable)}", ""])
+        lines.extend([f"> {_plans_not_checked_note(plan_comparison)}", ""])
     if untimed := plan_comparison.get("timing_unavailable_queries"):
         lines.extend([f"> {_markdown_cell(_untimed_plans_note(untimed))}", ""])
     query_plans = plan_comparison.get("query_plans", [])
@@ -2074,7 +2083,7 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             lines.append(f"    • {query_id}: plan similarity {similarity:.0%}, perf {perf_change:+.1f}%")
         lines.append("")
     elif plans_not_comparable:
-        lines.append(_plans_not_checked_note(plans_not_comparable))
+        lines.append(_plans_not_checked_note(plan_comparison))
         lines.append("")
     elif not plan_comparison.get("warning") and not plan_comparison.get("timing_unavailable_queries"):
         lines.append("✓ No plan-correlated regressions detected")
@@ -2087,8 +2096,9 @@ def _untimed_plans_note(query_ids: list[str]) -> str:
     return f"Plan regressions not checked, timing unavailable: {', '.join(str(query_id) for query_id in query_ids)}"
 
 
-def _plans_not_checked_note(count: int) -> str:
-    return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
+def _plans_not_checked_note(plan_comparison: dict[str, Any]) -> str:
+    causes = "; ".join(plan_comparison["not_comparable_reasons"])
+    return f"Plan regressions not checked for {plan_comparison['plans_not_comparable']} queries: {causes}"
 
 
 def _plan_status(plans_identical: bool, similarity: float, is_regression: bool) -> tuple[str, str, str]:
@@ -2337,7 +2347,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         html.append(
             "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
         )
-        html.append(f"<strong>{_escape_html(_plans_not_checked_note(plans_not_comparable))}</strong>")
+        html.append(f"<strong>{_escape_html(_plans_not_checked_note(plan_comparison))}</strong>")
         html.append("</div>")
 
     untimed = plan_comparison.get("timing_unavailable_queries")

@@ -394,7 +394,9 @@ def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | Non
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+        require_vector_search_route(
+            platform, getattr(s, "resolved_mode", None), table_mode=getattr(s, "table_mode", None)
+        )
     except RunRefusedError as exc:
         return str(exc)
     return None
@@ -581,11 +583,13 @@ def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) 
         platform,
         _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
     )
-    if layout is not None:
+    if layout is not None and not (s.table_format_value is None and layout.keys() == {"parts"}):
         codec = _organized_codec(s.table_format, _requested_table_compression(s))
         if codec is not None:
             layout["compression"] = s.table_format_compression = codec
-    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+    elif s.table_format_value is None:
+        s.table_format_compression = None
+    if s.table_format_value == "vortex":
         s.table_format_compression = None
     return layout
 
@@ -626,8 +630,8 @@ def _apply_file_layout(
             "--file-layout sort= and cluster= apply to the tpcdi source files only; "
             "other benchmarks sort through --presort or a tuning file"
         )
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    if payload is None and not partitions and (output or {}).get("output_format") not in (None, "parquet"):
+        raise ValueError("--file-layout parts=N alone requires native delimited or plain Parquet output")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)

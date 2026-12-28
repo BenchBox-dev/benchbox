@@ -751,52 +751,63 @@ def _attested_sort_columns(statement_text: str) -> tuple[str, ...]:
     return ()
 
 
+def _execution_receipt(stmt: AppliedStatement) -> ReceiptEntry | None:
+    if stmt.status == STATEMENT_FAILED:
+        transient = stmt.phase == PHASE_SESSION and not stmt.mechanism
+        if transient:
+            reason = "session/config statement failed -- transient, not corroboration-eligible"
+        elif stmt.phase == PHASE_SESSION:
+            reason = "requested session setting failed -- blocks corroboration"
+        else:
+            reason = "ddl/post_load statement failed -- blocks corroboration"
+        return ReceiptEntry(
+            statement=stmt.statement,
+            phase=stmt.phase,
+            verdict=TRANSIENT if transient else UNVERIFIABLE,
+            table=stmt.table,
+            reason=reason,
+        )
+    if stmt.live_readback:
+        return ReceiptEntry(
+            statement=stmt.statement,
+            phase=stmt.phase,
+            verdict=CORROBORATED,
+            table=stmt.table,
+            evidence=stmt.live_readback,
+            reason="settings read back while the temporary index was in use",
+        )
+    if stmt.phase == PHASE_POST_LOAD and stmt.mechanism == "sorted_ingestion":
+        return ReceiptEntry(
+            statement=stmt.statement,
+            phase=stmt.phase,
+            verdict=ATTESTED,
+            kind=KIND_SORT_KEY,
+            table=stmt.table,
+            expected_columns=_attested_sort_columns(str(stmt.statement or "")),
+            reason="physical sort executed; no catalog footprint",
+        )
+    return None
+
+
+def _state_error(state: IntrospectedState | None) -> str | None:
+    if state is None:
+        return "introspection unavailable (no state)"
+    if state.error:
+        return state.error
+    if state.truncated:
+        return "introspection truncated (catalog row bound hit)"
+    return None
+
+
 def corroborate(ledger: AppliedTuningLedger, introspected_state: IntrospectedState | None) -> IntrospectionReceipt:
     platform = introspected_state.platform if introspected_state else "unknown"
-    state_error = None
-    if introspected_state is None:
-        state_error = "introspection unavailable (no state)"
-    elif introspected_state.error:
-        state_error = introspected_state.error
-    elif introspected_state.truncated:
-        state_error = "introspection truncated (catalog row bound hit)"
+    state_error = _state_error(introspected_state)
 
     entries: list[ReceiptEntry] = []
     for stmt in (s for s in ledger.statements if s.status != HARNESS_DEFAULT and s.mechanism != HARNESS_DEFAULT):
-        if stmt.status == STATEMENT_FAILED:
-            is_transient_failure = stmt.phase == PHASE_SESSION and not stmt.mechanism
-            reason = (
-                "session/config statement failed -- transient, not corroboration-eligible"
-                if is_transient_failure
-                else (
-                    "requested session setting failed -- blocks corroboration"
-                    if stmt.phase == PHASE_SESSION
-                    else "ddl/post_load statement failed -- blocks corroboration"
-                )
-            )
-            entries.append(
-                ReceiptEntry(
-                    statement=stmt.statement,
-                    phase=stmt.phase,
-                    verdict=TRANSIENT if is_transient_failure else UNVERIFIABLE,
-                    table=stmt.table,
-                    reason=reason,
-                )
-            )
-            continue
-
-        if stmt.phase == PHASE_POST_LOAD and stmt.mechanism == "sorted_ingestion":
-            entries.append(
-                ReceiptEntry(
-                    statement=stmt.statement,
-                    phase=stmt.phase,
-                    verdict=ATTESTED,
-                    kind=KIND_SORT_KEY,
-                    table=stmt.table,
-                    expected_columns=_attested_sort_columns(str(stmt.statement or "")),
-                    reason="physical sort executed; no catalog footprint",
-                )
-            )
+        execution_receipt = _execution_receipt(stmt)
+        if execution_receipt is not None:
+            entries.append(execution_receipt)
             continue
 
         klass, intents = _classify(stmt)

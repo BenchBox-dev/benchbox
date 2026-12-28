@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Plan comparisons no longer report identical plans when a PostgreSQL custom scan can hide embedded or distributed work. Plan capture now identifies the engine that ran the query, distinguishes failed or unsupported capture from missing data, and excludes unmeasured BigQuery jobs. DuckDB observations no longer appear as cost estimates."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Public plan exports withhold unparsed fallback text. Existing local and historical Polars plans remain readable."
+    }
+  ]
+}

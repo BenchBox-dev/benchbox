@@ -858,26 +858,16 @@ def command_has_forbidden_prune(argv: Iterable[str]) -> bool:
     return any(pair in _FORBIDDEN_PRUNE_VERBS for pair in zip(rest, rest[1:]))
 
 
-def list_mocker_volumes_matching(project_prefix: str, *, runner: DockerRunner | None = None) -> tuple[str, ...]:
-    if resolve_container_cli() != "mocker":
-        return ()
-    try:
-        names = _mocker_store_volume_names(runner or run_docker_command)
-    except DockerAssetError:
-        return ()
-    return tuple(sorted(name for name in names if name.startswith((f"{project_prefix}-", f"{project_prefix}_"))))
-
-
 def compose_declared_volume_names(spec: DockerPlatformSpec) -> tuple[str, ...]:
     names: list[str] = []
     for compose_file in spec.compose_files:
         try:
             data = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError):
-            continue
-        volumes = data.get("volumes") if isinstance(data, dict) else None
-        if isinstance(volumes, dict):
-            names.extend(str(key) for key in volumes)
+        except (OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise DockerAssetError(f"Cannot read volume declarations in {compose_file}: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("volumes", {}), dict):
+            raise DockerAssetError(f"Invalid volume declarations in {compose_file}")
+        names.extend(str(key) for key in data.get("volumes", {}))
     return tuple(dict.fromkeys(names))
 
 
@@ -899,7 +889,26 @@ def _mocker_store_volume_names(run: DockerRunner) -> set[str]:
     result = run(["mocker", "volume", "ls"])
     if not result.succeeded:
         raise DockerAssetError(f"mocker volume ls failed: {result.detail}")
-    return {token for line in result.stdout.splitlines() for token in line.split()}
+    names = set()
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if not fields or fields == ["DRIVER", "VOLUME", "NAME"]:
+            continue
+        if len(fields) != 2:
+            raise DockerAssetError("mocker volume ls returned an unrecognized volume listing")
+        names.add(fields[1])
+    return names
+
+
+def mocker_volume_stores(run: DockerRunner) -> dict[str, set[str]]:
+    from tests.uat import container_cleanup
+
+    legacy = _mocker_store_volume_names(run)
+    try:
+        native = container_cleanup.volumes_by_name(run)
+    except container_cleanup.ContainerCleanupError as exc:
+        raise DockerAssetError(f"container volume ls failed: {exc}") from exc
+    return {"mocker": legacy, container_cleanup.CONTAINER_BIN: set(native)}
 
 
 def sweep_leaked_mocker_volumes(
@@ -909,24 +918,19 @@ def sweep_leaked_mocker_volumes(
     runner: DockerRunner | None = None,
     dry_run: bool = False,
 ) -> VolumeSweep:
-    from tests.uat import container_cleanup
-
-    expected = expected_mocker_volume_names(project_name, spec)
-    if dry_run or not expected or resolve_container_cli() != "mocker":
+    if dry_run or resolve_container_cli() != "mocker":
         return VolumeSweep()
     run = runner or run_docker_command
+    try:
+        expected = expected_mocker_volume_names(project_name, spec)
+        if not expected:
+            return VolumeSweep()
+        stores = mocker_volume_stores(run)
+    except DockerAssetError as exc:
+        return VolumeSweep(failures=(str(exc),))
     removed: list[str] = []
     failures: list[str] = []
-    stores = (
-        ("mocker", _mocker_store_volume_names),
-        (container_cleanup.CONTAINER_BIN, container_cleanup.volumes_by_name),
-    )
-    for cli, list_names in stores:
-        try:
-            existing = list_names(run)
-        except (DockerAssetError, container_cleanup.ContainerCleanupError) as exc:
-            failures.append(str(exc))
-            continue
+    for cli, existing in stores.items():
         for volume_name in expected:
             if volume_name not in existing:
                 continue

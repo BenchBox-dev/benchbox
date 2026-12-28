@@ -270,12 +270,8 @@ class TPCDSDataGenerator(
             }
         return schema_registry
 
-    def native_parts(self) -> int:
-        return (
-            1
-            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
-            else self.parallel
-        )
+    def _default_text_parts(self) -> int:
+        return self.parallel
 
     def _generate_native(
         self, target_dir: Path, *, tables: list[str] | None = None, config: Any | None = None
@@ -319,7 +315,6 @@ class TPCDSDataGenerator(
             extra_metadata={
                 **native_tpcds_metadata(self.compliance_class, len(generation.files)),
                 **({"native_table_selection": list(tables)} if tables is not None else {}),
-                **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,
                 **layout_metadata,
             },

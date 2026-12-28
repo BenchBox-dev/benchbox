@@ -1141,12 +1141,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             more = "..." if len(empties) > 5 else ""
             raise RuntimeError(f"File format consistency violation: Found empty compressed files: {names}{more}")
 
-    def native_parts(self) -> int:
-        return (
-            1
-            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
-            else self.parallel
-        )
+    def _default_text_parts(self) -> int:
+        return self.parallel
 
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
         from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
@@ -1184,7 +1180,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             seed=getattr(self, "seed", None),
             extra_metadata={
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
-                **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,
                 **layout_metadata,
             },

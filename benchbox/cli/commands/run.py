@@ -1915,7 +1915,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "parts=N (split eligible native delimited or Parquet tables in one run), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
@@ -2157,9 +2157,9 @@ def run(
     datagen_backend: str | None = None,
     datagen_part: str | None = None,
 ) -> None:
-    from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
+    from benchbox.cli.run_refusal import exit_if_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
-    from benchbox.core.run_service import RunRefusedError, begin_run
+    from benchbox.core.run_service import begin_run
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
@@ -2167,7 +2167,13 @@ def run(
         return run_requested_part(ctx)
     platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
-        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+        benchmark,
+        platform=platform,
+        phases=phases,
+        iterations=iterations,
+        official=official,
+        mode=mode,
+        table_mode=table_mode,
     )
 
     if publish:
@@ -2232,6 +2238,13 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
+    _execute_run(s)
+
+
+def _execute_run(s: types.SimpleNamespace) -> None:
+    from benchbox.cli.run_refusal import exit_run_refused
+    from benchbox.core.run_service import RunRefusedError
+
     with (
         run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
         run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),
