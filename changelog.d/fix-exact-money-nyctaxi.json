@@ -5,6 +5,14 @@
       "category": "changed",
       "breaking": false,
       "text": "NYC Taxi money columns, including green-taxi e-hail fees and the high-volume for-hire fares, fees, tips and driver pay, are now exact DECIMAL(10,2) values rounded to cents on import. Existing NYC Taxi datasets are regenerated. Results from before and after this change are not comparable."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Synthetic NYC Taxi data can no longer be sorted or partitioned, because the generator writes its amounts as floating point in those files. Plain Parquet output still works and now stores them as exact decimals.",
+      "benchmarks": [
+        "nyctaxi"
+      ]
     }
   ]
 }

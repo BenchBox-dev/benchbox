@@ -11,7 +11,7 @@ from benchbox.core.nyctaxi.downloader import TripSourceUnavailable, _TripDataDow
 from benchbox.core.nyctaxi.schema import TaxiType
 from benchbox.core.runner.runner import LifecyclePhases, _validate_manifest_if_present, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
-from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError, resolve_bound_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 pytestmark = [
@@ -155,7 +155,7 @@ def test_synthetic_cache_identity_includes_year_and_months(tmp_path, tlc_unreach
         assert not benchmark.manifest_matches_datagen_identity(manifest)
 
 
-def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_path, tlc_unreachable):
+def test_requested_parquet_starts_from_exact_text_after_the_fallback(tmp_path, tlc_unreachable):
     config = BenchmarkConfig(
         name="nyctaxi",
         display_name="NYC Taxi",
@@ -166,8 +166,8 @@ def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_pat
 
     paths = benchmark.generate_data()
 
-    assert paths and {path.suffix for path in paths} == {".parquet"}
-    assert not list(tmp_path.glob("*.csv*"))
+    assert paths and {path.suffix for path in paths} == {".csv"}
+    assert not list(tmp_path.glob("*.parquet"))
 
 
 def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unreachable):
@@ -180,7 +180,8 @@ def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unre
     benchmark = get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark, output_dir=tmp_path)
     (tmp_path / "taxi_zones.csv").write_bytes(b"mine")
 
-    benchmark.generate_data()
+    with pytest.raises(DatagenBackendError, match="taxi_zones.csv"):
+        benchmark.generate_data()
 
     assert (tmp_path / "taxi_zones.csv").read_bytes() == b"mine"
 

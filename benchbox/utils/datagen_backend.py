@@ -116,7 +116,7 @@ DIRECT_PARQUET_BENCHMARKS: frozenset[str] = frozenset(
         "ai_primitives",
         *STAGED_FROM_TPCH_BENCHMARKS,
         *NATIVE_SYNTHETIC_BENCHMARKS,
-        *NATIVE_SOURCE_BENCHMARKS,
+        "flightdata",
     }
 )
 

@@ -12,8 +12,10 @@ import polars as pl
 import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
 from benchbox.core.equivalence.builders.nyctaxi import build_nyctaxi_duckdb
 from benchbox.core.equivalence.cross_surface import GATES, find_cross_surface_divergences
+from benchbox.core.nyctaxi.benchmark import NYCTaxiBenchmark
 from benchbox.core.nyctaxi.dataframe_queries.parameters import set_parameter_overrides
 from benchbox.core.nyctaxi.downloader import (
     GreenTaxiDataDownloader,
@@ -149,6 +151,35 @@ def test_converted_parquet_holds_the_written_cents(tmp_path) -> None:
     assert {column: stored[column] for column in MONEY_COLUMNS["trips"]} == dict.fromkeys(
         MONEY_COLUMNS["trips"], Decimal("36090.33")
     )
+
+
+def test_converted_synthetic_files_hold_every_amount_as_a_decimal(tmp_path) -> None:
+    benchmark = NYCTaxiBenchmark(scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True)
+    tables = benchmark._generate_synthetic_tables()
+
+    for table, columns in MONEY_COLUMNS.items():
+        if table not in tables:
+            continue
+        converted = ParquetConverter().convert([tables[table]], table, NYC_TAXI_SCHEMA[table])
+        schema = pq.read_schema(converted.output_files[0])
+        assert {column: str(schema.field(column).type) for column in columns} == dict.fromkeys(
+            columns, "decimal128(10, 2)"
+        )
+
+
+@pytest.mark.parametrize("output_format", ["parquet", "delta"])
+def test_sorted_synthetic_data_is_refused_before_a_file_is_written(output_format: str, tmp_path) -> None:
+    layout = DataOrganizationConfig(
+        table_configs={"trips": [SortColumn("pickup_datetime")]}, output_format=output_format
+    )
+    benchmark = NYCTaxiBenchmark(
+        scale_factor=0.01, output_dir=tmp_path, allow_synthetic_fallback=True, data_organization=layout
+    )
+
+    with pytest.raises(ValueError, match="floating point"):
+        benchmark._generate_synthetic_tables()
+
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("engine", ["expression", "datafusion"])

@@ -742,21 +742,21 @@ def test_organized_and_plain_tables_are_both_written_as_parquet_without_delimite
     assert benchmark.data_generator.manifest_matches_datagen_identity(manifest)
 
 
-def test_synthetic_nyctaxi_source_writes_parquet_with_the_requested_codec(tmp_path: Path) -> None:
+def test_synthetic_flightdata_source_writes_parquet_with_the_requested_codec(tmp_path: Path) -> None:
+    from benchbox.core.flightdata.schema import FLIGHT_SCHEMA
     from benchbox.core.library_synthetic import LibrarySyntheticSource
-    from benchbox.core.nyctaxi.schema import NYC_TAXI_SCHEMA
     from benchbox.utils.datagen_backend import BoundDatagenBackend
 
     binding = BoundDatagenBackend("benchbox-datagen", wheel.__version__, table_format="parquet", parquet_codec="zstd")
-    source = LibrarySyntheticSource("nyctaxi", "NYC Taxi", 0.01, NYC_TAXI_SCHEMA, seed=None, binding=binding)
-    tables = source.generate(tmp_path, list(NYC_TAXI_SCHEMA)[:2])
+    source = LibrarySyntheticSource("flightdata", "Flight Data", 0.01, FLIGHT_SCHEMA, seed=None, binding=binding)
+    tables = source.generate(tmp_path, list(FLIGHT_SCHEMA)[:2])
     assert all(path.suffix == ".parquet" for path in tables.values())
     assert not [path for path in _data_files(tmp_path) if path.suffix in DELIMITED]
     manifest = _manifest(tmp_path)
     assert manifest["formats"] == ["parquet"] and manifest["parquet_compression"] == "zstd"
     assert source.manifest_matches_datagen_identity(manifest)
     assert not LibrarySyntheticSource(
-        "nyctaxi", "NYC Taxi", 0.01, NYC_TAXI_SCHEMA, seed=None
+        "flightdata", "Flight Data", 0.01, FLIGHT_SCHEMA, seed=None
     ).manifest_matches_datagen_identity(manifest)
 
 
@@ -765,7 +765,7 @@ def test_only_covered_native_benchmarks_take_a_parquet_request() -> None:
 
     request = {"table_format": "parquet", "table_format_partition_cols": ["x"], "datagen_backend": "legacy"}
     assert native_output_request("tpch", request) is None
-    for name in ("tpcdi", "tpcds_obt", "semi_structured"):
+    for name in ("tpcdi", "tpcds_obt", "semi_structured", "nyctaxi"):
         assert native_output_request(name, {**request, "datagen_backend": "native"}) is None
     assert native_output_request("tpch", {"table_format": "vortex", "datagen_backend": "native"}) is None
     for name in ("write_primitives", "transaction_primitives", "datavault"):
