@@ -64237,7 +64237,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Give soundness gap issues an owner, a response window and a visible overdue signal"
     },
     "soundness-gaps-closeout-20261022": {
