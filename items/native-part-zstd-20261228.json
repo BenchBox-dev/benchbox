@@ -3,6 +3,17 @@
     "For fixed N, selected Zstandard files have the same names and bytes as the equivalent full write; healthy retry preserves them, a damaged shard repairs without touching healthy siblings.",
     "A focused load reads identical rows, nulls and first-file headers. Mixed codecs or explicit unsupported codec options fail before writing."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:28:41Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Add opt-in Zstandard for independent delimited parts after byte, retry and loader qualification; keep the current uncompressed default."
+    }
+  ],
   "description": "Problem: native workers refuse compressed text despite writer support. Pass the existing codec to the writer and include it in plan, extension, stamp and reading decisions. Gate: the default remains uncompressed; reject mixed identities before writing. Do not postcompress, introduce another writer or change existing stamps.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "links": [
     "benchbox/core/native_parts.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "7e99274fdd0c403584d32b4de0447145",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:28:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "29608423202b4d57bad2ca93bacb8dd6",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
