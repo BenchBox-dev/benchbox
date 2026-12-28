@@ -69544,10 +69544,15 @@
       "title": "TPC-DI: distinguish run timestamps from warehouse nondeterminism in DImessages"
     },
     "tpcdi-doris-empty-errcode2-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:08:19Z",
+        "generation": "72fa8135580d4a2e8cea273e6418afe2",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI on Doris: about 1 read in a million fails with an empty errCode 2 during INSERT OVERWRITE"
     },
     "tpcdi-duckdb-republish-after-reader-change-20261225": {
