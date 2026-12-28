@@ -228,6 +228,7 @@ class NativeLibraryRequest:
     table_format: str = "tbl"
     compression: str | Mapping[str, Any] | None = None
     before_publish: Callable[[Mapping[str, Path]], None] | None = None
+    before_unlink: Callable[[Path], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -831,7 +832,11 @@ def _write_organized_parquet(
             ).files
             _require_unambiguous_keys(benchmark_key, scale_factor, staged, options)
         published = publish_staged_tables(
-            staging, output_dir, {table: file.parts for table, file in staged.items()}, owned
+            staging,
+            output_dir,
+            {table: file.parts for table, file in staged.items()},
+            owned,
+            before_unlink=request.before_unlink,
         )
     for table, paths in published.items():
         files[table] = _table_of(
@@ -892,7 +897,13 @@ def _complete_native_tables(
             f"at scale factor {request.scale_factor:g}"
         )
     for table, file in generated.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+        remove_replaced_files(
+            output_dir,
+            table,
+            owned.get(table, ()),
+            [part.path for part in file.parts],
+            before_unlink=request.before_unlink,
+        )
 
 
 def _write_plain_organization(
@@ -904,7 +915,7 @@ def _write_plain_organization(
     owned: Mapping[str, set[str]],
     requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
-    kept = retire_tables(output_dir, owned, requested)
+    kept = retire_tables(output_dir, owned, requested, before_unlink=request.before_unlink)
     generation = publish_native_tables(request, output_dir, kept, tables=tables, parts=parts)
     _complete_native_tables(request, output_dir, kept, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
@@ -970,7 +981,7 @@ def write_native_organized_tables(
     combined_files = dict(organized.files)
     if plain_targets:
         owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
-        owned = retire_tables(output_dir, owned, plain_targets)
+        owned = retire_tables(output_dir, owned, plain_targets, before_unlink=request.before_unlink)
         plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=parts)
         combined_files.update(plain.files)
     _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
@@ -1458,7 +1469,6 @@ def generate_native_benchmark_tables(
     options: Mapping[str, bool | float | int | str] | None = None,
     entry_metadata: Mapping[str, Any] | None = None,
     seed: int | None = None,
-    before_publish: Callable[[Mapping[str, Path]], None] | None = None,
 ) -> dict[str, Path | list[Path]]:
     selected = None
     if tables is not None:
@@ -1480,7 +1490,8 @@ def generate_native_benchmark_tables(
                     seed,
                     generator.native_table_format(),
                     generator.native_compression(),
-                    before_publish=before_publish,
+                    before_publish=getattr(generator, "native_before_publish", None),
+                    before_unlink=getattr(generator, "native_before_unlink", None),
                 ),
                 output_dir,
                 config=config,

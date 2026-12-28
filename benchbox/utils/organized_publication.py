@@ -354,10 +354,16 @@ def retire_manifest(output_dir: Path, owned: Mapping[str, set[str]]) -> None:
     (output_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
 
 
-def retire_tables(output_dir: Path, owned: Mapping[str, set[str]], tables: Collection[str]) -> dict[str, set[str]]:
+def retire_tables(
+    output_dir: Path,
+    owned: Mapping[str, set[str]],
+    tables: Collection[str],
+    *,
+    before_unlink: Callable[[Path], None] | None = None,
+) -> dict[str, set[str]]:
     retire_manifest(output_dir, owned)
     for table in tables:
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [])
+        remove_replaced_files(output_dir, table, owned.get(table, ()), [], before_unlink=before_unlink)
     kept = {table: names for table, names in owned.items() if table not in tables}
     record_replaceable_files(output_dir, kept)
     return kept
@@ -408,7 +414,9 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
             raise _unowned_file_error(path, unlisted=name not in owned)
 
 
-def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
+def _remove_stale(
+    output_dir: Path, table: str, stale: set[str], *, before_unlink: Callable[[Path], None] | None = None
+) -> None:
     directory = output_dir / table
     records = {f"{table}/{record}": fmt for fmt, record in _CONVERSION_RECORDS.items()}
     for name in stale & records.keys():
@@ -420,6 +428,8 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
         if path.is_symlink():
             raise _unowned_file_error(path)
         if path.is_file():
+            if before_unlink is not None:
+                before_unlink(path)
             path.unlink()
     if not directory.is_dir():
         return
@@ -430,16 +440,34 @@ def _remove_stale(output_dir: Path, table: str, stale: set[str]) -> None:
         directory.rmdir()
 
 
-def remove_replaced_files(output_dir: Path, table: str, owned: Iterable[str], current: Iterable[Path]) -> None:
+def remove_replaced_files(
+    output_dir: Path,
+    table: str,
+    owned: Iterable[str],
+    current: Iterable[Path],
+    *,
+    before_unlink: Callable[[Path], None] | None = None,
+) -> None:
     kept = {path.resolve() for path in current}
-    _remove_stale(output_dir, table, {name for name in owned if (output_dir / name).resolve() not in kept})
+    _remove_stale(
+        output_dir,
+        table,
+        {name for name in owned if (output_dir / name).resolve() not in kept},
+        before_unlink=before_unlink,
+    )
 
 
-def remove_replaced_tables(output_dir: Path, owned: Mapping[str, set[str]], manifest: dict[str, Any]) -> None:
+def remove_replaced_tables(
+    output_dir: Path,
+    owned: Mapping[str, set[str]],
+    manifest: dict[str, Any],
+    *,
+    before_unlink: Callable[[Path], None] | None = None,
+) -> None:
     for table in manifest["tables"]:
         entries = file_entries(manifest, [table])
         current = [output_dir / name for entry in entries for name in recorded_entry_files(entry)]
-        remove_replaced_files(output_dir, table, owned.get(table, ()), current)
+        remove_replaced_files(output_dir, table, owned.get(table, ()), current, before_unlink=before_unlink)
     forget_replaced_files(output_dir, manifest)
 
 
@@ -449,7 +477,12 @@ def _place_staged_file(source: Path, target: Path) -> None:
 
 
 def publish_staged_tables(
-    staging: Path, output_dir: Path, tables: Mapping[str, tuple[Any, ...]], owned: Mapping[str, set[str]]
+    staging: Path,
+    output_dir: Path,
+    tables: Mapping[str, tuple[Any, ...]],
+    owned: Mapping[str, set[str]],
+    *,
+    before_unlink: Callable[[Path], None] | None = None,
 ) -> dict[str, tuple[Path, ...]]:
     plan = {
         table: {
@@ -474,7 +507,13 @@ def publish_staged_tables(
         retire_manifest(output_dir, owned)
         _place_files(staging, output_dir, moves, listed)
         for table, targets in plan.items():
-            remove_replaced_files(output_dir, table, owned.get(table, ()), [output_dir / name for name in targets])
+            remove_replaced_files(
+                output_dir,
+                table,
+                owned.get(table, ()),
+                [output_dir / name for name in targets],
+                before_unlink=before_unlink,
+            )
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 

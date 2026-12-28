@@ -677,6 +677,93 @@ def test_fallback_recovers_if_interrupted_after_clearing_incoming_receipt(tmp_pa
     assert _row_count(path) != benchbox_datagen.row_counts("nyctaxi", 0.01)["trips"]
 
 
+@pytest.mark.parametrize("through_runner", [False, True])
+@pytest.mark.parametrize("previous_compressed", [False, True])
+@pytest.mark.parametrize("table", ["trips", "green_trips", "fhv_trips", "hvfhv_trips", "taxi_zones"])
+def test_changed_compression_refuses_edited_previous_csv(
+    tmp_path, tlc_serves, table, through_runner, previous_compressed
+):
+    from benchbox.core.runner.runner import _ensure_data_generated
+
+    options = {"scale_factor": 0.01, "output_dir": tmp_path, "taxi_types": list(TaxiType)}
+    earlier = NYCTaxiBenchmark(**options, compress_data=previous_compressed, compression_type="gzip")
+    earlier.generate_data()
+    path = earlier.tables[table]
+    path.write_bytes(USER_TRIPS)
+    benchmark = NYCTaxiBenchmark(**options, compress_data=not previous_compressed, compression_type="gzip")
+    config = BenchmarkConfig(
+        name="nyctaxi", display_name="NYC Taxi", scale_factor=0.01, options={"force_regenerate": True}
+    )
+
+    for _ in range(2):
+        with pytest.raises(DatagenBackendError, match=path.name):
+            if through_runner:
+                _ensure_data_generated(benchmark, config)
+            else:
+                benchmark.generate_data()
+        assert path.read_bytes() == USER_TRIPS
+
+
+@pytest.mark.parametrize("edit", ["same-size", "identical-copy", "same-identity", "unchanged"])
+@pytest.mark.parametrize("public_wrapper", [False, True])
+def test_runner_keeps_a_previous_csv_replaced_during_download(tmp_path, monkeypatch, tlc_serves, edit, public_wrapper):
+    import os
+
+    from benchbox.core.runner.runner import _ensure_data_generated
+    from benchbox.nyctaxi import NYCTaxi
+
+    options = {"scale_factor": 0.01, "output_dir": tmp_path, "months": [1]}
+    NYCTaxiBenchmark(**options).generate_data()
+    path = tmp_path / "trips.csv"
+    before = path.read_bytes()
+    replacement = before if edit == "identical-copy" else b"x" + before[1:]
+    stat = path.stat()
+    fetch = _TripDataDownloader._fetch_month_frame
+
+    def replace(self, url):
+        if edit == "same-identity":
+            path.write_bytes(replacement)
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        elif edit != "unchanged":
+            incoming = path.with_suffix(".incoming")
+            incoming.write_bytes(replacement)
+            incoming.replace(path)
+        return fetch(self, url)
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", replace)
+    benchmark_class = NYCTaxi if public_wrapper else NYCTaxiBenchmark
+    benchmark = benchmark_class(**options, compress_data=True, compression_type="gzip")
+    config = BenchmarkConfig(
+        name="nyctaxi", display_name="NYC Taxi", scale_factor=0.01, options={"force_regenerate": True}
+    )
+    if edit == "unchanged":
+        assert _ensure_data_generated(benchmark, config)[0]
+        assert not path.exists()
+    else:
+        with pytest.raises(DatagenBackendError, match=path.name):
+            _ensure_data_generated(benchmark, config)
+        assert path.read_bytes() == replacement
+
+
+def test_fallback_keeps_alternate_zones_replaced_during_download(tmp_path, monkeypatch, tlc_serves):
+    options = {"scale_factor": 0.01, "output_dir": tmp_path}
+    NYCTaxiBenchmark(**options).generate_data()
+    zones = tmp_path / "taxi_zones.csv"
+    previous = zones.read_bytes()
+
+    def collide(*args):
+        replacement = zones.with_suffix(".incoming")
+        replacement.write_bytes(previous)
+        replacement.replace(zones)
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", collide)
+    benchmark = NYCTaxiBenchmark(**options, compress_data=True, compression_type="gzip", allow_synthetic_fallback=True)
+    with pytest.raises(DatagenBackendError, match=zones.name):
+        benchmark.generate_data()
+    assert zones.read_bytes() == previous
+
+
 def test_a_current_download_is_reused_without_hashing_or_fetching(tmp_path, monkeypatch, tlc_serves):
     options = {"output_dir": tmp_path, "months": [1], "scale_factor": 0.01}
     original = nyctaxi_downloader.GreenTaxiDataDownloader(**options).download()
