@@ -8,6 +8,7 @@ from benchbox.core.datavault.etl.hash_functions import (
     generate_hashdiff_sql,
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
+from benchbox.core.tpch.schema import TABLES as _TPCH_SCHEMA
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
@@ -36,6 +37,8 @@ _SOURCE_PROVENANCE_KEYS = (
 
 
 _TRANSFORM_REVISION = 2
+
+TPCH_TABLES = {table.name.lower(): table for table in _TPCH_SCHEMA}
 
 
 def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
@@ -306,6 +309,13 @@ class DataVaultETLTransformer(CompressionMixin):
             f"{table_name}.parquet, {table_name}/"
         )
 
+    def _tpch_decimal_types(self, table_name: str) -> dict[str, str]:
+        return {
+            column.name: column.get_sql_type()
+            for column in TPCH_TABLES[table_name].columns
+            if column.name not in self.INTEGRAL_DECIMALS and column.get_sql_type().startswith("DECIMAL")
+        }
+
     def _load_tpch_tables(self, conn: Any, tpch_dir: Path, tables: Optional[list[str]] = None) -> None:
         from benchbox.utils.datagen_manifest import read_table_source_arrow, resolve_table_source
 
@@ -340,47 +350,30 @@ class DataVaultETLTransformer(CompressionMixin):
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
-                    if name not in decimals:
-                        projections.append(quoted)
-                    elif name in self.INTEGRAL_DECIMALS:
+                    if name in decimals and name in self.INTEGRAL_DECIMALS:
                         projections.append(
                             f"CASE WHEN {quoted} % 1 <> 0 THEN error('{name} holds a fractional value') "
                             f"ELSE CAST({quoted} AS BIGINT) END AS {quoted}"
                         )
                     else:
-                        projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}")
+                        projections.append(quoted)
                 quoted_table = '"' + table_name.replace('"', '""') + '"'
                 conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
             elif fmt in {"delta", "iceberg"}:
                 import pyarrow as pa
 
                 arrow_table = read_table_source_arrow(fmt, paths)
-                decimal_types = {
-                    f.name: pa.int64() if f.name in self.INTEGRAL_DECIMALS else pa.float64()
+                integral = [
+                    f.name
                     for f in arrow_table.schema
-                    if pa.types.is_decimal(f.type)
-                }
-                target_schema = pa.schema(
-                    [
-                        pa.field(f.name, decimal_types[f.name], nullable=f.nullable) if f.name in decimal_types else f
-                        for f in arrow_table.schema
-                    ]
-                )
-                has_decimal = any(pa.types.is_decimal(f.type) for f in arrow_table.schema)
-                reader = pa.RecordBatchReader.from_batches(
-                    target_schema,
-                    (
-                        pa.RecordBatch.from_arrays(
-                            [col.cast(field.type) for col, field in zip(batch.columns, target_schema, strict=True)],
-                            schema=target_schema,
-                        )
-                        if has_decimal
-                        else batch
-                        for batch in arrow_table.to_batches(max_chunksize=65_536)
-                    ),
-                )
+                    if f.name in self.INTEGRAL_DECIMALS and pa.types.is_decimal(f.type)
+                ]
+                if integral:
+                    for name in integral:
+                        index = arrow_table.schema.get_field_index(name)
+                        arrow_table = arrow_table.set_column(index, name, arrow_table.column(index).cast(pa.int64()))
                 view_name = f"_dv_src_{table_name}"
-                conn.register(view_name, reader)
+                conn.register(view_name, arrow_table)
                 conn.execute(f"CREATE TABLE {table_name} AS SELECT * FROM {view_name}")
                 conn.unregister(view_name)
             else:
@@ -392,6 +385,7 @@ class DataVaultETLTransformer(CompressionMixin):
                         delim='|',
                         header=false,
                         names={columns},
+                        types={self._tpch_decimal_types(table_name)},
                         parallel={parallel},
                         hive_partitioning=false
                     )
