@@ -53437,7 +53437,9 @@
     },
     "plan-legacy-polars-public-export-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "query-plan-windows-selection-20261228"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Keep public plan exports free of raw fallback text without losing legacy readability"
