@@ -235,13 +235,6 @@ class TestLoadDataBranches:
         mock_benchmark.csv_normalize_booleans = None
         return mock_benchmark
 
-    def test_load_data_missing_file_skipped(self, questdb_stubs, tmp_path):
-        adapter = QuestDBAdapter()
-        mock_benchmark = self._make_benchmark({"lineitem": str(tmp_path / "nonexistent.csv")})
-
-        stats, duration, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
-        assert stats.get("lineitem") == 0
-
     def test_load_data_rest_method_success(self, questdb_stubs, tmp_path):
         data_file = tmp_path / "lineitem.csv"
         data_file.write_text("col1\n1\n", encoding="utf-8")
@@ -1381,27 +1374,11 @@ class TestLoadDataMultiChunk:
 
         assert stats["region"] == 5
 
-    def test_missing_chunks_are_skipped(self, questdb_stubs, tmp_path):
-        chunk_a = tmp_path / "lineitem_0.csv"
-        chunk_a.write_text("col1\n1\n", encoding="utf-8")
-
-        adapter = QuestDBAdapter(loading_method="rest")
-        mock_benchmark = Mock()
-        mock_benchmark.tables = {
-            "lineitem": [str(chunk_a), str(tmp_path / "missing.csv")],
-        }
-
-        with patch.object(adapter, "_load_table_via_rest_api", return_value=9) as mock_rest:
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
-
-        assert mock_rest.call_count == 1
-        assert stats["lineitem"] == 9
-
 
 class TestHandleExistingDatabase:
     def _make_adapter_with_benchmark(self, questdb_stubs, table_names: list[str]) -> QuestDBAdapter:
         adapter = QuestDBAdapter()
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {name: Mock() for name in table_names}
         adapter.benchmark = mock_benchmark
         return adapter

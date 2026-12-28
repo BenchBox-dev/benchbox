@@ -104,6 +104,42 @@ def test_retry_single_part_of_range_is_a_noop(part_set: Path, monkeypatch: pytes
     require_verified_part_set(part_set)
 
 
+def test_compatible_patch_verifies_without_rewriting_or_mixing_writers(
+    part_set: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchbox_datagen
+
+    manifest = verify_part_set(part_set)
+    original = manifest.read_bytes()
+    files = {p: p.stat().st_mtime_ns for p in part_set.iterdir()}
+    major, minor, patch = benchbox_datagen.__version__.split(".")
+    monkeypatch.setattr(benchbox_datagen, "__version__", f"{major}.{minor}.{int(patch) + 1}")
+    assert require_verified_part_set(part_set)
+    verify_part_set(part_set)
+    assert manifest.read_bytes() == original
+    assert {p: p.stat().st_mtime_ns for p in part_set.iterdir()} == files
+    with pytest.raises(PartSetError, match="Conflicting part-set identity"):
+        generate_part_slice("tpch", 0.01, part_set, parse_part_spec("1/4"))
+
+
+@pytest.mark.parametrize("incompatible", ["release", "evidence", "contract"])
+def test_cross_release_verification_requires_patch_evidence(part_set: Path, incompatible: str) -> None:
+    from benchbox.utils.datagen_contract import CLASS_UNVERIFIED, EVIDENCE_CLASS_FIELD
+    from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
+
+    for path in part_stamp_paths(part_set):
+        stamp = json.loads(path.read_bytes())
+        stamp["generator_backend_version"] = "0.0.1" if incompatible == "release" else "0.4.8"
+        if incompatible == "evidence":
+            stamp[EVIDENCE_CLASS_FIELD] = CLASS_UNVERIFIED
+        if incompatible == "contract":
+            stamp[ENTRIES_FIELD] = {}
+        path.write_text(json.dumps(stamp), encoding="utf-8")
+    with pytest.raises(PartSetError, match="Cannot verify parts"):
+        verify_part_set(part_set)
+    assert not (part_set / MANIFEST_FILENAME).exists()
+
+
 def test_duplicate_attempts_repair_only_damaged_files(part_set: Path) -> None:
     verify_part_set(part_set)
     first = part_set / "orders.tbl.2"
