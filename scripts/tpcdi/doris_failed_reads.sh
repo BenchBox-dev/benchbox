@@ -28,6 +28,7 @@ filter() {
     upper = toupper(s)
     if (match(upper, /SELECT .* FROM |INSERT +(INTO|OVERWRITE) |UPDATE .* SET |DELETE +FROM |CREATE +TABLE /))
       s = substr(s, 1, RSTART - 1) "<sql omitted>"
+    s = quoted(s)
     gsub(/([Pp]assword|PASSWORD|IDENTIFIED BY)[ =:]+[^ ,)|]+/, "password=?", s)
     return head statement(s)
   }
@@ -111,5 +112,8 @@ fi
 
 if [ ! -s "$work/empty" ]; then
   echo "no empty message in audit; latest frontend exceptions:"
-  zcat -f fe.warn.log* 2>/dev/null | grep -A30 "Exception" | tail -80 | filter exceptions
+  {
+    printf '%s\n' fe.warn.log.* | sort -V
+    echo fe.warn.log
+  } | while read -r log; do zcat -f "$log" 2>/dev/null; done | grep -A30 "Exception" | tail -80 | filter exceptions
 fi

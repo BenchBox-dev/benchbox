@@ -70,7 +70,8 @@ def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
     (tmp_path / "fe.audit.log").write_text(
         record("ddd-4", statement, EMPTY)
         + record("eee-5", "SELECT c1 FROM t", "errCode = 2, detailMessage = near 'message-secret' in " + "z" * 9000)
-        + record("fff-6", "SELECT c1 FROM t", "errCode = 2, detailMessage = bad SELECT a FROM t WHERE b = 445566"),
+        + record("fff-6", "SELECT c1 FROM t", "errCode = 2, detailMessage = bad SELECT a FROM t WHERE b = 445566")
+        + record("ggg-7", "SELECT c1 FROM t", "errCode = 2, detailMessage = password='two words' then 'paired-secret'"),
         encoding="utf-8",
     )
     (tmp_path / "fe.log").write_text(
@@ -89,6 +90,9 @@ def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
         "918273",
         "message-secret",
         "445566",
+        "two words",
+        "words",
+        "paired-secret",
         "778899",
         "665544",
         "unquoted_split_secret",
@@ -138,3 +142,14 @@ def test_without_an_empty_message_the_latest_exceptions_are_shown(tmp_path):
 
     assert "failed statements in audit: 0" in output
     assert "java.lang.IllegalStateException" in output
+
+
+@posix_only
+def test_latest_exceptions_come_from_the_current_log_not_rotated_ones(tmp_path):
+    header = "RuntimeLogger 2026-12-26 01:00:00,000 WARN (pool|1) [A.b():1] failed\n"
+    (tmp_path / "fe.audit.log").write_text("", encoding="utf-8")
+    (tmp_path / "fe.warn.log").write_text(header + "java.lang.CurrentException\n", encoding="utf-8")
+    with gzip.open(tmp_path / "fe.warn.log.20261225-1.gz", "wt", encoding="utf-8") as rotated:
+        rotated.write((header + "java.lang.RotatedException\n") * 200)
+
+    assert "java.lang.CurrentException" in capture(tmp_path)
