@@ -5,7 +5,7 @@
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pyarrow as pa
 import pytest
@@ -135,9 +135,10 @@ class TestDataFusionAdapter:
                         mock_config.with_parquet_pruning.assert_called_once_with(True)
                         mock_config.with_repartition_joins.assert_called_once_with(True)
                         mock_config.with_batch_size.assert_called_once_with(16384)
-                        mock_config.set.assert_called_once_with(
-                            "datafusion.sql_parser.map_string_types_to_utf8view", "false"
-                        )
+                        assert mock_config.set.call_args_list == [
+                            call("datafusion.sql_parser.map_string_types_to_utf8view", "false"),
+                            call("datafusion.sql_parser.parse_float_as_decimal", "true"),
+                        ]
 
     def test_create_connection_honors_optimization_flags(self):
         with tempfile.TemporaryDirectory() as tmpdir:
