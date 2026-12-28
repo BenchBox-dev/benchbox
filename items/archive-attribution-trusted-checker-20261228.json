@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Reproduce the missing base file from job 159611167444 and check default-branch and archive workflow provenance. Never execute a contributor head or pass the event as shell text.",
+    "Use the same checker and event payload on a trusted revision. Exercise ordinary PR, clean archive PR and prohibited attribution in a synthetic event. Preserve read-only permissions; no skipping, copying data, or relaxing checks.",
+    "After normal review and CI, verify the exact nine archive deletions and obtain a real attribution success on #5308. Leave the archive merge to the owner. If another control blocks, identify it instead of changing policy."
+  ],
+  "description": "The pull_request_target job checks out the base SHA; published-results does not contain scripts/check_pr_attribution.py. Keep attribution enforced without putting executable code on the retired data branch. Prefer a trusted repository workflow source, not PR content. If that requires a policy exception, stop and report it.",
+  "links": [
+    "published-trino-datafusion-plans-are-wrong-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:13:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "79d465cf6f28459d96aad4482542146c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}

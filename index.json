@@ -28060,6 +28060,13 @@
       "status": "done",
       "title": "Architecture reviews must inventory the operational corpus"
     },
+    "archive-attribution-trusted-checker-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Restore the normal attribution check for archive withdrawal #5308"
+    },
     "archive-terminal-items-out-of-hot-db": {
       "claim": null,
       "needs": [
