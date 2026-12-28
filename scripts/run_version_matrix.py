@@ -30,7 +30,7 @@ import psutil
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_tree import tree_footprint_bytes
-from benchbox.utils.resource_limits import heavy_memory_budget_gib
+from benchbox.utils.resource_limits import AdmissionResult, admit_heavy_work, heavy_memory_budget_gib
 from scripts.version_matrix_specs import (
     GIB,
     SPECS,
@@ -715,6 +715,34 @@ def prepare_cell_environment(
     return installed
 
 
+class QuietHostRefused(RuntimeError):
+    pass
+
+
+class MatrixDeadlineReached(RuntimeError):
+    pass
+
+
+def admit_quiet_host(
+    spec: MatrixSpec, admit: Callable[..., AdmissionResult] = admit_heavy_work
+) -> dict[str, Any] | None:
+    if spec.quiet_host is None:
+        return None
+    result = admit(spec.quiet_host, retry_window_seconds=spec.quiet_wait_s)
+    pressure = result.pressure
+    admission = {
+        "admitted": result.admitted,
+        "samples": result.samples,
+        "refusals": list(result.refusals),
+        "available_gib": pressure.available_gib,
+        "load_average_5m": pressure.load_average_5m,
+        "pressure_level": pressure.pressure_level,
+    }
+    if not result.admitted:
+        raise QuietHostRefused(f"host was not quiet within {spec.quiet_wait_s:g}s: {'; '.join(result.refusals)}")
+    return admission
+
+
 def run_cell(
     spec: MatrixSpec,
     cell: Cell,
@@ -728,6 +756,7 @@ def run_cell(
     memory_limit_bytes: int | None = None,
 ) -> dict[str, Any]:
     installed = prepare_cell_environment(cell, spec, repo_root=repo_root, env=env, log_path=log_path)
+    quiet_admission = admit_quiet_host(spec)
     spill_dir = output_dir / "spill" / f"round{round_index}-{cell.benchmark}-{cell.version}-{cell.setup}"
     if spill_dir.exists():
         shutil.rmtree(spill_dir)
@@ -811,6 +840,7 @@ def run_cell(
         "free_disk_before_gib": before["free_disk_gib"],
         "free_disk_after_gib": after["free_disk_gib"],
         "installed": installed,
+        **({"quiet_admission": quiet_admission} if quiet_admission is not None else {}),
         "result_path": result_path.relative_to(output_dir).as_posix()
         if result_path is not None and output_dir in result_path.parents
         else None,
@@ -896,7 +926,9 @@ def run_polars_matrix(
     rounds: int,
     qualification: Path,
     resume: bool = False,
+    deadline_s: float | None = None,
 ) -> dict[str, Any]:
+    started = mono_time()
     if output_dir == repo_root or repo_root in output_dir.parents:
         raise ValueError(f"output directory must be outside the checkout: {output_dir}")
     resumed = (
@@ -967,6 +999,8 @@ def run_polars_matrix(
             }
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
+                if deadline_s is not None and elapsed_seconds(started) >= deadline_s:
+                    raise MatrixDeadlineReached(f"deadline of {deadline_s:g}s reached before this cell")
                 record = run_cell(
                     spec,
                     cell,
@@ -978,8 +1012,15 @@ def run_polars_matrix(
                     log_path=log_path,
                     memory_limit_bytes=memory_limit_bytes,
                 )
-            except BaseException:
-                del manifest["in_flight"]
+            except BaseException as exc:
+                stopped = manifest.pop("in_flight")
+                manifest.setdefault("stops", []).append(
+                    {
+                        **stopped,
+                        "stopped_at": datetime.now(tz=timezone.utc).isoformat(),
+                        "reason": f"{type(exc).__name__}: {exc}",
+                    }
+                )
                 _write_json(output_dir / MANIFEST_NAME, manifest)
                 raise
             del manifest["in_flight"]
@@ -1069,6 +1110,12 @@ def main(
         help="Continue the incomplete matrix recorded in --output-dir with the same seed, rounds and pins",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print the planned commands without running them")
+    parser.add_argument(
+        "--deadline-s",
+        type=float,
+        default=None,
+        help="Stop before starting a cell once this many seconds have passed; the stop is recorded",
+    )
     parser.add_argument("--shuffle-seed", type=int, default=None, help="Seed for the per-round cell order only")
     parser.add_argument("--first-round", type=int, default=1, help="Index of the first round")
     parser.add_argument("--rounds", type=int, default=None, help="Number of rounds to run")
@@ -1115,6 +1162,7 @@ def main(
                 rounds=rounds,
                 qualification=qualification,
                 resume=args.resume,
+                deadline_s=args.deadline_s,
             ),
             output_dir,
             keep_data=args.keep_data,

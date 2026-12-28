@@ -353,6 +353,8 @@ def assess_record(spec: MatrixSpec, qualification: dict[str, Any], record: dict[
     if record["outcome"] != "completed":
         return [f"outcome {record['outcome']}"]
     reasons: list[str] = []
+    if spec.quiet_host is not None and not (record.get("quiet_admission") or {}).get("admitted"):
+        reasons.append("the round started without quiet-host admission")
     if float(record["scale"]) != qualification["scale_factor"]:
         reasons.append(f"scale {record['scale']} differs from the qualification scale {qualification['scale_factor']}")
     if record.get("rechunk_effective") is not False:
@@ -482,7 +484,9 @@ def assess_cells(
 def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
     index = {(cell["benchmark"], cell["version"], cell["setup"]): cell for cell in cells}
     comparisons = []
-    fixed_frames = (("oldest", spec.baseline_version), ("reference", spec.reference_version))
+    fixed_frames: tuple[tuple[str, str], ...] = (("oldest", spec.baseline_version),)
+    if spec.reference_version != spec.baseline_version:
+        fixed_frames = (*fixed_frames, ("reference", spec.reference_version))
     previous_versions = (
         dict(zip(spec.versions[1:], spec.versions, strict=False)) if spec.compare_previous_version else {}
     )
@@ -494,7 +498,8 @@ def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[st
         if previous is not None and previous not in {version for _, version in fixed_frames}:
             frames = (*fixed_frames, ("previous", previous))
         for frame, frame_version in frames:
-            for baseline_setup in dict.fromkeys((cell["setup"], "A")):
+            setups = (cell["setup"],) if frame == "previous" else dict.fromkeys((cell["setup"], "A"))
+            for baseline_setup in setups:
                 base = index.get((cell["benchmark"], frame_version, baseline_setup))
                 if base is not None and base["qualified"]:
                     break
@@ -519,7 +524,9 @@ def compare_cells(spec: MatrixSpec, cells: list[dict[str, Any]]) -> list[dict[st
                     "speedup": reference["median"] / value["median"],
                     "median_change": change,
                     "ranges_overlap": overlapping,
-                    "candidate_mover": (not overlapping) and abs(change) >= spec.mover_effect,
+                    "candidate_mover": baseline_setup == cell["setup"]
+                    and not overlapping
+                    and abs(change) >= spec.mover_effect,
                 }
             )
     return comparisons

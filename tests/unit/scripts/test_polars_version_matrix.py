@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.utils.resource_limits import AdmissionPolicy, AdmissionResult, HostPressure
 from scripts import (
     analyze_polars_version_matrix as analyzer,
     analyze_version_matrix,
@@ -529,6 +530,87 @@ def test_a_configuration_that_fails_inside_the_runner_is_not_left_in_flight(
     manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
     assert "in_flight" not in manifest
     assert manifest["records"] == []
+    assert [stop["reason"] for stop in manifest["stops"]] == ["RuntimeError: could not install polars"]
+
+
+def test_a_matrix_past_its_deadline_records_where_it_stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(run_version_matrix.MatrixDeadlineReached):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            deadline_s=0.0,
+        )
+
+    manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert ran == []
+    assert manifest["complete"] is False
+    (stop,) = manifest["stops"]
+    assert (stop["round"], stop["position"]) == (1, 1)
+    assert stop["reason"].startswith("MatrixDeadlineReached")
+
+
+def _admission(admitted: bool) -> AdmissionResult:
+    pressure = HostPressure(
+        total_gib=16.0,
+        available_gib=9.0,
+        swap_used_percent=0.0,
+        pressure_level=1,
+        memorystatus_level=None,
+        disks=(),
+        vms=None,
+        load_average_5m=1.0,
+    )
+    return AdmissionResult(admitted, () if admitted else ("5-minute load average 9.0 above 0.1 x 20 CPUs",), pressure)
+
+
+def test_a_quiet_host_study_waits_for_admission_and_records_it() -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(need_gib=8.0), quiet_wait_s=60.0)
+    calls: list[float] = []
+
+    def admit(policy: AdmissionPolicy, *, retry_window_seconds: float) -> AdmissionResult:
+        calls.append(retry_window_seconds)
+        return _admission(True)
+
+    admission = run_version_matrix.admit_quiet_host(spec, admit)
+
+    assert calls == [60.0]
+    assert admission is not None
+    assert admission["admitted"] is True
+    assert admission["load_average_5m"] == 1.0
+    assert run_version_matrix.admit_quiet_host(_small_spec(), admit) is None
+
+
+def test_a_quiet_host_study_stops_when_the_host_stays_busy() -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(), quiet_wait_s=60.0)
+
+    with pytest.raises(run_version_matrix.QuietHostRefused, match="load average"):
+        run_version_matrix.admit_quiet_host(spec, lambda policy, **kwargs: _admission(False))
+
+
+def test_rounds_without_quiet_host_admission_do_not_qualify(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path)
+    spec = replace(
+        _small_spec(hashlib.sha256(qualification_path.read_bytes()).hexdigest()), quiet_host=AdmissionPolicy()
+    )
+    records = _full_records(TIMINGS)
+    for record in records:
+        if (record["version"], record["setup"]) != ("2.0.0", "C"):
+            record["quiet_admission"] = {"admitted": True}
+
+    result = analyzer.analyze(spec, [_write_manifest(tmp_path, spec, records)], qualification_path)
+
+    assert _cell(result, "2.0.0", "A")["qualified"] is True
+    busy = _cell(result, "2.0.0", "C")
+    assert busy["qualified"] is False
+    assert "the round started without quiet-host admission" in json.dumps(busy["reasons"])
 
 
 @pytest.mark.parametrize(
@@ -920,15 +1002,31 @@ def test_comparisons_include_the_adjacent_previous_version() -> None:
     comparisons = analyze_version_matrix.compare_cells(POLARS_22, cells)
 
     frames = {(item["version"], item["baseline_frame"]): item for item in comparisons}
-    assert set(frames) == {
-        ("2.1.0", "oldest"),
-        ("2.1.0", "reference"),
-        ("2.2.0", "oldest"),
-        ("2.2.0", "reference"),
-        ("2.2.0", "previous"),
-    }
+    assert set(frames) == {("2.1.0", "oldest"), ("2.2.0", "oldest"), ("2.2.0", "previous")}
     assert frames[("2.2.0", "previous")]["baseline_version"] == "2.1.0"
     assert frames[("2.2.0", "previous")]["speedup"] == pytest.approx(100.0 / 80.0)
+
+
+def test_cross_engine_fallbacks_are_never_candidate_movers_and_previous_never_falls_back() -> None:
+    def cell(version: str, setup: str, median: float) -> dict[str, Any]:
+        timing = {"median": median, "min": median - 1, "max": median + 1}
+        return {
+            "benchmark": "tpch",
+            "version": version,
+            "setup": setup,
+            "qualified": True,
+            "headline": {"common_ms": timing},
+        }
+
+    cells = [cell("1.44.2", "A", 200.0), cell("2.1.0", "A", 100.0), cell("2.2.0", "B", 50.0)]
+
+    comparisons = analyze_version_matrix.compare_cells(POLARS_22, cells)
+
+    by_frame = {item["baseline_frame"]: item for item in comparisons if item["version"] == "2.2.0"}
+    assert set(by_frame) == {"oldest"}
+    assert by_frame["oldest"]["baseline_setup"] == "A"
+    assert by_frame["oldest"]["ranges_overlap"] is False
+    assert by_frame["oldest"]["candidate_mover"] is False
 
 
 def test_analyzer_refuses_a_qualification_file_that_differs_from_the_spec(tmp_path: Path) -> None:
