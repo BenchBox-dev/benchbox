@@ -89,7 +89,10 @@ def test_a_managed_spark_connection_that_returns_no_rows_can_still_be_marked() -
     statements: list[str] = []
 
     def execute_query(_connection: Any, sql: str, _query_id: str) -> dict[str, Any]:
-        statements.append(sql)
+        if sql.lstrip().upper().startswith("SELECT"):
+            return {"status": "SUCCESS", "results": [("orders", 1, "tuned")] if statements else []}
+        if sql.lstrip().upper().startswith("INSERT"):
+            statements.append(sql)
         return {"status": "SUCCESS"}
 
     adapter = SimpleNamespace(
@@ -102,4 +105,9 @@ def test_a_managed_spark_connection_that_returns_no_rows_can_still_be_marked() -
 
     assert manager.write_tuned_run_marker() is True
     assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is True
-    assert sum("INSERT INTO" in statement and "'orders'" in statement for statement in statements) == 2
+    markers = [statement for statement in statements if "'orders'" in statement]
+    assert len(markers) == 3
+    assert "'orders', 1, 'tuned'" in markers[0]
+    assert "'orders', 2, 'tuned'" in markers[1]
+    assert "'orders', 2, 'tuned'" not in markers[2]
+    assert "'orders', 2," in markers[2]

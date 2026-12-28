@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import sys
+from collections.abc import Iterable
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -223,6 +224,7 @@ class TuningMetadataManager:
     _TUNING_TYPE_RUN_KIND = "run_kind"
     _TUNED_RUN_VALUE = "tuned"
     _TUNING_TYPE_TUNED_TABLE = "tuned_table"
+    _UNSCOPED_TUNED_RUN = "*"
     _REFRESH_STATE_TABLE = "__benchbox_refresh_state__"
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
@@ -395,17 +397,16 @@ class TuningMetadataManager:
             ),
         ]
 
-    def _save_section_markers(self, unified_config: UnifiedTuningConfiguration) -> bool:
+    def _save_section_markers(self, unified_config: UnifiedTuningConfiguration, generation: int) -> bool:
         try:
-            if not self.create_metadata_table():
-                self.marker_save_failed = True
-                return False
-
-            platform = self._platform_key()
             created_at = datetime.now()
-            records = self._build_section_marker_records(unified_config, platform, created_at)
-            records.extend(self._build_tuned_run_records(self._settings_fingerprint(unified_config), created_at))
+            records = self._build_section_marker_records(unified_config, self._platform_key(), created_at)
+            for record in records:
+                record.column_order = -generation
             self._batch_insert_records(records)
+            self._batch_insert_records(
+                self._build_tuned_run_records(self._settings_fingerprint(unified_config), created_at, generation)
+            )
             self.marker_save_failed = False
             return True
         except Exception as e:
@@ -417,24 +418,30 @@ class TuningMetadataManager:
         try:
             if not self.create_metadata_table():
                 return False
-            self._name_tables_tuned_by_an_earlier_version()
-            self._batch_insert_records(self._build_tuned_run_records(self._TUNED_RUN_VALUE, datetime.now()))
+            self._begin_tuned_generation()
             return True
         except Exception as e:
             self.logger.error(f"Failed to write tuned-run marker: {e}")
             return False
 
-    def _build_tuned_run_records(self, settings: str, created_at: datetime) -> list["TuningMetadata"]:
+    def _begin_tuned_generation(self) -> int:
+        self._name_tables_tuned_by_an_earlier_version()
+        generation = max((generation for generation, _ in self._tuned_table_states().values()), default=0) + 1
+        self._batch_insert_records(self._build_tuned_run_records(self._TUNED_RUN_VALUE, datetime.now(), generation))
+        return generation
+
+    def _build_tuned_run_records(self, settings: str, created_at: datetime, generation: int) -> list["TuningMetadata"]:
         marks = []
-        if settings == self._TUNED_RUN_VALUE or not self.has_tuned_run_marker():
+        if settings == self._TUNED_RUN_VALUE:
             marks.append((self._TUNING_TYPE_RUN_KIND, "run_kind", self._TUNED_RUN_VALUE))
-        marks.extend((self._TUNING_TYPE_TUNED_TABLE, table, settings) for table in sorted(self._benchmark_tables()))
+        tables = self._benchmark_tables() or {self._UNSCOPED_TUNED_RUN}
+        marks.extend((self._TUNING_TYPE_TUNED_TABLE, table, settings) for table in sorted(tables))
         return [
             TuningMetadata(
                 table_name=self._SECTION_MARKER_TABLE,
                 tuning_type=tuning_type,
                 column_name=name,
-                column_order=0,
+                column_order=generation,
                 configuration_hash=value,
                 created_at=created_at,
                 platform=self._platform_key(),
@@ -448,29 +455,55 @@ class TuningMetadataManager:
         settings["tables"] = self._as_benchmark_tunings(unified_config).get_configuration_hash()
         return self._hash_section(settings)
 
-    def _tuned_tables(self) -> dict[str, str]:
+    def _tuned_table_states(self) -> dict[str, tuple[int, str]]:
         query_sql = (
-            f"SELECT column_name, configuration_hash, created_at FROM {self._metadata_table_name} "
+            f"SELECT column_name, column_order, configuration_hash FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
             f"AND tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}'"
         )
-        latest: dict[str, tuple[str, set[str]]] = {}
         with self._managed_connection() as conn:
-            for table, settings, created_at in self._fetch_all(conn, query_sql):
-                name, written = str(table).lower(), str(created_at)
-                if name not in latest or written > latest[name][0]:
-                    latest[name] = (written, set())
-                if written == latest[name][0]:
-                    latest[name][1].add(settings)
-        saved = {table: settings - {self._TUNED_RUN_VALUE} for table, (_, settings) in latest.items()}
-        return {
-            table: next(iter(settings)) if len(settings) == 1 else self._TUNED_RUN_VALUE
-            for table, settings in saved.items()
-        }
+            return self._latest_tuned_states(self._fetch_all(conn, query_sql))
+
+    def _latest_tuned_states(self, rows: Iterable[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
+        latest: dict[str, tuple[int, set[str]]] = {}
+        for table, generation, settings in rows:
+            name, generation = str(table).lower(), int(generation)
+            if name not in latest or generation > latest[name][0]:
+                latest[name] = (generation, set())
+            if generation == latest[name][0]:
+                latest[name][1].add(settings)
+        states = {}
+        for table, (generation, settings) in latest.items():
+            if generation:
+                settings.discard(self._TUNED_RUN_VALUE)
+            states[table] = (generation, next(iter(settings)) if len(settings) == 1 else self._TUNED_RUN_VALUE)
+        return states
+
+    def _tuned_tables(self) -> dict[str, str]:
+        return {table: settings for table, (_, settings) in self._tuned_table_states().items()}
+
+    def _applicable_tuned_state(self, states: dict[str, tuple[int, str]]) -> tuple[int, str]:
+        tables = self._benchmark_tables()
+        unscoped = states.get(self._UNSCOPED_TUNED_RUN, (0, self._TUNED_RUN_VALUE))
+        if not tables:
+            applicable = set(states.values())
+        else:
+            applicable = {states.get(table, (0, self._TUNED_RUN_VALUE)) for table in tables}
+            if unscoped[0] and unscoped[0] >= max(generation for generation, _ in applicable):
+                applicable.add((unscoped[0], self._TUNED_RUN_VALUE))
+        if len(applicable) == 1:
+            return next(iter(applicable))
+        generation = max((generation for generation, _ in applicable), default=0)
+        return generation, self._TUNED_RUN_VALUE
 
     def tuned_records_apply_to_this_benchmark(self) -> bool:
         tuned_tables, tables = self._tuned_tables(), self._benchmark_tables()
-        return not tuned_tables or not tables or not tables.isdisjoint(tuned_tables)
+        return (
+            not tuned_tables
+            or not tables
+            or self._UNSCOPED_TUNED_RUN in tuned_tables
+            or not tables.isdisjoint(tuned_tables)
+        )
 
     def has_tuned_run_marker(self) -> bool:
         try:
@@ -604,25 +637,29 @@ class TuningMetadataManager:
         if not self._table_exists_check():
             return {}
 
+        generation, _ = self._applicable_tuned_state(self._tuned_table_states())
+        section_order = f"= {-generation}" if generation else ">= 0"
         query_sql = f"""
-        SELECT tuning_type, configuration_hash
+        SELECT tuning_type, configuration_hash, column_order
         FROM {self._metadata_table_name}
-        WHERE table_name = '{self._SECTION_MARKER_TABLE}'
+        WHERE table_name = '{self._SECTION_MARKER_TABLE}' AND column_order {section_order}
+        AND tuning_type <> '{self._TUNING_TYPE_TUNED_TABLE}'
         """
         with self._managed_connection() as conn:
             rows = self._fetch_all(conn, query_sql)
 
-        return dict(rows)
+        markers = {}
+        for tuning_type, value, order in rows:
+            if tuning_type == self._TUNING_TYPE_RUN_KIND and order > 0:
+                raise ValueError("Missing table records for a tuned generation; database reuse is unsafe")
+            if markers.setdefault(tuning_type, value) != value:
+                raise ValueError("Conflicting tuning metadata section markers; database reuse is unsafe")
+        return markers
 
     def _saved_settings_cover_this_benchmark(self, unified_config: UnifiedTuningConfiguration) -> bool:
-        tables = self._benchmark_tables()
-        if not tables:
-            return True
-        if tuned_tables := self._tuned_tables():
-            settings = self._settings_fingerprint(unified_config)
-            return all(tuned_tables.get(table) == settings for table in tables)
-        if self._load_section_markers().keys() == {self._TUNING_TYPE_RUN_KIND}:
-            return False
+        if states := self._tuned_table_states():
+            _, settings = self._applicable_tuned_state(states)
+            return settings == self._settings_fingerprint(unified_config)
         if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
             return True
         with self._managed_connection() as conn:
@@ -638,6 +675,14 @@ class TuningMetadataManager:
                 "version, or no tunings have been saved yet); unique/check constraint and "
                 "platform-optimization drift cannot be detected for this database."
             )
+            return
+
+        if self._TUNING_TYPE_RUN_KIND in existing_markers and not {
+            self._TUNING_TYPE_SCHEMA_VERSION,
+            self._TUNING_TYPE_CONSTRAINTS_HASH,
+            self._TUNING_TYPE_PLATFORM_OPT_HASH,
+        }.issubset(existing_markers):
+            result.add_error("Incomplete tuning metadata for a previous run; database reuse is unsafe")
             return
 
         try:
@@ -817,43 +862,25 @@ class TuningMetadataManager:
             self._name_tables_tuned_by_an_earlier_version()
             self._clear_tunings(preserve_run=True)
 
-            config_hash = benchmark_tunings.get_configuration_hash()
-            platform = self._platform_key()
-            current_time = datetime.now()
-
-            records = []
-            for table_name in benchmark_tunings.get_table_names():
-                table_tuning = benchmark_tunings.get_table_tuning(table_name)
-                if not table_tuning:
-                    continue
-
-                for tuning_type in TuningType:
-                    columns = table_tuning.get_columns_by_type(tuning_type)
-                    if not columns:
-                        continue
-
-                    for column in columns:
-                        records.append(
-                            TuningMetadata(
-                                table_name=table_name,
-                                tuning_type=tuning_type.value,
-                                column_name=column.name,
-                                column_order=column.order,
-                                configuration_hash=config_hash,
-                                created_at=current_time,
-                                platform=platform,
-                            )
-                        )
-
-            if records:
-                self._batch_insert_records(records)
-                self.logger.info(f"Saved {len(records)} tuning metadata records")
-
+            self._save_column_tunings(benchmark_tunings, benchmark_tunings.get_configuration_hash())
             return True
 
         except Exception as e:
             self.logger.error(f"Failed to save tunings: {e}")
             return False
+
+    def _save_column_tunings(self, benchmark_tunings: BenchmarkTunings, config_hash: str) -> None:
+        platform = self._platform_key()
+        created_at = datetime.now()
+        records = [
+            TuningMetadata(table_name, tuning_type.value, column.name, column.order, config_hash, created_at, platform)
+            for table_name, table_tuning in benchmark_tunings.table_tunings.items()
+            for tuning_type in TuningType
+            for column in table_tuning.get_columns_by_type(tuning_type) or ()
+        ]
+        if records:
+            self._batch_insert_records(records)
+            self.logger.info(f"Saved {len(records)} tuning metadata records")
 
     def _as_benchmark_tunings(
         self, unified_config: UnifiedTuningConfiguration, benchmark_name: str = "unified"
@@ -876,13 +903,13 @@ class TuningMetadataManager:
         try:
             if not isinstance(unified_config, UnifiedTuningConfiguration):
                 raise TypeError("Expected UnifiedTuningConfiguration")
-            saved = self.save_tunings(self._as_benchmark_tunings(unified_config))
-            if saved:
-                if not self._save_section_markers(unified_config):
-                    self.write_tuned_run_marker()
-            else:
-                self.write_tuned_run_marker()
-            return saved
+            if not self.create_metadata_table():
+                return False
+
+            generation = self._begin_tuned_generation()
+            self._save_column_tunings(self._as_benchmark_tunings(unified_config), f"g:{generation}")
+            self._save_section_markers(unified_config, generation)
+            return True
         except Exception as e:
             self.logger.error(f"Failed to save unified tunings: {e}")
             return False
@@ -998,6 +1025,17 @@ class TuningMetadataManager:
             if not results:
                 return None
 
+            states = self._latest_tuned_states(
+                (row[2], row[3], row[4])
+                for row in results
+                if row[0] == self._SECTION_MARKER_TABLE and row[1] == self._TUNING_TYPE_TUNED_TABLE
+            )
+            generation, settings = self._applicable_tuned_state(states)
+            if generation:
+                active = f"g:{generation}" if settings != self._TUNED_RUN_VALUE else None
+                results = [row for row in results if row[4] == active]
+            else:
+                results = [row for row in results if not row[4].startswith("g:")]
             return self._rebuild_tunings_from_records(results, benchmark_name or "loaded")
 
         except Exception as e:
@@ -1235,7 +1273,7 @@ class TuningMetadataManager:
             result = self.platform_adapter.execute_query(connection, sql, "metadata")
             if (err := failed_platform_error(result)) is not None:
                 raise RuntimeError(f"Tuning metadata execution failed: {err}")
-            return result.get("result")
+            return result.get("result", result.get("results"))
         else:
             cursor = connection.cursor()
             if params:
@@ -1277,6 +1315,10 @@ class TuningMetadataManager:
             return [tuple(row) for row in connection.sql(sql).collect()]
         if callable(fetch_rows := getattr(self.platform_adapter, "fetch_rows", None)):
             return fetch_rows(connection, sql)
+        if callable(getattr(self.platform_adapter, "execute_query", None)):
+            rows = self._execute_sql(connection, sql)
+            if rows is not None:
+                return list(rows)
         raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
 
     def _fetch_one(self, connection, sql: str) -> Optional[tuple]:

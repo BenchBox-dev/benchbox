@@ -858,10 +858,9 @@ def test_save_tunings_short_circuits_when_metadata_table_fails(monkeypatch):
     assert manager.save_tunings(BenchmarkTunings("tpch")) is False
 
 
-def test_save_unified_tunings_rejects_invalid_type(monkeypatch):
-    manager = TuningMetadataManager(_Adapter("duckdb"))
+def test_save_unified_tunings_rejects_invalid_type():
+    manager = TuningMetadataManager(_FakeAdapter())
     unified = UnifiedTuningConfiguration()
-    monkeypatch.setattr(manager, "save_tunings", lambda _bt: True)
     assert manager.save_unified_tunings(unified) is True
     assert manager.save_unified_tunings(object()) is False
 
@@ -1151,7 +1150,7 @@ def test_connection_kwargs_uses_database_under_validation():
 
 def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(manager, "save_tunings", lambda _config: True)
+    monkeypatch.setattr(manager, "_begin_tuned_generation", lambda: 1)
     monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
     monkeypatch.setattr(
         manager,
@@ -1180,9 +1179,18 @@ class _FakeCursor:
             self._result = []
         elif "SELECT COUNT(*)" in upper and "LIMIT 1" in upper:
             self._result = (1,)
-        elif "WHERE TABLE_NAME =" in upper:
+        elif upper.startswith("SELECT COLUMN_NAME, COLUMN_ORDER"):
+            self._result = [(row[2], row[3], row[4]) for row in self._table if row[1] == "tuned_table"]
+        elif upper.startswith("SELECT TUNING_TYPE, CONFIGURATION_HASH"):
             marker_table = sql.split("'")[1]
-            self._result = [(row[1], row[4]) for row in self._table if row[0] == marker_table]
+            order = int(sql.rsplit("column_order ", 1)[1].split()[1])
+            self._result = [
+                (row[1], row[4], row[3])
+                for row in self._table
+                if row[0] == marker_table and row[1] != "tuned_table" and (row[3] == order if order else row[3] >= 0)
+            ]
+        elif "WHERE TABLE_NAME =" in upper:
+            self._result = [(1,)] if any(row[1] == "run_kind" for row in self._table) else []
         elif upper.startswith("SELECT TABLE_NAME"):
             self._result = list(self._table)
         else:
@@ -1447,7 +1455,7 @@ def test_batch_insert_inline_datetime_has_no_iso_t_separator():
     connection = _NoCursorConn()
     manager = TuningMetadataManager(adapter, connection=connection)
 
-    record = manager._build_tuned_run_records("tuned", datetime(2026, 10, 6, 20, 56, 51, 252740))[0]
+    record = manager._build_tuned_run_records("fingerprint", datetime(2026, 10, 6, 20, 56, 51, 252740), 1)[0]
     manager._batch_insert_records([record])
 
     assert len(connection.executed) == 1

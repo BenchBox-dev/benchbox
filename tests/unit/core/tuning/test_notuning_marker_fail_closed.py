@@ -239,7 +239,7 @@ def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path
     try:
         assert tuned.ensure_tuned_run_marker(conn) is True
 
-        def _fail_section_markers(self, unified_config):
+        def _fail_section_markers(self, unified_config, generation):
             self.marker_save_failed = True
             return False
 
@@ -266,7 +266,7 @@ def test_committed_clear_plus_failed_section_markers_rewrites_marker(tmp_path, m
         conn.commit()
         assert manager.has_tuned_run_marker() is False
 
-        def _fail_section_markers(self, unified_config):
+        def _fail_section_markers(self, unified_config, generation):
             self.marker_save_failed = True
             return False
 

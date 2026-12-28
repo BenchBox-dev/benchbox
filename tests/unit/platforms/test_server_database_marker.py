@@ -316,8 +316,16 @@ def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
         assert adapter.save_tuning_metadata(connection) is True
         connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
         connection.commit()
-
-    assert adapter._validate_database_tunings().is_valid is reused
+        assert not adapter._validate_database_tunings().is_valid
+        connection.execute(
+            "UPDATE benchbox_tuning_metadata SET column_order = "
+            "CASE WHEN tuning_type = 'schema_version' THEN CAST(configuration_hash AS INTEGER) ELSE 0 END"
+        )
+        connection.commit()
+        assert adapter._validate_database_tunings().is_valid is reused
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type <> 'run_kind'")
+        connection.commit()
+        assert not adapter._validate_database_tunings().is_valid
 
 
 def _reused(
