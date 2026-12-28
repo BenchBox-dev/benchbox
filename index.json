@@ -59275,6 +59275,13 @@
       "status": "done",
       "title": "Result-bundle compat: shared Python/TS bundle-field contract"
     },
+    "result-digest-decimal-identity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Separate exact monetary verification from approximate result digests"
+    },
     "result-export-explicit-raw-config-egress-sentinel-gate": {
       "claim": null,
       "needs": [],

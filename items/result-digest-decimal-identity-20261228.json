@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Prove distinct cent totals above 2^53 remain distinguishable in exact verification, including export/reload; document the scope of approximate evidence and maintain compatibility controls.",
+    "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
+  ],
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
+  "description": "Trace normalization of Decimal through float and six significant digits in result capture. Keep the public approximate comparator separate from exact money verification. Never silently repurpose published hashes. Gate: require owner approval before any public series change.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T17:58:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8907202eb47d4cd58f03919c540e67dd",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
