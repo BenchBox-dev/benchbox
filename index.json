@@ -58232,7 +58232,9 @@
     },
     "release-canary-spark-jdk-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-canary-5488-recovery-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Run the release canary Spark cases on a supported JDK"
