@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import uuid
+from contextlib import ExitStack
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -133,8 +134,19 @@ def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "delimited", verbose=False)
     benchmark.generate_data()
     tables = sorted(name.lower() for name in benchmark.tables)
-    connection = adapter.create_connection()
-    try:
+    schema = f"parity_{uuid.uuid4().hex}"
+    with ExitStack() as stack:
+        admin = adapter.create_connection()
+        stack.callback(adapter.close_connection, admin)
+        _rows(admin, f"CREATE SCHEMA memory.{schema}")
+        stack.callback(_rows, admin, f"DROP SCHEMA memory.{schema}")
+        for table in tables:
+            stack.callback(_rows, admin, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
+        stack.callback(setattr, adapter, "schema", adapter.schema)
+        adapter.schema = schema
+        connection = adapter.create_connection()
+        stack.callback(adapter.close_connection, connection)
+        assert tuple(_rows(connection, "SELECT current_catalog, current_schema")[0]) == ("memory", schema)
         delimited = _load(adapter, connection, benchmark, tmp_path / "delimited", tables)
         assert delimited["lineitem"][0] > 50_000
         for table_format in ("delta", "iceberg"):
@@ -168,7 +180,3 @@ def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
             assert set(direct.tables) == set(tables)
             assert all(path.is_dir() for paths in direct.tables.values() for path in normalize_table_paths(paths))
             assert _load(adapter, connection, direct, direct_dir, tables) == delimited
-    finally:
-        for table in tables:
-            _rows(connection, f"DROP TABLE IF EXISTS {table}")
-        adapter.close_connection(connection)
