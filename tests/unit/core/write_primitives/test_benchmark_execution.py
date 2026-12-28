@@ -69,7 +69,7 @@ class TestWritePrimitivesBenchmarkInit:
             wp_benchmark = WritePrimitivesBenchmark()
 
             assert wp_benchmark._name == "Write Primitives Benchmark"
-            assert wp_benchmark._version == "2.0"
+            assert wp_benchmark._version == "2.1"
             assert wp_benchmark.scale_factor == 1.0
             assert wp_benchmark.tables == {}
 

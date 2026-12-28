@@ -94,3 +94,16 @@ def test_computed_price_cleanup_inverts_the_update_for_every_order(source, clien
     connection.execute(cleanup)
 
     assert _rows(connection, "update_ops_orders") == original
+
+
+def test_staging_prices_left_by_the_earlier_catalog_are_rebuilt_by_the_next_setup(source, tmp_path):
+    connection = _duckdb(source, None)
+    earlier = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    earlier._version = "2.0"
+    earlier.setup(connection, dialect="duckdb")
+    original = _rows(connection, "orders")
+    connection.execute("UPDATE update_ops_orders SET o_totalprice = o_totalprice + 1")
+
+    WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).setup(connection, force=False, dialect="duckdb")
+
+    assert _rows(connection, "update_ops_orders") == original
