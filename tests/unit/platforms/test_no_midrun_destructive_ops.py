@@ -1568,7 +1568,7 @@ def refusal_params() -> list[Any]:
 
 
 def list_a_missing_file(case: Case, world: Path) -> Any:
-    benchmark = make_benchmark(world, case.spec.region_schema)
+    benchmark = make_benchmark(world, case.spec)
     folder = benchmark.output_dir
     present, missing = (folder / f"region_{part}.parquet" for part in (1, 2))
     pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), present)
@@ -1643,7 +1643,7 @@ def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, mo
     adapter.check_database_exists = lambda **_: False
     if case.key in CLOUD_FOLDERS:
         monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: [])
-    benchmark = make_benchmark(world, case.spec.region_schema)
+    benchmark = make_benchmark(world, case.spec)
     uris = [f"{CLOUD_FOLDERS.get(case.key, 's3://bucket/data')}/region_{part}.parquet" for part in (1, 2)]
     local = benchmark.output_dir / "region_1.parquet"
     pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), local)
