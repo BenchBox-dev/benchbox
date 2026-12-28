@@ -189,8 +189,8 @@ jobs:
             --ceiling-report fast-refresh/ceiling-report.json \
             --run-url "$RUN_URL" \
             --out "$BODY_FILE" > /dev/null
-          EXISTING=$(gh issue list --state open --search 'in:title "Fast-tier duration is over its ceiling"' \
-            --json number,title -q '[.[] | select(.title == "Fast-tier duration is over its ceiling")] | .[0].number // empty')
+          EXISTING=$(gh api --paginate --slurp 'repos/{owner}/{repo}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' |
+            jq -r --arg title "$ISSUE_TITLE" 'first(.[][] | select(.user.id == 41898282 and .pull_request == null and .title == $title) | .number) // empty')
           if [ -n "$EXISTING" ]; then
             gh issue edit "$EXISTING" --body-file "$BODY_FILE"
             NUMBER="$EXISTING"
@@ -263,8 +263,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          EXISTING=$(gh issue list --state open --search 'in:title "Normalized fast and medium duration sums are rising"' \
-            --json number,title -q '[.[] | select(.title == "Normalized fast and medium duration sums are rising")] | .[0].number // empty')
+          EXISTING=$(gh api --paginate --slurp 'repos/{owner}/{repo}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' |
+            jq -r --arg title "$ALARM_TITLE" 'first(.[][] | select(.user.id == 41898282 and .pull_request == null and .title == $title) | .number) // empty')
           if [ "$ALARM" = "true" ]; then
             BODY_FILE="$(mktemp)"
             {

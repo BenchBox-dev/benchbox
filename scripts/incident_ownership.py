@@ -133,6 +133,12 @@ def _task_scope(issue: Record, key: str, kind: str, tasks: list[Record]) -> Reco
     owners = ", ".join(user["login"] for user in issue["assignees"]) or OWNER
     number = int(issue["number"])
     prior = ", ".join(sorted(task["id"] for task in tasks if task["id"] != key))
+    producer = ""
+    if kind == "scheduled":
+        labels = issue["labels"]
+        producer = labels[0]["name"] if len(labels) == 1 else "ambiguous"
+        if not re.fullmatch(r"[a-z0-9:_-]+", producer):
+            producer = "unrecognized"
     return {
         "id": key,
         "title": f"Investigate {kind} incident #{number}",
@@ -141,6 +147,7 @@ def _task_scope(issue: Record, key: str, kind: str, tasks: list[Record]) -> Reco
             f"Response owner: {owners}. Respond on #{number} within 24 hours of opening or reopening. "
             "Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or "
             "unverified closure. Review gaps require a linked disposition under merge-and-trunk governance."
+            + (f" Producer: {producer}." if producer else "")
             + (f" Previous tasks: {prior}." if prior else "")
         ),
         "links": [f"https://github.com/{REPOSITORY}/issues/{number}"],

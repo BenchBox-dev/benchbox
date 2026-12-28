@@ -74,6 +74,10 @@ def test_first_response_window_ignores_bots_and_resets_on_reopen():
     assert not response.overdue(issue, [comment], deadline)
     events = [comment, {"event": "reopened", "created_at": CLOSED}]
     assert response.overdue(issue, events, datetime.fromisoformat(CLOSED) + timedelta(days=1))
+    comment["created_at"] = CLOSED
+    deadline = datetime.fromisoformat(CLOSED) + timedelta(days=1)
+    assert response.overdue(issue, events, deadline)
+    assert not response.overdue(issue, events + [comment], deadline)
 
 
 @pytest.mark.parametrize(
@@ -315,6 +319,20 @@ def test_foreign_claim_history_is_released_without_completion(monkeypatch):
     with pytest.raises(RuntimeError, match="changed during recovery"):
         asyncio.run(ownership.close_recovered(store, task, 7, True))
     assert store.writes == ["create_item", "take", "release"]
+
+
+def test_relabelled_manual_incident_cannot_use_a_different_producers_recovery(monkeypatch):
+    store = Store()
+    original = dict(incident(), labels=[{"name": "incident:trunk-uat-red"}])
+    asyncio.run(ownership.ensure_task(store, original, [], "scheduled", True))
+    task = store.tasks["github-incident-7"]
+    issue, events, run = recovery_evidence()
+    monkeypatch.setattr(ownership, "github", lambda path: issue if path.startswith("issues/") else run)
+    monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    assert ownership.recovery(issue, events) == URL
+    asyncio.run(ownership.close_recovered(store, task, 7, True))
+    assert store.writes == ["create_item"]
+    assert task["status"] == "open"
 
 
 def test_earlier_objection_keeps_a_reused_task_open_after_verified_recovery(monkeypatch):

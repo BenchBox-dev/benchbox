@@ -264,6 +264,31 @@ def test_previous_baseline_is_copied_before_the_build_overwrites_it() -> None:
     assert build.index("fast-refresh/previous-baseline") < build.index("scripts.build_fast_duration_baseline build")
 
 
+@pytest.mark.skipif(sys.platform == "win32" or shutil.which("jq") is None, reason="duration alerts use jq on Ubuntu")
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("Open or update the over-ceiling issue", "ISSUE_TITLE"),
+        ("Open, update or close the normalized trend issue", "ALARM_TITLE"),
+    ],
+)
+def test_duration_alerts_never_reuse_a_human_issue_or_pull_request(name: str, key: str) -> None:
+    step = step_named(name)
+    title = step["env"][key]
+    selector = next(line for line in step["run"].splitlines() if "jq -r --arg title" in line).split("'")[1]
+    bot = {"user": {"id": 41898282}, "title": title, "number": 123}
+    others = [dict(bot, user={"id": 9}), dict(bot, pull_request={}), dict(bot, title="unrelated")]
+    for pages, expected in [([others], ""), ([others, [bot]], "123")]:
+        result = subprocess.run(
+            ["bash", "-c", 'jq -r --arg title "$1" "$2"', "bash", title, selector],
+            input=json.dumps(pages),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        assert result.stdout.strip() == expected
+
+
 def test_over_ceiling_opens_or_updates_one_issue_and_still_commits_the_baseline() -> None:
     step = step_named("Open or update the over-ceiling issue")
     assert step["id"] == "issue"
@@ -272,7 +297,6 @@ def test_over_ceiling_opens_or_updates_one_issue_and_still_commits_the_baseline(
     text = step["run"]
     assert text.count("gh issue create") == 1
     assert "gh issue edit" in text
-    assert f'select(.title == "{OVER_TITLE}")' in text
     assert OVER_TITLE in step["env"]["ISSUE_TITLE"]
     assert "scripts.duration_refresh_report over-ceiling-issue" in text
     assert "--previous fast-refresh/previous-baseline" in text

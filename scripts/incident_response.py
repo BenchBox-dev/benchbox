@@ -44,15 +44,17 @@ def last_opening(issue: Record, events: list[Record]) -> Record:
 
 
 def overdue(issue: Record, events: list[Record], now: datetime) -> bool:
-    start = datetime.fromisoformat(last_opening(issue, events)["created_at"])
+    opening = last_opening(issue, events)
+    if now - datetime.fromisoformat(opening["created_at"]) < timedelta(hours=24):
+        return False
     owners = {user["login"] for user in issue["assignees"]}
-    return now - start >= timedelta(hours=24) and not any(
-        row["event"] == "commented"
-        and row["user"]["type"] == "User"
-        and (row["user"]["login"] in owners or row["user"]["login"] == OWNER)
-        and datetime.fromisoformat(row["created_at"]) >= start
-        for row in events
-    )
+    owners.add(OWNER)
+    for row in reversed(events):
+        if row is opening:
+            break
+        if row["event"] == "commented" and row["user"]["type"] == "User" and row["user"]["login"] in owners:
+            return False
+    return True
 
 
 def report_gaps(now: datetime) -> None:
