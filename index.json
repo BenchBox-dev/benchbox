@@ -65023,7 +65023,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Preserve rejected outer rows when small correlated filters compare different keys"
     },
     "sqlglot-delivery-arm-waits-for-daily-run-20261107": {
