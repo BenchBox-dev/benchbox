@@ -158,12 +158,24 @@ def _declares_decimals(benchmark: Any) -> bool:
 
 
 def _organization_requested(benchmark: Any) -> bool:
-    from benchbox.utils.native_datagen import data_organization_in_effect
+    from benchbox.core.data_organization.config import DataOrganizationConfig
+    from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, native_organization_configs
 
-    return any(
-        data_organization_in_effect(target) or getattr(target, "__dict__", {}).get("_data_organization") is not None
-        for target in (benchmark, getattr(benchmark, "_impl", benchmark))
-    )
+    def ordered(config: Any) -> bool:
+        if isinstance(config, dict):
+            config = DataOrganizationConfig.from_dict(config)
+        return config is not None and config.has_sorting
+
+    for target in (benchmark, getattr(benchmark, "_impl", None)):
+        if ordered(getattr(target, "__dict__", {}).get("_data_organization")):
+            return True
+        if any(ordered(config) for config in native_organization_configs(target)):
+            return True
+    if payload := os.getenv(DATA_ORGANIZATION_ENV):
+        import json
+
+        return ordered(json.loads(payload))
+    return False
 
 
 def _holds_decimal_parquet(data_paths: Iterable[object]) -> bool:

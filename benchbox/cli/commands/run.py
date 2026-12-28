@@ -1915,7 +1915,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "parts=N (split eligible native delimited or Parquet tables in one run), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )

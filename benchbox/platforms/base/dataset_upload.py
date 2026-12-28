@@ -251,18 +251,27 @@ def _is_readable_source(path: Path) -> bool:
 
 def _verified_empty_shards(table: str, directory: Path) -> set[Path]:
     from benchbox.core.part_guard import verified_part_set_in
-    from benchbox.utils.datagen_manifest import get_table_files
-    from benchbox.utils.part_publication import part_manifest
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+    from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 
-    manifest = part_manifest(directory / MANIFEST_FILENAME)
-    if not manifest:
+    if (directory / MANIFEST_FILENAME).is_symlink():
         return set()
-    empty = {
-        directory / entry["path"]
-        for entry in get_table_files(manifest, table, "tbl")
-        if entry.get("row_count") == 0 and entry.get("size_bytes") == 0
-    }
-    return empty if empty and verified_part_set_in(directory, manifest=manifest) else set()
+    manifest = read_source_manifest(directory)
+    if "part_set" in manifest:
+        if not verified_part_set_in(directory, manifest=manifest):
+            return set()
+    else:
+        parts = manifest.get("native_parts")
+        if manifest.get("generator_backend") != NATIVE_BACKEND_NAME or not isinstance(parts, int) or parts <= 1:
+            return set()
+    empty_digest = hashlib.sha256(b"").hexdigest()
+    empty = set()
+    for entry in get_table_files(manifest, table, "tbl"):
+        if entry.get("row_count") == 0 and entry.get("size_bytes") == 0 and entry.get("sha256") == empty_digest:
+            path = directory / entry["path"]
+            if path.is_file() and not path.is_symlink():
+                empty.add(path)
+    return empty
 
 
 def require_source_files(table: str, paths: Sequence[Path]) -> None:
