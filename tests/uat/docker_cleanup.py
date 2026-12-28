@@ -27,6 +27,7 @@ class DockerUsageResource:
     project: str | None = None
     status: str = ""
     size: str = ""
+    volume_store: str | None = None
 
     @property
     def display_name(self) -> str:
@@ -37,7 +38,7 @@ class DockerUsageResource:
         if self.kind == "container":
             return (cli, "rm", "-f", self.identifier)
         if self.kind == "volume":
-            return (cli, "volume", "rm", self.identifier)
+            return (self.volume_store or cli, "volume", "rm", self.identifier)
         if self.kind == "network":
             return (cli, "network", "rm", self.identifier)
         return (cli, "image", "rm", self.identifier)
@@ -85,11 +86,14 @@ def recover_abandoned_uat_docker_usage(
     if cli != "mocker":
         resources = tuple(_inventory_resources(run, cli))
     else:
-        resources = tuple(_mocker_volume_resources(run, project_prefix))
+        try:
+            resources = tuple(_mocker_volume_resources(run, project_prefix))
+        except docker_assets.DockerAssetError as exc:
+            raise DockerCleanupError(str(exc)) from exc
         inventory_note = (
             f"container/image/network inventory is not available on engine {cli!r} "
             "(non-Docker-compatible --format json output); only named-volume "
-            "cleanup ran. Use `make uat-docker-cleanup ENGINE=container` for full "
+            "inventory ran for both mocker and Apple container. Use `make uat-docker-cleanup ENGINE=container` for full "
             "native inventory on macOS."
         )
     uat_owned = tuple(r for r in resources if _is_uat_owned(r, project_prefix))
@@ -118,17 +122,35 @@ def recover_abandoned_uat_docker_usage(
 
 
 def _mocker_volume_resources(run: DockerRunner, project_prefix: str) -> list[DockerUsageResource]:
-    names = docker_assets.list_mocker_volumes_matching(project_prefix, runner=run)
-    return [
-        DockerUsageResource(
-            kind="volume",
-            identifier=name,
-            name=name,
-            created_at="",
-            project=project_prefix,
-        )
-        for name in names
-    ]
+    stores = docker_assets.mocker_volume_stores(run)
+    resources: list[DockerUsageResource] = []
+    projects = _volume_projects(stores, project_prefix)
+    for store, names in stores.items():
+        for name in sorted(names):
+            project = projects.get(name)
+            resources.append(
+                DockerUsageResource(
+                    "volume", name, name, "", project=project, status=f"store={store}", volume_store=store
+                )
+            )
+    return resources
+
+
+def _volume_projects(stores: dict[str, set[str]], prefix: str) -> dict[str, str]:
+    candidates = {name for names in stores.values() for name in names if prefix and name.startswith(f"{prefix}-")}
+    projects = {}
+    for platform, spec in docker_assets.docker_platform_specs().items():
+        matching = [name for name in candidates if f"-{platform}" in name]
+        if not matching:
+            continue
+        for suffix in docker_assets.expected_mocker_volume_names(f"-{platform}", spec):
+            for name in matching:
+                if name.endswith(suffix):
+                    config = name[len(prefix) + 1 : -len(suffix)]
+                    project = docker_assets.compose_project_name(config, platform, prefix)
+                    if config and project == name[: -len(suffix)] + f"-{platform}":
+                        projects[name] = project
+    return projects
 
 
 def format_cleanup_report(report: DockerCleanupReport) -> str:
@@ -175,7 +197,7 @@ def _format_resource_lines(resources: tuple[DockerUsageResource, ...], *, includ
         lines.append(
             f"  - {item.kind} {item.display_name} id={item.identifier}{project} created={created}{status}{size}"
         )
-        if include_cleanup:
+        if include_cleanup and not item.volume_store:
             lines.append(f"    cleanup: {item.cleanup_command_text()}")
     return lines
 
@@ -194,15 +216,12 @@ def _cleanup_commands_for(resources: tuple[DockerUsageResource, ...], cli: str) 
         ("network", (cli, "network", "rm")),
         ("image", (cli, "image", "rm")),
     ):
-        seen: set[str] = set()
-        ids: list[str] = []
+        grouped: dict[str, dict[str, None]] = {}
         for resource in resources:
-            if resource.kind != kind or resource.identifier in seen:
-                continue
-            seen.add(resource.identifier)
-            ids.append(resource.identifier)
-        if ids:
-            commands.append((*base, *ids))
+            if resource.kind == kind:
+                grouped.setdefault(resource.volume_store or cli, {})[resource.identifier] = None
+        for engine, ids in grouped.items():
+            commands.append((engine, *base[1:], *ids))
     return commands
 
 
