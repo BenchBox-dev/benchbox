@@ -23,6 +23,16 @@
       "recorded_at": "2026-12-28T02:05:32Z",
       "session": "f84c9d193d8749b18ec8161762cdb7a8",
       "text": "How should BenchBox treat already published PySpark DataFrame timings after fixing the count-only measurement?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:26:13Z",
+      "session": "f84c9d193d8749b18ec8161762cdb7a8",
+      "source": "Owner choice in the Vector Search session on 2026-12-28 after the live PySpark gate",
+      "text": "Keep historical PySpark DataFrame results readable and labeled count-based. Separate them from full-result timings in comparisons, rankings and regression detection. Do not rewrite published files."
     }
   ],
   "description": "Suspected: PySparkDataFrameAdapter.collect runs df.count() and returns the lazy DataFrame. That count is the timed step. Spark can remove columns and sorting that a count does not need, so the time may leave out work that producing the rows requires, such as computing similarity scores. The rows are produced later, outside the timer.\n\nThe second count and the first-row fetch run outside the query timer. They lengthen the run but not the reported query time.\n\nThis is shared by every PySpark DataFrame benchmark and has been there since v0.1.1.\n\nCode: benchbox/platforms/dataframe/pyspark_df.py, expression_family.py, benchmark_mixin.py.\n\nOutcome: proof that the timed step does the full work, or a fix and a decision about the published times.",
@@ -49,6 +59,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a4ca3c294a944823b95ba46e49b6f313",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T03:26:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b5db8c7eb8544a89bc1d6ee8cb63b34e",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
