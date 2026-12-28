@@ -4,6 +4,7 @@
     "Removal PR merged with the bijection failure cases still covered by tests; hosted review SHIP; merge SHA recorded.",
     "One site-inputs build and one seed PR succeed after the merge; run IDs recorded."
   ],
+  "blocked_reason": "Duplicate of derive-ledger-from-inventory-remove-seed-file-20261211 per the reviewed consolidation. Do not start a second implementation. Close the duplicate with the same migration, build and seed evidence.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -32,6 +33,14 @@
       "op": "decide",
       "op_id": "bf96e4f9b5ee4aa6a99b13b60437042e",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:22:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e50d9a09f0a34f0bbbe8c033ad86d28f",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
 }
