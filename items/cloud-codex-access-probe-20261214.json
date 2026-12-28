@@ -32,6 +32,15 @@
       "session": "b8bd67b68c4a4b838f3d9330e38cfc13",
       "source": "Owner choice dialog, BenchBox Codex parity, 2026-12-16",
       "text": "If direct access fails, authorize a separate trusted local publication design for review; do not implement or count it as direct parity."
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T14:35:49Z",
+      "session": "ea512a5ed2c7495e81c812aeabab39f0",
+      "source": "Owner choice dialog, Codex GitHub App installation, 2026-12-28",
+      "text": "Installed for all BenchBox-dev repositories (also covers site and datagen, but wider access)"
     }
   ],
   "description": "Replace the old UI-only prerequisite. CLI 0.177.3 dispatched and fetched but a resumed thread lacked a workspace and fresh dry-run push returned 403. Verify supported native write access first. If denied, require documented injection isolation (no readable token, repo and operation restrictions, expiry and revocation, redirects cannot disclose it) before any owner-only provisioning. Stop if unsupported. No real push or PR here. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -125,6 +134,14 @@
       "generation": "d4a71dfda97c4d908eca78dcf24cedbe",
       "op": "take",
       "op_id": "bfe59521ba34a030ff355dc57a313f1e",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T14:35:49Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9973e83500d3f64fd312a73ce0b1e401",
       "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
