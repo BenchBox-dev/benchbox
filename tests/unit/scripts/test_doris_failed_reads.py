@@ -63,17 +63,36 @@ def test_an_empty_message_read_of_any_table_is_printed_with_its_stack(tmp_path):
 
 @posix_only
 def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
-    statement = "SELECT * FROM t WHERE a = 'secret-value' AND b = \"other-secret\" " + "x" * 5000
-    (tmp_path / "fe.audit.log").write_text(record("ddd-4", statement, EMPTY), encoding="utf-8")
+    statement = "SELECT * FROM t WHERE a = 'secret-value' AND b = \"other-secret\" AND c = 918273 " + "x" * 5000
+    (tmp_path / "fe.audit.log").write_text(
+        record("ddd-4", statement, EMPTY)
+        + record("eee-5", "SELECT c1 FROM t", "errCode = 2, detailMessage = near 'message-secret' in " + "z" * 9000)
+        + record("fff-6", "SELECT c1 FROM t", "errCode = 2, detailMessage = bad SELECT a FROM t WHERE b = 445566"),
+        encoding="utf-8",
+    )
     (tmp_path / "fe.log").write_text(
-        "WARN stmt ddd-4 select 'traced-secret'\nWARN password=hunter2 ddd-4\n" + "y" * 5000 + "\n", encoding="utf-8"
+        "WARN ddd-4 failed: select k from t where k = 778899\n"
+        "WARN password=hunter2 ddd-4\n"
+        "  'unterminated-secret\n" + "y" * 5000 + "\n",
+        encoding="utf-8",
     )
 
     output = capture(tmp_path)
 
-    for hidden in ("secret-value", "other-secret", "traced-secret", "hunter2", "10.9.8.7"):
+    for hidden in (
+        "secret-value",
+        "other-secret",
+        "918273",
+        "message-secret",
+        "445566",
+        "778899",
+        "unterminated-secret",
+        "hunter2",
+        "10.9.8.7",
+    ):
         assert hidden not in output
-    assert "a = '?'" in output
+    assert "a = ? AND b = ? AND c = ?" in output
+    assert "errCode = 2" in output
     assert max(len(line) for line in output.splitlines()) < 1400
 
 
@@ -94,7 +113,8 @@ def test_only_the_latest_failures_and_ten_traces_are_printed(tmp_path):
     assert "failed with an empty message: 25" in output
     assert "other-059" in output
     assert "other-019" not in output
-    assert output.count("\n=== ") == 10
+    traced = [line.removeprefix("=== ") for line in output.splitlines() if line.startswith("=== ")]
+    assert traced == [f"empty-{n:03d}" for n in range(24, 14, -1)]
 
 
 @posix_only

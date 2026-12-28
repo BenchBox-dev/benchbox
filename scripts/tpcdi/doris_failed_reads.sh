@@ -1,60 +1,96 @@
 #!/usr/bin/env bash
 cd "${1:-/opt/apache-doris/fe/log}" || exit 1
-work=$(mktemp -d)
+work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
+touch "$work/empty" "$work/other"
 
-zcat -f fe.audit.log* 2>/dev/null | awk -v empty="$work/empty" -v other="$work/other" -v ids="$work/ids" -v reads="$work/reads" '
-function field(name,    start, rest) {
-  start = index($0, "|" name "=")
-  if (!start) return ""
-  rest = substr($0, start + length(name) + 2)
-  if (match(rest, /\|[A-Za-z]+(\([A-Za-z]+\))?=/)) rest = substr(rest, 1, RSTART - 1)
-  return rest
-}
-index($0, "|State=ERR|") {
-  statement = ""
-  start = index($0, "|Stmt=")
-  if (start) statement = substr($0, start + 6)
-  gsub(/\047([^\047\\]|\\.)*\047/, "\047?\047", statement)
-  gsub(/"([^"\\]|\\.)*"/, "\"?\"", statement)
-  message = field("ErrorMessage")
-  line = sprintf("%s QueryId=%s Db=%s StmtType=%s ErrorCode=%s ErrorMessage=%s Stmt=%s",
-    field("Timestamp"), field("QueryId"), field("Db"), field("StmtType"), field("ErrorCode"),
-    substr(message, 1, 500), substr(statement, 1, 600))
-  if (message ~ /detailMessage = *$/) {
-    print line > empty
-    print field("QueryId") > ids
-  } else {
-    print line > other
-    if (tolower(statement) ~ /^ *(select|show|desc)/) print field("QueryId") > reads
+filter() {
+  awk -v mode="$1" -v empty="$work/empty" -v other="$work/other" -v ids="$work/ids" '
+  function quoted(s) {
+    gsub(/\047([^\047\\]|\\.)*\047|"([^"\\]|\\.)*"/, "?", s)
+    sub(/[\047"].*/, "?", s)
+    return s
   }
+  function statement(s,    out) {
+    s = quoted(s)
+    while (match(s, /[=<>(,+*\/ -][0-9]+(\.[0-9]+)?/)) {
+      out = out substr(s, 1, RSTART) "?"
+      s = substr(s, RSTART + RLENGTH)
+    }
+    return out s
+  }
+  function text(s,    upper) {
+    upper = toupper(s)
+    if (match(upper, /SELECT .* FROM |INSERT +(INTO|OVERWRITE) |UPDATE .* SET |DELETE +FROM |CREATE +TABLE /))
+      s = substr(s, 1, RSTART - 1) "<sql omitted>"
+    s = quoted(s)
+    gsub(/([Pp]assword|PASSWORD|IDENTIFIED BY)[ =:]+[^ ,)|]+/, "password=?", s)
+    return s
+  }
+  function field(name,    start, rest) {
+    start = index($0, "|" name "=")
+    if (!start) return ""
+    rest = substr($0, start + length(name) + 2)
+    if (match(rest, /\|[A-Za-z]+(\([A-Za-z]+\))?=/)) rest = substr(rest, 1, RSTART - 1)
+    return rest
+  }
+  BEGIN {
+    if (mode == "trace") while ((getline id < ids) > 0) wanted[++count] = id
+  }
+  mode == "audit" {
+    if (!index($0, "|State=ERR|")) next
+    sql = ""
+    start = index($0, "|Stmt=")
+    if (start) sql = substr($0, start + 6)
+    message = field("ErrorMessage")
+    line = sprintf("%s QueryId=%s Db=%s StmtType=%s ErrorCode=%s ErrorMessage=%s Stmt=%s",
+      field("Timestamp"), field("QueryId"), field("Db"), field("StmtType"), field("ErrorCode"),
+      substr(text(message), 1, 500), substr(statement(sql), 1, 600))
+    gsub(/\t/, " ", line)
+    record = field("Timestamp") "\t" field("QueryId") "\t" (tolower(sql) ~ /^ *(select|show|desc)/) "\t" line
+    if (message ~ /detailMessage = *$/) print record > empty
+    else print record > other
+    next
+  }
+  mode == "trace" {
+    for (i = 1; i <= count; i++) {
+      if (index($0, wanted[i])) left[i] = 61
+      if (left[i] > 0 && kept[i] < 120) {
+        block[i] = block[i] substr(text($0), 1, 400) "\n"
+        kept[i]++
+        left[i]--
+      }
+    }
+    next
+  }
+  { print substr(text($0), 1, 400) }
+  END {
+    if (mode == "trace") for (i = 1; i <= count; i++) printf "=== %s\n%s", wanted[i], block[i]
+  }
+  '
 }
-'
-touch "$work/empty" "$work/other" "$work/ids" "$work/reads"
+
+zcat -f fe.audit.log* 2>/dev/null | filter audit
+
+sort "$work/empty" | tail -20 >"$work/empty.latest"
+sort "$work/other" | tail -40 >"$work/other.latest"
 
 echo "failed statements in audit: $(cat "$work/empty" "$work/other" | wc -l | tr -d ' ')"
-echo "failed with an empty message: $(wc -l < "$work/empty" | tr -d ' ')"
-sort "$work/empty" | tail -20
+echo "failed with an empty message: $(wc -l <"$work/empty" | tr -d ' ')"
+cut -f4 "$work/empty.latest"
 echo "latest other failed statements:"
-sort "$work/other" | tail -40
+cut -f4 "$work/other.latest"
 
-traces() {
-  zcat -f fe.log* fe.warn.log* 2>/dev/null
-}
+{
+  sort -r "$work/empty.latest"
+  sort -r "$work/other.latest" | awk -F '\t' '$3 == 1'
+} | awk -F '\t' '$2 != "" && !seen[$2]++ { print $2 }' | head -10 >"$work/ids"
 
-redact() {
-  sed -E \
-    -e "/[Ss]tmt|SQL|[Ss]ql/s/'([^'\\\\]|\\\\.)*'/'?'/g" \
-    -e 's/([Pp]assword|PASSWORD|IDENTIFIED BY)([ =:]+)[^ ,)|]+/\1\2?/g' |
-    cut -c1-400
-}
-
-cat "$work/ids" "$work/reads" | awk 'NF && !seen[$0]++' | head -10 | while read -r id; do
-  echo "=== $id"
-  traces | grep -A60 -F "$id" | head -120 | redact
-done
+if [ -s "$work/ids" ]; then
+  zcat -f fe.log* fe.warn.log* 2>/dev/null | filter trace
+fi
 
 if [ ! -s "$work/empty" ]; then
   echo "no empty message in audit; latest frontend exceptions:"
-  zcat -f fe.warn.log* 2>/dev/null | grep -A30 "Exception" | tail -80 | redact
+  zcat -f fe.warn.log* 2>/dev/null | grep -A30 "Exception" | tail -80 | filter exceptions
 fi
