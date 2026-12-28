@@ -50358,7 +50358,14 @@
         "native-shared-open-table-readers-and-resolver-20261226",
         "native-open-table-atomic-publication-20261226",
         "exact-money-everywhere-20261227",
-        "platform-format-profiles-and-slow-test-ci-20261226"
+        "platform-format-profiles-and-slow-test-ci-20261226",
+        "datagen-part-set-multihost-qualification-20261220",
+        "datagen-part-set-staging-cleanup-20261220",
+        "native-part-zstd-20261228",
+        "native-part-generator-options-20261228",
+        "native-coffeeshop-iceberg-time-20261228",
+        "native-part-cli-formats-20261228",
+        "native-part-source-integration-20261228"
       ],
       "priority": "medium",
       "status": "open",

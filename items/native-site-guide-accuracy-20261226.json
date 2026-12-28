@@ -2,11 +2,12 @@
   "acceptance": [
     "docs/reference/cli/datagen.md lists Write Primitives, Transaction Primitives, Data Vault, and TPC-DS OBT among direct-Parquet benchmarks.",
     "The guide describes reuse, --verify-digests, repair, refused files and table folders as merged, and does not repeat what site pull request 540 already corrected.",
-    "Pages for DataFrame engines, QuestDB, SQLite, cuDF, NYC Taxi and ClickHouse state how money is stored, calculated or refused, and name the approved exceptions (decisions 4 and 5 on exact-money-everywhere-20261227).",
-    "Site pull request #340 is still held.",
+    "Document the merged format/CLI support, unsorted local file counts vs assignments, source limits, new Iceberg TIME and legacy compatibility, recovery and single-host evidence; explicitly distinguish unavailable upstream features. Match real CLI help and approved exceptions, no promises about future releases.",
+    "Pages for DataFrame engines, QuestDB, SQLite, cuDF, NYC Taxi and ClickHouse state how money is stored, calculated or refused, and name the approved exceptions (decisions 4, 5 and 6 on exact-money-everywhere-20261227).",
+    "Do not change PR #340, main, Explorer, releases or deployment. Verify only the guide PR targets next.",
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.\n\nHanded to the PARQ session on 2026-12-28, together with its multipart and native-manifest work. The exact-money sentences for criterion 2 come from the exact-money session after its pull request merges.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.\n\nHanded to the PARQ session on 2026-12-28, together with its multipart and native-manifest work. The exact-money sentences for criterion 2 come from the exact-money session after its pull request merges.\n\nReconcile money exceptions 4, 5 and 6 with the exact-money owner after merge. Include verified part support, single-host limits and operational guidance. Leave site #340 untouched: this task is not permission to change its state.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -82,6 +83,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "2f992b32a70542cfa335c5acbaf11c14",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:30:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac731569a3294768b2251ffcfbe309fc",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
