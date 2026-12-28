@@ -7,7 +7,7 @@
     "A table here names every platform with run, mocked or untested.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
-  "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.",
+  "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.\n\nOpened #5536 at 864704cec3. Preflight review concern about optional generator does not apply to the Ubuntu x86_64 CPython jobs: the runtime is a normal dependency (pyproject.toml:40); verify by actual job outcome, do not skip. No managed-cloud runs authorized.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -69,6 +69,14 @@
       "generation": "45b7263a199f4d58bef974fd335848cf",
       "op": "take",
       "op_id": "59532e40a1374e71b112596dd0d1be61",
+      "session_id": "aba8cf81a4c5475d8431a29094c66145"
+    },
+    {
+      "actor": "native-datagen-live-formats",
+      "at": "2026-12-28T19:03:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3bb420146fe640e79db6400a71e34149",
       "session_id": "aba8cf81a4c5475d8431a29094c66145"
     }
   ]
