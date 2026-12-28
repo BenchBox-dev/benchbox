@@ -20,7 +20,16 @@ class LocalDataproc:
         self.stopped = False
 
     def bucket(self, name):
-        return SimpleNamespace(blob=lambda key: self.blob(f"gs://{name}/{key}"))
+        root = f"gs://{name}/"
+
+        def list_blobs(*, prefix):
+            return (
+                SimpleNamespace(name=uri.removeprefix(root), size=len(content))
+                for uri, content in self.objects.items()
+                if uri.startswith(root + prefix)
+            )
+
+        return SimpleNamespace(blob=lambda key: self.blob(root + key), list_blobs=list_blobs)
 
     def blob(self, uri):
         return SimpleNamespace(
@@ -47,6 +56,7 @@ class LocalDataproc:
         namespace = runpy.run_path(str(driver))
         (argument,) = config["args"]
         namespace["main"](self, argument, self.result_files)
+        self.objects[f"{self.result_uri}-sibling/part-0.json"] = b"other job"
 
     def result_files(self, spark, uri):
         assert uri == self.result_uri
@@ -63,6 +73,13 @@ class LocalDataproc:
             self.objects[f"{self.result_uri}/{name}"] = receipt[:-1]
         if self.failure == "missing part":
             self.objects.pop(f"{self.result_uri}/part-1.json")
+        if self.failure == "unlisted part":
+            self.objects[f"{self.result_uri}/part-extra.json"] = PARTS[0]
+        if self.failure == "schema without parts":
+            for part in self.part_sizes():
+                if part.endswith(".json"):
+                    del self.objects[f"{self.result_uri}/{part}"]
+            self.objects[f"{self.result_uri}/{name}"] = b'{"columns":["leading","n","trailing"],"parts":{}}'
         if self.failure == "truncated part":
             self.objects[f"{self.result_uri}/part-1.json"] = b'{"n": 4}\n'
 
@@ -153,7 +170,17 @@ def test_complete_empty_results(configured_adapter, rows, query):
 
 
 @pytest.mark.parametrize(
-    "failure", ["missing receipt", "invalid receipt", "missing part", "truncated part", "query", "write"]
+    "failure",
+    [
+        "missing receipt",
+        "invalid receipt",
+        "missing part",
+        "unlisted part",
+        "schema without parts",
+        "truncated part",
+        "query",
+        "write",
+    ],
 )
 def test_incomplete_results_fail_closed(configured_adapter, failure):
     adapter, local = configured_adapter("gs://bucket/path/", PARTS, failure)
@@ -163,8 +190,25 @@ def test_incomplete_results_fail_closed(configured_adapter, failure):
     assert local.stopped
 
 
-def test_schema_bootstrap_does_not_select_database(configured_adapter):
+def test_row_producing_write_without_parts_never_publishes_receipt(configured_adapter):
+    adapter, local = configured_adapter("gs://bucket/", [])
+    result = adapter.execute_query(None, QUERY, "q1")
+    assert result["status"] == "FAILED"
+    assert "Missing Spark result parts" in result["error"]
+    assert f"{local.result_uri}/_BENCHBOX_COMPLETE" not in local.objects
+
+
+def test_schema_bootstrap_quotes_database_without_selecting_it(configured_adapter):
     adapter, local = configured_adapter("gs://bucket/", None)
-    adapter.database = "my_db"
+    adapter.database = "my`db LOCATION 'gs://wrong/place'"
     adapter.create_schema(None, None)
-    assert local.queries == ["CREATE DATABASE IF NOT EXISTS my_db"]
+    assert local.queries == ["CREATE DATABASE IF NOT EXISTS `my``db LOCATION 'gs://wrong/place'`"]
+
+
+def test_schema_bootstrap_refuses_variable_substitution_before_upload(configured_adapter):
+    adapter, local = configured_adapter("gs://bucket/", None)
+    adapter.database = "${spark.some.database}"
+    with pytest.raises(ValueError, match="variable substitution"):
+        adapter.create_schema(None, None)
+    assert local.objects == {}
+    assert local.queries == []

@@ -32,7 +32,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
-from benchbox.platforms.base.cloud_spark.result_writer import spark_use_database
+from benchbox.platforms.base.cloud_spark.result_writer import quote_spark_database, spark_use_database
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.gcp._dataproc_query import dataproc_query_script
 from benchbox.platforms.gcp._gcs_path import (
@@ -313,7 +313,7 @@ class DataprocAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkTableRegistr
         start_time = mono_time()
         database = self.database
 
-        create_db_query = f"CREATE DATABASE IF NOT EXISTS {database}"
+        create_db_query = f"CREATE DATABASE IF NOT EXISTS {quote_spark_database(database)}"
 
         self._ensure_cluster_exists()
         _, state = self._submit_spark_sql_job(create_db_query, select_database=False)

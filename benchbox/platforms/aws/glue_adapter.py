@@ -549,6 +549,12 @@ def main(spark, job, args, files_factory=HadoopResultFiles):
     job.commit()
 
 
+def bootstrap(argv, resolve_options, spark_context, glue_context, job, files_factory=HadoopResultFiles):
+    args = resolve_options(argv, ["JOB_NAME", "database", "output_path", "query"])
+    context = glue_context(spark_context())
+    main(context.spark_session, job(context), args, files_factory)
+
+
 if __name__ == "__main__":
     import sys
 
@@ -557,9 +563,7 @@ if __name__ == "__main__":
     from awsglue.utils import getResolvedOptions
     from pyspark.context import SparkContext
 
-    args = getResolvedOptions(sys.argv, ["JOB_NAME", "JOB_RUN_ID", "database", "output_path", "query"])
-    context = GlueContext(SparkContext())
-    main(context.spark_session, Job(context), args)
+    bootstrap(sys.argv, getResolvedOptions, SparkContext, GlueContext, Job)
 """
         )
 

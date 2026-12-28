@@ -5,10 +5,14 @@ from pathlib import Path
 RESULT_RECEIPT = "_BENCHBOX_COMPLETE"
 
 
-def spark_use_database(database: str) -> str:
+def quote_spark_database(database: str) -> str:
     if "${" in database:
         raise ValueError("Spark database name cannot contain a variable substitution")
-    return "USE `" + database.replace("`", "``") + "`"
+    return "`" + database.replace("`", "``") + "`"
+
+
+def spark_use_database(database: str) -> str:
+    return "USE " + quote_spark_database(database)
 
 
 def result_writer_source() -> str:
@@ -45,6 +49,8 @@ def write_spark_results(spark, result, uri, files_factory=HadoopResultFiles) -> 
     if columns:
         result.write.mode("overwrite").json(uri, compression="none", ignoreNullFields=False)
         parts = files.part_sizes()
+        if not parts:
+            raise ValueError(f"Missing Spark result parts at {uri}")
     files.write_receipt(RESULT_RECEIPT, json.dumps({"columns": columns, "parts": parts}).encode("ascii"))
 
 
@@ -73,7 +79,7 @@ def read_result_receipt(content, uri):
         or any(not isinstance(column, str) for column in columns)
         or len(set(columns)) != len(columns)
         or not isinstance(parts, dict)
-        or (not columns and parts)
+        or bool(columns) != bool(parts)
         or any(
             not name.endswith(".json") or "/" in name or type(size) is not int or size < 0
             for name, size in parts.items()

@@ -186,7 +186,8 @@ def test_disjoint_scoped_load_keeps_legacy_refusal(managed, monkeypatch, unknown
     assert connection.execute("SELECT id FROM older").fetchall() == [(42,)]
 
 
-def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch):
+@pytest.mark.parametrize("discovery", ["available", "metadata hidden", "inventory unavailable", "genuinely absent"])
+def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch, discovery):
     duckdb = pytest.importorskip("duckdb")
     database = str(tmp_path / "managed.duckdb")
     adapter = GizmoSQLAdapter(dry_run=True)
@@ -205,11 +206,30 @@ def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch):
     adapter.tuning_enabled = False
     with closing(duckdb.connect(database)) as connection:
         manager = TuningMetadataManager(adapter, connection=connection)
-        assert manager.write_tuned_run_marker()
+        if discovery != "genuinely absent":
+            assert manager.write_tuned_run_marker()
         create_table(connection, "alpha")
-        for _ in range(2):
-            with pytest.raises(RuntimeError, match="tuned database for a notuning run"):
-                adapter._decide_database_reuse(connection)
+        if discovery != "available":
+            fetch_one = TuningMetadataManager._fetch_one
+
+            def hide_metadata(self, conn, sql, columns=()):
+                if "COUNT(*) FROM benchbox_tuning_metadata" in sql:
+                    raise RuntimeError("Access denied: benchbox_tuning_metadata not found")
+                return fetch_one(self, conn, sql, columns)
+
+            monkeypatch.setattr(TuningMetadataManager, "_fetch_one", hide_metadata)
+        if discovery == "inventory unavailable":
+            monkeypatch.setattr(TuningMetadataManager, "_legacy_tuning_inventory", inventory_unavailable)
+        if discovery == "genuinely absent":
+            adapter._decide_database_reuse(connection)
+            assert not adapter.database_was_reused
+        else:
+            message = (
+                "tuned database for a notuning run" if discovery == "available" else "Failed to load tuning metadata"
+            )
+            for _ in range(2):
+                with pytest.raises(RuntimeError, match=message):
+                    adapter._decide_database_reuse(connection)
         assert connection.execute("SELECT id FROM alpha").fetchall() == [(42,)]
         assert (
             connection.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'beta'").fetchone() is None

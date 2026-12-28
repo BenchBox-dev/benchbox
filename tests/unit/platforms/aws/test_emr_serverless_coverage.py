@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import ast
-import json
 import runpy
 from decimal import Decimal
 from io import BytesIO
@@ -78,25 +76,6 @@ class TestEMRServerlessCoverage:
 
         assert job_id == "job-1"
         assert s3_client.put_object.called
-        payload = s3_client.put_object.call_args.kwargs["Body"].decode()
-        assert 'spark.sql("USE `benchbox`")' in payload
-        assert "SELECT 1" in payload
-
-    def test_submit_job_run_escapes_quote_bearing_query(self, adapter):
-        import json
-
-        emr_client = MagicMock()
-        emr_client.start_job_run.return_value = {"jobRunId": "job-1"}
-        s3_client = MagicMock()
-        adapter._emr_serverless_client = emr_client
-        adapter._s3_client = s3_client
-
-        query = "SELECT 'it''s' FROM t WHERE x = 'a\nb\\'"
-        adapter._submit_job_run(query)
-
-        payload = s3_client.put_object.call_args.kwargs["Body"].decode()
-        ast.parse(payload)
-        assert json.dumps(query) in payload
 
     def test_wait_for_job_run_and_retrieve_results(self, adapter):
         emr_client = MagicMock()
@@ -138,6 +117,9 @@ class TestEMRServerlessCoverage:
         "case", ["rows", "empty", "ddl", "write-denied", "read-denied", "missing-part", "missing-column"]
     )
     def test_execute_query_uses_submitted_script_results(self, adapter, case, tmp_path):
+        adapter.database = "db💡'\"\\"
+        adapter.s3_prefix = "prefix💡'\"\\"
+        adapter.s3_staging_dir = f"s3://{adapter.s3_bucket}/{adapter.s3_prefix}"
         s3 = MagicMock()
         emr = MagicMock()
         adapter._s3_client = s3
@@ -179,7 +161,7 @@ class TestEMRServerlessCoverage:
         def write_rows(uri, *, compression, ignoreNullFields):
             assert compression == "none"
             assert ignoreNullFields is False
-            assert uri.startswith("s3://bucket/prefix/results/")
+            assert uri.startswith(f"{adapter.s3_staging_dir}/results/")
             if case == "write-denied":
                 raise PermissionError("write denied")
             prefix = path(uri).key
@@ -219,11 +201,11 @@ class TestEMRServerlessCoverage:
             return {"Body": MagicMock(read=lambda: objects[kwargs["Key"]])}
 
         s3.get_object.side_effect = get_object
-        query = "CREATE TABLE t (value INT)" if case == "ddl" else "SELECT 7 AS value"
+        query = "CREATE TABLE t (value INT)" if case == "ddl" else "SELECT 'it''s 💡\n\\' AS value"
         with patch.object(adapter, "_ensure_application_started"):
             result = adapter.execute_query(None, query, "q1")
 
-        assert spark.sql.call_args.args == (query,)
+        assert [call.args for call in spark.sql.call_args_list] == [(f"USE `{adapter.database}`",), (query,)]
         if case.endswith("denied"):
             assert result["status"] == "FAILED"
             assert case.replace("-", " ") in result["error"]

@@ -1080,6 +1080,28 @@ def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(
     ]
 
 
+@pytest.mark.parametrize(
+    ("marker", "value"),
+    [
+        ("schema_version", "2"),
+        ("constraints_hash", "legacy-hash"),
+        ("platform_optimizations_hash", "legacy-hash"),
+        ("table_attributes_hash", "legacy-hash"),
+        ("run_kind", "tuned"),
+    ],
+)
+def test_validate_unified_tunings_rejects_lone_legacy_section_marker(monkeypatch, marker, value):
+    manager = TuningMetadataManager(_Adapter("duckdb"))
+    monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
+    monkeypatch.setattr(manager, "load_tunings", lambda *_: BenchmarkTunings(benchmark_name="legacy"))
+    monkeypatch.setattr(manager, "_load_section_markers", lambda: {marker: value})
+
+    result = manager.validate_unified_tunings(UnifiedTuningConfiguration())
+
+    assert not result.is_valid
+    assert any("Incomplete tuning metadata" in error for error in result.errors)
+
+
 def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     expected = UnifiedTuningConfiguration()

@@ -49,12 +49,20 @@ def upload_gcs_text(client: Any, gcs_path: str, content: str) -> None:
 def read_dataproc_results(client: Any, uri: str) -> list[dict[str, Any]]:
     bucket_name, prefix = _split_gcs_object(uri)
     bucket = client.bucket(bucket_name)
-    receipt = bucket.blob(f"{prefix}/{RESULT_RECEIPT}").download_as_string()
+    prefix += "/"
+    receipt = bucket.blob(prefix + RESULT_RECEIPT).download_as_string()
     columns, parts = read_result_receipt(receipt, uri)
+    inventory = {
+        blob.name.removeprefix(prefix): blob.size
+        for blob in bucket.list_blobs(prefix=prefix)
+        if blob.name.endswith(".json")
+    }
+    if inventory != parts:
+        raise ValueError(f"Incomplete Dataproc result files at {uri}")
 
     results = []
     for name, size in sorted(parts.items()):
-        content = bucket.blob(f"{prefix}/{name}").download_as_string()
+        content = bucket.blob(prefix + name).download_as_string()
         if len(content) != size:
             raise ValueError(f"Incomplete Dataproc result part at {uri}/{name}")
         results.extend(read_result_rows(content, columns, f"{uri}/{name}"))

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import uuid
@@ -328,16 +327,15 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
         results_prefix = f"{self.s3_prefix}/results/{submission_id}/".lstrip("/")
         results_path = f"s3://{self.s3_bucket}/{results_prefix}"
 
-        query_literal = json.dumps(query)
         job_script = f"""
 {result_writer_source()}
 
 
 def main(spark):
     try:
-        spark.sql({json.dumps(spark_use_database(self.database))})
-        result = spark.sql({query_literal})
-        write_spark_results(spark, result, {json.dumps(results_path)})
+        spark.sql({spark_use_database(self.database)!r})
+        result = spark.sql({query!r})
+        write_spark_results(spark, result, {results_path!r})
     finally:
         spark.stop()
 

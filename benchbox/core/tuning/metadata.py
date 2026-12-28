@@ -838,14 +838,6 @@ class TuningMetadataManager:
             )
             return
 
-        if self._TUNING_TYPE_RUN_KIND in existing_markers and not {
-            self._TUNING_TYPE_SCHEMA_VERSION,
-            self._TUNING_TYPE_CONSTRAINTS_HASH,
-            self._TUNING_TYPE_PLATFORM_OPT_HASH,
-        }.issubset(existing_markers):
-            result.add_error("Incomplete tuning metadata for a previous run; database reuse is unsafe")
-            return
-
         try:
             schema_version = int(existing_markers.get(self._TUNING_TYPE_SCHEMA_VERSION, "1"))
         except (TypeError, ValueError):
@@ -855,6 +847,20 @@ class TuningMetadataManager:
             result.add_error(
                 f"Unsupported tuning metadata schema version {schema_version}; "
                 f"this BenchBox supports up to {self._METADATA_SCHEMA_VERSION}"
+            )
+            return
+
+        required_markers = {
+            self._TUNING_TYPE_SCHEMA_VERSION,
+            self._TUNING_TYPE_CONSTRAINTS_HASH,
+            self._TUNING_TYPE_PLATFORM_OPT_HASH,
+        }
+        if schema_version >= 3:
+            required_markers.add(self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH)
+        if missing_markers := sorted(required_markers - existing_markers.keys()):
+            result.add_error(
+                "Incomplete tuning metadata section markers; database reuse is unsafe "
+                f"(missing: {', '.join(missing_markers)})"
             )
             return
 
@@ -869,20 +875,6 @@ class TuningMetadataManager:
         existing_constraints_hash = existing_markers.get(self._TUNING_TYPE_CONSTRAINTS_HASH)
         existing_platform_opt_hash = existing_markers.get(self._TUNING_TYPE_PLATFORM_OPT_HASH)
         existing_table_attributes_hash = existing_markers.get(self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH)
-
-        if schema_version >= 3:
-            required_markers = {
-                self._TUNING_TYPE_CONSTRAINTS_HASH,
-                self._TUNING_TYPE_PLATFORM_OPT_HASH,
-                self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH,
-            }
-            missing_markers = sorted(required_markers - existing_markers.keys())
-            if missing_markers:
-                result.add_error(
-                    "Incomplete tuning metadata section markers; database reuse is unsafe "
-                    f"(missing: {', '.join(missing_markers)})"
-                )
-                return
 
         if existing_constraints_hash is not None and existing_constraints_hash != expected_constraints_hash:
             result.drifted_sections.add(self._CONSTRAINTS_SECTION)
@@ -1217,9 +1209,20 @@ class TuningMetadataManager:
                     self._table_exists = True
                 return self._table_exists
         except Exception as exc:
-            if not self._is_missing_metadata_table_error(exc):
+            if self._is_missing_metadata_table_error(exc):
+                if getattr(self.platform_adapter, "_tuning_inventory_in_current_schema", False) is True:
+                    try:
+                        with self._managed_connection() as conn:
+                            absent = self._metadata_table_name not in self._legacy_tuning_inventory(conn)
+                    except Exception as inventory_error:
+                        self.last_load_error = str(inventory_error)
+                        return False
+                    if not absent:
+                        self.last_load_error = str(exc)
+                        return False
+                self._table_exists = False
+            else:
                 self.last_load_error = str(exc)
-            self._table_exists = False
             return False
 
     def _rebuild_tunings_from_records(self, records: list[tuple], benchmark_name: str) -> BenchmarkTunings:

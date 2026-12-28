@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import runpy
 from datetime import date, datetime
@@ -278,6 +279,15 @@ class TestJobScript:
             "output_path": "s3://bucket/results/",
             "query": query,
         }
+        argv = ["driver.py", *(f"--{name}={value}" for name, value in args.items())]
+
+        def resolve_options(arguments, options):
+            parser = argparse.ArgumentParser()
+            parser.add_argument("--JOB_RUN_ID")
+            for option in options:
+                parser.add_argument(f"--{option}", required=True)
+            return vars(parser.parse_args(arguments[1:]))
+
         files = MagicMock()
         files.part_sizes.return_value = {"part.json": 12}
         files_factory = MagicMock(return_value=files)
@@ -289,17 +299,23 @@ class TestJobScript:
             adapter._upload_job_script()
         script = tmp_path / "driver.py"
         script.write_bytes(s3.put_object.call_args.kwargs["Body"])
-        main = runpy.run_path(str(script))["main"]
+        bootstrap = runpy.run_path(str(script))["bootstrap"]
+
+        def run():
+            bootstrap(
+                argv, resolve_options, object, lambda _: MagicMock(spark_session=spark), lambda _: job, files_factory
+            )
+
         if case == "denied":
             with pytest.raises(PermissionError, match="write denied"):
-                main(spark, job, args, files_factory)
+                run()
             assert not operations
         elif case == "duplicate-columns":
             with pytest.raises(ValueError, match="Duplicate Spark result column names"):
-                main(spark, job, args, files_factory)
+                run()
             assert not operations
         else:
-            main(spark, job, args, files_factory)
+            run()
             assert operations == [
                 ("_BENCHBOX_COMPLETE", {"columns": frame.columns, "parts": {} if case == "ddl" else {"part.json": 12}}),
                 "commit",
