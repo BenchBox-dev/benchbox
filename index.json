@@ -53735,7 +53735,9 @@
         "worker": "parq-profiles-20261228"
       },
       "needs": [
-        "native-load-skips-missing-listed-files-20261226"
+        "native-load-skips-missing-listed-files-20261226",
+        "dataframe-loads-native-parquet-decimal-20261212",
+        "adopt-benchbox-datagen-0-4-12-20261228"
       ],
       "priority": "medium",
       "status": "active",
