@@ -67411,10 +67411,15 @@
       "title": "Measure whether Theseus 0.2.28 cuts review cost on lock changes and late findings on already-seen code"
     },
     "theseus-77-pin-fix-and-attest-gap-2807-20261112": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T18:03:00Z",
+        "generation": "6241076690b2453ca7ebf624b04acf2a",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Verify the Theseus #77 source assumption and resolve BenchBox #2807"
     },
     "theseus-adr-0001-known-exceptions-20261126": {
