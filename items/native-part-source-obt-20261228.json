@@ -2,9 +2,9 @@
   "acceptance": [
     "An explicit request produces multiple files below the existing automatic threshold on a small splittable fixture. Record each file exactly once, in order, with its own rows. Keep the 400-row-group safety cap; record actual counts separately from the target N.",
     "Schema, ordered records and coverage match default output for text and Parquet. Omission preserves names, bytes and rotation; no empty file or guessed glob. Do not overwrite unowned data.",
-    "Focused upstream checks, CI and review pass and PR is merged outside the 0.4.12 release contents."
+    "Focused upstream checks, CI and review pass and PR is merged outside the 0.5.0 release contents."
   ],
-  "context": "One-call decision supersedes worker allocation. Share the optional binding and upstream feature PR with native-part-source-tpcdi-20261228. No release, version bump or inclusion in 0.4.12.",
+  "context": "One-call decision supersedes worker allocation. Share the optional binding and upstream feature PR with native-part-source-tpcdi-20261228. No release, version bump or inclusion in 0.5.0.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -121,6 +121,14 @@
       "generation": "1d918854344f4c30a039d1d6b4c45698",
       "op": "take",
       "op_id": "a0ac53353d8a42369100488d758e62f6",
+      "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
+    },
+    {
+      "actor": "parq-live-files-20261228",
+      "at": "2026-12-28T14:03:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "35ed4bd05e914d1180128bcd7b8d3e01",
       "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
     }
   ]
