@@ -4,7 +4,7 @@
     "Reuse the writer digest for freshly staged delimited output rather than reading it again; retain independent final digest verification. Preserve seeded TSBS, skew configuration, dialects, provenance, table snapshots and per-file metadata.",
     "Keep existing verification and protection cases green; merge with required CI and hosted review."
   ],
-  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.\n\nThe 28 December owner decision supersedes blanket byte equality across different layouts. Reader and upload work remains independently tracked; it does not implement the manifest fix or gate this refactor. Compatibility must land first.",
+  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.\n\nThe 28 December owner decision supersedes blanket byte equality across different layouts. Reader and upload work remains independently tracked; it does not implement the manifest fix or gate this refactor. Compatibility must land first.\n\nHead bdf6b0ca86 reuses the source identity hash, TPC-DS metadata and plain file entries for ordinary and selected outputs. It takes the digest from the native writer; final verification still reads and validates the bytes. Existing focused tests: 322 passing, including the twelve benchmark cases, plus two seeded TSBS identity/reuse cases. Ruff, formatting and comment policy passed. PARQ retains landing.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -82,6 +82,14 @@
       "generation": "158b0c438ec44f4ca29faa5f8b6df3f3",
       "op": "take",
       "op_id": "0d18c5725d6642d482acbd48f4bbd43c",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T05:22:20Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "647e0664f8b748eb8343aeef00ce42b4",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
