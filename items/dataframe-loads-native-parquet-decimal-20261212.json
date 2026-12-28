@@ -73,6 +73,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Joe Harris, native data session choice dialog on per-row unit prices and interrupted schema setup, 2026-12-28",
       "text": "Use bounded decimal arithmetic. Preserve exact terminating benchmark values, including half cents. For recurring unit prices keep at least 16 fractional places, truncate toward zero and disclose that rule. Require bounds or an independent exact comparison before aggregating or ranking. Report overflow instead of losing digits. Never use binary floats."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:56:46Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe, choice dialog “How should I deliver the generator and money fixes?”, adoptfirst",
+      "text": "Adopt benchbox-datagen 0.5.0 in its own PR before #5506 so that supported sorted, partitioned and open-table Taxi layouts stay available with exact money. Preserve all current limits and named same-machine speed exceptions. No release clearance."
     }
   ],
   "description": "Money stays decimal from text or native Parquet through storage, sums, differences and products on ALL engines, including pandas and Dask (decision 4 supersedes 3). Use typed zeroes, native exact unions and sufficient product scale. No silent float fallback or tolerated differences. Fail visibly on precision overflow. Verify malformed/excess scale and exponent notation before registration including lazy readers. Preserve predicate pushdown and row-group skipping. Only named owner-approved exceptions in exact-money-everywhere-20261227; final ratios use exact totals first. Unverified engines must refuse unsupported paths.\n\nProve Read Primitives unit prices on actual callers: signed cancellation to .01, .01/2, recurring quotients, zero, maximum, overflow, native ordering and nonmonetary controls. Preserve supported query counts and historical bundles. Require independent review, exact-head quotient and audit proof, required CI and hosted review before #5506 arms. Close proof items after the shared merge, then this item. Use focused regression coverage, lock and resource limits; no raised budgets, skipped cases or new live cloud spend. Keep #5384 unchanged. Publish TPC-DI digest changes with SF3 proof in the same PR.",
@@ -276,6 +285,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5bf9f337071448b39c70ad6e5cbfece7",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T17:56:47Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "bb9ab3b47a9d4a948d16058ca11818ac",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
