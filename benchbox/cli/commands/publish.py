@@ -29,8 +29,9 @@ from benchbox.core.publishing.store import PublicationStore
 from benchbox.core.results.anonymization import (
     AnonymizationConfig,
     MissingPublicPseudonymSaltError,
-    anonymize_plans_payload,
     find_public_path_leaks,
+    is_unstructured_plan,
+    public_plans_payload,
 )
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.loader import ResultLoadError, UnsupportedSchemaError, load_result_file
@@ -368,6 +369,10 @@ def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool 
             return None
         if _raw_plan_refused(companion_payload):
             return None
+        queries = companion_payload.get("queries")
+        if suffix == PLANS_SUFFIX and isinstance(queries, dict):
+            if any(is_unstructured_plan(e) for e in queries.values() if isinstance(e, dict)):
+                return False
         if (
             unanonymized_tuning_findings(companion_payload)
             or unanonymized_plans_findings(companion_payload)
@@ -508,7 +513,7 @@ def _copy_clean_companion(source: Path, destination: Path) -> bool | None:
     if destination.name.endswith(PLANS_SUFFIX):
         if _raw_plan_refused(payload):
             return False
-        sanitized = anonymize_plans_payload(payload, roots)
+        sanitized = public_plans_payload(payload, roots)
     else:
         sanitized = payload
     leaks = find_public_path_leaks(sanitized, roots=roots)

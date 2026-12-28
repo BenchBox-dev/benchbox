@@ -1696,17 +1696,22 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if getattr(self, "normalize_plan_literals", False):
             row["plan_fingerprint_normalized"] = plan.normalized_fingerprint
 
-    def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
-        message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
+    def _attach_dataframe_plan(self, row: dict[str, Any], plan: Any, query_id: str) -> None:
+        structured = self._structure_dataframe_plan(plan, query_id)
+        if not isinstance(structured, QueryPlanDAG) and (
+            plan_capture_support(self.platform_name) is PlanCaptureSupport.DAG
+            or not (getattr(structured, "plan_text", None) or "").strip()
+        ):
+            self._report_plan_failure(row, query_id, "parse_error", "No usable plan returned by the engine")
+            return
+        row["query_plan"] = structured
+        self._apply_plan_fingerprints(row, structured)
+
+    def _report_plan_failure(self, row: dict[str, Any], query_id: str, reason: str, message: str) -> None:
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
+        self._record_dataframe_plan_capture_failure(query_id, message, reason=reason)
         if getattr(self, "strict_plan_capture", False):
-            raise PlanCaptureError(
-                reason="unsupported",
-                platform=self.platform_name,
-                query_id=query_id,
-                details=message,
-            )
+            raise PlanCaptureError(reason=reason, platform=self.platform_name, query_id=query_id, details=message)
 
     def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):

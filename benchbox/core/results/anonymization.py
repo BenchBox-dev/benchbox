@@ -118,9 +118,6 @@ _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     flags=re.IGNORECASE,
 )
 RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
-_RAW_PLAN_WITHHELD_MESSAGE = (
-    "Query plan withheld from public export: engine plan text could not be converted to a structural plan"
-)
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
 
@@ -994,14 +991,14 @@ def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str |
     return sanitized
 
 
-def public_plans_payload(
-    plans_payload: dict[str, Any], manager: AnonymizationManager, roots: Iterable[str | Path] = ()
-) -> dict[str, Any]:
+def is_unstructured_plan(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    return entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root")
+
+
+def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
     sanitized = anonymize_plans_payload(plans_payload, roots)
     _withhold_raw_text_plans(sanitized)
-    for error in sanitized.get("errors") or []:
-        if isinstance(error, dict) and isinstance(error.get("error"), str):
-            error["error"] = manager._sanitize_public_message(error["error"])
     return sanitized
 
 
@@ -1013,16 +1010,19 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
     for key, entry in queries.items():
         if not isinstance(entry, dict):
             continue
-        plan = entry.get("plan")
-        if entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root"):
+        if is_unstructured_plan(entry):
             withheld[key] = entry
             continue
-        for container in (entry, plan):
+        for container in (entry, entry["plan"]):
             container.pop("plan_text", None)
             container.pop("plan_data", None)
     if not withheld:
         return
-    errors = list(payload.get("errors") or [])
+    errors = payload.get("errors") or []
+    if isinstance(errors, dict):
+        errors = [{"query_id": qid, "error": PUBLIC_PLAN_ERROR} for qid in errors]
+    elif not isinstance(errors, list):
+        errors = [PUBLIC_PLAN_ERROR]
     failed = {error.get("query_id") for error in errors if isinstance(error, dict)}
     newly_failed: set[str] = set()
     for key, entry in withheld.items():
@@ -1036,7 +1036,7 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
         errors.append(
             {
                 "query_id": query_id,
-                "error": _RAW_PLAN_WITHHELD_MESSAGE,
+                "error": PUBLIC_PLAN_ERROR,
                 "reason": RAW_PLAN_WITHHELD_REASON,
                 **({"stream_id": entry["stream"]} if "stream" in entry else {}),
                 **({"iteration": entry["iteration"]} if "iteration" in entry else {}),

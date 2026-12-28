@@ -127,7 +127,7 @@ def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_
     assert (companion["plans_captured"], companion["capture_failures"]) == (0, 3)
     assert companion["errors"][2] == {
         "query_id": "Q1",
-        "error": "Query plan withheld from public export: engine plan text could not be converted to a structural plan",
+        "error": "Plan capture failed; details withheld.",
         "reason": "raw_plan_withheld",
         "stream_id": 2,
         "iteration": 3,

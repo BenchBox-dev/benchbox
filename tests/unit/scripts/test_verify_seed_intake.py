@@ -12,7 +12,7 @@ from zipfile import ZipFile
 import pytest
 
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, QueryPlanDAG
-from benchbox.validation.bundle import PUBLIC_PLAN_ERROR
+from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
 from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -728,10 +728,10 @@ def test_corpus_validation_refuses_unrecognised_plan_text(change: dict[str, Any]
         "connect failed token=abc123",
     ],
 )
-def test_corpus_validation_refuses_credentials_but_accepts_redactions(secret: str) -> None:
+def test_corpus_validation_requires_canonical_plan_diagnostics(secret: str) -> None:
     payload = {"queries": {}, "errors": [{"query_id": "Q1", "error": secret}]}
-    assert unanonymized_plans_findings(payload) == ["plans.errors exposes a credential"]
-    payload["errors"][0]["error"] = "Bearer <redacted> token=<redacted> postgresql://****@db/tpch"
+    assert unanonymized_plans_findings(payload) == ["errors contains private plan capture diagnostics"]
+    payload["errors"][0]["error"] = PUBLIC_PLAN_ERROR
     assert unanonymized_plans_findings(payload) == []
 
 

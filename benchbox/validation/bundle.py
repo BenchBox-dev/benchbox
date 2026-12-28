@@ -4293,6 +4293,7 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parser_unavailable",
         "parse_error",
         "serialization_error",
+        "raw_plan_withheld",
     }
 )
 
@@ -4335,6 +4336,26 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]
     return []
 
 
+def _raw_plan_entry(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    if entry.get("plan_format") == "text" or isinstance(plan, str):
+        return True
+    return any(
+        container.get(key) is not None
+        for container in (entry, plan)
+        if isinstance(container, dict)
+        for key in ("plan_text", "plan_data")
+    )
+
+
+def contains_raw_plan_text(data: dict[str, Any]) -> bool:
+    for payload in (data, data.get("plans")):
+        queries = payload.get("queries") if isinstance(payload, dict) else None
+        if isinstance(queries, dict) and any(_raw_plan_entry(e) for e in queries.values() if isinstance(e, dict)):
+            return True
+    return False
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
@@ -4359,9 +4380,6 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
             findings.extend(
                 _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
             )
-    for payload in (data, plans):
-        if isinstance(payload, dict) and contains_public_credential(payload.get("errors")):
-            findings.append("plans.errors exposes a credential")
     return findings
 
 

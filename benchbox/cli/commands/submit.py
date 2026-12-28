@@ -319,7 +319,7 @@ def _anonymize_companion_file(path: Path, manager: AnonymizationManager) -> dict
         anonymized = anonymize_applied_tuning_payload(payload)
     elif path.name.endswith(".plans.json"):
         _refuse_raw_plans(payload)
-        anonymized = public_plans_payload(payload, manager)
+        anonymized = public_plans_payload(payload)
     else:
         anonymized = manager.anonymize_result_payload(payload)
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(anonymized)))]

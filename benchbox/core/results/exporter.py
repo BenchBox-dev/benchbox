@@ -345,9 +345,7 @@ class ResultExporter:
             return
         public = bool(self.anonymize and self.anonymization_manager)
         if public:
-            plans_payload = public_plans_payload(
-                plans_payload, self.anonymization_manager, self._plan_redaction_roots(result)
-            )
+            plans_payload = public_plans_payload(plans_payload, self._plan_redaction_roots(result))
         plans_path = self._create_file_path(f"{filename_base}.plans.json")
         self._write_file(plans_path, plans_companion_text(plans_payload, drop_platform_metadata=public))
         self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
