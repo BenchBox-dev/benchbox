@@ -48423,15 +48423,10 @@
       "title": "Load Delta and Iceberg tables correctly on managed Spark"
     },
     "manifest-and-file-ownership-evidence-20261228": {
-      "claim": {
-        "expires_at": "2026-12-29T18:42:20Z",
-        "generation": "b0cd35174cf544c3bdf9339f4f4bec76",
-        "renewals": 1,
-        "worker": "native-datagen-file-ownership"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Never write through or delete a file BenchBox cannot prove is its own"
     },
     "manifest-hash-gate-dormant-while-corpus-has-no-sidecars": {
