@@ -33168,6 +33168,13 @@
       "status": "open",
       "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
     },
+    "cloud-handoff-report-ownership-and-wait-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep cloud handoff reports and wait results tied to their attempt"
+    },
     "cloud-handoff-report-push-failure-hides-session-20261223": {
       "claim": null,
       "needs": [],

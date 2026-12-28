@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Demonstrate current race and deadline behavior against local bare Git fixtures, distinguishing the obsolete refused-push report from confirmed defects.",
+    "Before creating a session refuse an active or uncertain report, clear terminal state only with an exact lease and do not overwrite a newly arrived report. Keep the session URL and wait command visible first. Prove concurrent replacements, pending failures, stale results, missing reports and cleanup errors.",
+    "Give immediate safe progress with no report; bound git to the remaining wait budget. Preserve final result codes, existing sessions and report shape. No heartbeat policy change or unsafe cleanup.",
+    "Meet both linked rubrics, merge after required gates, and record the overlap for #5087."
+  ],
+  "context": "One feature PR, with separate evidence and closure for each linked item: cloud-handoff-errored-report-branch-blocks-retry-20261205, cloud-handoff-wait-silent-without-handoff-20261225.",
+  "description": "One report lifecycle change for retry ownership and silent waits. Use the existing SHA ref and report format; preserve existing pending sessions and exit codes. No real handoff for testing, no automatic creation retry. #5087 remains independent.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T04:07:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "742a254c74814940af64dbf54e1e2107",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    }
+  ]
+}
