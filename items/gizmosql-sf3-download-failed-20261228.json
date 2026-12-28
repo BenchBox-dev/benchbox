@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Record the actual failing step and distinguish startup, artifact integrity and benchmark failure; check whether the problem repeats on a clean runner.",
+    "If recurrent, use supported verified acquisition and ensure interrupted downloads cannot leave a usable partial cache. Preserve failure on wrong versions and invalid payloads. Include targeted checks and a merged PR if modified.",
+    "Link a successful cold start plus TPC-DI scale 3 audit and all twenty table comparisons on the relevant version. Do not infer a pass from unrelated plan tests."
+  ],
+  "description": "TPC-DI SF3 run 52202552732 job 161428019788 stopped in Start the engine’s server. scripts/tpcdi/local_server.py:30 invoked GizmoSQL 1.42.5 ensure_binary; BrokenPipeError during the upstream release archive download. No comparison ran. Check later evidence for the same relevant code and engine before changing anything. If transient, close on an independently successful cold start and SF3 run; only change acquisition if reproducible. No test weakening, lock bypass, digest change, unpinned download, or acceptance of an incomplete binary.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox/actions/runs/52202552732/job/161428019788"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:43:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7fc43dcf6fb54496b62f3dcc1d8ce959",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
