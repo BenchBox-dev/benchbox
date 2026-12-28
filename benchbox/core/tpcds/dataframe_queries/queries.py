@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from csv import reader
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from fractions import Fraction
 from pathlib import Path
 from statistics import stdev
 from typing import Any, Protocol
@@ -22,6 +23,7 @@ from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
     group_mean,
     is_decimal,
+    is_lazy_frame,
     materialize,
     mean,
     ratio,
@@ -4303,6 +4305,47 @@ def q47_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
 
+def _rolling_partition_top(months: Any, partition_keys: list[str], year: int, order: list[str]) -> Any:
+    months = months.sort_values(["d_year", "d_moy"])
+    neighbors = months.groupby(partition_keys, sort=False)
+    amounts = neighbors["sum_sales"]
+    periods = neighbors["d_year"]
+    previous = amounts.shift(1, fill_value=0)
+    following = amounts.shift(-1, fill_value=0)
+    has_neighbors = periods.shift(1).notna() & periods.shift(-1).notna()
+
+    annual = months.groupby([*partition_keys, "d_year"], sort=False)["sum_sales"]
+    counts = annual.transform("count")
+    totals = annual.transform("sum")
+    sales = months["sum_sales"]
+    exact = is_decimal(sales)
+    if exact:
+        import pandas as pd
+        import pyarrow as pa
+
+        arrow_type = sales.dtype.pyarrow_dtype
+        wide = pd.ArrowDtype(pa.decimal256(arrow_type.precision, arrow_type.scale))
+        sales, totals = sales.astype(wide), totals.astype(wide)
+    deviations = sales * counts - totals
+    tenth = Decimal("0.1") if exact else 0.1
+    eligible = has_neighbors & (months["d_year"] == year) & (totals > 0) & (abs(deviations) > totals * tenth)
+    selected = months.loc[eligible].assign(
+        psum=previous.loc[eligible],
+        nsum=following.loc[eligible],
+        avg_monthly_sales=ratio(totals.loc[eligible], counts.loc[eligible]),
+    )
+    differences = deviations.loc[eligible]
+    denominators = counts.loc[eligible]
+    if exact:
+        selected["diff"] = pd.array(
+            [Fraction(value) / int(count) for value, count in zip(differences, denominators, strict=True)],
+            dtype=object,
+        )
+    else:
+        selected["diff"] = differences / denominators
+    return selected.sort_values(order).head(100)
+
+
 def _rolling_average_pandas_impl(
     ctx: DataFrameContext,
     *,
@@ -4337,47 +4380,22 @@ def _rolling_average_pandas_impl(
     base = sales.merge(dates, left_on=date_sk_col, right_on="d_date_sk")
     base = base.merge(item, left_on=item_sk_col, right_on="i_item_sk")
     base = base.merge(channel, left_on=channel_join_key_left, right_on=channel_join_key_right)
-    base = _grouped_pandas_aggregates(base, group_keys, {"sum_sales": (sales_price_col, "sum")})
+    partitions = base.npartitions if is_lazy_frame(base) else None
+    grouped = _grouped_pandas_aggregates(base, group_keys, {"sum_sales": (sales_price_col, "sum")})
+    months = getattr(grouped, "native", grouped)
+    order = ["diff", order_by]
+    if partitions is None:
+        return _none_for_null(_rolling_partition_top(months, partition_keys, year, order)[output_cols], output_cols)
 
-    base["year_month"] = base["d_year"] * 100 + base["d_moy"]
-    base = base.sort_values([*partition_keys, "year_month"])
-
-    base["rn"] = base.groupby(partition_keys).cumcount() + 1
-
-    base["avg_monthly_sales"] = group_mean(base.groupby([*partition_keys, "d_year"])["sum_sales"], transform=True)
-
-    v1 = base.copy()
-    lag_cols = [*partition_keys, "rn", "sum_sales"]
-    v1_lag = v1[lag_cols].copy()
-    v1_lag = v1_lag.rename(columns={"sum_sales": "psum", "rn": "rn_lag"})
-    v1_lag["rn_lag"] = v1_lag["rn_lag"] + 1
-
-    v1_lead = v1[lag_cols].copy()
-    v1_lead = v1_lead.rename(columns={"sum_sales": "nsum", "rn": "rn_lead"})
-    v1_lead["rn_lead"] = v1_lead["rn_lead"] - 1
-
-    merge_keys = [*partition_keys, "rn"]
-    result = v1.merge(
-        v1_lag,
-        left_on=merge_keys,
-        right_on=[*partition_keys, "rn_lag"],
-    )
-    result = result.merge(
-        v1_lead,
-        left_on=merge_keys,
-        right_on=[*partition_keys, "rn_lead"],
+    meta = _rolling_partition_top(months._meta, partition_keys, year, order)
+    candidates = months.shuffle(partition_keys, npartitions=partitions).map_partitions(
+        _rolling_partition_top, partition_keys, year, order, meta=meta, clear_divisions=True
     )
 
-    result = result[
-        (result["d_year"] == year)
-        & (result["avg_monthly_sales"] > 0)
-        & (abs(result["sum_sales"] - result["avg_monthly_sales"]) / result["avg_monthly_sales"] > 0.1)
-    ]
+    def finish(frame: Any) -> Any:
+        return _none_for_null(frame.sort_values(order).head(100)[output_cols], output_cols)
 
-    result["diff"] = result["sum_sales"] - result["avg_monthly_sales"]
-    result = result.sort_values(["diff", order_by]).head(100)
-    result = result[output_cols]
-    return _none_for_null(result, list(result.columns))
+    return candidates.repartition(npartitions=1).map_partitions(finish, meta=finish(meta))
 
 
 def q47_pandas_impl(ctx: DataFrameContext) -> Any:
