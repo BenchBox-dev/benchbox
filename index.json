@@ -50231,12 +50231,17 @@
       "title": "Make explicit datagen formats consistent with the generation phase of run"
     },
     "native-part-contract-compatibility-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:25:30Z",
+        "generation": "c9bf937dc30f4c3d82d32462731e8633",
+        "renewals": 0,
+        "worker": "parq-five-part-delivery"
+      },
       "needs": [
         "native-load-skips-missing-listed-files-20261226"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Reverify part sets across compatible generator patches without accepting altered manifests"
     },
     "native-part-generator-options-20261228": {
