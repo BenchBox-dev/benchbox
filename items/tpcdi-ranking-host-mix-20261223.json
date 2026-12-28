@@ -4,7 +4,6 @@
     "It is published through the normal path, and the live Explorer page is checked: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works.",
     "The three existing M4 results and the ranking policy are unchanged."
   ],
-  "blocked_reason": "Three separate days without an uncontended Apple M4. Awaiting the owner decision on whether to continue seeking a quiet host.",
   "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.\n\n2026-12-23, day 1: not attempted. Host refused admission (memory pressure level 2, load average 33 on 10 CPUs, lock held).\n\n2026-12-26, day 2: not attempted. Memory was admitted, but other work held the heavy lock with 4 waiters and the 5-minute load average was 26.8 on 10 CPUs, so a published timing would have been taken under load.\n\n2026-12-27, day 3: did not start. Memory was admitted (level 1, 3.69 GiB available, 5-minute load 3.42/10 CPUs), but a hermetic test session held the heavy-work lock. No timing collected or published.",
   "decisions": [
     {
@@ -27,6 +26,7 @@
     }
   ],
   "description": "At SF3, DataFusion, ClickHouse Local and Polars each have one Apple M4 and one hosted result; DuckDB has only a hosted one (2,017). M4 scores are much higher (DataFusion 4,229 against 2,913), so the pooled median understates DuckDB. The owner chose to keep the M4 results and add a DuckDB SF3 run from the M4. The ranking policy stays hardware-agnostic.\n\n## Decision gates\n- Run only when make heavy-status admits the run and no other heavy work holds the lock. A refused or contended run is not retried in a loop; try again on another day.\n- If it cannot run after three separate days, report to the owner with the refusals and ask whether to keep trying or close without the M4 result. If the owner says close, drop this item with that answer as the reason.\n- Never publish a run taken under load or with a memory-check override.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- One engine and mode per PR. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
+  "not_before": "2026-12-28T05:00:00Z",
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -90,6 +90,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "35752b27c34540bda920497b23ab061e",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T00:46:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3fabbaf60da24962a5f7398e560e26e8",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
