@@ -5,6 +5,17 @@
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Smallest fix: write output_format whenever output_format_chosen is true. Guardrail: check who hashes or stores this dictionary (manifest layout stamps, reuse checks) and do not force a regeneration of existing organized data; if the fix would, record that and ask before merging. Not for 0.6.1.",
+  "decisions": [
+    {
+      "actor": "native-datagen-money",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:08:11Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data generation session, choice dialogs (forms 1 and 2), 2026-12-28",
+      "text": "Deliver this item as part of the native data generation work, after the 0.6.1 items. It may merge when it is ready."
+    }
+  ],
   "description": "DataOrganizationConfig(output_format=\"parquet\").to_dict() leaves output_format out because Parquet is the default. After from_dict(), output_format_chosen is False, so TPC-DI refuses the configuration with \"A TPC-DI DataOrganizationConfig needs output_format=...\" although the user chose Parquet. It fails loudly and no wrong layout is used. Confirmed on develop 2026-12-26. Introduced with TPC-DI input layouts (#5357).",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "op": "create",
       "op_id": "bd280ae4fea34b03a34dacc3338e9110",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:08:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e719854823b3146bc0a9b4070214a40b",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
