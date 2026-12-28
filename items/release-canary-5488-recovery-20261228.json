@@ -1,0 +1,13 @@
+{
+  "description": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T16:24:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3202cafa5ee44d7384e46ba8214fc99d",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
