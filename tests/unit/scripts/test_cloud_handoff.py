@@ -121,7 +121,7 @@ def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
     assert handoff.cloud_command("publish") == ["claude", "--cloud", "publish"]
 
 
-def test_codex_prompt_fits_an_environment_without_gateway_keys_or_a_large_disk() -> None:
+def test_codex_prompt_requires_review_credentials_for_new_prs() -> None:
     codex = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA, "codex")
     claude = handoff.render_prompt("BenchBox-dev/benchbox", "fix/example", SHA)
     for target in ("pr-preflight", "pr-open"):
@@ -131,14 +131,17 @@ def test_codex_prompt_fits_an_environment_without_gateway_keys_or_a_large_disk()
     assert "3. Run make cloud-bootstrap if its marker is absent" in claude
     assert "The gateway must be reachable" in claude
     assert "The gateway must be reachable" not in codex
-    assert "env -u TS_AUTHKEY -u REVIEW_GATEWAY_URL -u REVIEW_CLOUD_GATEWAY_TOKEN" in codex
-    assert "sha256sum --check --ignore-missing" in codex
+    assert "Confirm privately that origin is the GitHub repository BenchBox-dev/benchbox." in codex
+    assert "A new pull request needs a reachable gateway, pinned omp and a classifier key." in codex
+    assert f"printf '%s  %s\\n' {handoff.CODEX_GH_SHA256}" in codex
     assert "$CLAUDE_CODE_SESSION_ID" in claude
     assert "CLAUDE_CODE_SESSION_ID" not in codex
     assert f"refs/heads/cloud-handoff/{SHA}" in codex
 
 
 def _codex_stub(tmp_path: Path, monkeypatch, body: str) -> Path:
+    if sys.platform == "win32":
+        pytest.skip("The stub is a POSIX executable")
     bin_dir = tmp_path / "codex-bin"
     bin_dir.mkdir()
     calls = tmp_path / "codex-args"

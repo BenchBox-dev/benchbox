@@ -173,9 +173,10 @@ that the proxy port answers rather than trusting the marker, and run
 `make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
 the daemon and `ACTION=status` prints the recorded state.
 
-Codex Cloud is not enabled for the gateway. Its hand-off omits gateway
-credentials. When local review is unavailable, the hosted review decides.
-Only Claude Code on the web is verified.
+Configure the Codex Cloud environment with the scoped gateway and classifier
+credentials before using it to open new pull requests. Without them, it can
+only update an existing PR when `make pr-open` accepts its review evidence.
+The configured environment must not contain a readable GitHub token.
 
 ## Batch work
 
@@ -257,9 +258,10 @@ make cloud-handoff PROVIDER=codex
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
   5 GiB, the value hosted CI uses. The lock, admission and watchdog stay on.
-- If its GitHub CLI lacks `gh api --slurp`, the hand-off downloads and
-  checksum-verifies a pinned release from `cli/cli` and uses it for preflight
-  and PR publication without changing the system CLI.
+- If its GitHub CLI lacks `gh api --slurp`, the hand-off verifies a pinned
+  `cli/cli` release archive against a fixed SHA-256 digest. It uses the
+  verified binary for preflight and publication without replacing the system
+  CLI.
 
 If a report already exists for this commit, a new handoff refuses to start.
 Run the printed `ACTION=wait` command to follow the existing session or

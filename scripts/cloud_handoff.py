@@ -46,7 +46,7 @@ CODEX_THREAD = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CODEX_GH_VERSION = "2.83.2"
 CODEX_GH_ARCHIVE = f"gh_{CODEX_GH_VERSION}_linux_amd64"
 CODEX_GH_DIR = "/tmp/benchbox-gh"
-WITHOUT_CLOUD_GATEWAY = "env -u TS_AUTHKEY -u REVIEW_GATEWAY_URL -u REVIEW_CLOUD_GATEWAY_TOKEN"
+CODEX_GH_SHA256 = "ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e"
 PROMPT_PARTS = {
     "claude": {
         "make": "make",
@@ -67,21 +67,23 @@ PROMPT_PARTS = {
     },
     "codex": {
         "make": (
-            f'{WITHOUT_CLOUD_GATEWAY} PATH="{CODEX_GH_DIR}/{CODEX_GH_ARCHIVE}/bin:$PATH" '
+            f'PATH="{CODEX_GH_DIR}/{CODEX_GH_ARCHIVE}/bin:$PATH" '
             "BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make"
         ),
         "bootstrap": (
-            f"{WITHOUT_CLOUD_GATEWAY} "
             'BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_GIT_NAME="$(git log -1 --format=%an)" '
             'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap'
         ),
         "gateway": (
-            "Do not run make cloud-gateway or obtain gateway credentials. If local review is unavailable, "
-            "make pr-open leaves the decision to hosted review. Report any review findings without waiving them. "
+            "Use only the scoped review credentials already configured for this environment. A new pull request "
+            "needs a reachable gateway, pinned omp and a classifier key. If the gateway is configured but down, "
+            "run make cloud-gateway. If new-PR requirements are missing, report an environment error and stop. "
+            "For an existing pull request, let make pr-open determine whether its review record can be reused. "
+            "Report review findings without waiving them. "
             "Before preflight check `gh api --help` for `--slurp`. If absent, run exactly: "
             f"`mkdir {CODEX_GH_DIR} && gh release download v{CODEX_GH_VERSION} --repo cli/cli "
-            f"--dir {CODEX_GH_DIR} --pattern {CODEX_GH_ARCHIVE}.tar.gz --pattern gh_{CODEX_GH_VERSION}_checksums.txt "
-            f"&& (cd {CODEX_GH_DIR} && sha256sum --check --ignore-missing gh_{CODEX_GH_VERSION}_checksums.txt "
+            f"--dir {CODEX_GH_DIR} --pattern {CODEX_GH_ARCHIVE}.tar.gz "
+            f"&& (cd {CODEX_GH_DIR} && printf '%s  %s\\n' {CODEX_GH_SHA256} {CODEX_GH_ARCHIVE}.tar.gz | sha256sum -c - "
             f"&& tar -xzf {CODEX_GH_ARCHIVE}.tar.gz)`."
             " Stop and report an environment error if setup fails. Do not replace the system CLI."
         ),
@@ -164,8 +166,13 @@ def check_publishable(branch: str, porcelain: str) -> None:
 
 
 def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude") -> str:
+    origin_check = (
+        f"Confirm privately that origin is the GitHub repository {repo}. Stop before fetching or writing if not. "
+        if provider == "codex"
+        else ""
+    )
     return Template(PROMPT.read_text(encoding="utf-8")).substitute(
-        PROMPT_PARTS[provider], repo=repo, branch=branch, sha=sha
+        PROMPT_PARTS[provider], repo=repo, branch=branch, sha=sha, origin_check=origin_check
     )
 
 
