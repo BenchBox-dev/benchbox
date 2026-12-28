@@ -100,24 +100,28 @@ def test_datafusion_keeps_fractional_literal_arithmetic_exact(tmp_path, query):
     assert value == reference.execute(query).fetchone()[0]
 
 
-def test_datafusion_divides_a_literal_quotient_once_as_duckdb_does(tmp_path):
-    adapter, context = _datafusion(tmp_path)
-    context.sql("CREATE TABLE flights AS SELECT * FROM (VALUES (1), (1), (0)) AS t(ontime)").collect()
-    query = "SELECT 100.0 * SUM(ontime) / COUNT(*) AS pct FROM flights"
-
-    result = adapter.execute_query(context, query, "pct", benchmark_type="flightdata", validate_row_count=False)
-
-    assert result["first_row"] == (duckdb.connect().execute("SELECT 100.0 * 2 / 3").fetchone()[0],)
-
-
-def test_datafusion_compares_a_rounded_quotient_with_an_amount(tmp_path):
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("SELECT SUM(price / quantity) FROM sales", (Decimal("0.01"),)),
+        ("SELECT SUM(price * 2 / quantity) FROM sales", (Decimal("0.02"),)),
+        ("SELECT SUM(share) FROM (SELECT price / quantity AS share FROM sales) AS shares", (Decimal("0.01"),)),
+        (
+            "WITH shares AS (SELECT price / quantity AS share FROM sales) SELECT SUM(share) FROM shares",
+            (Decimal("0.01"),),
+        ),
+        ("SELECT SUM(price / quantity), SUM(price) / SUM(quantity) FROM sales", (Decimal("0.01"), Decimal("0.006"))),
+    ],
+)
+def test_datafusion_keeps_cents_when_a_total_adds_divided_amounts(tmp_path, query, expected):
     adapter, context = _datafusion(tmp_path)
     context.sql(
-        "CREATE TABLE shares (profit DECIMAL(15, 2), quantity DECIMAL(12, 0), listed DECIMAL(10, 2)) "
-        "AS VALUES (10.00, 3, 3.33), (20.00, 7, 2.90)"
+        "CREATE TABLE sales AS SELECT CAST(p AS DECIMAL(15, 2)) AS price, CAST(q AS DECIMAL(15, 2)) AS quantity "
+        "FROM (VALUES ('0.03', '3.00'), ('9999999999999.99', '1.00'), ('-9999999999999.99', '1.00')) AS t(p, q)"
     ).collect()
-    query = "SELECT COUNT(*) FROM shares WHERE ROUND(profit / quantity, 2) < listed"
 
-    result = adapter.execute_query(context, query, "shares", benchmark_type="tpcds", validate_row_count=False)
+    result = adapter.execute_query(context, query, "sales", benchmark_type="tpcds", validate_row_count=False)
 
-    assert result["first_row"] == (1,)
+    assert result["status"] == "SUCCESS", result["error"]
+    assert result["first_row"] == expected
+    assert all(isinstance(value, Decimal) for value in result["first_row"])

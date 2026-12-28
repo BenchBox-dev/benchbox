@@ -47,7 +47,6 @@ from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FOR
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
-from benchbox.utils.dialect_utils import apply_rewrite
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -1405,9 +1404,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             if rewritten != query:
                 self.log_verbose(f"Query {query_id}: Applied fork rewrite for DataFusion")
             query = rewritten
-        with outside_query_timer():
-            if "/" in query:
-                query = apply_rewrite("decimal_division_to_double", query, "datafusion")
 
         if self.dry_run_mode:
             self.capture_sql(query, "query", None)
