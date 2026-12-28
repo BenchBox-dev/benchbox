@@ -5,7 +5,11 @@
     "Round-trip failure-only and mixed companions. CLI show-plan, compare, compare-plans and MCP select the matching reason without suggesting capture was never requested, exposing engine diagnostics or contaminating JSON. Check Dask, pandas, cuDF, Polars and DataFusion; preserve legacy behavior for absent fields.",
     "Verify public privacy, real stream/iteration binding, review and merge; record residual unverified routes. No change to the platform registry."
   ],
-  "context": "Independent check: ordinary missing support is correctly counted once per query, and a warmup failure followed by measured success does not increase failure counts. Distinguish this from BigQuery capture work during warmup and duplicated diagnostics when every attempt fails. Trace both producer and compute_plan_capture_stats. Never collapse legitimate failures across streams or iterations. A lone Other may be valid (range, Synapse movement or write); do not adopt a global type-count rule. Use exact negative cases for known error envelopes, non-plan text and mixed valid/invalid companions.\n\nIntegrated 8683e22f88 and 23f9f73d56. BigQuery uses the shared measured-statement gate. Per-execution failures and readers match phase, power run, stream and iteration; strict missing capture fails. DataFrame throughput stays unprofiled and explicitly records unsupported when requested; Dask is not labeled eager. Legacy Polars raw text remains a private fallback. Focused warmup, failure, scope and reader cases passed. No paid tests or change in timing boundaries.",
+  "acceptance_met": [
+    "With successful and failed warmups, assert no stored entry, count or error; preserve measured iterations and stream, including BigQuery completed-job capture. Verify power-only, all, throughput-only and strict capture with both native and DataFrame paths.",
+    "Round-trip failure-only and mixed companions. CLI show-plan, compare, compare-plans and MCP select the matching reason without suggesting capture was never requested, exposing engine diagnostics or contaminating JSON. Check Dask, pandas, cuDF, Polars and DataFusion; preserve legacy behavior for absent fields."
+  ],
+  "context": "Independent check: ordinary missing support is correctly counted once per query, and a warmup failure followed by measured success does not increase failure counts. Distinguish this from BigQuery capture work during warmup and duplicated diagnostics when every attempt fails. Trace both producer and compute_plan_capture_stats. Never collapse legitimate failures across streams or iterations. A lone Other may be valid (range, Synapse movement or write); do not adopt a global type-count rule. Use exact negative cases for known error envelopes, non-plan text and mixed valid/invalid companions.\n\nIntegrated 8683e22f88 and 23f9f73d56. BigQuery uses the shared measured-statement gate. Per-execution failures and readers match phase, power run, stream and iteration; strict missing capture fails. DataFrame throughput stays unprofiled and explicitly records unsupported when requested; Dask is not labeled eager. Legacy Polars raw text remains a private fallback. Focused warmup, failure, scope and reader cases passed. No paid tests or change in timing boundaries.\n\n2026-12-28: fix/plan-capture-integrity at b52d7a62ba. uv run --no-sync -- python -m pytest -q --tb=short -n 0 -m \"\" on parser, capture, scope, comparison, CLI, MCP, attachment and seed-wire test files passed 1,120 (seven Polars deprecation warnings). Another 183 tests passed in test_explain_error_rejection.py, test_parser_error_recovery.py, test_query_plan_models.py and test_plan_capture_errors.py. The separate 397-case set covers DataFrame contract, unsupported pandas/Dask/cuDF, Polars, parser identity, warmup cases, publication and loader. These are focused unit/fixture runs, not production driver certification. BigQuery unmeasured and simulated measured jobs, strict failure, stream/run/iteration and failure-only readers covered. No public registry change. Preserve truly unknown nodes rather than treating all Other nodes as failures. Live BigQuery and unsupported runtimes are not certified. Final review and merge receipts still required.",
   "description": "Follow capture from the runner to the failure record, export, reload and readers. BigQuery bypasses the shared unmeasured-statement check. Parser exceptions become generic failures. Empty Spark output, error-shaped plans and raw text may count as structural capture. Dask is lazy, not eager; the DataFrame throughput path and primitive workloads may never request a plan. Do not add a new format or invent absent fields. Keep the existing raw-text legacy read path, do not change timing boundaries or expand engine capabilities. No live spend. Land separately from the release display fix.",
   "links": [
     "plan-fields-missing-for-unpublished-engines-20261224"
@@ -33,6 +37,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "12107f8dad914f229a0942353917e50c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T04:16:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "53e447c577c74809a313734a210f5ab7",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
