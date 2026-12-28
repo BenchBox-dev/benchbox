@@ -8,8 +8,10 @@
   ],
   "acceptance_met": [
     "Before editing, inventory actual live CLI users, markers, destructive switches and callers. Stop for an owner decision on unmarked live calls or direct absolute invocations outside the guarded runner.",
+    "Prove bare, shell and runner path protection outside tests/uat using only harmless logging stubs. Measure startup before and after. Fast and medium CI must pass.",
     "Test 1, 0, false, empty and invalid switches. Refuse unconfirmed max before mutation at Make, CLI and Python boundaries and name the risks to active and unrelated resources. Preserve owned and images.",
-    "Do not run real cleanup commands, patch Popen, remove max, allow persistent confirmation or bypass any host or review gate. Preserve both items’ additional guardrails."
+    "Do not run real cleanup commands, patch Popen, remove max, allow persistent confirmation or bypass any host or review gate. Preserve both items’ additional guardrails.",
+    "Merge the safety PR after final checks and hosted approval, then record the evidence on both linked items."
   ],
   "context": "One feature PR, with separate evidence and closure for each linked item: tests-outside-uat-can-run-real-container-cli-20261225, uat-container-cleanup-switches-and-max-20261227.\n\nBranch fix/contain-test-container-commands a6cd05c158. No live launch exception needed; both linked inventories recorded. 440 focused tests passed, one unrelated slow DuckDB digest test deselected. Three identical startup smoke samples: wall seconds 12.44/6.35/2.05 before and 3.41/3.11/4.22 after, host conditions varied; no speedup claim. Ruff, format, Make target and comment policy passed, optional typecheck reported three existing warnings. Cloud preflight active.",
   "description": "Both failures can send a destructive cleanup command to the developer host. Extend the existing test guard and require explicit destructive switches and a second confirmation for max mode. Keep previews useful and preserve deliberate live integrations.",
@@ -37,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6aaa9f782e28436caf828c70b73411f0",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T03:27:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "93ed6f034626432d98244742a57e6047",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
