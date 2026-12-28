@@ -1,6 +1,17 @@
 {
   "blocked_reason": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
   "context": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
+  "decisions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:59:01Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
+      "text": "all-actionable; scheduled-mcp; joe-24h; auto-close-unclaimed; warn. All actionable BenchBox GitHub Actions issues, including soundness gaps. Exclude standing reports, user submissions and PRs. Flag unknown bot formats for triage rather than trusting arbitrary issue text. Use a dedicated trusted scheduled job every 6 hours, with a manual reconciliation option. Allow issues:write for assignment and contents:write for the pinned tracker MCP on todo-state only. No new secrets, auto-fix PRs, or auto-merges. Extend D4 to all in-scope incidents. First response within 24 hours, including weekends. Automatically close only unclaimed routine incidents on verified recovery from the trusted producer. Never auto-close review gaps or claimed tasks. List open gaps and mark overdue ones in release readiness. Keep existing blockers unchanged; assess verified defects separately."
+    }
+  ],
   "description": "Owner decision: select incident inventory, write authority, recurrence and recovery handling, and frequency for automated ownership.",
   "sessions": [
     {
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d9cd21a975cd4b468fb30f59f8b5f963",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:59:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b738a9ec62b2404ebb4af92dccfa8fc8",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
