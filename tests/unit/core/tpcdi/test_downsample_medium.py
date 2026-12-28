@@ -1015,6 +1015,50 @@ def test_generate_refuses_a_scale_other_than_the_test_scales(
     assert native_calls == []
 
 
+def test_trade_fees_equal_to_the_exact_trade_value_are_not_rare(source: Path, tmp_path: Path) -> None:
+    for batch in (1, 2):
+        path = source / f"Batch{batch}" / "Trade.txt"
+        trades = lines(path)
+        offset = 0 if batch == 1 else answer_key.INCREMENTAL_OFFSET
+        row = trades[0 if batch == 1 else 4]
+        row[answer_key.TRADE_QUANTITY_COLUMN + offset] = "100"
+        row[answer_key.TRADE_PRICE_COLUMN + offset : answer_key.TRADE_COMMISSION_COLUMN + offset + 1] = [
+            "0.29",
+            "29.00",
+            "29.00",
+        ]
+        write(path, "".join("|".join(trade) + "\n" for trade in trades))
+    staging.write_manifest(
+        source,
+        3,
+        {"historical": 0, "incremental_1": 0, "incremental_2": 0},
+        {"provider": staging.NATIVE_PROVIDER, "library_version": "1.2.3"},
+    )
+
+    result = run(source, tmp_path, "out", 1.0)
+    rare = staging.verify_staging(result.output_dir)["source"]["rare_cases"]
+    attributes = ("T_InvalidCommision", "T_InvalidCharge")
+    for batch in (1, 2):
+        for attribute in attributes:
+            assert rare["source_candidates"][f"{attribute}.Batch{batch}"] == 1
+    key = answer_key.build_answer_key(result.output_dir, downsample.SOURCE_SCALE)
+    for batch in recount.BATCH_IDS:
+        rows = key[f"Batch{batch}/Trade_audit.csv"]
+        counts = {row.attribute: int(row.value) for row in rows if row.attribute in attributes}
+        assert counts == dict.fromkeys(attributes, 1)
+
+
+def test_trade_flags_keep_nonfinite_and_malformed_input_behavior(tmp_path: Path) -> None:
+    path = tmp_path / "Trade.txt"
+    fields = trade_row(1, 1, 1, commission="NaN", charge="Inf").split("|")
+    assert answer_key.trade_flags(fields, 0, path) == (False, False, True)
+    fields[answer_key.TRADE_PRICE_COLUMN] = "NaN"
+    assert answer_key.trade_flags(fields, 0, path) == (False, False, False)
+    fields[answer_key.TRADE_CHARGE_COLUMN] = "1__2"
+    with pytest.raises(recount.RecountError, match="'1__2' where T_CHRG must be a number"):
+        answer_key.trade_flags(fields, 0, path)
+
+
 @pytest.mark.parametrize("scale", [0.01, 0.1, 1.0])
 def test_every_rare_audit_case_the_source_has_survives_the_sample(source: Path, tmp_path: Path, scale: float) -> None:
     result = run(source, tmp_path, "out", scale)
