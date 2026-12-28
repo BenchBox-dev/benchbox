@@ -6,7 +6,8 @@
     "A listed attester comment on #2807 passes is_attested_review and the soundness digest closes the issue.",
     "Negative check: no attestation is posted while the pinned version still trusts runs by timing alone."
   ],
-  "context": "Filed after the external reviews of the seven open soundness gap issues on 2026-11-12: six closed clean, #2807 kept its Medium finding.\n\nEngine fix moved to Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 on 2026-12-05. Acceptance waits on a Theseus release containing it.\n\nOwner decision: leave upstream Theseus #77 to its maintainer, or explicitly include upstream work? Do not accept the risk or close #2807 without evidence.",
+  "blocked_reason": "GitHub.com now sources pull_request_target exclusively from the default branch. Owner decision: retire the inapplicable workflow-source premise or require a stricter retarget rule independently?",
+  "context": "Filed after the external reviews of the seven open soundness gap issues on 2026-11-12: six closed clean, #2807 kept its Medium finding.\n\nEngine fix moved to Theseus item theseus-77-pin-fix-and-attest-gap-2807-20261112 on 2026-12-05. Acceptance waits on a Theseus release containing it.\n\nOwner decision: leave upstream Theseus #77 to its maintainer, or explicitly include upstream work? Do not accept the risk or close #2807 without evidence.\n\nGitHub.com now sources pull_request_target exclusively from the default branch. Owner decision: retire the inapplicable workflow-source premise or require a stricter retarget rule independently?",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -62,6 +63,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e05c9d77e6714bc6a960497cb11aed28",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:56:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b679053399e6460591b767e9e2de0825",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
