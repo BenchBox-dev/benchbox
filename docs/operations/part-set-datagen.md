@@ -1,8 +1,22 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset with independent workers
+# Generating a dataset in multiple files
 
-On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+To split large tables and load them in one run, set the file count:
+
+```bash
+benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
+the manifest. No separate verification step is needed. Small reference tables such as `nation`
+and `region` stay whole. With a sort or partition layout, the count applies to organized tables
+only. Omit `--file-layout` to keep the usual file counts.
+
+## Independent workers
+
+Use `--datagen-part` when you want to assign
 work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
 not start them for you.
 

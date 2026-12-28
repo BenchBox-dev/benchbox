@@ -70,10 +70,13 @@ class SparkQueryPlanParser(QueryPlanParser):
         ("broadcastnestedloopjoin", LogicalOperatorType.JOIN),
         ("cartesianproduct", LogicalOperatorType.JOIN),
         ("join", LogicalOperatorType.JOIN),
+        ("photongroupingagg", LogicalOperatorType.AGGREGATE),
+        ("photonagg", LogicalOperatorType.AGGREGATE),
         ("hashaggregate", LogicalOperatorType.AGGREGATE),
         ("objecthashaggregate", LogicalOperatorType.AGGREGATE),
         ("sortaggregate", LogicalOperatorType.AGGREGATE),
         ("aggregate", LogicalOperatorType.AGGREGATE),
+        ("photontopk", LogicalOperatorType.SORT),
         ("takeorderedandproject", LogicalOperatorType.SORT),
         ("sort", LogicalOperatorType.SORT),
         ("globallimit", LogicalOperatorType.LIMIT),
@@ -89,17 +92,20 @@ class SparkQueryPlanParser(QueryPlanParser):
     )
 
     _PHYSICAL_HEADER = "== Physical Plan =="
+    _TRUNCATED_FIELDS_RE = re.compile(r"(?:\[|\(|,|\bINSET)\s*\.\.\. \d+ more fields?\b")
     _PREFIX_RE = re.compile(r"^((?:\+- |:- |:  |   )*)(.*)$")
-    _CODEGEN_RE = re.compile(r"^\*(?:\(\d+\))?\s*")
+    _CODEGEN_RE = re.compile(r"^[*^](?:\(\d+\))?\s*")
     _TREE_MARKER_RE = re.compile(r"^(?:[+:]- |:  )", re.MULTILINE)
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
     _FILE_SCAN_RE = re.compile(r"^FileScan \w+ \[")
     _LOCATION_RE = re.compile(r"Location: \w+(?: ?\([^)]*\))?\[([^\],]+)\]")
     _UUID_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
-    _METADATA_FILTERS_RE = re.compile(r"(?:PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.)), (?=\w+: )")
-    _ATTRIBUTE_LIST_RE = re.compile(r"(?:FileScan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
-    _ALIAS_REFERENCE_RE = re.compile(r"(?<![A-Za-z0-9_])#(\d+)")
+    _METADATA_FILTERS_RE = re.compile(
+        r"(?:DataFilters|PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.))(?=, \w+: |$)"
+    )
+    _ATTRIBUTE_LIST_RE = re.compile(r"(?:(?:File|Photon)Scan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
+    _ALIAS_REFERENCE_RE = re.compile(r"""'[^']*'|"[^"]*"|(?<![A-Za-z0-9_])#(\d+)""")
 
     def __init__(self):
         super().__init__("spark")
@@ -108,12 +114,19 @@ class SparkQueryPlanParser(QueryPlanParser):
         self._require_plan_text(explain_output)
 
         physical_text = self._extract_physical_section(explain_output)
+        if physical_text.lstrip().startswith(("Error occurred during query planning", "org.apache.spark.sql.")):
+            raise ValueError("Spark returned a planning error")
         parsed_nodes = self._parse_lines(physical_text)
         if not parsed_nodes:
             raise ValueError("No operators found in Spark physical plan")
 
         self._prepare_references(parsed_nodes, physical_text, explain_output)
+        self._filters_truncated = False
         root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
+        if self._filters_truncated:
+            root.properties["spark_filters_truncated"] = True
+        if "more field" in physical_text and self._TRUNCATED_FIELDS_RE.search(physical_text):
+            root.properties["spark_fields_truncated"] = True
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
             query_id=query_id,
@@ -124,9 +137,8 @@ class SparkQueryPlanParser(QueryPlanParser):
 
     def _extract_physical_section(self, explain_output: str) -> str:
         idx = explain_output.rfind(self._PHYSICAL_HEADER)
-        if idx == -1:
-            return explain_output
-        return explain_output[idx + len(self._PHYSICAL_HEADER) :]
+        physical = explain_output if idx == -1 else explain_output[idx + len(self._PHYSICAL_HEADER) :]
+        return physical.partition("\n== Photon Explanation ==")[0]
 
     def _parse_lines(self, physical_text: str) -> list[dict[str, Any]]:
         parsed: list[dict[str, Any]] = []
@@ -134,6 +146,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         for raw_line in physical_text.splitlines():
             if not raw_line.strip():
                 continue
+            if re.match(r"^\(\d+\) ", raw_line):
+                break
             prefix, rest = self._PREFIX_RE.match(raw_line).groups()
             rest = rest.strip()
             if rest.startswith("==") and rest.endswith("=="):
@@ -149,7 +163,9 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _prepare_references(self, parsed_nodes: list[dict[str, Any]], physical_text: str, explain_output: str) -> None:
         self._aliases: dict[str, str] = {}
         self._attribute_names: set[str] = set()
-        self._flavor_is_datafusion = any(node["name"].endswith("Exec") for node in parsed_nodes)
+        self._flavor_is_datafusion = any(
+            node["name"].endswith("Exec") and node["details"].startswith(node["name"] + ":") for node in parsed_nodes
+        )
         if not self._flavor_is_datafusion:
             for names in self._ATTRIBUTE_LIST_RE.findall(physical_text):
                 self._attribute_names.update(re.findall(r"(\w+)#\d+", names))
@@ -163,6 +179,11 @@ class SparkQueryPlanParser(QueryPlanParser):
                     alias = re.match(r"(.*) as #(\d+)$", re.sub(r"@\d+", "", item))
                     if alias and alias.group(1) != f"#{alias.group(2)}":
                         self._aliases.setdefault(alias.group(2), alias.group(1))
+        logical = explain_output.partition(self._PHYSICAL_HEADER)[0]
+        for projection in re.findall(r"(?m)^\s*Projection: (.*)$", logical):
+            for item in _items(projection):
+                if column := re.fullmatch(r"\w+\.(\w+) AS #(\d+)", item):
+                    self._aliases.setdefault(column.group(2), column.group(1))
 
     @staticmethod
     def _view_names(explain_output: str) -> dict[str, str]:
@@ -198,7 +219,7 @@ class SparkQueryPlanParser(QueryPlanParser):
     def _resolve(self, text: str, seen: frozenset[str]) -> str:
         def replace(match: re.Match[str]) -> str:
             key = match.group(1)
-            if key not in self._aliases or key in seen:
+            if key is None or key not in self._aliases or key in seen:
                 return match.group(0)
             return self._resolve(self._aliases[key], seen | {key})
 
@@ -241,7 +262,13 @@ class SparkQueryPlanParser(QueryPlanParser):
         )
 
     def _extract_scan_filters(self, details: str) -> list[str]:
-        filters = [item for listed in self._METADATA_FILTERS_RE.findall(details) for item in _items(listed)]
+        filters = []
+        for listed in self._METADATA_FILTERS_RE.findall(details):
+            items = _items(listed)
+            if items and items[-1].endswith("..."):
+                self._filters_truncated = True
+                items[-1] = "..."
+            filters.extend(items)
         predicate = re.search(r"(?<![\w])predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)", details)
         if predicate:
             condition = re.sub(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?", "", predicate.group(1)).strip()
@@ -261,6 +288,8 @@ class SparkQueryPlanParser(QueryPlanParser):
             filters = self._extract_scan_filters(details)
             if filters:
                 kwargs["filter_expressions"] = filters
+        elif logical_type == LogicalOperatorType.PROJECT:
+            kwargs["projection_expressions"] = _list_after(details, f"{name} ") or None
         elif logical_type == LogicalOperatorType.FILTER:
             condition = re.split(r", (?:projection|fetch)=", rest)[0]
             if condition:
@@ -278,6 +307,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.SORT:
             sort_items = (
                 _list_after(details, "orderBy=")
+                or _list_after(details, "sortOrder=")
                 or _list_after(details, "expr=")
                 or _list_after(details, f"{name}: ")
                 or _list_after(details, f"{name} ")

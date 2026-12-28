@@ -54,6 +54,7 @@ from benchbox.core.execution_engine import (
     ObservationNotRecognizedError,
     summarize_observed_engines,
 )
+from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -252,11 +253,6 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     )
 
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
-
-
-def _measurement_iterations(options: dict[str, Any]) -> int:
-    requested = options.get("power_iterations")
-    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
 
 
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
@@ -701,17 +697,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         )
                     )
 
-                plans_captured, capture_failures, capture_errors = compute_plan_capture_stats(
-                    query_results,
-                    getattr(benchmark_config, "capture_plans", False),
-                    existing_errors=list(getattr(self, "plan_capture_errors", [])) or None,
-                    scope=self.plan_capture_scope,
-                )
-                builder.add_plan_capture_stats(
-                    plans_captured=plans_captured,
-                    capture_failures=capture_failures,
-                    capture_errors=capture_errors,
-                )
+                self._finish_plan_capture(builder, benchmark_config, query_results)
 
         except (PlanCaptureError, RunTimeoutError, RunRefusedError):
             raise
@@ -727,6 +713,23 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         self._finish_measurement(builder, host_load_start, platform_info)
         return self._build_with_diagnostics(builder, ctx, benchmark_config, benchmark, phases)
+
+    def _finish_plan_capture(self, builder: ResultBuilder, config: BenchmarkConfig, rows: list[dict[str, Any]]) -> None:
+        captured, failures, errors = compute_plan_capture_stats(
+            rows,
+            getattr(config, "capture_plans", False),
+            existing_errors=self.plan_capture_errors or None,
+            scope=self.plan_capture_scope,
+        )
+        if self.strict_plan_capture and errors:
+            failure = errors[0]
+            raise PlanCaptureError(
+                reason=failure.get("reason", "not_captured"),
+                platform=self.platform_name,
+                query_id=failure["query_id"],
+                details=failure.get("error"),
+            )
+        builder.add_plan_capture_stats(plans_captured=captured, capture_failures=failures, capture_errors=errors)
 
     def _build_with_diagnostics(
         self, builder: Any, ctx: Any, config: BenchmarkConfig, benchmark: Any, phases: DataFramePhases
@@ -1201,6 +1204,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     run_plan = second_run_plan(plan, benchmark_instance, benchmark_config) if plan is not None else None
                 if phases.power:
                     power_refresh = PowerRefresh(run_plan) if run_plan is not None else None
+                    errors_before = len(getattr(self, "plan_capture_errors", ()))
                     with self._plan_capture_phase_scope("power"):
                         power_rows = self._execute_queries_phase(
                             ctx=ctx,
@@ -1214,6 +1218,9 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         builder.set_phase_status("power_test", "COMPLETED")
                         _record_power_stop(builder)
                     else:
+                        errors = getattr(self, "plan_capture_errors", ())
+                        for index in range(errors_before, len(errors)):
+                            errors[index]["run"] = run
                         for row in power_rows:
                             row["run"] = run
                     if run_plan is not None:
@@ -1631,19 +1638,24 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         raw_result, profile = profiled_runner(ctx, query)
                     raw_result = dict(raw_result)
                     if profile.query_plan is not None:
-                        structured_plan = self._structure_dataframe_plan(profile.query_plan, str(query.query_id))
-                        raw_result["query_plan"] = structured_plan
-                        self._apply_plan_fingerprints(raw_result, structured_plan)
+                        self._attach_dataframe_plan(raw_result, profile.query_plan, str(query.query_id))
                     if profile.plan_capture_time_ms:
                         raw_result["plan_capture_time_ms"] = profile.plan_capture_time_ms
                     if (
                         plan_capture_support(self.platform_name) is PlanCaptureSupport.UNSUPPORTED
                         and str(raw_result.get("status", "")).upper() == "SUCCESS"
                     ):
-                        self._report_unsupported_plan_capture(raw_result, str(query.query_id))
+                        self._report_plan_failure(
+                            raw_result,
+                            str(query.query_id),
+                            "unsupported",
+                            f"BenchBox does not support plan capture for {self.platform_name}",
+                        )
                     for record in getattr(self, "plan_capture_errors", [])[errors_before:]:
                         record.setdefault("stream_id", stream_id)
                         record.setdefault("iteration", iteration)
+                        record.setdefault("test_type", "power")
+                        record.setdefault("run", 1)
                 else:
                     raw_result = self.execute_query(ctx, query)
                     raw_result = dict(raw_result)
@@ -1679,17 +1691,22 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if getattr(self, "normalize_plan_literals", False):
             row["plan_fingerprint_normalized"] = plan.normalized_fingerprint
 
-    def _report_unsupported_plan_capture(self, row: dict[str, Any], query_id: str) -> None:
-        message = f"{self.platform_name} is an eager DataFrame engine with no query plan to capture"
+    def _attach_dataframe_plan(self, row: dict[str, Any], plan: Any, query_id: str) -> None:
+        structured = self._structure_dataframe_plan(plan, query_id)
+        if not isinstance(structured, QueryPlanDAG) and (
+            plan_capture_support(self.platform_name) is PlanCaptureSupport.DAG
+            or not (getattr(structured, "plan_text", None) or "").strip()
+        ):
+            self._report_plan_failure(row, query_id, "parse_error", "No usable plan returned by the engine")
+            return
+        row["query_plan"] = structured
+        self._apply_plan_fingerprints(row, structured)
+
+    def _report_plan_failure(self, row: dict[str, Any], query_id: str, reason: str, message: str) -> None:
         row["plan_capture_error"] = message
-        self._record_dataframe_plan_capture_failure(query_id, message, reason="unsupported")
+        self._record_dataframe_plan_capture_failure(query_id, message, reason=reason)
         if getattr(self, "strict_plan_capture", False):
-            raise PlanCaptureError(
-                reason="unsupported",
-                platform=self.platform_name,
-                query_id=query_id,
-                details=message,
-            )
+            raise PlanCaptureError(reason=reason, platform=self.platform_name, query_id=query_id, details=message)
 
     def _record_dataframe_plan_capture_failure(self, query_id: str, message: str, *, reason: str) -> None:
         if not hasattr(self, "plan_capture_errors"):
@@ -1709,6 +1726,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
     def _structure_dataframe_plan(self, captured_plan: Any, query_id: str) -> Any:
         if isinstance(captured_plan, QueryPlanDAG):
+            captured_plan.platform = resolve_variant_platform_id((self.platform_name,))
             return captured_plan
 
         plan_text = getattr(captured_plan, "plan_text", None)
@@ -1731,6 +1749,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if dag is None:
             return captured_plan
 
+        dag.platform = resolve_variant_platform_id((self.platform_name,))
         if getattr(dag, "raw_explain_output", None) is None:
             dag.raw_explain_output = plan_text
         return dag
