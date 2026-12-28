@@ -66984,7 +66984,9 @@
         "renewals": 0,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
       },
-      "needs": [],
+      "needs": [
+        "uat-container-safety-20261228"
+      ],
       "priority": "medium-high",
       "status": "active",
       "title": "Extend the real-container-command guard from tests/uat to every test that is not a live container test"
