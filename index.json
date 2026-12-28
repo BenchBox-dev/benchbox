@@ -65419,7 +65419,7 @@
         "sqlglot-fork-rewrite-semantics-20261226"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Retire fork rules that only tests use"
     },
     "sqlglot-fork-review-h1-governance": {
