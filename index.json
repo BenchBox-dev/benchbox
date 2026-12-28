@@ -50248,12 +50248,13 @@
     "native-part-source-integration-20261228": {
       "claim": null,
       "needs": [
+        "datagen-part-set-extensions-decision-20261220",
         "native-part-source-tpcdi-20261228",
         "native-part-source-obt-20261228"
       ],
       "priority": "high",
       "status": "open",
-      "title": "Integrate independent TPC-DI and OBT sources into the verified dataset workflow"
+      "title": "Pass requested source parts to native datagen and load the complete file list"
     },
     "native-part-source-obt-20261228": {
       "claim": null,
