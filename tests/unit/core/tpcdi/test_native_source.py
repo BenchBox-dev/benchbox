@@ -561,7 +561,7 @@ def test_staging_written_by_the_retired_generator_is_refused_and_never_reused(
 
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         staging.verify_staging(out)
-    assert staging._reusable_staging(out.resolve(), 3) is None
+    assert staging._reusable_staging(out.resolve(), 3, parts=1) is None
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         phases.check_staging(out, scale_factor=3)
 
