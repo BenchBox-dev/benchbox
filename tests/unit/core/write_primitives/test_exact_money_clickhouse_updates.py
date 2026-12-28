@@ -55,15 +55,18 @@ def test_clickhouse_price_updates_store_what_duckdb_stores(session, tmp_path, op
         "SETTINGS enable_block_number_column = 1, enable_block_offset_column = 1"
     )
     session.query(f"INSERT INTO update_ops_orders VALUES {_rows(first)}")
+    session.query("DROP TABLE IF EXISTS orders SYNC")
+    session.query("CREATE TABLE orders ENGINE = Memory AS SELECT * FROM update_ops_orders")
     reference = duckdb.connect()
     reference.execute(
         "CREATE TABLE update_ops_orders (o_orderkey BIGINT, o_totalprice DECIMAL(15,2), o_orderpriority VARCHAR, "
         "o_comment VARCHAR, o_shippriority INTEGER, o_clerk VARCHAR)"
     )
     reference.execute(f"INSERT INTO update_ops_orders VALUES {_rows(first)}")
+    reference.execute("CREATE TABLE orders AS SELECT * FROM update_ops_orders")
     steps = (
         (operation.platform_overrides["clickhouse"], operation.write_sql),
-        (operation.cleanup_platform_overrides["clickhouse"], operation.cleanup_sql),
+        ((operation.cleanup_platform_overrides or {}).get("clickhouse", operation.cleanup_sql), operation.cleanup_sql),
     )
 
     for clickhouse_sql, reference_sql in steps:
