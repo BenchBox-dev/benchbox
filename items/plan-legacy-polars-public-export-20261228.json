@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Replay all six historical files and verify 200 entries still load. Verify newly parsed outputs contain structural plans, no raw engine text, and preserve comparisons.",
+    "Exercise unknown text, nested plan_data, engine exceptions, tokens, URLs and paths. Refuse unsafe new publication with a precise sanitized reason while keeping old files readable; test public export, seed validation and legacy local readers.",
+    "Record checks, privacy review, PR and merge. Keep hosted-ingest inventory separate from plans-hosted-ingest-privacy-audit-gap-20261108; no hosted access or withdrawal by implication."
+  ],
+  "description": "Replayed six retained Polars files at 8ad17e63b9: all 200 entries are text only and all 200 reload as trees. They do not duplicate the tree. anonymize_plans_payload redacts paths but retains fallback plan_text and plan_data. Enforce the approved no-raw public plan contract for new data. Do not delete, rewrite, rehash or withdraw historical companions; any historical change needs separate explicit owner authorization. No invented DAG or loss of private debugging evidence.",
+  "links": [
+    "plan-fields-missing-for-unpublished-engines-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:21:05Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f71eed46ef4747e6a70cb04aadbd94db",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}

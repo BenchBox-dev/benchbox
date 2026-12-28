@@ -53330,6 +53330,13 @@
       "status": "active",
       "title": "Capture and store query plans consistently on every platform"
     },
+    "plan-legacy-polars-public-export-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep public plan exports free of raw fallback text without losing legacy readability"
+    },
     "plan-nested-and-cloud-fields-20261228": {
       "claim": null,
       "needs": [],
