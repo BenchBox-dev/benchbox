@@ -85,6 +85,37 @@ def test_q5_cli_floor_and_inherited_search_effort(tmp_path):
         assert connection.execute("SELECT to_regclass('pg_temp.benchbox_vector_ann')").fetchone() == (None,)
 
 
+@pytest.mark.parametrize("autocommit", [False, True])
+def test_direct_runner_recovers_after_failed_q5_iteration(tmp_path, autocommit):
+    import psycopg
+
+    adapter = _adapter(f"benchbox_vector_direct_{int(autocommit)}")
+    benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)
+    benchmark.generate_data()
+    adapter.run_benchmark(benchmark)
+    execute = benchmark._execute_sql
+    first = True
+
+    def fail_once(connection, query):
+        nonlocal first
+        if first:
+            first = False
+            connection.execute("SELECT 1 / 0")
+        return execute(connection, query)
+
+    with psycopg.connect(**adapter._get_connection_params(), autocommit=autocommit) as connection:
+        connection.execute("SET hnsw.ef_search = 200")
+        with patch.object(benchmark, "_execute_sql", fail_once):
+            results = benchmark.run_benchmark(connection, queries=["Q5", "Q6"], iterations=2, dialect="postgres")
+        failed, succeeded = results["queries"]["Q5"]["iterations"]
+        assert not failed["success"] and "division by zero" in failed["error"]
+        assert succeeded["success"] and succeeded["rows"] == 10
+        assert results["vector_search"]["measurements"] == 1
+        assert all(row["success"] for row in results["queries"]["Q6"]["iterations"])
+        assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("200",)
+        assert connection.execute("SELECT to_regclass('pg_temp.benchbox_vector_ann')").fetchone() == (None,)
+
+
 def test_failed_index_setup_recovers_before_the_next_query(tmp_path):
     adapter = _adapter("benchbox_vector_setup_error")
     benchmark = VectorSearchBenchmark(0.01, output_dir=tmp_path, quiet=True)

@@ -153,8 +153,8 @@ def prepare_pgvector(
         return query, indexed
 
     def probe_recalls() -> list[float]:
-        verify_pgvector_settings(connection, tuning)
         with connection.transaction():
+            verify_pgvector_settings(connection, tuning)
             return score_probes(connection, select)
 
     with pgvector_index(connection, tuning, adapter_managed=adapter_managed) as (copy_seconds, build_seconds):
