@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, VECTOR_TABLES
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, build_library_layout
 from scripts.datagen_wheel_limits import LINUX, MAC, ORGANIZED_BASE_LIMITS
 
 CODEC = "zstd"
@@ -54,22 +54,14 @@ class Case:
         )
 
     def layout_spec(self) -> dict:
-        spec: dict = {"version": 1}
-        if self.table not in VECTOR_TABLES:
-            spec["parquet"] = {"row_group_rows": PARQUET_ROW_GROUP_ROWS}
+        layout = build_library_layout(self.config(), [self.table])[self.table]
         if self.partition:
-            spec["partition_by"] = [{"column": name, "transform": "identity"} for name in self.partition]
-            spec["hive_partitioning"] = True
-            spec["drop_partition_columns"] = True
-        if self.sort:
-            spec["sort"] = [{"column": name, "direction": "asc", "nulls": "last"} for name in self.sort]
+            del layout["max_partitions"]
+            layout["partition_by"] = [{"column": name, "transform": "identity"} for name in self.partition]
+            layout["drop_partition_columns"] = True
         if self.cluster:
-            spec["clustering"] = {
-                "method": "zorder" if self.mode == "z_order" else "hilbert",
-                "columns": list(self.cluster),
-                "bits_per_column": 64,
-            }
-        return spec
+            layout["clustering"]["bits_per_column"] = 64
+        return {"version": 1, **layout}
 
 
 CASES: dict[str, Case] = {

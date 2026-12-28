@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from _project.scripts import measure_datagen_organized as harness, organized_datagen_cases as cases
-from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, build_library_layout
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -182,13 +182,6 @@ def test_workflow_worst_case_fits_inside_the_step_limit() -> None:
 def test_layout_modes_cover_the_committed_spread() -> None:
     modes = [case.mode for case in cases.CASES.values()]
     assert {mode: modes.count(mode) for mode in set(modes)} == {"hive": 2, "z_order": 2, "hilbert": 2, "sort": 5}
-
-
-@pytest.mark.parametrize("name", sorted(cases.CASES))
-def test_expected_row_groups_match_what_benchbox_requests(name: str) -> None:
-    case = cases.CASES[name]
-    requested = build_library_layout(case.config(), [case.table])[case.table]
-    assert case.layout_spec().get("parquet") == requested.get("parquet")
 
 
 def test_workflow_offers_exactly_the_committed_cases_and_scales() -> None:
