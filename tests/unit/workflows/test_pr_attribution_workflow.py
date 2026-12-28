@@ -36,7 +36,7 @@ def test_checks_out_only_the_base_commit_without_credentials_and_runs_no_pr_code
     steps = _load()["jobs"]["attribution"]["steps"]
     checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout")]
     assert len(checkouts) == 1
-    assert checkouts[0]["with"]["ref"] == "${{ github.event.pull_request.base.sha }}"
+    assert checkouts[0]["with"]["ref"] == "${{ github.sha }}"
     assert checkouts[0]["with"]["persist-credentials"] is False
     runs = [step["run"] for step in steps if "run" in step]
     assert runs == ['python3 scripts/check_pr_attribution.py "$GITHUB_EVENT_PATH"']
