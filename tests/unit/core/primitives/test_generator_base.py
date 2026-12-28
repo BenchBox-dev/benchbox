@@ -420,12 +420,13 @@ class TestStagingTableFileGeneration:
 
 
 class TestBulkLoadMetadata:
-    def test_writes_metadata_json(self, tmp_path: Path):
+    def test_incomplete_bulk_load_does_not_replace_metadata(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
-        gen.files_dir.mkdir(parents=True, exist_ok=True)
-        gen._write_bulk_load_metadata()
+        gen.files_dir.mkdir()
         metadata_file = gen.files_dir / ".bulk_load_metadata.json"
-        assert metadata_file.exists()
-        data = json.loads(metadata_file.read_text())
-        assert data["scale_factor"] == 0.01
-        assert "generated_at" in data
+        previous = json.dumps({"scale_factor": 0.01})
+        metadata_file.write_text(previous, encoding="utf-8")
+
+        with pytest.raises(ValueError, match="did not produce every expected file"):
+            gen._write_bulk_load_metadata({})
+        assert metadata_file.read_text() == previous

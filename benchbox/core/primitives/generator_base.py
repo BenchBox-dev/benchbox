@@ -6,11 +6,13 @@ import csv
 import gzip
 import hashlib
 import io
+import json
 import logging
 import os
 import tempfile
 import time
 from collections.abc import Iterator, Mapping
+from copy import copy
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
@@ -29,6 +31,7 @@ from benchbox.utils.datagen_manifest import (
     PARQUET_SOURCE_FIELDS,
     DataGenerationManifest,
     ManifestTableEntry,
+    file_sha256,
     get_table_files,
     read_source_generator,
     read_source_manifest,
@@ -46,11 +49,14 @@ from benchbox.utils.native_datagen import (
     manifest_matches_plain_output,
 )
 from benchbox.utils.organized_publication import (
+    matches_digest,
     owned_table_paths,
     publishing_files,
     record_replaceable_files,
+    refuse_unlisted_files,
     remove_replaced_files,
 )
+from benchbox.utils.part_publication import publish_json
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -74,11 +80,41 @@ PathLike = Union[Path, "CloudPath"]
 _BULK_LOAD_SIZES = (("small", 1_000, "1k"), ("medium", 100_000, "100k"), ("large", 1_000_000, "1m"))
 _BULK_PARQUET_CODECS = {"uncompressed": "none", "snappy": "snappy", "gzip": "gzip", "zstd": "zstd"}
 _ORDER_PRICE_PRECISION_SCALE = (15, 2)
+_BULK_METADATA = ".bulk_load_metadata.json"
+_BULK_FORMAT_VERSION = 1
+_BULK_CSV_SUFFIXES = (".csv", ".csv.gz", ".csv.zst", ".csv.bz2")
+_BULK_SPECIAL_FILES = (
+    "csv_with_errors.csv",
+    "csv_with_nulls.csv",
+    "csv_upsert_data.csv",
+    "csv_quoted_fields.csv",
+    "csv_custom_delim.psv",
+    "csv_custom_dates.csv",
+    "csv_utf8_encoded.csv",
+    *(f"csv_parallel_part{part}.csv" for part in range(1, 5)),
+)
 
 
 def _bulk_parquet_filename(size: str, suffix: str, codec: str) -> str:
     codec_suffix = "" if codec == "uncompressed" else f"_{codec}"
     return f"parquet_{size}_{suffix}{codec_suffix}.parquet"
+
+
+_BULK_FILENAMES = frozenset(
+    (
+        *_BULK_SPECIAL_FILES,
+        *(
+            f"csv_{size}_{suffix}{extension}"
+            for size, _, suffix in _BULK_LOAD_SIZES
+            for extension in _BULK_CSV_SUFFIXES
+        ),
+        *(
+            _bulk_parquet_filename(size, suffix, codec)
+            for size, _, suffix in _BULK_LOAD_SIZES
+            for codec in _BULK_PARQUET_CODECS
+        ),
+    )
+)
 
 
 def hive_tpch_columns(table_name: str, paths: list[Path]) -> dict[str, str] | None:
@@ -751,76 +787,76 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             except Exception as e:
                 self.log_verbose(f"Warning: Failed to release lock: {e}")
 
+    def _read_bulk_load_metadata(self) -> dict[str, Any]:
+        path = self.files_dir / _BULK_METADATA
+        if path.is_symlink() or not path.is_file():
+            return {}
+        try:
+            metadata = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return {}
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("format_version") != _BULK_FORMAT_VERSION
+            or not isinstance(metadata.get("files"), dict)
+            or metadata["files"].keys() != _BULK_FILENAMES
+        ):
+            return {}
+        return metadata
+
+    def _owned_bulk_load_files(self, metadata: dict[str, Any]) -> set[str]:
+        owned = set()
+        for name, entry in metadata.get("files", {}).items():
+            if isinstance(entry, dict) and matches_digest(
+                self.files_dir / name, entry.get("size_bytes"), entry.get("sha256")
+            ):
+                owned.add(name)
+        return owned
+
     def check_bulk_load_files_exist(self) -> bool:
         if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
             return False
-        expected_files = [
-            "csv_small_1k.csv",
-            "csv_medium_100k.csv",
-            "csv_large_1m.csv",
-            "csv_with_errors.csv",
-            "csv_with_nulls.csv",
-            "csv_parallel_part1.csv",
-            "csv_parallel_part2.csv",
-            "csv_parallel_part3.csv",
-            "csv_parallel_part4.csv",
-        ]
-
-        for filename in expected_files:
-            file_path = self.files_dir / filename
-            if not file_path.exists():
-                self.log_verbose(f"Missing bulk load file: {filename}")
-                return False
-
-        metadata_file = self.files_dir / ".bulk_load_metadata.json"
-        if metadata_file.exists():
-            try:
-                import json
-
-                with open(metadata_file, encoding="utf-8") as f:
-                    metadata = json.load(f)
-                stored_sf = metadata.get("scale_factor")
-                if stored_sf != self.scale_factor:
-                    self.log_verbose(
-                        f"Bulk load files scale factor mismatch: stored={stored_sf}, current={self.scale_factor}"
-                    )
-                    return False
-            except Exception as e:
-                self.log_verbose(f"Warning: Could not read metadata file: {e}")
-
-        try:
-            import pyarrow as pa
-            import pyarrow.parquet as pq
-        except ImportError:
+        if self.files_dir.is_symlink():
             return False
-
-        price_type = pa.decimal128(*_ORDER_PRICE_PRECISION_SCALE)
-        for size, _, suffix in _BULK_LOAD_SIZES:
-            for codec in _BULK_PARQUET_CODECS:
-                path = self.files_dir / _bulk_parquet_filename(size, suffix, codec)
-                try:
-                    schema = pq.read_schema(path)
-                    if schema.field("o_totalprice").type == price_type:
-                        continue
-                except (OSError, pa.ArrowInvalid, KeyError) as exc:
-                    self.log_verbose(f"Could not verify bulk load file {path}: {exc}")
-                    return False
-                self.log_verbose(f"Bulk load file has incompatible order prices: {path}")
-                return False
-        return True
+        metadata = self._read_bulk_load_metadata()
+        if metadata.get("scale_factor") != self.scale_factor:
+            return False
+        return self._owned_bulk_load_files(metadata) == _BULK_FILENAMES
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
-        self.files_dir.mkdir(parents=True, exist_ok=True)
-        self.log_verbose(f"Bulk load files directory: {self.files_dir}")
-
-        generated_files: dict[str, Path] = {}
-
         from benchbox.utils.datagen_manifest import resolve_table_source
 
         resolved = resolve_table_source(Path(str(self.source_dir)), "orders")
         if resolved is None:
             self.log_verbose("No TPC-H orders data files found, skipping bulk load file generation")
-            return generated_files
+            return {}
+
+        destination = self.files_dir
+        refuse_unlisted_files(destination.parent, (destination.name,), {destination.name})
+        destination.mkdir(parents=True, exist_ok=True)
+        metadata = self._read_bulk_load_metadata()
+        owned = self._owned_bulk_load_files(metadata)
+        if metadata:
+            owned.add(_BULK_METADATA)
+        with publishing_files(
+            destination, {"bulk": owned}, sorted(_BULK_FILENAMES), companions={_BULK_METADATA}
+        ) as work:
+            staged = copy(self)
+            staged.files_dir = work
+            generated_files = staged._materialize_bulk_load_files(resolved)
+            staged._write_bulk_load_metadata(generated_files)
+            current = self._read_bulk_load_metadata()
+            verified = self._owned_bulk_load_files(current) if current == metadata else set()
+            if current and current == metadata:
+                verified.add(_BULK_METADATA)
+            refuse_unlisted_files(destination, (*sorted(_BULK_FILENAMES), _BULK_METADATA), verified)
+
+        return {key: destination / path.name for key, path in generated_files.items()}
+
+    def _materialize_bulk_load_files(self, resolved: tuple[str, list[Path]]) -> dict[str, Path]:
+        import pyarrow.parquet as pq
+
+        generated_files: dict[str, Path] = {}
         fmt, paths = resolved
         if fmt == "tbl":
             self.log_verbose(f"Reading source data from {len(paths)} file(s)")
@@ -843,46 +879,28 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             bz2_file = self._compress_file(csv_file, "bzip2")
             generated_files[f"csv_{size_name}_bzip2"] = bz2_file
 
-        try:
-            import pyarrow.parquet as pq
+        for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
+            pa_table = self._rows_to_pyarrow_table(rows[:row_count])
+            for codec, compression in _BULK_PARQUET_CODECS.items():
+                path = self.files_dir / _bulk_parquet_filename(size_name, size_suffix, codec)
+                pq.write_table(pa_table, path, compression=compression)
+                generated_files[f"parquet_{size_name}_{codec}"] = path
+                self.log_verbose(f"Generated {path}")
 
-            for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
-                pa_table = self._rows_to_pyarrow_table(rows[:row_count])
-                for codec, compression in _BULK_PARQUET_CODECS.items():
-                    path = self.files_dir / _bulk_parquet_filename(size_name, size_suffix, codec)
-                    pq.write_table(pa_table, path, compression=compression)
-                    generated_files[f"parquet_{size_name}_{codec}"] = path
-                    self.log_verbose(f"Generated {path}")
-
-        except ImportError:
-            self.log_verbose("PyArrow not available, skipping Parquet file generation")
-
-        special = self._generate_special_test_files(rows)
-        generated_files.update(special)
-        self.log_verbose(f"Generated {len(special)} special test files")
-
-        self._write_bulk_load_metadata()
-
-        self.log_verbose(f"Generated {len(generated_files)} total bulk load files")
+        generated_files.update(self._generate_special_test_files(rows))
         return generated_files
 
-    def _write_bulk_load_metadata(self) -> None:
-        import json
-        from datetime import datetime, timezone
-
-        metadata = {
-            "scale_factor": self.scale_factor,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "file_count": len(list(self.files_dir.glob("*"))),
+    def _write_bulk_load_metadata(self, generated_files: dict[str, Path]) -> None:
+        files = {
+            path.name: {"size_bytes": path.stat().st_size, "sha256": file_sha256(path)}
+            for path in generated_files.values()
         }
-
-        metadata_file = self.files_dir / ".bulk_load_metadata.json"
-        try:
-            with open(metadata_file, "w", encoding="utf-8") as f:
-                json.dump(metadata, f, indent=2)
-            self.log_verbose(f"Wrote bulk load metadata: {metadata_file}")
-        except Exception as e:
-            self.log_verbose(f"Warning: Could not write metadata file: {e}")
+        if files.keys() != _BULK_FILENAMES:
+            raise ValueError("Bulk load generation did not produce every expected file")
+        publish_json(
+            self.files_dir / _BULK_METADATA,
+            {"format_version": _BULK_FORMAT_VERSION, "scale_factor": self.scale_factor, "files": files},
+        )
 
     def _read_tbl_file(self, path: Path, limit: int = 1_000_000) -> list[tuple]:
         rows = []

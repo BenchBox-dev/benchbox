@@ -45,11 +45,27 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
         assert Decimal(next(csv.DictReader(stream))["o_totalprice"]) == Decimal("1499999999999.985")
     assert gen.check_bulk_load_files_exist()
 
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+    outputs["parquet_medium_zstd"].unlink()
+    assert not gen.check_bulk_load_files_exist()
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+
     stale = outputs["parquet_medium_zstd"]
     original = pq.read_table(stale)
     pq.write_table(original.set_column(3, "o_totalprice", pa.array([float(price)])), stale, compression="zstd")
     assert not gen.check_bulk_load_files_exist()
 
+    original_bytes = stale.read_bytes()
+    with pytest.raises(ValueError, match="Move it away or generate into a fresh directory"):
+        gen.generate_bulk_load_files()
+    assert stale.read_bytes() == original_bytes
+    stale.write_bytes(b"user file, not Parquet")
+    with pytest.raises(ValueError, match="Move it away or generate into a fresh directory"):
+        gen.generate_bulk_load_files()
+    assert stale.read_bytes() == b"user file, not Parquet"
+    stale.unlink()
     gen.generate_bulk_load_files()
     assert gen.check_bulk_load_files_exist()
     assert pq.read_table(stale)["o_totalprice"].to_pylist() == [price]
@@ -60,5 +76,37 @@ def test_bulk_prices_and_cache(tmp_path: Path, source_format: str):
     metadata.write_text(json.dumps(json.loads(original_metadata) | {"scale_factor": 1}), encoding="utf-8")
     assert not gen.check_bulk_load_files_exist()
     metadata.write_text(original_metadata, encoding="utf-8")
-    stale.unlink()
+
+
+def test_interrupted_bulk_generation_does_not_certify_stale_upsert(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = tmp_path / "orders.tbl"
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    outputs = gen.generate_bulk_load_files()
+    metadata = gen.files_dir / ".bulk_load_metadata.json"
+    metadata.write_text(json.dumps({"scale_factor": 0.01, "file_count": len(outputs)}), encoding="utf-8")
+    old_upsert = "o_totalprice\n0.22499999999999998\n"
+    outputs["csv_upsert_data"].write_text(old_upsert, encoding="utf-8")
     assert not gen.check_bulk_load_files_exist()
+    with pytest.raises(ValueError, match="Move it away or generate into a fresh directory"):
+        gen.generate_bulk_load_files()
+    assert outputs["csv_upsert_data"].read_text(encoding="utf-8") == old_upsert
+
+    for path in outputs.values():
+        path.unlink()
+    metadata.unlink()
+
+    def interrupt(*args):
+        raise RuntimeError("interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(WritePrimitivesDataGenerator, "_generate_special_test_files", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            gen.generate_bulk_load_files()
+    assert not gen.check_bulk_load_files_exist()
+    assert not metadata.exists()
+    assert not outputs["parquet_small_uncompressed"].exists()
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+    with outputs["csv_upsert_data"].open(newline="", encoding="utf-8") as stream:
+        assert Decimal(next(csv.DictReader(stream))["o_totalprice"]) == Decimal("0.225")

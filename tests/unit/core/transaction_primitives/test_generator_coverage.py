@@ -110,19 +110,6 @@ def test_compress_file_supports_gzip_and_bzip2_and_rejects_unknown(
         generator._compress_file(src, "zip")
 
 
-def test_write_bulk_load_metadata_writes_json(generator: TransactionPrimitivesDataGenerator) -> None:
-    (generator.files_dir / "dummy.txt").write_text("x", encoding="utf-8")
-
-    generator._write_bulk_load_metadata()
-
-    metadata_path = generator.files_dir / ".bulk_load_metadata.json"
-    data = json.loads(metadata_path.read_text(encoding="utf-8"))
-
-    assert data["scale_factor"] == 1.0
-    assert data["file_count"] >= 1
-    assert "generated_at" in data
-
-
 def test_write_staging_file_without_compression(generator: TransactionPrimitivesDataGenerator) -> None:
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: False)
     (generator.output_dir / "orders.tbl").write_text("1|2|\n3|4|\n", encoding="utf-8")
