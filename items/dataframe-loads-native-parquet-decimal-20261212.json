@@ -7,9 +7,10 @@
     "The gate fails when a DataFrame returns a float for a DuckDB decimal (test with a deliberate fault).",
     "A filtered query on sorted Parquet skips the same row groups as on the source file (test).",
     "Native data is not converted from text to Parquet a second time (test).",
-    "Pull request merged with required CI, hosted review and a changelog fragment."
+    "Pull request merged with required CI, hosted review and a changelog fragment.",
+    "Read Primitives: actual SQL and DataFrame callers preserve DECIMAL(38,23) unit prices. Terminating values are exact, recurring values truncate toward zero, overflow and unsupported paths fail explicitly, no intermediate float."
   ],
-  "context": "The owner ruling of 2026-12-27 replaces Owner Decision A1 of 2026-12-26 (Float64 for the pandas family).\n\nMeasured on 2026-12-27 and 28, DECIMAL Parquet input, against DuckDB with the strict decimal check. PySpark 4.2.0 local: TPC-H 22 of 22, TPC-DS 103 of 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11 with no difference; H2ODB differs in one interpolated percentile. LakeSail (pysail 0.8.0, Spark Connect 4.2.0, local server): TPC-H 22 of 22 with no difference; SSB and TPC-DS are still to run. An independent session (974) compared all 22 TPC-H queries through load_table on DECIMAL(15,2) Parquet: 625 of 625 decimal cells equal on Polars. The SQL-platform fixes (DuckDB external text, Data Vault, Write and Transaction Primitives DataFrame stores, Read Primitives) ship in the same pull request.",
+  "context": "Dec 27–28 strict Decimal comparisons with DuckDB: local PySpark 4.2.0 passed TPC-H 22, TPC-DS 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11. H2ODB has one interpolated percentile difference. Local pysail 0.8.0/Spark Connect 4.2.0 passed TPC-H 22, SSB 13, TPC-DS 103. Independent Polars TPC-H load_table: 625 of 625 decimal cells equal. These historical results do not replace proof on the final head. The combined PR covers SQL external text, Data Vault and Primitives as well as DataFrames.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -318,6 +319,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1712af33e21b42d48e5f34e6562442ea",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:25:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "481a26935c7a4b68a1a25e579f9767ce",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
