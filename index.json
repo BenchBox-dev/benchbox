@@ -50320,7 +50320,9 @@
         "renewals": 0,
         "worker": "parq-live-files-20261228"
       },
-      "needs": [],
+      "needs": [
+        "native-part-source-writers-20261228"
+      ],
       "priority": "high",
       "status": "active",
       "title": "Write TPC-DS OBT in multiple native files on request"
