@@ -2,9 +2,9 @@
   "acceptance": [
     "Trade, TradeHistory, CashTransaction, HoldingHistory, WatchHistory and DailyMarket use _NN.txt naming. Ordered parts match unsplit bytes including CRLF. No empty file, cut record or redundant unsplit copy, including high N and chunks with only incremental rows.",
     "Retain logical table identity and audit lookup; totals equal unsplit output. Leave XML, FINWIRE, references, audits and increments unchanged. No additional whole-file read. Omitted option preserves previous generation.",
-    "Upstream focused writer proof and review/CI pass; merge outside the 0.4.12 release contents. Record commit and compatibility, no release."
+    "Upstream focused writer proof and review/CI pass; merge outside the 0.5.0 release contents. Record commit and compatibility, no release."
   ],
-  "context": "Latest one-call decision supersedes worker assignment and reassembly. Shared upstream binding and one source feature PR with native-part-source-obt-20261228; do not put changes into the 0.4.12 release.",
+  "context": "Latest one-call decision supersedes worker assignment and reassembly. Shared upstream binding and one source feature PR with native-part-source-obt-20261228; do not put changes into the 0.5.0 release.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -43,7 +43,7 @@
       "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested. No worker assignment or recombination decision is needed."
     }
   ],
-  "description": "Extend the existing single native write_source_files call with one optional positive parts count, shared with OBT. Rotate the six large Batch1 historical text outputs in record order, not via worker slices or a second pass. Preserve default names, bytes and report semantics. No changes to 0.4.12, release or pin.",
+  "description": "Extend the existing single native write_source_files call with one optional positive parts count, shared with OBT. Rotate the six large Batch1 historical text outputs in record order, not via worker slices or a second pass. Preserve default names, bytes and report semantics. No changes to 0.5.0, release or pin.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
     "crates/benchbox-datagen-core/src/tpcdi",
@@ -121,6 +121,14 @@
       "generation": "3d766fc6b05b461ebe52ba33a164a6ff",
       "op": "take",
       "op_id": "7aca5935753d4473b5adb31cfb0b0bd5",
+      "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
+    },
+    {
+      "actor": "parq-source-writers-20261228",
+      "at": "2026-12-28T14:03:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac3dbb0be50246289d89f7e64e76e6a0",
       "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
     }
   ]
