@@ -69640,15 +69640,10 @@
       "title": "Results checks accept an always-empty query and an all-zero validator (found in the TPC-DI review)"
     },
     "tpcdi-converted-inputs-clickhouse-timeout-20261228": {
-      "claim": {
-        "expires_at": "2026-12-29T19:45:59Z",
-        "generation": "79742a50413441a2ad1d2a557685ca10",
-        "renewals": 0,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Keep ClickHouse Local TPC-DI converted-input audits inside the medium test budget"
     },
     "tpcdi-copy-guard-races-with-parallel-tests-20261226": {

@@ -8,6 +8,7 @@
     "Attribute generation, conversion, loading and audit time on comparable hosted medium runners. Check isolation, xdist overlap and resource contention, not just the line sampled at timeout.",
     "Run the focused file and inspect hosted JUnit for both cases on the affected medium configuration. Verify sufficient headroom below 60s across repeated observations or report a reproducible blocker and obtain an owner decision before changing the test budget."
   ],
+  "closing_note": "Merged #5539 c29944b5794f. Reuse the immutable native input per worker, not converted data, outputs or results. No timeout, retry or audit changes. 92 focused tests, 93 preflight, review SHIP. Hosted medium PR 52379959432 and trunk 52383619161: both formats passed all 258 with unchanged staging at 36.795/36.817 s and 16.277/16.402 s. JUnit has whole-case timing only; no product performance claim.",
   "context": "Trunk job 161914517393 timed out on both variants in run_audit:279 (chDB). On 3cf2382580 the same two tests passed, shard 1 JUnit 18073389633 in run 52352592605: parquet 29.974s and text 29.579s. #5532 job 161951977127 timed out in the same location after 61.00s / 61.16s, with two workers. Both issue fresh generate,load,power in separate directories. Investigate reuse of existing immutable staging with separate output and independent generated-input verification. No evidence that trading arithmetic or zstd is causal. Confirm release sequencing before publishing.\n\nAlso on trunk 52365201750 (60.04 and 60.35s) and #5532 job 161951977127 (61.00 and 61.16s) both traces end in chDB query via run_audit:279 with two workers. Test used eight new --output directories, bypassing native source and SF0.01 reuse. caacd02b01 uses canonical CLI output name for the existing module fixture, keeping real generate,load,power, parts=2, all reader variants, separate result roots and 60s deadline. Asserts staging_unchanged and 258/258 on each. Local entire file 92 passed; ClickHouse Local Parquet 9.18s, text 6.97s. Static checks passed. Need hosted medium JUnit, independent review and merge, then corroboration on trunk. No measured claim about engine performance.\n\nPR #5539 at caacd02b0168b5158ad47086d732d82d039e450c, local preflight 93 passed and review SHIP. First red run 52365201750 failed both times; same failure on #5518 trunk 52347044214, before #5530/#5529. No shared path with streak. Need the outside-streak authorization for this head before arming while red.\n\nCorrection to stack attribution: trunk 52365201750 job 161975737783 hit the deadline in staging verification (_count_actions) and in chDB run_audit; second attempt 161989163717 JUnit 18081849429 reached evidence construction on both (60.044/60.035 s). Not a consistent audit stall. Two xdist workers; native fixture setup 19.09/19.38 s, separate generate+load controls 26.4–30.0 s, existing staged DuckDB/Polars controls 6.8–9.8 s, other converted CLI modes 28.45–35.13 s vs 18.74–23.41 s on green shard 18073389633. The deadline covers all phases; these are control timings, not separable chDB stage times. No per-phase clocks or exact CPU contention counter in retained JUnit. Owner instruction and authorization comments 8163606643 / 8163606975 apply to #5539 only.\n\nMerged #5539 c29944b5794f after SHIP and required checks. Hosted CI 52379959432 medium shard 1 JUnit 18087830293: real ClickHouse Local Parquet zstd 36.795 s and text zstd 36.817 s, no skip/failure; DuckDB Parquet 8.276 s, native fixture control 15.680 s. Await repeated observation from trunk 52383619161.\n\nTrunk c29944b5794f medium shard 1 job 162031688923 passed without rerun: JUnit 18087907637 Parquet zstd 16.277 s, text zstd 16.402 s. Same 7,325 items and two xdist workers as red and PR. Native setup cost alone 19.38 s on red vs 15.50 PR and 13.09 trunk. PR separate CLI generation + conversion + load controls 21.13/24.27 s vs 8.276 s DuckDB including power from shared staging, 36.795/36.817 s on ClickHouse including power, unchanged full verification. Control comparisons localize the removable work to generation; no claim of individual stage deltas or chDB speedup. Even slower repaired pair retains over 23 s headroom.",
   "decisions": [
     {
@@ -85,6 +86,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6437973027ca4f46833e8f59fcd4cbe3",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T21:13:02Z",
+      "client": "omp-coding-agent",
+      "generation": "79742a50413441a2ad1d2a557685ca10",
+      "op": "finish",
+      "op_id": "faf82194550a46098646d070841bd8e3",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
