@@ -14,19 +14,7 @@ from benchbox.core.query_plans.visualization import (
     render_plan,
     render_summary,
 )
-from benchbox.core.results.loader import iter_query_results, load_result_file
-from benchbox.core.results.query_normalizer import normalize_query_id
-
-
-def _find_query(results, query_id: str):
-    normalized_target = normalize_query_id(query_id)
-    matches = [
-        qr for qr in iter_query_results(results) if normalize_query_id(qr.get("query_id", "")) == normalized_target
-    ]
-    return next(
-        (qr for qr in matches if qr.get("query_plan") is not None or qr.get("query_plan_raw") is not None),
-        matches[0] if matches else None,
-    )
+from benchbox.core.results.loader import find_plan_execution, load_result_file
 
 
 def _print_raw_plan(query_id: str, raw_plan: Any, output_format: str) -> None:
@@ -118,7 +106,7 @@ def show_plan(
     try:
         results, _ = load_result_file(run_path)
 
-        query_exec = _find_query(results, query_id)
+        query_exec = find_plan_execution(results, query_id)
 
         if not query_exec:
             console.print(f"[red]Error:[/red] Query '{query_id}' not found in results")
@@ -143,11 +131,12 @@ def show_plan(
             click.echo(json.dumps(plan.to_dict(), indent=2))
 
         elif output_format == "summary":
-            output = render_summary(plan)
+            output = render_summary(plan, VisualizationOptions(source_platform=results.platform))
             console.print(Panel(Text(output), title=Text(f"Query Plan Summary: {query_id}"), border_style="cyan"))
 
         else:
             options = VisualizationOptions(
+                source_platform=results.platform,
                 show_properties=not no_properties,
                 compact=compact,
                 max_depth=max_depth,

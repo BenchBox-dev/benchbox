@@ -27,6 +27,7 @@ from deltalake import write_deltalake
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
     pytest.mark.unit,
@@ -162,7 +163,10 @@ class Allowance:
 TUNING_METADATA_TABLE = (
     r"[`\"]?(?:(?:" + "|".join(map(re.escape, sorted(RUN_NAMESPACES))) + r")\.){0,2}benchbox_tuning_metadata[`\"]?"
 )
-TUNING_METADATA_DELETE = re.compile(r"DELETE FROM " + TUNING_METADATA_TABLE + r"(?: WHERE TRUE)?", re.IGNORECASE)
+TUNING_METADATA_DELETE = re.compile(
+    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE \(?table_name <> '__benchbox_refresh_state__'[^;]*",
+    re.IGNORECASE,
+)
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)
 TUNING_METADATA_TRUNCATE = re.compile(r"TRUNCATE TABLE " + TUNING_METADATA_TABLE, re.IGNORECASE)
 ALLOWANCES = (
@@ -183,6 +187,15 @@ ALLOWANCES = (
         "save_tuning_metadata",
         TUNING_METADATA_TRUNCATE,
         "StarRocks Duplicate Key tables reject unconditional DELETE, so save_tuning_metadata truncates the metadata table",
+    ),
+    *(
+        Allowance(
+            adapter,
+            "save_tuning_metadata",
+            TUNING_METADATA_TRUNCATE,
+            "Spark cannot DELETE from a Parquet table, so save_tuning_metadata truncates the metadata table",
+        )
+        for adapter in ("spark", "pyspark", "lakesail", "velox")
     ),
     Allowance(
         "snowflake",
@@ -300,6 +313,7 @@ class Ledger:
     temp_entries_at_start: frozenset[str] = field(default_factory=temp_entries)
     driver_calls: dict[str, int] = field(default_factory=dict)
     statements_seen: dict[str, int] = field(default_factory=dict)
+    uploaded_objects: set[tuple[str, str]] = field(default_factory=set)
 
     def rows_now(self) -> list[Any]:
         for pattern, rows in self.scripted:
@@ -353,8 +367,17 @@ class Ledger:
             self.record_sql(name, destructive)
         elif texts:
             self.statements_seen[self.phase] = self.statements_seen.get(self.phase, 0) + len(texts)
+        if leaf == "upload_file" and self.phase == "post":
+            _, bucket, key = args
+            self.uploaded_objects.add((bucket, key))
         if not destructive and DESTRUCTIVE_CALL.match(leaf):
-            self.record("call", name, True)
+            self.record("call", name, not self._deletes_only_own_uploads(leaf, kwargs))
+
+    def _deletes_only_own_uploads(self, leaf: str, kwargs: dict[str, Any]) -> bool:
+        if leaf != "delete_objects" or self.stage != "load_data":
+            return False
+        targets = {(kwargs["Bucket"], entry["Key"]) for entry in kwargs["Delete"]["Objects"]}
+        return bool(targets) and targets <= self.uploaded_objects
 
     def may_delete_for_real(self, target: Path) -> bool:
         resolved = target.resolve()
@@ -899,6 +922,7 @@ SPECS: dict[str, Spec] = {
     "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
+    "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
     "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
@@ -1045,7 +1069,6 @@ DEFAULT_SPEC_ADAPTERS = frozenset(
         "redshift",
         "singlestore",
         "spark",
-        "sqlite",
         "starburst",
         "timescaledb",
         "trino",
@@ -1074,21 +1097,33 @@ NO_FIRST_CONNECTION_CHECK: dict[str, str] = {
     "check_server_database_exists only tests that a connection opens. Tables are dropped and re-created in "
     "create_schema, which the re-create allowance covers",
     "motherduck": "create_connection opens md:<database> and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of "
     "silently reusing the database, which lives in the MotherDuck service",
     "snowpark-connect": "create_connection only opens a Snowpark session and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of being "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of being "
     "silently ignored, and create_schema only issues CREATE DATABASE and CREATE SCHEMA IF NOT EXISTS",
 }
 FORCE_RECREATE_FAIL_CLOSED: dict[str, str] = {
-    "velox": "Velox does not support --force-recreate",
-    "influxdb": "InfluxDB does not support --force-recreate",
-    "firebolt": "Firebolt (Core) does not support --force-recreate",
-    "snowpark-connect": "Snowpark Connect does not support --force-recreate",
-    "motherduck": "MotherDuck does not support --force-recreate",
+    "velox": "Velox does not support --force datagen",
+    "influxdb": "InfluxDB does not support --force datagen",
+    "firebolt": "Firebolt (Core) does not support --force datagen",
+    "snowpark-connect": "Snowpark Connect does not support --force datagen",
+    "motherduck": "MotherDuck does not support --force datagen",
+    "firebolt-cloud": "Firebolt (Cloud) does not support --force datagen",
+    "athena-spark": "Athena Spark does not support --force datagen",
+    "emr-serverless": "EMR Serverless does not support --force datagen",
+    "glue": "AWS Glue does not support --force datagen",
+    "dataproc": "Dataproc does not support --force datagen",
+    "dataproc-serverless": "Dataproc Serverless does not support --force datagen",
+    "fabric-spark": "Fabric Spark does not support --force datagen",
+    "fabric-lakehouse": "Fabric Lakehouse does not support --force datagen",
+    "fabric_dw": "Fabric Warehouse does not support --force datagen",
+    "quanton": "Onehouse Quanton does not support --force datagen",
+    "synapse-spark": "Synapse Spark does not support --force datagen",
 }
 DEFAULT_MODE_REFUSALS: dict[str, str] = {
     "ducklake-postgres_catalog": "no BenchBox run identity",
+    "firebolt-cloud": "Refusing to drop Firebolt database",
 }
 FAKE_POLL = "the fake service never reports the remote job or session as finished, so the polling loop raises"
 INCOMPLETE_STAGES: dict[str, tuple[frozenset[str], str]] = {
@@ -1164,8 +1199,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: N
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")
-    for stub in ("stub.bin", "stub.parquet", "stub.csv"):
-        (root / "db" / "dir_db" / stub).write_bytes(b"stub")
+    (root / "db" / "dir_db" / "region.parquet").write_bytes(b"stub")
     (root / "data").mkdir()
     (root / "data" / "region.tbl").write_text("0|AFRICA|comment|\n")
     region = pa.table({"r_regionkey": pa.array([0], pa.int32()), "r_name": ["AFRICA"]})
@@ -1293,6 +1327,7 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
         "schema": CATALOG_NAME,
         "catalog": CATALOG_NAME,
         "force_recreate": force_recreate,
+        "drop_unrelated_tables": force_recreate,
         "tuning_enabled": True,
         "unified_tuning_configuration": UnifiedTuningConfiguration(),
     }
@@ -1461,7 +1496,8 @@ def test_no_destructive_ops_after_first_connection_decision(case, world, ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
-def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger):
+def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger, monkeypatch):
+    monkeypatch.setattr(PlatformAdapter, "may_delete_database", lambda self, **connection_config: True)
     refusal = DEFAULT_MODE_REFUSALS.get(case.id)
     if refusal is not None:
         with pytest.raises(RuntimeError, match=re.escape(refusal)):
@@ -1673,7 +1709,10 @@ UNSAFE_SEQUENCES = {
         "",
         [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE table_name = 'region'"])],
     ),
-    "metadata-delete-in-load": ("", [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-load": (
+        "",
+        [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"])],
+    ),
     "metadata-delete-in-other-schema": ("", [("save_tuning_metadata", ["DELETE FROM prod.benchbox_tuning_metadata"])]),
     "metadata-truncate-for-other-adapter": (
         "postgresql",
@@ -1718,14 +1757,29 @@ SAFE_SEQUENCES = {
         "",
         [("create_schema", ["/* reset */ DROP TABLE region;", "-- rebuild\nCREATE TABLE region (r INTEGER)"])],
     ),
-    "metadata-delete-in-save": ("", [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-save": (
+        "",
+        [
+            (
+                "save_tuning_metadata",
+                ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"],
+            )
+        ],
+    ),
     "starrocks-metadata-truncate-in-save": (
         "starrocks",
         [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
     ),
     "metadata-delete-with-quoted-qualifier": (
         "",
-        [("save_tuning_metadata", ["DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE TRUE"])],
+        [
+            (
+                "save_tuning_metadata",
+                [
+                    "DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE table_name <> '__benchbox_refresh_state__'"
+                ],
+            )
+        ],
     ),
     "snowflake-truncates-the-table-it-created": (
         "snowflake",
@@ -1794,6 +1848,28 @@ def test_ledger_flags_destructive_driver_calls(call, tmp_path):
     probe.record_call(call, ("target",), {})
 
     assert probe.violations()
+
+
+@pytest.mark.parametrize(
+    ("bucket", "keys", "stage", "flagged"),
+    [
+        ("bench-bucket", ["staging/part-0"], "load_data", False),
+        ("bench-bucket", ["staging/part-0", "staging/other"], "load_data", True),
+        ("other-bucket", ["staging/part-0"], "load_data", True),
+        ("bench-bucket", [], "load_data", True),
+        ("bench-bucket", ["staging/part-0"], "second_connection", True),
+    ],
+)
+def test_ledger_allows_only_deletes_of_objects_this_run_uploaded(bucket, keys, stage, flagged, tmp_path):
+    probe = ledger_with(tmp_path, "athena", [])
+    probe.stage = "load_data"
+    probe.record_call("client.upload_file", ("part-0", "bench-bucket", "staging/part-0"), {})
+    probe.stage = stage
+    probe.record_call(
+        "client.delete_objects", (), {"Bucket": bucket, "Delete": {"Objects": [{"Key": key} for key in keys]}}
+    )
+
+    assert bool(probe.violations()) is flagged
 
 
 @pytest.mark.parametrize("library", ["fsspec", "gcsfs", "s3fs"])

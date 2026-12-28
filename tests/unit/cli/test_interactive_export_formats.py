@@ -31,7 +31,7 @@ def _handle_result(config_path, tmp_path, monkeypatch):
         tuning="notuning",
         phases_to_run=["power"],
         seed=None,
-        resolved_run_plan=SimpleNamespace(iterations=1, non_replayable_options=()),
+        resolved_run_plan=SimpleNamespace(iterations=1, non_replayable_options=(), requested_table_codec=None),
         output=None,
         table_mode="native",
     )

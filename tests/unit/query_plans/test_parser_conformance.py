@@ -14,6 +14,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from benchbox.core.execution_engine import unmeasured_statements
+from benchbox.core.query_plans.comparison import compare_query_plans
+from benchbox.core.query_plans.parsers.presto_trino import PrestoTrinoQueryPlanParser
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform, get_parser_registry
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
@@ -23,28 +25,31 @@ from benchbox.platforms.base.adapter import PlatformAdapter
 from benchbox.platforms.base.result_capture import _run_explain
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
-from scripts.verify_seed_intake import check_plans
+from scripts.verify_seed_intake import Refusal, check_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CASE_ROOT = Path(__file__).with_name("parser_conformance")
 
+CAPTURED = CASE_ROOT.parents[2] / "fixtures" / "query_plans"
+RECORDED_SHAPES = {
+    "clickhouse-local": "clickhouse_chdb",
+    "clickhouse-server": "clickhouse",
+    "databend": "databend",
+    "doris": "doris",
+    "lakesail": "lakesail",
+    "presto": "presto",
+    "singlestore": "singlestore",
+    "spark": "spark",
+    "trino": "trino",
+}
 UNVERIFIED_PARSERS = {
     "AzureSynapseQueryPlanParser",
     "BigQueryQueryPlanParser",
-    "ClickHouseQueryPlanParser",
-    "DatabendQueryPlanParser",
-    "DorisQueryPlanParser",
     "FabricWarehouseQueryPlanParser",
     "FireboltQueryPlanParser",
-    "PolarsQueryPlanParser",
-    "PostgreSQLQueryPlanParser",
-    "PrestoTrinoQueryPlanParser",
-    "QuestDBQueryPlanParser",
     "RedshiftQueryPlanParser",
-    "SingleStoreQueryPlanParser",
     "SnowflakeQueryPlanParser",
-    "SparkQueryPlanParser",
 }
 
 FIELDS = (
@@ -158,8 +163,10 @@ def test_every_registered_parser_has_real_output_or_is_listed_unverified():
         name for platform in registry.get_all_platforms() for _, name in registry.get_parser_versions(platform)
     }
     covered = {case["parser"] for case in CASES.values()}
+    covered.update(type(get_parser_for_platform(name)).__name__ for name in (*RECORDED_SHAPES, "polars"))
 
-    assert registered - covered - UNVERIFIED_PARSERS == set()
+    assert covered.isdisjoint(UNVERIFIED_PARSERS)
+    assert registered == covered | UNVERIFIED_PARSERS
 
 
 @pytest.mark.parametrize("engine", sorted(CASES))
@@ -279,6 +286,42 @@ def test_entry_survives_save_public_export_and_reload(engine, tmp_path):
         assert _fields(row["query_plan"]) == _fields(_parse(engine, entry["plan"]["query_id"])), key
 
 
+@pytest.mark.parametrize("platform", [*RECORDED_SHAPES, "polars"])
+def test_additional_engine_plans_survive_public_export_and_comparison(platform, tmp_path):
+    parser = get_parser_for_platform(platform)
+    if isinstance(parser, PrestoTrinoQueryPlanParser):
+        parser = PrestoTrinoQueryPlanParser(platform_name=platform)
+    if platform == "polars":
+        import polars as pl
+
+        frame = pl.LazyFrame({"v": [1, 2, 3]})
+        texts = [frame.filter(pl.col("v") > bound).explain() for bound in (1, 2)]
+    else:
+        stem = RECORDED_SHAPES[platform]
+        extension = "json" if platform in {"trino", "presto"} else "txt"
+        texts = [
+            (CAPTURED / f"{stem}_captured_{shape}.{extension}").read_text(encoding="utf-8")
+            for shape in ("scan_filter", "join", "aggregate", "union")
+        ]
+
+    plans = [parser.parse_explain_output(str(i), text) for i, text in enumerate(texts, 1)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint) for plan in plans]
+    primary, companion, loaded = _export(tmp_path, platform, rows, (len(rows), 0, []))
+    restored = {row["query_id"]: row["query_plan"] for row in loaded.query_results}
+    for plan in plans:
+        saved = restored[plan.query_id]
+        assert saved.raw_explain_output is None
+        assert _fields(saved) == _fields(plan)
+        assert compare_query_plans(plan, saved).fingerprints_match
+    assert not compare_query_plans(restored["1"], restored["2"]).plans_identical
+
+    if platform in {"clickhouse-local", "clickhouse-server", "lakesail"} and plans[0].platform != platform:
+        with pytest.raises(Refusal, match="no matching logical plan"):
+            check_plans(primary, companion)
+    else:
+        check_plans(primary, companion)
+
+
 def _with_null_order(engine: str, placement: str):
     text = _raw(engine, "order_by")
     if engine == "cedardb":
@@ -303,9 +346,7 @@ def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_p
 
 
 def test_cedardb_string_literals_are_normalized_in_filters_and_lists():
-    raw = (CASE_ROOT.parents[2] / "fixtures" / "query_plans" / "cedardb_captured_tpcds41.txt").read_text(
-        encoding="utf-8"
-    )
+    raw = (CAPTURED / "cedardb_captured_tpcds41.txt").read_text(encoding="utf-8")
     parser = get_parser_for_platform("cedardb")
     before = parser.parse_explain_output("q", raw)
     after = parser.parse_explain_output("q", raw.replace('"petite"', '"it\'s"').replace('"Men"', '"Women"'))

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -5,12 +6,33 @@ import pytest
 
 from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.schemas import BenchmarkConfig, SystemProfile
+from benchbox.core.tpch.schema import TABLES
 from benchbox.utils.datagen_version import current_datagen_stamp
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.medium,
 ]
+
+
+TPCH_TABLE_NAMES = tuple(table.name.lower() for table in TABLES)
+
+
+def write_tpch_manifest(data_dir: Path, tables: tuple[str, ...] = TPCH_TABLE_NAMES) -> None:
+    entries = {}
+    for table in tables:
+        path = data_dir / f"{table}.tbl"
+        path.write_bytes(b"fake data\n")
+        entries[table] = {"formats": {"tbl": [{"path": path.name, "size_bytes": path.stat().st_size, "row_count": 1}]}}
+    manifest = {
+        "version": 2,
+        "benchmark": "tpch",
+        **current_datagen_stamp("tpch"),
+        "scale_factor": 0.01,
+        "created_at": "2025-01-01T00:00:00",
+        "tables": entries,
+    }
+    (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
 
 
 @pytest.fixture
@@ -51,29 +73,7 @@ class TestPhasesDataReuse:
             compression_type="none",
         )
 
-        import json
-
-        fake_data = b"fake data\n"
-        customer_path = data_dir / "customer.tbl"
-        customer_path.write_bytes(fake_data)
-
-        manifest = {
-            "version": 2,
-            "benchmark": "tpch",
-            **current_datagen_stamp("tpch"),
-            "scale_factor": 0.01,
-            "created_at": "2025-01-01T00:00:00",
-            "tables": {
-                "customer": {
-                    "formats": {
-                        "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}],
-                    }
-                },
-            },
-        }
-        manifest_path = data_dir / "_datagen_manifest.json"
-        with manifest_path.open("w") as f:
-            json.dump(manifest, f)
+        write_tpch_manifest(data_dir)
 
         from benchbox.core.runner.runner import _ensure_data_generated
 
@@ -97,38 +97,39 @@ class TestPhasesDataReuse:
             compression_type="none",
         )
 
-        import json
-
-        def write_manifest() -> None:
-            customer_path = data_dir / "customer.tbl"
-            customer_path.write_bytes(b"fake data\n")
-            manifest = {
-                "version": 2,
-                "benchmark": "tpch",
-                **current_datagen_stamp("tpch"),
-                "scale_factor": 0.01,
-                "created_at": "2025-01-01T00:00:00",
-                "tables": {
-                    "customer": {
-                        "formats": {
-                            "tbl": [
-                                {"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}
-                            ],
-                        }
-                    },
-                },
-            }
-            (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
-
         benchmark = get_benchmark_instance(config, mock_system_profile)
         benchmark.output_dir = data_dir
-        benchmark.generate_data = Mock(side_effect=write_manifest)
+        benchmark.generate_data = Mock(side_effect=lambda: write_tpch_manifest(data_dir))
 
         from benchbox.core.runner.runner import _ensure_data_generated
 
         was_generated = _ensure_data_generated(benchmark, config)
 
         assert was_generated == (True, False), "Data should be generated when no manifest exists"
+        benchmark.generate_data.assert_called_once()
+
+    def test_a_manifest_that_lists_only_customer_is_regenerated(
+        self, data_dir: Path, mock_system_profile: SystemProfile
+    ):
+        config = BenchmarkConfig(
+            name="tpch",
+            display_name="TPC-H",
+            scale_factor=0.01,
+            test_execution_type="power",
+            options={"benchmark_options": {"parallel": 1}},
+            compression_type="none",
+        )
+        write_tpch_manifest(data_dir, ("customer",))
+
+        from benchbox.core.runner.runner import _ensure_data_generated
+
+        benchmark = get_benchmark_instance(config, mock_system_profile)
+        benchmark.output_dir = data_dir
+        benchmark.generate_data = Mock(side_effect=lambda: write_tpch_manifest(data_dir))
+
+        was_generated = _ensure_data_generated(benchmark, config)
+
+        assert was_generated == (True, False), "An incomplete dataset should be regenerated"
         benchmark.generate_data.assert_called_once()
 
     def test_force_regenerate_ignores_manifest(self, data_dir: Path, mock_system_profile: SystemProfile):
@@ -142,29 +143,7 @@ class TestPhasesDataReuse:
             compression_type="none",
         )
 
-        import json
-
-        fake_data = b"fake data\n"
-        customer_path = data_dir / "customer.tbl"
-        customer_path.write_bytes(fake_data)
-
-        manifest = {
-            "version": 2,
-            "benchmark": "tpch",
-            **current_datagen_stamp("tpch"),
-            "scale_factor": 0.01,
-            "created_at": "2025-01-01T00:00:00",
-            "tables": {
-                "customer": {
-                    "formats": {
-                        "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}],
-                    }
-                },
-            },
-        }
-        manifest_path = data_dir / "_datagen_manifest.json"
-        with manifest_path.open("w") as f:
-            json.dump(manifest, f)
+        write_tpch_manifest(data_dir)
 
         from benchbox.core.runner.runner import _ensure_data_generated
 
@@ -210,31 +189,9 @@ class TestPhasesDataReuse:
             compression_type="none",
         )
 
-        import json
-
         from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 
-        fake_data = b"fake data\n"
-        customer_path = data_dir / "customer.tbl"
-        customer_path.write_bytes(fake_data)
-
-        manifest = {
-            "version": 2,
-            "benchmark": "tpch",
-            **current_datagen_stamp("tpch"),
-            "scale_factor": 0.01,
-            "created_at": "2025-01-01T00:00:00",
-            "tables": {
-                "customer": {
-                    "formats": {
-                        "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}],
-                    }
-                },
-            },
-        }
-        manifest_path = data_dir / "_datagen_manifest.json"
-        with manifest_path.open("w") as f:
-            json.dump(manifest, f)
+        write_tpch_manifest(data_dir)
 
         phases = LifecyclePhases(generate=False, load=False, execute=True)
 
@@ -295,8 +252,6 @@ class TestPhasesDataReuse:
         expect_established: bool,
         load_phase: bool,
     ):
-        import json
-
         from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
         from benchbox.core.schemas import DatabaseConfig
         from benchbox.core.validation.stream_checks import UNESTABLISHED_DATA_STAMP, current_run_data_stamp
@@ -309,24 +264,8 @@ class TestPhasesDataReuse:
             options={"benchmark_options": {"parallel": 1}},
             compression_type="none",
         )
-        customer_path = data_dir / "customer.tbl"
-        customer_path.write_bytes(b"fake data\n")
         stamp = current_datagen_stamp("tpch")
-        manifest = {
-            "version": 2,
-            "benchmark": "tpch",
-            **stamp,
-            "scale_factor": 0.01,
-            "created_at": "2025-01-01T00:00:00",
-            "tables": {
-                "customer": {
-                    "formats": {
-                        "tbl": [{"path": "customer.tbl", "size_bytes": customer_path.stat().st_size, "row_count": 1}],
-                    }
-                },
-            },
-        }
-        (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest))
+        write_tpch_manifest(data_dir)
 
         benchmark = get_benchmark_instance(config, mock_system_profile)
         benchmark.output_dir = data_dir

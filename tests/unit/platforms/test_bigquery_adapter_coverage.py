@@ -875,108 +875,6 @@ class TestValidateDatabaseCompatibility:
         assert result.is_valid is False
 
 
-class TestCleanupEmptyTablesIfNeeded:
-    def test_empty_tables_deleted_when_majority_empty(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-        adapter.database_was_reused = True
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        mock_table_info1 = Mock()
-        mock_table_info1.reference = "ref1"
-        mock_table_info1.table_id = "LINEITEM"
-
-        mock_table_info2 = Mock()
-        mock_table_info2.reference = "ref2"
-        mock_table_info2.table_id = "ORDERS"
-
-        mock_table1 = Mock()
-        mock_table1.num_rows = 0
-        mock_table1.table_id = "LINEITEM"
-
-        mock_table2 = Mock()
-        mock_table2.num_rows = 0
-        mock_table2.table_id = "ORDERS"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info1, mock_table_info2]
-        mock_client.get_table.side_effect = [mock_table1, mock_table2]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        assert mock_client.delete_table.call_count == 2
-        assert adapter.database_was_reused is False
-
-    def test_no_empty_tables_no_deletion(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_table_info = Mock()
-        mock_table_info.reference = "ref1"
-        mock_table_info.table_id = "LINEITEM"
-        mock_table = Mock()
-        mock_table.num_rows = 6001215
-        mock_table.table_id = "LINEITEM"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info]
-        mock_client.get_table.return_value = mock_table
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_no_tables_returns_early(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = []
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_minority_empty_tables_not_deleted(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        def make_table_info(tid):
-            m = Mock()
-            m.reference = f"ref_{tid}"
-            m.table_id = tid
-            return m
-
-        def make_table(tid, rows):
-            m = Mock()
-            m.num_rows = rows
-            m.table_id = tid
-            return m
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [
-            make_table_info("T1"),
-            make_table_info("T2"),
-            make_table_info("T3"),
-        ]
-        mock_client.get_table.side_effect = [
-            make_table("T1", 0),
-            make_table("T2", 100),
-            make_table("T3", 200),
-        ]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-
 class TestExecuteQuerySuccess:
     def test_success_returns_job_statistics(self):
         adapter = _make_adapter()
@@ -1532,15 +1430,6 @@ class TestGetExistingTables:
 
         assert "lineitem" in tables
         assert "orders" in tables
-
-    def test_exception_returns_empty_list(self):
-        adapter = _make_adapter(dataset_id="bench_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-        mock_conn.dataset.side_effect = RuntimeError("connection error")
-
-        tables = adapter._get_existing_tables(mock_conn)
-        assert tables == []
 
 
 class TestValidateDataIntegrity:
@@ -2357,7 +2246,7 @@ class TestCreateConnection:
         ):
             adapter.create_connection()
 
-    def test_reused_database_triggers_cleanup(self):
+    def test_connecting_to_a_reused_dataset_deletes_no_empty_tables(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
         adapter.database_was_reused = True
 
@@ -2365,20 +2254,18 @@ class TestCreateConnection:
 
         mock_bq = MagicMock()
         mock_client = MagicMock()
+        mock_client.list_tables.return_value = [MagicMock(table_id="users_own_table")]
+        mock_client.get_table.return_value = MagicMock(num_rows=0, table_id="users_own_table")
         mock_bq.Client.return_value = mock_client
-        mock_query_job = MagicMock()
-        mock_query_job.result.return_value = [("1",)]
-        mock_client.query.return_value = mock_query_job
 
         with (
             patch.object(bq_module, "bigquery", mock_bq),
             patch.object(adapter, "_load_credentials", return_value=MagicMock()),
             patch.object(adapter, "handle_existing_database"),
-            patch.object(adapter, "_cleanup_empty_tables_if_needed") as mock_cleanup,
         ):
             adapter.create_connection()
 
-        mock_cleanup.assert_called_once_with(mock_client)
+        mock_client.delete_table.assert_not_called()
 
 
 class TestCloudParquetSources:

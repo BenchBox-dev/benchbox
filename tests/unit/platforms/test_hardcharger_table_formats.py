@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.hardcharger import HardchargerAdapter, HardchargerExtensionUnavailable
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -59,7 +60,7 @@ def views(server: Server) -> list[str]:
 
 def test_parquet_sources_become_views_over_read_parquet(tmp_path: Path) -> None:
     part = tmp_path / "nation.parquet"
-    part.touch()
+    part.write_bytes(b"data")
     server = Server(rows=25)
     adapter = adapter_with(server)
     counts, _, _ = adapter.create_external_tables(stub_benchmark({"nation": part}), Mock(), tmp_path)
@@ -115,7 +116,8 @@ def test_extension_is_installed_when_load_fails(tmp_path: Path) -> None:
 
     server = Installing()
     adapter_with(server).create_external_tables(stub_benchmark({"nation": root}), Mock(), tmp_path)
-    assert server.sent[:3] == ["LOAD delta", "INSTALL delta", "LOAD delta"]
+    extension_statements = [sql for sql in server.sent if sql.startswith(("LOAD", "INSTALL"))]
+    assert extension_statements == ["LOAD delta", "INSTALL delta", "LOAD delta"]
 
 
 def test_missing_server_extension_is_an_explicit_error(tmp_path: Path) -> None:
@@ -129,7 +131,7 @@ def test_missing_server_extension_is_an_explicit_error(tmp_path: Path) -> None:
 
 def test_existing_views_are_replaced_but_tables_are_never_dropped(tmp_path: Path) -> None:
     part = tmp_path / "nation.parquet"
-    part.touch()
+    part.write_bytes(b"data")
     server = Server(relations={"nation": "VIEW"})
     adapter_with(server).create_external_tables(stub_benchmark({"nation": part}), Mock(), tmp_path)
     assert len(views(server)) == 1
@@ -144,7 +146,7 @@ def test_existing_views_are_replaced_but_tables_are_never_dropped(tmp_path: Path
 
 def test_unreadable_sources_are_rejected_before_any_statement(tmp_path: Path) -> None:
     server = Server()
-    with pytest.raises(expected_exception=FileNotFoundError, match="missing"):
+    with pytest.raises(expected_exception=ConfigurationError, match="missing"):
         adapter_with(server).create_external_tables(
             stub_benchmark({"nation": tmp_path / "missing.parquet"}), Mock(), tmp_path
         )

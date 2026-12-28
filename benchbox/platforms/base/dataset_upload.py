@@ -4,11 +4,12 @@ import hashlib
 import json
 import logging
 import re
+import stat
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
@@ -31,23 +32,29 @@ def is_upload_location(location: str, root: str, table: str) -> bool:
     )
 
 
+class StoredFile(NamedTuple):
+    size: int
+    identity: str | int | None = None
+
+    def is_unchanged(self, current: StoredFile | None) -> bool:
+        return current is not None and current.size == self.size and self.identity in (None, current.identity)
+
+
 class UploadTarget(Protocol):
     def upload_file(self, local_path: Path, remote_path: str) -> object: ...
 
-    def file_exists(self, remote_path: str) -> bool: ...
-
-    def list_sizes(self, prefix: str = "") -> dict[str, int]: ...
+    def list_stored_files(self, prefix: str = "") -> dict[str, StoredFile]: ...
 
     def read_file(self, remote_path: str) -> bytes: ...
 
 
 def read_manifest(
-    target: UploadTarget, sizes: Mapping[str, int], fingerprint: str
-) -> tuple[dict[str, Any], dict[str, int]]:
+    target: UploadTarget, stored: Mapping[str, StoredFile], fingerprint: str
+) -> tuple[dict[str, Any], dict[str, StoredFile]]:
     if not _FINGERPRINT.fullmatch(fingerprint):
         raise ValueError("a fingerprint is 16 lowercase hexadecimal characters")
     marker = f"{fingerprint}/{MARKER_FILENAME}"
-    if marker not in sizes:
+    if marker not in stored:
         raise ValueError(f"there is no {MARKER_FILENAME} manifest")
     try:
         manifest = json.loads(target.read_file(marker))
@@ -60,15 +67,20 @@ def read_manifest(
     tables = manifest.get("tables")
     if not isinstance(tables, dict):
         raise ValueError("the manifest has no table list")
-    listed: dict[str, int] = {}
+    listed: dict[str, StoredFile] = {}
     for table, entry in tables.items():
         files = entry.get("files") if isinstance(entry, dict) else None
         if not isinstance(files, dict):
             raise ValueError(f"the manifest has no file list for table {table!r}")
+        identities = entry.get("identities", {})
+        if not isinstance(identities, dict):
+            raise ValueError(f"the manifest has an invalid identity list for table {table!r}")
         for name in (table, *files):
             if not _is_inside(name):
                 raise ValueError(f"the manifest has an unsafe path {name!r}")
-        listed.update({f"{fingerprint}/{table}/{name}": size for name, size in files.items()})
+        listed.update(
+            {f"{fingerprint}/{table}/{name}": StoredFile(size, identities.get(name)) for name, size in files.items()}
+        )
     return manifest, listed
 
 
@@ -78,30 +90,39 @@ def _is_inside(path: object) -> bool:
     return all(part not in ("", ".") for part in path.split("/"))
 
 
-def _holds_dataset(sizes: Mapping[str, int], fingerprint: str, expected: Mapping[str, int]) -> bool:
+def _list_dataset(target: UploadTarget, fingerprint: str, expected: Mapping[str, int]) -> dict[str, StoredFile]:
+    stored = target.list_stored_files(fingerprint)
     known = {f"{fingerprint}/{MARKER_FILENAME}", *expected}
-    extra = sorted(path for path, size in sizes.items() if size and path not in known)
+    extra = sorted(path for path, file in stored.items() if file.size and path not in known)
     if extra:
         raise ConfigurationError(
             f"Dataset folder {fingerprint} holds {len(extra)} file(s) BenchBox did not upload, which queries could "
             f"read as data: {', '.join(extra[:5])}. Remove them, then run again."
         )
-    return all(sizes.get(path) == size for path, size in expected.items())
+    return stored
 
 
-def _is_uploaded(target: UploadTarget, fingerprint: str, expected: Mapping[str, int]) -> bool:
-    if not target.file_exists(f"{fingerprint}/{MARKER_FILENAME}"):
+def _is_uploaded(
+    target: UploadTarget, stored: Mapping[str, StoredFile], fingerprint: str, expected: Mapping[str, int]
+) -> bool:
+    if f"{fingerprint}/{MARKER_FILENAME}" not in stored:
         return False
-    sizes = target.list_sizes(fingerprint)
     try:
-        _, listed = read_manifest(target, sizes, fingerprint)
+        _, listed = read_manifest(target, stored, fingerprint)
     except ValueError as error:
         logger.warning(f"Uploading dataset {fingerprint} again: {error}")
         return False
-    if listed == expected and _holds_dataset(sizes, fingerprint, expected):
-        return True
-    logger.warning(f"Uploading dataset {fingerprint} again: files are missing or have the wrong size")
-    return False
+    if {path: file.size for path, file in listed.items()} != expected or not all(
+        file.is_unchanged(stored.get(path)) for path, file in listed.items()
+    ):
+        logger.warning(f"Uploading dataset {fingerprint} again: files are missing or changed after the upload")
+        return False
+    unidentified = sum(file.identity is None for file in listed.values())
+    if unidentified:
+        logger.warning(
+            f"Dataset {fingerprint} has {unidentified} file(s) without a recorded identity, compared by size only"
+        )
+    return True
 
 
 def upload_dataset(
@@ -158,7 +179,8 @@ def upload_dataset(
         for table, files in table_files.items()
         for relative_path, size in files.items()
     }
-    if not force and _is_uploaded(target, fingerprint, expected):
+    stored = _list_dataset(target, fingerprint, expected)
+    if not force and _is_uploaded(target, stored, fingerprint, expected):
         logger.info(f"Dataset {fingerprint} is already uploaded, skipping upload")
         return table_uris, False
 
@@ -166,7 +188,8 @@ def upload_dataset(
     for table, files in tables.items():
         for local_path, relative_path in files:
             target.upload_file(local_path, f"{fingerprint}/{table}/{relative_path}")
-    if not _holds_dataset(target.list_sizes(fingerprint), fingerprint, expected):
+    stored = _list_dataset(target, fingerprint, expected)
+    if any(path not in stored or stored[path].size != size for path, size in expected.items()):
         raise RuntimeError(f"Dataset folder {fingerprint} changed while BenchBox was uploading it. Run again.")
 
     marker = {
@@ -184,6 +207,11 @@ def upload_dataset(
                 "row_count": row_counts[table],
                 "metadata_location": metadata_locations.get(table),
                 "files": table_files[table],
+                "identities": {
+                    name: identity
+                    for name in table_files[table]
+                    if (identity := stored[f"{fingerprint}/{table}/{name}"].identity) is not None
+                },
             }
             for table, uri in table_uris.items()
         },
@@ -202,12 +230,45 @@ def dataset_identity(benchmark: Any) -> tuple[str, float | None]:
     ) else scale
 
 
-def table_source_files(paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
+def refuse_ignored_sources(table: str, file_format: str, ignored: Sequence[object]) -> None:
+    if ignored:
+        raise ConfigurationError(
+            f"Table '{table}' mixes data sources. Loading it as {file_format} would leave out "
+            f"{', '.join(map(str, ignored))}. Keep one Delta table, one Iceberg table, or files of one format that "
+            "are named the same way."
+        )
+
+
+def _is_readable_source(path: Path) -> bool:
+    try:
+        found = path.stat()
+    except OSError:
+        return False
+    return stat.S_ISDIR(found.st_mode) or found.st_size > 0
+
+
+def require_source_files(table: str, paths: Sequence[Path]) -> None:
+    unusable = [str(path) for path in paths if not _is_readable_source(path)]
+    if unusable:
+        raise ConfigurationError(
+            f"Table '{table}' lists {len(unusable)} source file(s) that are missing or empty: "
+            f"{', '.join(unusable[:5])}. Generate the data again, or remove them from the list."
+        )
+
+
+def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
+    require_source_files(table, paths)
     directory = next((path for path in paths if (path / "_delta_log").is_dir() or is_iceberg_directory(path)), None)
     if directory is None:
-        return "parquet", [(path, path.name) for path in paths if path.suffix.lower() == ".parquet"], None
-    file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
-    return file_format, directory_files(directory), directory
+        file_format = "parquet"
+        files = [(path, path.name) for path in paths if path.suffix.lower() == ".parquet"]
+        ignored = [path for path in paths if path.suffix.lower() != ".parquet"] if files else []
+    else:
+        file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
+        files = directory_files(directory)
+        ignored = [path for path in paths if not path.is_relative_to(directory)]
+    refuse_ignored_sources(table, file_format, ignored)
+    return file_format, files, directory
 
 
 def directory_files(directory: Path) -> list[tuple[Path, str]]:

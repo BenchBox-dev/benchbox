@@ -2,17 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from benchbox.core.native_parts import PartSetError, require_verified_part_set
-from benchbox.utils.part_publication import is_part_set
 
 
-def verified_part_set_in(output_dir: Path) -> bool:
-    if not is_part_set(output_dir):
-        return False
-    require_verified_part_set(output_dir)
-    return True
+def verified_part_set_in(output_dir: Path, *, manifest: dict[str, Any] | None = None) -> bool:
+    return require_verified_part_set(output_dir, manifest=manifest)
 
 
 def refuse_part_set_rewrite(output_dir: Path, issues: Sequence[str] = ()) -> NoReturn:

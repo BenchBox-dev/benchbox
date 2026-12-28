@@ -7,11 +7,12 @@ from __future__ import annotations
 import csv
 import logging
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
-from benchbox.core.benchmark_mixins import duckdb_insert_from_csv
+from benchbox.core.benchmark_mixins import duckdb_insert_from_csv, load_planned_table, open_delimited, plan_table_loads
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.core.tsbs_devops.generator import TSBSDevOpsDataGenerator
 from benchbox.core.tsbs_devops.queries import TSBSDevOpsQueryManager
@@ -182,6 +183,9 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
         logger.info("Loading TSBS DevOps data into database...")
 
+        table_order = ["tags", "cpu", "mem", "disk", "net"]
+        plan = plan_table_loads(connection, self.tables, table_order)
+
         try:
             schema_sql = self.get_create_tables_sql(dialect="standard", include_constraints=False)
             if ";" in schema_sql:
@@ -196,23 +200,25 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             logger.error(f"Failed to create database schema: {e}")
             raise
 
-        table_order = ["tags", "cpu", "mem", "disk", "net"]
         total_rows = 0
         loaded_tables = 0
 
         for table_name in table_order:
-            if table_name not in self.tables:
+            if table_name not in plan:
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+            file_format, data_files = plan[table_name]
+            if not data_files:
+                logger.warning(f"Skipping {table_name} - data file does not exist: {self.tables[table_name]}")
                 continue
 
             try:
                 logger.info(f"Loading data for {table_name}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                load_delimited = partial(self._load_table_data, connection, table_name)
+                rows_loaded = load_planned_table(
+                    connection, self, table_name, file_format, data_files, load_delimited, skip_header=True
+                )
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -243,7 +249,7 @@ class TSBSDevOpsBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
 
         rows_loaded = 0
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f)
             next(reader, None)
 

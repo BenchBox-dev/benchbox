@@ -16,8 +16,8 @@ from benchbox.core.runner.runner import (
     LifecyclePhases,
     _attach_datagen_version,
     _ensure_data_generated,
-    _populated_tables_are_valid,
     _validate_manifest_if_present,
+    evaluate_dataset_reuse,
     run_benchmark_lifecycle,
 )
 from benchbox.core.schemas import BenchmarkConfig
@@ -199,14 +199,17 @@ def test_tpchavoc_declares_tpch_data_source_and_attaches_hash(
     assert BENCHMARK_METADATA["tpchavoc"]["data_source"] == "tpch"
     assert benchmark.get_data_source_benchmark() == "tpch"
 
-    (tmp_path / "nation.tbl").write_bytes(b"0|ALGERIA|0|comment|\n")
+    tables = {}
+    for table in ("region", "nation", "supplier", "customer", "part", "partsupp", "orders", "lineitem"):
+        (tmp_path / f"{table}.tbl").write_bytes(b"0|ALGERIA|0|comment|\n")
+        tables[table] = {"formats": {"tbl": [{"path": f"{table}.tbl", "size_bytes": 21, "row_count": 1}]}}
     manifest = {
         "version": 2,
         "benchmark": "tpch",
         "scale_factor": 0.01,
         "formats": ["tbl"],
         "format_preference": ["tbl"],
-        "tables": {"nation": {"formats": {"tbl": [{"path": "nation.tbl", "size_bytes": 21, "row_count": 1}]}}},
+        "tables": tables,
         **current_datagen_stamp("tpch"),
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
@@ -460,7 +463,8 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
     ext_bench = _Benchmark()
     ext_bench.tables = {"date": data_file}
     ext_cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external"})
-    assert _populated_tables_are_valid(ext_bench, ext_cfg) == (True, True)
+    decision = evaluate_dataset_reuse(ext_bench, ext_cfg)
+    assert decision.valid and decision.manifest is not None
 
 
 def test_power_only_run_on_a_fresh_sql_database_attaches_hash(tmp_path: Path) -> None:
@@ -673,7 +677,6 @@ def test_tpcds_obt_format_override_retains_manifest_identity(tmp_path: Path) -> 
 
 
 def test_external_table_singleton_list_matches_manifest_probe(tmp_path: Path) -> None:
-    from benchbox.core.runner.runner import _populated_tables_are_valid
     from benchbox.tpchavoc import TPCHavoc
 
     cached_file = tmp_path / "nation.tbl"
@@ -700,8 +703,8 @@ def test_external_table_singleton_list_matches_manifest_probe(tmp_path: Path) ->
         name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
     )
 
-    usable, reuse = _populated_tables_are_valid(wrapper, config)
-    assert (usable, reuse) == (True, True)
+    decision = evaluate_dataset_reuse(wrapper, config)
+    assert decision.valid and decision.manifest is not None
 
 
 def test_conversion_preserves_tpcds_obt_variant_identity(tmp_path: Path) -> None:
@@ -810,7 +813,6 @@ def test_ensure_data_generated_forces_regen_only_for_unmanifested_or_own_stale_d
 
 
 def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> None:
-    from benchbox.core.runner.runner import _populated_tables_are_valid
     from benchbox.tpchavoc import TPCHavoc
 
     cached_file = tmp_path / "nation.tbl"
@@ -839,8 +841,8 @@ def test_external_table_probe_does_not_mutate_wrapper_tables(tmp_path: Path) -> 
         name="tpchavoc", display_name="TPC-Havoc", scale_factor=0.01, options={"table_mode": "external"}
     )
 
-    usable, reuse = _populated_tables_are_valid(wrapper, config)
-    assert (usable, reuse) == (True, False)
+    decision = evaluate_dataset_reuse(wrapper, config)
+    assert decision.valid and decision.manifest is None
     assert wrapper.tables == {"nation": custom_file}
     assert wrapper._impl.tables == {"nation": custom_file}
 

@@ -37,9 +37,10 @@ backtick code fences for magic mode, and otherwise `*** Update File:`-style
 headers, `[PATH#TAG]` headers with a four-uppercase-hex tag, and `MV DEST` lines for apply-patch
 and hashline. Body text is never read as a target, so a bracketed prose line
 such as `[PLACEHOLDER: ...]` is not a path. Targets with any other URI scheme (`xd://`,
-`local://`, `ssh://`, `conflict://`, `proc://`, `agent://`, `out://`,
-`artifact://`) are not files and are ignored; `./xd://x` is a real relative
-path and is checked.
+`local://`, `ssh://`, `proc://`, `agent://`, `out://`, `artifact://`) are
+ignored; `./xd://x` is a real relative path and is checked. omp's
+`conflict://` targets are ignored too, although writing one edits the
+conflicted file.
 
 The refusal gives the absolute path inside the linked worktree that matches the
 session (by session id), or the cwd's own worktree, or the most recently
@@ -60,7 +61,10 @@ sample payload for each omp edit mode (apply_patch, hashline, patch, replace,
 sloppy, magic).
 
 On an internal error (unparseable payload, git missing or slow) the hook allows
-the call and prints `failed open on internal error`. Failing closed would block
+the call and prints `failed open on internal error` to stderr. The omp module
+passes on the guard's stderr only for a refusal, so omp does not show that
+message. A Git command that exits with an error allows the call silently.
+Failing closed would block
 every edit in every worktree whenever the hook itself breaks; the failing
 preflight below still catches a leaked write. The configured commands also allow
 the call when the script is absent from the checkout the session started in.
@@ -82,8 +86,11 @@ reviewed change. Any other file under `.codex/`, `.omp/hooks/` or
 Gaps: shell commands (`bash`, `sed -i`, `cat >`), `eval` cells and `lsp`
 renames are not inspected; a hook only
 runs from a checkout that already contains it, so a primary clone behind
-`origin/develop` has none until it is updated; the Codex trust
-prompt can be declined. The preflight below is the backstop for all of these.
+`origin/develop` has none until it is updated; omp looks for hooks only in the
+`.omp` folder of the directory it starts in, so a session started in a
+subfolder has none; the Codex trust
+prompt can be declined. The preflight below is the backstop for all of these,
+within the limits listed under "The check".
 `BENCHBOX_AGENT_PRIMARY_CLONE`, a test override, points both the hook and the
 preflight at another worktree of the same repository. They honour it only when
 it names a worktree that `git worktree list` reports; any other value, such as

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextlib
-import json
 import logging
 import os
 import time
@@ -9,7 +8,6 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
@@ -35,6 +33,7 @@ from benchbox.core.contracts import (
     as_statistics_phase_runner,
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
+from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
 from benchbox.core.loaded_tables import require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
@@ -59,7 +58,9 @@ from benchbox.core.schemas import (
     RunConfig,
     SystemProfile,
 )
+from benchbox.core.tpch.schema import TABLES as TPCH_TABLES
 from benchbox.core.validation import ValidationResult
+from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 
 try:
@@ -88,9 +89,9 @@ from benchbox.platforms.dataframe.benchmark_mixin import (
     refuse_insufficient_generation_memory,
 )
 from benchbox.utils.cloud_storage import CloudStagingPath, create_path_handler, is_cloud_path
-from benchbox.utils.datagen_backend import NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
+from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, NATIVE_SYNTHETIC_BENCHMARKS, resolve_bound_backend
 from benchbox.utils.datagen_contract import bundle_contract_record
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, layout_requested, load_manifest, read_source_manifest
 from benchbox.utils.dialect_utils import (
     SqlTranslationOutcome,
     sql_translation_context,
@@ -98,7 +99,7 @@ from benchbox.utils.dialect_utils import (
 )
 from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
-from benchbox.utils.native_datagen import recorded_parquet_output
+from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
     owned_table_paths,
     record_replaceable_files,
@@ -574,29 +575,10 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
     return table_stats
 
 
-def _resolve_effective_table_format(
-    manifest: Mapping[str, Any],
-    manifest_path: Any,
-    config_options: Mapping[str, Any],
-    *,
-    benchmark: Any,
-    platform_name: str | None = None,
-    platform_config: Mapping[str, Any] | None = None,
-) -> str | None:
+def _resolve_effective_table_format(config_options: Mapping[str, Any], source: Any | None) -> str | None:
     requested = config_options.get("table_format")
     if isinstance(requested, str) and requested.strip():
         return requested.strip().lower()
-    if not platform_name:
-        return None
-    normalized_platform = str(platform_name).strip().lower()
-    if not normalized_platform or normalized_platform == "data_only":
-        return None
-    tables = manifest.get("tables")
-    if not isinstance(tables, Mapping) or not tables or manifest_path is None:
-        return None
-    source = _resolve_loader_source(
-        benchmark, manifest_path.parent, config_options, normalized_platform, platform_config
-    )
     selected_formats = set(source.table_formats.values()) if source else set()
     if "parquet" in selected_formats:
         return "parquet"
@@ -609,9 +591,13 @@ def _resolve_loader_source(
     benchmark: Any,
     data_dir: Any,
     config_options: Mapping[str, Any],
-    platform_name: str,
+    platform_name: str | None,
     platform_config: Mapping[str, Any] | None,
+    manifest: dict[str, Any] | None = None,
 ) -> Any | None:
+    platform_name = str(platform_name or "").strip().lower()
+    if platform_name in {"", "data_only"}:
+        return None
     try:
         from benchbox.platforms.base.data_loading import DataSourceResolver
 
@@ -621,32 +607,30 @@ def _resolve_loader_source(
             platform_config=platform_config,
             requested_format=config_options.get("table_format"),
         )
-        return resolver.resolve(benchmark, data_dir)
+        return resolver.resolve(benchmark, data_dir, manifest)
     except Exception as exc:
         logger.debug("could not resolve the files the platform loads: %s", exc)
         return None
 
 
 def _loaded_entries_valid(
-    manifest: dict[str, Any],
-    output_dir: Any,
-    probe: SimpleNamespace,
-    config_options: Mapping[str, Any],
-    platform_name: str | None,
-    platform_config: Mapping[str, Any] | None,
+    manifest: dict[str, Any], output_dir: Any, source: Any | None, requested_format: str | None
 ) -> bool:
-    normalized_platform = str(platform_name or "").strip().lower()
-    if normalized_platform in {"", "data_only"}:
-        return True
-    source = _resolve_loader_source(probe, output_dir, config_options, normalized_platform, platform_config)
-    if source is None:
-        return True
+    from benchbox.utils.datagen_manifest import get_table_files
 
+    loaded = set(_loaded_paths(source)) if source else set()
+    for table in manifest.get("tables", {}):
+        entries = get_table_files(manifest, table, requested_format) or get_table_files(manifest, table)
+        for entry in entries:
+            if not _validate_manifest_entry(entry, output_dir, table):
+                return False
+            if loaded:
+                loaded.discard(os.path.abspath(str(output_dir.joinpath(entry["path"]))))
+    if not loaded:
+        return True
     listed = _listed_entries(manifest, output_dir)
     return all(
-        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0])
-        for path in _loaded_paths(source)
-        if path in listed
+        _validate_manifest_entry(listed[path][1], output_dir, listed[path][0]) for path in loaded if path in listed
     )
 
 
@@ -749,20 +733,15 @@ def _attach_datagen_version(
         manifest_path = output_dir.joinpath("_datagen_manifest.json")
         if not hasattr(manifest_path, "exists") or not manifest_path.exists():
             return result
-        import json as _json
-
-        with manifest_path.open("r", encoding="utf-8") as handle:
-            manifest = _json.load(handle)
+        manifest = load_manifest(manifest_path)
         config_options = (getattr(config, "options", None) or {}) if config is not None else {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
-        effective_table_format = _resolve_effective_table_format(
-            manifest,
-            manifest_path,
-            config_options,
-            benchmark=benchmark,
-            platform_name=getattr(result, "platform", None),
-            platform_config=platform_config,
-        )
+        source = None
+        if manifest.get("tables") and not config_options.get("table_format"):
+            source = _resolve_loader_source(
+                benchmark, output_dir, config_options, getattr(result, "platform", None), platform_config
+            )
+        effective_table_format = _resolve_effective_table_format(config_options, source)
         if not manifest_datagen_is_current(
             manifest,
             expected_backend=bound_backend.name,
@@ -810,8 +789,7 @@ def _pre_run_data_stamp(benchmark: Any, established: bool, table_format: str | N
         from benchbox.utils.datagen_version import manifest_datagen_is_current
 
         manifest_path = benchmark.output_dir.joinpath("_datagen_manifest.json")
-        with manifest_path.open("r", encoding="utf-8") as handle:
-            manifest = json.load(handle)
+        manifest = load_manifest(manifest_path)
         pre_run_backend = resolve_bound_backend(benchmark)
         if not manifest_datagen_is_current(
             manifest,
@@ -1897,13 +1875,15 @@ def _requested_table_format(adapter: Any | None, options: Mapping[str, Any]) -> 
 
 
 def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any], table_mode: str) -> str | None:
+    if adapter is None:
+        return None
     table_format_raw = options.get("table_format")
     table_format: str | None = None
     if isinstance(table_format_raw, str) and table_format_raw.strip():
         table_format = table_format_raw.strip().lower()
 
     if table_format:
-        from benchbox.platforms.base.format_capabilities import get_supported_formats
+        from benchbox.platforms.base.format_capabilities import get_supported_formats, unverified_support_note
 
         platform_name = getattr(adapter, "platform_name", "unknown")
         supported = get_supported_formats(
@@ -1916,6 +1896,8 @@ def _resolve_lifecycle_table_format(adapter: Any | None, options: dict[str, Any]
                 f"Platform '{platform_name}' does not support table format '{table_format}'. "
                 f"Supported formats: {supported}"
             )
+        if note := unverified_support_note(platform_name, table_format):
+            logger.warning(note)
 
     return table_format
 
@@ -2000,15 +1982,13 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 
-def _refuse_unsupported_layout(
-    benchmark: Any, test_type: str, database_config: Any, platform_adapter: Any, platform_name: str | None
+def _refuse_unsupported_request(
+    benchmark: Any, benchmark_config: BenchmarkConfig, platform_name: str | None, options: dict[str, Any]
 ) -> None:
-    if test_type == "data_only":
-        return
-    from benchbox.core.run_service import refuse_organized_parquet
+    from benchbox.core.run_service import refuse_organized_parquet, refuse_unsupported_pgvector_input
 
-    mode = "dataframe" if _is_dataframe_adapter(platform_adapter) else getattr(database_config, "execution_mode", None)
-    refuse_organized_parquet(platform_name, mode, benchmark)
+    refuse_organized_parquet(platform_name, benchmark, requested_format=options.get("table_format"))
+    refuse_unsupported_pgvector_input(platform_name, benchmark, options, getattr(benchmark_config, "queries", None))
 
 
 def run_benchmark_lifecycle(
@@ -2053,22 +2033,25 @@ def run_benchmark_lifecycle(
     needs_data = test_type != "data_only"
     datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
     target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
-    _refuse_unsupported_layout(benchmark, test_type, database_config, platform_adapter, target_platform_name)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
-    configure_adapter = partial(
-        _configure_lifecycle_adapter,
-        database_config=database_config,
-        platform_config=platform_config,
-        benchmark=benchmark,
-        benchmark_config=benchmark_config,
-        validation_opts=validation_opts,
-        verbosity_settings=verbosity_settings,
-        table_mode=table_mode,
-    )
+    adapter = platform_adapter
+    is_dataframe_adapter = False
     attaches_tables = False
-    if needs_data and table_mode == "external":
-        platform_adapter, _ = configure_adapter(platform_adapter)
-        attaches_tables = getattr(platform_adapter, "attaches_external_tables", False) is True
+    table_format = None
+    if needs_data:
+        _refuse_unsupported_request(benchmark, benchmark_config, target_platform_name, options_map)
+        adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
+            platform_adapter,
+            database_config,
+            platform_config,
+            benchmark,
+            benchmark_config,
+            validation_opts,
+            verbosity_settings,
+            table_mode,
+        )
+        table_format = _resolve_lifecycle_table_format(adapter, options_map, table_mode)
+        attaches_tables = table_mode == "external" and getattr(adapter, "attaches_external_tables", False) is True
     if (needs_data or phases.generate) and not attaches_tables:
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
@@ -2079,7 +2062,7 @@ def run_benchmark_lifecycle(
             output_dir_handler=output_dir_handler,
             monitor=monitor,
             validation_records=validation_records,
-            before_generate=_dataframe_generation_guard(platform_adapter, benchmark, benchmark_config),
+            before_generate=_dataframe_generation_guard(adapter, benchmark, benchmark_config),
             platform_name=target_platform_name,
             platform_config=platform_config,
         )
@@ -2094,10 +2077,6 @@ def run_benchmark_lifecycle(
             validation_records=validation_records,
             execution_context=execution_context,
         )
-
-    options = getattr(benchmark_config, "options", {}) or {}
-
-    adapter, is_dataframe_adapter = configure_adapter(platform_adapter)
 
     qualification = None
     if phases.qualify:
@@ -2134,7 +2113,7 @@ def run_benchmark_lifecycle(
                     platform_config=platform_config,
                     validation_opts=validation_opts,
                     table_mode=table_mode,
-                    options=options,
+                    options=options_map,
                     verbosity_settings=verbosity_settings,
                     monitor=monitor,
                     output_root=output_root,
@@ -2192,11 +2171,9 @@ def run_benchmark_lifecycle(
             load_started_at,
         )
 
-    table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
-
     run_config = _build_run_config_from_options(
         benchmark_config=benchmark_config,
-        options=options,
+        options=options_map,
         platform_config=platform_config,
         database_config=database_config,
         validation_opts=validation_opts,
@@ -2204,7 +2181,7 @@ def run_benchmark_lifecycle(
         test_type=test_type,
         table_format=table_format,
         table_format_compression=_loaded_table_codec(
-            benchmark, options, getattr(adapter, "platform_name", None), platform_config
+            benchmark, options_map, getattr(adapter, "platform_name", None), platform_config
         ),
         gather_statistics=phases.statistics,
     )
@@ -2238,7 +2215,7 @@ def run_benchmark_lifecycle(
                 benchmark_config=benchmark_config,
                 system_profile=system_profile,
                 run_config=run_config,
-                options=options,
+                options=options_map,
                 phases=phases,
                 verbosity_settings=verbosity_settings,
                 monitor=monitor,
@@ -2423,6 +2400,59 @@ def _temporary_force_regenerate(benchmark: Any, enabled: bool) -> Iterator[None]
                 target.force_regenerate = previous
 
 
+@dataclass(frozen=True)
+class ReuseDecision:
+    valid: bool
+    reason: str
+    presence: ManifestPresence = "missing"
+    manifest: dict[str, Any] | None = None
+    resolved_tables: dict[str, Any] | None = None
+    summary: dict[str, Any] | None = None
+
+
+def evaluate_dataset_reuse(
+    benchmark: Any,
+    config: BenchmarkConfig,
+    *,
+    quiet: bool = False,
+    manifest: dict[str, Any] | None = None,
+    platform_name: str | None = None,
+    platform_config: Mapping[str, Any] | None = None,
+) -> ReuseDecision:
+    options = getattr(config, "options", None) or {}
+    if options.get("force_regenerate"):
+        return ReuseDecision(False, "regeneration requested")
+    output_dir = getattr(benchmark, "output_dir", None)
+    tables = getattr(benchmark, "tables", None)
+    external = str(options.get("table_mode") or "native").lower() == "external"
+    if tables:
+        if not _table_mapping_paths_exist(tables, allow_cloud_uris=external):
+            return ReuseDecision(False, "populated benchmark tables are missing or stale")
+        if not output_dir:
+            return ReuseDecision(True, "caller supplied tables")
+    valid, manifest, presence = _validate_manifest_if_present(
+        benchmark,
+        config,
+        quiet=quiet or bool(tables),
+        manifest=manifest,
+        platform_name=platform_name,
+        platform_config=platform_config,
+    )
+    probe = SimpleNamespace(output_dir=output_dir, tables=None)
+    summary = None
+    if valid:
+        requested_format = str(options.get("table_format") or "").lower() or None
+        summary = _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
+    if tables and (not valid or _normalize_table_mapping(tables) != _normalize_table_mapping(probe.tables)):
+        if external:
+            return ReuseDecision(True, "caller supplied external tables", presence)
+        return ReuseDecision(False, "populated benchmark tables are missing or stale", presence)
+    if not valid:
+        reason = "manifest is missing" if presence == "missing" else "manifest is invalid or stale"
+        return ReuseDecision(False, reason, presence)
+    return ReuseDecision(True, "current manifest", presence, manifest, probe.tables, summary)
+
+
 def _ensure_data_generated(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2437,77 +2467,52 @@ def _ensure_data_generated(
     native_backend = resolve_bound_backend(benchmark, options).is_native
     force_regenerate_flag = bool(options.get("force_regenerate"))
     no_regenerate_flag = bool(options.get("no_regenerate"))
-    populated_tables_invalid = False
     output_dir = getattr(benchmark, "output_dir", None)
-    part_set = _guard_part_set(output_dir, force_regenerate_flag)
+    validate_generation_layout(benchmark)
+    recorded = (read_source_manifest(output_dir) or None) if isinstance(output_dir, Path) else None
+    part_set = _guard_part_set(output_dir, force_regenerate_flag, recorded)
     if isinstance(output_dir, Path):
         remove_superseded_tables(output_dir)
 
-    if getattr(benchmark, "tables", None) and not force_regenerate_flag:
-        tables_usable, tables_reuse_manifest = _populated_tables_are_valid(
-            benchmark,
-            config,
-            platform_name=platform_name,
-            platform_config=platform_config,
-        )
-        if tables_usable:
-            _run_ensure_auxiliary_hook(benchmark)
-            return False, tables_reuse_manifest
-        populated_tables_invalid = True
-        _forbid_regeneration(
-            output_dir, part_set, no_regenerate_flag, "populated benchmark tables are missing or stale"
-        )
-        emit("⚠️ Populated benchmark tables are missing or stale; regenerating benchmark data")
-
-    manifest_valid = False
-    manifest_presence: ManifestPresence = "missing"
-    manifest_data: dict | None = None
-
-    if output_dir and not force_regenerate_flag and not populated_tables_invalid:
-        manifest_valid, manifest_data, manifest_presence = _validate_manifest_if_present(
-            benchmark,
-            config,
-            quiet=no_regenerate_flag or part_set,
-            platform_name=platform_name,
-            platform_config=platform_config,
-        )
-        if manifest_valid:
-            summary = _populate_tables_from_manifest(benchmark, manifest_data)
-            if summary:
-                _emit_manifest_reuse_message(benchmark, summary)
-
-            _run_ensure_auxiliary_hook(benchmark)
-
-            return False, True
-
-    _forbid_regeneration(
-        output_dir,
-        part_set,
-        no_regenerate_flag and not force_regenerate_flag,
-        "manifest is missing" if manifest_presence == "missing" else "manifest is invalid or stale",
+    decision = evaluate_dataset_reuse(
+        benchmark,
+        config,
+        quiet=no_regenerate_flag or part_set,
+        manifest=recorded,
+        platform_name=platform_name,
+        platform_config=platform_config,
     )
+    populated = bool(getattr(benchmark, "tables", None))
+    if decision.valid:
+        if not populated and decision.resolved_tables:
+            target = getattr(benchmark, "__dict__", {}).get("_impl", benchmark)
+            target.tables = decision.resolved_tables
+            if decision.summary:
+                _emit_manifest_reuse_message(benchmark, decision.summary)
+        _run_ensure_auxiliary_hook(benchmark)
+        return False, decision.manifest is not None
 
-    if manifest_presence != "missing" and not manifest_valid:
+    _forbid_regeneration(output_dir, part_set, no_regenerate_flag and not force_regenerate_flag, decision.reason)
+    if populated and not force_regenerate_flag:
+        emit("⚠️ Populated benchmark tables are missing or stale; regenerating benchmark data")
+    elif decision.presence != "missing":
         emit("⚠️ Manifest validation failed; regenerating benchmark data")
 
+    if before_generate is not None:
+        before_generate()
     replaced = _replaceable_tables(output_dir)
     if isinstance(output_dir, Path):
         record_superseded_tables(output_dir)
-    if before_generate is not None:
-        before_generate()
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
     missing_manifest_with_files = False
-    if output_dir and manifest_presence == "missing":
+    if output_dir and decision.presence == "missing":
         output_path = Path(output_dir)
         if output_path.is_dir():
             missing_manifest_with_files = any(output_path.iterdir())
     should_force_regen = (
-        force_regenerate_flag
-        or populated_tables_invalid
-        or (manifest_presence == "present" and not manifest_valid)
-        or missing_manifest_with_files
+        force_regenerate_flag or populated or decision.presence == "present" or missing_manifest_with_files
     )
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
@@ -2544,8 +2549,8 @@ def _replaceable_tables(output_dir: Any) -> dict[str, set[str]]:
     return owned
 
 
-def _guard_part_set(output_dir: Any, force_regenerate: bool) -> bool:
-    if not (isinstance(output_dir, Path) and verified_part_set_in(output_dir)):
+def _guard_part_set(output_dir: Any, force_regenerate: bool, manifest: dict[str, Any] | None = None) -> bool:
+    if not (isinstance(output_dir, Path) and verified_part_set_in(output_dir, manifest=manifest)):
         return False
     if force_regenerate:
         refuse_part_set_rewrite(output_dir, ["--force was requested"])
@@ -2557,40 +2562,6 @@ def _forbid_regeneration(output_dir: Any, part_set: bool, no_regenerate: bool, r
         refuse_part_set_rewrite(output_dir, [reason])
     if no_regenerate:
         raise RuntimeError(f"no_regenerate is set but {reason}")
-
-
-def _populated_tables_are_valid(
-    benchmark: Any,
-    config: BenchmarkConfig,
-    *,
-    platform_name: str | None = None,
-    platform_config: Mapping[str, Any] | None = None,
-) -> tuple[bool, bool]:
-    tables = getattr(benchmark, "tables", None)
-    table_mode = str((getattr(config, "options", {}) or {}).get("table_mode", "native") or "native").lower()
-    if not tables or not _table_mapping_paths_exist(tables, allow_cloud_uris=table_mode == "external"):
-        return False, False
-
-    output_dir = getattr(benchmark, "output_dir", None)
-    if not output_dir:
-        return True, False
-
-    manifest_valid, manifest_data, _manifest_presence = _validate_manifest_if_present(
-        benchmark,
-        config,
-        quiet=True,
-        platform_name=platform_name,
-        platform_config=platform_config,
-    )
-    if not manifest_valid or manifest_data is None:
-        return (True, False) if table_mode == "external" else (False, False)
-
-    manifest_probe = SimpleNamespace(output_dir=output_dir, tables=None)
-    _populate_tables_from_manifest(manifest_probe, manifest_data)
-    reuse = _normalize_table_mapping(tables) == _normalize_table_mapping(manifest_probe.tables)
-    if table_mode == "external":
-        return True, reuse
-    return reuse, reuse
 
 
 def _table_mapping_paths_exist(value: Any, *, allow_cloud_uris: bool = False) -> bool:
@@ -2662,8 +2633,7 @@ def _load_manifest_data(output_dir: Any, manifest: dict | None) -> dict | None:
     manifest_path = output_dir.joinpath("_datagen_manifest.json")
     if not hasattr(manifest_path, "exists") or not manifest_path.exists():
         return None
-    with manifest_path.open("r") as handle:
-        return json.load(handle)
+    return load_manifest(manifest_path)
 
 
 def _resolve_manifest_entry_paths(output_dir: Any, table: str, entries: list[dict[str, Any]]) -> list[Any]:
@@ -2813,6 +2783,32 @@ def _manifest_matches_effective_configuration(
     return manifest_matches_compression(manifest, expected_compression)
 
 
+def _recorded_selection_is_configured(benchmark: Any, manifest: Mapping[str, Any]) -> bool:
+    selection = manifest.get("native_table_selection")
+    if not selection:
+        return True
+    implementation = getattr(benchmark, "_impl", benchmark)
+    configured = getattr(implementation, "_get_active_tables", None)
+    return callable(configured) and set(selection) == set(configured())
+
+
+def _absent_requested_tables(benchmark: Any, manifest: Mapping[str, Any], selected: Any = None) -> list[str]:
+    if str(manifest.get("benchmark", "")).lower() == "tpcdi":
+        return []
+    implementation = getattr(benchmark, "_impl", benchmark)
+    configured = getattr(implementation, "_get_active_tables", None)
+    if isinstance(selected, Mapping) and selected:
+        requested = selected
+    elif callable(configured):
+        requested = configured()
+    elif getattr(benchmark, "get_data_source_benchmark", lambda: None)() == "tpch":
+        requested = [table.name for table in TPCH_TABLES]
+    else:
+        requested = expected_table_names(benchmark) or []
+    present = {str(name).lower() for name in manifest.get("tables") or {}}
+    return sorted({str(name).lower() for name in requested} - present)
+
+
 def _validate_manifest_if_present(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2820,6 +2816,7 @@ def _validate_manifest_if_present(
     quiet: bool = False,
     platform_name: str | None = None,
     platform_config: Mapping[str, Any] | None = None,
+    manifest: dict[str, Any] | None = None,
 ) -> tuple[bool, dict | None, ManifestPresence]:
     try:
         output_dir = getattr(benchmark, "output_dir", None)
@@ -2836,8 +2833,7 @@ def _validate_manifest_if_present(
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
             return False, None, "present"
-        with manifest_path.open("r") as f:
-            manifest = json.load(f)
+        manifest = manifest or load_manifest(manifest_path)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
@@ -2847,29 +2843,29 @@ def _validate_manifest_if_present(
         if float(manifest.get("scale_factor", -1)) != float(config.scale_factor):
             return False, None, "foreign"
 
-        if manifest.get("native_table_selection"):
+        if not _recorded_selection_is_configured(benchmark, manifest):
             logger.warning("Cached data holds only the tables %s; regenerating", manifest["native_table_selection"])
+            return False, None, "present"
+        external = str((config.options or {}).get("table_mode") or "").lower() == "external"
+        selected = getattr(benchmark, "tables", None) if external else None
+        if absent := _absent_requested_tables(benchmark, manifest, selected):
+            logger.warning("Cached data lacks the tables %s; regenerating", absent)
             return False, None, "present"
 
         from benchbox.utils.datagen_version import describe_datagen_staleness
 
         config_options = getattr(config, "options", None) or {}
         bound_backend = resolve_bound_backend(benchmark, config_options)
+        cached_fallback = not config_options.get("datagen_backend_explicit") and holds_synthetic_fallback(manifest)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
         _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
-        expected_table_format = _resolve_effective_table_format(
-            manifest,
-            manifest_path,
-            config_options,
-            benchmark=probe,
-            platform_name=platform_name,
-            platform_config=platform_config,
-        )
+        source = _resolve_loader_source(probe, output_dir, config_options, platform_name, platform_config, manifest)
+        expected_table_format = _resolve_effective_table_format(config_options, source)
         reason = describe_datagen_staleness(
             manifest,
             benchmark=manifest_benchmark,
-            expected_backend=bound_backend.name,
+            expected_backend=NATIVE_BACKEND_NAME if cached_fallback else bound_backend.name,
             expected_table_format=expected_table_format,
         ) or _cached_format_unusable(
             manifest,
@@ -2890,20 +2886,13 @@ def _validate_manifest_if_present(
                 emit("Cached data configuration differs from this benchmark; regenerating (as if --force datagen)")
             return False, None, "present"
 
-        from benchbox.utils.datagen_manifest import get_table_files
-
-        tables = manifest.get("tables", {}) or {}
-        for table_name in tables.keys():
-            entries = get_table_files(manifest, table_name, requested_format) or get_table_files(manifest, table_name)
-            for entry in entries:
-                if not _validate_manifest_entry(entry, output_dir, table_name):
-                    return False, None, "present"
-
-        if not _loaded_entries_valid(manifest, output_dir, probe, config_options, platform_name, platform_config):
+        if not _loaded_entries_valid(manifest, output_dir, source, requested_format):
+            return False, None, "present"
+        if _check_table_directory_collisions(output_dir, manifest.get("tables") or {}):
             return False, None, "present"
 
-        if _check_table_directory_collisions(output_dir, tables):
-            return False, None, "present"
+        if cached_fallback:
+            settle_source_binding(getattr(benchmark, "_impl", benchmark), synthetic=True)
 
         return True, manifest, "present"
     except Exception:

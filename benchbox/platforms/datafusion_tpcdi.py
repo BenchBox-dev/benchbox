@@ -56,16 +56,17 @@ def _csv_schema(spec: IngestSpec) -> pa.Schema:
     return pa.schema(fields)
 
 
-def _snapshot(frame: DataFrame) -> list[list[pa.RecordBatch]]:
+def _snapshot(frame: DataFrame, declared: pa.Schema | None = None) -> list[list[pa.RecordBatch]]:
     import pyarrow as pa
 
     schema = frame.schema()
+    target = schema if declared is None else declared
     partitions = [
-        [pa.RecordBatch.from_arrays(batch.columns, schema=schema) for batch in partition]
+        [pa.RecordBatch.from_arrays(batch.columns, schema=schema).cast(target) for batch in partition]
         for partition in frame.collect_partitioned()
         if partition
     ]
-    return partitions or [[pa.RecordBatch.from_pylist([], schema=schema)]]
+    return partitions or [[pa.RecordBatch.from_pylist([], schema=target)]]
 
 
 def _bound_ctas(
@@ -174,9 +175,16 @@ class DataFusionTPCDIHooks(TPCDIHooks):
     def publish(self, connection: DataFusionConnectionCompat, swaps: Mapping[str, str]) -> None:
         from datafusion.catalog import Schema
 
+        targets = {table.lower(): clone.lower() for table, clone in swaps.items()}
+        messages = targets.pop(SHARED_APPEND_TABLE, None)
+        for table, clone in targets.items():
+            declared = connection.table(table).schema()
+            rebuilt = connection.table(clone)
+            if rebuilt.schema() != declared:
+                batches = _snapshot(rebuilt, declared)
+                connection.deregister_table(clone)
+                connection.register_record_batches(clone, batches)
         with self._visibility_lock:
-            targets = {table.lower(): clone.lower() for table, clone in swaps.items()}
-            messages = targets.pop(SHARED_APPEND_TABLE, None)
             catalog = connection.catalog()
             current = catalog.schema()
             published = Schema.memory_schema()

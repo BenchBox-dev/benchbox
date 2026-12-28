@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pyarrow.parquet as pq
@@ -17,7 +18,7 @@ from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_ge
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.platforms.duckdb import DuckDBAdapter
-from benchbox.utils import datagen_manifest, native_datagen
+from benchbox.utils import datagen_manifest, native_datagen, organized_publication
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
@@ -96,7 +97,11 @@ class _LibraryCalls:
 
 
 def _data_files(directory: Path) -> set[Path]:
-    return {path for path in directory.rglob("*") if path.is_file() and path.name != MANIFEST_FILENAME}
+    return {
+        path
+        for path in directory.rglob("*")
+        if path.is_file() and path.name != MANIFEST_FILENAME and path.suffix != ".lock"
+    }
 
 
 @pytest.mark.parametrize("name, scale, options", BENCHMARKS, ids=[case[0] for case in BENCHMARKS])
@@ -462,9 +467,12 @@ def test_a_direct_generator_call_replaces_converted_tables(tmp_path: Path) -> No
     assert not _generate(other, tmp_path)[0]
 
 
-@pytest.mark.parametrize("stop_at", ["write_native_tables", "remove_replaced_files"])
+@pytest.mark.parametrize(
+    ("module", "stop_at", "old_table_remains"),
+    [(organized_publication, "remove_replaced_files", True), (native_datagen, "write_native_tables", False)],
+)
 def test_an_interrupted_switch_away_from_converted_tables_recovers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_at: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module: ModuleType, stop_at: str, old_table_remains: bool
 ) -> None:
     pytest.importorskip("deltalake")
     parquet = _config("tpch", 0.01, parquet=True)
@@ -475,10 +483,10 @@ def test_an_interrupted_switch_away_from_converted_tables_recovers(
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(native_datagen, stop_at, stop)
+        patch.setattr(module, stop_at, stop)
         with pytest.raises(KeyboardInterrupt):
             _generate(parquet, tmp_path)
-    assert (tmp_path / "orders" / "_delta_log").is_dir()
+    assert (tmp_path / "orders" / "_delta_log").is_dir() is old_table_remains
     assert _generate(parquet, tmp_path)[0]
     assert not (tmp_path / "orders").exists()
     assert not (tmp_path / REPLACED_FILES_FILENAME).exists()
@@ -521,18 +529,26 @@ def _convert_without_file_lists(root: Path, table_format: str) -> None:
     for table in manifest["tables"].values():
         for entry in table["formats"][table_format]:
             del entry["metadata"]["directory_files"]
+            (root / entry["path"] / f".benchbox-{table_format}.json").unlink(missing_ok=True)
     (root / MANIFEST_FILENAME).write_text(json.dumps(manifest))
 
 
 @pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
-def test_an_unchanged_conversion_without_a_recorded_file_list_is_replaced(
+def test_an_unverifiable_legacy_conversion_can_be_moved_aside_once(
     tmp_path: Path, table_format: str, module: str
 ) -> None:
     pytest.importorskip(module)
     _convert_without_file_lists(tmp_path, table_format)
-    assert _generate(_config("tpch", 0.01, parquet=True), tmp_path)[0]
+    config = _config("tpch", 0.01, parquet=True)
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        _generate(config, tmp_path)
+    backup = tmp_path / "saved"
+    backup.mkdir()
+    for table in _manifest(tmp_path)["tables"]:
+        (tmp_path / table).rename(backup / table)
+    assert _generate(config, tmp_path)[0]
     assert (tmp_path / "lineitem.parquet").is_file()
-    assert not (tmp_path / "lineitem").exists()
+    assert (backup / "lineitem").is_dir()
 
 
 @pytest.mark.parametrize("link", [False, True])

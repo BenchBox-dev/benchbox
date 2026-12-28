@@ -40,6 +40,7 @@ DOMAIN_JOBS = {
     "integration": "t3:integration",
     "parity": "t3:parity",
     "sqlglot-generator": "t3:sqlglot-generator",
+    "oldest-table-readers": "t3:oldest-table-readers",
 }
 
 _PINNED_ACTION = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
@@ -481,6 +482,35 @@ def test_quarantine_detect_step_gates_environment_setup(tmp_path: Path, has_mark
     assert len(gated_steps) == 5
     for step in gated_steps:
         assert "steps.detect.outputs.has_tests == 'true'" in str(step.get("if", ""))
+
+
+def test_cedardb_failure_upload_keeps_stream_evidence_without_credentials(tmp_path: Path) -> None:
+    steps = _steps(_load()["jobs"]["fullspec-cedardb"])
+    stage = next(step for step in steps if step.get("id") == "stage-cedardb-failures")
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    failed = tmp_path / "Developer/benchmark_runs/results/failed"
+    failed.mkdir(parents=True)
+    source = failed / "tpcds_sf1_cedardb_sql_20261223_030459_1b2df91f.failed.json"
+    query = {"id": "81", "stream": 7, "rows": 0, "error": "login failed: password=not-public"}
+    payload = {"result": {"queries": [query], "platform": {"password": "not-public"}}}
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    (failed / source.name.replace("cedardb", "duckdb")).write_text("{}", encoding="utf-8")
+    assert stage["if"] == "failure()" and upload["if"] == "always()" and steps.index(stage) < steps.index(upload)
+    result = _run_workflow_script(
+        f'uv() {{ shift 3; "{sys.executable}" -; }}\n' + stage["run"],
+        tmp_path,
+        {"HOME": str(tmp_path), "PYTHONPATH": str(REPO_ROOT)},
+    )
+    assert result.returncode == 0, result.stderr
+    paths = [
+        path for pattern in upload["with"]["path"].splitlines() for path in tmp_path.glob(pattern.removeprefix("~/"))
+    ]
+    [diagnostic] = paths
+    assert diagnostic.name == source.name
+    text = diagnostic.read_text(encoding="utf-8")
+    assert "not-public" not in text
+    saved = json.loads(text)["result"]["queries"][0]
+    assert (saved["id"], saved["stream"], saved["rows"]) == ("81", 7, 0)
 
 
 def test_every_domain_job_uploads_artifacts() -> None:

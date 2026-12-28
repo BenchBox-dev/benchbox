@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from contextlib import ExitStack
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import directory_file_states, file_sha256, layout_requested
+from benchbox.utils.datagen_manifest import file_sha256, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -30,16 +31,19 @@ from benchbox.utils.format_converters import (
     ParquetConverter,
     VortexConverter,
 )
+from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.native_datagen import (
     DELIMITED_EXTENSIONS,
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
+    publish_native_tables,
     validate_native_parquet_request,
     vector_row_group_layout,
-    write_native_tables,
+    written_by_benchbox,
 )
-from benchbox.utils.organized_publication import claim_table_directory
+from benchbox.utils.organized_publication import owned_table_paths, publishing_files
+from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +122,20 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
+        target_dir = (options.output_dir if options else None) or output_dir
+        with ExitStack() as locks:
+            for directory in sorted({output_dir.resolve(), target_dir.resolve()}):
+                locks.enter_context(dataset_lock(directory))
+            return self._convert_tables(manifest_path, output_dir, target_format, schemas, options)
+
+    def _convert_tables(
+        self,
+        manifest_path: Path,
+        output_dir: Path,
+        target_format: str,
+        schemas: dict[str, dict[str, Any]],
+        options: ConversionOptions | None,
+    ) -> dict[str, ConversionResult]:
         logger.info(f"Loading manifest: {manifest_path}")
         manifest = load_manifest(manifest_path)
 
@@ -142,6 +160,7 @@ class FormatConversionOrchestrator:
         results = {}
         tables_list = list(manifest.tables.keys())
         total_tables = len(tables_list)
+        refuse_repeated_sources({name: self._get_source_files(manifest, name, output_dir) for name in tables_list})
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
@@ -185,8 +204,8 @@ class FormatConversionOrchestrator:
                 manifest, table_name, output_dir, source_entries, table_options, physical_options
             ):
                 continue
-            if in_place:
-                self._prepare_in_place(manifest, manifest_path, table_name, None if results else target_key)
+            if in_place and not results and self._withdraw_dataset_stamp(manifest, target_key):
+                write_manifest(manifest, manifest_path)
             results[table_name] = self._convert_table(
                 converter,
                 manifest,
@@ -206,13 +225,6 @@ class FormatConversionOrchestrator:
             self._stamp_converted_dataset(manifest, results, target_key, base_options)
             write_manifest(manifest, manifest_path)
         return results
-
-    def _prepare_in_place(
-        self, manifest: ManifestV2, manifest_path: Path, table_name: str, stamped_format: str | None
-    ) -> None:
-        if stamped_format is not None and self._withdraw_dataset_stamp(manifest, stamped_format):
-            write_manifest(manifest, manifest_path)
-        claim_table_directory(manifest_path.parent / table_name, _recorded_directory_files(manifest, table_name))
 
     @staticmethod
     def _withdraw_dataset_stamp(manifest: ManifestV2, target_format: str) -> bool:
@@ -280,24 +292,36 @@ class FormatConversionOrchestrator:
         position: str,
         directory: Path,
     ) -> ConversionResult:
-        before = directory_file_states(directory)
-        recorded = _recorded_directory_files(manifest, table_name)
+        writes_folder = isinstance(converter, (DeltaConverter, IcebergConverter, DuckLakeConverter)) or (
+            isinstance(converter, ParquetConverter) and bool(options.partition_cols)
+        )
         if options.expected_row_count is None:
             source_row_count = self._get_source_row_count(manifest, table_name)
             if source_row_count is not None:
                 options = replace(options, expected_row_count=source_row_count)
         try:
-            result = converter.convert(source_files=source_files, table_name=table_name, schema=schema, options=options)
+            if writes_folder:
+                result = converter.convert(
+                    source_files=source_files, table_name=table_name, schema=schema, options=options
+                )
+            else:
+                target_dir = directory.parent
+                name = f"{table_name}.{'parquet' if isinstance(converter, ParquetConverter) else 'vortex'}"
+                with publishing_files(target_dir, _owned_files(target_dir, [name]), [name]) as work:
+                    result = converter.convert(
+                        source_files=source_files,
+                        table_name=table_name,
+                        schema=schema,
+                        options=replace(options, output_dir=work),
+                    )
+                result.output_files = [target_dir / path.name for path in result.output_files]
+        except DatagenBackendError:
+            raise
         except Exception as e:
             logger.error(f"[{position}] ✗ Failed to convert {table_name}: {e}")
             raise RuntimeError(f"Conversion failed for table {table_name}") from e
         if physical_options is not None:
             result.conversion_options["physical_options"] = physical_options
-        result.metadata["directory_files"] = sorted(
-            name
-            for name, state in directory_file_states(directory).items()
-            if name in recorded or before.get(name) != state
-        )
         compression_info = f"{result.compression_ratio:.2f}x" if result.compression_ratio > 0 else "N/A"
         logger.info(
             f"[{position}] ✓ Converted {table_name}: {result.row_count:,} rows, compression: {compression_info}"
@@ -398,7 +422,9 @@ class FormatConversionOrchestrator:
         output_dir: Path,
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
-        generation = write_native_tables(
+        target_dir = options.output_dir or output_dir
+        names = [f"{table}.parquet" for table in manifest.tables]
+        generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
                 manifest.scale_factor,
@@ -407,8 +433,10 @@ class FormatConversionOrchestrator:
                 table_format="parquet",
                 compression=options.compression or "none",
             ),
-            options.output_dir or output_dir,
+            target_dir,
+            _owned_files(target_dir, names),
             tables=manifest.extra_fields.get("native_table_selection"),
+            expected=names,
         )
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
@@ -756,14 +784,12 @@ class FormatConversionOrchestrator:
             )
 
 
-def _recorded_directory_files(manifest: ManifestV2, table_name: str) -> set[str]:
-    return {
-        name
-        for entries in manifest.tables[table_name].formats.values()
-        for entry in entries
-        if entry.path == table_name
-        for name in entry.metadata.get("directory_files", ())
-    }
+def _owned_files(target_dir: Path, names: list[str]) -> dict[str, set[str]]:
+    owned = owned_table_paths(target_dir, read_source_manifest(target_dir))
+    for name in names:
+        if written_by_benchbox(target_dir / name):
+            owned.setdefault(name.rpartition(".")[0], set()).add(name)
+    return owned
 
 
 def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:

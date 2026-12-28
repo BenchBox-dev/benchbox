@@ -20,6 +20,7 @@ class VisualizationOptions:
     show_costs: bool = True
     max_depth: int | None = None
     compact: bool = False
+    source_platform: str | None = None
 
 
 def _format_truncated_list(label: str, items: list[str], max_display: int = 3) -> list[str]:
@@ -29,6 +30,21 @@ def _format_truncated_list(label: str, items: list[str], max_display: int = 3) -
     if len(items) > max_display:
         lines.append(f"  ... and {len(items) - max_display} more")
     return lines
+
+
+def _inline_filter(operator: LogicalOperator) -> str | None:
+    expressions = operator.filter_expressions
+    if expressions and len(expressions) == 1 and len(expressions[0]) < 40:
+        return expressions[0]
+    return None
+
+
+def _inline_aggregations(operator: LogicalOperator) -> str | None:
+    functions = operator.aggregation_functions
+    if not functions or len(functions) > 2:
+        return None
+    joined = ", ".join(functions)
+    return joined if len(joined) < 40 else None
 
 
 _MAX_JOIN_CONDITIONS = 5
@@ -72,30 +88,41 @@ def _format_row_count(rows: float) -> str:
     return f"{int(rows):,}" if float(rows).is_integer() else f"{rows:,}"
 
 
-def _format_measured_values(operator: LogicalOperator) -> str:
+def _mark_wrapper_steps(operator: LogicalOperator, wrappers: set[int]) -> None:
     phys = operator.physical_operator
-    props = (phys.properties if phys else None) or {}
+    if phys and phys.operator_type in {"Custom Scan", "Custom Scan (DuckDBScan)"}:
+        wrappers.add(id(operator))
+    for child in operator.children:
+        _mark_wrapper_steps(child, wrappers)
+        if id(child) in wrappers:
+            wrappers.add(id(operator))
 
+
+def _format_measured_values(operator: LogicalOperator, platform: str, is_wrapper: bool) -> str:
+    phys = operator.physical_operator
+    props = (phys.properties if phys else None) or operator.properties or {}
+    rows = props.get("actual_rows", props.get("cardinality"))
     seconds = props.get("timing")
-    if seconds is not None:
-        rows = props.get("cardinality")
-        parts = [f"rows={_format_row_count(rows)}"] if rows is not None else []
-        parts.append(f"time={seconds * 1000:.3f} ms (step only, all threads)")
-        return f"  | actual: {', '.join(parts)}"
-
     loops = props.get("actual_loops")
+    ms = props.get("actual_time")
+    if rows is None and seconds is None and ms is None and loops is None:
+        return ""
+    if is_wrapper:
+        return "  | actual: embedded execution not shown"
     if loops == 0:
         return "  | actual: never executed"
+
     parts = []
-    if props.get("actual_rows") is not None:
-        parts.append(f"rows={_format_row_count(props['actual_rows'])} per loop")
-    if props.get("actual_time") is not None:
-        parts.append(f"time={props['actual_time']:.3f} ms per loop (incl. child steps)")
-    if not parts:
-        return ""
+    if rows is not None:
+        unit = " per loop" if loops is not None else ""
+        parts.append(f"rows={_format_row_count(rows)}{unit}")
+    if seconds is not None and platform in {"duckdb", "gizmosql"}:
+        parts.append(f"time={seconds * 1000:.3f} ms (step only, all threads)")
+    if ms is not None and platform in {"postgresql", "postgres"}:
+        parts.append(f"time={ms:.3f} ms per loop (incl. child steps)")
     if loops is not None:
         parts.append(f"loops={_format_row_count(loops)}")
-    return f"  | actual: {', '.join(parts)}"
+    return f"  | actual: {', '.join(parts)}" if parts else ""
 
 
 def _fmt_left_right(label: str, d: dict) -> str:
@@ -148,7 +175,8 @@ class QueryPlanVisualizer:
         lines = []
 
         lines.append(f"Query Plan: {plan.query_id}")
-        lines.append(f"Platform: {plan.platform}")
+        platform = self.options.source_platform or plan.platform
+        lines.append(f"Platform: {platform}")
 
         if self.options.show_costs and (plan.estimated_cost or plan.estimated_rows):
             cost_str = f"Cost: {plan.estimated_cost:.2f}" if plan.estimated_cost else ""
@@ -162,7 +190,14 @@ class QueryPlanVisualizer:
 
         lines.append("")
 
-        tree_lines = self._render_operator_tree(plan.logical_root, prefix="", is_last=True)
+        engine = platform.lower().replace("-", "_")
+        wrappers = None
+        if engine in {"pg_duckdb", "pg_mooncake"}:
+            wrappers = set()
+            _mark_wrapper_steps(plan.logical_root, wrappers)
+            engine = "postgresql"
+
+        tree_lines = self._render_operator_tree(plan.logical_root, engine, wrappers)
         lines.extend(tree_lines)
 
         return "\n".join(lines)
@@ -185,7 +220,7 @@ class QueryPlanVisualizer:
         count_operators(plan.logical_root)
 
         lines = []
-        lines.append(f"Query: {plan.query_id} ({plan.platform})")
+        lines.append(f"Query: {plan.query_id} ({self.options.source_platform or plan.platform})")
         lines.append(f"Total Operators: {sum(operator_counts.values())}")
         lines.append(f"Max Depth: {max_depth}")
 
@@ -280,6 +315,8 @@ class QueryPlanVisualizer:
     def _render_operator_tree(
         self,
         operator: LogicalOperator,
+        platform: str,
+        wrappers: set[int] | None,
         prefix: str = "",
         is_last: bool = True,
         depth: int = 0,
@@ -290,7 +327,8 @@ class QueryPlanVisualizer:
         lines = []
 
         connector = "└── " if is_last else "├── "
-        line = f"{prefix}{connector}{self._format_operator(operator)}{_format_measured_values(operator)}"
+        measured = _format_measured_values(operator, platform, wrappers is not None and id(operator) in wrappers)
+        line = f"{prefix}{connector}{self._format_operator(operator)}{measured}"
         lines.append(line)
 
         if self.options.show_properties and not self.options.compact:
@@ -305,6 +343,8 @@ class QueryPlanVisualizer:
                 child_is_last = i == len(operator.children) - 1
                 child_lines = self._render_operator_tree(
                     child,
+                    platform,
+                    wrappers,
                     prefix=f"{prefix}{extension}",
                     is_last=child_is_last,
                     depth=depth + 1,
@@ -324,15 +364,11 @@ class QueryPlanVisualizer:
         if operator.join_type:
             details.append(f"type={get_join_type_str(operator.join_type)}")
 
-        if operator.filter_expressions and len(operator.filter_expressions) == 1:
-            expr = operator.filter_expressions[0]
-            if len(expr) < 40:
-                details.append(f"filter='{expr}'")
+        if (expr := _inline_filter(operator)) is not None:
+            details.append(f"filter='{expr}'")
 
-        if operator.aggregation_functions and len(operator.aggregation_functions) <= 2:
-            aggs = ", ".join(operator.aggregation_functions)
-            if len(aggs) < 40:
-                details.append(f"aggs=[{aggs}]")
+        if (aggs := _inline_aggregations(operator)) is not None:
+            details.append(f"aggs=[{aggs}]")
 
         detail_str = f" ({', '.join(details)})" if details else ""
         return f"{op_type}{detail_str}"
@@ -342,12 +378,20 @@ class QueryPlanVisualizer:
 
         if operator.join_conditions:
             props.extend(_format_join_conditions(operator.join_conditions))
-        if operator.filter_expressions and len(operator.filter_expressions) > 1:
+        if operator.filter_expressions and _inline_filter(operator) is None:
             props.extend(_format_truncated_list("Filters", operator.filter_expressions))
-        if operator.aggregation_functions and len(operator.aggregation_functions) > 2:
+        if operator.aggregation_functions and _inline_aggregations(operator) is None:
             props.extend(_format_truncated_list("Aggregations", operator.aggregation_functions))
+        if operator.group_by_keys:
+            props.extend(_format_truncated_list("Group Keys", operator.group_by_keys))
+        if operator.projection_expressions:
+            props.extend(_format_truncated_list("Projection", operator.projection_expressions))
         if operator.sort_keys:
             props.extend(_format_truncated_list("Sort Keys", operator.sort_keys))
+        if operator.limit_count is not None:
+            props.append(f"Limit: {operator.limit_count}")
+        if operator.offset_count is not None:
+            props.append(f"Offset: {operator.offset_count}")
 
         if self.options.show_physical and operator.physical_operator:
             props.extend(self._format_physical_properties(operator.physical_operator))
@@ -377,8 +421,8 @@ def render_plan(plan: QueryPlanDAG, options: VisualizationOptions | None = None)
     return visualizer.render_plan(plan)
 
 
-def render_summary(plan: QueryPlanDAG) -> str:
-    visualizer = QueryPlanVisualizer()
+def render_summary(plan: QueryPlanDAG, options: VisualizationOptions | None = None) -> str:
+    visualizer = QueryPlanVisualizer(options)
     return visualizer.render_summary(plan)
 
 

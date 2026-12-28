@@ -14,7 +14,7 @@ from benchbox.core.platform_config import get_platform_config
 from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
-from benchbox.platforms.base.dataset_upload import is_upload_location, upload_dataset
+from benchbox.platforms.base.dataset_upload import is_upload_location, table_source_files, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
 
 pytestmark = [
@@ -113,6 +113,7 @@ def test_marker_is_written_last_and_completes_an_interrupted_upload(tmp_path):
     assert marker["created_by"] == "test-spark"
     lineitem = marker["tables"]["lineitem"]
     assert Path(lineitem.pop("location").removeprefix("file://")) == folder
+    assert lineitem.pop("identities").keys() == lineitem["files"].keys()
     assert lineitem == {
         "row_count": None,
         "metadata_location": None,
@@ -166,22 +167,97 @@ def test_an_interrupted_forced_upload_is_not_reused(tmp_path):
     assert _rows(folder) == ["1|", "2|"]
 
 
-@pytest.mark.parametrize("force", [False, True])
-def test_a_stray_file_stops_the_run_instead_of_being_read_as_data(tmp_path, force):
+@pytest.mark.parametrize(
+    ("force", "interrupted"),
+    [(False, False), (True, False), (False, True)],
+    ids=["reuse", "forced", "interrupted"],
+)
+def test_a_stray_file_stops_the_run_before_anything_is_written(tmp_path, force, interrupted):
     staging = CountingStaging(tmp_path / "staging")
     source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
     folder = _stage(staging, source)["lineitem"]
+    if interrupted:
+        (folder.parent / "_benchbox.json").unlink()
     (folder / "stray.tbl").write_text("9|\n", encoding="utf-8")
+    staging.uploads.clear()
     with pytest.raises(ConfigurationError, match=r"did not upload.*stray\.tbl"):
         _stage(staging, source, force=force)
+    assert staging.uploads == []
+
+
+def _replace(path: Path, text: str) -> None:
+    written = path.stat().st_mtime_ns + 1_000_000_000
+    path.write_bytes(text.encode())
+    os.utime(path, ns=(written, written))
+
+
+def test_a_file_changed_to_the_same_size_is_uploaded_again(tmp_path):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
+    folder = _stage(staging, source)["lineitem"]
+    _replace(folder / "lineitem.tbl", "9|\n")
+
+    assert _stage(staging, source)["lineitem"] == folder
+    assert _rows(folder) == ["1|"]
+
+
+def test_a_manifest_without_identities_is_reused_by_size(tmp_path, caplog):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"lineitem.tbl": "1|\n"})
+    folder = _stage(staging, source)["lineitem"]
+    marker = folder.parent / "_benchbox.json"
+    manifest = json.loads(marker.read_text(encoding="utf-8"))
+    manifest["tables"]["lineitem"].pop("identities", None)
+    marker.write_text(json.dumps(manifest), encoding="utf-8")
+    _replace(folder / "lineitem.tbl", "1|\n")
+    staging.uploads.clear()
+
+    _stage(staging, source)
+    assert staging.uploads == []
+    assert "compared by size only" in caplog.text
+
+    _replace(folder / "lineitem.tbl", "1|2|\n")
+    _stage(staging, source)
+    assert _rows(folder) == ["1|"]
+
+
+def test_relocated_files_are_compared_with_what_was_uploaded(tmp_path):
+    staging = CountingStaging(tmp_path / "staging")
+    source = _source(tmp_path / "source", {"v1.metadata.json": "local"})
+
+    def relocate(table, uri):
+        directory = _source(tmp_path / "relocated", {"v1.metadata.json": uri})
+        return [(directory / "v1.metadata.json", "metadata/v1.metadata.json")], f"{uri}metadata/v1.metadata.json"
+
+    def upload():
+        uris, uploaded = upload_dataset(
+            staging,
+            root_uri=staging.config.uri,
+            benchmark="tpch",
+            scale=1.0,
+            file_format="iceberg",
+            platform_name="test",
+            tables={"lineitem": [(source / "v1.metadata.json", "metadata/v1.metadata.json")]},
+            relocate=relocate,
+        )
+        return uris["lineitem"], uploaded
+
+    uri, uploaded = upload()
+    assert uploaded
+    assert upload() == (uri, False)
+
+    metadata = Path(uri.removeprefix("file://")) / "metadata" / "v1.metadata.json"
+    _replace(metadata, "x" * len(uri))
+    assert upload() == (uri, True)
+    assert metadata.read_text(encoding="utf-8") == uri
 
 
 def test_a_file_removed_during_upload_never_gets_a_manifest(tmp_path):
     staging = CountingStaging(tmp_path / "staging")
     source = _source(tmp_path / "source", {"lineitem.tbl.1": "1|\n", "lineitem.tbl.2": "2|\n"})
-    listing = staging.list_sizes
+    listing = staging.list_stored_files
     with (
-        patch.object(staging, "list_sizes", lambda prefix="": dict(list(listing(prefix).items())[1:])),
+        patch.object(staging, "list_stored_files", lambda prefix="": dict(list(listing(prefix).items())[1:])),
         pytest.raises(RuntimeError, match="changed while"),
     ):
         _stage(staging, source)
@@ -257,6 +333,53 @@ def test_generation_manifest_supplies_digests_and_row_counts(tmp_path):
 def test_table_without_files_is_refused(tmp_path):
     with pytest.raises(ConfigurationError, match="lineitem"):
         _stage(CountingStaging(tmp_path / "staging"), _source(tmp_path / "source", {}))
+
+
+def _table_folder(path: Path, file_format: str) -> Path:
+    if file_format == "delta":
+        _source(path / "_delta_log", {"00000000000000000000.json": "{}"})
+    else:
+        _source(path / "metadata", {"v1.metadata.json": "{}"})
+    return _source(path, {"part-0.parquet": "a"})
+
+
+@pytest.mark.parametrize("file_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("folder_first", [True, False])
+def test_a_table_folder_beside_other_files_is_refused(tmp_path, file_format, folder_first):
+    folder = _table_folder(tmp_path / "orders", file_format)
+    extra = _source(tmp_path / "more", {"extra.parquet": "b"}) / "extra.parquet"
+    with pytest.raises(ConfigurationError, match=r"'orders'.*extra\.parquet"):
+        table_source_files("orders", [folder, extra] if folder_first else [extra, folder])
+
+
+@pytest.mark.parametrize("second_format", ["delta", "iceberg"])
+def test_two_table_folders_for_one_table_are_refused(tmp_path, second_format):
+    first = _table_folder(tmp_path / "first", "delta")
+    second = _table_folder(tmp_path / "second", second_format)
+    with pytest.raises(ConfigurationError, match=r"'orders'.*second"):
+        table_source_files("orders", [first, second])
+
+
+def test_parquet_beside_another_file_type_is_refused(tmp_path):
+    source = _source(tmp_path / "source", {"orders.parquet": "a", "orders.tbl": "b"})
+    with pytest.raises(ConfigurationError, match=r"'orders'.*orders\.tbl"):
+        table_source_files("orders", [source / "orders.parquet", source / "orders.tbl"])
+
+
+@pytest.mark.parametrize("file_format", ["delta", "iceberg"])
+def test_a_table_folder_listed_with_its_own_files_is_read_once(tmp_path, file_format):
+    folder = _table_folder(tmp_path / "orders", file_format)
+    found, files, directory = table_source_files("orders", [folder, folder / "part-0.parquet"])
+    assert (found, directory) == (file_format, folder)
+    assert sorted(name for _, name in files) == sorted(
+        path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()
+    )
+
+
+def test_parquet_shards_are_all_kept(tmp_path):
+    source = _source(tmp_path / "source", {"orders_0.parquet": "a", "orders_1.PARQUET": "b"})
+    paths = sorted(source.iterdir())
+    assert table_source_files("orders", paths) == ("parquet", [(path, path.name) for path in paths], None)
 
 
 def test_force_upload_reaches_the_adapter():
