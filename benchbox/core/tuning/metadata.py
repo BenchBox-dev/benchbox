@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import sys
+from collections.abc import Callable
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -102,6 +103,39 @@ def _driver_paramstyle(connection: Any) -> str | None:
             if isinstance(style, str):
                 return style
     return None
+
+
+def is_spark_session(connection: Any) -> bool:
+    return hasattr(connection, "sql") and not any(
+        hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
+    )
+
+
+def _run_on_cursor(connection: Any, sql: str) -> Any:
+    cursor = connection.cursor()
+    cursor.execute(sql)
+    if (err := failed_platform_error(cursor)) is not None:
+        raise RuntimeError(f"Tuning metadata query failed: {err}")
+    return cursor
+
+
+def read_rows(
+    platform_adapter: Any, connection: Any, sql: str, qualify: Callable[[str], str] = lambda sql: sql
+) -> list[tuple]:
+    if hasattr(connection, "cursor"):
+        return _run_on_cursor(connection, sql).fetchall()
+    if hasattr(connection, "execute"):
+        result = connection.execute(sql)
+        if (err := failed_platform_error(result)) is not None:
+            raise RuntimeError(f"Tuning metadata query failed: {err}")
+        return result.fetchall() if hasattr(result, "fetchall") else list(result)
+    if callable(query := getattr(connection, "query", None)):
+        return list(query(qualify(sql)).result())
+    if is_spark_session(connection):
+        return [tuple(row) for row in connection.sql(sql).collect()]
+    if callable(fetch_rows := getattr(platform_adapter, "fetch_rows", None)):
+        return fetch_rows(connection, sql)
+    raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
 
 
 def _first_column(row: Any) -> Any:
@@ -931,7 +965,7 @@ class TuningMetadataManager:
 
         with self._managed_connection() as conn:
             if not hasattr(conn, "cursor"):
-                timestamp = "TIMESTAMP " if self._is_spark_session(conn) else ""
+                timestamp = "TIMESTAMP " if is_spark_session(conn) else ""
                 rows = ", ".join(
                     f"({self._format_literal(record.table_name)}, {self._format_literal(record.tuning_type)}, "
                     f"{self._format_literal(record.column_name)}, {self._format_literal(record.column_order)}, "
@@ -1244,36 +1278,10 @@ class TuningMetadataManager:
             return qualify(sql)
         return sql
 
-    @staticmethod
-    def _is_spark_session(connection: Any) -> bool:
-        return hasattr(connection, "sql") and not any(
-            hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
-        )
-
     def _fetch_all(self, connection, sql: str) -> list[tuple]:
-        if hasattr(connection, "cursor"):
-            return self._run_on_cursor(connection, sql).fetchall()
-        if hasattr(connection, "execute"):
-            result = connection.execute(sql)
-            if (err := failed_platform_error(result)) is not None:
-                raise RuntimeError(f"Tuning metadata query failed: {err}")
-            return result.fetchall() if hasattr(result, "fetchall") else list(result)
-        if callable(query := getattr(connection, "query", None)):
-            return list(query(self._qualify_metadata_read_sql(sql)).result())
-        if self._is_spark_session(connection):
-            return [tuple(row) for row in connection.sql(sql).collect()]
-        if callable(fetch_rows := getattr(self.platform_adapter, "fetch_rows", None)):
-            return fetch_rows(connection, sql)
-        raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
+        return read_rows(self.platform_adapter, connection, sql, self._qualify_metadata_read_sql)
 
     def _fetch_one(self, connection, sql: str) -> Optional[tuple]:
         if hasattr(connection, "cursor"):
-            return self._run_on_cursor(connection, sql).fetchone()
+            return _run_on_cursor(connection, sql).fetchone()
         return next(iter(self._fetch_all(connection, sql)), None)
-
-    def _run_on_cursor(self, connection, sql: str) -> Any:
-        cursor = connection.cursor()
-        cursor.execute(sql)
-        if (err := failed_platform_error(cursor)) is not None:
-            raise RuntimeError(f"Tuning metadata query failed: {err}")
-        return cursor

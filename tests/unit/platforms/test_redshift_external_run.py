@@ -92,7 +92,7 @@ class RecordingRedshift(FakeRedshift):
             "INSERT INTO sys_query_history VALUES (?, ?, 'success   ', ?)",
             [query_id, self.cached, planning + self.planning_drift],
         )
-        if "l_discount" in sql.lower():
+        if "l_discount" in sql.lower() and "limit 1" not in sql.lower():
             self.answers.append((sql, self.rows))
             self.q6_ids.append(query_id)
             if not self.cached:

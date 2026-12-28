@@ -866,6 +866,10 @@ class BigQueryAdapter(PlatformAdapter):
             validation_details["integrity_error"] = str(e)
             return "FAILED", validation_details
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        _, _, target = self._lookup_target_table(connection, table)
+        return [(field.name, field.field_type) for field in target.schema] if target is not None else []
+
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:
             resolved_name, _ = self._resolve_target_table(connection, table)

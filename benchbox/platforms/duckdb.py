@@ -1036,10 +1036,10 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                         benchmark_type, query_id, actual_row_count, scale_factor, stream_id
                     )
 
-                from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
+                from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
                 if result_digest_enabled() and stream_id in (None, 0):
-                    result_digest = compute_result_digest(fetched.rows)
+                    result_digest = compute_emitted_result_digest(fetched.rows)
 
             timing_fields = self.timing_fields_for(
                 connection, ledger, rows=fetched.rows, elapsed_seconds=execution_time
@@ -1136,6 +1136,10 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
 
         except Exception as e:
             emit(f"⚠️️  Could not analyze tables: {e}")
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        relation = connection.table(table)
+        return [(name, str(kind)) for name, kind in zip(relation.columns, relation.types, strict=True)]
 
     def get_target_dialect(self) -> str:
         return "duckdb"

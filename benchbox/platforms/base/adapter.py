@@ -5,13 +5,14 @@ import logging
 import threading
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.execution_engine import ExecutionEngineHook
+from benchbox.core.loaded_data import catalog_column_types, money_record, sql_money_type
 from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.core.results.builder import normalize_benchmark_id
@@ -164,6 +165,7 @@ class PlatformAdapter(
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
+    declared_decimal_money_type: str | None = None
     applied_system_defaults: frozenset[str] = frozenset()
     effective_config_fields: frozenset[str] = frozenset()
 
@@ -881,6 +883,18 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
+            execution_metadata["run_config"].update(
+                money_record(
+                    sql_money_type(
+                        benchmark,
+                        benchmark_id,
+                        None if self._post_measurement_contained else connection,
+                        table_stats or (),
+                        self.loaded_column_types,
+                        self.declared_decimal_money_type,
+                    )
+                )
+            )
             self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
             query_generator = resolve_query_generator_provenance(benchmark)
             if query_generator is not None:
@@ -1322,6 +1336,9 @@ class PlatformAdapter(
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
         self._last_per_table_timings = per_table_timings
         return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, tuning_metadata_saved
+
+    def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
+        return catalog_column_types(connection, table)
 
     def cancel_remote_work(self) -> None:
         return None

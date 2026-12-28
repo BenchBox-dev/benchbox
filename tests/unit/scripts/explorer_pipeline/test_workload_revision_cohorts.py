@@ -140,8 +140,8 @@ def test_workload_revision_column_is_absent_before_read_model_23(tmp_path: Path)
 
 
 def test_cohort_key_text_and_snapshot_label_append_workload_revision_only_when_set() -> None:
-    legacy = ("clickbench", 1.0, "power", None, None, None)
-    revised = ("clickbench", 1.0, "power", None, None, CLICKBENCH_Q43_REVISED_WORKLOAD_TAG)
+    legacy = ("clickbench", 1.0, "power", None, None, None, None)
+    revised = ("clickbench", 1.0, "power", None, None, CLICKBENCH_Q43_REVISED_WORKLOAD_TAG, None)
 
     assert cohort_key_text(legacy) == "clickbench/sf1/power"
     assert cohort_key_text(revised) == f"clickbench/sf1/power/{CLICKBENCH_Q43_REVISED_WORKLOAD_TAG}"
@@ -156,6 +156,6 @@ def test_cohort_links_keep_a_plus_in_the_workload_tag() -> None:
     from _project.scripts.explorer_pipeline.pipeline import _cohort_href
 
     tag = "q5-duckdb-hnsw+vector-count-scaled-1536"
-    href = _cohort_href("vector_search", 0.1, "power", None, None, tag)
+    href = _cohort_href("vector_search", 0.1, "power", None, None, tag, None)
 
     assert parse_qs(urlsplit(href).query)["workload"] == [tag]

@@ -11,6 +11,7 @@ from abc import abstractmethod
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.benchmark_loader import COMPLIANCE_GATED_BENCHMARKS
@@ -55,6 +56,7 @@ from benchbox.core.execution_engine import (
     summarize_observed_engines,
 )
 from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.loaded_data import dataframe_money_type, loaded_storage, money_record
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -100,7 +102,7 @@ from benchbox.utils.run_deadline import (
 from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Mapping
 
     from benchbox.core.dataframe.query import DataFrameQuery
     from benchbox.core.results.timer_scope import RequestLedger
@@ -330,6 +332,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     timing_method: int = TIMING_METHOD_LEGACY
     allow_third_party_extensions: bool = False
     supports_dataframe_throughput: bool = False
+    _loaded_storage: Mapping[str, str] = MappingProxyType({})
 
     platform_name: str
     family: str
@@ -620,6 +623,8 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                     )
                     load_time = elapsed_seconds(load_start)
                     logger.info(f"Data loading completed in {load_time:.2f}s")
+                    builder.set_loaded_data(self._loaded_storage)
+                    builder.set_loaded_data(money_record(dataframe_money_type(benchmark, benchmark_config.name, ctx)))
 
                     for table_name, stats in per_table_stats.items():
                         builder.add_table_stats(
@@ -748,6 +753,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             builder.add_execution_metadata(
                 "paired_diagnostics", {"version": 1, "status": "failed", "error_type": type(exc).__name__}
             )
+        builder.set_loaded_data(money_record(dataframe_money_type(benchmark, config.name, ctx)))
         result = builder.build()
         if benchmark_defines_dataframe_hook(benchmark, "finalize_dataframe_result"):
             benchmark.finalize_dataframe_result(result)
@@ -1133,6 +1139,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         loaded = self._load_tables_into_context(
             ctx, data_paths, column_names_map, csv_delimiter, benchmark=benchmark_instance
         )
+        self._loaded_storage = loaded_storage(data_paths)
 
         if hasattr(self, "_fold_write_layout_into_ledger"):
             self._fold_write_layout_into_ledger(getattr(loader, "applied_write_layout", None))

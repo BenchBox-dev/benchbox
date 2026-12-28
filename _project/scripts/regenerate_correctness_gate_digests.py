@@ -14,7 +14,6 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CORRECTNESS_GATE_QUERY_IDS_ENV = "BENCHBOX_CORRECTNESS_GATE_QUERY_IDS"
-EMIT_RESULT_DIGEST_ENV = "BENCHBOX_EMIT_RESULT_DIGEST"
 CLI_MODULE = "benchbox.cli.main"
 
 REFERENCE_PATH = (
@@ -25,7 +24,7 @@ _PROVENANCE_NOTE = (
     "Reference VALUE digests for the bounded correctness-gate TPC-H queries at SF=1 with the "
     "{parameters}. REGENERATE with `make correctness-gate-digests-regen` "
     "(_project/scripts/regenerate_correctness_gate_digests.py), which runs the same gate "
-    "configuration with BENCHBOX_EMIT_RESULT_DIGEST=1 and writes this file -- do NOT hand-copy. "
+    "configuration with BENCHBOX_EMIT_RESULT_DIGEST=legacy and writes this file -- do NOT hand-copy. "
     "This oracle is a REGRESSION SNAPSHOT vs a DuckDB-pinned baseline (it detects change from the "
     "frozen benchbox-on-DuckDB answer), NOT an independent correctness oracle: a conceptual value "
     "bug present at freeze time is enshrined, not caught. The digest is a value+TYPE-rendering "
@@ -48,6 +47,7 @@ def _query_ids() -> list[str]:
 
 def _run_gate(work_dir: Path, query_ids: list[str], seed: int | None) -> dict:
     from benchbox.core.results.loader import find_latest_result
+    from benchbox.core.results.result_digest import EMIT_RESULT_DIGEST_ENV, LEGACY_RESULT_DIGEST_VERSION
 
     command = [
         sys.executable,
@@ -71,7 +71,7 @@ def _run_gate(work_dir: Path, query_ids: list[str], seed: int | None) -> dict:
 
     env = os.environ.copy()
     env["PYTHONUTF8"] = "1"
-    env[EMIT_RESULT_DIGEST_ENV] = "1"
+    env[EMIT_RESULT_DIGEST_ENV] = LEGACY_RESULT_DIGEST_VERSION
     runs_root = work_dir / "benchmark_runs"
     env["BENCHBOX_OUTPUT_DIR"] = str(runs_root)
 

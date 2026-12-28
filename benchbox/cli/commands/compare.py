@@ -1260,12 +1260,19 @@ def _run_file_comparison(
             )
             sys.exit(ExitCode.NOT_COMPARABLE)
 
-    from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
+    from benchbox.core.results.comparison_modes import (
+        IncomparableModesError,
+        bundle_mode_differences,
+        bundle_storage_warning,
+    )
 
     mode_differences = bundle_mode_differences(baseline_raw, current_raw)
     if mode_differences:
         console.print(f"[red]Error: {escape(str(IncomparableModesError(mode_differences)))}[/red]")
         sys.exit(ExitCode.NOT_COMPARABLE)
+
+    if storage_warning := bundle_storage_warning(baseline_raw, current_raw):
+        _print_notice(f"Warning: {storage_warning}", output_format)
 
     comparison = _perform_comparison(
         baseline,
