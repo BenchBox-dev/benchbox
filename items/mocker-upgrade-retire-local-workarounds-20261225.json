@@ -12,6 +12,7 @@
   "acceptance_met": [
     "Decision gate 1: the owner approves the upgrade before anything is installed. It is host-wide and affects every session that uses containers. Upstream checked #106 on container 1.5.0, so container may need upgrading too."
   ],
+  "blocked_reason": "A fresh quiet window with all local users and the release coordinator is required. On 2026-12-28 the release coordinator requested no shared runtime change while release preparation is paused. No upgrade, service restart or existing volume change was made. Reconfirm the window before proceeding.",
   "context": "Checked 2026-12-25: mocker --version 0.7.2, container 1.1.0, latest release v0.9.10 (2026-10-28). Nothing has been tested on a newer version. mocker-compose-up-wait-ignores-healthcheck-20261205 covers the healthcheck wait: test it here first, because the upgrade may make that code change unnecessary.\n\n2026-12-26: the owner approved the upgrade (decision above), so gate 1 is met and this item is ready. Still 0.7.2. Before installing, ask the running sessions whether they use containers, including the one preparing 0.6.1 (release-v0-6-1-decision-20261220), because the upgrade could change its UAT evidence midway. Take a new backup of mcp-local-state-96d1; do not rely on the 2026-12-24 copy. While no session uses containers, also do the one live check left on uat-bring-up-start-container-service-20261205.\n\n2026-12-27: finding F18 of the external Vector Search review concerns the staged build copy in tests/uat/mocker_launch.py. It copies the whole checkout (18,072 files, 271 MiB when counted on 2026-12-26), and after a hard kill the copy is removed by age and not by checking its owner. Preferred result here: delete staging. If the build tests show that it is still needed, file an item to copy only what the Velox image needs; docker/velox/Dockerfile runs COPY . /opt/benchbox, so it must change too. Do not optimize staging before this upgrade.\nuat-volume-listing-failure-reads-as-empty-20261227 depends on how many volume stores remain: record that in the closing note.\n\nPre-upgrade checks 2026-12-28: installed mocker 0.7.2 and Apple container 1.1.0 (CLI and apiserver); mocker Homebrew formula 0.9.10 is independent. Reviewed upstream releases through 0.9.10, including project selection in 0.8.0 and native volumes in 0.9.4. Explicit project names still win. VolumeManager in v0.9.10 gives existing _data directories priority for Compose and lists the union. 62 legacy volumes and one disjoint native volume, mcp-local-state-96d1. No automatic conversion or deletion required. Retain prior keg and upstream 0.7.2 arm64 tarball (SHA-256 5c017b594bd1daff7ed809bd427679dc1162e0a302add628a59878a6374804c5) for rollback. Verify a fresh protected-volume backup and quiet window before installation; do not remove preexisting assets.",
   "decisions": [
     {
@@ -97,6 +98,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f7a492d57ac5449bb51257d30a5fa0a0",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T13:49:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ee9547f56c074ffeb4dab6d6a9d240b9",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
