@@ -16,7 +16,7 @@ import threading
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
@@ -30,7 +30,14 @@ import psutil
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.process_tree import tree_footprint_bytes
-from benchbox.utils.resource_limits import heavy_memory_budget_gib
+from benchbox.utils.resource_limits import (
+    AdmissionResult,
+    HostPressure,
+    admit_heavy_work,
+    evaluate_admission,
+    heavy_memory_budget_gib,
+    read_host_pressure,
+)
 from scripts.version_matrix_specs import (
     GIB,
     SPECS,
@@ -715,6 +722,71 @@ def prepare_cell_environment(
     return installed
 
 
+class QuietHostRefused(RuntimeError):
+    pass
+
+
+class MatrixDeadlineReached(RuntimeError):
+    pass
+
+
+def admit_quiet_host(
+    spec: MatrixSpec, admit: Callable[..., AdmissionResult] = admit_heavy_work
+) -> dict[str, Any] | None:
+    if spec.quiet_host is None:
+        return None
+    window = spec.quiet_wait_s
+    result = admit(spec.quiet_host, retry_window_seconds=window, retry_interval_seconds=spec.quiet_sample_s)
+    pressure = result.pressure
+    admission = {
+        "admitted": result.admitted,
+        "samples": result.samples,
+        "refusals": list(result.refusals),
+        "available_gib": pressure.available_gib,
+        "load_average_5m": pressure.load_average_5m,
+        "pressure_level": pressure.pressure_level,
+    }
+    if not result.admitted:
+        raise QuietHostRefused(f"host was not quiet within {window:g}s: {'; '.join(result.refusals)}")
+    return admission
+
+
+def check_invocation(spec: MatrixSpec, read: Callable[[], HostPressure] = read_host_pressure) -> dict[str, Any] | None:
+    if spec.quiet_host is None:
+        return None
+    pressure = read()
+    refusals = evaluate_admission(pressure, replace(spec.quiet_host, max_load_ratio=0.0, min_free_disk_gib=0.0))
+    return {
+        "passed": not refusals,
+        "refusals": list(refusals),
+        "available_gib": pressure.available_gib,
+        "pressure_level": pressure.pressure_level,
+    }
+
+
+def dataset_layout(datagen_dir: Path) -> list[dict[str, Any]]:
+    import pyarrow.parquet as pq
+
+    entries: list[dict[str, Any]] = []
+    for path in sorted(item for item in datagen_dir.rglob("*") if item.is_file()):
+        entry: dict[str, Any] = {"path": path.relative_to(datagen_dir).as_posix(), "bytes": path.stat().st_size}
+        if path.suffix == ".parquet":
+            metadata = pq.ParquetFile(path).metadata
+            entry["rows"] = metadata.num_rows
+            entry["row_groups"] = metadata.num_row_groups
+            entry["compression"] = metadata.row_group(0).column(0).compression if metadata.num_row_groups else None
+        elif path.suffix == ".json":
+            entry["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        entries.append(entry)
+    return entries
+
+
+def _record_stop(manifest: dict[str, Any], where: Mapping[str, Any], reason: str) -> None:
+    manifest.setdefault("stops", []).append(
+        {**where, "stopped_at": datetime.now(tz=timezone.utc).isoformat(), "reason": reason}
+    )
+
+
 def run_cell(
     spec: MatrixSpec,
     cell: Cell,
@@ -726,8 +798,10 @@ def run_cell(
     env: dict[str, str],
     log_path: Path,
     memory_limit_bytes: int | None = None,
+    round_admission: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     installed = prepare_cell_environment(cell, spec, repo_root=repo_root, env=env, log_path=log_path)
+    invocation_check = check_invocation(spec)
     spill_dir = output_dir / "spill" / f"round{round_index}-{cell.benchmark}-{cell.version}-{cell.setup}"
     if spill_dir.exists():
         shutil.rmtree(spill_dir)
@@ -811,6 +885,8 @@ def run_cell(
         "free_disk_before_gib": before["free_disk_gib"],
         "free_disk_after_gib": after["free_disk_gib"],
         "installed": installed,
+        **({"round_admission": round_admission} if round_admission is not None else {}),
+        **({"invocation_check": invocation_check} if invocation_check is not None else {}),
         "result_path": result_path.relative_to(output_dir).as_posix()
         if result_path is not None and output_dir in result_path.parents
         else None,
@@ -846,6 +922,7 @@ def _resume_progress(
     retried: dict[tuple[int, Cell], int] = {}
     stopped = manifest.pop("in_flight", None)
     if stopped is not None:
+        _record_stop(manifest, stopped, "stopped outside the runner")
         attempts = stopped.get("attempts", 1)
         if attempts >= OUTSIDE_STOP_ATTEMPTS:
             manifest["records"].append(_stopped_outside_runner(spec, stopped))
@@ -886,6 +963,34 @@ def _qualification_record(spec: MatrixSpec, qualification: Path, repo_root: Path
     return {"sha256": digest, "benchbox_commit": recorded}
 
 
+def _prepare_matrix_data(
+    spec: MatrixSpec, *, output_dir: Path, repo_root: Path, env: dict[str, str], log_path: Path
+) -> None:
+    for name, scale in spec.benchmarks:
+        status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
+        if status:
+            raise RuntimeError(f"data generation failed for {name}; see {log_path}")
+    first_cell = Cell(spec.benchmark_ids[0], spec.baseline_version, "A")
+    prepare_cell_environment(first_cell, spec, repo_root=repo_root, env=env, log_path=log_path)
+    for name, scale in spec.benchmarks:
+        status, _, _ = _run_logged(prime_command(spec, name, scale), cwd=repo_root, env=env, log_path=log_path)
+        if status:
+            raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
+    _write_json(output_dir / "layout.json", {"files": dataset_layout(output_dir / "datagen")})
+
+
+def _in_flight(round_index: int, position: int, cell: Cell, attempts: int) -> dict[str, Any]:
+    return {
+        "round": round_index,
+        "position": position,
+        "benchmark": cell.benchmark,
+        "version": cell.version,
+        "setup": cell.setup,
+        "started_at": datetime.now(tz=timezone.utc).isoformat(),
+        "attempts": attempts,
+    }
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -896,7 +1001,9 @@ def run_polars_matrix(
     rounds: int,
     qualification: Path,
     resume: bool = False,
+    deadline_s: float | None = None,
 ) -> dict[str, Any]:
+    opened = mono_time()
     if output_dir == repo_root or repo_root in output_dir.parents:
         raise ValueError(f"output directory must be outside the checkout: {output_dir}")
     resumed = (
@@ -920,16 +1027,9 @@ def run_polars_matrix(
     env["POLARS_MAX_THREADS"] = str(spec.thread_count)
     memory_limit_bytes = cell_memory_limit_bytes()
 
-    for name, scale in spec.benchmarks:
-        status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
-        if status:
-            raise RuntimeError(f"data generation failed for {name}; see {log_path}")
-    first_cell = Cell(spec.benchmark_ids[0], spec.baseline_version, "A")
-    prepare_cell_environment(first_cell, spec, repo_root=repo_root, env=env, log_path=log_path)
-    for name, scale in spec.benchmarks:
-        status, _, _ = _run_logged(prime_command(spec, name, scale), cwd=repo_root, env=env, log_path=log_path)
-        if status:
-            raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
+    _prepare_matrix_data(spec, output_dir=output_dir, repo_root=repo_root, env=env, log_path=log_path)
+    timing = {"setup_s": round(elapsed_seconds(opened), 3), "quiet_wait_s": 0.0, "cells_s": 0.0}
+    started = mono_time()
 
     pins = current_pins(repo_root, output_dir / "datagen", spec)
     if resumed is not None:
@@ -953,20 +1053,23 @@ def run_polars_matrix(
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
         manifest["round_order"][str(round_index)] = [cell.cell_id for cell in order]
+        round_admission: dict[str, Any] | None = None
         for position, cell in enumerate(order, start=1):
             if (round_index, cell) in recorded:
                 continue
-            manifest["in_flight"] = {
-                "round": round_index,
-                "position": position,
-                "benchmark": cell.benchmark,
-                "version": cell.version,
-                "setup": cell.setup,
-                "started_at": datetime.now(tz=timezone.utc).isoformat(),
-                "attempts": retried.get((round_index, cell), 1),
-            }
+            manifest["in_flight"] = _in_flight(round_index, position, cell, retried.get((round_index, cell), 1))
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
+                timing["cells_s"] = round(elapsed_seconds(started) - timing["quiet_wait_s"], 3)
+                manifest["timing"] = timing
+                if deadline_s is not None and timing["cells_s"] >= deadline_s:
+                    raise MatrixDeadlineReached(f"deadline of {deadline_s:g}s of cell time reached before this cell")
+                if round_admission is None:
+                    waiting = mono_time()
+                    try:
+                        round_admission = admit_quiet_host(spec)
+                    finally:
+                        timing["quiet_wait_s"] = round(timing["quiet_wait_s"] + elapsed_seconds(waiting), 3)
                 record = run_cell(
                     spec,
                     cell,
@@ -977,15 +1080,23 @@ def run_polars_matrix(
                     env=env,
                     log_path=log_path,
                     memory_limit_bytes=memory_limit_bytes,
+                    round_admission=round_admission,
                 )
-            except BaseException:
-                del manifest["in_flight"]
+            except BaseException as exc:
+                _record_stop(manifest, manifest.pop("in_flight"), f"{type(exc).__name__}: {exc}")
                 _write_json(output_dir / MANIFEST_NAME, manifest)
                 raise
-            del manifest["in_flight"]
+            where = manifest.pop("in_flight")
             manifest["records"].append(record)
             _write_json(output_dir / MANIFEST_NAME, manifest)
-            check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
+            try:
+                check_pins(pins, current_pins(repo_root, output_dir / "datagen", spec))
+            except BaseException as exc:
+                _record_stop(manifest, where, f"after the cell: {type(exc).__name__}: {exc}")
+                _write_json(output_dir / MANIFEST_NAME, manifest)
+                raise
+    timing["cells_s"] = round(elapsed_seconds(started) - timing["quiet_wait_s"], 3)
+    manifest["timing"] = timing
     manifest["complete"] = True
     _write_json(output_dir / MANIFEST_NAME, manifest)
     return manifest
@@ -1069,6 +1180,12 @@ def main(
         help="Continue the incomplete matrix recorded in --output-dir with the same seed, rounds and pins",
     )
     parser.add_argument("--dry-run", action="store_true", help="Print the planned commands without running them")
+    parser.add_argument(
+        "--deadline-s",
+        type=float,
+        default=None,
+        help="Stop before starting a cell once this many seconds have passed; the stop is recorded",
+    )
     parser.add_argument("--shuffle-seed", type=int, default=None, help="Seed for the per-round cell order only")
     parser.add_argument("--first-round", type=int, default=1, help="Index of the first round")
     parser.add_argument("--rounds", type=int, default=None, help="Number of rounds to run")
@@ -1115,6 +1232,7 @@ def main(
                 rounds=rounds,
                 qualification=qualification,
                 resume=args.resume,
+                deadline_s=args.deadline_s,
             ),
             output_dir,
             keep_data=args.keep_data,
