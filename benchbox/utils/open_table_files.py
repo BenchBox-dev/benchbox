@@ -2,14 +2,22 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 from benchbox.utils.iceberg_layout import read_iceberg_current_files
+
+
+def _delta_root(table_dir: str | Path) -> str:
+    root = os.path.realpath(table_dir)
+    if unquote(root) != root:
+        raise ValueError(f"Delta table {table_dir} has percent escapes in its path, which deltalake would decode")
+    return root
 
 
 def delta_row_count(table_dir: str | Path) -> int:
     from deltalake import DeltaTable
 
-    return DeltaTable(str(table_dir)).to_pyarrow_dataset().count_rows()
+    return DeltaTable(_delta_root(table_dir)).to_pyarrow_dataset().count_rows()
 
 
 def live_table_files(table_dir: Path, file_format: str) -> list[tuple[Path, str]]:
@@ -36,16 +44,18 @@ def _refuse_escaping_links(table_dir: Path) -> None:
 def _delta_files(table_dir: Path) -> list[str]:
     from deltalake import DeltaTable
 
-    table = DeltaTable(str(table_dir))
+    table = DeltaTable(_delta_root(table_dir))
     if "deletionVectors" in (table.protocol().reader_features or []):
         raise ValueError(f"Delta table {table_dir} uses deletion vectors, which BenchBox cannot upload")
-    root = Path(os.path.realpath(table_dir))
+    root_path = urlsplit(table.table_uri).path
     data_files = []
     for uri in table.file_uris():
-        path = Path(os.path.normpath(uri))
-        if not (path.is_relative_to(root) and path.is_file()):
+        rooted = f"/{uri.lstrip('/')}"
+        relative = rooted.removeprefix(root_path)
+        member = Path(relative)
+        if relative == rooted or member.anchor or ".." in member.parts or not (table_dir / member).is_file():
             raise ValueError(f"Delta table {table_dir} refers to a data file it does not contain: {uri}")
-        data_files.append(path.relative_to(root).as_posix())
+        data_files.append(member.as_posix())
     commits = [f"_delta_log/{version:020d}.json" for version in range(table.version() + 1)]
     for commit in commits:
         if not (table_dir / commit).is_file():

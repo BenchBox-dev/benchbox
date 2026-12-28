@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -23,6 +24,7 @@ from benchbox.platforms.base.cloud_spark.external_tables import SparkTableRegist
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
 from benchbox.platforms.base.dataset_upload import table_source_files, upload_benchmark_tables
 from benchbox.utils.iceberg_layout import local_iceberg_location, open_iceberg_directory
+from benchbox.utils.open_table_files import delta_row_count, live_table_files
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -138,6 +140,25 @@ def _clickhouse_upload(store: ObjectStore, folder: Path, data_dir: Path) -> str:
     ):
         adapter.create_external_tables(benchmark, connection, data_dir)
     return "\n".join(call.args[0] for call in connection.execute.call_args_list)
+
+
+@pytest.mark.parametrize("name", ["my dir %zz #1", "a%20b"])
+def test_delta_files_under_a_percent_encoded_root(name, tmp_path):
+    deltalake.write_deltalake(str(tmp_path / "a b"), pa.table({"p": ["x y%41/z"], "id": [1]}), partition_by=["p"])
+    folder = tmp_path / name
+    shutil.copytree(tmp_path / "a b", folder)
+
+    if name == "a%20b":
+        with pytest.raises(ValueError, match="percent escapes"):
+            live_table_files(folder, "delta")
+        with pytest.raises(ValueError, match="percent escapes"):
+            delta_row_count(folder)
+        return
+
+    data = {path.relative_to(folder).as_posix() for path in folder.rglob("*.parquet")}
+    assert {relative for _, relative in live_table_files(folder, "delta")} == data | {
+        "_delta_log/00000000000000000000.json"
+    }
 
 
 @pytest.mark.parametrize("upload", [_dataset_upload, _spark_upload], ids=["dataset", "spark"])

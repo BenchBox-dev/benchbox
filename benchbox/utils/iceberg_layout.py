@@ -142,8 +142,8 @@ def read_iceberg_current_files(table_dir: str | Path) -> IcebergCurrentFiles:
             if not entries:
                 continue
             for entry in entries:
-                if entry.data_file.content == DataFileContent.POSITION_DELETES:
-                    raise ValueError(f"Iceberg table {table_path} has position delete files, which cannot be moved")
+                if entry.data_file.content != DataFileContent.DATA:
+                    raise ValueError(f"Iceberg table {table_path} has delete files, which cannot be moved")
                 data_files.add(_contained_file(table_path, location, entry.data_file.file_path, "data file"))
             manifests.append((relative, manifest, entries))
 
