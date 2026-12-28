@@ -9,7 +9,7 @@
     "Native data is not converted from text to Parquet a second time (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Owner ruling of 2026-12-27 replaces Owner Decision A1 of 2026-12-26 (Float64 for the pandas family). Evidence, DuckDB gate at SF 0.01, tolerance 1e-10: Polars with decimal(38, 6) loaded once has 0 of 22 TPC-H and 16 of 103 TPC-DS differences: 13 unions with float placeholders and 3 ratios. Row-group skipping was the same, 5 of 25 groups read. Cost on one million rows: 2.5 to 5.2 ms for a query 1 shape. #5383 made DataFusion match on decimal Parquet, partly by casting mixed unions to float, which this item removes.",
+  "context": "Owner ruling of 2026-12-27 replaces Owner Decision A1 of 2026-12-26 (Float64 for the pandas family). Evidence, DuckDB gate at SF 0.01, tolerance 1e-10: Polars with decimal(38, 6) loaded once has 0 of 22 TPC-H and 16 of 103 TPC-DS differences: 13 unions with float placeholders and 3 ratios. Row-group skipping was the same, 5 of 25 groups read. Cost on one million rows: 2.5 to 5.2 ms for a query 1 shape. #5383 made DataFusion match on decimal Parquet, partly by casting mixed unions to float, which this item removes.\n\nMeasured on 2026-12-27 and 28, DECIMAL Parquet input, against DuckDB with the strict decimal check. PySpark 4.2.0 local: TPC-H 22 of 22, TPC-DS 103 of 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11 with no difference; H2ODB differs in one interpolated percentile. LakeSail (pysail 0.8.0, Spark Connect 4.2.0, local server): TPC-H 22 of 22 with no difference; SSB and TPC-DS are still to run. An independent session (974) compared all 22 TPC-H queries through load_table on DECIMAL(15,2) Parquet: 625 of 625 decimal cells equal on Polars. The SQL-platform fixes (DuckDB external text, Data Vault, Write and Transaction Primitives DataFrame stores, Read Primitives) ship in the same pull request.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -195,6 +195,14 @@
       "op": "take",
       "op_id": "f3a4487d5fd1396b7752df66e9bb2c07",
       "session_id": "4683737ab0054d6da79d50ab8f7c7ab8"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:21:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "deb6d6e6c9fd2dedd4d516277a503f52",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
