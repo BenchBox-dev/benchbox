@@ -4,7 +4,7 @@
     "Report sanitized dry-run push to a unique nonprotected ref, GitHub PR capability, gh and uv presence. A 403 or unsupported safe credential mechanism blocks this item, not offline work.",
     "After access succeeds, bootstrap with gateway disabled: exit 0, history=full and nonshallow verified. Document environment allowlist, setup and reproducible selection without manual browser steps. Never treat success of CLI alone as proof."
   ],
-  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.\n\n2026-12-16: New Codex Cloud native dry-run probe matched origin and exact fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. Git push --dry-run exited 128, HTTP 403. No publication attempted. See cloud-codex-trusted-publisher-design-20261216 for separate design only.\n\n2026-12-28: Root cause of the HTTP 403 found and fixed. The ChatGPT Codex Connector GitHub App was not installed on the BenchBox-dev organisation; the public repository stayed readable without it. The owner installed it for all organisation repositories (contents, pull_requests and workflows write). A fresh codex exec --cloud --json session on CLI 0.177.3 then matched origin, fetched develop at 7008ec8521521488d86e8f8c3dd4c03f307a3f87, and git push --dry-run to an unused ref exited 0. UID 1000, gh and uv present, not shallow, 72 s in total. Nothing was published.",
+  "context": "2026-12-14 CLI 0.177.3: default cloud verified origin, fetched develop 0.37s and feature ref 0.85s, clean detached checkout 4c1a3535f717c0330febbe31558218dbc0f70c16 verified 0.89s, UID 1000, gh 2.46.0, uv 0.13.9, nonshallow. gh viewerPermission ADMIN does not imply Git write access: dry-run push HTTP 403 in 0.03s. No publication or bootstrap attempted after denial. https://learn.chatgpt.com/docs/environments/cloud-environments documents HTTPS placeholder substitution by domain, not method/path limits or redirect protection. No credentials provisioned. Need supported Git write authorization or evidence for scoped safe injection before proceeding.\n\n2026-12-16: New Codex Cloud native dry-run probe matched origin and exact fedaca4b2d8dca1a7762e554e401bace4f0fbbdd. Git push --dry-run exited 128, HTTP 403. No publication attempted. See cloud-codex-trusted-publisher-design-20261216 for separate design only.\n\n2026-12-28: Root cause of the HTTP 403 found and fixed. The ChatGPT Codex Connector GitHub App was not installed on the BenchBox-dev organisation; the public repository stayed readable without it. The owner installed it for all organisation repositories (contents, pull_requests and workflows write). A fresh codex exec --cloud --json session on CLI 0.177.3 then matched origin, fetched develop at 7008ec8521521488d86e8f8c3dd4c03f307a3f87, and git push --dry-run to an unused ref exited 0. UID 1000, gh and uv present, not shallow, 72 s in total. Nothing was published.\n\nFresh Codex hand-off of #5085 at 094676d875a6a4e317887182e83aa273c0135f9e checked out the named branch and exact commit, dry-run pushed, published pending and final report refs, bootstrapped without gateway access, and passed preflight including linux-pytest. Publication refused before review because the stock gh 2.46.0 does not support --slurp on the open-PR lookup. No gate was bypassed. Reproducing with a checksum-verified official GitHub CLI release.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -142,6 +142,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9973e83500d3f64fd312a73ce0b1e401",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T14:35:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d36fe62172eacf3256dab29c585027c4",
       "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
