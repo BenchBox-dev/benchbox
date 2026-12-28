@@ -71711,9 +71711,9 @@
     },
     "translate-rewrites-avoid-ast-copies-20261227": {
       "claim": {
-        "expires_at": "2026-12-29T00:53:27Z",
-        "generation": "6b57d7c9392b4607a640e41828303b03",
-        "renewals": 0,
+        "expires_at": "2026-12-29T02:18:04Z",
+        "generation": "93dbc826f99f4baca441d7eb8cdb34dd",
+        "renewals": 1,
         "worker": "sqlglot-review-closeout"
       },
       "needs": [],
