@@ -24,6 +24,15 @@
       "session": "6fe0a120caa549a79fd95a337149a005",
       "source": "Owner chat: “the pause was lifted” and “proceed. do not stop until no further progress is possible. work in parallel when possible”, 2026-12-28 UTC",
       "text": "The pause was lifted. Proceed within the existing approved scope, preserving independent gates. The release coordinator confirmed no newer general hold and requested coordination before the pin lands."
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T01:05:39Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Owner choice dialog on 2026-12-28, scope=ship-proven",
+      "text": "Release and adopt the proven fixes in .10 after all checks. Keep the current limits. Track and investigate the remaining correctness and size goals separately; no authorization for another release. Exclude #300 and require unchanged shipped SQL and digests."
     }
   ],
   "description": "Presto casts inside GROUP BY, DISTINCT and UNION change row counts. Merging two WITH clauses loses RECURSIVE and allows duplicate names. Two rewrites lose quoted identifiers. materialize_filtered_source ignores parenthesised filters. Copied sibling filters can produce over 500 KB of SQL. Two fork PRs, one release. Gate: any changed output for shipped BenchBox SQL goes to the owner. The _may_raise list is a heuristic: test implicit casts and rejected outer rows first. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
@@ -99,6 +108,14 @@
       "generation": "9a7346bfa70040fc9b4414adf33ff228",
       "op": "take",
       "op_id": "4f4696ae7f774652afcac8d060a79c50",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T01:05:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0efe17281c5e4b91991b1aa700f8c1b3",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
