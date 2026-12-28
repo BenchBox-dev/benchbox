@@ -41586,17 +41586,12 @@
       "title": "Stop DuckDB external mode from replacing a view BenchBox did not create"
     },
     "duckdb-external-vector-search-queries-fail-20261227": {
-      "claim": {
-        "expires_at": "2026-12-29T16:24:31Z",
-        "generation": "9b847ea256fc4ea888ab485c62d93e67",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
-      },
+      "claim": null,
       "needs": [
         "vector-search-duckdb-fixed-width-workload-20261228"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Make external Vector Search work on DuckDB, or refuse it before the run"
     },
     "duckdb-floor-allows-versions-with-old-round-semantics-20261205": {
