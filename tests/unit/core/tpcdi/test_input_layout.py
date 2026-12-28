@@ -27,6 +27,7 @@ from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_upda
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.core.tpcdi.sources import input_layout
+from benchbox.utils.scale_factor import format_benchmark_name
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -55,7 +56,7 @@ def lines(path: Path) -> list[bytes]:
 
 @pytest.fixture(scope="module")
 def staging(tmp_path_factory) -> Path:
-    output = tmp_path_factory.mktemp("tpcdi_layout_source")
+    output = tmp_path_factory.mktemp("tpcdi_layout_source") / format_benchmark_name("tpcdi", 0.01)
     return Path(TPCDIBenchmark(scale_factor=0.01, output_dir=output).generate_source_data().output_dir)
 
 
@@ -239,14 +240,14 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     + [(platform, ["--compression", "zstd"], "compression=zstd") for platform in ("datafusion", "clickhouse-local")],
 )
 def test_every_offered_engine_passes_the_audit_on_converted_inputs(
-    platform: str, output: list[str], record: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    platform: str, output: list[str], record: str, staging: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("chdb" if platform == "clickhouse-local" else "datafusion")
     pytest.importorskip("polars")
     pytest.importorskip("deltalake")
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
     command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01", "--non-interactive"]
-    command += ["--output", str(tmp_path / "out"), "--phases", "generate,load,power"]
+    command += ["--output", str(staging.parents[1]), "--phases", "generate,load,power"]
     command += [*output, "--file-layout", "parts=2"]
 
     loaded = CliRunner().invoke(cli, command)
@@ -255,7 +256,9 @@ def test_every_offered_engine_passes_the_audit_on_converted_inputs(
     results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
     (block,) = [result["benchmark"]["tpcdi"] for result in results if "tpcdi" in result["benchmark"]]
     assert block["source"]["input_layout"]["request"] == f"parts=2,{record}"
-    assert (block["audit"]["tests_ok"], block["audit"]["failed"]) == (block["audit"]["tests_total"], [])
+    assert block["source"]["staging_unchanged"]
+    audit = block["audit"]
+    assert (audit["tests_total"], audit["tests_ok"], audit["failed"]) == (258, 258, [])
 
 
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
