@@ -84,7 +84,7 @@ def test_spark_family_rows_promote_to_dag_with_fingerprints(platform):
 
     row = result.query_results[0]
     assert isinstance(row["query_plan"], QueryPlanDAG)
-    assert row["query_plan"].platform == "spark"
+    assert row["query_plan"].platform == platform.lower()
     assert row["plan_fingerprint"] == row["query_plan"].plan_fingerprint
     assert "plan_fingerprint_normalized" not in row
     assert row["plan_capture_time_ms"] > 0
