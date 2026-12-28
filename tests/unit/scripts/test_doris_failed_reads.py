@@ -47,7 +47,8 @@ def test_an_empty_message_read_of_any_table_is_printed_with_its_stack(tmp_path):
     with gzip.open(tmp_path / "fe.audit.log.20261226-1.gz", "wt", encoding="utf-8") as rotated:
         rotated.write(record("ccc-3", "SELECT sum(cash) FROM factcashbalances", EMPTY, at="00:00:00.000"))
     (tmp_path / "fe.warn.log").write_text(
-        "RuntimeLogger WARN execute Exception. stmt[1, aaa-1]\njava.lang.NullPointerException\n\tat Planner.plan\n",
+        "RuntimeLogger 2026-12-26 01:00:00,000 WARN (pool|1) [StmtExecutor.execute():552] failed stmt[1, aaa-1]\n"
+        "java.lang.NullPointerException: null\n\tat org.apache.doris.Planner.plan(Planner.java:12)\n",
         encoding="utf-8",
     )
 
@@ -57,7 +58,9 @@ def test_an_empty_message_read_of_any_table_is_printed_with_its_stack(tmp_path):
     assert "failed with an empty message: 2" in output
     assert "Stmt=SELECT count(*), max(batchid) FROM dimtrade" in output
     assert "Stmt=SELECT sum(cash) FROM factcashbalances" in output
-    assert "java.lang.NullPointerException" in output
+    assert "[StmtExecutor.execute():552]" in output
+    assert "java.lang.NullPointerException: <message omitted>" in output
+    assert "at org.apache.doris.Planner.plan(Planner.java:12)" in output
     assert "healthy" not in output
 
 
@@ -71,9 +74,10 @@ def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
         encoding="utf-8",
     )
     (tmp_path / "fe.log").write_text(
-        "WARN ddd-4 failed: select k from t where k = 778899\n"
-        "WARN password=hunter2 ddd-4\n"
-        "  'unterminated-secret\n" + "y" * 5000 + "\n",
+        "RuntimeLogger 2026-12-26 01:00:00,000 WARN (pool|1) [A.b():1] failed ddd-4 select k from t where k = 778899\n"
+        "SELECT ddd-4\n  665544 AS split_column,\n  unquoted_split_secret\nFROM t\n"
+        "org.apache.doris.AnalysisException: errCode = 2, detailMessage = near 554433 password=hunter2\n"
+        "  'unterminated-secret\n\tat org.apache.doris.A.b(A.java:1)\n" + "y" * 5000 + "\n",
         encoding="utf-8",
     )
 
@@ -86,6 +90,9 @@ def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
         "message-secret",
         "445566",
         "778899",
+        "665544",
+        "unquoted_split_secret",
+        "554433",
         "unterminated-secret",
         "hunter2",
         "10.9.8.7",
@@ -93,6 +100,8 @@ def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
         assert hidden not in output
     assert "a = ? AND b = ? AND c = ?" in output
     assert "errCode = 2" in output
+    assert "org.apache.doris.AnalysisException: <message omitted>" in output
+    assert "at org.apache.doris.A.b(A.java:1)" in output
     assert max(len(line) for line in output.splitlines()) < 1400
 
 
@@ -120,7 +129,10 @@ def test_only_the_latest_failures_and_ten_traces_are_printed(tmp_path):
 @posix_only
 def test_without_an_empty_message_the_latest_exceptions_are_shown(tmp_path):
     (tmp_path / "fe.audit.log").write_text("", encoding="utf-8")
-    (tmp_path / "fe.warn.log").write_text("WARN query failed\njava.lang.IllegalStateException\n", encoding="utf-8")
+    (tmp_path / "fe.warn.log").write_text(
+        "RuntimeLogger 2026-12-26 01:00:00,000 WARN (pool|1) [A.b():1] query failed\njava.lang.IllegalStateException\n",
+        encoding="utf-8",
+    )
 
     output = capture(tmp_path)
 

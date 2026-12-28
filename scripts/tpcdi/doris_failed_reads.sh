@@ -11,21 +11,37 @@ filter() {
     sub(/[\047"].*/, "?", s)
     return s
   }
-  function statement(s,    out) {
+  function statement(s,    out, before) {
     s = quoted(s)
-    while (match(s, /[=<>(,+*\/ -][0-9]+(\.[0-9]+)?/)) {
-      out = out substr(s, 1, RSTART) "?"
+    while (match(s, /[0-9]+(\.[0-9]+)?/)) {
+      before = RSTART > 1 ? substr(s, RSTART - 1, 1) : substr(out, length(out), 1)
+      out = out substr(s, 1, RSTART - 1) (before ~ /[A-Za-z_]/ ? substr(s, RSTART, RLENGTH) : "?")
       s = substr(s, RSTART + RLENGTH)
     }
     return out s
   }
-  function text(s,    upper) {
+  function message_text(s,    head, upper) {
+    if (match(s, /^errCode = [0-9]+, detailMessage = /)) {
+      head = substr(s, 1, RLENGTH)
+      s = substr(s, RLENGTH + 1)
+    }
     upper = toupper(s)
     if (match(upper, /SELECT .* FROM |INSERT +(INTO|OVERWRITE) |UPDATE .* SET |DELETE +FROM |CREATE +TABLE /))
       s = substr(s, 1, RSTART - 1) "<sql omitted>"
-    s = quoted(s)
     gsub(/([Pp]assword|PASSWORD|IDENTIFIED BY)[ =:]+[^ ,)|]+/, "password=?", s)
-    return s
+    return head statement(s)
+  }
+  function trace_line(s,    head, rest) {
+    if (s ~ /^[ \t]+at [A-Za-z0-9_$.\/<>]+\([A-Za-z0-9_$. :]*\)/ || s ~ /^[ \t]+\.\.\. [0-9]+ more/) return s
+    if (s ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/ && match(s, /\[[A-Za-z0-9_$.<>]+\(\):[0-9]+\]/))
+      return substr(s, 1, RSTART + RLENGTH - 1)
+    if (match(s, /^(Caused by: )?([A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z0-9_$]*(Exception|Error)/)) {
+      head = substr(s, 1, RLENGTH)
+      rest = substr(s, RLENGTH + 1)
+      if (rest ~ /^(: errCode = [0-9]+, detailMessage =)? *$/) return s
+      return head ": <message omitted>"
+    }
+    return ""
   }
   function field(name,    start, rest) {
     start = index($0, "|" name "=")
@@ -45,7 +61,7 @@ filter() {
     message = field("ErrorMessage")
     line = sprintf("%s QueryId=%s Db=%s StmtType=%s ErrorCode=%s ErrorMessage=%s Stmt=%s",
       field("Timestamp"), field("QueryId"), field("Db"), field("StmtType"), field("ErrorCode"),
-      substr(text(message), 1, 500), substr(statement(sql), 1, 600))
+      substr(message_text(message), 1, 500), substr(statement(sql), 1, 600))
     gsub(/\t/, " ", line)
     record = field("Timestamp") "\t" field("QueryId") "\t" (tolower(sql) ~ /^ *(select|show|desc)/) "\t" line
     if (message ~ /detailMessage = *$/) print record > empty
@@ -53,17 +69,20 @@ filter() {
     next
   }
   mode == "trace" {
+    safe = trace_line($0)
     for (i = 1; i <= count; i++) {
       if (index($0, wanted[i])) left[i] = 61
-      if (left[i] > 0 && kept[i] < 120) {
-        block[i] = block[i] substr(text($0), 1, 400) "\n"
-        kept[i]++
+      if (left[i] > 0) {
+        if (safe != "" && kept[i] < 120) {
+          block[i] = block[i] substr(safe, 1, 400) "\n"
+          kept[i]++
+        }
         left[i]--
       }
     }
     next
   }
-  { print substr(text($0), 1, 400) }
+  (safe = trace_line($0)) != "" { print substr(safe, 1, 400) }
   END {
     if (mode == "trace") for (i = 1; i <= count; i++) printf "=== %s\n%s", wanted[i], block[i]
   }
