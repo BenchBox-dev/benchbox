@@ -122,7 +122,7 @@ def test_recovery_refuses_manual_or_disputed_closures_and_deferred_evidence():
 
 def test_github_reads_all_pages_and_rejects_malformed_page(monkeypatch):
     pages = [[incident()], [dict(incident(), number=8)]]
-    monkeypatch.setattr(response.subprocess, "check_output", lambda *args, **kwargs: json.dumps(pages))
+    monkeypatch.setattr(response, "subprocess", SimpleNamespace(check_output=lambda *args, **kwargs: json.dumps(pages)))
     assert [issue["number"] for issue in response.github("issues", pages=True)] == [7, 8]
     pages.append({"message": "Forbidden"})
     with pytest.raises(ValueError, match="pagination"):
@@ -202,6 +202,19 @@ def test_lost_assignment_and_competing_tasks_cannot_claim_success(monkeypatch):
     with pytest.raises(RuntimeError, match="Multiple active"):
         asyncio.run(ownership.ensure_task(store, issue, [], "scheduled", True))
     assert store.writes == ["create_item"]
+
+
+def test_one_disputed_incident_does_not_starve_the_rest(monkeypatch):
+    store = Store()
+    asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
+    store.tasks["manual"] = dict(store.tasks["github-incident-7"], id="manual", status="active")
+    second = dict(incident(), number=8)
+    monkeypatch.setattr(ownership, "timeline", lambda number: [])
+    monkeypatch.setattr(ownership, "github", lambda *args, **kwargs: [incident(), second])
+    with pytest.raises(RuntimeError, match="#7: Multiple active"):
+        asyncio.run(ownership.reconcile(store, apply=True))
+    assert store.tasks["github-incident-8"]["status"] == "open"
+    assert store.tasks["manual"]["status"] == "active"
 
 
 def test_retry_of_uncertain_write_preserves_operation_id():

@@ -4,7 +4,10 @@ import argparse
 import asyncio
 import os
 import re
+import subprocess
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -248,32 +251,45 @@ async def close_recovered(tracker: Tracker, row: Record, number: int, apply: boo
             await tracker.call("release", **args)
 
 
+@contextmanager
+def _record_failure(number: int, failures: list[str]) -> Iterator[None]:
+    try:
+        yield
+    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+        failures.append(f"#{number}: {error}")
+
+
 async def reconcile(tracker: Tracker, *, apply: bool) -> None:
     issues = github("issues?state=open&creator=github-actions%5Bbot%5D&per_page=100", pages=True)
     opened = {int(issue["number"]) for issue in issues}
+    failures: list[str] = []
     for issue in issues:
-        kind = category(issue)
-        if not kind:
-            continue
         number = int(issue["number"])
-        events = timeline(number)
-        if kind == "triage":
-            print(f"::warning::Unrecognized automation issue #{number} needs triage")
-        if overdue(issue, events, datetime.now(UTC)):
-            print(f"::warning::First response overdue for #{number}")
-        if apply and not issue["assignees"]:
-            issue = github(f"issues/{number}")
-            if issue["state"] != "open" or category(issue) != kind:
+        with _record_failure(number, failures):
+            kind = category(issue)
+            if not kind:
                 continue
-            if not issue["assignees"]:
-                issue = github(f"issues/{number}/assignees", assign=OWNER)
-                if OWNER not in {user["login"] for user in issue["assignees"]}:
-                    raise RuntimeError(f"Could not assign #{number}")
-        await ensure_task(tracker, issue, events, kind, apply)
+            events = timeline(number)
+            if kind == "triage":
+                print(f"::warning::Unrecognized automation issue #{number} needs triage")
+            if overdue(issue, events, datetime.now(UTC)):
+                print(f"::warning::First response overdue for #{number}")
+            if apply and not issue["assignees"]:
+                issue = github(f"issues/{number}")
+                if issue["state"] != "open" or category(issue) != kind:
+                    continue
+                if not issue["assignees"]:
+                    issue = github(f"issues/{number}/assignees", assign=OWNER)
+                    if OWNER not in {user["login"] for user in issue["assignees"]}:
+                        raise RuntimeError(f"Could not assign #{number}")
+            await ensure_task(tracker, issue, events, kind, apply)
     for row in await tracker.rows(PREFIX, status="open"):
         match = re.fullmatch(r"github-incident-(\d+)(?:-\d+)?", row["id"])
         if match and int(match[1]) not in opened:
-            await close_recovered(tracker, row, int(match[1]), apply)
+            with _record_failure(int(match[1]), failures):
+                await close_recovered(tracker, row, int(match[1]), apply)
+    if failures:
+        raise RuntimeError("Incident reconciliation incomplete: " + "; ".join(failures))
 
 
 async def main() -> None:
