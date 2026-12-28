@@ -1,5 +1,9 @@
 {
-  "blocked_reason": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.",
+  "acceptance": [
+    "Map all four to evidenced causes, not merely the failing assertions. Separate any independent fixes and owners. Verify eight former regressions still execute.",
+    "For each current correction require focused positive and negative tests, relevant real engine checks through heavy lock, reviewed merge, and no disruption of other Spark users.",
+    "Verify natural post-fix canary with six executed shards, all original eight and new four passing, no failures or unexpected skips, fresh SHA and #5488 recovery. Do not substitute a manual pass for natural evidence."
+  ],
   "context": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.",
   "decisions": [
     {
@@ -12,7 +16,10 @@
       "text": "repair — Diagnose and fix the four remaining #5488 canary failures, and any confirmed BenchBox Trunk UAT failure, coordinating with existing owners. Verify through scheduled runs."
     }
   ],
-  "description": "Owner decision: address current failures within this delivery or assign separately. Keep all eight passing cases and require a fresh real green run.",
+  "description": "Response owner: joeharris76. Run 52205843935 has two Spark aggregation setup errors, Spark sampling failure and DuckLake write process termination. Trace JUnit and job logs, reproduce only when source insufficient; coordinate with owners of existing changes before editing. Guard against hiding errors, broad skips, retries or weakened budgets.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5488"
+  ],
   "sessions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -36,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3e452c0699254c3fb6b401805b7e2123",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:59:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c1bcb7e667654564b5992931669c4caf",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
