@@ -6,6 +6,8 @@
     "Published bundles still validate unchanged.",
     "Every new result with money records an exact money type (test over DataFrame and SQL runs).",
     "Older results from DataFrame engines, QuestDB, SQLite and NYC Taxi are labelled as calculated with floats, and never share a ranking with exact results in BenchBox or the Explorer (tests in both repositories).",
+    "A new money result without evidence is recorded as unknown and never ranked with exact ones; every money column of every loaded table counts, and the probe never rolls back the caller (tests).",
+    "The built Explorer database keeps an otherwise identical float and exact result in separate groups, and the site reads that field without its own rule (tests).",
     "BenchBox and benchbox-site pull requests merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.",
@@ -53,6 +55,14 @@
       "op": "decide",
       "op_id": "549b93f32a254f43aeaf8bd71071a514",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:32:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fd34cd03bc6ee6b919adb0e8318cff87",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
