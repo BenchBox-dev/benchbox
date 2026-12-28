@@ -50264,7 +50264,7 @@
         "native-part-cli-formats-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Support independent TPC-DS OBT source-file assignments in the Rust generator"
     },
     "native-part-source-tpcdi-20261228": {
