@@ -252,7 +252,14 @@ def test_a_marker_created_during_schema_creation_does_not_prove_a_hidden_table(a
 
 
 @pytest.mark.parametrize("adapter", ["bigquery", "snowflake", "redshift", "synapse"], indirect=True)
-def test_hidden_schema_collision_is_not_destroyed(adapter: Any) -> None:
+@pytest.mark.parametrize("conditional", [False, True])
+def test_hidden_schema_collision_is_not_destroyed(adapter: Any, conditional: bool, monkeypatch) -> None:
+    if conditional:
+        monkeypatch.setattr(
+            adapter,
+            "_create_schema_with_tuning",
+            lambda *a, **kw: _DDL.replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS "),
+        )
     server = _Server({"orders": list(_USER_ROWS)})
     server.unlisted = {"orders"}
 
@@ -260,6 +267,7 @@ def test_hidden_schema_collision_is_not_destroyed(adapter: Any) -> None:
         adapter.create_schema(_BENCHMARK, server)
 
     assert server.tables["orders"] == _USER_ROWS
+    assert DATABASE_MARKER not in server.tables
 
 
 @pytest.mark.parametrize("adapter", ["databend"], indirect=True)

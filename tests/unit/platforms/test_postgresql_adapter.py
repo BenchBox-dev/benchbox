@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import argparse
+import sqlite3
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -886,6 +887,29 @@ class TestPostgreSQLCreateDatabase:
 
 
 class TestPostgreSQLCreateSchema:
+    @pytest.mark.medium
+    def test_direct_schema_commits_marker_with_the_tables(self, postgres_stubs, tmp_path, monkeypatch):
+        adapter = PostgreSQLAdapter()
+        path = tmp_path / "schema.sqlite"
+        connection = sqlite3.connect(path)
+        monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: "CREATE TABLE orders (id INT)")
+        monkeypatch.setattr(adapter, "_marker_table_schema", lambda: None)
+        adapter._new_marker_connection = connection
+        adapter._new_marker_namespace = adapter._creation_target(connection)
+        adapter._deferred_marker = True
+        adapter._pending_marker_commit = False
+        connection.execute("BEGIN")
+        adapter.create_schema(object(), connection)
+        reader = sqlite3.connect(path)
+        try:
+            assert reader.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [
+                ("benchbox_database_marker",),
+                ("orders",),
+            ]
+        finally:
+            reader.close()
+            connection.close()
+
     def test_create_schema_executes_statements(self, postgres_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()

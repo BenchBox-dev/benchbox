@@ -503,20 +503,22 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         )
         return True
 
-    def _prepare_staging_tables(self, connection: DatabaseConnection, source_tables: list[str], force: bool) -> bool:
+    def _prepare_staging_tables(
+        self, connection: DatabaseConnection, source_tables: list[str], force: bool
+    ) -> tuple[bool, bool]:
         owned = set(self._STAGING_TABLE_NAMES) if force else self._owned_staging_tables(connection)
         if force and self._setup_dialect in {"postgres", "postgresql"}:
             self._present_staging_tables(connection)
         if not force:
             self._refuse_existing_staging_tables(connection, owned)
             if owned and self._staging_manifest_matches(connection, source_tables):
-                return False
+                return False, False
         rebuild = owned == set(self._STAGING_TABLE_NAMES)
         if not owned or rebuild:
             self._record_staging_manifest(connection, "unfinished")
         if rebuild:
             self._drop_legacy_staging_manifests(connection)
-        return rebuild
+        return rebuild, bool(owned) and not rebuild
 
     def _require_existing_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
         if table_name not in self._owned_staging_tables(connection):

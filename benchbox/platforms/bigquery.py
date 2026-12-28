@@ -1612,7 +1612,7 @@ class BigQueryAdapter(PlatformAdapter):
                 if "`" in translated_query:
                     translated_query = self._normalize_table_names_case(translated_query)
 
-                translated_query = self._translate_create_table(translated_query)
+                translated_query = self._translate_create_table(translated_query, or_replace=False)
 
                 job_config = getattr(connection, "_default_job_config", bigquery.QueryJobConfig())
                 if hasattr(job_config, "dry_run") and job_config.dry_run != self.dry_run:
@@ -1705,7 +1705,7 @@ class BigQueryAdapter(PlatformAdapter):
             options["default_layout"] = layout
         return options
 
-    def _translate_create_table(self, statement: str) -> str:
+    def _translate_create_table(self, statement: str, *, or_replace: bool = True) -> str:
         from benchbox.platforms.cloud_shared import split_leading_sql_comments
 
         if not split_leading_sql_comments(statement)[1].upper().startswith("CREATE"):
@@ -1716,7 +1716,7 @@ class BigQueryAdapter(PlatformAdapter):
                 self.get_target_dialect(),
                 source_dialect="bigquery",
                 identify=False,
-                **self._ddl_options(),
+                **(self._ddl_options() | {"or_replace": or_replace}),
             )
         )
 

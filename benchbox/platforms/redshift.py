@@ -1196,6 +1196,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
             statements = translate_ddl(
                 schema_sql,
                 self.get_target_dialect(),

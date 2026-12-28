@@ -614,6 +614,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
 
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="standard")
+        if self._marker_is_pending(connection):
+            schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
         if re.search(r"\bVECTOR\s*\(", schema_sql, re.IGNORECASE):
             require_postgres_extension(connection, "vector", "https://github.com/pgvector/pgvector")
@@ -645,6 +647,11 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             for child in partition_children:
                 cursor.execute(child)
 
+        self._finish_pending_marker(
+            connection,
+            should_commit=False,
+            transaction=getattr(self._raw_schema_connection(connection), "transaction", None),
+        )
         connection.commit()
         cursor.close()
 

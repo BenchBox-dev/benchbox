@@ -561,6 +561,7 @@ class TestAdapterCreateSchema:
             claim_database_for_schema=lambda *a, **k: None,
             _staging_ownership_claim=lambda *a, **k: None,
             _record_primitive_ddl=lambda *a, **k: None,
+            _marker_is_pending=lambda _: False,
             require_ownership_to_drop=lambda *a, **k: None,
         )
 

@@ -620,7 +620,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild = self._prepare_staging_tables(connection, required_tables, force)
+            rebuild, _refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:

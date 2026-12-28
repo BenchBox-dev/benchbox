@@ -673,11 +673,18 @@ class ConnectionLifecycleMixin:
         if should_commit:
             self._commit_if_supported(connection)
 
-    def _finish_pending_marker(self, connection: Any) -> None:
+    def _finish_pending_marker(
+        self, connection: Any, *, should_commit: bool = True, transaction: Callable[[], Any] | None = None
+    ) -> None:
         if self._marker_is_pending(connection):
             if self._deferred_marker:
                 try:
-                    self._publish_server_marker(self._raw_schema_connection(connection), self._pending_marker_commit)
+                    from contextlib import nullcontext
+
+                    with transaction() if transaction is not None else nullcontext():
+                        self._publish_server_marker(
+                            self._raw_schema_connection(connection), should_commit and self._pending_marker_commit
+                        )
                 except Exception as error:
                     self.logger.debug(f"Could not mark the database: {error}")
                     self._warn_unmarked_database()

@@ -523,8 +523,11 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         start_time = mono_time()
         self.claim_database_for_schema(benchmark, connection)
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+        statements = self._schema_ddl(schema_sql)
+        if self._marker_is_pending(connection):
+            statements = [self.nonreplacing_schema_statement(statement) for statement in statements]
         execute_schema_statements(
-            statements=self._schema_ddl(schema_sql),
+            statements=statements,
             connection=connection,
             logger=self.logger,
             extract_table_name=self._extract_table_name,

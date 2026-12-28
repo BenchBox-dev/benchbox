@@ -601,6 +601,34 @@ def test_a_fresh_benchmark_resets_and_tears_down_its_postgres_tables(
     assert not benchmark_class(scale_factor=0.01)._owned_staging_tables(conn)
 
 
+def test_datafusion_write_loader_leaves_staging_to_setup(tmp_path, conn):
+    pytest.importorskip("datafusion")
+    from benchbox.platforms.datafusion import DataFusionAdapter
+
+    adapter = DataFusionAdapter(working_dir=tmp_path)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    connection = adapter.create_connection()
+    adapter.create_schema(benchmark, connection)
+    for name in ("orders", "lineitem"):
+        path = tmp_path / f"{name}.parquet"
+        conn.execute(f"COPY {name} TO '{path}' (FORMAT PARQUET)")
+        benchmark.tables[name] = path
+    adapter.load_data(benchmark, connection, tmp_path)
+
+    benchmark.setup(connection, dialect="datafusion")
+
+
+def test_partial_transaction_setup_refreshes_rows_after_source_changes(conn):
+    with pytest.raises(KeyboardInterrupt):
+        TransactionPrimitivesBenchmark(scale_factor=0.01).setup(_InterruptedConnection(conn, "txn_lineitem"))
+    assert _rows(conn, "txn_orders") == 3
+    conn.execute("DELETE FROM orders WHERE o_orderkey > 1")
+
+    TransactionPrimitivesBenchmark(scale_factor=0.01).setup(conn)
+
+    assert conn.execute("SELECT o_orderkey FROM txn_orders").fetchall() == [(1,)]
+
+
 def test_interrupted_transaction_setup_does_not_claim_an_uncreated_table(conn):
     benchmark = TransactionPrimitivesBenchmark(scale_factor=0.01)
     with pytest.raises(KeyboardInterrupt):

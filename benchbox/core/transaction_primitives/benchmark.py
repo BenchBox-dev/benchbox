@@ -312,7 +312,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             )
 
         try:
-            rebuild = self._prepare_staging_tables(connection, required_tables, force)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
@@ -331,6 +331,10 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 table_existed = self._staging_table_present(connection, table_name)
                 if table_existed and not replace_in_place:
                     self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        result = connection.execute(f"DELETE FROM {self._quote_identifier(table_name)}")
+                        if (error := failed_platform_error(result)) is not None:
+                            raise RuntimeError(f"Failed to clear {table_name}: {error}")
                     status[table_name] = self._ensure_staging_table_populated(connection, table_name)
                     continue
 

@@ -735,6 +735,17 @@ class TestBigQueryAdapter:
 
         mock_client.query.assert_called_once()
 
+    @pytest.mark.medium
+    @patch("benchbox.platforms.bigquery.bigquery")
+    def test_execute_query_preserves_exclusive_create(self, mock_bigquery, dependencies_available):
+        client = Mock()
+        client.query.return_value.result.return_value = []
+        adapter = BigQueryAdapter(project_id="project", dataset_id="dataset")
+
+        adapter.execute_query(client, "CREATE TABLE `TXN_ORDERS` (id INT64)", "create")
+
+        assert client.query.call_args.args[0].startswith("CREATE TABLE `project.dataset.TXN_ORDERS`")
+
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_execute_query_with_job_config(self, mock_bigquery, dependencies_available):
         mock_client = Mock()
@@ -2912,7 +2923,7 @@ class TestExecuteQuerySqlTransformation:
 
         assert result["status"] == "SUCCESS"
         called_sql = mock_conn.query.call_args[0][0]
-        assert "CREATE OR REPLACE TABLE `proj.ds.UPDATE_OPS_ORDERS`" in called_sql
+        assert "CREATE TABLE `proj.ds.UPDATE_OPS_ORDERS`" in called_sql
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_non_backtick_query_qualifies_tables(self, mock_bigquery):
