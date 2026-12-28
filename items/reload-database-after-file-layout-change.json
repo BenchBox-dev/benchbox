@@ -4,6 +4,11 @@
     "An explicit safe reload loads current files, then the same request reuses; new targets load normally. No automatic drop, changes to unowned objects, new full-data scans or second identity system.",
     "Update the organized data warning and cover the reload boundary with focused tests, required checks and merged PR."
   ],
+  "acceptance_met": [
+    "File and server paths: a changed part count, sorting, partitioning, format or compression stops before destructive work or a misleading benchmark. The message names a supported explicit reload command. A retry without forcing still refuses.",
+    "An explicit safe reload loads current files, then the same request reuses; new targets load normally. No automatic drop, changes to unowned objects, new full-data scans or second identity system."
+  ],
+  "context": "Verified 29d5f6eb99cff873e8a7865a04284f0ea013c3a4 on fix/layout-change-explicit-reload. 20 focused file/server, repeat refusal, explicit reload, effective files, codecs and schema-only checks passed. Ruff, changelog, comment policy and type checks passed with existing result_capture warnings. Unsupported metadata stores reject requested layout reuse; unrequested legacy layouts without records cannot be compared. Await hosted gates.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -51,6 +56,14 @@
       "generation": "fe019fd78b7e4004b597a19bd6429f1e",
       "op": "take",
       "op_id": "4a386267cb3847c1907dd61f9b596c35",
+      "session_id": "137efa40c534476db69dc934b3b378be"
+    },
+    {
+      "actor": "parq-layout-reload-20261228",
+      "at": "2026-12-28T14:17:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d7d7ca0780444b9985bbdde6aaa6600",
       "session_id": "137efa40c534476db69dc934b3b378be"
     }
   ]
