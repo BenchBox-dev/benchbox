@@ -37205,7 +37205,8 @@
       "needs": [
         "native-no-digest-reuse-and-single-evaluator-20261226",
         "datafusion-preserve-decimal-quotients-in-aggregates-20261228",
-        "tpcdi-datafusion-audit-proof-20261228"
+        "tpcdi-datafusion-audit-proof-20261228",
+        "adopt-benchbox-datagen-0-4-12-20261228"
       ],
       "priority": "high",
       "status": "active",
