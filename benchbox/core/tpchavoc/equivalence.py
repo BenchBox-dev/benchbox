@@ -79,6 +79,24 @@ def unexplained_keys(divergences: Collection[Divergence], known: Collection[str]
     return {d.key for d in divergences if d.outside_waiver or d.key not in known}
 
 
+def stale_keys(divergences: Collection[Divergence], known: Collection[str]) -> list[str]:
+    found = {d.key for d in divergences}
+    unrun_queries = {d.query_id for d in divergences if d.variant_id == 0}
+    return sorted((key for key in set(known) - found if _sort_key(key)[0] not in unrun_queries), key=_sort_key)
+
+
+def datafusion_expected_divergences() -> dict[str, str]:
+    from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
+
+    return {**dict.fromkeys(DATAFUSION_TPCHAVOC_SKIPS, "documented-skip"), **DATAFUSION_KNOWN_DIVERGENCES}
+
+
+def clickhouse_expected_divergences() -> dict[str, str]:
+    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+
+    return {**dict.fromkeys(CLICKHOUSE_TPCHAVOC_SKIPS, "documented-skip"), **CLICKHOUSE_KNOWN_DIVERGENCES}
+
+
 RowSnapper = Callable[[list[tuple[Any, ...]], list[tuple[Any, ...]]], list[tuple[Any, ...]]]
 
 
@@ -90,7 +108,6 @@ def find_divergences(
     query_ids: list[int] | None = None,
     translate_variant: Callable[[str], str] | None = None,
     variant_query: Callable[[int, int], str] | None = None,
-    skip_variants: Collection[str] | None = None,
     execute_transform: Callable[[str], str] | None = None,
     char_padding_columns: Mapping[int, Collection[int]] | None = None,
     waivers: Mapping[str, RowSnapper] | None = None,
@@ -98,7 +115,6 @@ def find_divergences(
     ids = query_ids if query_ids is not None else benchmark.get_implemented_queries()
     render_variant = translate_variant if translate_variant is not None else _identity
     transform_for_engine = execute_transform if execute_transform is not None else _identity
-    excluded = set(skip_variants or ())
     waived = waivers or {}
     divergences: list[Divergence] = []
     for query_id in ids:
@@ -122,8 +138,6 @@ def find_divergences(
             )
             continue
         for variant_id in range(1, 11):
-            if f"{query_id}_v{variant_id}" in excluded:
-                continue
             snap = waived.get(f"{query_id}_v{variant_id}")
             try:
                 if variant_query is None:
@@ -265,9 +279,8 @@ def _report(
     baseline_name: str,
     review_by: dict[str, date] | None = None,
 ) -> int:
-    found = {d.key for d in divergences}
     new = sorted(unexplained_keys(divergences, known), key=_sort_key)
-    resolved = sorted(set(known) - found, key=_sort_key)
+    resolved = stale_keys(divergences, known)
     review_by = review_by or {}
     review_due = sorted(key for key, due in review_by.items() if key in known and due < date.today())
 
@@ -289,7 +302,7 @@ def _report(
     if resolved:
         print(
             f"GATE FAILURE - previously-known divergences now equivalent - "
-            f"remove the stale baseline entry in {baseline_name}: {resolved}"
+            f"remove the stale entry in {baseline_name}: {resolved}"
         )
     if review_due:
         for key in review_due:
@@ -321,7 +334,6 @@ def find_q16_cardinality_divergences(
     multi_complaint_count: int = 3,
     translate_variant: Callable[[str], str] | None = None,
     variant_query: Callable[[int, int], str] | None = None,
-    skip_variants: Collection[str] | None = None,
     execute_transform: Callable[[str], str] | None = None,
 ) -> list[Divergence]:
     if multi_complaint_count < 2:
@@ -346,7 +358,6 @@ def find_q16_cardinality_divergences(
         "query_ids": [16],
         "translate_variant": translate_variant,
         "variant_query": variant_query,
-        "skip_variants": skip_variants,
         "execute_transform": execute_transform,
     }
     try:
@@ -416,7 +427,6 @@ def _dialect_sample_divergences(
     tpchavoc: TPCHavocBenchmark,
     tpch: TPCH,
     target_dialect: str,
-    skip_variants: Collection[str],
     *,
     query_ids: list[int] | None = None,
     **sweep_kwargs: Any,
@@ -430,7 +440,6 @@ def _dialect_sample_divergences(
         variant_query=lambda query_id, variant_id: tpchavoc.get_query(
             f"{query_id}_v{variant_id}", dialect=target_dialect
         ),
-        skip_variants=set(skip_variants),
         **sweep_kwargs,
     )
 
@@ -447,7 +456,6 @@ def find_postgres_divergences(
         tpchavoc,
         tpch,
         POSTGRES_TARGET_DIALECT,
-        (),
         query_ids=query_ids,
         char_padding_columns={4: (0,), 5: (0,), 7: (0, 1), 12: (0,)},
     )
@@ -534,7 +542,6 @@ def find_datafusion_divergences(
     query_ids: list[int] | None = None,
 ) -> list[Divergence]:
     from benchbox.platforms.datafusion_tpch_rewrites import rewrite_datafusion_tpch_query
-    from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 
     def _canonical_sql(query_id: int) -> str:
         sql = tpch.get_query(query_id, dialect=DATAFUSION_TARGET_DIALECT)
@@ -549,15 +556,12 @@ def find_datafusion_divergences(
         variant_query=lambda query_id, variant_id: tpchavoc.get_query(
             f"{query_id}_v{variant_id}", dialect=DATAFUSION_TARGET_DIALECT
         ),
-        skip_variants=set(DATAFUSION_TPCHAVOC_SKIPS),
         waivers=dict.fromkeys(DATAFUSION_KNOWN_DIVERGENCES, _snap_datafusion_averages),
     )
 
 
 def run_datafusion_sample() -> int:
     import tempfile
-
-    from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 
     try:
         importlib.import_module("datafusion")
@@ -572,13 +576,13 @@ def run_datafusion_sample() -> int:
         finally:
             _close_quietly(connection)
 
-    total = len(tpchavoc.get_implemented_queries()) * 10 - len(DATAFUSION_TPCHAVOC_SKIPS)
+    total = len(tpchavoc.get_implemented_queries()) * 10
     return _report(
         divergences,
         total,
-        DATAFUSION_KNOWN_DIVERGENCES,
+        datafusion_expected_divergences(),
         engine_label="DataFusion",
-        baseline_name="DATAFUSION_KNOWN_DIVERGENCES",
+        baseline_name="DATAFUSION_KNOWN_DIVERGENCES or DATAFUSION_TPCHAVOC_SKIPS",
         review_by=DATAFUSION_KNOWN_DIVERGENCES_REVIEW_BY,
     )
 
@@ -626,14 +630,11 @@ def find_clickhouse_divergences(
     *,
     query_ids: list[int] | None = None,
 ) -> list[Divergence]:
-    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
-
     return _dialect_sample_divergences(
         connection,
         tpchavoc,
         tpch,
         CLICKHOUSE_TARGET_DIALECT,
-        CLICKHOUSE_TPCHAVOC_SKIPS,
         query_ids=query_ids,
         execute_transform=_clickhouse_execute_transform,
     )
@@ -642,8 +643,6 @@ def find_clickhouse_divergences(
 def run_clickhouse_sample() -> int:
     import os
     import tempfile
-
-    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
 
     original_cwd = os.getcwd()
     try:
@@ -660,13 +659,13 @@ def run_clickhouse_sample() -> int:
         finally:
             _close_quietly(connection)
 
-    total = len(tpchavoc.get_implemented_queries()) * 10 - len(CLICKHOUSE_TPCHAVOC_SKIPS)
+    total = len(tpchavoc.get_implemented_queries()) * 10
     return _report(
         divergences,
         total,
-        CLICKHOUSE_KNOWN_DIVERGENCES,
+        clickhouse_expected_divergences(),
         engine_label="ClickHouse",
-        baseline_name="CLICKHOUSE_KNOWN_DIVERGENCES",
+        baseline_name="CLICKHOUSE_KNOWN_DIVERGENCES or CLICKHOUSE_TPCHAVOC_SKIPS",
         review_by=CLICKHOUSE_KNOWN_DIVERGENCES_REVIEW_BY,
     )
 

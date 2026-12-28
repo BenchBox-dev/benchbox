@@ -42,6 +42,7 @@ from benchbox.core.results.query_workload_policy import (
     match_query_transition,
 )
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tpcdi_bundle
+from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ class PlatformComparison:
         self._comparison_report: Optional[ComparisonReport] = None
         self._workload_transitions: dict[str, dict[str, Any]] = {}
         self._common_query_ids: set[str] = set()
+        self._tuning_warnings: list[str] = []
 
     @classmethod
     def from_files(
@@ -83,6 +85,7 @@ class PlatformComparison:
         config: Optional[ComparisonConfig] = None,
     ) -> "PlatformComparison":
         results = []
+        bundles = []
         for path in file_paths:
             path = Path(path)
             if not path.exists():
@@ -94,6 +97,7 @@ class PlatformComparison:
                 legacy = is_legacy_tpcdi_bundle(data)
                 result = _dict_to_benchmark_results(data)
                 results.append(result)
+                bundles.append(data)
             except json.JSONDecodeError as e:
                 raise ValueError(f"Invalid JSON in {path}: {e}") from e
             except Exception as e:
@@ -101,7 +105,12 @@ class PlatformComparison:
             if legacy:
                 raise ValueError(LEGACY_TPCDI_REFUSAL)
 
-        return cls(results, config)
+        comparison = cls(results, config)
+        for result, bundle in zip(results[1:], bundles[1:]):
+            warning = check_tuning_compatibility(bundles[0], bundle)["warning"]
+            if warning:
+                comparison._tuning_warnings.append(f"{results[0].platform} and {result.platform}: {warning}")
+        return comparison
 
     @classmethod
     def from_directory(
@@ -134,7 +143,7 @@ class PlatformComparison:
 
     def validate(self) -> ValidationResult:
         errors: list[str] = []
-        warnings: list[str] = []
+        warnings = list(self._tuning_warnings)
 
         if len(self.results) < 2:
             errors.append("At least two results are required for comparison")
@@ -719,11 +728,11 @@ def _is_comparable(execution) -> bool:
     return execution.status in {"SUCCESS", "UNKNOWN"}
 
 
-def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float | None]]:
+def _comparable_samples(result: BenchmarkResults) -> Iterator[tuple[str, float]]:
     havoc = getattr(result, "benchmark_id", None) == "tpchavoc"
     for row in chain(result.query_results or (), result.per_query_timings or ()):
         execution = query_execution_from_legacy_dict(row)
-        if execution.query_id and _is_comparable(execution):
+        if execution.query_id and _is_comparable(execution) and execution.execution_time_ms is not None:
             key = normalize_query_id(execution.query_id) if havoc else execution.query_id
             yield key, execution.execution_time_ms
 
@@ -739,8 +748,7 @@ def _normalize_execution_time_ms(timing: Mapping[str, Any]) -> float | None:
 def _extract_query_times(result: BenchmarkResults) -> dict[str, float]:
     samples: dict[str, list[float]] = {}
     for query_id, time_ms in _comparable_samples(result):
-        if time_ms is not None:
-            samples.setdefault(query_id, []).append(time_ms)
+        samples.setdefault(query_id, []).append(time_ms)
 
     return {query_id: sum(query_samples) / len(query_samples) for query_id, query_samples in samples.items()}
 
@@ -749,7 +757,7 @@ def _get_query_times_for_query(
     result: BenchmarkResults,
     query_id: str,
 ) -> list[float]:
-    return [ms for key, ms in _comparable_samples(result) if key == query_id and ms is not None]
+    return [ms for key, ms in _comparable_samples(result) if key == query_id]
 
 
 def _get_common_queries(results: list[BenchmarkResults]) -> list[str]:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import textwrap
 from pathlib import Path
 
@@ -306,6 +307,10 @@ class _FakeBatch:
         return [7]
 
 
+def _locations(statements: str) -> list[str]:
+    return re.findall(r"LOCATION '([^']+)'", statements)
+
+
 class TestMultiFileCsvEmptyPrefixGuard:
     def test_empty_common_prefix_registers_per_shard_via_union(self, adapter, tmp_path):
         shard_dir = tmp_path / "csvshards"
@@ -323,15 +328,11 @@ class TestMultiFileCsvEmptyPrefixGuard:
             [shard_a, shard_b, shard_c],
             schema_clause="(col1 INT, col2 INT)",
             delimiter=",",
-            has_header=True,
+            header_flags=[True, True, True],
         )
 
         joined = "\n".join(conn.statements)
-        assert f"{shard_dir}/*" not in joined
-        assert "/*'" not in joined
-        assert str(shard_a) in joined
-        assert str(shard_b) in joined
-        assert str(shard_c) in joined
+        assert _locations(joined) == [shard.as_uri() for shard in (shard_a, shard_b, shard_c)]
         assert "CREATE EXTERNAL TABLE tbl__shard_0" in joined
         assert "CREATE EXTERNAL TABLE tbl__shard_1" in joined
         assert "CREATE EXTERNAL TABLE tbl__shard_2" in joined
@@ -365,42 +366,6 @@ class TestMultiFileCsvEmptyPrefixGuard:
         )
 
         joined = "\n".join(conn.statements)
-        assert f"{shard_dir}/*" not in joined, (
-            "regression: _load_table_csv re-introduced a parent_dir/* glob for "
-            "empty-common-prefix shards. This is the exact bug w9 fixed."
-        )
+        assert _locations(joined) == [shard.as_uri() for shard in shards]
         assert "CREATE OR REPLACE VIEW tbl AS" in joined
         assert "UNION ALL" in joined
-        for shard in shards:
-            assert str(shard) in joined
-
-    def test_load_table_csv_keeps_glob_when_common_prefix_exists(self, adapter, tmp_path):
-        shard_dir = tmp_path / "csvshards_prefix"
-        shard_dir.mkdir()
-        shards = [
-            shard_dir / "lineitem.csv.001",
-            shard_dir / "lineitem.csv.002",
-            shard_dir / "lineitem.csv.003",
-        ]
-        for shard in shards:
-            shard.write_text("col1,col2\n1,2\n", encoding="utf-8")
-
-        conn = _FakeConnection()
-        adapter._table_schemas["lineitem"] = {
-            "columns": [
-                {"name": "col1", "type": "INT"},
-                {"name": "col2", "type": "INT"},
-            ]
-        }
-
-        adapter._load_table_csv(
-            conn,
-            "lineitem",
-            shards,
-            data_dir=shard_dir,
-        )
-
-        joined = "\n".join(conn.statements)
-        assert "lineitem.csv." in joined and "*" in joined
-        assert "UNION ALL" not in joined
-        assert "CREATE OR REPLACE VIEW lineitem AS" not in joined

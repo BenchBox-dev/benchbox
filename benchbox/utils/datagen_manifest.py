@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Union
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.file_format import detect_compression
+from benchbox.utils.source_files import refuse_repeated_sources
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -745,6 +746,7 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
                         return None
                     paths.append(candidate)
                 if paths:
+                    refuse_repeated_sources({table_name: paths})
                     return fmt, paths
             return None
     delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
