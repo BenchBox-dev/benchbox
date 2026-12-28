@@ -264,6 +264,10 @@ def test_spark_truncated_filters_prevent_false_matches_after_reload():
         "PhotonProject [k#1, ... 2 more fields]",
         "PhotonGroupingAgg(keys=[k#1, ... 1 more field], functions=[sum(v#2)])",
         "PhotonAgg(keys=[], functions=[sum(v#2), ... 4 more fields])",
+        "Project [concat(a#1, b#2, ... 5 more fields) AS label#3]",
+        "Filter k#1 INSET 1, 2, ... 376 more fields",
+        "Filter (k#1 INSET 1, 2, ... 376 more fields AND v#2 > 3)",
+        "Filter k#1 INSET ... 2 more fields",
     ],
 )
 def test_shortened_spark_field_lists_cannot_establish_equality(step):

@@ -92,6 +92,7 @@ class SparkQueryPlanParser(QueryPlanParser):
     )
 
     _PHYSICAL_HEADER = "== Physical Plan =="
+    _TRUNCATED_FIELDS_RE = re.compile(r"(?:\[|\(|,|\bINSET)\s*\.\.\. \d+ more fields?\b")
     _PREFIX_RE = re.compile(r"^((?:\+- |:- |:  |   )*)(.*)$")
     _CODEGEN_RE = re.compile(r"^[*^](?:\(\d+\))?\s*")
     _TREE_MARKER_RE = re.compile(r"^(?:[+:]- |:  )", re.MULTILINE)
@@ -124,7 +125,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
         if self._filters_truncated:
             root.properties["spark_filters_truncated"] = True
-        if "more field" in physical_text and re.search(r"(?:\[|,)\s*\.\.\. \d+ more fields?\s*\]", physical_text):
+        if "more field" in physical_text and self._TRUNCATED_FIELDS_RE.search(physical_text):
             root.properties["spark_fields_truncated"] = True
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
