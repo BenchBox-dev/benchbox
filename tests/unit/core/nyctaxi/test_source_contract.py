@@ -86,13 +86,14 @@ def test_pinned_checksum_mismatch_is_not_synthetic_fallback(tmp_path, monkeypatc
     assert downloader._content_hashes == {}
 
 
-def test_checksum_abort_invalidates_output_and_sidecar(tmp_path, monkeypatch):
+def test_checksum_abort_keeps_the_earlier_output_and_sidecar(tmp_path, monkeypatch):
     from benchbox.core.data_fetch.errors import ChecksumMismatchError
 
     downloader = NYCTaxiDataDownloader(months=[1], output_dir=tmp_path, force_redownload=True)
     output_path = tmp_path / downloader.get_compressed_filename("trips.csv")
     output_path.write_text("old data", encoding="utf-8")
     downloader._write_contract_sidecar(output_path)
+    sidecar = downloader._contract_sidecar_path(output_path).read_bytes()
     monkeypatch.setattr(
         downloader,
         "_process_parquet_file",
@@ -104,8 +105,8 @@ def test_checksum_abort_invalidates_output_and_sidecar(tmp_path, monkeypatch):
     with pytest.raises(ChecksumMismatchError):
         downloader._download_and_process_trips()
 
-    assert not output_path.exists()
-    assert not downloader._contract_sidecar_path(output_path).exists()
+    assert output_path.read_text(encoding="utf-8") == "old data"
+    assert downloader._contract_sidecar_path(output_path).read_bytes() == sidecar
 
 
 def test_unparseable_download_raises_instead_of_being_recorded_as_ingested(tmp_path, monkeypatch):

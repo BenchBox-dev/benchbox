@@ -128,6 +128,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
+        before_publish: Callable[[Mapping[str, Path]], None] | None = None,
     ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
         self.extra_manifest_metadata = dict(extra_metadata or {})
@@ -142,6 +143,7 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
             tables=tables,
             seed=self.seed,
             entry_metadata=native_entry_metadata(self.benchmark, 1),
+            before_publish=before_publish,
         )
         return {table: paths[table] for table in self.schemas if table in paths}
 
