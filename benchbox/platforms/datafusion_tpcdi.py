@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from functools import partial
 from threading import Lock
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
@@ -17,16 +18,20 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 
+_AUDIT_SETTINGS = MappingProxyType({DECIMAL_LITERALS_SETTING: "false"})
 _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 
 class _SharedCatalogSession(DataFusionConnectionCompat):
-    def __init__(self, writer: DataFusionConnectionCompat):
+    def __init__(self, writer: DataFusionConnectionCompat, settings: Mapping[str, str] = MappingProxyType({})):
         from datafusion import SessionContext
 
-        context = SessionContext(writer.session_config, writer.runtime)
+        config = writer.copied_config()
+        for name, value in settings.items():
+            config = config.set(name, value)
+        context = SessionContext(config, writer.runtime)
         context.register_catalog_provider("datafusion", writer.catalog())
-        super().__init__(context, writer.session_config, writer.runtime)
+        super().__init__(context, config, writer.runtime)
 
     def close(self) -> None:
         del self._context
@@ -95,13 +100,14 @@ class DataFusionTPCDIHooks(TPCDIHooks):
     def __init__(self) -> None:
         self._visibility_lock = Lock()
 
+    def harness_settings(self) -> Mapping[str, str | int]:
+        return {f"{name} (audit session only)": value for name, value in _AUDIT_SETTINGS.items()}
+
     def visibility_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
         return _SharedCatalogSession(connection)
 
     def audit_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
-        session = _SharedCatalogSession(connection)
-        session.execute(f"SET {DECIMAL_LITERALS_SETTING} = false")
-        return session
+        return _SharedCatalogSession(connection, _AUDIT_SETTINGS)
 
     def execute(
         self,

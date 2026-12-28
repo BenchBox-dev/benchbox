@@ -357,30 +357,37 @@ def test_a_run_leaves_the_callers_literal_setting_alone(monkeypatch, decimal_lit
     assert (type(result), result) == (type(total), total)
 
 
-@pytest.mark.parametrize("beyond", ["10.41", "9.59"])
 @pytest.mark.parametrize("decimal_literals", ["true", "false"])
-def test_the_audit_reads_the_callers_rows_and_keeps_its_tolerance(decimal_literals, beyond):
+@pytest.mark.parametrize("measure", ["basic", "diluted", "margin"])
+@pytest.mark.parametrize(
+    ("drift", "verdict"),
+    [("0.39", "OK"), ("-0.39", "OK"), ("0.40", "OK"), ("-0.40", "OK"), ("0.41", "Bad EPS"), ("-0.41", "Bad EPS")],
+)
+def test_the_audit_judges_each_earnings_measure_at_its_limit(decimal_literals, measure, drift, verdict):
     connection = _callers_session(decimal_literals)
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
     run_initialization(connection, runtime=runtime)
-    session = runtime.hooks.audit_session(connection)
+    reported = {"basic": Decimal("10.00"), "diluted": Decimal("10.00"), "margin": Decimal("0.10")}
+    reported[measure] += Decimal(drift)
+    connection.execute(
+        "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', 1000.00, 100.00, "
+        f"{reported['basic']}, {reported['diluted']}, {reported['margin']}, 1.00, 1.00, 1.00, 10, 10)"
+    )
     (statement,) = audit.audit_statements(TPCDI_PROFILE)
 
-    def report(earnings_per_share):
-        connection.execute(
-            "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', 1000.00, 100.00, "
-            f"{earnings_per_share}, 10.00, 0.10, 1.00, 1.00, 1.00, 10, 10)"
-        )
+    rows = runtime.hooks.execute(runtime.hooks.audit_session(connection), statement).fetchall()
 
-    def verdict():
-        rows = runtime.hooks.execute(session, statement).fetchall()
-        return next(row[2] for row in rows if row[0] == "Financial EPS")
+    assert next(row[2] for row in rows if row[0] == "Financial EPS") == verdict
 
-    for accepted in ("10.00", "10.40", "9.60"):
-        report(accepted)
-    assert verdict() == "OK"
-    report(beyond)
-    assert verdict() == "Bad EPS"
+
+def test_the_audit_session_keeps_the_callers_other_settings_and_is_disclosed():
+    connection = _callers_session("true")
+    connection.execute("SET datafusion.execution.time_zone = '+02:00'")
+    hooks = DataFusionAdapter().tpcdi_hooks()
+    zone = "SELECT arrow_typeof(now())"
+
+    assert "+02:00" in hooks.audit_session(connection).execute(zone).fetchone()[0]
+    assert hooks.harness_settings() == {f"{DECIMAL_LITERALS_SETTING} (audit session only)": "false"}
 
 
 def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):
