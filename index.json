@@ -45513,15 +45513,10 @@
       "title": "Resolve soundness gap #5299 with commit-specific evidence"
     },
     "github-incident-5351": {
-      "claim": {
-        "expires_at": "2026-12-29T18:04:06Z",
-        "generation": "49ee833e045f410dba91f19ee07d074d",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Resolve soundness gap #5351 with commit-specific evidence"
     },
     "github-org-transfer-00-decision-and-runbook": {

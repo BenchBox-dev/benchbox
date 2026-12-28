@@ -7,6 +7,7 @@
     "Check the original finding against the exact reviewed head and current develop, including rejected cases and any intervening corrections.",
     "If resolved or disproven, post the linked rationale and verify closure. For a live finding require focused regression coverage, reviewed merged fix and confirmed disposition. Leave unproven findings open with a named owner."
   ],
+  "closing_note": "Verified GitHub closure after independent inspection: D1 was a review-formatting artifact, not a source defect. The [reviewed decorator](https://github.com/BenchBox-dev/BenchBox/blob/58c154a76d3353b500adecbc4246a6eac8768754/tests/unit/workflows/test_trunk_workflow.py#L50) and [develop decorator](https://github.com/BenchBox-dev/BenchBox/blob/3cf2382580/tests/unit/workflows/test_trunk_workflow.py#L50) have the same Git blob 6bf72e50db39b464653af4766cb970b17c117fd2. Line 50 starts with byte 0x40 (@), not a zero-width character. The [reviewer withdrew D1](https://github.com/BenchBox-dev/BenchBox/pull/5272#pullrequestreview-6493462635). No source correction is needed.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -54,6 +55,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "189aa20d33014c408189f790ffd388a8",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T18:04:18Z",
+      "client": "omp-coding-agent",
+      "generation": "49ee833e045f410dba91f19ee07d074d",
+      "op": "finish",
+      "op_id": "1be94e671e704a3f9f81b1610a6b7645",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
