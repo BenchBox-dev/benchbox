@@ -143,15 +143,16 @@ def _volume_projects(stores: dict[str, set[str]], prefix: str) -> dict[str, str]
     if not candidates:
         return {}
     registered = set()
-    for path in (docker_assets.REPO_ROOT / "tests" / "uat" / "configs").glob("*.yaml"):
+    for path in (docker_assets.REPO_ROOT / "tests" / "uat" / "configs").rglob("*.yaml"):
         try:
-            registered.add(config.load_config(path).name)
+            cfg = config.load_config(path)
+            registered.add((cfg.name, cfg.cleanup.docker_project_prefix))
         except (config.ConfigError, OSError, UnicodeError, yaml.YAMLError) as exc:
             raise DockerCleanupError(f"Cannot determine volume ownership from {path}: {exc}") from exc
 
     projects = {}
     for platform, spec in docker_assets.docker_platform_specs().items():
-        known = {docker_assets.compose_project_name(name, platform, prefix) for name in registered}
+        known = {docker_assets.compose_project_name(label, platform, owner) for label, owner in registered}
         for suffix in docker_assets.expected_mocker_volume_names("", spec):
             for name in candidates:
                 if not name.endswith(suffix):

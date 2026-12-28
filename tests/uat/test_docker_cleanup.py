@@ -325,13 +325,14 @@ def test_recover_apply_removes_mocker_volumes_via_the_resolved_binary(monkeypatc
 
 
 def test_mocker_inventory_recognizes_registered_truncated_projects_but_not_lookalikes(monkeypatch, tmp_path):
-    config_dir = tmp_path / "tests" / "uat" / "configs"
+    config_dir = tmp_path / "tests" / "uat" / "configs" / "full-spec"
     config_dir.mkdir(parents=True)
     label = "long-running-test-" * 5
     prefix = "benchbox-uat"
-    project = docker_assets.compose_project_name(label, "postgresql", prefix)
+    owner = f"{prefix}-nightly"
+    project = docker_assets.compose_project_name(label, "postgresql", owner)
     assert "postgresql" not in project
-    (config_dir / "long.yaml").write_text(f"name: {label}\n")
+    (config_dir / "long.yaml").write_text(f"name: {label}\ncleanup:\n  docker_project_prefix: {owner}\n")
     monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
     exact = f"{project}_postgresql18-data"
     neighbor = f"{project[:-8]}aaaaaaaa_postgresql18-data"
