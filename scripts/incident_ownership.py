@@ -12,12 +12,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from scripts.incident_response import GAP, REPOSITORY, Record, github, last_opening, overdue, timeline
-from scripts.scheduled_incident_report import OWNER, REPORTS
+from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, OWNER, REPORTS
 
 REMOTE = f"https://github.com/{REPOSITORY}.git"
 PREFIX = "github-incident-"
 BOT_ID = 41898282
 REPORTS_ONLY = {"Soundness merge digest", "Green-but-unmerged PR sweep"}
+SCHEDULED_REPORTS = {f"incident:{workflow}-red": (workflow, *report) for workflow, report in REPORTS.items()}
+SCHEDULED_REPORTS["incident:docker-integration-live-red"] = ("docker-integration", *LIVE_PLATFORM_REPORT)
 ALERTS = {
     "Fast-tier duration is over its ceiling",
     "Normalized fast and medium duration sums are rising",
@@ -41,7 +43,7 @@ def category(issue: Record) -> str | None:
         return None
     if (
         labels & {"ci-coverage-map", "incident:release-canary-red"}
-        or any(f"incident:{name}-red" in labels for name in REPORTS)
+        or not labels.isdisjoint(SCHEDULED_REPORTS)
         or any(label.startswith("t3:") and title == f"Nightly T3 {label[3:]} failing" for label in labels)
     ):
         return "scheduled"
@@ -178,10 +180,7 @@ def recovery(issue: Record, events: list[Record]) -> str | None:
         if label.startswith("t3:"):
             workflow, prefix, title = "nightly-v2", "t3", f"Nightly T3 {label[3:]}"
         else:
-            workflow = label.removeprefix("incident:").removesuffix("-red")
-            if workflow not in REPORTS:
-                return None
-            title, prefix = REPORTS[workflow]
+            workflow, title, prefix = SCHEDULED_REPORTS[label]
         pattern = (
             rf"{re.escape(title)} passed at (?P<sha>[0-9a-f]{{40}}): (?P<url>\S+)\n<!-- {prefix}-recovery: (?P=sha) -->"
         )
@@ -240,11 +239,7 @@ async def close_recovered(tracker: Tracker, row: Record, number: int, apply: boo
         return
     events = timeline(number)
     proof = recovery(issue, events)
-    opened = last_opening(issue, events)["created_at"]
-    if not proof or any(
-        event["event"] == "commented" and not actions(event["user"]) and event["created_at"] >= opened
-        for event in events
-    ):
+    if not proof or any(event["event"] == "commented" and not actions(event["user"]) for event in events):
         print(f"::warning::No unattended verified recovery for {key}; retaining task")
         return
     print(f"{key}: verified recovery {proof}")

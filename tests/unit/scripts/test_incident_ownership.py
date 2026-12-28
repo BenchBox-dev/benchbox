@@ -95,6 +95,36 @@ def test_recovery_requires_the_actual_successful_attempt(monkeypatch, change):
     assert ownership.recovery(issue, events) is None
 
 
+@pytest.mark.parametrize(
+    ("name", "label", "title", "marker"),
+    [
+        (
+            "docker-integration",
+            "docker-integration-live",
+            "Scheduled Docker integration live platforms",
+            "docker-integration-live",
+        ),
+        ("docker-integration", "docker-integration", "Scheduled Docker integration", "docker-integration"),
+        ("trunk-uat", "trunk-uat", "Scheduled Trunk UAT", "trunk-uat"),
+        (
+            "tpcds-official-qualification",
+            "tpcds-official-qualification",
+            "TPC-DS official qualification report",
+            "tpcds-qualification",
+        ),
+    ],
+)
+def test_companion_reports_verify_the_actual_workflow(monkeypatch, name, label, title, marker):
+    issue, events, run = recovery_evidence()
+    issue["labels"] = [{"name": f"incident:{label}-red"}]
+    events[0]["body"] = f"{title} passed at {SHA}: {URL}\n<!-- {marker}-recovery: {SHA} -->"
+    monkeypatch.setattr(ownership, "github", lambda path: run)
+    assert ownership.category(issue) == "scheduled"
+    assert ownership.recovery(issue, events) is None
+    run["path"] = f".github/workflows/{name}.yml"
+    assert ownership.recovery(issue, events) == URL
+
+
 def test_staleness_check_requires_its_own_specific_healthy_receipt(monkeypatch):
     issue, events, run = recovery_evidence()
     issue["labels"] = [{"name": "ci-coverage-map"}]
@@ -199,6 +229,24 @@ def test_manually_amended_scope_survives_proven_recovery(monkeypatch, change):
     issue, events, run = recovery_evidence()
     monkeypatch.setattr(ownership, "github", lambda path: issue if path.startswith("issues/") else run)
     monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    asyncio.run(ownership.close_recovered(store, task, 7, True))
+    assert store.writes == ["create_item"]
+    assert task["status"] == "open"
+
+
+def test_earlier_objection_keeps_a_reused_task_open_after_verified_recovery(monkeypatch):
+    store = Store()
+    asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))
+    task = store.tasks["github-incident-7"]
+    issue, events, run = recovery_evidence()
+    events[:0] = [
+        {"event": "commented", "user": {"type": "User"}, "created_at": OPENED, "body": "The failure persists"},
+        {"event": "closed", "actor": BOT},
+        {"event": "reopened", "id": 222, "created_at": "2026-12-23T14:15:00Z"},
+    ]
+    monkeypatch.setattr(ownership, "github", lambda path: issue if path.startswith("issues/") else run)
+    monkeypatch.setattr(ownership, "timeline", lambda number: events)
+    assert ownership.recovery(issue, events) == URL
     asyncio.run(ownership.close_recovered(store, task, 7, True))
     assert store.writes == ["create_item"]
     assert task["status"] == "open"
