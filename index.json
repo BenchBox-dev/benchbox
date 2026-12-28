@@ -38451,17 +38451,12 @@
       "title": "Support every eligible native tabular generator end to end"
     },
     "datagen-part-set-extensions-decision-20261220": {
-      "claim": {
-        "expires_at": "2026-12-29T12:01:48Z",
-        "generation": "c8c6574266f740a187fdcefd465fb6df",
-        "renewals": 0,
-        "worker": "parq-five-part-delivery"
-      },
+      "claim": null,
       "needs": [
         "native-manifest-builder-single-path-20261221"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Expose native plain Parquet slices and explicit local unsorted file counts"
     },
     "datagen-part-set-multihost-qualification-20261220": {
