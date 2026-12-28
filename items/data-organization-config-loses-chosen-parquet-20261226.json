@@ -41,6 +41,15 @@
       "op": "update",
       "op_id": "8e30febd1f80488b8fcfa99c78fbb7eb",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-explicit-parquet",
+      "at": "2026-12-28T18:26:04Z",
+      "client": "omp-coding-agent",
+      "generation": "9d5fb7ffdf734dcb9a5bb019f1e81ae8",
+      "op": "take",
+      "op_id": "abefc9d0109a47a5a10efb4826f3d848",
+      "session_id": "5c34d6c83b3e4b04b37fd08ffd852585"
     }
   ]
 }
