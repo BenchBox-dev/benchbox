@@ -33,10 +33,11 @@ def _rows(connection: Any, sql: str) -> list[Any]:
 def _totals(connection: Any, table: str) -> tuple[Any, ...]:
     expressions = ["count(*)"]
     for name, kind, *_ in _rows(connection, f"DESCRIBE {table}"):
+        expressions.append(f"count({name})")
         if kind.startswith(_NUMERIC_TYPES):
             expressions.append(f"sum({name})")
         else:
-            expressions.extend([f"count({name})", f"min({name})", f"max({name})"])
+            expressions.extend([f"min({name})", f"max({name})"])
     return tuple(_rows(connection, f"SELECT {', '.join(expressions)} FROM {table}")[0])
 
 
@@ -135,13 +136,13 @@ def assert_parquet_matches_delimited(
             if wait_for_rows is not None:
                 wait_for_rows(table, stats[table])
             columns = decimal_columns[table]
-            expressions = ", ".join(["count(*)", *(f"sum({column})" for column in columns)])
+            expressions = ", ".join(["count(*)", *(f"count({column}), sum({column})" for column in columns)])
             (row,) = _rows(connection, f"SELECT {expressions} FROM {table}")
-            assert all(value is None or isinstance(value, Decimal) for value in row[1:]), (table, row)
+            assert all(value is None or isinstance(value, Decimal) for value in row[2::2]), (table, row)
             totals[table] = tuple(row)
         observed = {table: row[0] for table, row in totals.items()}
         assert observed == expected, (observed, expected)
-        assert any(value is not None for row in totals.values() for value in row[1:])
+        assert any(value is not None for row in totals.values() for value in row[2::2])
         return totals
 
     def clear_schema() -> None:
