@@ -33,6 +33,24 @@
 A directory that holds part stamps without a manifest from `--verify-parts` is refused by `benchbox run` with an error
 that names the missing verification, so a half-assembled set is never loaded or regenerated over.
 
+## If a worker stops unexpectedly
+
+Retry the interrupted assignment and verify the assembled set. A killed worker may leave a hidden
+`.part-attempt-*` directory. Verification ignores it, but `replace-part-set` refuses to switch
+datasets while any such directory exists.
+
+Workers release the publication lock while they generate files. An idle lock, directory age or
+a process ID on one machine cannot tell you whether another worker is using the directory.
+BenchBox therefore leaves it alone.
+
+1. Stop readers, workers and scheduled retries on every host. Resolve any interrupted replacement
+   with `replace-part-set --recover` first.
+2. Check the exact directory named in the refusal. If you cannot confirm it belongs to the
+   interrupted attempt, leave it in place. Never follow a link or use a wildcard to move files.
+3. Move only that directory to a private location outside both datasets. Leave the manifest,
+   stamps, lock files and published table directories in place.
+4. Run `benchbox datagen --verify-parts DIR` for both datasets before trying the replacement again.
+
 ## Syntax
 
 | Form | Meaning |

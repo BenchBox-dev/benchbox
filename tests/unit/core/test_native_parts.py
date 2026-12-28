@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -20,7 +22,9 @@ from benchbox.core.native_parts import (
     verify_part_set,
 )
 from benchbox.core.part_guard import verified_part_set_in
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.core.part_replace import replace_part_set
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [
     pytest.mark.unit,
@@ -45,6 +49,33 @@ def part_set(part_set_template: Path, tmp_path: Path) -> Path:
     directory = tmp_path / "tpch"
     shutil.copytree(part_set_template, directory)
     return directory
+
+
+def test_interrupted_worker_blocks_replacement_until_attempt_is_moved_offline(part_set: Path) -> None:
+    manifest = verify_part_set(part_set)
+    replacement = part_set.with_name("replacement")
+    shutil.copytree(part_set, replacement)
+    expected = file_sha256(manifest)
+    before = {p: (file_sha256(p), p.stat().st_mtime_ns) for p in part_set.iterdir() if p.is_file()}
+    interrupted = """
+import os, sys
+from pathlib import Path
+from benchbox.core import native_parts
+
+native_parts._publish_part = lambda *args: os._exit(9)
+native_parts.generate_part_slice("tpch", 0.01, Path(sys.argv[1]), native_parts.parse_part_spec("1/4"))
+"""
+    worker = subprocess.run([sys.executable, "-c", interrupted, str(part_set)], timeout=60)
+    assert worker.returncode == 9
+    (attempt,) = part_set.glob(".part-attempt-*")
+    with pytest.raises(PartSetError, match="Stop all workers") as refusal:
+        replace_part_set(part_set, replacement, expected_manifest_sha256=expected, readers_stopped=True)
+    assert attempt.name in str(refusal.value)
+    with publication_lock(part_set):
+        attempt.rename(part_set.parent / "quarantined")
+    assert {p: (file_sha256(p), p.stat().st_mtime_ns) for p in part_set.iterdir() if p.is_file()} == before
+    replace_part_set(part_set, replacement, expected_manifest_sha256=expected, readers_stopped=True)
+    assert file_sha256(manifest) == expected
 
 
 def _edit_stamp(directory: Path, name_fragment: str, change: Any) -> None:
