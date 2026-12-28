@@ -53330,6 +53330,13 @@
       "status": "active",
       "title": "Capture and store query plans consistently on every platform"
     },
+    "plan-nested-and-cloud-fields-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Retain printed operations and fields in nested and cloud engine plans"
+    },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
       "claim": null,
       "needs": [],

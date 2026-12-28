@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Trace pg_duckdb, pg_mooncake and Citus: nested scan, join and table mutations must survive round trip and alter comparison, with wrapper timing kept distinct. Address DuckDB 1.5 latency being reported as estimated cost; keep genuine cost and timing units separate.",
+    "Check Firebolt Name/Mode/GroupBy, Fabric result-set selection and supported SHOWPLAN format, Velox ^ codegen and attribute IDs, Databricks Photon, Snowflake expressions/roots, BigQuery substeps, Synapse distributed operations, Redshift sort/merge/Spectrum, ClickHouse actions fallback and Doris SHAPE vs VERBOSE. For each prove, rebut or explicitly mark unverified and link its next gate.",
+    "Test exact printed fields plus single-change and repeated fingerprints through export/reload/comparison. Correct fixture provenance for Synapse, BigQuery, Fabric, Firebolt, MotherDuck, Snowflake and Velox. Do not conflate synthetic output with live evidence. Require named scans on real TPC-H; record release compatibility decision and PR verification per group."
+  ],
+  "description": "At 8ad17e63b9 the shared PostgreSQL parser reads Plans but not embedded pg_duckdb or Citus worker plans. Velox codegen prefixes, Firebolt documented operations, and multiple cloud expression fields do not match our parsers. Evidence is partial; do not change a grammar from a guess. Validate real or attributed recorded samples first. Distinguish SQL command/driver issues from parsing and public field loss. No cloud runs, new fingerprint version, changed acquisition statement or official seed expansion without owner approval. Keep raw plans private and do not synthesize missing structure.",
+  "links": [
+    "plan-fields-missing-for-unpublished-engines-20261224"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T01:21:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "97801cb60a864d2f9a40b7a52601f579",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    }
+  ]
+}
