@@ -143,8 +143,12 @@ def test_repeated_iceberg_conversion_keeps_only_snapshots_another_reader_needs(t
     assert len(live) == len(original)
     assert live.isdisjoint(original)
 
-    _run(config, tmp_path)
-    assert live < set(tmp_path.rglob("*.parquet"))
+    metadata = {path: path.read_bytes() for path in tmp_path.rglob("v1.metadata.json")}
+    with pytest.raises(RuntimeError, match="Format conversion to iceberg failed") as exc:
+        _run(config, tmp_path)
+    assert "while in use" in str(exc.value.__cause__)
+    assert metadata and all(path.read_bytes() == prior for path, prior in metadata.items())
+    assert live == set(tmp_path.rglob("*.parquet"))
     del reader
     _run(config, tmp_path)
     assert len(list(tmp_path.rglob("*.parquet"))) == len(original)

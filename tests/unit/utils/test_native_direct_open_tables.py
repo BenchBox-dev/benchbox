@@ -443,7 +443,8 @@ def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path)
     assert _generations(tmp_path) == _current(tmp_path, "iceberg")
 
 
-def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: Path) -> None:
+@pytest.mark.parametrize("target", ["delta", "parquet"])
+def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: Path, target: str) -> None:
     from benchbox.core.runner.runner import _populate_tables_from_manifest
 
     config = _config("ssb")
@@ -455,7 +456,9 @@ def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: 
     paths = set(customer.rglob("*.parquet"))
     assert paths
 
-    replacement = _config("ssb", "delta")
+    replacement = _config("ssb", target)
+    if target == "parquet":
+        _partitioned(replacement, "parts=2")
     _generate(replacement, tmp_path)
     assert _read(customer, "iceberg").num_rows == 300
     del reader
@@ -463,7 +466,37 @@ def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: 
     assert not any(path.exists() for path in paths)
 
 
-def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: Path) -> None:
+def test_cleanup_of_deferred_iceberg_preserves_a_shared_delta_directory(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import (
+        hold_generations,
+        owned_table_paths,
+        remove_replaced_files,
+        remove_superseded_tables,
+    )
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "iceberg")
+    manifest = _manifest(tmp_path)
+    reader = _benchmark(config, tmp_path)
+    hold_generations(reader, tmp_path, manifest, "iceberg")
+    paths = owned_table_paths(tmp_path, manifest)["customer"]
+    ice = {name for name in paths if name.startswith("customer/")}
+    remove_replaced_files(tmp_path, "customer", ice, [])
+    _convert("ssb", tmp_path, "delta")
+    current = _manifest(tmp_path)
+    del current["tables"]["customer"]["formats"]["iceberg"]
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(current), encoding="utf-8")
+    assert _read(tmp_path / "customer", "iceberg").num_rows == 300
+
+    del reader
+    remove_superseded_tables(tmp_path)
+    assert not any((tmp_path / name).exists() for name in ice)
+    assert _read(tmp_path / "customer", "delta").num_rows == 300
+
+
+@pytest.mark.parametrize("separate_root", [False, True])
+def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: Path, separate_root: bool) -> None:
     config = _config("ssb", "delta")
     original = _benchmark(config, tmp_path)
     _ensure_data_generated(original, config)
@@ -472,7 +505,7 @@ def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: P
     del original
 
     config.options["table_mode"] = "external"
-    reader = _benchmark(config, tmp_path)
+    reader = _benchmark(config, tmp_path / "caller" if separate_root else tmp_path)
     reader.tables = {folder.name: folder for folder in old}
     assert _ensure_data_generated(reader, config) == (False, False)
     _generate(_config("ssb", "iceberg"), tmp_path)
@@ -480,6 +513,23 @@ def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: P
     del reader
     _generate(_config("ssb", "iceberg"), tmp_path)
     assert not old & _generations(tmp_path)
+
+
+def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp_path: Path) -> None:
+    from benchbox.core.runner import runner
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "iceberg")
+    external = _config("ssb", "iceberg")
+    external.options["table_mode"] = "external"
+    reader = _benchmark(external, tmp_path / "external")
+    reader.tables = {"customer": tmp_path / "customer"}
+    runner._run_data_generation_phase(
+        reader, external, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
+    )
+    _generate(_config("ssb", "delta"), tmp_path)
+    assert _read(reader.tables["customer"], "iceberg").num_rows == 300
 
 
 @pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member"])
@@ -519,19 +569,21 @@ def test_cleanup_preserves_a_replacement_during_retirement(
     record_generation(tmp_path, folder, ["data/part.parquet"])
     manifest = {"tables": {"orders": [{"path": "new.tbl"}]}}
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
-    rename = Path.rename
+    from benchbox.utils import organized_publication
 
-    def replace_before_move(source: Path, target: Path) -> Path:
+    isolate = organized_publication._isolate_generation
+
+    def replace_before_move(source: Path, target: Path) -> None:
         if source == folder:
             if replacement == "link":
                 outside = tmp_path / "outside"
-                rename(data, outside)
+                data.rename(outside)
                 data.symlink_to(outside, target_is_directory=True)
             else:
                 member.write_bytes(b"mine")
-        return rename(source, target)
+        isolate(source, target)
 
-    monkeypatch.setattr(Path, "rename", replace_before_move)
+    monkeypatch.setattr(organized_publication, "_isolate_generation", replace_before_move)
     remove_superseded_tables(tmp_path)
     if replacement == "link":
         assert (tmp_path / "outside" / member.name).read_bytes() == b"old"
@@ -707,18 +759,19 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
 def test_interrupted_iceberg_publication_never_exposes_an_empty_member(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from benchbox.utils import organized_publication
     from benchbox.utils.organized_publication import converting_table
 
     directory = tmp_path / "customer"
     directory.mkdir()
-    link = os.link
+    install = organized_publication._install_member
 
     def interrupt(source: Path, target: Path) -> None:
-        link(source, target)
+        install(source, target)
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "link", interrupt)
+        patch.setattr(organized_publication, "_install_member", interrupt)
         with pytest.raises(KeyboardInterrupt), converting_table(directory, "iceberg") as (work, _):
             (work / "part.parquet").write_bytes(b"complete")
     assert (directory / "part.parquet").read_bytes() == b"complete"

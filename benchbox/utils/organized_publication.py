@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
-from contextlib import AbstractContextManager, ExitStack, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
@@ -176,7 +176,10 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
     with staged_output(directory.parent.resolve()) as staging:
         work = staging / "output"
         work.mkdir()
-        with _publication(directory.parent):
+        with _publication(directory.parent), ExitStack() as locks:
+            if table_format == "iceberg" and directory.is_dir():
+                if not _lock_generation(locks, directory, exclusive=True):
+                    raise DatagenBackendError(f"Cannot replace Iceberg table {directory} while in use. Retry later.")
             record = directory / _CONVERSION_RECORDS[table_format]
             stamps = {path.relative_to(directory).as_posix(): _stamp(path) for path in directory.rglob("*")}
             files = _conversion_files(directory, table_format)
@@ -249,23 +252,20 @@ def _publish_conversion(
                 raise _unowned_file_error(target)
             os.replace(outputs[name], target)
         else:
-            os.link(outputs[name], target)
-    with ExitStack() as locks:
-        if _retain_conversion_files(locks, directory, table_format):
-            if previous:
-                publish_json(record, document)
-            written.update(files)
-        else:
-            _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
-            publish_json(record, {"table": directory.name, "files": incoming})
+            _install_member(outputs[name], target)
+    if table_format == "delta":
+        if previous:
+            publish_json(record, document)
+        written.update(files)
+    else:
+        _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
+        publish_json(record, {"table": directory.name, "files": incoming})
     written.update(incoming)
     written.add(record.name)
 
 
-def _retain_conversion_files(locks: ExitStack, directory: Path, table_format: str) -> bool:
-    if table_format == "delta":
-        return True
-    return table_format == "iceberg" and not _lock_generation(locks, directory, exclusive=True)
+def _install_member(source: Path, target: Path) -> None:
+    os.link(source, target)
 
 
 def _remove_stale_conversion_files(
@@ -456,7 +456,12 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
 
 
 def _remove_stale(
-    output_dir: Path, table: str, stale: set[str], *, before_unlink: Callable[[Path], None] | None = None
+    output_dir: Path,
+    table: str,
+    stale: set[str],
+    *,
+    before_unlink: Callable[[Path], None] | None = None,
+    publishing: bool = False,
 ) -> None:
     directory = output_dir / table
     receipt = directory / _CONVERSION_RECORDS["iceberg"]
@@ -464,7 +469,7 @@ def _remove_stale(
     with ExitStack() as locks:
         if marker in stale and receipt.exists() and not _lock_generation(locks, directory, exclusive=True):
             members = _conversion_files(directory, "iceberg")
-            with _publication(output_dir):
+            with nullcontext() if publishing else _publication(output_dir):
                 records = _read_generations(output_dir)
                 if records is None:
                     raise _unowned_file_error(output_dir / SUPERSEDED_TABLES_FILENAME)
@@ -566,12 +571,12 @@ def publish_staged_tables(
         retire_manifest(output_dir, owned)
         _place_files(staging, output_dir, moves, listed)
         for table, targets in plan.items():
-            remove_replaced_files(
+            _remove_stale(
                 output_dir,
                 table,
-                owned.get(table, ()),
-                [output_dir / name for name in targets],
+                owned.get(table, set()) - targets.keys(),
                 before_unlink=before_unlink,
+                publishing=True,
             )
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
@@ -655,22 +660,32 @@ def _listed_path(root: Path, name: str) -> Path:
     return (root / name.replace("\\", "/")).resolve().relative_to(root)
 
 
-def hold_external_generations(owner: Any, output_dir: Path, tables: Mapping[str, Any]) -> None:
-    root = output_dir.resolve()
-    folders = set()
-    for value in tables.values():
-        for path in value if isinstance(value, (list, tuple, set)) else (value,):
-            if not isinstance(path, (str, Path)) or "://" in str(path):
-                continue
-            local = Path(path).resolve()
-            if not local.is_relative_to(root):
-                continue
-            relative = Path(*local.relative_to(root).parts[:4])
-            if _is_generation_name(relative.as_posix()):
-                folders.add(root / relative)
-            elif (local / _CONVERSION_RECORDS["iceberg"]).is_file():
-                folders.add(local)
-    _hold_folders(owner, root, folders)
+def _local_paths(value: Any) -> Iterator[Path]:
+    if isinstance(value, Mapping):
+        for item in value.values():
+            yield from _local_paths(item)
+    elif isinstance(value, (list, tuple, set)):
+        for item in value:
+            yield from _local_paths(item)
+    elif isinstance(value, (str, Path)) and "://" not in str(value):
+        yield Path(value).resolve()
+
+
+def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
+    folders: dict[Path, Path] = {}
+    for path in _local_paths(tables):
+        for folder in (path, *path.parents):
+            if len(folder.parts) >= 5 and _is_generation_name(Path(*folder.parts[-4:]).as_posix()):
+                folders[folder] = folder.parents[3]
+                break
+        directory = path if path.is_dir() else path.parent
+        if (directory / _CONVERSION_RECORDS["iceberg"]).is_file():
+            folders[directory] = directory.parent
+    if folders:
+        leases = GenerationLeases()
+        for folder, root in folders.items():
+            leases.hold(root, folder)
+        owner._generation_leases = leases
 
 
 def _hold_folders(owner: Any, root: Path, folders: set[Path]) -> None:
@@ -756,7 +771,7 @@ def deferred_iceberg_table(directory: Path) -> bool:
     )
 
 
-def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Path]) -> None:
+def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Path], manifest: dict[str, Any]) -> None:
     for name, entry in tuple(record.items()):
         marker = Path(name)
         if (
@@ -770,7 +785,9 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             continue
         directory = output_dir / marker.parent
         receipt = output_dir / marker
-        if not receipt.exists() or marker.parent in listed or list(_stamp(receipt)) != entry["iceberg"]:
+        active = get_table_files(manifest, marker.parent.name, "iceberg")
+        current = any(_listed_path(output_dir.resolve(), item["path"]) == marker.parent for item in active)
+        if not receipt.exists() or list(_stamp(receipt)) != entry["iceberg"] or current:
             del record[name]
             continue
         with ExitStack() as locks:
@@ -835,7 +852,7 @@ def remove_superseded_tables(output_dir: Path) -> None:
                     or (output_dir / name).exists()
                     or (output_dir / name).is_symlink()
                 }
-                _retire_conversions(output_dir, kept, listed)
+                _retire_conversions(output_dir, kept, listed, manifest)
                 if kept != record:
                     publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, kept)
     except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -861,21 +878,11 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
     quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=output_dir))
     moved = quarantine / folder.name
     try:
-        folder.rename(moved)
+        _isolate_generation(folder, moved)
         if not os.path.samestat(identity, moved.lstat()) or not _inventory_matches(moved, files, expected):
             return False
-        root = moved.resolve()
-        unlinked = set()
-        for path in members:
-            target = moved / path
-            stamp = _stamp(target)
-            expected_stamp = files[path.as_posix()]
-            if target.resolve() != root / path or list(stamp[:4]) != expected_stamp[:4]:
-                return False
-            if stamp[1] not in unlinked and stamp[4] != expected_stamp[4]:
-                return False
-            target.unlink()
-            unlinked.add(stamp[1])
+        if not _remove_inventory(moved, files):
+            return False
         for path in sorted(parents, reverse=True):
             (moved / path).rmdir()
         moved.rmdir()
@@ -888,6 +895,34 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
                 moved.rename(folder)
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
+
+
+def _isolate_generation(folder: Path, destination: Path) -> None:
+    folder.rename(destination)
+
+
+def _remove_inventory(folder: Path, files: dict[str, Any]) -> bool:
+    discard = folder.with_name(f"{folder.name}.retired")
+    root = folder.resolve()
+    for name, stamp in files.items():
+        member = folder / name
+        if member.resolve() != root / name:
+            return False
+        with ExitStack() as handles:
+            fd = None
+            if os.name != "nt":
+                fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                handles.callback(os.close, fd)
+                for part in Path(name).parts[:-1]:
+                    fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                    handles.callback(os.close, fd)
+            source = member if fd is None else member.name
+            os.rename(source, discard, src_dir_fd=fd)
+            if list(_stamp(discard)[:4]) != stamp[:4]:
+                os.rename(discard, source, dst_dir_fd=fd)
+                return False
+            discard.unlink()
+    return True
 
 
 def _inventory_matches(folder: Path, files: dict[str, Any], expected: set[Path]) -> bool:

@@ -1062,13 +1062,12 @@ def _load_only_data_dir(benchmark: Any, adapter: object, config: BenchmarkConfig
         data_dir = _resolve_output_dir_handler(benchmark, None)
     if data_dir is None:
         raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
-    if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
-        options = getattr(config, "options", None) or {}
-        if options.get("table_mode") == "external" and getattr(benchmark, "tables", None):
-            hold_external_generations(benchmark, data_dir, benchmark.tables)
-        else:
-            requested = _requested_table_format(adapter, options)
-            hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
+    options = getattr(config, "options", None) or {}
+    if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
+        hold_external_generations(benchmark, benchmark.tables)
+    elif isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
+        requested = _requested_table_format(adapter, options)
+        hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
     return data_dir
 
 
@@ -1651,7 +1650,10 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    table_format = (getattr(benchmark_config, "options", None) or {}).get("table_format")
+    options = getattr(benchmark_config, "options", None) or {}
+    table_format = options.get("table_format")
+    if not freshly_generated and not manifest_reused and str(options.get("table_mode")).lower() == "external":
+        return time.monotonic() - datagen_start, freshly_generated, manifest_reused
     if phases.generate and str(table_format).lower() == "iceberg":
         leases = getattr(benchmark, "_generation_leases", None)
         if isinstance(leases, GenerationLeases):
@@ -2582,9 +2584,9 @@ def _ensure_data_generated(
     validate_generation_layout(benchmark)
     recorded = (read_source_manifest(output_dir) or None) if isinstance(output_dir, Path) else None
     part_set = _guard_part_set(output_dir, force_regenerate_flag, recorded)
+    if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
+        hold_external_generations(benchmark, benchmark.tables)
     if isinstance(output_dir, Path):
-        if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
-            hold_external_generations(benchmark, output_dir, benchmark.tables)
         remove_superseded_tables(output_dir)
 
     decision = evaluate_dataset_reuse(
