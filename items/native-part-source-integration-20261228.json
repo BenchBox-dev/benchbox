@@ -4,6 +4,17 @@
     "TPC-DS OBT: actual output reconstructs with exact inventory, schema, rows, data digests, manifest and option identity. Missing or duplicate sources, mixed inputs and interruption cannot publish an incomplete dataset. Retry preserves healthy members.",
     "Record exact upstream revision and compatibility behavior. Operator docs distinguish released from unreleased support; no silent whole-run fallback. Do not claim a release or update public defaults on a local build alone."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:30:03Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Complete the existing writer integration first, then implement the separate TPC-DI and OBT source APIs in BenchBox-dev/benchbox-datagen and integrate them in BenchBox with the requested parity checks. Do not publish a release.\nAdd independent TPC-DI source generation only with full ETL and digest parity.\nAdd independent TPC-DS OBT generation with source-file identity and parity proof."
+    }
+  ],
   "description": "Use the upstream source selection APIs after table-writer integration. Stage only assigned members, share the ordinary source identity and receipts, check exact member sets, publish only when complete. Keep unsupported wheels usable for existing behavior and reject an unavailable feature explicitly before writes. Prove locally against the precise merged upstream build, no unreleased package pin on develop. Update the minimum supported version only after availability and repository gates allow it. Do not publish releases.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "links": [
     "benchbox/core/native_parts.py",
@@ -17,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "b7de1e6dc2c146b2bc7e3a7deb37b83a",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:30:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b3d78cbe3d7d4e47be8da75f11da561b",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
