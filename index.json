@@ -28070,10 +28070,15 @@
       "title": "Architecture reviews must inventory the operational corpus"
     },
     "archive-attribution-trusted-checker-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T14:15:24Z",
+        "generation": "96c4d1b6a95f4e0da2fc7800fb41262f",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Restore the normal attribution check for archive withdrawal #5308"
     },
     "archive-terminal-items-out-of-hot-db": {
