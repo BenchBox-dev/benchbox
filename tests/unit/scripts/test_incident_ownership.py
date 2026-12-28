@@ -122,7 +122,7 @@ def test_recovery_refuses_manual_or_disputed_closures_and_deferred_evidence():
 
 def test_github_reads_all_pages_and_rejects_malformed_page(monkeypatch):
     pages = [[incident()], [dict(incident(), number=8)]]
-    monkeypatch.setattr(response, "subprocess", SimpleNamespace(check_output=lambda *args, **kwargs: json.dumps(pages)))
+    monkeypatch.setattr(response, "_gh_output", lambda command: json.dumps(pages))
     assert [issue["number"] for issue in response.github("issues", pages=True)] == [7, 8]
     pages.append({"message": "Forbidden"})
     with pytest.raises(ValueError, match="pagination"):
@@ -173,7 +173,10 @@ def test_one_episode_preserves_owner_reuses_manual_work_and_links_recurrences():
     assert store.writes == ["create_item", "create_item"]
 
 
-@pytest.mark.parametrize("change", [{"description": "Check recurrence"}, {"acceptance": ["Verify three nights"]}])
+@pytest.mark.parametrize(
+    "change",
+    [{"description": "Check recurrence"}, {"acceptance": ["Verify three nights"]}, {"batch": {"batch_id": "release"}}],
+)
 def test_manually_amended_scope_survives_proven_recovery(monkeypatch, change):
     store = Store()
     asyncio.run(ownership.ensure_task(store, incident(), [], "scheduled", True))

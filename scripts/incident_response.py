@@ -10,13 +10,17 @@ GAP = "soundness-review-gap"
 Record = dict[str, Any]
 
 
+def _gh_output(command: list[str]) -> str:
+    return subprocess.check_output(command, text=True, timeout=90)
+
+
 def github(path: str, *, pages: bool = False, assign: str | None = None) -> Any:
     command = ["gh", "api", f"repos/{REPOSITORY}/{path}"]
     if pages:
         command.extend(["--paginate", "--slurp"])
     if assign:
         command.extend(["--method", "POST", "-f", f"assignees[]={assign}"])
-    response = json.loads(subprocess.check_output(command, text=True, timeout=90))
+    response = json.loads(_gh_output(command))
     if pages:
         if not isinstance(response, list) or not response or not all(isinstance(page, list) for page in response):
             raise ValueError("Incomplete GitHub pagination")

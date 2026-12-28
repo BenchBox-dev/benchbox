@@ -222,7 +222,7 @@ def _untouched(task: Record, scope: Record) -> bool:
                 "open_deferrals",
                 "acceptance_met",
                 "not_before",
-                "batch_id",
+                "batch",
             )
         )
     )
