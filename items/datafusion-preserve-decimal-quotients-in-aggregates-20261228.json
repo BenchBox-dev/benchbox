@@ -7,7 +7,7 @@
     "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed.",
     "The proof runs through DataFusionAdapter.execute_query. The shared SQL gate runs the engine directly, so a green gate does not count as proof here."
   ],
-  "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.\n\nQ49 candidate (SQLGlot 8ffec096e1 and BenchBox b302ba4bf0): independent DataFusion 55 proof through adapter with untouched SQL, 20/20 exact ordered oracle cases and 16/16 preserved overflow errors. Baseline 602c4651f4 returned 36 rather than 33 rows. Both TPC-DS forms, all three channels, near-boundary cents and counts, ties, denominators and 100-row cutoff. Direct, enumerated and official stream controls passed, PostgreSQL unchanged. Not yet released or pinned.",
+  "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.\n\nQ49 candidate (SQLGlot 8ffec096e1 and BenchBox b302ba4bf0): independent DataFusion 55 proof through adapter with untouched SQL, 20/20 exact ordered oracle cases and 16/16 preserved overflow errors. Baseline 602c4651f4 returned 36 rather than 33 rows. Both TPC-DS forms, all three channels, near-boundary cents and counts, ties, denominators and 100-row cutoff. Direct, enumerated and official stream controls passed, PostgreSQL unchanged. Not yet released or pinned.\n\nIndependent run on 3eae5ceaff with DataFusion 55: mixed and nested cancellation now returns exact .01, control .005. A generic control (30,000 DECIMAL(18,2) 1.00 / BIGINT 3) still totals 9999.99 instead of 10000.00. No named generated benchmark query was implicated by that control. Preserve the decision to change precision only for an affected query.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -113,6 +113,14 @@
       "op": "decide",
       "op_id": "e0cdcda3d3f94ee59144060bed5a3644",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T19:45:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac059e36508b4e20be60d829d36eb63d",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
