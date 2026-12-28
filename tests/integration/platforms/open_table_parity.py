@@ -7,8 +7,11 @@ from pathlib import Path
 from typing import Any
 
 from benchbox import TPCH
+from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benchmark_class
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
-from benchbox.core.runner.runner import get_table_schemas_from_benchmark
+from benchbox.core.runner.runner import _ensure_data_generated, get_table_schemas_from_benchmark
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.platforms.base.data_loading import normalize_table_paths
 from benchbox.platforms.presto_trino_utils import load_file_batches
 from benchbox.utils.format_converters.base import ConversionOptions
 
@@ -19,7 +22,7 @@ def _rows(connection: Any, sql: str) -> list[Any]:
     cursor = connection.cursor()
     try:
         cursor.execute(sql)
-        return cursor.fetchall()
+        return cursor.fetchall() if cursor.description else []
     finally:
         cursor.close()
 
@@ -79,6 +82,53 @@ def assert_insert_values(adapter: Any, tmp_path: Path) -> None:
         adapter.close_connection(connection)
 
 
+def assert_parquet_matches_delimited(adapter: Any, connection: Any, benchmark: Any, tmp_path: Path) -> None:
+    source = Path(benchmark.output_dir)
+    schemas = get_table_schemas_from_benchmark(benchmark)
+    files = benchmark.tables
+    tables = sorted(files)
+    decimal_columns = {
+        table: [column["name"] for column in schemas[table]["columns"] if column["type"].lower().startswith("decimal")]
+        for table in tables
+    }
+
+    def load(directory: Path) -> dict[str, tuple[Any, ...]]:
+        adapter.create_schema(benchmark, connection)
+        stats, _, _ = adapter.load_data(benchmark, connection, directory)
+        totals = {}
+        for table in tables:
+            columns = decimal_columns[table]
+            expressions = ", ".join(["count(*)", *(f"sum({column})" for column in columns)])
+            (row,) = _rows(connection, f"SELECT {expressions} FROM {table}")
+            assert all(value is None or isinstance(value, Decimal) for value in row[1:]), (table, row)
+            totals[table] = tuple(row)
+        assert stats == {table: row[0] for table, row in totals.items()}
+        assert any(value is not None for row in totals.values() for value in row[1:])
+        return totals
+
+    output = tmp_path / "parquet"
+    shutil.copytree(source, output)
+    results = FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path=output / "_datagen_manifest.json",
+        output_dir=output,
+        target_format="parquet",
+        schemas=schemas,
+        options=ConversionOptions(compression="snappy", merge_shards=True, validate_row_count=True),
+    )
+    assert set(results) == set(tables)
+    try:
+        text = load(source)
+        for table in tables:
+            _rows(connection, f"DROP TABLE IF EXISTS {table}")
+        benchmark._impl.tables = {table: list(result.output_files) for table, result in results.items()}
+        adapter.requested_table_format = "parquet"
+        assert load(output) == text
+    finally:
+        benchmark._impl.tables = files
+        for table in tables:
+            _rows(connection, f"DROP TABLE IF EXISTS {table}")
+
+
 def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "delimited", verbose=False)
     benchmark.generate_data()
@@ -103,6 +153,21 @@ def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
             loaded = _load(adapter, connection, benchmark, output_dir, tables)
             differing = {name: (delimited[name], loaded[name]) for name in tables if loaded[name] != delimited[name]}
             assert not differing, f"{table_format}: {differing}"
+
+            direct_dir = tmp_path / f"direct-{table_format}"
+            config = BenchmarkConfig(
+                name="tpch",
+                display_name="TPC-H",
+                scale_factor=0.01,
+                options={"datagen_backend": "native", "table_format": table_format},
+            )
+            direct = get_benchmark_instance(
+                config, benchmark_class=get_core_benchmark_class("tpch"), output_dir=direct_dir
+            )
+            _ensure_data_generated(direct, config)
+            assert set(direct.tables) == set(tables)
+            assert all(path.is_dir() for paths in direct.tables.values() for path in normalize_table_paths(paths))
+            assert _load(adapter, connection, direct, direct_dir, tables) == delimited
     finally:
         for table in tables:
             _rows(connection, f"DROP TABLE IF EXISTS {table}")

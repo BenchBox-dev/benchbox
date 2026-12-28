@@ -3,6 +3,7 @@
 
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -48,6 +49,24 @@ def singlestore_adapter():
     )
     adapter.skip_database_management = True
     yield adapter
+
+
+@pytest.mark.medium
+def test_parquet_load_matches_delimited_tpch(singlestore_adapter: SingleStoreAdapter, tmp_path: Path) -> None:
+    from benchbox import TPCH
+
+    from .open_table_parity import assert_parquet_matches_delimited
+
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
+    benchmark.generate_data()
+    connection = singlestore_adapter.create_connection()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW TABLES")
+            assert not (set(benchmark.tables) & {row[0] for row in cursor.fetchall()})
+        assert_parquet_matches_delimited(singlestore_adapter, connection, benchmark, tmp_path)
+    finally:
+        singlestore_adapter.close_connection(connection)
 
 
 class TestLiveSingleStoreConnection:

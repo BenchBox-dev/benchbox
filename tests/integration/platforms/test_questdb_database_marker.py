@@ -10,6 +10,7 @@ from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.platforms.questdb import QuestDBAdapter
 
 from .conftest import skip_unless_docker_service
+from .open_table_parity import assert_parquet_matches_delimited
 
 QUESTDB_HOST = "127.0.0.1"
 QUESTDB_PG_PORT = 8812
@@ -41,7 +42,7 @@ def tpch(tmp_path: Path) -> TPCH:
 @pytest.fixture()
 def empty_questdb(tpch: TPCH) -> Iterator[tuple[QuestDBAdapter, Any]]:
     skip_unless_docker_service(QUESTDB_HOST, QUESTDB_PG_PORT, platform="QuestDB")
-    adapter = QuestDBAdapter(host=QUESTDB_HOST, pg_port=QUESTDB_PG_PORT, password="quest")
+    adapter = QuestDBAdapter(host=QUESTDB_HOST, pg_port=QUESTDB_PG_PORT, http_port=19000, password="quest")
     connection = adapter.create_connection()
     try:
         if existing := _tables(connection):
@@ -80,3 +81,11 @@ def test_a_fresh_load_is_marked_and_reloads_clean(empty_questdb: tuple[QuestDBAd
 
     assert MARKER in _tables(connection)
     assert _rows(connection, "SELECT r_regionkey FROM region") == []
+
+
+@pytest.mark.medium
+def test_parquet_load_matches_delimited_tpch(empty_questdb: tuple[QuestDBAdapter, Any], tmp_path: Path) -> None:
+    adapter, connection = empty_questdb
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
+    benchmark.generate_data()
+    assert_parquet_matches_delimited(adapter, connection, benchmark, tmp_path)
