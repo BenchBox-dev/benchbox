@@ -550,12 +550,14 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      version and each live file's size and SHA-256 as the writer computed them.
      Reuse checks live data file sizes and the digest of the Delta log or
      Iceberg metadata. Iceberg's recorded location must also match the current
-     directory, or a copied table would read the original's files. A missing
-     or resized data file triggers a digest check during repair. Damaged files
-     are regenerated and committed as a new version of the same table. Healthy
-     files keep their paths and timestamps. Changed metadata, layout, options
-     or library version starts a new table directory instead. Nothing deletes
-     the old one.
+     directory, or a copied table would read the original's files. Repair
+     writes the damaged table to a fresh directory and leaves healthy tables
+     alone. A layout change also creates new directories.
+     After publishing the manifest and at the start of a run, BenchBox removes
+     a superseded directory only if the current manifest no longer names it,
+     no reader holds a lease on it and every remaining file matches its own
+     entry in `_datagen_superseded_tables.json`. Without a readable manifest
+     or proof of ownership, BenchBox keeps the directory.
    - **Hive readers.** Partition columns exist only in directory names, so a
      loader must supply their declared types and column order. DuckDB, Polars
      and pandas do this. Other platforms refuse the files instead of loading a
