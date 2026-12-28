@@ -11,7 +11,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox.core.dataframe.pandas_ops import materialize
+from benchbox.core.dataframe.pandas_ops import materialize, widen_decimals
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpch.dataframe_queries import exact_share
@@ -47,6 +47,8 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
     for name, table in tables.items():
         if engine == "polars":
             frame = pytest.importorskip("polars").from_arrow(table).lazy()
+        elif engine == "pandas":
+            frame = widen_decimals(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
         else:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
@@ -125,6 +127,26 @@ def test_a_ratio_divides_exact_totals_once(sales: Any) -> None:
     frame = sales.get_table("sales").filter(col("keep")).select((col("amount").sum() / sales.lit(7)).alias("ratio"))
 
     assert materialize_rows(frame) == [(pytest.approx(0.24 / 7, rel=1e-12),)]
+
+
+@pytest.mark.parametrize("engine", ["polars", "pandas"])
+def test_monthly_growth_divides_exact_revenue_and_skips_an_empty_month(engine: str) -> None:
+    from benchbox.core.read_primitives import dataframe_queries
+
+    amounts = [Decimal("100.00"), Decimal("0.00"), Decimal("333333333.37"), Decimal("1000000007.11")]
+    orders = pa.table(
+        {
+            "o_orderkey": [1, 2, 3, 4],
+            "o_orderdate": [date(1995, month, 3) for month in range(1, 5)],
+            "o_totalprice": pa.array(amounts, pa.decimal128(15, 2)),
+        }
+    )
+    family = "pandas" if engine == "pandas" else "expression"
+    query = getattr(dataframe_queries, f"timeseries_trend_analysis_{family}_impl")
+
+    rows = materialize_rows(query(_context(engine, {"orders": orders})))
+
+    assert [row[-1] for row in rows] == [None, -100.0, None, pytest.approx(200.0000021, rel=1e-15)]
 
 
 @pytest.mark.parametrize("engine", ["polars", "datafusion"])

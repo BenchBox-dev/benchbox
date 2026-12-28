@@ -3730,7 +3730,7 @@ def timeseries_trend_analysis_pandas_impl(ctx: DataFrameContext) -> Any:
     monthly["revenue_trend_slope"] = slope
     monthly["prev_month_revenue"] = monthly["monthly_revenue"].shift(1)
     prev = monthly["prev_month_revenue"]
-    monthly["mom_growth_pct"] = ((monthly["monthly_revenue"] - prev) / prev.replace(0, pd.NA)) * 100
+    monthly["mom_growth_pct"] = ratio(monthly["monthly_revenue"] - prev, prev.replace(0, pd.NA)) * 100
     return monthly[
         [
             "order_month",
