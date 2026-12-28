@@ -4243,13 +4243,68 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     return findings
 
 
+PUBLIC_PLAN_ERROR = "Plan capture failed; details withheld."
+_PLAN_FAILURE_REASONS = frozenset(
+    {
+        "not_supported",
+        "unsupported",
+        "not_selected",
+        "not_captured",
+        "explain_failed",
+        "timeout",
+        "parser_unavailable",
+        "parse_error",
+        "serialization_error",
+    }
+)
+
+
+def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
+    public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
+    query_id = record.get("query_id")
+    if type(query_id) is int or (isinstance(query_id, str) and re.fullmatch(r"[\w.:-]+", query_id)):
+        public["query_id"] = query_id
+    reason = record.get("reason")
+    if isinstance(reason, str) and reason in _PLAN_FAILURE_REASONS:
+        public["reason"] = reason
+    for key in ("stream_id", "iteration", "run"):
+        value = record.get(key)
+        if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdecimal()):
+            public[key] = value
+    if record.get("test_type") in ("power", "throughput", "maintenance"):
+        public["test_type"] = record["test_type"]
+    return public
+
+
+def public_plan_errors(errors: Any) -> Any:
+    if isinstance(errors, list):
+        return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
+    if isinstance(errors, dict):
+        return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
+    return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
+
+
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]:
+    queries = payload.get("queries")
+    if isinstance(queries, list):
+        if any(
+            isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR)
+            for row in queries
+        ):
+            return [f"{prefix}queries contains private plan capture diagnostics"]
+    elif (errors := payload.get("errors")) and errors != public_plan_errors(errors):
+        return [f"{prefix}errors contains private plan capture diagnostics"]
+    return []
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings: list[str] = []
+    findings = _plan_diagnostic_findings(data, "")
     query_sources = [data.get("queries")]
     plans = data.get("plans")
     if isinstance(plans, dict):
+        findings.extend(_plan_diagnostic_findings(plans, "plans."))
         query_sources.append(plans.get("queries"))
     for queries in query_sources:
         if not isinstance(queries, dict):

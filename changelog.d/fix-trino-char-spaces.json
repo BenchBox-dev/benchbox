@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino and Presto preserve spaces in fixed-length text (CHAR) on both bulk and INSERT loads. An all-space value or the word null no longer becomes SQL NULL."
+    }
+  ]
+}

@@ -912,7 +912,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                         )
                 except Exception as e:
                     plan_capture_error = str(e)
-                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error)
+                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error, reason="explain_failed")
                     if getattr(self, "strict_plan_capture", False):
                         raise PlanCaptureError(
                             reason="capture_error",

@@ -243,10 +243,13 @@ class TestBulkLoadTable:
             'THEN NULL ELSE CAST(trim("qty") AS integer) END'
         )
 
-    def test_text_projection_fails_on_values_longer_than_varchar_n(self):
-        expression = _text_projection("name", "varchar(25)", "")
+    @pytest.mark.parametrize("type_name", ["varchar(25)", "char(25)"])
+    def test_bounded_text_checks_the_raw_value_without_normalizing_spaces_or_nulls(self, type_name):
+        expression = _text_projection("name", type_name, "")
         assert expression.startswith('CAST(CASE WHEN length("name") > 25 THEN CAST(fail(')
-        assert expression.endswith('ELSE "name" END AS varchar(25))')
+        assert expression.endswith(f'ELSE "name" END AS {type_name})')
+        assert _external_parquet_type(type_name) == "varchar"
+        assert _parquet_projection("name", type_name) == expression
 
     def test_parquet_reads_bounded_varchar_unbounded_and_checks_the_length(self):
         assert _external_parquet_type("varchar(25)") == "varchar"
