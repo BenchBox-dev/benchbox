@@ -537,6 +537,26 @@ def test_start_stops_before_any_session_when_an_earlier_step_fails(
     assert "claude.ai/code" not in captured.out + captured.err
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Cloud sessions use a POSIX terminal")
+@pytest.mark.parametrize(
+    ("program", "state", "detail"),
+    [
+        ("print('private-output'); raise SystemExit(7)", "exited with status 7", "bytes received"),
+        ("import time; time.sleep(30)", "still running", "0 bytes received"),
+        ("input('private-prompt')", "still running", "14 bytes received"),
+    ],
+)
+def test_no_session_id_redacts_output_and_reports_status(tmp_path, monkeypatch, program, state, detail):
+    (tmp_path / "claude").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(handoff.HandoffError) as failure:
+        handoff.create_session(["claude", "-c", program], tmp_path, timeout=2)
+    message = str(failure.value)
+    assert state in message and detail in message
+    assert "A session may exist" in message and "https://claude.ai/code" in message
+    assert "private-" not in message
+
+
 def test_start_shows_the_running_session_when_its_report_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:
     repo = _with_bare_origin(tmp_path)
     head = _git(repo, "rev-parse", "HEAD")

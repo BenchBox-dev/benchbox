@@ -243,6 +243,11 @@ read its final result. Retry only after the old report is gone. If the session
 stopped without a final report, confirm it has ended before submitting a new
 commit. A stale pending report is never automatically deleted.
 
+If no session ID appears, check the client status and the number of bytes
+received. The diagnostic omits terminal contents because they can contain
+private information. Even if the client exited, check https://claude.ai/code
+for an existing session before trying again.
+
 The target prints the session link and the wait command as soon as the session
 exists. If it then exits 2 because the first report could not be pushed, the
 session is still running: do not start another one. `ACTION=wait` still finds
