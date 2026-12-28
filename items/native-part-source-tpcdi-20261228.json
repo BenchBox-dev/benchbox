@@ -1,9 +1,10 @@
 {
   "acceptance": [
-    "The existing write_source_files call accepts an optional positive parts count; no count preserves ordinary DIGen names and data. The split writer never emits half a record or a redundant unsplit copy.",
-    "On a small deterministic fixture, ordered records across parts match existing output, including line endings and audit totals. No whole-file reread or extra generation. Protect other files, keep default contracts unchanged, and merge upstream with focused writer evidence."
+    "Trade, TradeHistory, CashTransaction, HoldingHistory, WatchHistory and DailyMarket use _NN.txt naming. Ordered parts match unsplit bytes including CRLF. No empty file, cut record or redundant unsplit copy, including high N and chunks with only incremental rows.",
+    "Retain logical table identity and audit lookup; totals equal unsplit output. Leave XML, FINWIRE, references, audits and increments unchanged. No additional whole-file read. Omitted option preserves previous generation.",
+    "Upstream focused writer proof and review/CI pass; merge outside the 0.4.12 release contents. Record commit and compatibility, no release."
   ],
-  "context": "Owner question: For TPC-DI, use the existing generator chunk ranges for large producers and assemble their fragments in order, or assign each producer and its output files to one worker to avoid the extra disk pass? Both preserve ordinary output and audit parity.",
+  "context": "Latest one-call decision supersedes worker assignment and reassembly. Shared upstream binding and one source feature PR with native-part-source-obt-20261228; do not put changes into the 0.4.12 release.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -42,7 +43,7 @@
       "text": "The requirement is simply and only to enable native datagen to output large files in multiple parts and enable BenchBox to request this split and load it when requested. No worker assignment or recombination decision is needed."
     }
   ],
-  "description": "Extend the existing ordered TPC-DI source output writer to split large historical row files directly on record boundaries on request. Match BenchBox’s existing Batch1 ingest filenames. Preserve small reference tables, audit files, XML, existing multi-file FINWIRE, and the two increments; do not introduce source workers, a scheduler, replicas or file assembly.",
+  "description": "Extend the existing single native write_source_files call with one optional positive parts count, shared with OBT. Rotate the six large Batch1 historical text outputs in record order, not via worker slices or a second pass. Preserve default names, bytes and report semantics. No changes to 0.4.12, release or pin.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-datagen",
     "crates/benchbox-datagen-core/src/tpcdi",
@@ -103,6 +104,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "20a66d8de6a044cdbc23a10888c24acb",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:47:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ebf11cdb32ca46cdb6860e382d49b49f",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
