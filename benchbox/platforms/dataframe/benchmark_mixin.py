@@ -703,25 +703,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         )
                     )
 
-                plans_captured, capture_failures, capture_errors = compute_plan_capture_stats(
-                    query_results,
-                    getattr(benchmark_config, "capture_plans", False),
-                    existing_errors=list(getattr(self, "plan_capture_errors", [])) or None,
-                    scope=self.plan_capture_scope,
-                )
-                if self.strict_plan_capture and capture_errors:
-                    failure = capture_errors[0]
-                    raise PlanCaptureError(
-                        reason=failure.get("reason", "not_captured"),
-                        platform=self.platform_name,
-                        query_id=failure["query_id"],
-                        details=failure.get("error"),
-                    )
-                builder.add_plan_capture_stats(
-                    plans_captured=plans_captured,
-                    capture_failures=capture_failures,
-                    capture_errors=capture_errors,
-                )
+                self._finish_plan_capture(builder, benchmark_config, query_results)
 
         except (PlanCaptureError, RunTimeoutError, RunRefusedError):
             raise
@@ -737,6 +719,23 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
 
         self._finish_measurement(builder, host_load_start, platform_info)
         return self._build_with_diagnostics(builder, ctx, benchmark_config, benchmark, phases)
+
+    def _finish_plan_capture(self, builder: ResultBuilder, config: BenchmarkConfig, rows: list[dict[str, Any]]) -> None:
+        captured, failures, errors = compute_plan_capture_stats(
+            rows,
+            getattr(config, "capture_plans", False),
+            existing_errors=self.plan_capture_errors or None,
+            scope=self.plan_capture_scope,
+        )
+        if self.strict_plan_capture and errors:
+            failure = errors[0]
+            raise PlanCaptureError(
+                reason=failure.get("reason", "not_captured"),
+                platform=self.platform_name,
+                query_id=failure["query_id"],
+                details=failure.get("error"),
+            )
+        builder.add_plan_capture_stats(plans_captured=captured, capture_failures=failures, capture_errors=errors)
 
     def _build_with_diagnostics(
         self, builder: Any, ctx: Any, config: BenchmarkConfig, benchmark: Any, phases: DataFramePhases
