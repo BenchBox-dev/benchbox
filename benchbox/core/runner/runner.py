@@ -1053,7 +1053,7 @@ def _load_only_data_dir(benchmark: Any, adapter: object, config: BenchmarkConfig
     if data_dir is None:
         raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
     if isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
-        requested = _requested_table_format(adapter, config.options or {})
+        requested = _requested_table_format(adapter, getattr(config, "options", None) or {})
         hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
     return data_dir
 
