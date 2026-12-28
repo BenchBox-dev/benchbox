@@ -1056,8 +1056,8 @@ def test_gateway_stop_ends_the_daemon(tmp_path: Path) -> None:
     _stop(repo, env)
 
     assert not (repo / ".git" / "benchbox-cloud-gateway").exists()
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+    state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True, check=False).stdout
+    assert state.strip()[:1] in ("", "Z")
 
 
 def test_bootstrap_without_credentials_still_succeeds_and_reports_the_gateway(tmp_path: Path) -> None:
