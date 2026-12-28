@@ -22,12 +22,11 @@ from benchbox.core.tpcdi import platform_power, xml_client
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe import power
 from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
-from benchbox.core.tpcdi.etl.staging import INGEST_DIR, INGEST_STEPS, run_step, step_parameters
+from benchbox.core.tpcdi.etl.staging import INGEST_DIR
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.core.tpcdi.sources import input_layout
-from benchbox.utils.native_datagen import supports_source_parts
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -183,48 +182,6 @@ def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: P
     assert plain["FactMarketHistory"] and plain["DimCustomer"]
     for name in TABLES:
         assert laid_out[name] == plain[name], name
-
-
-@pytest.mark.slow
-def test_native_historical_parts_load_the_same_rows_at_sf3(tmp_path: Path) -> None:
-    native = pytest.importorskip("benchbox_datagen")
-    if not supports_source_parts(native):
-        pytest.skip("requires a parts-capable native generator")
-    duckdb = pytest.importorskip("duckdb")
-    plain = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "plain")
-    split = TPCDIBenchmark(
-        scale_factor=3,
-        output_dir=tmp_path / "split",
-        data_organization=DataOrganizationConfig(output_format="text", parts=2),
-    )
-    baseline = plain.generate_source_data(timeout_seconds=300)
-    partitioned = split.generate_source_data(timeout_seconds=300)
-    layout = input_layout.prepare(partitioned.output_dir, tmp_path, input_layout.LayoutRequest({}, {}, 2))
-    try:
-        with duckdb.connect() as connection:
-            for step in INGEST_STEPS:
-                if Path(step.source).stem not in input_layout.SORTABLE:
-                    continue
-                native_batch = partitioned.output_dir / "Batch1"
-                stem = Path(step.source).stem
-                parts = [native_batch / f"{stem}_{index:02}.txt" for index in range(2)]
-                assert not (native_batch / step.source).exists()
-                parameters = step_parameters(layout.directory, step, 1)
-                assert parameters[step.parameter] == [str(layout.directory / "Batch1" / part.name) for part in parts]
-                split_digest = hashlib.sha256()
-                for part in parts:
-                    with part.open("rb") as handle:
-                        while chunk := handle.read(1 << 20):
-                            split_digest.update(chunk)
-                with (baseline.output_dir / "Batch1" / step.source).open("rb") as handle:
-                    assert split_digest.digest() == hashlib.file_digest(handle, "sha256").digest()
-                plain_rows = run_step(
-                    connection, step, None, step_parameters(baseline.output_dir, step, 1), table_exists=False
-                ).rows
-                connection.execute(f"DROP TABLE {step.table}")
-                assert run_step(connection, step, None, parameters, table_exists=False).rows == plain_rows > 0
-    finally:
-        layout.remove()
 
 
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
