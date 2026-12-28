@@ -25,7 +25,9 @@ platform name, so two execution variants of one platform (for example
 runs of one variant do not pad the floor. A bundle that ran in a container (recorded in
 `environment.execution_class` or attested in its manifest sidecar) adds a `^container`
 suffix, so a container run and a native run of one engine are distinct identities; a bundle
-that records no class stays native (see `CORPUS_NOTES.md`, "Execution-class identity"). Versions of
+that records no class stays native (see `CORPUS_NOTES.md`, "Execution-class identity"). A bundle
+that read external files adds an `!external-<format>` suffix in the same way (see
+`CORPUS_NOTES.md`, "Table-mode identity"). Versions of
 one platform never add identities: the floor counts platforms, engine settings and container runs,
 not versions (see [Version-over-version cohorts](#version-over-version-cohorts)).
 

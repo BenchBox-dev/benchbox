@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -461,8 +460,6 @@ class SQLiteAdapter(PlatformAdapter):
 
         db_path = self.get_database_path(**connection_config)
         self.log_very_verbose(f"SQLite database path: {db_path}")
-
-        sqlite3.register_adapter(Decimal, float)
 
         conn = self._open_connection(db_path)
 

@@ -308,12 +308,23 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
     @staticmethod
     def _server_overrides(connection_config: dict[str, Any]) -> dict[str, Any]:
-        return {key: connection_config[key] for key in ("host", "port") if key in connection_config}
+        return {key: connection_config[key] for key in ("host", "port") if connection_config.get(key)}
+
+    def _drop_target(self, connection_config: dict[str, Any]) -> tuple[str, str]:
+        catalog = connection_config.get("catalog")
+        schema = connection_config.get("schema")
+        if catalog is None:
+            catalog = self.catalog
+        if schema is None:
+            schema = self.schema
+        if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
+            raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
+        return catalog, schema
 
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            catalog = connection_config.get("catalog", self.catalog)
-            schema = connection_config.get("schema", self.schema)
+            catalog = connection_config.get("catalog") or self.catalog
+            schema = connection_config.get("schema") or self.schema
             validated_catalog = self._validate_catalog_exists(catalog)
 
             if not self.catalog or self._catalog_was_auto_selected:
@@ -427,10 +438,6 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         self.handle_existing_database(**connection_config)
 
         params = self._get_connection_params()
-        for key in ["host", "port", "catalog", "schema"]:
-            if key in connection_config:
-                params[key] = connection_config[key]
-
         target_schema = params.get("schema", self.schema)
         target_catalog = params.get("catalog", self.catalog)
 

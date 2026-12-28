@@ -66,26 +66,27 @@ def test_nested_date_trunc_is_lowercased():
     )
 
 
-def test_plan_capture_and_explain_see_the_rewritten_query(monkeypatch, questdb_stubs):
-    seen = {}
-    monkeypatch.setattr(
-        questdb_module,
-        "execute_sql_query",
-        lambda connection, query, query_id, **kwargs: {"query_id": query_id, "status": "SUCCESS"},
-    )
-    adapter = QuestDBAdapter()
-    monkeypatch.setattr(
-        adapter, "_merge_plan_capture_into_result", lambda result, connection, query, query_id: seen.update(query=query)
-    )
-    adapter.execute_query(Mock(), "SELECT DATE_TRUNC('DAY', ts) FROM t", "q1")
-    assert seen["query"] == "SELECT DATE_TRUNC('day', ts) FROM t"
-
-    cursor = Mock()
-    cursor.fetchall.return_value = [("plan",)]
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        ("SELECT DATE_TRUNC('DAY', ts) FROM t", "SELECT DATE_TRUNC('day', ts) FROM t"),
+        (
+            "SELECT SUM(l_extendedprice) / SUM(l_quantity) FROM lineitem",
+            "SELECT ((SUM(l_extendedprice)) * 1.000000000000000000m) / SUM(l_quantity) FROM lineitem",
+        ),
+    ],
+)
+def test_plan_capture_explains_exactly_the_executed_statement(monkeypatch, questdb_stubs, sql, expected):
+    execute = Mock(return_value={"query_id": "q1", "status": "SUCCESS"})
+    monkeypatch.setattr(questdb_module, "execute_sql_query", execute)
+    adapter = QuestDBAdapter(capture_plans=True)
     connection = Mock()
-    connection.cursor.return_value = cursor
-    adapter.get_query_plan(connection, "SELECT DATE_TRUNC('DAY', ts) FROM t")
-    cursor.execute.assert_called_once_with("EXPLAIN SELECT DATE_TRUNC('day', ts) FROM t")
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = [("PageFrame",)]
+    adapter.execute_query(connection, sql, "q1")
+    executed = execute.call_args.args[1]
+    assert executed == expected
+    cursor.execute.assert_called_once_with(f"EXPLAIN {executed}")
 
 
 def test_already_lowercase_date_trunc_is_returned_verbatim():
@@ -181,11 +182,9 @@ def test_rewritten_query_records_a_success_outcome():
 
 
 @pytest.mark.parametrize("type_sql", ["DECIMAL(15,2)", "DECIMAL(10,4)", "DECIMAL", "NUMERIC(12,2)"])
-def test_decimal_cast_becomes_double(type_sql):
-    assert (
-        rewrite_query(f"INSERT INTO u SELECT CAST(a * 2 AS {type_sql}) FROM t")
-        == "INSERT INTO u SELECT CAST(a * 2 AS DOUBLE) FROM t"
-    )
+def test_decimal_cast_keeps_precision(type_sql):
+    sql = f"INSERT INTO u SELECT CAST(a * 2 AS {type_sql}) FROM t"
+    assert rewrite_query(sql) == sql
 
 
 def test_non_decimal_casts_are_left_unchanged():
@@ -216,9 +215,12 @@ def test_function_names_are_mapped_to_questdb_equivalents(source, expected):
     assert rewrite_query(source) == expected
 
 
-def test_decimal_cast_only_rewrites_write_statements():
+def test_decimal_cast_keeps_select_and_write_statements():
     select = "SELECT CAST(a AS DECIMAL(15,4)) / CAST(b AS DECIMAL(15,4)) FROM t"
-    assert rewrite_query(select) == select
+    assert (
+        rewrite_query(select)
+        == "SELECT ((CAST(a AS DECIMAL(15, 4))) * 1.000000000000000000m) / CAST(b AS DECIMAL(15, 4)) FROM t"
+    )
     assert rewrite_query("INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s") == (
-        "INSERT INTO t SELECT CAST(a AS DOUBLE) FROM s"
+        "INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s"
     )

@@ -160,7 +160,7 @@ def test_cross_scale_clean_counts_full_ladder():
         _cell("duckdb", "tpch", 0.01, status="passed"),
         _cell("duckdb", "tpch", 0.1, status="passed"),
         _cell("duckdb", "tpch", 1.0, status="passed"),
-        _cell("sqlite", "tpch", 0.01, status="passed"),
+        _cell("sqlite", "ssb", 0.01, status="passed"),
     ]
     n = report.cross_scale_clean_pair_count(cells, rungs=[0.01, 0.1, 1.0])
     assert n == 1

@@ -28,7 +28,7 @@ def test_vector_search_refused_before_setup(selector, dry_run, tmp_path):
     assert "vector_search is unavailable" in result.output
     with pytest.raises(RunRefusedError, match="vector_search"):
         refuse_unsupported_run("Vector Search", platform=selector)
-    refuse_unsupported_run("tpch", platform=selector)
+    refuse_unsupported_run("ssb", platform=selector)
 
 
 @pytest.mark.parametrize("method", ["run_benchmark", "open_loaded_database"])
