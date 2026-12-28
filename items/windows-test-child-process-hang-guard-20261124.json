@@ -95,6 +95,15 @@
       "op": "release",
       "op_id": "78d86670799640dcbbed4a83347c99e4",
       "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T14:15:56Z",
+      "client": "omp-coding-agent",
+      "generation": "0dc746e2575645ac8807b0914db12f4c",
+      "op": "take",
+      "op_id": "08d33ac12a0c4d24bccbabe15cc7018a",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
 }
