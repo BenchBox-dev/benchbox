@@ -43,13 +43,15 @@ Workers release the publication lock while they generate files. An idle lock, di
 a process ID on one machine cannot tell you whether another worker is using the directory.
 BenchBox therefore leaves it alone.
 
-1. Stop readers, workers and scheduled retries on every host. Resolve any interrupted replacement
-   with `replace-part-set --recover` first.
+1. Stop readers, workers and scheduled retries on every host.
 2. Check the exact directory named in the refusal. If you cannot confirm it belongs to the
    interrupted attempt, leave it in place. Never follow a link or use a wildcard to move files.
-3. Move only that directory to a private location outside both datasets. Leave the manifest,
-   stamps, lock files and published table directories in place.
-4. Run `benchbox datagen --verify-parts DIR` for both datasets before trying the replacement again.
+3. Move only that directory to a private location outside all datasets and backups. Leave the
+   replacement journal, manifest, stamps, lock files and published table directories in place.
+4. If a replacement was interrupted, resume it with `replace-part-set --recover` now. Recovery
+   also refuses leftover staging. If it reports another attempt, repeat the checks above.
+5. Verify the resulting datasets with `benchbox datagen --verify-parts DIR`. If no replacement
+   had started, verify both sets before trying the replacement again.
 
 ## Syntax
 
