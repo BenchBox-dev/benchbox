@@ -254,11 +254,6 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
-def _measurement_iterations(options: dict[str, Any]) -> int:
-    requested = options.get("power_iterations")
-    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
-
-
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
     return RunConfigInput(
         compression_type=options_map.get("compression_type"),
