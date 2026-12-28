@@ -22,7 +22,8 @@ from zipfile import BadZipFile, ZipFile
 import yaml
 
 from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
-from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.execution_variant import resolve_variant_platform_id, without_sql_mode_suffix
+from benchbox.core.platform_manifest import get_platform_alias_modes
 from benchbox.core.results.corpus_rule import row_run
 from benchbox.core.results.loader import (
     _attach_plan,
@@ -465,6 +466,7 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
             or not plan["logical_root"]
             or not _plan_identifier(plan.get("platform"))
             or resolve_variant_platform_id((plan["platform"],), mode) != expected_platform
+            or (mode and _named_mode(plan["platform"]) not in (None, mode))
             or not _plan_identifier(plan.get("query_id"))
             or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
         ):
@@ -501,6 +503,13 @@ def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> boo
     ):
         raise Refusal("companion declares power-only capture but holds entries outside the power phase")
     return power_only
+
+
+def _named_mode(platform: str) -> str | None:
+    token = platform.strip().lower().replace(" ", "-")
+    if without_sql_mode_suffix(token) != token:
+        return "sql"
+    return get_platform_alias_modes("cli").get(token)
 
 
 def _plan_identifier(value: Any) -> bool:

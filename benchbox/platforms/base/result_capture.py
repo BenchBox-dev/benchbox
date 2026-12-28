@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
+from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
@@ -861,6 +862,7 @@ class ResultCaptureMixin:
             )
             return None, capture_time_ms
 
+        plan.platform = resolve_variant_platform_id((self.platform_name,))
         raw_output_policy, raw_output_max_bytes = self._resolve_raw_output_policy(query_id)
         plan.apply_raw_output_policy(raw_output_policy, raw_output_max_bytes)
 

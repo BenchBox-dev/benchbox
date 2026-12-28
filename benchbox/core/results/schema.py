@@ -1721,8 +1721,11 @@ def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str] | None:
         return None
     fields: set[str] = set()
     for platform in platforms:
-        declared = getattr(get_parser_for_platform(str(platform)), "FIELDS_NOT_PRINTED", None)
-        if declared is None:
+        parser = get_parser_for_platform(str(platform))
+        declared = getattr(parser, "FIELDS_NOT_PRINTED", None)
+        if declared is None or resolve_variant_platform_id((str(platform),)) != resolve_variant_platform_id(
+            (parser.platform_name,)
+        ):
             return None
         fields.update(declared)
     return sorted(fields)

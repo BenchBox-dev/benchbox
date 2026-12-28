@@ -54,6 +54,7 @@ from benchbox.core.execution_engine import (
     ObservationNotRecognizedError,
     summarize_observed_engines,
 )
+from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.results import (
     BenchmarkInfoInput,
     ResultBuilder,
@@ -1744,6 +1745,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if dag is None:
             return captured_plan
 
+        dag.platform = resolve_variant_platform_id((self.platform_name,))
         if getattr(dag, "raw_explain_output", None) is None:
             dag.raw_explain_output = plan_text
         return dag
