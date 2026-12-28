@@ -173,8 +173,8 @@ that the proxy port answers rather than trusting the marker, and run
 `make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
 the daemon and `ACTION=status` prints the recorded state.
 
-Codex Cloud is not yet enabled for the gateway, so its sessions run no local
-review: `make pr-open` records it as unavailable and the hosted review decides.
+Codex Cloud is not enabled for the gateway. Its hand-off omits gateway
+credentials. When local review is unavailable, the hosted review decides.
 Only Claude Code on the web is verified.
 
 ## Batch work
@@ -247,12 +247,19 @@ make cloud-handoff PROVIDER=codex
 - The ChatGPT Codex Connector GitHub App must be installed on the organization
   with access to the repository. Without it a session can still read this
   public repository, but every push gets HTTP 403.
+- Use `BENCHBOX_CODEX_ENV` if the account's default environment does not
+  select BenchBox. The session checks out the exact pushed branch and commit.
 - The command stays attached until the session ends, so run it in the
-  background and leave it running. Stopping it can stop the session.
+  background and leave it running. Stopping it can stop the session. The
+  command reserves the report branch before starting Codex. If it drops the
+  connection, check `ACTION=wait` before starting another session.
 - `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
   5 GiB, the value hosted CI uses. The lock, admission and watchdog stay on.
+- If its GitHub CLI lacks `gh api --slurp`, the hand-off downloads and
+  checksum-verifies a pinned release from `cli/cli` and uses it for preflight
+  and PR publication without changing the system CLI.
 
 If a report already exists for this commit, a new handoff refuses to start.
 Run the printed `ACTION=wait` command to follow the existing session or

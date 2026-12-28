@@ -42,11 +42,17 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+CODEX_THREAD = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+CODEX_GH_VERSION = "2.83.2"
+CODEX_GH_ARCHIVE = f"gh_{CODEX_GH_VERSION}_linux_amd64"
+CODEX_GH_DIR = "/tmp/benchbox-gh"
+WITHOUT_CLOUD_GATEWAY = "env -u TS_AUTHKEY -u REVIEW_GATEWAY_URL -u REVIEW_CLOUD_GATEWAY_TOKEN"
 PROMPT_PARTS = {
     "claude": {
         "make": "make",
         "bootstrap": "make cloud-bootstrap",
         "gateway": (
+            "If tailscaled or the proxy on 127.0.0.1:1055 is down, run make cloud-gateway. Report status words only. "
             "The gateway must be reachable and omp installed, because make pr-open runs the local review. If the "
             "gateway is unavailable, include in your report the error lines of up.log and tailscaled.log in the "
             "benchbox-cloud-gateway directory under the git directory, with every hostname, IP address, and URL "
@@ -60,15 +66,24 @@ PROMPT_PARTS = {
         ),
     },
     "codex": {
-        "make": "BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make",
+        "make": (
+            f'{WITHOUT_CLOUD_GATEWAY} PATH="{CODEX_GH_DIR}/{CODEX_GH_ARCHIVE}/bin:$PATH" '
+            "BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make"
+        ),
         "bootstrap": (
+            f"{WITHOUT_CLOUD_GATEWAY} "
             'BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_GIT_NAME="$(git log -1 --format=%an)" '
             'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap'
         ),
         "gateway": (
-            "This environment has no gateway credentials, so expect the gateway to be unavailable and continue "
-            "without it: make pr-open then records the local review as unavailable and the hosted review decides. "
-            "Do not try to obtain or configure gateway credentials."
+            "Do not run make cloud-gateway or obtain gateway credentials. If local review is unavailable, "
+            "make pr-open leaves the decision to hosted review. Report any review findings without waiving them. "
+            "Before preflight check `gh api --help` for `--slurp`. If absent, run exactly: "
+            f"`mkdir {CODEX_GH_DIR} && gh release download v{CODEX_GH_VERSION} --repo cli/cli "
+            f"--dir {CODEX_GH_DIR} --pattern {CODEX_GH_ARCHIVE}.tar.gz --pattern gh_{CODEX_GH_VERSION}_checksums.txt "
+            f"&& (cd {CODEX_GH_DIR} && sha256sum --check --ignore-missing gh_{CODEX_GH_VERSION}_checksums.txt "
+            f"&& tar -xzf {CODEX_GH_ARCHIVE}.tar.gz)`."
+            " Stop and report an environment error if setup fails. Do not replace the system CLI."
         ),
         "model_report": 'the exact model ID you were told you are (marked "self-reported")',
     },
@@ -192,11 +207,12 @@ def final_exit(state: str) -> int | None:
     return FINAL_STATES.get(state)
 
 
-def push_report(sha: str, message: str) -> None:
+def push_report(sha: str, message: str, previous: str = "") -> str:
     empty_tree = _run(["git", "hash-object", "-t", "tree", "--stdin"], stdin="")
     commit = _run(["git", "commit-tree", empty_tree, "-m", message])
     ref = REPORT_REF.format(sha=sha)
-    _run(["git", "push", "--quiet", "--no-verify", f"--force-with-lease={ref}:", "origin", f"{commit}:{ref}"])
+    _run(["git", "push", "--quiet", "--no-verify", f"--force-with-lease={ref}:{previous}", "origin", f"{commit}:{ref}"])
+    return commit
 
 
 def read_report(sha: str) -> tuple[str, str] | None:
@@ -244,17 +260,27 @@ def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
 
 
 def codex_command(prompt: str, model: str = "") -> list[str]:
-    return ["codex", "exec", "--cloud", "--json", *(["--model", model] if model else []), prompt]
+    command = ["codex", "exec", "--cloud", "--json"]
+    if environment := os.environ.get("BENCHBOX_CODEX_ENV"):
+        command += ["--env", environment]
+    if model:
+        command += ["--model", model]
+    return [*command, prompt]
 
 
 def run_codex(command: Sequence[str], sha: str) -> None:
-    if shutil.which("codex") is None:
-        raise HandoffError("the codex CLI is not on PATH")
+    reservation = push_report(sha, "pending: starting Codex cloud session")
     thread = ""
     completed = False
+    failed = False
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
         with subprocess.Popen(
-            list(command), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, encoding="utf-8"
+            list(command),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            encoding="utf-8",
+            errors="replace",
         ) as proc:
             assert proc.stdout is not None
             for line in proc.stdout:
@@ -264,23 +290,28 @@ def run_codex(command: Sequence[str], sha: str) -> None:
                     continue
                 kind = event.get("type") if isinstance(event, dict) else None
                 if kind == "thread.started":
-                    thread = str(event.get("thread_id") or "")
+                    candidate = event.get("thread_id")
+                    if not isinstance(candidate, str) or not CODEX_THREAD.fullmatch(candidate) or thread:
+                        failed = True
+                        continue
+                    thread = candidate
                     print(f"cloud-handoff: Codex session {thread}; keep this command running until it ends", flush=True)
                     print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
                     try:
-                        push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}")
+                        push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}", reservation)
                     except HandoffError as exc:
                         print(f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True)
                 elif kind == "turn.completed":
-                    completed = True
+                    completed = bool(thread)
+                elif kind in ("turn.failed", "error"):
+                    failed = True
+        if not proc.returncode and completed and not failed:
+            return
         errors.seek(0)
         detail = _redacted((errors.read().strip().splitlines() or ["no error text"])[-1], NOTE_LIMIT)
-    if not proc.returncode and completed:
-        return
-    if not thread:
-        raise HandoffError(f"Codex started no session (exit {proc.returncode}): {detail}")
+    label = f"Codex session {thread}" if thread else "Codex (no session ID received)"
     raise HandoffError(
-        f"Codex session {thread} ended without completing (exit {proc.returncode}): {detail}. It may still have "
+        f"{label} ended without a confirmed completion (exit {proc.returncode}): {detail}. It may still have "
         f"reported: run make cloud-handoff ACTION=wait SHA={sha} before starting another one."
     )
 
@@ -441,6 +472,8 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
     if dry_run:
         print(prompt)
         return 0
+    if provider == "codex" and shutil.which("codex") is None:
+        raise HandoffError("the codex CLI is not on PATH")
     if remote_head(REPORT_REF.format(sha=sha)) is not None:
         raise HandoffError(
             f"a report already exists for {sha}; do not start a second session. "
