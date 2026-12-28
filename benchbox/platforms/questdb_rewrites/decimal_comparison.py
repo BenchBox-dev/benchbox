@@ -35,7 +35,9 @@ def _is_decimal(node: exp.Expr) -> bool:
         return any(_is_decimal(branch.args["true"]) for branch in node.args["ifs"]) or _is_decimal(
             node.args.get("default")
         )
-    if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max)):
+    if isinstance(node, exp.Coalesce):
+        return _is_decimal(node.this) or any(_is_decimal(value) for value in node.expressions)
+    if isinstance(node, (exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Abs, exp.Neg, exp.Round)):
         return _is_decimal(node.this)
     if isinstance(node, exp.Paren):
         return _is_decimal(node.this)
@@ -78,9 +80,41 @@ def _rewrite(node: exp.Expr) -> exp.Expr:
     return node
 
 
+@cache
+def _staging_columns() -> dict[str, tuple[str, ...]]:
+    from benchbox.core.transaction_primitives.schema import STAGING_TABLES as transactions
+    from benchbox.core.write_primitives.schema import STAGING_TABLES as writes
+
+    return {
+        name: tuple(column["name"] if column["type"].startswith("DECIMAL") else "" for column in table["columns"])
+        for name, table in (transactions | writes).items()
+    }
+
+
+def _rewrite_insert(insert: exp.Insert) -> None:
+    target = insert.this
+    table = target.this if isinstance(target, exp.Schema) else target
+    columns = _staging_columns().get(table.name.lower())
+    if isinstance(target, exp.Schema):
+        decimal_names = columns or _money_columns()
+        columns = tuple(name.name.lower() in decimal_names for name in target.expressions)
+    if not columns:
+        return
+    source = insert.expression
+    rows = source.expressions if isinstance(source, exp.Values) else [source]
+    for row in rows:
+        for decimal, value in zip(columns, row.expressions):
+            if decimal:
+                for literal in value.find_all(exp.Literal):
+                    if _fractional_literal(literal) is not None:
+                        literal.replace(_to_decimal_literal(literal))
+
+
 def transform(expression: exp.Expr) -> exp.Expr:
     if not any(_fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)):
         return expression
+    if isinstance(expression, exp.Insert):
+        _rewrite_insert(expression)
     if expression.find(exp.CTE, exp.Subquery):
         outputs = {}
         for scope in sql_query_scopes(expression):

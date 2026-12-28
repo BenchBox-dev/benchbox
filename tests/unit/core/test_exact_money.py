@@ -51,12 +51,27 @@ def test_questdb_decimal_literal_follows_schema_through_aggregate():
     "sql",
     [
         "SELECT SUM(ps_supplycost * ps_availqty) * 0.0001 FROM partsupp",
+        "SELECT ABS(COALESCE(SUM(l_extendedprice), 0)) * 0.0001 FROM lineitem",
         "SELECT x.net * 0.0001 FROM (SELECT SUM(ps_supplycost * ps_availqty) AS net FROM partsupp) x",
         "WITH v AS (SELECT l_extendedprice AS amt FROM lineitem) SELECT amt * 0.0001 FROM v",
     ],
 )
 def test_questdb_decimal_product_and_derived_alias_preserve_exact_literals(sql):
     assert "0.0001m" in rewrite_query(sql)
+
+
+def test_transaction_scripts_keep_insert_and_update_literals_exact():
+    from benchbox.core.transactional.questdb_sql import rewrite_questdb_operation_sql
+
+    script = (
+        "INSERT INTO txn_orders (o_totalprice) VALUES (0.10); "
+        "INSERT INTO txn_orders (o_totalprice) SELECT 1000.0 * n FROM t; "
+        "UPDATE txn_orders SET o_totalprice = -1.25;"
+    )
+    result = rewrite_questdb_operation_sql(script)
+    assert "0.10m" in result and "1000.0m * n" in result and "-1.25m" in result
+    unrelated = "INSERT INTO weather SELECT temperature * 1.8 FROM stations"
+    assert rewrite_questdb_operation_sql(unrelated) == unrelated
 
 
 def test_adapters_refuse_schema_not_in_registry(tmp_path):
