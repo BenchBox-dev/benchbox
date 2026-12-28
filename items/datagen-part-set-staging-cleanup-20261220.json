@@ -5,7 +5,7 @@
     "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason.",
     "Never infer liveness from age or PID on a shared filesystem. If a safe operative lock cannot distinguish legacy attempts, document a stopped-worker procedure; do not delete automatically. Record retry scope for interrupted ranges without serializing writer batches."
   ],
-  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.\n\nManual procedure selected per the safety gate. generate_part_slice releases publication_lock while writing the range and legacy .part-attempt-* directories carry no owner lock. Neither an idle lock nor a PID proves a directory is dead. Never delete automatically. Commit d3c8f835e8: crash at part publication left an attempt, replacement refused, offline quarantine preserved every file digest and mtime, replacement then worked. Existing staging and symlink guards remain intact. Focused 121 passed, CLI help, Ruff, comment policy and docs validation passed. Public guide mirrors this after merge. PARQ retains landing coordination.",
+  "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.\n\nManual procedure selected per the safety gate. generate_part_slice releases publication_lock while writing the range and legacy .part-attempt-* directories carry no owner lock. Neither an idle lock nor a PID proves a directory is dead. Never delete automatically. Commit d3c8f835e8: crash at part publication left an attempt, replacement refused, offline quarantine preserved every file digest and mtime, replacement then worked. Existing staging and symlink guards remain intact. Focused 121 passed, CLI help, Ruff, comment policy and docs validation passed. Public guide mirrors this after merge. PARQ retains landing coordination.\n\nAddressed recovery order at 9563f15308. Stop workers, quarantine the exact abandoned attempt, recover any journal, then verify. 23 focused cases and docs validation passed. #5496 in hosted review.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -76,6 +76,14 @@
       "generation": "1b3c9c414d89453e9d4b6c593ac1ac7d",
       "op": "take",
       "op_id": "f481138064f8411b82af1afbfa31d89f",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:48:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a61c6edf2dd346b3aff4904f9a245ef7",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
