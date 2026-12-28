@@ -71,6 +71,7 @@ class SparkQueryPlanParser(QueryPlanParser):
         ("cartesianproduct", LogicalOperatorType.JOIN),
         ("join", LogicalOperatorType.JOIN),
         ("photongroupingagg", LogicalOperatorType.AGGREGATE),
+        ("photonagg", LogicalOperatorType.AGGREGATE),
         ("hashaggregate", LogicalOperatorType.AGGREGATE),
         ("objecthashaggregate", LogicalOperatorType.AGGREGATE),
         ("sortaggregate", LogicalOperatorType.AGGREGATE),
@@ -123,6 +124,8 @@ class SparkQueryPlanParser(QueryPlanParser):
         root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
         if self._filters_truncated:
             root.properties["spark_filters_truncated"] = True
+        if "more field" in physical_text and re.search(r"(?:\[|,)\s*\.\.\. \d+ more fields?\s*\]", physical_text):
+            root.properties["spark_fields_truncated"] = True
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
             query_id=query_id,

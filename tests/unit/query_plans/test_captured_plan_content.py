@@ -258,6 +258,35 @@ def test_spark_truncated_filters_prevent_false_matches_after_reload():
     assert compare_query_plans(unfiltered, unfiltered).plans_identical
 
 
+@pytest.mark.parametrize(
+    "step",
+    [
+        "PhotonProject [k#1, ... 2 more fields]",
+        "PhotonGroupingAgg(keys=[k#1, ... 1 more field], functions=[sum(v#2)])",
+        "PhotonAgg(keys=[], functions=[sum(v#2), ... 4 more fields])",
+    ],
+)
+def test_shortened_spark_field_lists_cannot_establish_equality(step):
+    parser = SparkQueryPlanParser()
+    plan = parser.parse_explain_output("1", f"PhotonResultStage\n+- {step}")
+    saved = QueryPlanDAG.from_dict(plan.to_dict())
+    comparison = compare_query_plans(plan, saved)
+    assert not comparison.comparable and not comparison.plans_identical
+    assert "spark.sql.debug.maxToStringFields" in comparison.summary
+
+
+def test_photon_global_aggregate_keeps_its_function():
+    parser = SparkQueryPlanParser()
+    text = "PhotonAgg(keys=[], functions=[sum(v#2)])\n+- PhotonScan parquet db.t[v#2]"
+    total = parser.parse_explain_output("1", text)
+    mean = parser.parse_explain_output("1", text.replace("sum", "avg"))
+    assert total.logical_root.operator_type == LogicalOperatorType.AGGREGATE
+    assert total.logical_root.aggregation_functions == ["sum(v)"]
+    assert total.plan_fingerprint != mean.plan_fingerprint
+    comparison = compare_query_plans(total, mean)
+    assert comparison.comparable and not comparison.plans_identical
+
+
 def test_spark_plan_from_released_v2_cannot_match_v3_after_reload():
     plan = _parse("spark", "base")
     stored = plan.to_dict()

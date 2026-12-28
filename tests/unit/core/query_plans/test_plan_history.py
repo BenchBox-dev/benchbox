@@ -151,15 +151,21 @@ class TestPlanHistory:
         for run, predicate in enumerate(("k#1 > 1...", "k#1 < 9...")):
             partial = parser.parse_explain_output("q1", f"PhotonScan parquet db.t[k#1] DataFilters: [{predicate}]")
             complete = parser.parse_explain_output("q2", "PhotonScan parquet db.t[k#1] DataFilters: [k#1 > 1]")
+            shortened = parser.parse_explain_output("q3", "Project [k#1, ... 3 more fields]")
             history.add_run(
                 make_benchmark_results(
                     execution_id=f"run{run}",
-                    query_results=[_qr("q1", query_plan=partial), _qr("q2", query_plan=complete)],
+                    query_results=[
+                        _qr("q1", query_plan=partial),
+                        _qr("q2", query_plan=complete),
+                        _qr("q3", query_plan=shortened),
+                    ],
                 )
             )
         saved = PlanHistory(tmp_path)
-        assert saved.query_plan_history("q1") == []
+        assert saved.get_all_query_ids() == {"q2"}
         assert "truncated scan filters" in caplog.text
+        assert "truncated a field list" in caplog.text
         assert len(saved.query_plan_history("q2")) == 2
         assert saved.count_unique_plans("q2") == 1
 
