@@ -34,7 +34,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries_on_equal_keys",
         "type_union_null_batch_column",
     ),
+    split_audit=True,
 )

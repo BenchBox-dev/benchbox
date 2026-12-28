@@ -390,6 +390,15 @@
             "decorrelate_aggregate_scalar_subqueries"
           ],
           "sql_sha256": "d019b8da64dc642a513de8a1a02b4c2ef8ed4bab434f29bda7c9473d0b5328b5"
+        },
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "cast_message_data_to_bigint",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries_on_equal_keys"
+          ],
+          "sql_sha256": "a97ed26f07b96ef1e4386fc7efec6298783c5793b9731348ed3a846f3f98aca6"
         }
       ],
       "datafusion:dataframe": [
@@ -470,6 +479,17 @@
             "type_union_null_batch_column"
           ],
           "sql_sha256": "46687b09c96c6d85a246b77da542935a1594a8aeba683ea0cc6204edb0992a5b"
+        },
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "cast_message_data_to_bigint",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries_on_equal_keys",
+            "type_union_null_batch_column",
+            "split_audit_union_branches"
+          ],
+          "sql_sha256": "3a6ad5b7bc87658522904b760434a2cd59a0f6b6253b26ca84d93f3bf495472f"
         }
       ],
       "pyspark:dataframe": [
@@ -541,7 +561,7 @@
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries"
+        "decorrelate_aggregate_scalar_subqueries_on_equal_keys"
       ],
       "datafusion:dataframe": [],
       "datafusion:sql": [
@@ -565,8 +585,9 @@
         "flag_comparisons_to_boolean",
         "cast_message_data_to_bigint",
         "aggregate_correlated_scalar_subqueries",
-        "decorrelate_aggregate_scalar_subqueries",
-        "type_union_null_batch_column"
+        "decorrelate_aggregate_scalar_subqueries_on_equal_keys",
+        "type_union_null_batch_column",
+        "split_audit_union_branches"
       ],
       "pyspark:dataframe": [],
       "pyspark:sql": [
