@@ -138,6 +138,15 @@
       "op": "update",
       "op_id": "5c9dca90b2ea4c658388b2c66c23ca28",
       "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
+    },
+    {
+      "actor": "parq-live-files-20261228",
+      "at": "2026-12-28T14:05:45Z",
+      "client": "omp-coding-agent",
+      "generation": "1d918854344f4c30a039d1d6b4c45698",
+      "op": "release",
+      "op_id": "4ef4bd2e8f744f95993b4d509ea744d6",
+      "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
     }
   ]
 }
