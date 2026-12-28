@@ -114,10 +114,10 @@ async def ensure_task(tracker: Tracker, issue: Record, events: list[Record], kin
         return
     key = f"{PREFIX}{number}"
     opening = last_opening(issue, events)
-    if tasks:
-        if opening is issue:
-            raise RuntimeError(f"#{number} still open with terminal work; manual reconciliation required")
+    if opening is not issue:
         key += f"-{int(opening['id'])}"
+    elif tasks:
+        raise RuntimeError(f"#{number} still open with terminal work; manual reconciliation required")
     if any(task["id"] == key for task in tasks):
         raise RuntimeError(f"#{number} already has a terminal task for this opening")
     print(f"#{number}: create {key} ({kind})")

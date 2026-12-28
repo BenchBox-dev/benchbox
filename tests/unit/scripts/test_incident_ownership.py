@@ -155,6 +155,20 @@ class Store:
             self.tasks[key]["status"] = "done"
 
 
+@pytest.mark.parametrize("status", ["done", "dropped"])
+def test_first_import_after_reopen_cannot_recreate_terminal_work(status):
+    store = Store()
+    events = [{"event": "reopened", "id": 123, "created_at": CLOSED}]
+    asyncio.run(ownership.ensure_task(store, incident(), events, "scheduled", True))
+    store.tasks["github-incident-7-123"]["status"] = status
+    with pytest.raises(RuntimeError, match="terminal task for this opening"):
+        asyncio.run(ownership.ensure_task(store, incident(), events, "scheduled", True))
+    assert store.writes == ["create_item"]
+    events.append({"event": "reopened", "id": 456, "created_at": "2026-12-26T00:00:00Z"})
+    asyncio.run(ownership.ensure_task(store, incident(), events, "scheduled", True))
+    assert "github-incident-7-123" in store.tasks["github-incident-7-456"]["description"]
+
+
 def test_one_episode_preserves_owner_reuses_manual_work_and_links_recurrences():
     store = Store()
     issue = dict(incident(), title="untrusted $(command)")
