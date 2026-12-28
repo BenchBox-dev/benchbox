@@ -33171,10 +33171,15 @@
       "title": "Cloud hand-off replaces an existing PR's reviewed body with a session-written one"
     },
     "cloud-handoff-report-ownership-and-wait-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T04:07:41Z",
+        "generation": "c957093801ec45c5850bc19e5a0c887c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Keep cloud handoff reports and wait results tied to their attempt"
     },
     "cloud-handoff-report-push-failure-hides-session-20261223": {
