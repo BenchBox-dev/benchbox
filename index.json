@@ -66978,17 +66978,12 @@
       "title": "PlatformHookRegistry.build_database_config loads the user's real saved credentials when called from tests and probes"
     },
     "tests-outside-uat-can-run-real-container-cli-20261225": {
-      "claim": {
-        "expires_at": "2026-12-29T00:47:25Z",
-        "generation": "127a9bd37de94e9f99680eaf528d896d",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778"
-      },
+      "claim": null,
       "needs": [
         "uat-container-safety-20261228"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Extend the real-container-command guard from tests/uat to every test that is not a live container test"
     },
     "theseus-028-review-effect-measurement-20261205": {
