@@ -243,12 +243,19 @@ def test_clickhouse_literals_are_stored_without_type_suffixes():
     assert len(literal_free) == 1
 
 
-def test_spark_truncated_filter_does_not_match_an_unfiltered_scan():
+def test_spark_truncated_filters_prevent_false_matches_after_reload():
     parser = SparkQueryPlanParser()
-    scan = "PhotonScan parquet db.orders[id#5] DataFilters: [{}], Format: parquet"
+    scan = "PhotonProject [id#5]\n+- PhotonScan parquet db.orders[id#5] DataFilters: [{}], Format: parquet"
     filtered = parser.parse_explain_output("1", scan.format("isnotnull(id#5..."))
-    assert filtered.logical_root.filter_expressions == ["..."]
-    assert not compare_query_plans(filtered, parser.parse_explain_output("1", scan.format(""))).plans_identical
+    saved = QueryPlanDAG.from_dict(filtered.to_dict())
+    assert saved.logical_root.children[0].filter_expressions == ["..."]
+    changed = parser.parse_explain_output("1", scan.format("(id#5 > 10..."))
+    unfiltered = parser.parse_explain_output("1", scan.format(""))
+    for left, right in ((changed, saved), (saved, unfiltered), (unfiltered, saved)):
+        comparison = compare_query_plans(left, right)
+        assert not comparison.comparable and not comparison.plans_identical
+        assert "truncated scan filters" in comparison.summary
+    assert compare_query_plans(unfiltered, unfiltered).plans_identical
 
 
 def test_spark_plan_from_released_v2_cannot_match_v3_after_reload():

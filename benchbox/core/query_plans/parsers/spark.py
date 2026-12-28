@@ -119,7 +119,10 @@ class SparkQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in Spark physical plan")
 
         self._prepare_references(parsed_nodes, physical_text, explain_output)
+        self._filters_truncated = False
         root = self._tree_under_first_root(parsed_nodes, "depth", self._convert_to_logical_operator)
+        if self._filters_truncated:
+            root.properties["spark_filters_truncated"] = True
         self._name_file_scans(root, self._logical_table_names(explain_output))
         return QueryPlanDAG(
             query_id=query_id,
@@ -255,11 +258,13 @@ class SparkQueryPlanParser(QueryPlanParser):
         )
 
     def _extract_scan_filters(self, details: str) -> list[str]:
-        filters = [
-            "..." if item.endswith("...") else item
-            for listed in self._METADATA_FILTERS_RE.findall(details)
-            for item in _items(listed)
-        ]
+        filters = []
+        for listed in self._METADATA_FILTERS_RE.findall(details):
+            items = _items(listed)
+            if items and items[-1].endswith("..."):
+                self._filters_truncated = True
+                items[-1] = "..."
+            filters.extend(items)
         predicate = re.search(r"(?<![\w])predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)", details)
         if predicate:
             condition = re.sub(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?", "", predicate.group(1)).strip()

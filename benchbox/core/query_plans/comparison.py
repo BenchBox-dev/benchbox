@@ -199,6 +199,8 @@ def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) ->
     for plan in (plan_left, plan_right):
         if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
             continue
+        if plan.logical_root.properties.get("spark_filters_truncated"):
+            return "Plans are not comparable: Spark truncated scan filters; recapture with a larger metadata limit"
         platform = plan.platform.lower().replace("-", "_")
         if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
             return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
