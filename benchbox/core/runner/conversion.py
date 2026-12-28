@@ -42,7 +42,6 @@ from benchbox.utils.native_datagen import (
     validate_native_parquet_request,
     vector_row_group_layout,
     vector_table_layouts,
-    written_by_benchbox,
 )
 from benchbox.utils.organized_publication import (
     owned_table_paths,
@@ -321,7 +320,9 @@ class FormatConversionOrchestrator:
             else:
                 target_dir = directory.parent
                 name = f"{table_name}.{'parquet' if isinstance(converter, ParquetConverter) else 'vortex'}"
-                with publishing_files(target_dir, _owned_files(target_dir, [name]), [name]) as work:
+                with publishing_files(
+                    target_dir, owned_table_paths(target_dir, read_source_manifest(target_dir)), [name]
+                ) as work:
                     result = converter.convert(
                         source_files=source_files,
                         table_name=table_name,
@@ -808,14 +809,6 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
-
-
-def _owned_files(target_dir: Path, names: list[str]) -> dict[str, set[str]]:
-    owned = owned_table_paths(target_dir, read_source_manifest(target_dir))
-    for name in names:
-        if written_by_benchbox(target_dir / name):
-            owned.setdefault(name.rpartition(".")[0], set()).add(name)
-    return owned
 
 
 def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:

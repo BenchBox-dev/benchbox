@@ -2609,7 +2609,12 @@ def _ensure_data_generated(
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
     if replaced:
-        remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
+        remove_replaced_tables(
+            output_dir,
+            replaced,
+            load_manifest(output_dir / MANIFEST_FILENAME),
+            before_unlink=getattr(getattr(benchmark, "_impl", benchmark), "verify_replaced_file", None),
+        )
     if isinstance(output_dir, Path):
         remove_superseded_tables(output_dir)
     if native_backend and config.name == "tpcdi":
