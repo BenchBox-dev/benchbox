@@ -58,6 +58,15 @@
       "op": "update",
       "op_id": "a3ea4f84d7314c738611d4671024caed",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:44:23Z",
+      "client": "omp-coding-agent",
+      "generation": "60c6546556634582b6ad8dd235bfdd14",
+      "op": "release",
+      "op_id": "696b318e27b14915ba60367c65861d2f",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
