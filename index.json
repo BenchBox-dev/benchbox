@@ -42248,15 +42248,10 @@
       "title": "Evaluate streaming SQL engines (Flink, ksqlDB, Feldera, Arroyo, Timeplus, Epsio)"
     },
     "every-run-replaces-user-tables-fabric-questdb-snowpark-20261226": {
-      "claim": {
-        "expires_at": "2026-12-28T16:38:21Z",
-        "generation": "7f60b33327dd48fd9b758bd71d9b67fe",
-        "renewals": 0,
-        "worker": "server-table-safety-061"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "done",
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
     "exact-money-everywhere-20261227": {

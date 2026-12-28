@@ -13,6 +13,7 @@
     "docs/operations/run-safety.md no longer lists these platforms as unprotected.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged #5505 into develop as 9a05c330df7c4d5d18e704542d7437c8d72247de, head b6742cb1f405b69303788f7e684e6aa02af51a9f. Cloud preflight, required merge gates and hosted SHIP. Live QuestDB 10.4.0: https://github.com/BenchBox-dev/benchbox/actions/runs/52247280443/job/161571240299 ran two ownership tests and two exact-money cases, 4 passed, no skips. Unmarked orders and customer survived unchanged; a marked database reloaded. Fabric Warehouse and Snowpark Connect tested with fake connections only. Missing Snowpark source members stop direct load before any SQL. Run-safety guide and changelog cover the older-load migration: use an empty Fabric or Snowpark schema; QuestDB needs --force datagen to reload older data, repeatedly if unrelated tables prevent marking. Direct Fabric load_data without create_schema can append rows; reported separately to the direct-load owner, who received this merge SHA.",
   "context": "Reuse the marker and the refusal in ConnectionLifecycleMixin; do not add a second mechanism. Decision gate: check first that each engine can create the marker table (QuestDB types and NOT NULL). If one cannot, ask the owner before choosing between refusing every rerun and keeping today's behaviour there. No live cloud spend for Fabric or Snowpark; say in the pull request that they were tested with fake connections.\n\n2026-12-27: approved for 0.6.1. Fabric Warehouse and Snowpark Connect are tested with fakes only; no live cloud run.\n\n2026-12-27: Both FabricWarehouseAdapter.create_connection and SnowparkConnectAdapter.create_connection already refuse forced recreation. Preserve that protection rather than instructing users to run a command that must fail. QuestDB 10.4.0 probe: the marker works with plain VARCHAR, not VARCHAR(n).",
   "decisions": [
     {
@@ -99,6 +100,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "50f8a51170764c8bba5ebacc485c020a",
+      "session_id": "2d06e9e22ab94e0ba8826ad21f0d77b9"
+    },
+    {
+      "actor": "server-table-safety-061",
+      "at": "2026-12-28T08:20:32Z",
+      "client": "omp-coding-agent",
+      "generation": "7f60b33327dd48fd9b758bd71d9b67fe",
+      "op": "finish",
+      "op_id": "b739b757c1fa473eb8c601ad73df8699",
       "session_id": "2d06e9e22ab94e0ba8826ad21f0d77b9"
     }
   ]
