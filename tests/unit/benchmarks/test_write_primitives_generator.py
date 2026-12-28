@@ -12,6 +12,7 @@ import pytest
 
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+from benchbox.utils.datagen_backend import DatagenBackendError
 
 pytestmark = [
     pytest.mark.unit,
@@ -153,7 +154,7 @@ class TestFileLocking:
                 lock_file = output_dir / "write_primitives_auxiliary" / ".bulk_load_generation.lock"
                 assert lock_file.exists()
 
-                content = lock_file.read_text()
+                content = lock_file.read_text(encoding="utf-8")
                 assert content.startswith("pid:")
 
                 pid = int(content.split(":")[1])
@@ -284,11 +285,11 @@ class TestScaleFactorValidation:
             with open(metadata_file, encoding="utf-8") as f:
                 metadata = json.load(f)
 
-            assert "scale_factor" in metadata
             assert metadata["scale_factor"] == 0.01
-            assert "generated_at" in metadata
-            assert "file_count" in metadata
-            assert metadata["file_count"] > 0
+            payloads = {path.name for path in metadata_file.parent.iterdir() if not path.name.startswith(".")}
+            assert "csv_small_1k.csv" in payloads
+            assert metadata["files"].keys() == payloads
+            assert gen.check_bulk_load_files_exist()
 
     def test_check_bulk_load_files_exist_validates_scale_factor(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -431,7 +432,7 @@ class TestConcurrentGeneration:
 
 
 class TestErrorHandling:
-    def test_corrupted_metadata_file_handled_gracefully(self):
+    def test_corrupted_metadata_is_not_authority_to_replace_bulk_files(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir)
@@ -439,15 +440,22 @@ class TestErrorHandling:
             files_dir.mkdir(parents=True, exist_ok=True)
 
             metadata_file = files_dir / ".bulk_load_metadata.json"
-            metadata_file.write_text("{ corrupted json")
+            metadata_file.write_bytes(b"{ corrupted json")
+            foreign = files_dir / "csv_small_1k.csv"
+            foreign.write_bytes(b"not a benchmark file")
 
             tpch_gen = TPCHDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
             tpch_gen.generate()
 
             gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            gen.generate()
-
-            assert (files_dir / "csv_small_1k.csv").exists()
+            tables = gen.generate()
+            assert "orders" in tables
+            assert (output_dir / "_datagen_manifest.json").is_file()
+            assert not gen.check_bulk_load_files_exist()
+            with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+                gen.generate_bulk_load_files()
+            assert metadata_file.read_bytes() == b"{ corrupted json"
+            assert foreign.read_bytes() == b"not a benchmark file"
 
     def test_missing_metadata_file_handled_gracefully(self):
 
@@ -464,8 +472,7 @@ class TestErrorHandling:
             metadata_file.unlink()
 
             gen2 = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            result = gen2.check_bulk_load_files_exist()
-            assert isinstance(result, bool)
+            assert not gen2.check_bulk_load_files_exist()
 
     def test_no_tpch_data_skips_bulk_load_generation(self):
 
