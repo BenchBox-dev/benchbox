@@ -276,6 +276,7 @@ ALL_ENGINE_CASES = {
     "new-helper": "scripts/tpcdi/new_helper.py",
     "new-shared-profile": "benchbox/platforms/new_shared_tpcdi.py",
     "schema-specs": "benchbox/core/tpcdi/schema_specs.yaml",
+    "benchmark-base": "benchbox/base.py",
     "benchmark": "benchbox/core/tpcdi/benchmark.py",
     "appendix": "benchbox/core/tpcdi/appendix.py",
     "unrecognised-core-module": "benchbox/core/tpcdi/new_runtime.py",

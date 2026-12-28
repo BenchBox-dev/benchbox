@@ -203,13 +203,19 @@ class TPCDSDataGenerator(
             try:
                 return self._regenerate(target_dir)
             except BaseException:
-                if self.should_use_compression() and self._data_organization_config is None:
+                if (
+                    not self.uses_native_datagen
+                    and self.should_use_compression()
+                    and self._data_organization_config is None
+                ):
                     (target_dir / MANIFEST_FILENAME).unlink(missing_ok=True)
                     self._prune_stale_table_artifacts(target_dir)
                 raise
 
     def _regenerate(self, target_dir: Path) -> dict[str, list[Path]]:
         self._manifest_entries.clear()
+        if self.uses_native_datagen:
+            return self._generate_native(target_dir)
         removed_stale = self._prune_stale_table_artifacts(target_dir)
         if removed_stale and self.verbose:
             emit(f"🧹 Removed {len(removed_stale)} stale TPC-DS table artifacts before regeneration")

@@ -56,6 +56,7 @@ RULES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
             "benchbox/_vendor/**",
             "benchbox/core/tpcdi/schema_specs.yaml",
             "benchbox/*duckdb*",
+            "benchbox/base.py",
             "benchbox/core/config.py",
             "benchbox/core/data_organization/**",
             "benchbox/core/dataframe/query_resolution.py",
