@@ -428,39 +428,19 @@ class TestQ16Q18StructuralShapes:
         _collect_frame(get_query("Q17v7").expression_impl(q17_context))
         assert "left" in hows, f"Q17v7 must use a left join for the average table, got {hows}"
 
-    def test_q17v8_commutes_division_before_sum(self, monkeypatch) -> None:
-        pytest.importorskip("pandas")
-        import pandas as pd
+    def test_q17v8_keeps_lineitem_with_a_semi_join(self, q17_context, monkeypatch) -> None:
+        from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
 
-        import benchbox.core.tpchavoc.dataframe_queries.q17 as q17_module
-        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+        hows: list[str] = []
+        original_join = UnifiedLazyFrame.join
 
-        ctx = PandasDataFrameAdapter().create_context()
-        ctx.register_table(
-            "part",
-            pd.DataFrame({"p_partkey": [1], "p_brand": ["Brand#23"], "p_container": ["MED BOX"]}),
-        )
-        ctx.register_table(
-            "lineitem",
-            pd.DataFrame(
-                {
-                    "l_partkey": [1, 1],
-                    "l_quantity": [1.0, 10.0],
-                    "l_extendedprice": [10.0, 20.0],
-                }
-            ),
-        )
-        calls = {"sum_helper": 0}
-        original_sum = q17_module._q17_pandas_sum
+        def _spy_join(self, other, *args, **kwargs):
+            hows.append(str(kwargs.get("how", "inner")))
+            return original_join(self, other, *args, **kwargs)
 
-        def _spy_sum(filtered):
-            calls["sum_helper"] += 1
-            return original_sum(filtered)
-
-        monkeypatch.setattr(q17_module, "_q17_pandas_sum", _spy_sum)
-        result = _collect_pandas(get_query("Q17v8").pandas_impl(ctx))
-        assert calls["sum_helper"] == 0, "Q17v8 must compute the commuted formula, not delegate to the baseline sum"
-        assert result["avg_yearly"][0] == pytest.approx(10.0 / 7.0)
+        monkeypatch.setattr(UnifiedLazyFrame, "join", _spy_join)
+        _collect_frame(get_query("Q17v8").expression_impl(q17_context))
+        assert "semi" in hows, f"Q17v8 must keep lineitem with a semi-join, got {hows}"
 
     def test_q18v2_inner_joins_distinct_keys(self, q18_context, monkeypatch) -> None:
         from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame

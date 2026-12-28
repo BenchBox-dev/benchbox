@@ -9,6 +9,14 @@
     {
       "category": "changed",
       "breaking": false,
+      "text": "TPC-Havoc Q17 variants 8 and 9 in DataFrame mode now add the prices before they divide by seven, as their SQL does. Variant 8 keeps line items with a semi-join on the matching parts. Results of these two variants from before and after this change are not comparable.",
+      "benchmarks": [
+        "tpchavoc"
+      ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
       "text": "Polars and pandas DataFrame runs now accept sorted, partitioned and native Parquet data. BenchBox rebuilds each cached DataFrame dataset once, because the earlier caches hold floating-point amounts."
     },
     {

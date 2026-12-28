@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.pandas_ops import ratio
 from benchbox.core.tpch.dataframe_queries import (
@@ -23,7 +24,7 @@ _DESCRIPTIONS = [
     "Column prune: select only needed columns before the join",
     "Size-band branches: part-size bands joined and filtered independently, summed after",
     "Anti-null reformulation: left-join the average table with an is-null exclusion",
-    "Commuted formula: per-row revenue divided by 7.0 before the final sum",
+    "Membership test: lineitem kept with a semi-join on the matching parts",
     "Revenue materialization: with_columns revenue before the final sum",
     "Threshold-first ordering: threshold survivors selected before the part join",
 ]
@@ -121,11 +122,9 @@ def _make_q17_expression_impl(variant: int) -> VariantImpl:
 
         if variant == 8:
             avg_table = lineitem.group_by("l_partkey").agg(_q17_expr_avg(col, lit))
-            joined = (
-                part.filter(part_filter)
-                .join(lineitem, left_on="p_partkey", right_on="l_partkey")
-                .join(avg_table, left_on="p_partkey", right_on="l_partkey")
-            )
+            joined = lineitem.join(
+                part.filter(part_filter), left_on="l_partkey", right_on="p_partkey", how="semi"
+            ).join(avg_table, left_on="l_partkey", right_on="l_partkey")
             return joined.filter(col("l_quantity") < col("avg_qty")).select(
                 (col("l_extendedprice").sum() / lit(7.0)).alias("avg_yearly")
             )
@@ -161,10 +160,10 @@ def _q17_pandas_avg(lineitem: Any) -> Any:
     return avg_qty
 
 
-def _q17_pandas_sum(filtered: Any) -> Any:
+def _q17_pandas_sum(filtered: Any, amount: str = "l_extendedprice") -> Any:
     import pandas as pd
 
-    total = filtered["l_extendedprice"].sum()
+    total = filtered[amount].sum()
     value = ratio(total.compute() if hasattr(total, "compute") else total, 7.0)
     return pd.DataFrame({"avg_yearly": [value]})
 
@@ -237,11 +236,8 @@ def _make_q17_pandas_impl(variant: int) -> VariantImpl:
 
         if variant == 8:
             avg_table = _q17_pandas_avg(lineitem)
-            joined = (
-                part[mask]
-                .merge(lineitem, left_on="p_partkey", right_on="l_partkey")
-                .merge(avg_table, left_on="p_partkey", right_on="l_partkey")
-            )
+            part_keys = _to_list(part[mask]["p_partkey"])
+            joined = lineitem[lineitem["l_partkey"].isin(part_keys)].merge(avg_table, on="l_partkey")
             return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])
 
         if variant == 9:
@@ -249,7 +245,8 @@ def _make_q17_pandas_impl(variant: int) -> VariantImpl:
             joined = (
                 part[mask].merge(lineitem, left_on="p_partkey", right_on="l_partkey").merge(avg_table, on="l_partkey")
             )
-            return _q17_pandas_sum(joined[joined["l_quantity"] < joined["avg_qty"]])
+            filtered = joined[joined["l_quantity"] < joined["avg_qty"]]
+            return _q17_pandas_sum(filtered.assign(revenue=filtered["l_extendedprice"]), "revenue")
 
         avg_table = _q17_pandas_avg(lineitem)
         survivors = lineitem.merge(avg_table, on="l_partkey")
