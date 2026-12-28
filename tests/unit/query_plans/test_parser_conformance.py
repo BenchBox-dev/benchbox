@@ -540,6 +540,7 @@ def test_adapter_keeps_the_engine_error_when_explain_fails(module, name, monkeyp
         dataset_id=None,
         maximum_bytes_billed=None,
         _table_columns={},
+        _decimal_columns=frozenset(),
         _redact=lambda text: text,
         _rows=lambda connection, sql: connection.execute(sql),
         bind_external_query=lambda query: query,

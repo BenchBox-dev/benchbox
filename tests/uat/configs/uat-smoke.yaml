@@ -1,6 +1,6 @@
 # TEMPLATE — bounded native-only UAT matrix loop for routine operator feedback.
 name: "uat-smoke"
-description: "Native TPCH smoke loop: six local platforms at SF 0.01"
+description: "Native SSB smoke loop: six local platforms at SF 0.01"
 
 phases:
   - preflight
@@ -11,7 +11,7 @@ platforms:
   include: ["duckdb", "datafusion", "clickhouse-local", "sqlite", "polars-df", "pandas-df"]
 
 benchmarks:
-  include: ["tpch"]
+  include: ["ssb"]
 
 scales:
   rungs: [0.01]

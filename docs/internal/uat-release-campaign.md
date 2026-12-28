@@ -127,6 +127,8 @@ text.
 This is the measurement record behind the release-gate runtime-envelope
 exclusions in `tests/uat/compatibility.py`.
 
+SQLite now refuses every DECIMAL benchmark at every scale, including in diagnostic sweeps. The SQLite runtime rules below describe the old release only.
+
 As of 2026-08-25, DataFusion `datavault` and SQLite `tpcds` and `tpcds_obt`
 are excluded from the 1200-second native release-gate cell.
 
@@ -195,28 +197,11 @@ BENCHBOX_OUTPUT_DIR="<checkout-parent>/benchmark_runs" \
   make uat-sweep CONFIG=tests/uat/configs/release-gate-01-native-dataframe.yaml
 ```
 
-Run the bounded query reproductions in a clean linked worktree at
-`20a2dc36b21607a7d1242bc5c456c4011a3df30d`. They use the same output
-root, scale, one iteration, and five-minute alarm:
+The SQLite timings above are historical. Run TPC-DS on DuckDB now:
 
 ```bash
-BENCHBOX_OUTPUT_DIR="<checkout-parent>/benchmark_runs" \
-  /usr/bin/time -l perl -e 'alarm shift; exec @ARGV' 300 \
-  uv run --no-sync -- benchbox run --platform sqlite --benchmark tpcds \
-  --scale 0.01 \
-  --queries 2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25 \
-  --iterations 1 -vv --non-interactive --phases power \
-  --output "<checkout-parent>/benchmark_runs/datagen"
-
-BENCHBOX_OUTPUT_DIR="<checkout-parent>/benchmark_runs" \
-  /usr/bin/time -l perl -e 'alarm shift; exec @ARGV' 300 \
-  uv run --no-sync -- benchbox run --platform sqlite --benchmark tpcds \
-  --scale 0.01 \
-  --queries 14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50 \
-  --iterations 1 -vv --non-interactive \
-  --phases power --output "<checkout-parent>/benchmark_runs/datagen"
+uv run -- benchbox run --platform duckdb --benchmark tpcds --scale 0.01
 ```
-
 ### SQLite TPC-DS OBT
 
 For TPC-DS OBT, the canonical SF1 artifact contains 5,041,336 rows and 518

@@ -31,8 +31,10 @@ def _unguarded_schema_creation(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _no_ilp_timestamp_columns(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "_ilp_timestamp_columns", lambda self, table_name, designated: frozenset())
+def _no_ilp_typed_columns(monkeypatch):
+    monkeypatch.setattr(
+        QuestDBAdapter, "_ilp_typed_columns", lambda self, table_name, designated: (frozenset(), frozenset())
+    )
 
 
 @pytest.fixture()

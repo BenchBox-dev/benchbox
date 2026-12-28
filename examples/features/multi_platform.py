@@ -11,7 +11,7 @@ sys.path.insert(0, str(_EXAMPLES_DIR))
 
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
-from benchbox.tpch import TPCH
+from benchbox.ssb import SSB
 
 
 def run_on_platform(platform_name: str, adapter, benchmark):
@@ -36,11 +36,11 @@ def run_multi_platform_comparison():
     print("MULTI-PLATFORM BENCHMARK COMPARISON")
     print("=" * 70)
     print()
-    print("Running TPC-H benchmark on multiple platforms...")
+    print("Running SSB benchmark on multiple platforms...")
     print("Platforms: DuckDB, SQLite")
     print()
 
-    benchmark = TPCH(
+    benchmark = SSB(
         scale_factor=0.01,
         output_dir=Path("./benchmark_runs/features/multi_platform"),
         force_regenerate=False,

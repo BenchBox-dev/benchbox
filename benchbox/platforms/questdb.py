@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -47,7 +48,7 @@ from .questdb_rewrites import rewrite_query
 
 QUESTDB_DIALECT = "questdb"
 
-QUESTDB_TYPE_MAP: dict[str, str] = {"TIME": "VARCHAR", "DECIMAL": "DOUBLE"}
+QUESTDB_TYPE_MAP: dict[str, str] = {"TIME": "VARCHAR"}
 QUESTDB_PARAMETERLESS_TYPES: tuple[str, ...] = ("VARCHAR", "DOUBLE")
 
 try:
@@ -60,7 +61,9 @@ _ILP_VERIFY_TIMEOUT_SECONDS = 120.0
 _ILP_VERIFY_POLL_SECONDS = 0.5
 _ROWS_IMPORTED_RE = re.compile(r"Rows imported\s*\|\s*(\d+)")
 _ROWS_HANDLED_RE = re.compile(r"Rows handled\s*\|\s*(\d+)")
-_IMPORT_COLUMN_LINE_RE = re.compile(r"^\|\s*(\d+)\s*\|\s*(\S.*?)\s*\|\s*(\w+)\s*\|\s*(\d+)\s*\|\s*$", re.MULTILINE)
+_IMPORT_COLUMN_LINE_RE = re.compile(
+    r"^\|\s*(\d+)\s*\|\s*(\S.*?)\s*\|\s*(\w+(?:\(\d+,\s*\d+\))?)\s*\|\s*(\d+)\s*\|\s*$", re.MULTILINE
+)
 _IMPORT_ABORT_RE = re.compile(r"^.*(?:bad syntax|\[line=\d+, col=\d+\]).*$", re.MULTILINE)
 _INT_BOUNDS: dict[str, tuple[int, int]] = {
     "INT": (-(2**31) + 1, 2**31 - 1),
@@ -78,6 +81,11 @@ def _value_parses(value: str, type_name: str) -> bool:
         if type_name in _INT_BOUNDS:
             low, high = _INT_BOUNDS[type_name]
             return low <= int(value) <= high
+        if type_name.startswith("DECIMAL"):
+            try:
+                return Decimal(value).is_finite()
+            except InvalidOperation:
+                return False
         if type_name in ("DOUBLE", "FLOAT"):
             float(value)
             return True
@@ -425,6 +433,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
         self.skip_database_management = True
         self._table_column_cache: dict[str, frozenset[str]] = {}
+        self._decimal_columns: frozenset[str] = frozenset()
 
     def write_database_marker(self, connection: Any) -> None:
         if not self.is_dry_run:
@@ -551,24 +560,29 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                     )
                     return False
 
-                expected_columns = self._expected_table_columns(benchmark)
-                if expected_columns:
-                    with test_conn.cursor() as column_cursor:
-                        column_cursor.execute("SELECT table_name, column_name FROM information_schema.columns")
-                        existing_columns: dict[str, set[str]] = {}
-                        for table_name, column_name in column_cursor.fetchall():
-                            existing_columns.setdefault(str(table_name).lower(), set()).add(str(column_name).lower())
-                    mismatched = sorted(
-                        name
-                        for name, columns in expected_columns.items()
-                        if name in expected_tables and not columns <= existing_columns.get(name, set())
-                    )
-                    if mismatched:
-                        self.log_verbose(
-                            f"Tables exist with a different schema: {', '.join(mismatched)} "
-                            "- treating as fresh database (will recreate schema)"
-                        )
-                        return False
+                expected_columns = self._benchmark_columns(benchmark)
+                if not expected_columns:
+                    return True
+                with test_conn.cursor() as column_cursor:
+                    for table, columns in expected_columns.items():
+                        if table not in expected_tables or not self._validate_identifier(table):
+                            continue
+                        column_cursor.execute(f'SHOW COLUMNS FROM "{table}"')
+                        actual = {
+                            str(row[0]).lower(): str(row[1]).upper().replace(" ", "")
+                            for row in column_cursor.fetchall()
+                        }
+                        for column in columns:
+                            name = column["name"].lower()
+                            if name not in actual:
+                                return False
+                            if name in self._decimal_columns:
+                                expected = column["type"].upper().replace(" ", "").replace("NUMERIC", "DECIMAL")
+                                if actual[name] != expected:
+                                    self.log_verbose(
+                                        f"{table}.{name} needs {expected}, found {actual[name]}; reload required"
+                                    )
+                                    return False
 
                 self.log_verbose(
                     f"Found all {len(expected_tables)} expected benchmark tables with data - "
@@ -584,26 +598,22 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             self.log_verbose("Unable to verify existing tables - treating as fresh database")
             return False
 
-    @staticmethod
-    def _expected_table_columns(benchmark) -> dict[str, set[str]]:
-        try:
-            schema = benchmark.get_schema()
-        except Exception:
-            return {}
-        if not isinstance(schema, dict):
-            return {}
-        expected: dict[str, set[str]] = {}
-        for name, table in schema.items():
-            columns = table.get("columns") if isinstance(table, dict) else None
-            if isinstance(columns, list):
-                expected[str(name).lower()] = {
-                    str(column["name"]).lower() for column in columns if isinstance(column, dict) and "name" in column
-                }
-        return expected
+    def _benchmark_columns(self, benchmark: Any) -> dict[str, list[dict[str, str]]]:
+        from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
+
+        tables = get_benchmark_schema_columns(benchmark)
+        self._decimal_columns = frozenset(
+            column["name"].lower()
+            for columns in tables.values()
+            for column in columns
+            if column["type"].upper().startswith(("DECIMAL", "NUMERIC"))
+        )
+        return tables
 
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         self._table_column_cache.clear()
+        self._benchmark_columns(benchmark)
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
 
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=QUESTDB_DIALECT)
@@ -1066,7 +1076,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             raise RuntimeError(f"Cannot determine column names for table '{table_name}' (needed for ILP)")
 
         ts_col = TPCH_TIMESTAMP_COLUMNS.get(table_name.lower())
-        timestamp_columns = self._ilp_timestamp_columns(table_name, ts_col)
+        timestamp_columns, decimal_columns = self._ilp_typed_columns(table_name, ts_col)
 
         owns_socket = sock is None
         if owns_socket:
@@ -1077,7 +1087,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 data_file, dialect=dialect, strip_trailing_delim=strip_trailing_delim
             ) as load_path:
                 for lines in _ilp_line_batches(
-                    table_name, column_names, load_path, dialect.delimiter, ts_col, timestamp_columns
+                    table_name, column_names, load_path, dialect.delimiter, ts_col, timestamp_columns, decimal_columns
                 ):
                     for start in range(0, len(lines), _ILP_SEND_ROWS):
                         chunk = lines.slice(start, _ILP_SEND_ROWS).to_pylist()
@@ -1109,7 +1119,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 entry["pattern"] = "yyyy-MM-dd"
             elif type_name == "TIMESTAMP" and not named_only:
                 entry["pattern"] = "yyyy-MM-dd HH:mm:ss"
-            if named_only and "pattern" not in entry:
+            if named_only and "pattern" not in entry and not type_name.startswith("DECIMAL"):
                 continue
             columns.append(entry)
         return json.dumps(columns) if columns else None
@@ -1135,7 +1145,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         except Exception as exc:
             raise RuntimeError(f"Cannot count non-null values of '{table_name}' to verify the import: {exc}") from exc
 
-    def _ilp_timestamp_columns(self, table_name: str, designated: str | None) -> frozenset[str]:
+    def _ilp_typed_columns(self, table_name: str, designated: str | None) -> tuple[frozenset[str], frozenset[str]]:
         if not self._validate_identifier(table_name):
             raise ValueError(f"Invalid table identifier for QuestDB ILP load: {table_name!r}")
         url = f"{'https' if self.use_tls else 'http'}://{self.host}:{self.http_port}/exec"
@@ -1145,11 +1155,13 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             rows = [row for row in response.json().get("dataset", []) if len(row) >= 2]
         except Exception as exc:
             raise RuntimeError(f"Cannot read the column types of '{table_name}' for the ILP load: {exc}") from exc
-        return frozenset(
+        timestamps = frozenset(
             row[0]
             for row in rows
             if str(row[1]).upper() in ("TIMESTAMP", "TIMESTAMP_NS", "DATE") and row[0] != designated
         )
+        decimals = frozenset(row[0] for row in rows if str(row[1]).upper().startswith("DECIMAL"))
+        return timestamps, decimals
 
     def _get_table_columns(self, table_name: str) -> list[str]:
         if not self._validate_identifier(table_name):
@@ -1254,10 +1266,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         stream_id: int | None = None,
     ) -> dict[str, Any]:
         with outside_query_timer():
-            query = rewrite_query(query, self._table_columns)
+            execution_sql = rewrite_query(query, self._table_columns, self._decimal_columns)
         result = execute_sql_query(
             connection,
-            query,
+            execution_sql,
             query_id,
             log_verbose=self.log_verbose,
             build_query_result_with_validation=self._build_query_result_with_validation,
@@ -1281,7 +1293,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         _owns_cursor = callable(getattr(connection, "cursor", None))
         cursor = connection.cursor() if _owns_cursor else connection
 
-        explain_query = f"EXPLAIN {rewrite_query(query, self._table_columns)}"
+        explain_query = f"EXPLAIN {rewrite_query(query, self._table_columns, self._decimal_columns)}"
 
         try:
             cursor.execute(explain_query)
@@ -1465,6 +1477,7 @@ def _ilp_lines_from_strings(
     columns: list[Any],
     ts_column: str | None,
     timestamp_columns: frozenset[str] = frozenset(),
+    decimal_columns: frozenset[str] = frozenset(),
 ) -> Any:
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -1476,6 +1489,12 @@ def _ilp_lines_from_strings(
         values = pc.if_else(pc.equal(trimmed, ""), None, trimmed)
         if ts_column and name == ts_column:
             timestamp = _ilp_epoch_ns(name, values)
+            continue
+        if name in decimal_columns:
+            if pc.any(pc.invert(pc.match_substring_regex(values, r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$"))).as_py():
+                raise ValueError(f"Invalid DECIMAL value for {name}")
+            token = pc.binary_join_element_wise(_ilp_str(f",{_ilp_escape_tag_key(name)}="), values, "d", "")
+            field_parts.append(pc.fill_null(token, ""))
             continue
         if name in timestamp_columns:
             field_parts.append(_ilp_timestamp_field(name, values))
@@ -1499,6 +1518,7 @@ def _ilp_line_batches(
     delimiter: str,
     ts_column: str | None,
     timestamp_columns: frozenset[str] = frozenset(),
+    decimal_columns: frozenset[str] = frozenset(),
 ) -> Iterator[Any]:
     import pyarrow as pa
     import pyarrow.csv as pacsv
@@ -1529,7 +1549,7 @@ def _ilp_line_batches(
 
     def emit(columns: list[Any]) -> Any:
         return _ilp_lines_from_strings(
-            measurement, column_names, columns[: len(column_names)], ts_column, timestamp_columns
+            measurement, column_names, columns[: len(column_names)], ts_column, timestamp_columns, decimal_columns
         )
 
     for batch in reader:

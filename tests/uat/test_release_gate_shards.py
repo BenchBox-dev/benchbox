@@ -32,7 +32,7 @@ def configs_dir(tmp_path: Path) -> Path:
                     "name": name,
                     "phases": ["execute"],
                     "platforms": {"groups": [], "include": list(PLATFORMS)},
-                    "benchmarks": {"groups": [], "include": ["tpch", "ssb"]},
+                    "benchmarks": {"groups": [], "include": ["flightdata", "ssb"]},
                     "scales": {"rungs": [0.01]},
                 }
             ),

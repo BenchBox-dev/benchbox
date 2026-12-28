@@ -28,6 +28,9 @@ AGGREGATOR_STEP_NAME = "lint-guard-summary"
 SETUP_STEP_NAMES = {"Install dependencies"}
 
 EXCLUDED_STEPS: dict[str, str] = {
+    "Compare QuestDB TPC-H money with DuckDB": (
+        "The hosted job provides a disposable pinned QuestDB service for live decimal parity."
+    ),
     "Run promoted regression reproducers": (
         "Promoted slow and medium regression reproducers; they are intentionally CI-gated, run here so they stay "
         "off the unit-test job's critical path, and are not silently represented by the fast local lane."
