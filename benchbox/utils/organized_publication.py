@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -80,6 +80,7 @@ def publishing_files(
     expected: Iterable[str] = (),
     *,
     companions: Collection[str] = (),
+    before_publish: Callable[[Mapping[str, Path]], None] | None = None,
 ) -> Iterator[Path]:
     listed = {name for names in owned.values() for name in names}
     refuse_unlisted_files(output_dir, (*expected, *companions), listed)
@@ -89,6 +90,9 @@ def publishing_files(
         yield work
         moves = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
         with _publication(output_dir):
+            if before_publish is not None:
+                refuse_unlisted_files(output_dir, moves, listed)
+                before_publish(moves)
             _place_files(staging, output_dir, moves, listed, companions)
 
 

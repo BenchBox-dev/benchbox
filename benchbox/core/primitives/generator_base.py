@@ -873,13 +873,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         owned = self._owned_bulk_load_files(metadata, pending)
         receipts = {name for name, record in ((_BULK_METADATA, metadata), (_BULK_PENDING, pending)) if record}
         expected = (*sorted(_BULK_FILENAMES), _BULK_PENDING)
-        with publishing_files(
-            destination, {"bulk": owned.keys() | receipts}, expected, companions={_BULK_METADATA}
-        ) as work:
-            staged = copy(self)
-            staged.files_dir = work
-            generated_files = staged._materialize_bulk_load_files(resolved)
-            next_metadata = staged._write_bulk_load_metadata(generated_files)
+
+        def verify_before_publish(moves: Mapping[str, Path]) -> None:
+            refuse_unlisted_files(destination.parent, (destination.name,), {destination.name})
             current = self._read_bulk_load_metadata()
             current_pending = self._read_bulk_load_metadata(_BULK_PENDING)
             verified = {}
@@ -888,7 +884,20 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 verified = self._owned_bulk_load_files(current, current_pending)
                 current_receipts = receipts
             refuse_unlisted_files(destination, (*expected, _BULK_METADATA), verified.keys() | current_receipts)
+            next_metadata = json.loads(moves[_BULK_METADATA].read_bytes())
             publish_json(destination / _BULK_PENDING, {**next_metadata, "previous": verified})
+
+        with publishing_files(
+            destination,
+            {"bulk": owned.keys() | receipts},
+            expected,
+            companions={_BULK_METADATA},
+            before_publish=verify_before_publish,
+        ) as work:
+            staged = copy(self)
+            staged.files_dir = work
+            generated_files = staged._materialize_bulk_load_files(resolved)
+            staged._write_bulk_load_metadata(generated_files)
 
         return {key: destination / path.name for key, path in generated_files.items()}
 
@@ -929,7 +938,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         generated_files.update(self._generate_special_test_files(rows))
         return generated_files
 
-    def _write_bulk_load_metadata(self, generated_files: dict[str, Path]) -> dict[str, Any]:
+    def _write_bulk_load_metadata(self, generated_files: dict[str, Path]) -> None:
         files = {
             path.name: {"size_bytes": path.stat().st_size, "sha256": file_sha256(path)}
             for path in generated_files.values()
@@ -938,7 +947,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             raise ValueError("Bulk load generation did not produce every expected file")
         metadata = {"format_version": _BULK_FORMAT_VERSION, "scale_factor": self.scale_factor, "files": files}
         publish_json(self.files_dir / _BULK_METADATA, metadata)
-        return metadata
 
     def _read_tbl_file(self, path: Path, limit: int = 1_000_000) -> list[tuple]:
         rows = []

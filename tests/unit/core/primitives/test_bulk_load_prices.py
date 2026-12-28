@@ -10,6 +10,8 @@ import pytest
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
 from benchbox.utils import organized_publication
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -173,3 +175,34 @@ def test_unverified_fixture_does_not_enable_file_operation(tmp_path: Path, caplo
     assert skip and "csv_small_1k.csv" in skip
     sql, skip = bench._get_effective_write_sql(unrelated, platform_key="duckdb")
     assert sql and skip is None
+
+
+def test_bulk_receipt_and_output_moves_share_publication_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from benchbox.core.primitives import generator_base
+
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = tmp_path / "orders.tbl"
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    real_publish = generator_base.publish_json
+    real_move = organized_publication._place_staged_file
+
+    def assert_busy():
+        with (
+            pytest.raises(DatagenBackendError, match="Part publication in progress"),
+            publication_lock(gen.files_dir.resolve()),
+        ):
+            pass
+
+    def publish(path: Path, data: dict):
+        if path == gen.files_dir / ".bulk_load_pending.json":
+            assert_busy()
+        return real_publish(path, data)
+
+    def move(source: Path, target: Path):
+        assert_busy()
+        return real_move(source, target)
+
+    monkeypatch.setattr(generator_base, "publish_json", publish)
+    monkeypatch.setattr(organized_publication, "_place_staged_file", move)
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
