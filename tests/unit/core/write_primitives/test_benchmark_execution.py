@@ -2020,8 +2020,8 @@ def test_get_effective_write_sql_duckdb_runs_every_catalog_merge_operation(fast_
         assert sql
 
 
-def test_get_effective_write_sql_skips_when_file_dependencies_missing(fast_bench, tmp_path):
-    fast_bench.data_generator.files_dir = tmp_path
+def test_get_effective_write_sql_skips_when_file_dependencies_missing(tmp_path):
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     operation = SimpleNamespace(
         id="bulk_load_csv_small_uncompressed",
         write_sql="COPY bulk_load_ops_target FROM 'unused';",
@@ -2030,7 +2030,7 @@ def test_get_effective_write_sql_skips_when_file_dependencies_missing(fast_bench
         file_dependencies=["csv_small_1k.csv", "csv_missing.csv"],
     )
 
-    sql, skip = fast_bench._get_effective_write_sql(operation)
+    sql, skip = bench._get_effective_write_sql(operation)
 
     assert sql is None
     assert skip is not None

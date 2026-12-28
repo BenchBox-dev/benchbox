@@ -382,9 +382,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return None, f"Operation '{operation.id}' is unsupported on platform '{platform_key}'."
             platform_override_sql = override
 
-        if (missing_file := self._check_bulk_load_file_dependencies(operation)) is not None:
+        if (unavailable := self._check_bulk_load_file_dependencies(operation)) is not None:
             return None, (
-                f"Operation '{operation.id}' is skipped because required bulk-load files are missing: {missing_file}"
+                f"Operation '{operation.id}' is skipped because required bulk-load files are missing or unverified: "
+                f"{unavailable}"
             )
 
         if sql_override is not None:
@@ -420,29 +421,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         dependencies = list(getattr(operation, "file_dependencies", []))
         if not dependencies:
             return None
-
-        files_dir = getattr(self.data_generator, "files_dir", None)
-        if files_dir is None:
-            return ", ".join(dependencies)
-
-        missing: list[str] = []
-        for filename in dependencies:
-            try:
-                if "*" in filename:
-                    matches = list(files_dir.glob(filename))
-                    if not matches:
-                        missing.append(filename)
-                else:
-                    dependency_path = files_dir / filename
-                    if not dependency_path.exists():
-                        missing.append(filename)
-            except Exception:
-                missing.append(filename)
-
-        if not missing:
-            return None
-
-        return ", ".join(missing)
+        unverified = self.data_generator.unverified_bulk_load_dependencies(dependencies)
+        return ", ".join(unverified) or None
 
     def _table_exists(self, connection: DatabaseConnection, table_name: str) -> bool:
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))

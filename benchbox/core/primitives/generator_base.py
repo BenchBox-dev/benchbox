@@ -81,6 +81,7 @@ _BULK_LOAD_SIZES = (("small", 1_000, "1k"), ("medium", 100_000, "100k"), ("large
 _BULK_PARQUET_CODECS = {"uncompressed": "none", "snappy": "snappy", "gzip": "gzip", "zstd": "zstd"}
 _ORDER_PRICE_PRECISION_SCALE = (15, 2)
 _BULK_METADATA = ".bulk_load_metadata.json"
+_BULK_PENDING = ".bulk_load_pending.json"
 _BULK_FORMAT_VERSION = 1
 _BULK_CSV_SUFFIXES = (".csv", ".csv.gz", ".csv.zst", ".csv.bz2")
 _BULK_SPECIAL_FILES = (
@@ -787,8 +788,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             except Exception as e:
                 self.log_verbose(f"Warning: Failed to release lock: {e}")
 
-    def _read_bulk_load_metadata(self) -> dict[str, Any]:
-        path = self.files_dir / _BULK_METADATA
+    def _read_bulk_load_metadata(self, name: str = _BULK_METADATA) -> dict[str, Any]:
+        path = self.files_dir / name
         if path.is_symlink() or not path.is_file():
             return {}
         try:
@@ -804,24 +805,57 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             return {}
         return metadata
 
-    def _owned_bulk_load_files(self, metadata: dict[str, Any]) -> set[str]:
-        owned = set()
-        for name, entry in metadata.get("files", {}).items():
-            if isinstance(entry, dict) and matches_digest(
-                self.files_dir / name, entry.get("size_bytes"), entry.get("sha256")
-            ):
-                owned.add(name)
+    def _matches_bulk_file(self, name: str, entry: Any) -> bool:
+        return isinstance(entry, dict) and matches_digest(
+            self.files_dir / name, entry.get("size_bytes"), entry.get("sha256")
+        )
+
+    def _owned_bulk_load_files(self, metadata: dict[str, Any], pending: dict[str, Any]) -> dict[str, Any]:
+        owned = {}
+        complete = metadata.get("files", {})
+        incoming = pending.get("files", {})
+        previous = pending.get("previous")
+        prior = previous if isinstance(previous, dict) and incoming != complete else {}
+        published = owned_table_paths(self.files_dir, None) if incoming and incoming != complete else {}
+        moved = {name for names in published.values() for name in names}
+        for name in _BULK_FILENAMES:
+            staged_entry = incoming.get(name) if name in prior or name in moved else None
+            entries = (complete.get(name), prior.get(name), staged_entry)
+            if entry := next((entry for entry in entries if self._matches_bulk_file(name, entry)), None):
+                owned[name] = entry
         return owned
 
-    def check_bulk_load_files_exist(self) -> bool:
+    def _reusable_bulk_file_records(self) -> dict[str, Any]:
         if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
-            return False
+            return {}
         if self.files_dir.is_symlink():
-            return False
+            return {}
         metadata = self._read_bulk_load_metadata()
         if metadata.get("scale_factor") != self.scale_factor:
-            return False
-        return self._owned_bulk_load_files(metadata) == _BULK_FILENAMES
+            return {}
+        pending_path = self.files_dir / _BULK_PENDING
+        if pending_path.exists() or pending_path.is_symlink():
+            if self._read_bulk_load_metadata(_BULK_PENDING).get("files") != metadata["files"]:
+                return {}
+        return metadata["files"]
+
+    def check_bulk_load_files_exist(self) -> bool:
+        records = self._reusable_bulk_file_records()
+        return bool(records) and all(self._matches_bulk_file(name, entry) for name, entry in records.items())
+
+    def unverified_bulk_load_dependencies(self, dependencies: list[str]) -> list[str]:
+        records = self._reusable_bulk_file_records()
+        if not records:
+            return dependencies
+        unverified = []
+        for dependency in dependencies:
+            if "*" in dependency:
+                names = [path.relative_to(self.files_dir).as_posix() for path in self.files_dir.glob(dependency)]
+            else:
+                names = [dependency]
+            if not names or not all(self._matches_bulk_file(name, records.get(name)) for name in names):
+                unverified.append(dependency)
+        return unverified
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
         from benchbox.utils.datagen_manifest import resolve_table_source
@@ -835,21 +869,26 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         refuse_unlisted_files(destination.parent, (destination.name,), {destination.name})
         destination.mkdir(parents=True, exist_ok=True)
         metadata = self._read_bulk_load_metadata()
-        owned = self._owned_bulk_load_files(metadata)
-        if metadata:
-            owned.add(_BULK_METADATA)
+        pending = self._read_bulk_load_metadata(_BULK_PENDING)
+        owned = self._owned_bulk_load_files(metadata, pending)
+        receipts = {name for name, record in ((_BULK_METADATA, metadata), (_BULK_PENDING, pending)) if record}
+        expected = (*sorted(_BULK_FILENAMES), _BULK_PENDING)
         with publishing_files(
-            destination, {"bulk": owned}, sorted(_BULK_FILENAMES), companions={_BULK_METADATA}
+            destination, {"bulk": owned.keys() | receipts}, expected, companions={_BULK_METADATA}
         ) as work:
             staged = copy(self)
             staged.files_dir = work
             generated_files = staged._materialize_bulk_load_files(resolved)
-            staged._write_bulk_load_metadata(generated_files)
+            next_metadata = staged._write_bulk_load_metadata(generated_files)
             current = self._read_bulk_load_metadata()
-            verified = self._owned_bulk_load_files(current) if current == metadata else set()
-            if current and current == metadata:
-                verified.add(_BULK_METADATA)
-            refuse_unlisted_files(destination, (*sorted(_BULK_FILENAMES), _BULK_METADATA), verified)
+            current_pending = self._read_bulk_load_metadata(_BULK_PENDING)
+            verified = {}
+            current_receipts = set()
+            if current == metadata and current_pending == pending:
+                verified = self._owned_bulk_load_files(current, current_pending)
+                current_receipts = receipts
+            refuse_unlisted_files(destination, (*expected, _BULK_METADATA), verified.keys() | current_receipts)
+            publish_json(destination / _BULK_PENDING, {**next_metadata, "previous": verified})
 
         return {key: destination / path.name for key, path in generated_files.items()}
 
@@ -890,17 +929,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         generated_files.update(self._generate_special_test_files(rows))
         return generated_files
 
-    def _write_bulk_load_metadata(self, generated_files: dict[str, Path]) -> None:
+    def _write_bulk_load_metadata(self, generated_files: dict[str, Path]) -> dict[str, Any]:
         files = {
             path.name: {"size_bytes": path.stat().st_size, "sha256": file_sha256(path)}
             for path in generated_files.values()
         }
         if files.keys() != _BULK_FILENAMES:
             raise ValueError("Bulk load generation did not produce every expected file")
-        publish_json(
-            self.files_dir / _BULK_METADATA,
-            {"format_version": _BULK_FORMAT_VERSION, "scale_factor": self.scale_factor, "files": files},
-        )
+        metadata = {"format_version": _BULK_FORMAT_VERSION, "scale_factor": self.scale_factor, "files": files}
+        publish_json(self.files_dir / _BULK_METADATA, metadata)
+        return metadata
 
     def _read_tbl_file(self, path: Path, limit: int = 1_000_000) -> list[tuple]:
         rows = []

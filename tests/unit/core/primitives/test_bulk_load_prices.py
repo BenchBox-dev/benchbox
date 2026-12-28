@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+from benchbox.utils import organized_publication
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -110,3 +112,64 @@ def test_interrupted_bulk_generation_does_not_certify_stale_upsert(tmp_path: Pat
     assert gen.check_bulk_load_files_exist()
     with outputs["csv_upsert_data"].open(newline="", encoding="utf-8") as stream:
         assert Decimal(next(csv.DictReader(stream))["o_totalprice"]) == Decimal("0.225")
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_retry_after_first_bulk_file_is_published(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: bool):
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = tmp_path / "orders.tbl"
+
+    def write_price(price: str):
+        source.write_text(f"1|370|O|{price}|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+
+    if existing:
+        write_price("0.15")
+        gen.generate_bulk_load_files()
+    write_price("1.05")
+    move = organized_publication._place_staged_file
+
+    def stop_after_move(source: Path, target: Path):
+        move(source, target)
+        raise RuntimeError("interrupted during publication")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_place_staged_file", stop_after_move)
+        with pytest.raises(RuntimeError, match="interrupted during publication"):
+            gen.generate_bulk_load_files()
+
+    moved = gen.files_dir / "csv_custom_dates.csv"
+    with moved.open(newline="", encoding="utf-8") as stream:
+        assert next(csv.DictReader(stream))["o_totalprice"] == "1.05"
+    assert not gen.check_bulk_load_files_exist()
+    original = moved.read_bytes()
+    altered = original.replace(b"1.05", b"1.06")
+    moved.write_bytes(altered)
+    with pytest.raises(ValueError, match="Move it away or generate into a fresh directory"):
+        gen.generate_bulk_load_files()
+    assert moved.read_bytes() == altered
+    moved.write_bytes(original)
+    gen.generate_bulk_load_files()
+    assert gen.check_bulk_load_files_exist()
+
+
+def test_unverified_fixture_does_not_enable_file_operation(tmp_path: Path, caplog: pytest.LogCaptureFixture):
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    gen = bench.data_generator
+    source = gen.source_dir / "orders.tbl"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text("1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n", encoding="utf-8")
+    op = bench.get_operation("bulk_load_csv_small_uncompressed")
+    unrelated = bench.get_operation("ddl_create_table_with_index")
+    outputs = gen.generate_bulk_load_files()
+    sql, skip = bench._get_effective_write_sql(op, platform_key="duckdb")
+    assert sql and skip is None
+
+    csv_path = outputs["csv_small_uncompressed"]
+    csv_path.write_text(csv_path.read_text(encoding="utf-8").replace("0.15", "0.16"), encoding="utf-8")
+    bench.ensure_auxiliary_data_files()
+    assert "Move it away or generate into a fresh directory" in caplog.text
+    sql, skip = bench._get_effective_write_sql(op, platform_key="duckdb")
+    assert sql is None
+    assert skip and "csv_small_1k.csv" in skip
+    sql, skip = bench._get_effective_write_sql(unrelated, platform_key="duckdb")
+    assert sql and skip is None
