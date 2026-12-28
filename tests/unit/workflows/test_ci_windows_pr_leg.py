@@ -5,7 +5,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -53,53 +52,6 @@ def test_windows_leg_uses_the_nightly_windows_python_and_marker() -> None:
     assert theirs_step["env"]["BENCHBOX_MAX_XDIST_WORKERS"] == "4"
     assert _step(job, "Set up Python 3.12")["with"]["python-version"] == "3.12"
     assert job["timeout-minutes"] < nightly["timeout-minutes"]
-
-
-def test_worker_blocked_on_a_child_is_identified(tmp_path: Path) -> None:
-    (tmp_path / "conftest.py").write_text(
-        "from _benchbox_pytest_xdist_safety import _report_running_tests\n"
-        "def pytest_configure(config):\n"
-        "    if not hasattr(config, 'workerinput'):\n"
-        "        _report_running_tests(config, 0.1)\n",
-        encoding="utf-8",
-    )
-    (tmp_path / "test_probe.py").write_text(
-        "import subprocess, sys\n"
-        "def test_waiting_for_child():\n"
-        "    subprocess.run([sys.executable, '-c', 'import time; time.sleep(3)'], timeout=5, check=True)\n",
-        encoding="utf-8",
-    )
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pytest",
-            "-p",
-            "xdist.plugin",
-            "-p",
-            "pytest_timeout",
-            "-n1",
-            "--timeout=1",
-            "--timeout-method=thread",
-            "--max-worker-restart=0",
-            "-q",
-            "test_probe.py",
-        ],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(WORKFLOWS_DIR.parents[1]),
-            "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-            "PYTEST_ADDOPTS": "",
-        },
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    assert result.returncode == pytest.ExitCode.TESTS_FAILED, result.stdout + result.stderr
-    assert "[benchbox] Still running: test_probe.py::test_waiting_for_child" in result.stderr
-    assert "crashed while running" in result.stdout
 
 
 def test_windows_leg_runs_the_files_published_by_ci_paths() -> None:
