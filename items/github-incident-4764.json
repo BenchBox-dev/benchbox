@@ -3,6 +3,17 @@
     "Check the original finding against the exact reviewed head and current develop, including rejected cases and any intervening corrections.",
     "If resolved or disproven, post the linked rationale and verify closure. For a live finding require focused regression coverage, reviewed merged fix and confirmed disposition. Leave unproven findings open with a named owner."
   ],
+  "decisions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T17:58:28Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
+      "text": "evidence-close — Apply current policy: post evidence and close only resolved or disproven findings; fix live BenchBox defects by reviewed PR. Leave unresolved issues open and owned. No blanket closure or fabricated attestation."
+    }
+  ],
   "description": "Response owner: joeharris76. Verify #4601 final-head stand-in, intake and hash evidence, compliance classes, and later plan withdrawals. Disclose expired producer evidence. Follow current merge-and-trunk-governance §6. Do not edit historical verdicts or fabricate attestations.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/4764"
@@ -14,6 +25,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "8a3cb9351f704d05a3dac3fbc9aeeaae",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:58:28Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6a2cd710b377472d83c39b9bd11e28e2",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
