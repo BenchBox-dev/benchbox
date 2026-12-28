@@ -37219,9 +37219,9 @@
     },
     "dataframe-loads-native-parquet-decimal-20261212": {
       "claim": {
-        "expires_at": "2026-12-28T19:57:19Z",
-        "generation": "75b9f64d54d64d778593845a0045beea",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:37Z",
+        "generation": "d9166fcf782a43db806cc9b103317089",
+        "renewals": 1,
         "worker": "native-datagen-reuse"
       },
       "needs": [
