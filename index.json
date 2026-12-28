@@ -69897,15 +69897,10 @@
       "title": "Document what TPC-DI admission checks establish and what stays self-reported"
     },
     "tpcdi-exact-trade-recount-20261228": {
-      "claim": {
-        "expires_at": "2026-12-29T19:45:46Z",
-        "generation": "b80830da8cc04bbbbdc49562b97f15d6",
-        "renewals": 1,
-        "worker": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Count trade fee violations without floating-point comparisons"
     },
     "tpcdi-explorer-display-unranked-recorded-rps": {
