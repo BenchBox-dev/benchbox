@@ -42,11 +42,19 @@ def hnsw_settings_errors(settings: Mapping[str, int], platform_key: str, benchma
             f"'hnsw_settings' cannot be applied on platform '{platform_key}': only "
             f"{' and '.join(HNSW_SETTING_RANGES)} have a verified Vector Search Q5 index"
         ]
-    errors = [
-        f"'hnsw_settings' {name}={value} is outside the {platform_key} range {ranges[name][0]} to {ranges[name][1]}"
-        for name, value in settings.items()
-        if not ranges[name][0] <= value <= ranges[name][1]
-    ]
+    errors = []
+    for name, value in settings.items():
+        lower, upper = ranges[name]
+        reason = ""
+        if platform_key == "postgresql" and name == "ef_search":
+            from benchbox.core.vector_search.workload import QUERIES
+
+            lower = QUERIES["Q5"].k
+            reason = f"; Q5 needs {lower} neighbors"
+        if not lower <= value <= upper:
+            errors.append(
+                f"'hnsw_settings' {name}={value} is outside the {platform_key} range {lower} to {upper}{reason}"
+            )
     if platform_key == "postgresql" and not errors:
         build = {**_PGVECTOR_DEFAULTS, **settings}
         if build["ef_construction"] < 2 * build["m"]:

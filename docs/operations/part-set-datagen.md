@@ -1,8 +1,22 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset with independent workers
+# Generating a dataset in multiple files
 
-On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+To split large tables and load them in one run, set the file count:
+
+```bash
+benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
+the manifest. No separate verification step is needed. Small reference tables such as `nation`
+and `region` stay whole. With a sort or partition layout, the count applies to organized tables
+only. Omit `--file-layout` to keep the usual file counts.
+
+## Independent workers
+
+Use `--datagen-part` when you want to assign
 work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
 not start them for you.
 
@@ -114,6 +128,20 @@ directory in that case.
 Replaced files and older table versions stay on disk, because earlier snapshots still refer to them. BenchBox does not
 delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
 intend to repair again.
+
+## Moving converted CoffeeShop Iceberg data to a typed `order_time`
+
+CoffeeShop Iceberg data now stores `order_time` in `order_lines` as `time` (microseconds). Earlier versions converted it
+from delimited files and stored it as a string. BenchBox reuses such a converted dataset as it is and does not migrate
+it. To get the typed column, generate into another directory, so that the original stays available:
+
+```bash
+benchbox run --platform duckdb --benchmark coffeeshop --scale 1 --phases generate --table-format iceberg \
+  --output ./data/coffeeshop_typed
+```
+
+Do not use `--force` on the old directory. Check any query or tool that reads `order_time` as a string before you switch
+to the new directory. Delta Lake has no time-of-day type, so ordinary Delta data is still converted as before.
 
 ## What is refused
 
