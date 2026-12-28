@@ -17,6 +17,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Owner dialog answers in the native data generation session, 2026-12-28 about 13:55 UTC, question 2",
       "text": "0.6.1 waits: fix ClickHouse and CedarDB before 0.6.1. Exact sooner, although this probably needs a new release of the SQL translation library and makes 0.6.1 later."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T14:45:21Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data session choice dialog, 2026-12-28, conditional SQLGlot release",
+      "text": "Yes, after proof (recommended). Authorize the maintainer to merge and publish just the exact Q4/Q66 fix, including OBT, after independent review, required CI, actual ClickHouse and live CedarDB checks, and unchanged controls for other queries and PostgreSQL. Pin that release in BenchBox. No other fixes or BenchBox release."
     }
   ],
   "description": "BenchBox rewrites queries for ClickHouse and CedarDB with decimal_division_to_double (benchbox/platforms/clickhouse/query_rewrites.py, benchbox/platforms/cedardb.py). Amounts become floating point before SUM or AVG adds them, so cents can be lost. Measured on ClickHouse: 0.009765625 instead of 0.01 when large amounts cancel. Removing the rule is not enough on ClickHouse: its own division kept only 2 decimals. The rule was added so that TPC-DS results match DuckDB, which also divides in floating point.\n\nExpected result: money stays decimal until the final step of an average or ratio, on both platforms.\n\n## Verification rubric\nPass: a table for each platform lists every affected query with old, new and exact values, and none is a cent out unless a named exception covers it. Fail: a platform is inferred rather than run.",
@@ -43,6 +52,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "02769ad9388c4dd191378e677213e5ce",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:45:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0c77931dc1874046afbf2fb1362559ed",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
