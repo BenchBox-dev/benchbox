@@ -50,6 +50,16 @@
       "recorded_at": "2026-12-28T14:26:13Z",
       "session": "ea512a5ed2c7495e81c812aeabab39f0",
       "text": "May the new opt-in Codex Cloud hand-off provider merge before the v0.6.1 release commit is cut, after live proof and all normal review and CI gates, or must it wait until after the cut?"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "answers": 5,
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T14:26:48Z",
+      "session": "ea512a5ed2c7495e81c812aeabab39f0",
+      "source": "Owner choice dialog, Codex release timing, 2026-12-28",
+      "text": "Allow a pre-cut merge after live proof and normal gates (recommended: gets the replacement ready before Claude usage runs out)."
     }
   ],
   "description": "Extend scripts/cloud_handoff.py, its prompt and make cloud-handoff. Preserve Claude behavior, ordinary clone and trust handling. No new service or second publication path. Keep default Claude until live acceptance. Guardrails: BenchBox core only; follow docs/agent/cloud-builder.md and repository worktree, lock, identity, review and merge rules. No batch dispatch, bypasses, raw output, credential values, private endpoints, new spend, undocumented APIs or silent retries. Local closer owns tracker and merge. Block on missing authority or unverifiable evidence; record sanitized outcomes, exact heads, checks and merge for code.",
@@ -374,6 +384,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "52cfc4c16625bdff49186be60cdd10c2",
+      "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
+    },
+    {
+      "actor": "codex-cloud-parity-20261228",
+      "at": "2026-12-28T14:26:48Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e0e2d6e38ef092c337e61f27f6abc43e",
       "session_id": "ea512a5ed2c7495e81c812aeabab39f0"
     }
   ]
