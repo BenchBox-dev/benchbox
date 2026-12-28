@@ -50204,6 +50204,15 @@
       "status": "done",
       "title": "Preserve selected tables through native Parquet conversion"
     },
+    "native-part-contract-compatibility-20261228": {
+      "claim": null,
+      "needs": [
+        "native-load-skips-missing-listed-files-20261226"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Reverify part sets across compatible generator patches without accepting altered manifests"
+    },
     "native-query-draws-integration": {
       "claim": null,
       "needs": [
