@@ -1,8 +1,11 @@
 import csv
 import json
+from decimal import Decimal
 
 import benchbox_datagen
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.benchmark_loader import get_benchmark_instance
@@ -31,6 +34,57 @@ def tlc_unreachable(monkeypatch):
 def _row_count(path):
     with open(path, newline="", encoding="utf-8") as handle:
         return sum(1 for _ in csv.reader(handle)) - 1
+
+
+def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):
+    partitions = {"trips": "vendor_id", "green_trips": "vendor_id", "hvfhv_trips": "shared_request_flag"}
+    text = tmp_path / "text"
+    benchbox_datagen.write_tables("nyctaxi", 1e-7, str(text), format="tbl", seed=42, threads=1)
+    references = {}
+    for table in partitions:
+        with (text / f"{table}.csv").open(newline="") as stream:
+            references[table] = {int(row["trip_id"]): row for row in csv.DictReader(stream)}
+
+    for label, layout in (
+        ("plain", None),
+        ("sorted", {table: {"sort": [{"column": "trip_id", "direction": "desc"}]} for table in partitions}),
+        (
+            "partitioned",
+            {
+                table: {"partition_by": [key], "max_partitions": 64, "hive_partitioning": True}
+                for table, key in partitions.items()
+            },
+        ),
+    ):
+        files = benchbox_datagen.write_tables("nyctaxi", 1e-7, str(tmp_path / label), layout=layout, seed=42, threads=1)
+        seen = {table: set() for table in partitions}
+        columns = set()
+        for file in files:
+            table = file.table
+            if table not in references:
+                continue
+            parquet = pq.ParquetFile(file.path)
+            money = [field.name for field in parquet.schema_arrow if pa.types.is_decimal(field.type)]
+            assert len(money) == (8 if table == "hvfhv_trips" else 9)
+            for name in money:
+                assert parquet.schema_arrow.field(name).type == pa.decimal128(10, 2)
+                columns.add((table, name))
+            rows = parquet.read(columns=["trip_id", *money]).to_pylist()
+            if label == "sorted":
+                keys = [row["trip_id"] for row in rows]
+                assert keys == sorted(keys, reverse=True)
+            for row in rows:
+                key = row["trip_id"]
+                assert key not in seen[table]
+                seen[table].add(key)
+                original = references[table][key]
+                if label == "partitioned":
+                    column = partitions[table]
+                    assert f"{column}={original[column]}/" in str(file.path).replace("\\", "/")
+                for name in money:
+                    assert row[name] == (Decimal(original[name]) if original[name] else None)
+        assert len(columns) == 26
+        assert seen == {table: set(rows) for table, rows in references.items()}
 
 
 def test_download_failure_errors_without_opt_in_and_writes_no_synthetic_data(tmp_path, tlc_unreachable):
