@@ -71,7 +71,7 @@ def test_tpch_exact_money(tmp_path):
                 assert types["l_extendedprice"].replace(" ", "") == "DECIMAL(15,2)"
                 stored = conn.execute(f"SELECT l_extendedprice FROM {staging} WHERE l_linenumber = 5").fetchone()
                 assert stored and Decimal(str(stored[0])) == Decimal("0.10")
-                wrapped = f"SELECT SUM(ABS(COALESCE(l_extendedprice, l_quantity)) * 0.125) FROM {name}"
+                wrapped = f"SELECT SUM(ABS(COALESCE(l_extendedprice, 0.10)) * 0.125) FROM {name}"
                 expected = reference.execute(wrapped).fetchone()
                 assert expected == (Decimal("1250000000000.04875"),)
                 actual = conn.execute(rewrite_query(wrapped.replace(name, staging))).fetchone()

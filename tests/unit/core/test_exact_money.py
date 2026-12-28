@@ -64,6 +64,22 @@ def test_questdb_decimal_product_and_derived_alias_preserve_exact_literals(sql):
     assert "0.0001m" in rewrite_query(sql)
 
 
+@pytest.mark.parametrize(
+    "arm",
+    [
+        "COALESCE(l_extendedprice, 0.0001)",
+        "CASE WHEN temperature > 0.123 THEN 0.0001 ELSE l_extendedprice END",
+        "GREATEST(l_extendedprice, 0.0001)",
+        "NULLIF(l_extendedprice, 0.0001)",
+        "l_extendedprice IN (0.0001, 1)",
+        "l_extendedprice * (1 - 0.0001)",
+    ],
+)
+def test_questdb_common_decimal_arms_do_not_change_predicates(arm):
+    rewritten = rewrite_query(f"SELECT {arm} FROM lineitem")
+    assert "0.0001m" in rewritten and "0.123m" not in rewritten
+
+
 def test_transaction_scripts_keep_insert_and_update_literals_exact():
     from benchbox.core.transactional.questdb_sql import rewrite_questdb_operation_sql
 

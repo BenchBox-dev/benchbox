@@ -31,10 +31,8 @@ def _money_columns() -> frozenset[str]:
 def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, exp.Column):
         return bool(node.meta.get("questdb_decimal")) or node.name.lower() in _money_columns()
-    if isinstance(node, exp.Case):
-        return any(_is_decimal(branch.args["true"]) for branch in node.args["ifs"]) or _is_decimal(
-            node.args.get("default")
-        )
+    if isinstance(node, (exp.Case, exp.If)):
+        return any(_is_decimal(value) for value in _value_arms(node))
     if isinstance(node, exp.Subquery):
         projections = node.this.selects
         return len(projections) == 1 and _is_decimal(projections[0])
@@ -70,20 +68,49 @@ def _fractional_literal(node: exp.Expr) -> exp.Literal | None:
     return None
 
 
-def _to_decimal_literal(node: exp.Expr) -> exp.Expr:
-    if isinstance(node, exp.Neg):
-        return exp.Neg(this=_to_decimal_literal(node.this))
-    return exp.Literal.number(f"{node.this}m")
+def _value_arms(node: exp.Expr):
+    if isinstance(node, exp.Case):
+        for branch in node.args["ifs"]:
+            yield branch.args["true"]
+        if node.args.get("default") is not None:
+            yield node.args["default"]
+    elif isinstance(node, exp.If):
+        yield node.args["true"]
+        if node.args.get("false") is not None:
+            yield node.args["false"]
+    elif isinstance(node, (exp.Coalesce, exp.Least, exp.Greatest, exp.In)):
+        yield node.this
+        yield from node.expressions
+    elif isinstance(node, (exp.Lag, exp.Lead)):
+        yield node.this
+        if node.args.get("default") is not None:
+            yield node.args["default"]
+    elif isinstance(node, _ARITHMETIC + _COMPARISONS + (exp.Nullif,)):
+        yield node.this
+        yield node.expression
+    elif isinstance(node, (exp.Paren, exp.Neg, exp.Abs, exp.Alias)):
+        yield node.this
+
+
+def _exact_value(node: exp.Expr) -> None:
+    if isinstance(node, exp.Literal):
+        if _fractional_literal(node) is not None:
+            node.replace(exp.Literal.number(f"{node.this}m"))
+    elif not isinstance(node, _COMPARISONS):
+        for value in _value_arms(node):
+            _exact_value(value)
 
 
 def _rewrite(node: exp.Expr) -> exp.Expr:
-    if not isinstance(node, _COMPARISONS + _ARITHMETIC):
-        return node
-    left, right = node.this, node.expression
-    if _is_decimal(left) and _fractional_literal(right) is not None:
-        node.set("expression", _to_decimal_literal(right))
-    elif _is_decimal(right) and _fractional_literal(left) is not None:
-        node.set("this", _to_decimal_literal(left))
+    if isinstance(
+        node,
+        _ARITHMETIC
+        + _COMPARISONS
+        + (exp.Case, exp.If, exp.Coalesce, exp.Least, exp.Greatest, exp.In, exp.Nullif, exp.Lag, exp.Lead),
+    ):
+        if any(_is_decimal(value) for value in _value_arms(node)):
+            for value in _value_arms(node):
+                _exact_value(value)
     return node
 
 
@@ -112,9 +139,7 @@ def _rewrite_insert(insert: exp.Insert) -> None:
     for row in rows:
         for decimal, value in zip(columns, row.expressions):
             if decimal:
-                for literal in value.find_all(exp.Literal):
-                    if _fractional_literal(literal) is not None:
-                        literal.replace(_to_decimal_literal(literal))
+                _exact_value(value)
 
 
 def transform(expression: exp.Expr) -> exp.Expr:
