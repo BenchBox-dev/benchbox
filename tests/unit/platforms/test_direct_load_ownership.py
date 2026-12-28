@@ -18,6 +18,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 class _Server:
     def __init__(self, tables: dict[str, list[str]]) -> None:
         self.tables = tables
+        self.changes: list[str] = []
         self._result: list[tuple[int]] = []
         self.sfqid = None
 
@@ -29,6 +30,8 @@ class _Server:
 
     def execute(self, sql: str, params: Any = None) -> None:
         words = sql.split()
+        if words[0] in {"CREATE", "DROP", "TRUNCATE", "COPY", "PUT", "INSERT", "DELETE"}:
+            self.changes.append(sql)
         if sql.startswith("SELECT COUNT(*) FROM"):
             self._result = [(len(self.tables[self._name(words[3])]),)]
         elif sql.startswith("TRUNCATE TABLE"):
@@ -109,6 +112,7 @@ def test_a_users_rows_survive_a_direct_load(load: Any) -> None:
         load(server)
 
     assert server.tables["orders"] == ["a user's row"]
+    assert server.changes == []
 
 
 def test_benchbox_tables_load_a_second_time(load: Any) -> None:

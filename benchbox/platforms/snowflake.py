@@ -1092,7 +1092,6 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_data_loading'")
 
             data_source = self._resolve_data_files(benchmark, data_dir)
-            self._create_load_file_formats(cursor)
 
             def count_rows(table_name: str) -> int:
                 try:
