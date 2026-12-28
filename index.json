@@ -33063,7 +33063,9 @@
     },
     "cloud-handoff-errored-report-branch-blocks-retry-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "cloud-handoff-report-ownership-and-wait-20261228"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Cloud hand-off: stop an old report from blocking a retry or being read as the new result"
