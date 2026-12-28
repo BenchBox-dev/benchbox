@@ -16,6 +16,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "owner, choice dialog, 2026-12-26",
       "text": "The whole agreed plan is approved through merged PRs, including one fork release and its BenchBox adoption."
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T00:53:04Z",
+      "session": "6fe0a120caa549a79fd95a337149a005",
+      "source": "Owner chat: “the pause was lifted” and “proceed. do not stop until no further progress is possible. work in parallel when possible”, 2026-12-28 UTC",
+      "text": "The pause was lifted. Proceed within the existing approved scope, preserving independent gates. The release coordinator confirmed no newer general hold and requested coordination before the pin lands."
     }
   ],
   "description": "Presto casts inside GROUP BY, DISTINCT and UNION change row counts. Merging two WITH clauses loses RECURSIVE and allows duplicate names. Two rewrites lose quoted identifiers. materialize_filtered_source ignores parenthesised filters. Copied sibling filters can produce over 500 KB of SQL. Two fork PRs, one release. Gate: any changed output for shipped BenchBox SQL goes to the owner. The _may_raise list is a heuristic: test implicit casts and rejected outer rows first. Guardrails: no skipped tests, loosened limits or bypassed checks; no live drops outside BenchBox-owned test databases.",
@@ -66,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4a86bcd987d24dff9cdac86cf89376d4",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T00:53:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0535c7e3f15c4f7d81b945d5e32a3787",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
