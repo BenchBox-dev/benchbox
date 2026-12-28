@@ -10,6 +10,7 @@
     "Parts alone are not sorting or Parquet on DataFrame or pgvector paths, including environment input; genuine restrictions remain. Four rows with eight requested parts load; missing/truncated members still fail. Preserve defaults including CoffeeShop and text parallelism.",
     "After changing codec then requesting two parts, the count matches the files, there is no stale reuse or abandoned owned file, and unowned files survive. Each output records its own size, rows, digest and row groups. Sorted vector file metadata matches each footer."
   ],
+  "closing_note": "BenchBox #5510 merged into develop as cfcc518ece83b7fb8e95f75c80c1d41313f62c8e. Ordinary generation accepts parts=N, native Parquet and delimited loads consume listed files; codec changes preserve per-file statistics and prior exports retire only proven members. 54 focused cases passed including loaded schema and duplicate-sensitive equality, empty/missing ranges, sorted row groups, unowned names and 1→4→2→1 re-export. Hosted review SHIP on f8a0c6f5b, D1–5 resolved and required checks passed. Explicit reload and source binding remain separately tracked.",
   "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.\n\nPR #5510, fix/plain-parquet-parts. The later owner clarification and approved review supersede all worker-specific scope for this item. One ordinary call, identical rows and actual load; worker options and worker formats remain separate and are not prerequisites.\n\nHosted review confirmed D1–4 fixed at 6c2be11cdb, identified D5 on stale re-exports. f8a0c6f5b3dbc48f3981873f156c2990a3570ab8 adds prior-owned flat Parquet cleanup and rejects unknown overlapping names. 54 tests passed including 1→4→2→1 exports, unknown overlaps, preserved sources, bidirectional EXCEPT ALL on loaded tables, vectors and valid empty shards. Scoped Ruff, type and comment policy passed. Await current hosted gates and merge before closing.",
   "decisions": [
     {
@@ -292,6 +293,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "600d052bb50d46a79eed7b14f7b0b636",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T15:00:37Z",
+      "client": "omp-coding-agent",
+      "generation": "106967a0cf874aacaf31efb59f132032",
+      "op": "finish",
+      "op_id": "4850dcf0f5d748f7bcc81e486eb38acd",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
