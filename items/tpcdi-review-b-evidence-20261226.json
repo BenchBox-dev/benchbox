@@ -31,6 +31,16 @@
       "session": "83b519c03c99400cb4aa3f911ee5b35b",
       "source": "Owner cancelled; no decision.",
       "text": "If needed, approve parse_float_as_decimal=false on the entire private DataFusion audit session (not EPS alone), with no change to caller, load or thresholds?"
+    },
+    {
+      "actor": "native-datagen-money",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:10:10Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, choice dialog, native data session, 2026-12-28",
+      "text": "A if proven (258 audit results match DuckDB; planted errors). Else B. See dataframe-loads-native-parquet-decimal-20261212."
     }
   ],
   "description": "Fix group B of the outside review at e7ca1d287d. No new framework and no result format change.",
@@ -178,6 +188,14 @@
       "op": "decide",
       "op_id": "ac1ceed82c874be7b08575ec76c2a6cc",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:10:10Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f6ec7324cabc28786501a2cd2c71978b",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
