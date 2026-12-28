@@ -53034,9 +53034,9 @@
     },
     "parquet-and-open-table-live-load-coverage-20261225": {
       "claim": {
-        "expires_at": "2026-12-29T18:26:09Z",
-        "generation": "74815da6a2b4453aa58d2422acfa8d2b",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:48Z",
+        "generation": "45b7263a199f4d58bef974fd335848cf",
+        "renewals": 1,
         "worker": "native-datagen-live-formats"
       },
       "needs": [],

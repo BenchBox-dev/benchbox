@@ -61,6 +61,15 @@
       "op": "take",
       "op_id": "e9586f75a859469eac3bea1cad41c3db",
       "session_id": "2e17bbe677704e1ab6d8c1098d39409a"
+    },
+    {
+      "actor": "native-datagen-live-formats",
+      "at": "2026-12-28T18:42:49Z",
+      "client": "omp-coding-agent",
+      "generation": "45b7263a199f4d58bef974fd335848cf",
+      "op": "take",
+      "op_id": "59532e40a1374e71b112596dd0d1be61",
+      "session_id": "aba8cf81a4c5475d8431a29094c66145"
     }
   ]
 }
