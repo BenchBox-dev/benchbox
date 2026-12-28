@@ -57256,12 +57256,17 @@
       "title": "Show join conditions in the query-plan tree view"
     },
     "query-plan-windows-selection-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T14:42:38Z",
+        "generation": "e411d59e7f7f4afcb5c453c3209895c9",
+        "renewals": 0,
+        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
+      },
       "needs": [
         "windows-test-child-process-hang-guard-20261124"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Identify the Windows stall and pass the entire selected test lane for #5500"
     },
     "query-test-configure-visible-columns-failures": {
