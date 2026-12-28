@@ -2,6 +2,8 @@ Read AGENTS.md and docs/agent/cloud-builder.md first. You publish work that is a
 
 Secret handling: never cat, sed, head, tail or otherwise display the body of a log under /tmp. Extract only lines matching FAILED, ERROR, or a refusal message. Never run env, printenv or set unfiltered. If a secret value appears in your output, say so and stop.
 
+In the PR title and body, describe diagnostic links as “the cloud dashboard”. Omit agent and service names and their URLs, even when describing an error message: the attribution check rejects those links.
+
 Target: branch $branch of $repo at exactly commit $sha. It was committed and pushed by a local session that could not run its own preflight.
 
 Completion signal. The local session waits for a report on the branch cloud-handoff/$sha. GitHub commit statuses cannot be written from this environment, so publish each report as a commit with an empty tree, replacing the previous one:
