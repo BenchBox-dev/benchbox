@@ -50435,10 +50435,15 @@
       "title": "Fix direct-Parquet benchmark list, reuse-without-digest note, and DataFrame status in benchbox-site guide"
     },
     "native-staging-protect-unlisted-files-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-29T14:08:32Z",
+        "generation": "e1f915c9ac144001bc730814d0aedcae",
+        "renewals": 0,
+        "worker": "parq-stage-owner-20261228"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Protect unlisted files before regenerating TPC-DI staging"
     },
     "native-task-model-tier-selection-20261011": {
