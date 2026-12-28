@@ -4,7 +4,7 @@
     "Protect different-key, NULL, rejected rows, empty INNER/ANTI join, explicit cast, nonempty, and normal typed inputs; compare exact rows, exceptions, residual correlations and DataFusion planning for <= and JOIN ON. No masking of exceptions even if an allowlist accepts the syntax.",
     "Run #266 locality and #281 termination tests, real engine suite, fixed-seed comparison with at least 4,000 finishing queries, and shipped TPC-DI and translation outputs. Keep changed cases distinct from errors and timeouts. Get owner decision on output differences, interface changes or release."
   ],
-  "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.",
+  "context": "Owner explicitly chose ship-proven for .10 and separate tracking on 2026-12-28. Independent DuckDB 2.0.1 review found errors in five-filter fixtures. Example: compare t.k (text) to o.k (int), using MIN(t.v) WHERE t.f=0, COUNT(t.v) WHERE t.f<>1 and COUNT(*) WHERE t.f<>2 and more siblings. Different issue from sqlglot-decorrelation-small-mixed-keys-20261228. No affected shipped query known. Reconfirm main versus .9 before attributing introduction.\n\nDo not remove the bounded pass unconditionally. tests/test_benchbox_tpcdi_engines.py:1191–1220 needs five/six key relations and execution on DuckDB, DataFusion and chDB, including a correlated JOIN ON rejected by DataFusion if left unchanged. Check two siblings as well: rejected keys with SUM overflow or conversion errors can surface before the budget. The five-sibling public entrypoint, not a forced strategy, is the regression oracle.",
   "description": "Different local predicates, implicit text-to-integer conversion or SUM overflow can cause the five-sibling bounded path to raise even if the original query succeeds. _needs_filter_copies only compares outer references and sources; _may_raise does not establish type safety. Preserve the exact evaluated domain or decline when it cannot be proved safe. Do not raise resource budgets, drop unrelated filters, or change SQL by text replacement. Stop on any changed shipped output or compatibility loss; no new release authorized.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-sqlglot/pull/299",
@@ -17,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "af41eaaf57b34baea58880a394fb4489",
+      "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "sqlglot-fork-session",
+      "at": "2026-12-28T15:05:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "93d88bf920784b47a224b167bea69433",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
     }
   ]
