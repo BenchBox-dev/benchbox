@@ -5,7 +5,7 @@
     "create_schema then load_data by hand still works.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"Direct loads that add rows to a user's table\"). Not a 0.6.1 gate.",
+  "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"Direct loads that add rows to a user's table\"). Not a 0.6.1 gate.\n\nInventory on b2859fb092; these are static classifications until each has a passing direct-call test. Fabric Warehouse, BigQuery, Snowflake and Databend share empty, filled and trusted reload coverage in test_direct_load_ownership.py. Fabric Lakehouse is read-only. Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton register external locations; Polars SQL and DataFusion use session registrations. Verify Snowpark's physical target set and Athena text location separately. Outstanding: DuckDB/DuckLake/SQLite/Hardcharger/StarRocks and ClickHouse variants through the shared loader including cloud staging, PostgreSQL/CedarDB/Citus/ParadeDB/PgDuckDB/PgMooncake/TimescaleDB COPY, Spark/PySpark/LakeSail/Velox insertInto, Doris/SingleStore, Presto/Trino/Starburst, Synapse SQL/Redshift, Databricks/Firebolt/MotherDuck, QuestDB, InfluxDB and writable GizmoSQL. Check before first write, outside catches, preserve auto-creation and manual trusted load, never infer ownership from a name, empty table or matching counts. No new marker hierarchy.",
   "description": "## Problem\nCalling load_data by hand on Fabric Warehouse adds benchmark rows to a table BenchBox did not make. From the code, other adapters do the same; that is untested.\n\n## Outcome\nA direct load_data call that cannot show who made a table stops and names it, as replacing calls do.\n\n## Decision gates\n- Use the ownership rule of direct-load-calls-replace-user-tables-20261226. No second rule.\n- If one shared call site covers every adapter in that item's pull request, close this item with it.\n- A normal benchmark run and a repeated load of a BenchBox database must keep working.\n\n## Verification rubric\nPass: row counts of a user's table are unchanged on every adapter with a real or fake connection. Fail: an adapter is assumed safe without a test.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c3d3242be8ea3150bbf7ef8fe8d3b45f",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:29:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cd83a275554846408424943560f1983d",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
