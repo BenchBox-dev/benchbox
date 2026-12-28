@@ -13,6 +13,7 @@ from benchbox.core.benchmark_loader import get_benchmark_instance, get_core_benc
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.runner.runner import _ensure_data_generated, get_table_schemas_from_benchmark
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.platforms.base.data_loading import normalize_table_paths
 from benchbox.platforms.presto_trino_utils import load_file_batches
 from benchbox.utils.format_converters.base import ConversionOptions
@@ -84,6 +85,13 @@ def assert_insert_values(adapter: Any, tmp_path: Path) -> None:
         adapter.close_connection(connection)
 
 
+def _required_tables(benchmark: Any) -> list[str]:
+    required = expected_table_names(benchmark)
+    assert required
+    assert set(required) == {name.lower() for name in benchmark.tables}
+    return sorted(required)
+
+
 def assert_parquet_matches_delimited(
     adapter: Any,
     connection: Any,
@@ -95,7 +103,7 @@ def assert_parquet_matches_delimited(
     import pyarrow.parquet as pq
 
     schemas = get_table_schemas_from_benchmark(benchmark)
-    tables = sorted(benchmark.tables)
+    tables = _required_tables(benchmark)
     name = type(benchmark).__name__.lower()
     config = BenchmarkConfig(
         name=name,
@@ -152,7 +160,7 @@ def assert_parquet_matches_delimited(
 def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "delimited", verbose=False)
     benchmark.generate_data()
-    tables = sorted(name.lower() for name in benchmark.tables)
+    tables = _required_tables(benchmark)
     schema = f"parity_{uuid.uuid4().hex}"
     with ExitStack() as stack:
         admin = adapter.create_connection()
@@ -179,6 +187,7 @@ def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
                 options=ConversionOptions(compression="snappy", merge_shards=True, validate_row_count=True),
             )
             benchmark._impl.tables = {name.lower(): list(result.output_files) for name, result in results.items()}
+            assert set(benchmark._impl.tables) == set(tables)
             assert all(path.is_dir() for paths in benchmark._impl.tables.values() for path in paths)
             adapter.requested_table_format = table_format
             loaded = _load(adapter, connection, benchmark, output_dir, tables)

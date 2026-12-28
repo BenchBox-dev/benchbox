@@ -14,6 +14,7 @@ from .open_table_parity import assert_parquet_matches_delimited
 
 QUESTDB_HOST = "127.0.0.1"
 QUESTDB_PG_PORT = 8812
+QUESTDB_HTTP_PORT = 19000
 MARKER = "benchbox_database_marker"
 
 pytestmark = [
@@ -42,7 +43,7 @@ def tpch(tmp_path: Path) -> TPCH:
 @pytest.fixture()
 def empty_questdb(tpch: TPCH) -> Iterator[tuple[QuestDBAdapter, Any]]:
     skip_unless_docker_service(QUESTDB_HOST, QUESTDB_PG_PORT, platform="QuestDB")
-    adapter = QuestDBAdapter(host=QUESTDB_HOST, pg_port=QUESTDB_PG_PORT, http_port=19000, password="quest")
+    adapter = QuestDBAdapter(host=QUESTDB_HOST, pg_port=QUESTDB_PG_PORT, http_port=QUESTDB_HTTP_PORT, password="quest")
     connection = adapter.create_connection()
     try:
         if existing := _tables(connection):
@@ -84,6 +85,7 @@ def test_a_fresh_load_is_marked_and_reloads_clean(empty_questdb: tuple[QuestDBAd
 
 
 def test_parquet_load_matches_delimited_tpch(empty_questdb: tuple[QuestDBAdapter, Any], tmp_path: Path) -> None:
+    skip_unless_docker_service(QUESTDB_HOST, QUESTDB_HTTP_PORT, platform="QuestDB")
     adapter, connection = empty_questdb
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
     benchmark.generate_data()
