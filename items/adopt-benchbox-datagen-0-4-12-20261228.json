@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "The library pull request is merged with its required checks; text hashes are unchanged.",
+    "0.4.12 is published and its hash is recorded here.",
+    "Plain, sorted and partitioned synthetic NYC Taxi data hold decimal(10,2) in all 26 columns, from the published wheel (tests on real files).",
+    "The refusal and its changelog entry are gone.",
+    "The full hosted run on the published wheel meets every approved limit; the run is recorded here.",
+    "The adoption pull request is merged with required CI and hosted review, and TPC-DI identities are confirmed."
+  ],
+  "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.",
+  "description": "## Problem\nbenchbox-datagen 0.4.11 writes 26 NYC Taxi amounts as double in Parquet, Delta and Iceberg. Until that changes, BenchBox refuses sorted or partitioned synthetic NYC Taxi data.\n\n## Outcome\n0.4.12 writes them as decimal(10,2). BenchBox 0.6.1 uses it, and every NYC Taxi layout works again with exact money.\n\n## Change\n- Library: merge fix/nyctaxi-decimal-money, then release 0.4.12 with that repository's own release process. It also carries #123.\n- BenchBox: adopt 0.4.12, put nyctaxi back in DIRECT_PARQUET_BENCHMARKS and remove the refusal and its changelog entry.\n\n## Decision gates\n- Release only if text output is byte-identical to 0.4.11 for every benchmark, or the difference is explained and approved.\n- 0.4.12 must meet the approved speed and memory limits. The three misses accepted for 0.4.11 do not carry over. If a limit is missed, stop and ask.\n- One full hosted run on the released wheel. Do not repeat it until a faster machine passes.\n\n## Verification rubric\nPass: real sorted files from the released wheel hold decimals and match DuckDB to the cent. Fail: the check runs on a local build only.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:37:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4bf8ba28f84cc88d33e5584ac32d5434",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}

@@ -27451,6 +27451,13 @@
       "status": "done",
       "title": "Judge benchbox-datagen 0.4.11 against one table of approved limits"
     },
+    "adopt-benchbox-datagen-0-4-12-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Release benchbox-datagen 0.4.12 with decimal NYC Taxi money and adopt it in 0.6.1"
+    },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
       "claim": null,
       "needs": [],
