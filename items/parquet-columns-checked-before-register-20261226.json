@@ -9,7 +9,7 @@
     "Glue refuses a missing benchmark column before it creates the table.",
     "Matching datasets register as before."
   ],
-  "context": "0.6.1 general merge pause lifted by release coordination. Merged develop locally and verified all 133 focused cases across Snowflake, Glue, external safety, external dataset identity and managed upload registration, plus Ruff. No live services. On cloud preflight and PR review; PARQ retains landing coordination.",
+  "context": "0.6.1 general merge pause lifted by release coordination. Merged develop locally and verified all 133 focused cases across Snowflake, Glue, external safety, external dataset identity and managed upload registration, plus Ruff. No live services. On cloud preflight and PR review; PARQ retains landing coordination.\n\nThe previous #5408 timing rerun passed but tested a base missing the shared Snowflake change in #5481. make pr-refresh merged develop at e7c99b38f0, with 283 passed and 2 skipped in the Glue/Snowflake files; comment policy passed. Cloud receipt requested on refreshed head. PARQ retains landing before Spark.",
   "description": "## Problem\nSnowflake reads column names from the first Parquet file of a table, so another file with different columns goes unnoticed. Glue does not report a benchmark column that is missing from the file, so the load succeeds and queries fail later.\n\n## Change\nSnowflake: compare the columns of all files of a table and refuse a mismatch, naming the file. Glue: stop before creating a table when a benchmark column is missing.\n\n## Decision gates\n- Decided by the owner: fix both (limits 2 and 6).\n- Do the work outside query timing, and read only file footers or the platform's own schema query.\n- Files with extra columns: keep today's behaviour and record it.\n\n## Verification rubric\nPass: tests that fail on develop cover a second file with a missing column, a renamed column, and matching files; Glue names the table and column.\nFail: a valid dataset is refused, or a full data file is read to check columns.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -73,6 +73,14 @@
       "generation": "404f6c177c874863b9b2c9be6f5e471c",
       "op": "take",
       "op_id": "0dff4045a8aa4c7dba2d4627f5e65b4b",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T05:24:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3bf38cdf56f84e4b8a017583539cf512",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
