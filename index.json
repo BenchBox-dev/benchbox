@@ -73339,6 +73339,13 @@
       "status": "done",
       "title": "UAT trusts compose --wait and has no memory headroom gate for per-container VMs"
     },
+    "uat-container-safety-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Prevent accidental container cleanup in tests and UAT commands"
+    },
     "uat-cross-engine-dataframe-defects": {
       "claim": null,
       "needs": [],
