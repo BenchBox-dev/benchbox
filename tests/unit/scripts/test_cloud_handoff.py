@@ -211,7 +211,8 @@ def wait_clock(monkeypatch):
     def advance(seconds):
         clock.now += seconds
 
-    monkeypatch.setattr(handoff, "time", SimpleNamespace(monotonic=lambda: clock.now, sleep=advance))
+    monkeypatch.setattr(handoff, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(handoff, "sleep", advance)
     return clock
 
 
@@ -246,14 +247,12 @@ def test_remote_failure_does_not_count_as_absence(tmp_path, monkeypatch, capsys,
     assert "network down" in captured.err and "eventually visible" in captured.out
 
 
-def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, capsys, wait_clock):
-    def timeout(cmd, **kwargs):
-        assert kwargs["timeout"] == 3
-        wait_clock.now += kwargs["timeout"]
-        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, capsys):
+    def slow_remote(sha):
+        handoff._run([sys.executable, "-c", "import time; time.sleep(5)"])
 
-    monkeypatch.setattr(handoff, "subprocess", SimpleNamespace(run=timeout, TimeoutExpired=subprocess.TimeoutExpired))
-    assert handoff.wait(SHA, 0.05, 60) == 3
+    monkeypatch.setattr(handoff, "read_report", slow_remote)
+    assert handoff.wait(SHA, 0.001, 60) == 3
     captured = capsys.readouterr()
     assert "exceeded the wait deadline" in captured.err
     assert "wrong commit" not in captured.out
@@ -271,6 +270,7 @@ def test_report_in_last_interval_still_gets_pr_validation_and_cleanup(tmp_path, 
         if len(polls) == 1:
             return None
         handoff.push_report(sha, "success: PR #12 opened")
+        wait_clock.now += 3
         result = read(sha)
         wait_clock.now = 61
         return result

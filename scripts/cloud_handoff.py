@@ -11,11 +11,11 @@ import shutil
 import struct
 import subprocess
 import sys
-import time
 from collections.abc import Sequence
 from contextvars import ContextVar
 from pathlib import Path
 from string import Template
+from time import monotonic, sleep
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pr_open_rest import published_attribution_line, without_cloud_proxy_footer
@@ -72,7 +72,7 @@ class HandoffError(Exception):
 
 def _run(cmd: Sequence[str], cwd: Path | None = None, stdin: str | None = None) -> str:
     deadline = _WAIT_DEADLINE.get()
-    timeout = None if deadline is None else deadline - time.monotonic()
+    timeout = None if deadline is None else deadline - monotonic()
     if timeout is not None and timeout <= 0:
         raise HandoffError("wait deadline reached")
     try:
@@ -227,9 +227,9 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
     os.close(slave)
     output = ""
     answered_trust = False
-    deadline = time.monotonic() + timeout
+    deadline = monotonic() + timeout
     try:
-        while time.monotonic() < deadline:
+        while monotonic() < deadline:
             ready, _, _ = select.select([master], [], [], 1.0)
             if not ready:
                 if proc.poll() is not None:
@@ -243,9 +243,9 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
                 break
             output += chunk.decode("utf-8", "replace")
             if not answered_trust and trust_prompt_shown(output):
-                time.sleep(0.8)
+                sleep(0.8)
                 os.write(master, b"\x1b[B")
-                time.sleep(0.4)
+                sleep(0.4)
                 os.write(master, b"\r")
                 answered_trust = True
             found = session_id(output)
@@ -409,22 +409,22 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
         raise HandoffError(f"SHA must be a full 40-character commit hash, not {sha!r}")
     print(f"cloud-handoff: waiting for the report for {sha}", flush=True)
     budget = max(0.0, timeout_minutes * 60)
-    deadline = time.monotonic() + budget
-    last_poll = deadline - min(1.0, budget / 10)
+    deadline = monotonic() + budget
+    last_poll = deadline - min(15.0, budget / 4)
     seen = ""
     link = ""
     missing_until = None
     while True:
-        final_poll = time.monotonic() >= last_poll
+        final_poll = monotonic() >= last_poll
         try:
-            report = _poll_report(sha, deadline if budget else time.monotonic() + 30)
+            report = _poll_report(sha, deadline if budget else monotonic() + 30)
         except HandoffError as exc:
             print(f"cloud-handoff: report read failed, retrying: {exc}", file=sys.stderr, flush=True)
             missing_until = None
             report = None
         else:
             if report is None and not seen:
-                now = time.monotonic()
+                now = monotonic()
                 if missing_until is None:
                     missing_until = min(now + MISSING_REPORT_GRACE_SECONDS, deadline)
                 if final_poll or now >= missing_until:
@@ -464,7 +464,7 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                         f"cloud-handoff: warning: could not remove report for {sha}: {exc}", file=sys.stderr, flush=True
                     )
                 return code
-        now = time.monotonic()
+        now = monotonic()
         if final_poll or now >= deadline:
             print(
                 f"cloud-handoff: stalled: no final report for {sha} within {timeout_minutes:g} minutes; "
@@ -472,7 +472,7 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
             )
             return STALLED_EXIT
         wake_at = min(last_poll, missing_until) if missing_until is not None else last_poll
-        time.sleep(max(0, min(interval_seconds, wake_at - now)))
+        sleep(max(0, min(interval_seconds, wake_at - now)))
 
 
 def _poll_report(sha: str, deadline: float) -> tuple[str, str] | None:
