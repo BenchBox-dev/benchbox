@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,6 +12,7 @@ import pytest
 import benchbox.platforms.fabric_warehouse as fabric_module
 import benchbox.platforms.snowpark_connect as snowpark_module
 from benchbox import TPCH
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.snowpark_connect import SnowparkConnectAdapter
@@ -217,4 +219,18 @@ def test_forced_direct_calls_change_nothing(tmp_path: Path) -> None:
         snowpark.load_data(benchmark, session, benchmark.output_dir)
 
     assert database.statements == []
+    assert session.statements == []
+
+
+def test_snowpark_direct_load_checks_the_given_directory_before_creating_anything(tmp_path: Path) -> None:
+    benchmark = _benchmark(tmp_path)
+    data_dir = tmp_path / "other"
+    data_dir.mkdir()
+    manifest = {"version": 2, "tables": {"orders": {"formats": {"parquet": [{"path": "orders_2.parquet"}]}}}}
+    (data_dir / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    session = _SnowparkSession()
+
+    with pytest.raises(ConfigurationError, match="'orders'.*missing or empty.*orders_2"):
+        _snowpark(tmp_path).load_data(benchmark, session, data_dir)
+
     assert session.statements == []
