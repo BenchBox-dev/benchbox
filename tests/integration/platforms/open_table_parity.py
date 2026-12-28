@@ -173,7 +173,10 @@ def assert_open_tables_match_delimited(adapter: Any, tmp_path: Path) -> None:
         adapter.schema = schema
         connection = adapter.create_connection()
         stack.callback(adapter.close_connection, connection)
-        assert tuple(_rows(connection, "SELECT current_catalog, current_schema")[0]) == ("memory", schema)
+        probe = f"probe_{uuid.uuid4().hex}"
+        _rows(admin, f"CREATE TABLE memory.{schema}.{probe} AS SELECT 1 AS id")
+        stack.callback(_rows, admin, f"DROP TABLE IF EXISTS memory.{schema}.{probe}")
+        assert _rows(connection, f"SELECT id FROM {probe}")[0][0] == 1
         delimited = _load(adapter, connection, benchmark, tmp_path / "delimited", tables)
         assert delimited["lineitem"][0] > 50_000
         for table_format in ("delta", "iceberg"):
