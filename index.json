@@ -40181,9 +40181,9 @@
     },
     "direct-load-calls-replace-user-tables-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:31:42Z",
-        "generation": "293e5cc91ba441a7990e8efab3289856",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:32Z",
+        "generation": "9cbdb9794c5f4c50839af03e6a993fb7",
+        "renewals": 1,
         "worker": "native-datagen-money"
       },
       "needs": [],

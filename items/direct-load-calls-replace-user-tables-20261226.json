@@ -103,6 +103,15 @@
       "op": "take",
       "op_id": "57ff89183fb44da3b6701420eb0aedc5",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:42:32Z",
+      "client": "omp-coding-agent",
+      "generation": "9cbdb9794c5f4c50839af03e6a993fb7",
+      "op": "take",
+      "op_id": "6e7490c1be1646bca0a2b74fda506796",
+      "session_id": "2d75a2de39f04eda8d21c8542d79e426"
     }
   ]
 }
