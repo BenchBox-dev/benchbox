@@ -3,7 +3,7 @@
     "Reference search recorded for each name.",
     "PR merged; net lines and merge SHA recorded."
   ],
-  "context": "2026-12-26 review: keep benchbox/core/manifest/plan_metadata_utils.py. create_plan_metadata_from_results is exported and documented in the query plan guide. Delete before sharing parser helpers.",
+  "context": "2026-12-26 review: keep benchbox/core/manifest/plan_metadata_utils.py. create_plan_metadata_from_results is exported and documented in the query plan guide. Delete before sharing parser helpers.\n\n2026-12-28: #5465 at 09f23e8d43 is open with hosted SHIP, review-gate and review-verdict success. It removes the ten listed unused functions and their support types, not the documented metadata API. Combined diff with dup-c03-query-plan-parser-helpers-20261205: +109/-949, net -840. Do not arm before the replacement 0.6.1 release cut. Reconcile with the plan-integrity changes before merging and record the merge SHA.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:fbbafb1b2feb2ba7d4003277",
@@ -40,6 +40,14 @@
       "op": "update",
       "op_id": "4fcd8f894eda41db9988e3bf5841f1f6",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T04:12:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ac9b6051fefc4de7ad3f8e02655f528c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
 }
