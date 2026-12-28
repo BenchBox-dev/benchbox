@@ -19,7 +19,7 @@
       "text": "Deliver this item as part of the native data generation work, after the 0.6.1 items. It may merge when it is ready."
     }
   ],
-  "description": "Problem: Parquet support for Doris, StarRocks, SingleStore, QuestDB, GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus is proven only with mocked connections. CedarDB and cuDF are left out until someone runs them. No CI job loads directly written Delta or Iceberg tables on Spark. Outcome: each claim has a real load, or is recorded as untested.\nDecision gates: use the existing live container jobs; add no new required check. An engine without a live job (Doris, StarRocks, QuestDB, TimescaleDB, ParadeDB, Citus) gets one recorded local container run at SF 0.01, under the lock. MotherDuck and any cloud engine need owner approval for a live run; without it, record 'not run live'. cuDF needs a GPU: record it as untested unless one is available. A platform that fails is removed from the list in the same pull request.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
+  "description": "Problem: Parquet support for Doris, StarRocks, SingleStore, QuestDB, GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus is proven only with mocked connections. CedarDB and cuDF are left out until someone runs them. No CI job loads directly written Delta or Iceberg tables on Spark. Outcome: each claim has a real load, or is recorded as untested.\nDecision gates: use the existing live container jobs; add no new required check. An engine without a live job (Doris, StarRocks, QuestDB, TimescaleDB, ParadeDB, Citus) gets one recorded local container run at SF 0.01, under the lock. MotherDuck and any cloud engine need owner approval for a live run; without it, record 'not run live'. cuDF needs a GPU: record it as untested unless one is available. A platform that fails is removed from the list in the same pull request.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.\n\n## Verification rubric\nPass: each claimed loader links a real run showing row counts and exact money totals; the rest are listed as simulated or not run, with the reason. Fail: a mocked connection is counted as live, or a platform is run again that already has current proof.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -43,6 +43,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "019537b899dd58db419d6263db5f5921",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:07:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7facaf60fd2c47508b1bd02134e4f3e1",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
