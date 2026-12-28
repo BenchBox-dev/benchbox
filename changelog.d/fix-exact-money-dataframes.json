@@ -10,6 +10,16 @@
       "category": "changed",
       "breaking": false,
       "text": "Polars and pandas DataFrame runs now accept sorted, partitioned and native Parquet data. BenchBox rebuilds each cached DataFrame dataset once, because the earlier caches hold floating-point amounts."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS DataFrame queries now run on LakeSail. Most of them failed with an error, because BenchBox used Polars code for a Spark Connect session."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "DataFrame runs now refuse sorted or organized Delta and Iceberg data before generating it. These engines cannot read it, and the run failed only after generation. Use --presort parquet-sorted, or run a SQL platform."
     }
   ]
 }

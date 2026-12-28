@@ -129,6 +129,19 @@ def _is_pyspark_column(expr: Any) -> bool:
     return "pyspark" in type_name and "Column" in type(expr).__name__
 
 
+def _pyspark_output_name(column: Any) -> str:
+    described = str(column).removeprefix("Column<'").removesuffix("'>")
+    return described.rsplit(" AS ", 1)[-1].strip("`")
+
+
+def _null_for_zero(divisor: Any) -> Any:
+    if "pyspark.sql.connect" not in type(divisor).__module__:
+        return divisor
+    from pyspark.sql import functions as F
+
+    return F.when(divisor != 0, divisor)
+
+
 def _is_polars_expr(expr: Any) -> bool:
     type_name = type(expr).__module__
     return "polars" in type_name and "Expr" in type(expr).__name__
@@ -231,12 +244,7 @@ def exact_average(value: Any, average: UnifiedExpr, total: UnifiedExpr, count: U
 
 
 def _decimal_average(total: UnifiedExpr, count: UnifiedExpr) -> UnifiedExpr:
-    divisor = count.cast_float64()._expr
-    if _is_pyspark_column(divisor):
-        from pyspark.sql import functions as F
-
-        divisor = F.when(divisor > 0, divisor)
-    quotient = total.cast_float64()._expr / divisor
+    quotient = total.cast_float64()._expr / _null_for_zero(count.cast_float64()._expr)
     average = UnifiedExpr(quotient.fill_nan(None) if _is_polars_expr(quotient) else quotient)
     average._average_parts = (total, count)
     return average
@@ -905,12 +913,12 @@ class UnifiedExpr(_DeferredOperations):
         if self._is_datafusion:
             return _datafusion_division(self, other)
         divisor = other.cast_float64() if isinstance(other, UnifiedExpr) else other
-        return UnifiedExpr(self.cast_float64()._expr / self._unwrap(divisor))
+        return UnifiedExpr(self.cast_float64()._expr / _null_for_zero(self._unwrap(divisor)))
 
     def __rtruediv__(self, other: Any) -> UnifiedExpr:
         if self._is_datafusion:
             return _datafusion_division(other, self)
-        return UnifiedExpr(self._unwrap(other) / self.cast_float64()._expr)
+        return UnifiedExpr(self._unwrap(other) / _null_for_zero(self.cast_float64()._expr))
 
     def floordiv(self, other: Any) -> UnifiedExpr:
         divisor = self._unwrap(other)
@@ -2081,7 +2089,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
     def columns(self) -> list[str]:
         if _is_datafusion_df(self._df):
             return [field.name for field in self._df.schema()]
-        if hasattr(self._df, "collect_schema"):
+        if _is_polars_df(self._df):
             return self._df.collect_schema().names()
         return list(self._df.columns)
 
@@ -2426,7 +2434,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         )
 
         all_temp_cols = temp_cols_left + [f"{c}{suffix}" if c in temp_cols_right else c for c in temp_cols_right]
-        result_cols = result.collect_schema().names() if hasattr(result, "collect_schema") else list(result.columns)
+        result_cols = result.collect_schema().names() if _is_polars_df(result) else list(result.columns)
         for temp_col in temp_cols_right:
             if f"{temp_col}{suffix}" in result_cols:
                 all_temp_cols.append(f"{temp_col}{suffix}")
@@ -2537,15 +2545,7 @@ class UnifiedLazyFrame(Generic[DF, Expr]):
         if _is_pyspark_df(self._df):
             result = self._df
             for expr in unwrapped:
-                col_name = None
-                try:
-                    if hasattr(expr, "_jc"):
-                        expr_str = str(expr._jc.toString())
-                        if " AS " in expr_str:
-                            col_name = expr_str.split(" AS ")[-1].strip("`")
-                except Exception:
-                    pass
-
+                col_name = _pyspark_output_name(expr) if " AS " in str(expr) else None
                 result = result.withColumn(col_name, expr) if col_name else result.select("*", expr)
         elif _is_polars_df(self._df):
             result = self._df.with_columns(*unwrapped)

@@ -330,3 +330,28 @@ def test_a_missing_quantity_does_not_turn_a_product_into_a_float(engine: str, so
     total = materialize((lines["quantity"] * lines["price"]).sum())
 
     assert (type(total), total) == (Decimal, 3 * LARGE)
+
+
+def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
+    from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
+
+    class ConnectFrame:
+        __module__ = "pyspark.sql.connect.dataframe"
+        columns = ["amount"]
+
+        def __getattr__(self, name: str) -> object:
+            return object()
+
+    assert UnifiedLazyFrame(ConnectFrame(), None).columns == ["amount"]
+
+
+@pytest.mark.parametrize(
+    ("described", "name"),
+    [("avg(x) AS agg1", "agg1"), ("CAST(x AS DOUBLE) AS `total sum`", "total sum"), ("amount", "amount")],
+)
+def test_a_spark_column_reports_its_output_name(described: str, name: str) -> None:
+    from benchbox.platforms.dataframe.unified_frame import _pyspark_output_name
+
+    column = type("Column", (), {"__str__": lambda self: f"Column<'{described}'>"})()
+
+    assert _pyspark_output_name(column) == name
