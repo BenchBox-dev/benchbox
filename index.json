@@ -50663,6 +50663,22 @@
       "status": "done",
       "title": "Restore nightly T3 signal and quiet false alarms (umbrella)"
     },
+    "nightly-remediation-closure-20261228": {
+      "claim": null,
+      "needs": [
+        "scheduled-incident-remediation-ownership-20261228",
+        "soundness-current-gap-disposition-20261228",
+        "soundness-gap-issues-have-no-owner-or-deadline-20261112",
+        "nightly-cross-engine-execution-20261227",
+        "release-canary-5488-recovery-20261228",
+        "release-canary-spark-jdk-20261227",
+        "scheduled-evidence-producer-verification-20261216",
+        "nightly-cleanup-post-merge-verification-20261209"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Verify every automated incident has an owner and the scheduled work actually ran"
+    },
     "nightly-remediation-housekeeping-20261117": {
       "claim": null,
       "needs": [],
