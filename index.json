@@ -50066,7 +50066,7 @@
     "native-manifest-builder-single-path-20261221": {
       "claim": null,
       "needs": [
-        "native-shared-open-table-readers-and-resolver-20261226"
+        "native-part-contract-compatibility-20261228"
       ],
       "priority": "low",
       "status": "open",

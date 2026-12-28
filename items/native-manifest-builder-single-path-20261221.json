@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Ordinary and part-set manifests for the twelve supported benchmarks at SF 0.01 are equal apart from the part_set record and timestamps (test), and both are produced by the same builder (no second assembly of table entries or benchmark metadata remains in native_parts.py).",
-    "Existing ordinary manifests are byte-identical before and after for TPC-H and TPC-DS at SF 0.01 (test or recorded diff); part-set load-protection and verification tests pass unchanged.",
-    "Merged PR with required CI and hosted review."
+    "Use one shared path for source metadata, benchmark metadata and entries. Preserve ordinary manifest bytes and pre-existing verified sets. Compare applicable logical content and metadata, not different layouts as serialized documents. Exercise the existing twelve benchmark cases without a new format cross product.",
+    "Reuse the writer digest for freshly staged delimited output rather than reading it again; retain independent final digest verification. Preserve seeded TSBS, skew configuration, dialects, provenance, table snapshots and per-file metadata.",
+    "Keep existing verification and protection cases green; merge with required CI and hosted review."
   ],
-  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.",
+  "context": "Source: MultipartRedTeam finding 3 (2026-12-20), not addressed by BenchBox #5167.\n\n2026-12-26: Consolidated into native-shared-open-table-readers-and-resolver-20261226. Close together when that PR merges.\n\nThe 28 December owner decision supersedes blanket byte equality across different layouts. Reader and upload work remains independently tracked; it does not implement the manifest fix or gate this refactor. Compatibility must land first.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -16,7 +16,7 @@
       "text": "Preserve both stored formats. Share manifest construction and verify unchanged ordinary bytes, unchanged existing verified part sets, and matching data and applicable metadata across all twelve. Explain how parallel output and file counts work for the other ten benchmarks. Do not force layouts to match by invalidating existing data."
     }
   ],
-  "description": "## Problem\nPart-set verification (benchbox/core/native_parts.py, _benchmark_metadata and _manifest_document) assembles a native manifest separately from the ordinary generators (benchbox/utils/native_datagen.py). The multipart adversarial review flagged the duplication: a field added on one side (dialect, source provenance, layout identity) can be missed on the other, and a verified part set would then load differently from an ordinary run. Tests compare the two outputs for twelve benchmarks today, so no defect is known.\n\n## Outcome\nOne function builds the manifest entries and benchmark metadata; ordinary generation and part-set verification both call it.\n\n## Decision gates\n- If unifying would change any existing manifest byte for ordinary runs, stop and report the field; do not change published identities.\n- Do this together with native-tpc-manifest-csv-dialect-metadata-20261208 if that item is in progress, so dialect fields are added once.\n\n## Guardrails\nPreflighted worktree; no behaviour change for the qualified part-set matrix; merge only with required CI and hosted review.",
+  "description": "Share native manifest construction and per-file metadata instead of rebuilding it in native_parts.py. Extend _add_native_manifest_entry and preserve separate stored envelopes and table commit semantics. Gate: do not weaken exact path and provenance checks or rewrite existing caches. A separate approved change governs new CoffeeShop Iceberg output only.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -48,6 +48,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "bc84feed35eb4795be9e76d7cbc6128a",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:28:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f362d07245849e2b7fbb419b4a6ad84",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
