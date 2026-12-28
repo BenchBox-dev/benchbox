@@ -443,27 +443,50 @@ def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path)
     assert _generations(tmp_path) == _current(tmp_path, "iceberg")
 
 
-def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path, monkeypatch) -> None:
-    from benchbox.utils import organized_publication
+def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
 
+    root = tmp_path / "shared"
     config = _config("ssb", "delta")
-    _generate(config, tmp_path)
-    old = _current(tmp_path, "delta")
-    reader = _benchmark(config, tmp_path)
-    with monkeypatch.context() as patch:
-        patch.setattr(organized_publication.os, "access", lambda path, mode: False)
-        organized_publication.hold_generations(reader, tmp_path, _manifest(tmp_path))
+    _generate(config, root)
+    old = _current(root, "delta")
+    readers = [_benchmark(config, root) for _ in range(2)]
+    lock = root.with_name(".shared.parts.lock")
+    lock.chmod(0o444)
+    root.chmod(0o555)
+    try:
+        for reader in readers:
+            hold_generations(reader, root, _manifest(root))
+        del reader
+    finally:
+        root.chmod(0o755)
+        lock.chmod(0o644)
 
-    folder = next(iter(old))
-    prefix = organized_publication._lease_prefix(folder.relative_to(tmp_path).as_posix())
-    foreign = tmp_path / ".benchbox-leases" / f"{prefix}.notes.lock"
-    foreign.write_bytes(b"keep")
-    _generate(_config("ssb", "iceberg"), tmp_path)
-    assert old <= _generations(tmp_path)
-    del reader
-    organized_publication.remove_superseded_tables(tmp_path)
-    assert not old & _generations(tmp_path)
-    assert foreign.read_bytes() == b"keep"
+    _generate(_config("ssb", "iceberg"), root)
+    assert old <= _generations(root)
+    readers.pop()
+    remove_superseded_tables(root)
+    assert old <= _generations(root)
+    readers.clear()
+    remove_superseded_tables(root)
+    assert not old & _generations(root)
+
+
+@pytest.mark.parametrize("alias", ["link", "parent"])
+def test_generation_through_a_dataset_alias_uses_the_actual_table_directory(tmp_path: Path, alias: str) -> None:
+    root = tmp_path / "dataset"
+    root.mkdir()
+    if alias == "link":
+        output = tmp_path / "link"
+        output.symlink_to(root, target_is_directory=True)
+    else:
+        child = tmp_path / "child"
+        child.mkdir()
+        output = child / ".." / root.name
+    _generate(_config("ssb", "delta"), output)
+    assert _current(root, "delta") == _generations(root)
+    customer = next(folder for folder in _current(root, "delta") if folder.name == "customer")
+    assert _read(customer, "delta").num_rows == 300
 
 
 @pytest.mark.parametrize("damage", ["renamed", "same_size", "link"])

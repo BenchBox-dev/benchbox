@@ -614,13 +614,13 @@ def _write_open_table(
     recorded: NativeTableFile | None = None,
 ) -> NativeTableFile:
     if recorded is not None and not _damaged_files(recorded.path, recorded.data_files):
-        leases.hold(dataset_dir, recorded.path, require_directory=True)
+        leases.hold(dataset_dir, recorded.path)
         return recorded
     path = output_dir / table
     module = load_benchbox_datagen()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    root = path.parent.resolve() / table
-    leases.hold(dataset_dir, root)
+    path.mkdir(parents=True, exist_ok=True)
+    leases.hold(dataset_dir, path)
+    root = path.resolve()
     record_generation(dataset_dir, root)
     receipt = module.stage_table(
         benchmark.strip().lower(),

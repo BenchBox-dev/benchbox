@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
 import re
 import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path, PurePosixPath
-from tempfile import NamedTemporaryFile, TemporaryDirectory, gettempdir
+from tempfile import TemporaryDirectory
 from typing import Any
+from weakref import finalize
 
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
@@ -29,7 +29,6 @@ from benchbox.utils.part_publication import publication_lock, publish_json
 logger = logging.getLogger(__name__)
 
 STAGING_PREFIX = ".organized-"
-_LEASES = ".benchbox-leases"
 _GENERATION_FORMATS = ("delta", "iceberg")
 _STAGING_OWNER = ".owner"
 _STAGING_MOVES = ".moves.json"
@@ -250,15 +249,22 @@ def _publish_conversion(
             os.replace(outputs[name], target)
         else:
             os.link(outputs[name], target)
-    if table_format == "delta" or (table_format == "iceberg" and _leased(directory.parent, directory.name)):
-        if previous:
-            publish_json(record, document)
-        written.update(files)
-    else:
-        _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
-        publish_json(record, {"table": directory.name, "files": incoming})
+    with ExitStack() as locks:
+        if _retain_conversion_files(locks, directory, table_format):
+            if previous:
+                publish_json(record, document)
+            written.update(files)
+        else:
+            _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
+            publish_json(record, {"table": directory.name, "files": incoming})
     written.update(incoming)
     written.add(record.name)
+
+
+def _retain_conversion_files(locks: ExitStack, directory: Path, table_format: str) -> bool:
+    if table_format == "delta":
+        return True
+    return table_format == "iceberg" and not _lock_generation(locks, directory, exclusive=True)
 
 
 def _remove_stale_conversion_files(
@@ -512,26 +518,57 @@ def publish_staged_tables(
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 
+def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool:
+    if os.name == "nt":
+        from _winapi import CloseHandle, CreateFile
+
+        delete_access = 0x10000
+        share_read_write = 3
+        share_delete = 4
+        open_existing = 3
+        backup_semantics = 0x02000000
+        try:
+            handle = CreateFile(
+                str(folder),
+                delete_access if exclusive else 0,
+                share_read_write | (share_delete if exclusive else 0),
+                0,
+                open_existing,
+                backup_semantics,
+                0,
+            )
+        except PermissionError:
+            return False
+        locks.callback(CloseHandle, handle)
+        return True
+
+    import fcntl
+
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    locks.callback(os.close, fd)
+    mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+    try:
+        fcntl.flock(fd, mode | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return folder.exists() and os.path.samestat(os.fstat(fd), folder.stat())
+
+
 class GenerationLeases:
     def __init__(self) -> None:
-        self._files: list[AbstractContextManager[Any]] = []
+        self._locks = ExitStack()
+        finalize(self, self._locks.close)
 
-    def hold(self, output_dir: Path, folder: Path, *, require_directory: bool = False) -> None:
-        from benchbox.utils.host_lock import try_lock
-
-        name = folder.absolute().relative_to(output_dir.absolute()).as_posix()
-        with _publication(output_dir):
-            if _folder_name(output_dir, folder) != name or (require_directory and not folder.is_dir()):
-                raise DatagenBackendError(f"Table folder changed before it could be locked: {folder}. Retry the run.")
-            leases = output_dir / _LEASES if os.access(output_dir, os.W_OK) else _local_lease_folder(output_dir)
-            if leases.is_symlink():
-                raise DatagenBackendError(f"Refusing a symlinked lock folder: {leases}")
-            leases.mkdir(exist_ok=True)
-            lease = NamedTemporaryFile(dir=leases, prefix=f"{_lease_prefix(name)}.", suffix=".lock")
-            if not try_lock(lease.fileno()):
-                lease.close()
-                raise DatagenBackendError(f"Cannot lock the table folder in use: {folder}")
-            self._files.append(lease)
+    def hold(self, output_dir: Path, folder: Path) -> None:
+        relative = folder.relative_to(output_dir)
+        if ".." in relative.parts or folder.resolve() != output_dir.resolve() / relative:
+            raise DatagenBackendError(f"Refusing a linked table folder: {folder}")
+        try:
+            if _lock_generation(self._locks, folder, exclusive=False):
+                return
+        except FileNotFoundError:
+            pass
+        raise DatagenBackendError(f"Table folder changed before it could be locked: {folder}. Retry the run.")
 
 
 def hold_generations(owner: Any, output_dir: Path, manifest: Mapping[str, Any]) -> None:
@@ -547,42 +584,12 @@ def hold_generations(owner: Any, output_dir: Path, manifest: Mapping[str, Any]) 
     if folders:
         leases = GenerationLeases()
         for folder in folders:
-            leases.hold(output_dir, folder, require_directory=True)
+            leases.hold(output_dir, folder)
         owner._generation_leases = leases
 
 
 def _folder_name(output_dir: Path, folder: Path) -> str:
     return folder.resolve().relative_to(output_dir.resolve()).as_posix()
-
-
-def _local_lease_folder(output_dir: Path) -> Path:
-    return Path(gettempdir()) / f"benchbox-{_lease_prefix(str(output_dir.resolve()))}.leases"
-
-
-def _lease_prefix(name: str) -> str:
-    return hashlib.sha256(name.encode()).hexdigest()[:24]
-
-
-def _leased(output_dir: Path, name: str) -> bool:
-    from benchbox.utils.host_lock import try_lock, unlock
-
-    pattern = f"{_lease_prefix(name)}.*.lock"
-    for leases in (output_dir / _LEASES, _local_lease_folder(output_dir)):
-        if leases.is_symlink():
-            return True
-        for path in leases.glob(pattern):
-            if path.is_symlink():
-                return True
-            try:
-                with path.open("r+b") as lease:
-                    if not try_lock(lease.fileno()):
-                        return True
-                    unlock(lease.fileno())
-            except FileNotFoundError:
-                continue
-            except PermissionError:
-                return True
-    return False
 
 
 def _read_generations(output_dir: Path) -> dict[str, Any] | None:
@@ -661,9 +668,15 @@ def remove_superseded_tables(output_dir: Path) -> None:
                 name = folder.relative_to(output_dir).as_posix()
                 if any(path == name or path.startswith(f"{name}/") or name.startswith(f"{path}/") for path in listed):
                     continue
-                if _leased(output_dir, name):
-                    continue
-                if _remove_proven(output_dir, folder, (record or {}).get(name)):
+                with ExitStack() as locks:
+                    if (
+                        not folder.is_dir()
+                        or folder.is_symlink()
+                        or not _lock_generation(locks, folder, exclusive=True)
+                    ):
+                        continue
+                    removed = _remove_proven(output_dir, folder, (record or {}).get(name))
+                if removed:
                     if not any(folder.parent.iterdir()):
                         folder.parent.rmdir()
                 else:
