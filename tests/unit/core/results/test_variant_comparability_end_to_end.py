@@ -42,6 +42,8 @@ def _write_bundle(
     deployment: dict | None = None,
     engine: str | None = None,
     gateway: str | None = None,
+    table_mode: str | None = None,
+    external_format: str | None = None,
     query_ms: float = 100.0,
     timestamp: datetime | None = None,
 ) -> Path:
@@ -62,6 +64,7 @@ def _write_bundle(
         failed_queries=0,
         platform_info=platform_info,
         platform_deployment=deployment,
+        execution_metadata={"run_config": {"table_mode": table_mode, "external_format": external_format}},
         query_results=[
             QueryExecution(query_id="Q1", status="SUCCESS", execution_time_ms=query_ms),
             QueryExecution(query_id="Q2", status="SUCCESS", execution_time_ms=query_ms * 2),

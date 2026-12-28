@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -146,6 +147,156 @@ def _with_bare_origin(tmp_path: Path) -> Path:
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "--quiet", "--bare", str(origin))
     return _repo(tmp_path, str(origin))
+
+
+@pytest.mark.parametrize("state", ["pending", "success", "error", "failure"])
+def test_restart_refuses_an_existing_report_and_names_the_wait_command(tmp_path, monkeypatch, capsys, state):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo: [])
+    monkeypatch.setattr(handoff, "create_session", lambda *args: pytest.fail("duplicate session"))
+    head = _git(repo, "rev-parse", "HEAD")
+    handoff.push_report(head, f"{state}: previous session")
+    before = handoff.read_report(head)
+    assert handoff.main(["start"]) == 2
+    assert f"make cloud-handoff ACTION=wait SHA={head}" in capsys.readouterr().err
+    assert handoff.read_report(head) == before
+
+
+def test_immediate_final_survives_late_pending_and_failed_retry_push(tmp_path, monkeypatch, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo: [])
+    monkeypatch.setattr(handoff, "prepare_clone", lambda *args: repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    handoff.push_report(head, "error: earlier session")
+    assert handoff.wait(head, 1, 0) == 1
+    capsys.readouterr()
+
+    def complete(*args):
+        handoff.push_report(head, "failure: immediate result")
+        return "session_01AB"
+
+    monkeypatch.setattr(handoff, "create_session", complete)
+    assert handoff.main(["start"]) == 2
+    assert "do not start another one" in capsys.readouterr().err
+    assert handoff.wait(head, 1, 0) == 1
+    out = capsys.readouterr().out
+    assert "immediate result" in out and "earlier session" not in out
+
+
+def test_wait_does_not_delete_a_successor_or_lose_success(tmp_path, monkeypatch, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "success: PR #12 opened")
+    ref = handoff.REPORT_REF.format(sha=SHA)
+
+    def replace(*args):
+        _git(repo, "push", "origin", "--delete", ref)
+        handoff.push_report(SHA, "pending: next session")
+
+    monkeypatch.setattr(handoff, "opened_pr_problem", replace)
+    assert handoff.wait(SHA, 1, 0) == 0
+    captured = capsys.readouterr()
+    assert "PR #12 opened" in captured.out and "warning: could not remove" in captured.err
+    assert handoff.read_report(SHA)[1] == "pending: next session"
+
+
+@pytest.fixture
+def wait_clock(monkeypatch):
+    clock = SimpleNamespace(now=0.0)
+
+    def advance(seconds):
+        clock.now += seconds
+
+    monkeypatch.setattr(handoff, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(handoff, "sleep", advance)
+    return clock
+
+
+def test_missing_report_wait_announces_sha_and_stops_at_grace(monkeypatch, capsys, wait_clock):
+    def missing(sha):
+        if wait_clock.now == 0:
+            assert sha in capsys.readouterr().out
+
+    monkeypatch.setattr(handoff, "read_report", missing)
+    assert handoff.wait(SHA, 90, 200) == 3
+    assert wait_clock.now == 300
+    out = capsys.readouterr().out
+    assert SHA in out and "wrong commit" in out and "already consumed" in out
+
+
+def test_remote_failure_does_not_count_as_absence(tmp_path, monkeypatch, capsys, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: eventually visible")
+    read = handoff.read_report
+    events = iter([None, handoff.HandoffError("network down"), None, read(SHA)])
+
+    def poll(sha):
+        event = next(events)
+        if isinstance(event, Exception):
+            raise event
+        return event
+
+    monkeypatch.setattr(handoff, "read_report", poll)
+    assert handoff.wait(SHA, 90, 200) == 1
+    captured = capsys.readouterr()
+    assert "network down" in captured.err and "eventually visible" in captured.out
+
+
+def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, capsys):
+    def slow_remote(sha):
+        handoff._run([sys.executable, "-c", "import time; time.sleep(5)"])
+
+    monkeypatch.setattr(handoff, "read_report", slow_remote)
+    assert handoff.wait(SHA, 0.001, 60) == 3
+    captured = capsys.readouterr()
+    assert "exceeded the wait deadline" in captured.err
+    assert "wrong commit" not in captured.out
+
+
+def test_hung_read_leaves_time_to_recover_a_final_report(tmp_path, monkeypatch, capsys, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: recovered result")
+    read = handoff.read_report
+
+    def hang_once(sha):
+        monkeypatch.setattr(handoff, "read_report", read)
+        wait_clock.now += 46
+        return read(sha)
+
+    monkeypatch.setattr(handoff, "read_report", hang_once)
+    assert handoff.wait(SHA, 1, 60) == 1
+    captured = capsys.readouterr()
+    assert "wait deadline reached" in captured.err and "recovered result" in captured.out
+
+
+def test_report_in_last_interval_still_gets_pr_validation_and_cleanup(tmp_path, monkeypatch, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    head_branch = _git(repo, "branch", "--show-current")
+    read = handoff.read_report
+    polls = []
+
+    def report(sha):
+        polls.append(wait_clock.now)
+        if len(polls) == 1:
+            return None
+        handoff.push_report(sha, "success: PR #12 opened")
+        wait_clock.now += 3
+        result = read(sha)
+        wait_clock.now = 61
+        return result
+
+    monkeypatch.setattr(handoff, "read_report", report)
+    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: late result", "", SHA, head_branch))
+    assert handoff.wait(SHA, 1, 60) == 0
+    assert len(polls) == 2 and 0 < polls[-1] < 60
+    assert read(SHA) is None
 
 
 def test_wait_returns_the_final_report_and_removes_its_branch(tmp_path: Path, monkeypatch, capsys) -> None:

@@ -31,7 +31,7 @@ from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
     resolve_datagen_backend,
 )
-from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, new_output_stamp
+from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, cache_staleness, new_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
     MANIFEST_FILENAME,
@@ -553,6 +553,33 @@ def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
         return _verify_locked(output_dir, publish=not locked)
 
 
+def _verification_identity(module: Any, reference: dict[str, Any]) -> dict[str, Any]:
+    benchmark, scale = reference["benchmark"], reference["scale_factor"]
+    expected = _identity(
+        module,
+        benchmark,
+        scale,
+        reference["parts"],
+        reference.get("seed"),
+        reference.get("table_format"),
+        reference.get("compression"),
+    )
+    writer = reference["generator_backend_version"]
+    installed = expected["generator_backend_version"]
+    if writer != installed:
+        if (
+            not isinstance(writer, str)
+            or not re.fullmatch(r"\d+\.\d+\.\d+", installed)
+            or not re.fullmatch(r"\d+\.\d+\.\d+", writer)
+            or writer.rpartition(".")[0] != installed.rpartition(".")[0]
+            or cache_staleness(benchmark, reference, scale=scale, release=installed)
+        ):
+            raise PartSetError(f"Cannot verify parts from benchbox-datagen {writer} with {installed}")
+        expected["generator_backend_version"] = writer
+        expected[EVIDENCE_CLASS_FIELD] = reference[EVIDENCE_CLASS_FIELD]
+    return expected
+
+
 def _verify_locked(output_dir: Path, *, publish: bool) -> Path:
     problems: list[str] = []
     stamps, raw_stamps = _read_stamps(output_dir, problems)
@@ -566,15 +593,7 @@ def _verify_locked(output_dir: Path, *, publish: bool) -> Path:
         if not problems:
             problems += _boundary_problems(module, reference)
         if not problems:
-            expected = _identity(
-                module,
-                reference["benchmark"],
-                reference["scale_factor"],
-                reference["parts"],
-                reference.get("seed"),
-                reference.get("table_format"),
-                reference.get("compression"),
-            )
+            expected = _verification_identity(module, reference)
             if table_format := reference.get("table_format"):
                 check_table_request(table_format, reference["compression"])
             if any(any(s.get(k) != v or k not in s for k, v in expected.items()) for _, s in stamps):
