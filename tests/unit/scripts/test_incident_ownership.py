@@ -105,7 +105,6 @@ def test_recovery_requires_the_actual_successful_attempt(monkeypatch, change):
             "docker-integration-live",
         ),
         ("docker-integration", "docker-integration", "Scheduled Docker integration", "docker-integration"),
-        ("trunk-uat", "trunk-uat", "Scheduled Trunk UAT", "trunk-uat"),
         (
             "tpcds-official-qualification",
             "tpcds-official-qualification",
@@ -123,6 +122,31 @@ def test_companion_reports_verify_the_actual_workflow(monkeypatch, name, label, 
     assert ownership.recovery(issue, events) is None
     run["path"] = f".github/workflows/{name}.yml"
     assert ownership.recovery(issue, events) == URL
+
+
+def test_trunk_recovery_uses_the_attempts_tested_source_even_when_develop_moved(monkeypatch):
+    issue, events, run = recovery_evidence()
+    issue["labels"] = [{"name": "incident:trunk-uat-red"}]
+    events[0]["body"] = f"Scheduled Trunk UAT passed at {SHA}: {URL}\n<!-- trunk-uat-recovery: {SHA} -->"
+    run.update(path=".github/workflows/trunk-uat.yml", head_sha="9" * 40)
+    name = "Report scheduled trunk UAT result | incidents action=run source="
+    report = {"name": name + SHA, "conclusion": "success"}
+    listing = {"total_count": 1, "jobs": [report]}
+    responses = {"actions/runs/121": run, "actions/runs/121/attempts/1/jobs?per_page=100": listing}
+    monkeypatch.setattr(ownership, "github", responses.__getitem__)
+    assert ownership.recovery(issue, events) == URL
+    report["name"] = name + run["head_sha"]
+    assert ownership.recovery(issue, events) is None
+    report["name"] = name.replace("action=run", "action=defer") + SHA
+    assert ownership.recovery(issue, events) is None
+    report.update(name=name + SHA, conclusion="skipped")
+    assert ownership.recovery(issue, events) is None
+    report["conclusion"] = "success"
+    listing["total_count"] = 2
+    with pytest.raises(RuntimeError, match="Incomplete"):
+        ownership.recovery(issue, events)
+    listing["jobs"].append(report)
+    assert ownership.recovery(issue, events) is None
 
 
 def test_staleness_check_requires_its_own_specific_healthy_receipt(monkeypatch):

@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from scripts.incident_response import GAP, REPOSITORY, Record, github, last_opening, overdue, timeline
-from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, OWNER, REPORTS
+from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, OWNER, REPORTS, _report_job, _source
 
 REMOTE = f"https://github.com/{REPOSITORY}.git"
 PREFIX = "github-incident-"
@@ -193,18 +193,27 @@ def recovery(issue: Record, events: list[Record]) -> str | None:
     if not target:
         return None
     run = github(f"actions/runs/{target[1]}")
-    if (
+    attempt = int(target[2] or 1)
+    if not (
         run["path"] == f".github/workflows/{workflow}.yml"
         and run["event"] == "schedule"
         and run["head_branch"] == "develop"
-        and (sha is None or run["head_sha"].startswith(sha))
         and run["status"] == "completed"
         and run["conclusion"] == "success"
-        and run["run_attempt"] == int(target[2] or 1)
+        and run["run_attempt"] == attempt
         and last_opening(issue, events)["created_at"] <= run["created_at"] <= receipt["created_at"]
     ):
-        return url
-    return None
+        return None
+    if workflow == "trunk-uat":
+        listing = github(f"actions/runs/{target[1]}/attempts/{attempt}/jobs?per_page=100")
+        if listing["total_count"] != len(listing["jobs"]):
+            raise RuntimeError("Incomplete Trunk UAT attempt inventory")
+        report = _report_job(workflow, listing["jobs"])
+        if report.get("conclusion") != "success" or " action=run " not in report["name"] or _source(report) != sha:
+            return None
+    elif sha is not None and not run["head_sha"].startswith(sha):
+        return None
+    return url
 
 
 def _untouched(task: Record, scope: Record) -> bool:
