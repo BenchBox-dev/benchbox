@@ -56,6 +56,10 @@ uat-package:
 
 UAT_BRING_UP_KNOWN_PLATFORMS := cedardb clickhouse-server databend doris influxdb lakesail pg-duckdb pg-mooncake postgresql presto questdb singlestore starrocks timescaledb trino velox
 
+define uat_switch
+case "$${$(1):-}" in 1) set -- "$$@" $(2) ;; 0|false|'') ;; *) echo "$(1) must be 1, 0, false or empty" >&2; exit 2 ;; esac
+endef
+
 .PHONY: uat-bring-up
 uat-bring-up:
 	$(if $(strip $(PLATFORM)),$(if $(filter $(PLATFORM),$(UAT_BRING_UP_KNOWN_PLATFORMS)),,$(error unknown platform '$(PLATFORM)'; supported: $(UAT_BRING_UP_KNOWN_PLATFORMS))),)
@@ -63,13 +67,15 @@ uat-bring-up:
 		echo "Usage: make uat-bring-up PLATFORM=<name> [TIMEOUT_S=300] [DRY_RUN=1] [BENCHMARK_RUNS_DIR=~/Developer/benchmark_runs] [DOWN=1 [REMOVE_VOLUMES=1]]" >&2; \
 		exit 2; \
 	fi
-	@uv run --no-sync -- python scripts/uat-bring-up/uat_bring_up.py \
+	@set --; \
+	$(call uat_switch,DOWN,--down); \
+	$(call uat_switch,REMOVE_VOLUMES,$(if $(filter 1,$(value DOWN)),--remove-volumes)); \
+	$(call uat_switch,DRY_RUN,--dry-run); \
+	uv run --no-sync -- python scripts/uat-bring-up/uat_bring_up.py \
 		--platform "$${PLATFORM:-}" \
 		$(if $(TIMEOUT_S),--timeout-s "$${TIMEOUT_S:-}",) \
 		$(if $(BENCHMARK_RUNS_DIR),--benchmark-runs-dir "$${BENCHMARK_RUNS_DIR:-}",) \
-		$(if $(DOWN),--down,) \
-		$(if $(DOWN),$(if $(REMOVE_VOLUMES),--remove-volumes,),) \
-		$(if $(DRY_RUN),--dry-run,)
+		"$$@"
 
 .PHONY: uat-prepull
 uat-prepull:
@@ -78,19 +84,21 @@ uat-prepull:
 		echo "Usage: make uat-prepull PLATFORM=<name> [PREPULL_TIMEOUT_S=900] [DRY_RUN=1]" >&2; \
 		exit 2; \
 	fi
-	@uv run --no-sync -- python scripts/uat-bring-up/uat_bring_up.py \
+	@set --; $(call uat_switch,DRY_RUN,--dry-run); \
+	uv run --no-sync -- python scripts/uat-bring-up/uat_bring_up.py \
 		--platform "$${PLATFORM:-}" \
 		--prepull-only \
 		$(if $(PREPULL_TIMEOUT_S),--prepull-timeout-s "$${PREPULL_TIMEOUT_S:-}",) \
-		$(if $(DRY_RUN),--dry-run,)
+		"$$@"
 
-.PHONY: uat-docker-cleanup
-uat-docker-cleanup:
-	@uv run --no-sync -- python -m tests.uat._cli docker-cleanup \
+.PHONY: uat-docker-cleanup uat-docker-cleanup-confirm-max
+uat-docker-cleanup uat-docker-cleanup-confirm-max:
+	@set --; $(call uat_switch,APPLY,--apply); \
+	uv run --no-sync -- python -m tests.uat._cli docker-cleanup \
 		$(if $(ENGINE),--engine "$${ENGINE:-}",) \
 		$(if $(MODE),--mode "$${MODE:-}",) \
 		$(if $(PREFIX),--prefix $(call shell_quote,$(PREFIX)),) \
-		$(if $(APPLY),--apply,)
+		$(if $(filter uat-docker-cleanup-confirm-max,$@),--confirm-max,) "$$@"
 
 .PHONY: uat-sweep
 uat-sweep:
@@ -98,10 +106,11 @@ uat-sweep:
 		echo "Usage: make uat-sweep CONFIG=<path> [PLATFORMS=<a,b>] [SCALE_OVERRIDE=<scale>] [DRY_RUN=1]" >&2; \
 		exit 2; \
 	fi
-	@uv run --no-sync -- python -m tests.uat._cli sweep --config "$${CONFIG:-}" \
+	@set --; $(call uat_switch,DRY_RUN,--dry-run); \
+	uv run --no-sync -- python -m tests.uat._cli sweep --config "$${CONFIG:-}" \
 		$(if $(PLATFORMS),--platforms "$${PLATFORMS:-}",) \
 		$(if $(SCALE_OVERRIDE),--scale-override "$${SCALE_OVERRIDE:-}",) \
-		$(if $(DRY_RUN),--dry-run,)
+		"$$@"
 
 .PHONY: uat-smoke
 uat-smoke:
@@ -137,7 +146,8 @@ uat-execute:
 		echo "Usage: make uat-execute CONFIG=<path>" >&2; \
 		exit 2; \
 	fi
-	@uv run --no-sync -- python -m tests.uat._cli execute \
+	@set --; $(call uat_switch,NO_CLEANUP,--no-cleanup); \
+	uv run --no-sync -- python -m tests.uat._cli execute \
 		--config "$${CONFIG:-}" \
 		$(if $(DATABASES_ROOT),--databases-root "$${DATABASES_ROOT:-}",) \
-		$(if $(NO_CLEANUP),--no-cleanup,)
+		"$$@"

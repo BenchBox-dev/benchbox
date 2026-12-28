@@ -37,6 +37,44 @@ def _fake_commands(directory: Path, body: str = "exit 0") -> Path:
     return directory
 
 
+@pytest.mark.parametrize(
+    ("target", "args", "switch", "flag"),
+    [
+        ("uat-docker-cleanup", (), "APPLY", "--apply"),
+        ("uat-bring-up", ("PLATFORM=doris",), "DOWN", "--down"),
+        ("uat-bring-up", ("PLATFORM=doris", "DOWN=1"), "REMOVE_VOLUMES", "--remove-volumes"),
+        ("uat-bring-up", ("PLATFORM=doris",), "DRY_RUN", "--dry-run"),
+        ("uat-prepull", ("PLATFORM=doris",), "DRY_RUN", "--dry-run"),
+        ("uat-sweep", ("CONFIG=x",), "DRY_RUN", "--dry-run"),
+        ("uat-execute", ("CONFIG=x",), "NO_CLEANUP", "--no-cleanup"),
+    ],
+)
+def test_uat_switches_require_an_explicit_one(target, args, switch, flag, tmp_path, monkeypatch):
+    fake_bin = _fake_commands(tmp_path / "bin", 'printf "%s\\n" "$@"')
+    monkeypatch.delenv(switch, raising=False)
+    for value in (None, "", "false", "0", "1"):
+        variables = [] if value is None else [f"{switch}={value}"]
+        result = _make(target, *args, *variables, fake_bin=fake_bin)
+        assert result.returncode == 0, result.stderr
+        assert (flag in result.stdout.splitlines()) == (value == "1"), (value, result.stdout)
+    for invalid in ("yes", "1 false"):
+        result = _make(target, *args, f"{switch}={invalid}", fake_bin=fake_bin)
+        assert result.returncode != 0 and switch in result.stderr
+        assert not result.stdout
+
+
+def test_max_confirmation_cannot_be_inherited(tmp_path, monkeypatch):
+    fake_bin = _fake_commands(tmp_path / "bin", 'printf "%s\\n" "$@"')
+    monkeypatch.setenv("CONFIRM_MAX", "1")
+    args = ("ENGINE=container", "MODE=max", "APPLY=1", "PREFIX=benchbox-uat-test")
+    ordinary = _make("uat-docker-cleanup", *args, fake_bin=fake_bin)
+    confirmed = _make("uat-docker-cleanup-confirm-max", *args, fake_bin=fake_bin)
+    assert ordinary.returncode == confirmed.returncode == 0
+    assert "--apply" in ordinary.stdout and "--prefix\nbenchbox-uat-test" in ordinary.stdout
+    assert "--confirm-max" not in ordinary.stdout
+    assert "--confirm-max" in confirmed.stdout
+
+
 @pytest.mark.parametrize("name", ["ZZZ", "PR", "TITLE", "name", "MAKEFILE_LIST", "MAKEOVERRIDES"])
 def test_make_syntax_in_a_variable_the_target_ignores_never_runs(name: str, tmp_path: Path) -> None:
     ran = tmp_path / "ran"

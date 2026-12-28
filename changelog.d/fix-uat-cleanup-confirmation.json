@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "UAT Make switches now treat 0, false and empty values as off. Only 1 enables a switch. Apple container cleanup in max mode requires a separate confirmation because it can delete unrelated resources, including ones in use. Preview the plan without APPLY before using the uat-docker-cleanup-confirm-max target."
+    }
+  ]
+}
