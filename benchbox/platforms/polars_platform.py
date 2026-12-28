@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -288,7 +289,6 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self, benchmark, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         from benchbox.platforms.base.data_loading import DataSourceResolver
-        from benchbox.platforms.base.local_sources import FILE_FORMATS, exact_local_sources
 
         start_time = mono_time()
         self.log_operation_start("Data loading", f"mode: {self.execution_mode}")
@@ -305,7 +305,7 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             raise ValueError(f"No data files found in {data_dir}")
 
         if self.table_mode == "external":
-            data_source.tables = exact_local_sources(data_source.tables, platform="polars", formats=FILE_FORMATS)
+            data_source.tables = self._select_external_sources(benchmark, data_source.tables)
 
         table_stats = {}
         per_table_timings = {}
@@ -342,6 +342,11 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
         return table_stats, total_duration, per_table_timings
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        from benchbox.platforms.base.local_sources import FILE_FORMATS, exact_local_sources
+
+        return exact_local_sources(tables, platform="polars", formats=FILE_FORMATS)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

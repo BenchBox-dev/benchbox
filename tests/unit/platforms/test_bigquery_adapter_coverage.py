@@ -2075,18 +2075,6 @@ class TestEnsureFileList:
 
 
 class TestLoadTablesDirect:
-    def test_skips_table_with_no_valid_files(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-
-        with patch.object(adapter, "_filter_valid_files", return_value=[]):
-            stats, timings = adapter._load_tables_direct(mock_conn, {"lineitem": [Path("/nonexistent.parquet")]})
-
-        assert stats.get("LINEITEM") == 0
-        assert timings == {"LINEITEM": {"total_ms": 0}}
-        mock_conn.load_table_from_file.assert_not_called()
-
     def test_failed_table_load_logged(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
 

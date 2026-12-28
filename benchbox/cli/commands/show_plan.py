@@ -131,11 +131,12 @@ def show_plan(
             click.echo(json.dumps(plan.to_dict(), indent=2))
 
         elif output_format == "summary":
-            output = render_summary(plan)
+            output = render_summary(plan, VisualizationOptions(source_platform=results.platform))
             console.print(Panel(Text(output), title=Text(f"Query Plan Summary: {query_id}"), border_style="cyan"))
 
         else:
             options = VisualizationOptions(
+                source_platform=results.platform,
                 show_properties=not no_properties,
                 compact=compact,
                 max_depth=max_depth,
