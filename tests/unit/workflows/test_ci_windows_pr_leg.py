@@ -60,14 +60,13 @@ def test_worker_blocked_on_a_child_is_identified(tmp_path: Path) -> None:
         "from _benchbox_pytest_xdist_safety import _report_running_tests\n"
         "def pytest_configure(config):\n"
         "    if not hasattr(config, 'workerinput'):\n"
-        "        _report_running_tests(config, config.option.timeout)\n",
+        "        _report_running_tests(config, 0.1)\n",
         encoding="utf-8",
     )
     (tmp_path / "test_probe.py").write_text(
-        "import pytest, subprocess, sys\n"
-        "@pytest.mark.timeout(10)\n"
+        "import subprocess, sys\n"
         "def test_waiting_for_child():\n"
-        "    subprocess.run([sys.executable, '-c', 'import time; time.sleep(0.6)'], timeout=5, check=True)\n",
+        "    subprocess.run([sys.executable, '-c', 'import time; time.sleep(3)'], timeout=5, check=True)\n",
         encoding="utf-8",
     )
     result = subprocess.run(
@@ -80,7 +79,7 @@ def test_worker_blocked_on_a_child_is_identified(tmp_path: Path) -> None:
             "-p",
             "pytest_timeout",
             "-n1",
-            "--timeout=0.1",
+            "--timeout=1",
             "--timeout-method=thread",
             "--max-worker-restart=0",
             "-q",
@@ -98,8 +97,9 @@ def test_worker_blocked_on_a_child_is_identified(tmp_path: Path) -> None:
         timeout=30,
         check=False,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == pytest.ExitCode.TESTS_FAILED, result.stdout + result.stderr
     assert "[benchbox] Still running: test_probe.py::test_waiting_for_child" in result.stderr
+    assert "crashed while running" in result.stdout
 
 
 def test_windows_leg_runs_the_files_published_by_ci_paths() -> None:
