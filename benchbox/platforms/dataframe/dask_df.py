@@ -492,7 +492,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        return widen_decimals(dd.read_parquet(path, dataset={"partitioning": None}))
+        return widen_decimals(dd.read_parquet(path, dtype_backend="pyarrow", dataset={"partitioning": None}))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
