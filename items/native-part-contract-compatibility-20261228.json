@@ -3,6 +3,17 @@
     "A verified set from before this change still loads and re-verifies unchanged after a proven compatible patch; existing worker stamps stay intact.",
     "Mixed worker stamps, an unsupported release, changed cases or ranges, edited paths or tables, and missing receipts fail closed. A normal load does not reread full file contents."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T03:28:08Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
+      "text": "Allow re-verification across proven compatible patches only, retaining writer provenance, agreement among parts and strict rejection without evidence."
+    }
+  ],
   "description": "Problem: verifying against an installed patch compares its version as if it were part content. Use the established output contract, not a blanket version exception. Keep the original stamp provenance. Gate: retain exact file and table membership, worker agreement, source settings, boundary cases, digests and commit ownership. Never republish a table solely to change a version.\n\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "links": [
     "benchbox/core/native_parts.py",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ba8884f4c49a45cbb38634348ff015e4",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:28:08Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "6e9f4f99447d4df397d602d3166d2f1e",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
