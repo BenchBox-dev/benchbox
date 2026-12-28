@@ -107,3 +107,16 @@ def test_datafusion_divides_a_literal_quotient_once_as_duckdb_does(tmp_path):
     result = adapter.execute_query(context, query, "pct", benchmark_type="flightdata", validate_row_count=False)
 
     assert result["first_row"] == (duckdb.connect().execute("SELECT 100.0 * 2 / 3").fetchone()[0],)
+
+
+def test_datafusion_compares_a_rounded_quotient_with_an_amount(tmp_path):
+    adapter, context = _datafusion(tmp_path)
+    context.sql(
+        "CREATE TABLE shares (profit DECIMAL(15, 2), quantity DECIMAL(12, 0), listed DECIMAL(10, 2)) "
+        "AS VALUES (10.00, 3, 3.33), (20.00, 7, 2.90)"
+    ).collect()
+    query = "SELECT COUNT(*) FROM shares WHERE ROUND(profit / quantity, 2) < listed"
+
+    result = adapter.execute_query(context, query, "shares", benchmark_type="tpcds", validate_row_count=False)
+
+    assert result["first_row"] == (1,)

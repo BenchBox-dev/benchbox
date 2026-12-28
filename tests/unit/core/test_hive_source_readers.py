@@ -107,8 +107,8 @@ def test_data_vault_transform_reads_hive_partitioned_orders(tmp_path):
 
     satellite = Path(outputs["sat_order"]).read_text(encoding="utf-8")
     assert satellite.count("\n") == 2
-    assert "|F|1.5|1995-01-01|" in satellite
-    assert "|O|2.5|1995-01-01|" in satellite
+    assert "|F|1.50|1995-01-01|" in satellite
+    assert "|O|2.50|1995-01-01|" in satellite
 
 
 def test_read_primitives_loads_hive_partitioned_orders(tmp_path):

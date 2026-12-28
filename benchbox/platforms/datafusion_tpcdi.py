@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
-from benchbox.platforms.datafusion import DataFusionConnectionCompat, DataFusionCursorCompat
+from benchbox.platforms.datafusion import DECIMAL_LITERALS_SETTING, DataFusionConnectionCompat, DataFusionCursorCompat
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -94,6 +94,9 @@ class DataFusionTPCDIHooks(TPCDIHooks):
 
     def __init__(self) -> None:
         self._visibility_lock = Lock()
+
+    def prepare_session(self, connection: DataFusionConnectionCompat) -> None:
+        connection.execute(f"SET {DECIMAL_LITERALS_SETTING} = false")
 
     def visibility_session(self, connection: DataFusionConnectionCompat) -> _VisibilitySession:
         return _VisibilitySession(connection)
