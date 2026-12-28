@@ -18,7 +18,6 @@ from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION
 from benchbox.platforms.base.adapter import DriverIsolationCapability
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
 from benchbox.platforms.base.dataset_upload import (
-    directory_files,
     is_upload_location,
     refuse_ignored_sources,
     require_source_files,
@@ -28,6 +27,8 @@ from benchbox.platforms.base.external_objects import TABLE, VIEW
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.clickhouse import ClickHouseAdapter
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
 
@@ -449,13 +450,13 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         local_paths, listed_uris = self._normalize_external_file_inputs(file_paths)
         require_source_files(table, local_paths)
         cloud_uris = [uri for uri in listed_uris if uri.startswith(f"{scheme}://")]
-        iceberg_local = next((path for path in local_paths if (path / "metadata").is_dir()), None)
+        iceberg_local = next((path for path in local_paths if is_iceberg_directory(path)), None)
         parquet_locals = [(path, path.name) for path in local_paths if path.suffix.lower() == ".parquet"]
         iceberg_uris = [uri for uri in cloud_uris if "/metadata" in uri]
         parquet_uris = [uri for uri in cloud_uris if uri.lower().endswith(".parquet")]
         read: set[Path | str]
         if iceberg_local is not None:
-            source = "iceberg", directory_files(iceberg_local), str(iceberg_local)
+            source = "iceberg", [], str(iceberg_local)
             read = {path for path in local_paths if path.is_relative_to(iceberg_local)}
         elif iceberg_uris:
             root = iceberg_uris[0].split("/metadata", 1)[0] + "/"
@@ -473,6 +474,8 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 f"'{table}'. No supported sources were found."
             )
         refuse_ignored_sources(table, source[0], [path for path in (*local_paths, *listed_uris) if path not in read])
+        if iceberg_local is not None:
+            return "iceberg", live_table_files(iceberg_local, "iceberg"), str(iceberg_local)
         return source
 
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:

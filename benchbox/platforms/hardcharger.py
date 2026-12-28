@@ -25,7 +25,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
-from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.iceberg_layout import is_iceberg_directory, open_iceberg_directory
 from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -37,7 +37,6 @@ from .base.data_loading import (
     escape_sql_string_literal,
     is_delta_table_dir,
     open_delta_table,
-    open_iceberg_table,
     resolve_csv_dialect,
     validate_sql_identifier,
 )
@@ -172,13 +171,12 @@ class HardchargerIngestHandler(FileFormatHandler):
                     mode="append",
                 )
             if len(file_paths) == 1 and is_iceberg_directory(root):
-                with open_iceberg_table(root, validate_sql_identifier(name=table, context="table name")) as iceberg:
-                    source = iceberg.scan().to_arrow_batch_reader()
-                    return cursor.adbc_ingest(
-                        table_name=table,
-                        data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
-                        mode="append",
-                    )
+                source = open_iceberg_directory(root).scan().to_arrow_batch_reader()
+                return cursor.adbc_ingest(
+                    table_name=table,
+                    data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
+                    mode="append",
+                )
             batches = (
                 batch
                 for path in file_paths

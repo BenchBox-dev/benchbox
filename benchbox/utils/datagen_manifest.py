@@ -781,12 +781,9 @@ def iter_table_source_batches(fmt: str, paths: list[Path]) -> Iterator[Any]:
 
 
 def _iceberg_scan(table_dir: Path) -> Any:
-    from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+    from benchbox.utils.iceberg_layout import open_iceberg_directory
 
-    metadata = resolve_iceberg_metadata_file(table_dir)
-    if metadata is None:
-        raise FileNotFoundError(f"Iceberg metadata not found in {table_dir}")
-    return open_static_iceberg_table(metadata).scan()
+    return open_iceberg_directory(table_dir).scan()
 
 
 def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:

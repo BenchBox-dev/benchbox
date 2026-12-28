@@ -55,7 +55,7 @@ from benchbox.utils.file_format import (
     get_data_extension,
     has_trailing_delimiter,
 )
-from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+from benchbox.utils.iceberg_layout import open_iceberg_directory
 
 logger = logging.getLogger(__name__)
 
@@ -1128,13 +1128,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
     def _load_table_iceberg(self, connection: Any, table_name: str, table_path: Path) -> int:
         self.log_very_verbose(f"Loading Iceberg table for {table_name}: {table_path}")
-        try:
-            table = open_static_iceberg_table(resolve_iceberg_metadata_file(table_path))
-        except ImportError as e:
-            raise RuntimeError(
-                "Iceberg support requires the 'pyiceberg' package. "
-                "Install it with: uv add pyiceberg --optional table-formats"
-            ) from e
+        table = open_iceberg_directory(table_path)
         return self._register_arrow_table(connection, table_name, table.scan().to_arrow())
 
     def _register_arrow_table(self, connection: Any, table_name: str, arrow_table: Any) -> int:

@@ -4,7 +4,6 @@ import datetime
 import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from contextlib import contextmanager
 from logging import Logger
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -222,19 +221,17 @@ def _insert_batches(
     return rows_loaded
 
 
-@contextmanager
-def _open_table_batches(table_dir: Path, table_name: str) -> Iterator[Iterable[Any]]:
-    from benchbox.platforms.base.data_loading import is_delta_table_dir, open_delta_table, open_iceberg_table
+def _table_batches(table_dir: Path) -> Iterable[Any]:
+    from benchbox.platforms.base.data_loading import is_delta_table_dir, open_delta_table
+    from benchbox.utils.iceberg_layout import open_iceberg_directory
 
     if is_delta_table_dir(table_dir):
         from pyarrow.fs import LocalFileSystem, SubTreeFileSystem
 
         files = SubTreeFileSystem(str(table_dir.resolve()), LocalFileSystem())
         dataset = open_delta_table(table_dir).to_pyarrow_dataset(filesystem=files)
-        yield dataset.scanner(batch_size=_PARQUET_READ_ROWS).to_batches()
-        return
-    with open_iceberg_table(table_dir, table_name) as table:
-        yield _iceberg_batches_by_file(table.scan())
+        return dataset.scanner(batch_size=_PARQUET_READ_ROWS).to_batches()
+    return _iceberg_batches_by_file(open_iceberg_directory(table_dir).scan())
 
 
 def _iceberg_batches_by_file(scan: Any) -> Iterator[Any]:
@@ -264,9 +261,10 @@ def load_table_folder(
     *,
     columns: Sequence[tuple[str, str]],
 ) -> int:
-    with _open_table_batches(table_dir, qualified_table.rsplit(".", 1)[-1]) as batches:
-        rows = _rows_by_column_name(batches, [name for name, _ in columns], f"Table folder {table_dir.name}")
-        return _insert_batches(cursor, qualified_table, [type_name for _, type_name in columns], rows, None, typed=True)
+    rows = _rows_by_column_name(
+        _table_batches(table_dir), [name for name, _ in columns], f"Table folder {table_dir.name}"
+    )
+    return _insert_batches(cursor, qualified_table, [type_name for _, type_name in columns], rows, None, typed=True)
 
 
 def load_file_batches(

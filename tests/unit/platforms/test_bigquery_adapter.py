@@ -16,6 +16,7 @@ from benchbox.platforms.base import DriverIsolationCapability
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.utils.dialect_utils import unqualified_table_names
 from benchbox.utils.iceberg_layout import local_iceberg_location
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -586,9 +587,7 @@ class TestBigQueryAdapter:
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            iceberg_dir = Path(tmpdir) / "lineitem"
-            (iceberg_dir / "metadata").mkdir(parents=True)
-            (iceberg_dir / "metadata" / "v1.metadata.json").write_text("{}")
+            iceberg_dir, _ = write_open_table(Path(tmpdir) / "lineitem", "iceberg")
 
             with pytest.raises(ValueError, match="biglake_connection"):
                 adapter._external_table_sources("lineitem", [iceberg_dir])
@@ -1620,8 +1619,7 @@ class TestBigQuerySqlGenerationHelpers:
             adapter._external_table_sources("orders", paths)
 
     def test_a_local_delta_folder_beside_cloud_files_is_refused(self, dependencies_available, tmp_path):
-        (tmp_path / "orders" / "_delta_log").mkdir(parents=True)
-        (tmp_path / "orders" / "_delta_log" / "0.json").write_text("{}")
+        write_open_table(tmp_path / "orders", "delta")
         adapter = BigQueryAdapter(
             project_id="test-project",
             dataset_id="test_dataset",
@@ -1652,10 +1650,8 @@ class TestBigQuerySqlGenerationHelpers:
 
     def test_external_table_sources_requires_biglake_for_delta(self, dependencies_available):
         with tempfile.TemporaryDirectory() as tmpdir:
-            delta_dir = Path(tmpdir) / "orders_delta"
-            (delta_dir / "_delta_log").mkdir(parents=True)
-            (delta_dir / "_delta_log" / "00000000000000000000.json").write_text("{}")
-            (delta_dir / "part-000.parquet").write_text("parquet")
+            delta_dir, data_file = write_open_table(Path(tmpdir) / "orders_delta", "delta")
+            data_name = data_file.relative_to(delta_dir).as_posix()
 
             adapter = BigQueryAdapter(
                 project_id="test-project",
@@ -1674,7 +1670,7 @@ class TestBigQuerySqlGenerationHelpers:
         assert uris == []
         assert sorted(relative for _, relative in files) == [
             "_delta_log/00000000000000000000.json",
-            "part-000.parquet",
+            data_name,
         ]
 
     @patch("benchbox.platforms.bigquery.bigquery")

@@ -755,18 +755,12 @@ class FormatConversionOrchestrator:
             def count_rows(path: Path) -> int:
                 return pq.ParquetFile(path).metadata.num_rows
         elif target_format == "delta":
-            from deltalake import DeltaTable
-
-            def count_rows(path: Path) -> int:
-                return DeltaTable(str(path)).to_pyarrow_dataset().count_rows()
+            from benchbox.utils.open_table_files import delta_row_count as count_rows
         elif target_format == "iceberg":
-            from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+            from benchbox.utils.iceberg_layout import open_iceberg_directory
 
             def count_rows(path: Path) -> int:
-                metadata = resolve_iceberg_metadata_file(path)
-                if metadata is None:
-                    raise FileNotFoundError(f"No Iceberg metadata in {path}")
-                return open_static_iceberg_table(metadata).scan().count()
+                return open_iceberg_directory(path).scan().count()
         else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
