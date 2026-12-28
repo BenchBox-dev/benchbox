@@ -79,7 +79,9 @@ class TestPySparkDataFrameAdapter:
             raw = spark.createDataFrame(
                 [
                     (k, Decimal(a), Decimal(b))
-                    for k, (a, b) in enumerate([("9999999999999.99", ".01"), (".01", "2"), ("-.04", "3"), ("1", "0")])
+                    for k, (a, b) in enumerate(
+                        [("9999999999999.99", ".01"), (".01", "2"), ("-.04", "3"), ("1", "0"), (".01", "503316.48")]
+                    )
                 ],
                 "id int, amount decimal(15,2), quantity decimal(15,2)",
             )
@@ -92,12 +94,14 @@ class TestPySparkDataFrameAdapter:
                 Decimal(".005"),
                 Decimal("-.01333333333333333333333"),
                 None,
+                Decimal(".00000001986821492513020"),
             ]
-            excess = spark.createDataFrame(
-                [(Decimal(".01"), Decimal("167772.16"))], "amount decimal(15,2), quantity decimal(15,2)"
-            )
-            with pytest.raises(Exception, match="fractional places"):
-                wrap_dataframe(excess, adapter).select(quotient).native.collect()
+            for amount in (Decimal(".03"), Decimal("-.03")):
+                excess = spark.createDataFrame(
+                    [(amount, Decimal("503316.48"))], "amount decimal(15,2), quantity decimal(15,2)"
+                )
+                with pytest.raises(Exception, match="fractional places"):
+                    wrap_dataframe(excess, adapter).select(quotient).native.collect()
         finally:
             spark.conf.set(config_key, previous)
 

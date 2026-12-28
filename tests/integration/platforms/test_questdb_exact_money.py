@@ -136,3 +136,4 @@ def test_list_transform_still_needs_its_floating_point_exception():
             conn.execute(f"DROP TABLE {name}")
 
     assert [type(price) for price in prices] == [float]
+    assert prices == pytest.approx([0.11])

@@ -111,9 +111,11 @@ def test_partitioned_taxi_fallback_never_writes_float_fares(tmp_path: Path, monk
     assert not list(tmp_path.rglob("*.parquet"))
 
 
-@pytest.mark.parametrize(("suite", "scale"), [("nyctaxi", "0.01"), ("flightdata", "0.1")])
+@pytest.mark.parametrize(
+    ("suite", "scale", "parts"), [("nyctaxi", "0.01", 1), ("nyctaxi", "0.01", 2), ("flightdata", "0.1", 1)]
+)
 def test_a_synthetic_fallback_writes_requested_parquet_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str, parts: int
 ) -> None:
     def unreachable(*args: Any, **kwargs: Any) -> None:
         raise OSError("connection reset")
@@ -130,6 +132,8 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
     monkeypatch.setattr(native_datagen, "write_native_tables", counted)
     command = ["run", "--platform", "duckdb", "--benchmark", suite, "--scale", scale, "--phases", "generate"]
     command += ["--table-format", "parquet", "--benchmark-option", "allow_synthetic_fallback=true"]
+    if parts > 1:
+        command += ["--file-layout", f"parts={parts}"]
     result = CliRunner().invoke(
         cli, [*command, "--output", str(tmp_path / "out"), "--non-interactive", "--no-progress"]
     )
@@ -143,9 +147,10 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
         if suite == "flightdata":
             assert set(table["formats"]) == {"parquet"}
     if suite == "nyctaxi":
+        assert manifest.get("native_parts", 1) == parts
         (trips,) = manifest["tables"]["trips"]["formats"]["parquet"]
-        (directory,) = (tmp_path / "out").rglob(MANIFEST_FILENAME)
-        schema = pq.read_schema(directory.parent / trips["path"])
+        (manifest_path,) = (tmp_path / "out").rglob(MANIFEST_FILENAME)
+        schema = pq.read_schema(manifest_path.parent / trips["path"])
         for column in ("fare_amount", "tip_amount", "total_amount"):
             assert str(schema.field(column).type) == "decimal128(10, 2)"
     else:

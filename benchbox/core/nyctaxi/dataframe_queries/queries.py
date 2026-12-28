@@ -6,7 +6,14 @@ from typing import Any
 import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import mean, ratio, select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import (
+    is_decimal,
+    mean,
+    ratio,
+    select as pandas_select,
+    to_units,
+    where as pandas_where,
+)
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -155,7 +162,8 @@ def _expr_derive(ctx: DataFrameContext, frame: Any, names: str) -> Any:
                 .alias("tip_pct")
             )
         elif name == "fare_bucket":
-            frame = frame.with_columns(((col("fare_amount") / lit(5)).floor() * lit(5)).alias("fare_bucket"))
+            cents = (col("fare_amount") * lit(100)).cast_int64()
+            frame = frame.with_columns((cents.floordiv(lit(500)) * lit(5)).alias("fare_bucket"))
         elif name == "distance_miles":
             frame = frame.with_columns(col("trip_distance").floor().alias("distance_miles"))
         elif name == "fare_per_mile":
@@ -221,7 +229,8 @@ def _pandas_derive(frame: Any, names: str) -> Any:
                 frame["fare_amount"] > 0, ratio(frame["tip_amount"], frame["fare_amount"]) * 100, np.nan
             )
         elif name == "fare_bucket":
-            frame["fare_bucket"] = np.floor(ratio(frame["fare_amount"], 5)) * 5
+            fare = frame["fare_amount"]
+            frame["fare_bucket"] = to_units(fare) // 500 * 5 if is_decimal(fare) else np.floor(fare / 5) * 5
         elif name == "distance_miles":
             frame["distance_miles"] = np.floor(frame["trip_distance"])
         elif name == "fare_per_mile":

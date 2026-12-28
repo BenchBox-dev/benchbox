@@ -362,7 +362,9 @@ def test_audit_preserves_the_callers_session(monkeypatch, tmp_path, decimal_lite
         outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
         assert any(result.test == "Financial EPS" for result in outcome.results)
 
-    original, current = connection.execute("SELECT original, 0.1 + 0.2 FROM caller_data").fetchone()
+    row = connection.execute("SELECT original, 0.1 + 0.2 FROM caller_data").fetchone()
+    assert row is not None
+    original, current = row
     assert (type(original), original) == (type(current), current) == (type(total), total)
 
 

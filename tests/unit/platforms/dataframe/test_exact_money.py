@@ -68,7 +68,7 @@ plain = pd.DataFrame({
     "label": pd.array(["001", "", None], dtype="string[pyarrow]"),
 })
 with LocalCluster(
-    n_workers=1, threads_per_worker=1, processes=False, protocol="tcp://", host="127.0.0.1", dashboard_address=None
+    n_workers=2, threads_per_worker=1, processes=True, host="127.0.0.1", dashboard_address=None
 ) as cluster:
     with Client(cluster) as user_client:
         before = shuffled(plain)
@@ -83,7 +83,9 @@ with LocalCluster(
                 dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
             )
             money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
-            pd.testing.assert_frame_equal(shuffled(money), money)
+            received = shuffled(money)
+            pd.testing.assert_frame_equal(received, money)
+            print(received["amount"].sum())
         finally:
             adapter.close()
 
@@ -94,11 +96,14 @@ with LocalCluster(
 
 def test_dask_money_shuffle_preserves_unrelated_work_on_a_supplied_scheduler(tmp_path):
     pytest.importorskip("distributed")
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, "-c", _DASK_SHARED_SCHEDULER_ROUND_TRIP, str(tmp_path)],
         check=True,
+        stdout=subprocess.PIPE,
+        text=True,
         timeout=45,
     )
+    assert Decimal(result.stdout.strip()) == Decimal("0.01")
 
 
 def _adapter(engine: str) -> Any:

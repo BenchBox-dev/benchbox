@@ -16,6 +16,7 @@ from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
 from benchbox.core.benchmark_mixins import load_planned_table, open_delimited, plan_table_loads
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
+    flatten_table_paths,
     library_synthetic_provenance,
     owning_a_failed_download,
     settle_source_binding,
@@ -147,7 +148,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             include_cross_type_queries=(TaxiType.GREEN in self.taxi_types and TaxiType.HVFHV in self.taxi_types),
         )
 
-        self.tables: dict[str, Path] = {}
+        self.tables: dict[str, Path | list[Path]] = {}
         self.allow_synthetic_fallback = allow_synthetic_fallback
         self._compression_kwargs = compression_kwargs
         self._data_organization = kwargs.get("data_organization")
@@ -167,14 +168,14 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 raise
             self.tables = self._generate_synthetic_tables()
             settle_source_binding(self, synthetic=True)
-            return list(self.tables.values())
+            return flatten_table_paths(self.tables)
 
         settle_source_binding(self, synthetic=False)
         if self.verbose_enabled:
             stats = self.downloader.get_download_stats()
             self.logger.info(f"Data ready: year={stats['year']}, sample_rate={stats['sample_rate']:.4f}")
         self._write_manifest()
-        return list(self.tables.values())
+        return flatten_table_paths(self.tables)
 
     def _download_tables(self) -> dict[str, Path]:
         tables = self.downloader.download()
@@ -200,7 +201,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
 
-    def _generate_synthetic_tables(self) -> dict[str, Path]:
+    def _generate_synthetic_tables(self) -> dict[str, Path | list[Path]]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
                 "allow_synthetic_fallback generates calendar year "
@@ -208,7 +209,8 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 f"got year={self.year}, months={self.months}"
             )
         source = self._synthetic_source()
-        if source.native_organization_config() is not None:
+        layout = source.native_organization_config()
+        if layout is not None and (layout.output_format != "parquet" or layout.has_sorting):
             raise ValueError(
                 "Synthetic NYC Taxi data cannot be sorted or partitioned: benchbox-datagen writes its fares, fees and "
                 "tips as floating point in those files. Remove the sort or partition settings; --table-format parquet "

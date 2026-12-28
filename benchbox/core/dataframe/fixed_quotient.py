@@ -67,7 +67,8 @@ def spark_divide_fixed(numerator: Any, denominator: Any) -> Any:
     low_bit = b.bitwiseAND(-b)
     odd = (b.cast("decimal(15,0)") / low_bit.cast("decimal(15,0)")).cast("long")
     excess_twos = (low_bit.cast("decimal(15,0)") / F.lit(2**_SCALE).cast("decimal(15,0)")).cast("long")
-    excess = (F.lit(5**21) % odd == 0) & (a % F.when(excess_twos > 1, excess_twos) != 0)
+    odd_remainder = (a % odd).cast("decimal(15,0)") * (F.lit(5**21) % odd).cast("decimal(15,0)")
+    excess = (odd_remainder % odd == 0) & (a % F.when(excess_twos > 1, excess_twos) != 0)
 
     def digits(value: Any, remainder: Any) -> Any:
         return ((value.cast("decimal(24,0)") - remainder) / b.cast("decimal(15,0)")).cast("long")

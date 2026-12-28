@@ -19,6 +19,7 @@ from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
     group_mean,
+    is_decimal,
     materialize,
     mean,
     ratio,
@@ -7986,9 +7987,9 @@ def q54_expression_impl(ctx: DataFrameContext) -> Any:
         .agg(_sum_or_null_expression(ctx, col("ss_ext_sales_price")).alias("revenue"))
     )
 
-    ratio = col("revenue") / lit(50)
-    half_to_even = (ratio / lit(2)).round(0) * lit(2)
-    rounded = ctx.when(ratio - ratio.floor() == lit(0.5)).then(half_to_even).otherwise(ratio.round(0))
+    ratio = col("revenue") * lit(Decimal("0.020000"))
+    half_to_even = (ratio * lit(Decimal("0.5"))).round(0) * lit(2)
+    rounded = ctx.when(ratio - ratio.floor() == lit(Decimal("0.5"))).then(half_to_even).otherwise(ratio.round(0))
     segments = my_revenue.with_columns(rounded.cast_int64().alias("segment"))
 
     return _sort_null_largest_expression(
@@ -8054,7 +8055,9 @@ def q54_pandas_impl(ctx: DataFrameContext) -> Any:
 
     revenue_agg = _grouped_pandas_aggregates(my_revenue, "c_customer_sk", {"revenue": ("ss_ext_sales_price", "sum")})
 
-    revenue_agg["segment"] = ratio(revenue_agg["revenue"], 50).round().astype("Int64")
+    revenue = revenue_agg["revenue"]
+    scaled_revenue = revenue * Decimal("0.02") if is_decimal(revenue) else revenue / 50
+    revenue_agg["segment"] = scaled_revenue.round().astype("Int64")
 
     result = _grouped_pandas_aggregates(
         revenue_agg, "segment", {"num_customers": ("c_customer_sk", "count")}, dropna=False

@@ -62,7 +62,15 @@ release notes a matching fix so the workaround does not linger past its need.
 - **Verify**: any future swap must show identical ORDER BY clauses for the
   primitives benchmarks and unchanged schema-test output for all others.
 
-## Queries that use floating point for money on every platform
+## Read Primitives unit prices in DataFrame mode
+
+`decimal_arithmetic` divides the extended price by the positive quantity
+as `DECIMAL(38,23)`. It keeps terminating prices, including half cents,
+exact. For a recurring price, it truncates toward zero after 23 fractional
+digits. The query stops if an operand does not fit `DECIMAL(15,2)` or a
+terminating price needs more than 23 fractional digits.
+
+## Queries that can return floating-point results from exact amounts
 
 - **Symptom**: amounts are stored exactly, but these queries return a
   floating-point result.
