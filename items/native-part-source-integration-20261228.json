@@ -1,6 +1,6 @@
 {
   "acceptance": [
-    "Before count-driven TPC-DI regeneration verify each previous file by exact relative path and per-file size. Refuse unknowns, links, mismatches or nonempty directories without ownership evidence before deleting anything; preserve Batch1/keep.txt and original data. Remove the old manifest last. Give interrupted-run recovery guidance.",
+    "Use the staging ownership guard from native-staging-protect-unlisted-files-20261228 before enabling new regeneration triggers. Retain its safety and recovery checks.",
     "Pass N for both direct and timed calls; compare requested counts separately from actual output. Reject incompatible load-only requests; unchanged requests reuse. Exact ordered members only; split to default never reads stale, duplicate or unlisted files.",
     "Link already split historical rows without a second split. Keep existing Python handling for older wheels, downsampling, transforms, CustomerMgmt.xml and FINWIRE. Preserve recount, audit totals and increments. Unsupported OBT split on an older wheel gives actionable guidance.",
     "OBT parts-only passes the guard, sorted/partitioned requests remain rejected. Both manifests identify the same discoverable table.N.parquet files. Reuse without an unnumbered file, refuse missing members and keep coverage checks.",
@@ -88,6 +88,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b7d728b4a71443eebed362393b2a8e34",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T14:08:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "157f22ad15fd4e7491d6af4f1da038dd",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]

@@ -50307,7 +50307,8 @@
         "datagen-part-set-extensions-decision-20261220",
         "reload-database-after-file-layout-change",
         "native-part-source-tpcdi-20261228",
-        "native-part-source-obt-20261228"
+        "native-part-source-obt-20261228",
+        "native-staging-protect-unlisted-files-20261228"
       ],
       "priority": "high",
       "status": "open",
