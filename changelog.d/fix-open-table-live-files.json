@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Cloud uploads of Delta and Iceberg tables now send only the current data files and the metadata needed to read them. Unused files, markers, stray files and old history stay local, and a link that leaves the table folder is refused.",
+      "details": [
+        "Delta tables with deletion vectors and Iceberg tables with position delete files are refused before upload.",
+        "Loading an Iceberg folder without metadata in DataFusion now reports the folder that has none."
+      ]
+    }
+  ]
+}

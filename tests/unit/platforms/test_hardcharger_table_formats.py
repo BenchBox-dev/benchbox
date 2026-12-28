@@ -324,7 +324,7 @@ def test_native_iceberg_streams_arrow_batches_into_the_table(tmp_path: Path) -> 
 
 
 @pytest.mark.parametrize(
-    argnames=("marker", "module"), argvalues=[("_delta_log", "deltalake"), ("metadata", "pyiceberg.catalog.sql")]
+    argnames=("marker", "module"), argvalues=[("_delta_log", "deltalake"), ("metadata", "pyiceberg.table")]
 )
 def test_missing_table_format_reader_names_the_extra_to_install(
     tmp_path: Path, marker: str, module: str, monkeypatch: pytest.MonkeyPatch

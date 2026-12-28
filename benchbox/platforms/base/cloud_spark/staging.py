@@ -23,6 +23,8 @@ from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
 from benchbox.utils.file_format import strip_compression_suffix
 from benchbox.utils.hive_paths import require_hive_parquet_support
+from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
 
@@ -218,7 +220,11 @@ class CloudSparkStaging(ABC):
         expanded: list[tuple[Path, str]] = []
 
         for candidate in table_files:
-            if candidate.is_dir():
+            if candidate.is_dir() and (candidate / "_delta_log").is_dir():
+                expanded.extend(live_table_files(candidate, "delta"))
+            elif is_iceberg_directory(candidate):
+                expanded.extend(live_table_files(candidate, "iceberg"))
+            elif candidate.is_dir():
                 for nested_file in sorted(path for path in candidate.rglob("*") if path.is_file()):
                     expanded.append((nested_file, nested_file.relative_to(candidate).as_posix()))
             else:

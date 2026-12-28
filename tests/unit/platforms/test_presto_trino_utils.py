@@ -150,7 +150,8 @@ class TestLoadFileBatches:
         f = tmp_path / "data.tbl"
         f.write_text("1|Alice|1992-01-01|\n2||1993-02-02|\n")
         cursor = MagicMock()
-        rows = load_file_batches(cursor, f, "s.t", column_types=["bigint", "varchar(10)", "date"])
+        columns = [("id", "bigint"), ("name", "varchar(10)"), ("day", "date")]
+        rows = load_file_batches(cursor, f, "s.t", columns=columns)
         assert rows == 2
         (sql,) = self._statements(cursor)
         assert sql.startswith(
@@ -163,7 +164,8 @@ class TestLoadFileBatches:
         f.write_text('id,name\n1,"Smith, J"\n')
         dialect = CsvDialect(delimiter=",", has_header=True, null_marker=None, normalize_booleans=False, quote='"')
         cursor = MagicMock()
-        rows = load_file_batches(cursor, f, "s.t", dialect=dialect, column_types=["integer", "varchar"])
+        columns = [("id", "integer"), ("name", "varchar")]
+        rows = load_file_batches(cursor, f, "s.t", dialect=dialect, columns=columns)
         assert rows == 1
         assert self._payload(self._statements(cursor)[0]) == [["1", "Smith, J"]]
 
@@ -174,7 +176,7 @@ class TestLoadFileBatches:
             delimiter=",", has_header=False, null_marker=None, normalize_booleans=False, quote=None, encoding="latin-1"
         )
         cursor = MagicMock()
-        load_file_batches(cursor, f, "s.t", dialect=dialect, column_types=["integer", "varchar"])
+        load_file_batches(cursor, f, "s.t", dialect=dialect, columns=[("id", "integer"), ("name", "varchar")])
         assert self._payload(self._statements(cursor)[0]) == [["1", "r\u00e9sum\u00e9"]]
 
     def test_parquet_is_read_with_pyarrow_not_as_text(self, tmp_path: Path) -> None:
@@ -190,7 +192,8 @@ class TestLoadFileBatches:
             f,
         )
         cursor = MagicMock()
-        rows = load_file_batches(cursor, f, "s.t", column_types=["integer", "varchar", "date"])
+        columns = [("id", "integer"), ("label", "varchar"), ("day", "date")]
+        rows = load_file_batches(cursor, f, "s.t", columns=columns)
         assert rows == 2
         assert self._payload(self._statements(cursor)[0]) == [["1", "a", "2020-01-02"], ["2", None, None]]
 
@@ -198,7 +201,7 @@ class TestLoadFileBatches:
         f = tmp_path / "vectors.parquet"
         pq.write_table(pa.table({"id": [1], "embedding": [[0.5, 1.5]]}), f)
         cursor = MagicMock()
-        load_file_batches(cursor, f, "s.t", column_types=["bigint", "array(double)"])
+        load_file_batches(cursor, f, "s.t", columns=[("id", "bigint"), ("embedding", "array(double)")])
         (sql,) = self._statements(cursor)
         assert "ROW(c0 varchar, c1 array(double))" in sql
         assert self._payload(sql) == [["1", [0.5, 1.5]]]
@@ -208,7 +211,7 @@ class TestLoadFileBatches:
         payload = "x" * 20000
         f.write_text("".join(f"{i}|{payload}|\n" for i in range(200)))
         cursor = MagicMock()
-        rows = load_file_batches(cursor, f, "s.t", column_types=["bigint", "varchar"])
+        rows = load_file_batches(cursor, f, "s.t", columns=[("id", "bigint"), ("payload", "varchar")])
         statements = self._statements(cursor)
         assert rows == 200
         assert len(statements) > 1
@@ -220,11 +223,11 @@ class TestLoadFileBatches:
         payload = "x" * 20000
         f.write_text("".join(f"{i}|{payload}|\n" for i in range(100)))
         cursor = MagicMock()
-        load_file_batches(cursor, f, "s.t", column_types=["bigint", "varchar"])
+        load_file_batches(cursor, f, "s.t", columns=[("id", "bigint"), ("payload", "varchar")])
         assert cursor.execute.call_count > 1
         assert cursor.fetchall.call_count == cursor.execute.call_count
 
-    def test_fetches_column_types_from_describe_when_not_supplied(self, tmp_path: Path) -> None:
+    def test_fetches_columns_from_describe_when_not_supplied(self, tmp_path: Path) -> None:
         f = tmp_path / "data.tbl"
         f.write_text("1|a|\n")
         cursor = MagicMock()

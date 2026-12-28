@@ -83,6 +83,10 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "clickhouse_cloud": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
 }
 
+_MARKER_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
+    "questdb": ("questdb", {"drop_type_parameters": {"VARCHAR"}}),
+}
+
 
 def _driver_paramstyle(connection: Any) -> str | None:
     for candidate in (connection, getattr(connection, "_conn", None), getattr(connection, "_connection", None)):
@@ -750,26 +754,34 @@ class TuningMetadataManager:
                 self.logger.warning(f"Failed to create tuning metadata index (non-fatal): {e}")
         return True
 
-    def create_marker_table(self, name: str) -> None:
-        _, options = _METADATA_DDL_TARGETS.get(self._platform_key(), ("", {}))
-        null = " NOT NULL" if "default_layout" in options else ""
+    def create_marker_table(self, name: str, schema: Optional[str] = None) -> None:
+        platform = self._platform_key()
+        target = _MARKER_DDL_TARGETS.get(platform, _METADATA_DDL_TARGETS.get(platform))
+        null = " NOT NULL" if target and "default_layout" in target[1] else ""
         columns = f"table_name VARCHAR(255){null}, tuning_type VARCHAR(50){null}"
-        self._create_table(self._get_create_table_sql(name, columns))
+        self._create_table(self._get_create_table_sql(name, columns, target=target, schema=schema))
 
     def _create_table(self, create_sql: str) -> None:
         with self._managed_connection() as conn:
             self._execute_sql(conn, create_sql)
 
-    def _get_create_table_sql(self, name: Optional[str] = None, columns: str = _METADATA_COLUMNS) -> str:
+    def _get_create_table_sql(
+        self,
+        name: Optional[str] = None,
+        columns: str = _METADATA_COLUMNS,
+        *,
+        target: Optional[tuple[str, dict[str, Any]]] = None,
+        schema: Optional[str] = None,
+    ) -> str:
         base_sql = f"""
         CREATE TABLE IF NOT EXISTS {name or self._metadata_table_name} ({columns}
         )"""
 
-        target = _METADATA_DDL_TARGETS.get(self._platform_key())
+        target = target or _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
             return base_sql
         dialect, options = target
-        return translate_ddl(base_sql, dialect, identify=False, **options)[0]
+        return translate_ddl(base_sql, dialect, identify=False, schema=schema, **options)[0]
 
     def _get_create_index_sql(self) -> Optional[str]:
         platform = self._platform_key()

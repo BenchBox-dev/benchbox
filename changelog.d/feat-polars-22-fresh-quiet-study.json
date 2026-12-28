@@ -1,0 +1,4 @@
+{
+  "schema": 1,
+  "internal": "The Polars 2.2 study runs fresh in a new directory, waits for a quiet host before each run, and records where it stopped."
+}

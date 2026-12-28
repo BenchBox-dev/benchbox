@@ -123,7 +123,7 @@ ACCEPTED_CLI_SURFACE_DIGESTS = {
     "benchbox/cli/commands/metrics.py": "170f47a581bd13aa1e57a5ddbbb7743630f3600524c3508eb17dccea7f0fe096",
     "benchbox/cli/commands/convert.py": "53062a7b8eb24a66220520024da9ccb11bb7ab2e0037ee2d25f22a3ceed1d799",
     "benchbox/cli/commands/datagen.py": "89be5a7a2f10d03c526bcbedeff5251d229788a54d57f6b7dea345acabd8ef14",
-    "benchbox/cli/commands/part_replace.py": "f867ed803f0cc8827174981e0113d014e12e2f029e7bbc8136cb0add160b020d",
+    "benchbox/cli/commands/part_replace.py": "828b0c2952a192137f152a3bd039e7194a2663c950a044ea69bb0c45e65f2ed4",
     "benchbox/cli/commands/uploads.py": "0de8ba455f0a7ea84e2229cbb0d10b2a925bde2a726c2eaf12d6122473eee583",
 }
 FORBIDDEN_CLI_SURFACE_DECORATORS = {"argument", "command", "group", "option"}

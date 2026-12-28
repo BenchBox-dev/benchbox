@@ -11,7 +11,6 @@ from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
-    LogicalOperatorType,
     QueryPlanDAG,
     get_join_type_str,
     get_operator_type_str,
@@ -23,88 +22,6 @@ from benchbox.core.results.query_workload_policy import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-BACKBONE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.SCAN.value,
-        LogicalOperatorType.JOIN.value,
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-        LogicalOperatorType.LIMIT.value,
-        LogicalOperatorType.UNION.value,
-        LogicalOperatorType.INTERSECT.value,
-        LogicalOperatorType.EXCEPT.value,
-        LogicalOperatorType.WINDOW.value,
-    }
-)
-
-COLLAPSIBLE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-    }
-)
-
-TRANSPARENT_WRAPPER_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.OTHER.value,
-    }
-)
-
-
-def _backbone_type(node: LogicalOperator) -> str | None:
-    type_str = get_operator_type_str(node.operator_type, warn_unknown=False)
-    return type_str if type_str in BACKBONE_OPERATOR_TYPES else None
-
-
-def structural_backbone_counts(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> dict[str, int]:
-    if only is not None and not only:
-        raise ValueError("`only` must be a non-empty set of operator types, or None to include all")
-
-    counts: dict[str, int] = {}
-
-    def walk(node: LogicalOperator, collapsing_type: str | None) -> None:
-        backbone = _backbone_type(node)
-        if backbone is None:
-            wrapper_type = get_operator_type_str(node.operator_type, warn_unknown=False)
-            child_collapsing = collapsing_type if wrapper_type in TRANSPARENT_WRAPPER_TYPES else None
-            for child in node.children:
-                walk(child, child_collapsing)
-            return
-        if not (backbone in COLLAPSIBLE_OPERATOR_TYPES and backbone == collapsing_type):
-            counts[backbone] = counts.get(backbone, 0) + 1
-        next_collapsing = backbone if backbone in COLLAPSIBLE_OPERATOR_TYPES else None
-        for child in node.children:
-            walk(child, next_collapsing)
-
-    walk(root, None)
-
-    if only is not None:
-        return {key: counts.get(key, 0) for key in only}
-    return counts
-
-
-def comparable_subset_signature(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> str:
-    counts = structural_backbone_counts(root, only=only)
-    return "|".join(f"{op_type}:{counts[op_type]}" for op_type in sorted(counts))
-
-
-def structural_backbones_match(
-    left: LogicalOperator,
-    right: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> bool:
-    return structural_backbone_counts(left, only=only) == structural_backbone_counts(right, only=only)
 
 
 @dataclass
