@@ -3,6 +3,7 @@
     "A verified set from before this change still loads and re-verifies unchanged after a proven compatible patch; existing worker stamps stay intact.",
     "Mixed worker stamps, an unsupported release, changed cases or ranges, edited paths or tables, and missing receipts fail closed. A normal load does not reread full file contents."
   ],
+  "context": "Checking the registry output evidence and stored identity on the #5481 base. The current equality compares the installed writer string even if benchmark, version line, scale evidence, options, boundaries and all contract cases match. Plan to change verification only; loading and cross-version repair remain strict.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -61,6 +62,14 @@
       "generation": "2b9b6d6ccca148e1a0678d08d426e505",
       "op": "take",
       "op_id": "cc42ed13f6dd4c178ab933b10740f12b",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:22:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5db2394a36594d38a6f0ec66d7463f07",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
