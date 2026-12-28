@@ -4,6 +4,17 @@
     "A run with an unchanged request still reuses the database.",
     "The guide on organized data no longer needs its warning, or the warning matches the new behaviour."
   ],
+  "decisions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:46:15Z",
+      "session": "b666214c8eae4093bcf4a67b18f70a3c",
+      "source": "Owner choice dialog on existing database replacement, 28 December 2026: Require explicit reload for existing targets.",
+      "text": "When the requested file layout, format or codec changes on an existing loaded target, stop before replacing anything and show the exact explicit reload command. Keep ordinary new loads and unchanged reuse; never delete unowned data."
+    }
+  ],
   "description": "Problem: after a run with one file layout, a run that asks for another layout regenerates the files but reuses the loaded database, so the requested layout is never loaded. BenchBox prints that the database is reused and the result records database_reused=true and no layout, so no result is wrong, but a user comparing layouts measures the first one twice. Workaround: --force datagen. 0.6.0 behaves the same way.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5271"
@@ -16,6 +27,14 @@
       "op": "create",
       "op_id": "09e450e360834dc6b5061ec07a5e642f",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T13:46:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a1bee30ceb384ab3bb50f3dd8f2802a6",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
 }
