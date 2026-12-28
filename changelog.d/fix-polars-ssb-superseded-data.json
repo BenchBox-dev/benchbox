@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Results Explorer: the 37 historical Polars SSB scale-factor-10 results are no longer ranked and no longer count toward medians. They ran on different SSB data (part table of 2,000,000 rows; the current formula gives 800,000), so they are not comparable with current SSB results. They remain visible, and the other SSB SF10 results are now ranked among 10 results instead of 47."
+    }
+  ]
+}
