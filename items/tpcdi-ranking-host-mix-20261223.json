@@ -4,7 +4,7 @@
     "It is published through the normal path, and the live Explorer page is checked: which TPC-DI results are pooled, whether they share a comparison version, and whether the hardware filter works.",
     "The three existing M4 results and the ranking policy are unchanged."
   ],
-  "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.\n\n2026-12-23, day 1: not attempted. Host refused admission (memory pressure level 2, load average 33 on 10 CPUs, lock held).\n\n2026-12-26, day 2: not attempted. Memory was admitted, but other work held the heavy lock with 4 waiters and the 5-minute load average was 26.8 on 10 CPUs, so a published timing would have been taken under load.\n\n2026-12-27, day 3: did not start. Memory was admitted (level 1, 3.69 GiB available, 5-minute load 3.42/10 CPUs), but a hermetic test session held the heavy-work lock. No timing collected or published.",
+  "context": "The three existing M4 SF3 results predate #5188 (visibility fixes) and use an older SQLGlot; note this where the comparison is described.\n\n2026-12-23, day 1: not attempted. Host refused admission (memory pressure level 2, load average 33 on 10 CPUs, lock held).\n\n2026-12-26, day 2: not attempted. Memory was admitted, but other work held the heavy lock with 4 waiters and the 5-minute load average was 26.8 on 10 CPUs, so a published timing would have been taken under load.\n\n2026-12-27, day 3: did not start. Memory was admitted (level 1, 3.69 GiB available, 5-minute load 3.42/10 CPUs), but a hermetic test session held the heavy-work lock. No timing collected or published.\n\nPre-publication check 2026-12-28 UTC: https://benchbox.dev/results/tpcdi/ showed 40 SF3 rows, 23 AMD EPYC and 3 Apple silicon. Selecting Apple, clearing, selecting AMD and clearing returned 3 / 40 / 23 / 40. Compare showed all three Apple M4 (16 GB, Arm64); Polars 2.1.0 and DataFusion SQL 55.0.0 each scored 4229 and pool across hosts (5 each, medians 2913). ClickHouse Local Apple retained but marked unranked under the separate #5487 correction. DuckDB 2.0.1 has 2 eligible hosted results (median 2654), no Apple observation. Repeat on actual post-publication data.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -98,6 +98,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3fabbaf60da24962a5f7398e560e26e8",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T04:07:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "805a96cdc7ee409587715e8374f44d29",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
