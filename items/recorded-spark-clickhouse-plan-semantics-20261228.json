@@ -4,6 +4,17 @@
     "Replay LakeSail SQL TPC-H Q1 through Q22 including Q8, verify table identities, mode, strict intake and reload. Exercise a real ClickHouse no-actions recording: incomplete logical plans must not silently compare identical. Keep compatible complete plans comparable.",
     "Require representative positive and negative tests, recorded versus live labels, explicit v2/v3 separation, review, CI, merge SHA and remaining evidence gaps. Do not backfill history, change official capture or expose private engine output."
   ],
+  "decisions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:26:44Z",
+      "session": "6682330c23634dce8ed306962a6055fa",
+      "source": "Owner choice dialog in query-plan session 2026-12-28, following the 85% status report",
+      "text": "Separate correction after #5500. Minimal synthetic cases and private offline replay only. Preserve released compatibility. Not a newly imposed release blocker."
+    }
+  ],
   "description": "Private recordings disclose missed PhotonGroupingAgg, DataFilters and projected fields and unstable Spark attribute IDs. LakeSail Q8 includes an alias ID in a join. A ClickHouse fallback without actions can collapse distinct queries. After #5500, fix demonstrated semantics in a separate PR. Never check in raw workspace data. Stop if a released fingerprint contract, live spend or changed engine command needs a decision.",
   "links": [
     "plan-nested-and-cloud-fields-20261228",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "09a7987fbb7b4122b72e0326c8b03472",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:26:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "8ec48e7a19284fb58a132901ef5c7ef3",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
