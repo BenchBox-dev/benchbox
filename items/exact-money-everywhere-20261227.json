@@ -43,6 +43,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Owner answer in the session choice dialog, 2026-12-28 about 01:25 UTC",
       "text": "ClickHouse in 0.6.1: ship without the new benchbox-sqlglot rewrite (no 30.41.0.11). List the queries where ClickHouse multiplies money by a fractional number in floating point as not exact; fix them in a later release. An independent review decides whether this breaks query validation."
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T01:46:13Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Owner answer in the session choice dialog, 2026-12-28 about 01:25 UTC",
+      "text": "TPC-DS Q4, Q23 and Q66 and the approximate price sketches (KLL, REQ) stay as published. They are the only other documented exceptions to the exact-money rule."
     }
   ],
   "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nThe five items this one needs each fix one part. Nothing else proves the whole rule, or stops a later change from breaking it.\n\n## Outcome\nA permanent test and one table show, for every registered platform and benchmark, that money is exact, refused, or not present.\n\n## Change\n- Empty the exception list of the guard test.\n- Search queries, loaders, rewrites, result capture and TPC-DI for casts of money to a float. Keep only the final division of an average or ratio.\n\n## Decision gates\n- A platform that cannot be shown to be exact is refused, or listed as not run with the reason. It is never listed as exact.\n- A new fault becomes its own item, and this item stays open until it is fixed.\n\n## Verification rubric\nPass: the guard has no exceptions and every platform has evidence. Fail: a claim rests on a type name without a load or a test.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -85,6 +94,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "1afd5ae18608789595dccd5c0fa5a6e0",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T01:46:13Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "35df398c3476dc4f9cac20f6ea8732c1",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
