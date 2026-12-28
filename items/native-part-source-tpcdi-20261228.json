@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Unordered worker output is identical to coordinated generation by relative source member, bytes, digests, inventory and provenance. Preserve historical and both incremental batches, deterministic seed, and unchanged source reuse. Full ETL and audit parity must pass in native-part-source-integration-20261228 before enabling the feature in BenchBox.",
+    "Exercise non-owner and invalid selections and a retry. Prove no foreign source files are written, missing or conflicting members cannot form a complete set, and default API compatibility remains. Record the exact usable build for integration."
+  ],
+  "description": "TPC-DI write_source_files lacks a selection API. After existing writer integration, extend the native source writer and bindings with deterministic ownership, selection and output statistics. Keep the ordinary API and output unchanged. Reuse the same source plan for whole and selected generation. Gate: selected work must be bounded to its assignments; no full generation and discard. Preserve existing contract cases.\n\nGuardrails: BenchBox-dev/benchbox-datagen only, use a dedicated linked worktree and the repository’s required checks, human identity, review and merge via PR. No publication of a wheel or release, no edits to goldens to mask differences, no repeated full generation per worker, cloud spend or installed-package modification. Record the merged commit and use it in the BenchBox integration item.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen",
+    "crates/benchbox-datagen-core/src/tpcdi",
+    "python/benchbox_datagen/_native.pyi"
+  ],
+  "sessions": [
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:29:35Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fd3f932b7f684b66b583463b5661b96f",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    }
+  ]
+}

@@ -50247,6 +50247,18 @@
       "status": "open",
       "title": "Honor native Skew presets, vector dimensions and TSBS settings in worker slices"
     },
+    "native-part-source-tpcdi-20261228": {
+      "claim": null,
+      "needs": [
+        "native-part-zstd-20261228",
+        "native-part-generator-options-20261228",
+        "native-coffeeshop-iceberg-time-20261228",
+        "native-part-cli-formats-20261228"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Support independent TPC-DI source-file assignments in the Rust generator"
+    },
     "native-part-zstd-20261228": {
       "claim": null,
       "needs": [
