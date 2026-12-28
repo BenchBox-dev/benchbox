@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from benchbox.core.tpcdi.etl.ingest_spec import historical_text_paths
 from benchbox.core.tpcdi.sources import recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, batch_dir, check_deadline, read_batch_date
 
@@ -179,31 +180,34 @@ def _count_row(data_set: str, batch: int, attribute: str, count: int) -> AuditRo
 
 def _source(directory: Path, name: str) -> Path:
     path = directory / name
-    if not path.is_file():
+    if not historical_text_paths(path)[0].is_file():
         raise RecountError(f"{path} does not exist")
     return path
 
 
 def _count_records(path: Path) -> int:
     total = 0
-    last = b"\n"
-    with path.open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            total += chunk.count(b"\n")
-            last = chunk[-1:]
-            check_deadline()
-    return total + (last != b"\n")
+    for member in historical_text_paths(path):
+        last = b"\n"
+        with member.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                total += chunk.count(b"\n")
+                last = chunk[-1:]
+                check_deadline()
+        total += last != b"\n"
+    return total
 
 
 def _fields(path: Path, minimum: int, delimiter: str = "|") -> Iterator[list[str]]:
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        for number, line in enumerate(handle, start=1):
-            fields = line.rstrip("\r\n").split(delimiter)
-            if len(fields) < minimum:
-                raise RecountError(f"{path} line {number} has {len(fields)} fields, expected at least {minimum}")
-            yield fields
-            if number % recount.CHECK_EVERY_RECORDS == 0:
-                check_deadline()
+    for member in historical_text_paths(path):
+        with member.open("r", encoding="utf-8", newline="") as handle:
+            for number, line in enumerate(handle, start=1):
+                fields = line.rstrip("\r\n").split(delimiter)
+                if len(fields) < minimum:
+                    raise RecountError(f"{member} line {number} has {len(fields)} fields, expected at least {minimum}")
+                yield fields
+                if number % recount.CHECK_EVERY_RECORDS == 0:
+                    check_deadline()
 
 
 def _integer(text: str, path: Path, what: str) -> int:

@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.runner.runner import _ensure_data_generated
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import phases
@@ -23,8 +26,11 @@ from benchbox.core.tpcdi.compliance import (
     TPCDIScaleError,
     validate_tpcdi_scale,
 )
+from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, resolve_paths
+from benchbox.core.tpcdi.etl.staging import INGEST_STEPS
 from benchbox.core.tpcdi.platform_profile import profile_for
-from benchbox.core.tpcdi.sources import staging
+from benchbox.core.tpcdi.sources import input_layout, staging
 from benchbox.utils.datagen_backend import (
     LAST_RELEASE_WITH_PYTHON_TPCDI,
     DatagenBackendError,
@@ -164,6 +170,86 @@ def test_a_default_run_generates_with_the_library_and_needs_no_java(
     staging.verify_staging(result.output_dir)
 
 
+@pytest.mark.parametrize("timed", [False, True], ids=["direct", "child"])
+def test_source_parts_are_requested_and_reused_without_a_second_split(tmp_path, monkeypatch, writer, timed):
+    template = fake_staging_output(tmp_path / "template", 3, writer.__version__)
+    batch = template / "Batch1"
+    (batch / "DailyMarket.txt").unlink()
+    (batch / "DailyMarket_99.txt").write_bytes(b"first\nsecond\n")
+    (batch / "DailyMarket_100.txt").write_bytes(b"third\n")
+    worker = tmp_path / "worker.py"
+    worker.write_text(
+        f"from pathlib import Path\nfrom shutil import copytree\n__version__ = {writer.__version__!r}\n"
+        "def write_source_files(benchmark, scale_factor, output_dir, threads=None, *, parts):\n"
+        "    assert parts == 2 and not list(Path(output_dir).iterdir())\n"
+        f"    copytree({str(template)!r}, output_dir, dirs_exist_ok=True)\n",
+        encoding="utf-8",
+    )
+    worker_module = runpy.run_path(str(worker))
+    monkeypatch.setattr(writer, "write_source_files", worker_module["write_source_files"])
+    monkeypatch.setattr(writer, "__file__", str(worker), raising=False)
+    run = TPCDIBenchmark(
+        scale_factor=3,
+        output_dir=tmp_path / "split",
+        data_organization=DataOrganizationConfig(output_format="text", parts=2),
+    )
+    with own_run_deadline(30) if timed else nullcontext():
+        first = run.generate_source_data()
+    root = first.output_dir
+    assert run.generate_source_data().reused
+    manifest = read_manifest(first)
+    assert manifest["source"]["requested_parts"] == 2
+    assert len(manifest["tables"]["DailyMarket"]["formats"]["txt"]) == 4
+
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
+    benchmark.source_staging_dir = root
+    with pytest.raises(staging.StagingOutputError, match="parts=2"):
+        benchmark.begin_dataframe_run(profile_for("duckdb", "sql"))
+
+    for batch_id in (1, 2, 3):
+        for step in INGEST_STEPS if batch_id == 1 else INCREMENTAL_INGEST_STEPS:
+            if step.source != FINWIRE_PATTERN and step.source != "DailyMarket.txt":
+                path = root / f"Batch{batch_id}" / step.source
+                if not path.exists():
+                    path.write_bytes(b"row\n")
+    (root / "Batch1" / "DailyMarket_other.txt").write_bytes(b"foreign\n")
+
+    layout = input_layout.prepare(root, tmp_path, input_layout.LayoutRequest({}, {}, 2))
+    try:
+        batch = layout.directory / "Batch1"
+        assert [Path(path).read_bytes() for path in resolve_paths(str(batch / "DailyMarket.txt"))] == [
+            b"first\nsecond\n",
+            b"third\n",
+        ]
+        assert (batch / "DailyMarket_99.txt").samefile(root / "Batch1" / "DailyMarket_99.txt")
+    finally:
+        layout.remove()
+
+
+def test_interrupted_native_split_is_not_deleted_or_reused(tmp_path, monkeypatch, writer):
+    def interrupt(benchmark, scale_factor, output_dir, threads=None, *, parts):
+        (Path(output_dir) / "partial.txt").write_bytes(b"partial\n")
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(writer, "write_source_files", interrupt)
+    root = tmp_path / "staging"
+    with pytest.raises(RuntimeError, match="interrupted"):
+        staging.generate(3, root, parts=2)
+    with pytest.raises(staging.StagingOutputError, match="refusing to write"):
+        staging.generate(3, root, parts=2)
+    assert [path.read_bytes() for path in root.glob("*/partial.txt")] == [b"partial\n"]
+
+
+def test_old_writer_keeps_unpartitioned_source_for_python_layout(tmp_path, writer):
+    root = tmp_path / "staging"
+    first = staging.generate(3, root, parts=2)
+    assert read_manifest(first)["source"]["requested_parts"] == 2
+    assert (root / "Batch1" / "DailyMarket.txt").is_file()
+    assert staging.generate(3, root, parts=2).reused
+    assert not staging.generate(3, root, parts=3).reused
+    assert len(writer.calls) == 2
+
+
 def test_a_deadline_bound_run_launches_only_the_python_library_child(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, writer: NativeWriter, no_java: None
 ) -> None:
@@ -258,6 +344,7 @@ def test_the_native_manifest_names_the_library_and_omits_retired_tool_fields(
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
+        "requested_parts": 1,
         **registry_output_stamp("tpcdi", 3, benchbox_datagen.__version__),
     }
     assert set(result.as_record()) & {"java_major", "pdgf_version", "tools_sha256", "digen_version"} == set()
@@ -705,13 +792,15 @@ def test_the_benchmark_generate_phase_runs_the_library_into_its_source_directory
 ) -> None:
     from benchbox.core.tpcdi import benchmark as benchmark_module
 
-    calls: list[tuple[Any, Path]] = []
+    calls: list[tuple[Any, Path, int]] = []
     monkeypatch.setattr(
-        benchmark_module, "generate_staging", lambda scale, target: calls.append((scale, target)) or "result"
+        benchmark_module,
+        "generate_staging",
+        lambda scale, target, *, parts: calls.append((scale, target, parts)) or "result",
     )
     bench = TPCDIBenchmark(scale_factor=5, output_dir=tmp_path / "bench")
     assert bench.generate_source_data() == "result"
-    assert calls == [(5, bench.config.source_dir / "digen")]
+    assert calls == [(5, bench.config.source_dir / "digen", 1)]
 
 
 def test_the_benchmark_generate_phase_honours_the_run_time_limit(
@@ -721,7 +810,9 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
     from benchbox.utils.run_deadline import current_run_deadline
 
     seen: list[Any] = []
-    monkeypatch.setattr(benchmark_module, "generate_staging", lambda scale, target: seen.append(current_run_deadline()))
+    monkeypatch.setattr(
+        benchmark_module, "generate_staging", lambda scale, target, *, parts: seen.append(current_run_deadline())
+    )
     bench = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     bench.generate_source_data(timeout_seconds=120)
     assert seen[0] is not None
