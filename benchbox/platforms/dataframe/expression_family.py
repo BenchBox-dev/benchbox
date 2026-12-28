@@ -1009,8 +1009,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         if len(dfs) == 1:
             return dfs[0]
 
-        logger.warning("DataFrame concatenation not implemented, returning first")
-        return dfs[0]
+        raise NotImplementedError(f"{type(self).__name__} does not implement _concat_dataframes")
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None

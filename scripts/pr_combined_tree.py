@@ -61,7 +61,10 @@ def is_trigger_path(path: str) -> bool:
 
 def refresh_step(base: str) -> str:
     if base == "develop":
-        return "run make pr-refresh to merge the current develop and start CI on the new head"
+        return (
+            "run make pr-refresh to merge the current develop (it stops before the push, because the merged tree has "
+            "no preflight receipt), then make pr-preflight, then make pr-open, which pushes and starts CI on the new head"
+        )
     return f"merge origin/{base} into the branch and push, which starts CI on the new head"
 
 

@@ -1400,10 +1400,10 @@ state `current` in about a minute.
   case id, and the before and after output of each field that differs); past 20
   cases it gives counts per area and the first 20. A delivery that changes no
   recorded output adds nothing. Publish and arm accept only the pin, archive,
-  notice, baseline, fragment and `recorded/*.json` paths. Nothing holds the
-  pull request automatically: it takes the normal path (CI including the SQL
-  execution evidence gate, review gate, arm). To stop a release over a corpus
-  change, apply `no-auto-merge` to the pull request.
+  notice, baseline, fragment and `recorded/*.json` paths. A corpus change does
+  not hold the pull request by itself: it takes the normal path (CI including
+  the SQL execution evidence gate, review gate, arm). To stop a release over a
+  corpus change, apply `no-auto-merge` to the pull request.
 - **Translated query report.** After the commit exists, prepare lists every
   changed translated query between its parent and itself:
   `scripts/sql_execution_gate/translation_report.py` checks out both trees
@@ -1425,8 +1425,8 @@ state `current` in about a minute.
   candidate wheel itself, so it is trusted only as far as that wheel is: the
   producer's provenance checks and the fork's protected review are what make a
   wheel trustworthy, and Verify does not defend against a hostile wheel.
-  The report is informational: nothing is acknowledged or held, so an
-  unattended delivery still certifies. A run of the report on a four-core
+  The report acknowledges nothing; the one decision taken from it is the
+  execution evidence hold below. A run of the report on a four-core
   machine takes about 75 to 120 seconds for both trees. To read any adoption
   by hand: `uv run -- python -m scripts.sql_execution_gate.translation_report
   --before <old-ref> --after <new-ref>` (add `--before-vendor-from <ref>` to
@@ -1452,6 +1452,32 @@ state `current` in about a minute.
   dispatches the workflow with `retry`, which uses a fresh
   `chore/sqlglot-<version>-retryN` branch. A pair whose adoption merged and was
   reverted is never proposed again.
+- **Execution evidence hold.** A changed, added or removed translation that CI
+  does not execute on the adoption pull request keeps that pull request from
+  arming. A translation counts as executed only when the SQL execution evidence
+  gate runs both its benchmark (`DEFAULT_BENCHMARKS` in
+  `scripts/sql_execution_gate/gate.py`: TPC-H, TPC-DS and TPC-Havoc) and its
+  platform (`ENGINE_CLASSES` in `scripts/sql_execution_gate/engines.py`:
+  DataFusion, DuckDB, PostgreSQL and SQLite). The gate fails when any engine
+  it was asked to run is unavailable (all of them by default; a local run
+  without PostgreSQL names the others with `--engines`). A query that
+  `expected_differences.json` records as failing on an engine does not count as
+  executed on it. The nightly TPC-DS OBT gate and the live jobs in
+  `docker-integration.yml` do not count, because an adoption does not trigger
+  them before merge. Platforms that share one translation path count as
+  executed when any of them is. The pull request body lists the queries under
+  "Execution evidence required"; when the list is too long for the body, no
+  pull request is opened and the version is adopted by hand. The body's marker
+  records how many changed translations are unexecuted. Unless it records zero,
+  arm applies `no-auto-merge`, and disables auto-merge if it is already armed;
+  this includes an adoption opened without that record.
+  The owner clears the hold: post the evidence as a pull request comment (do
+  not edit the body, which disowns the pull request), saying whether it is a
+  dry run, which shows only that the SQL is accepted, or a live result with
+  checked rows; then remove the label and run `make pr-arm PR=<number>`. The
+  automation never re-arms it or re-applies the label. While it is open and
+  held, a newer delivery waits behind it and reconcile does not close it, so
+  close a held pull request that will not be adopted.
 - **Arm** runs after publish in the same job and arms an automation pull
   request only by running `scripts/trunk_revert.py arm-gate` and
   `scripts/pr_arm.py` on the exact head, as `make pr-arm` does. It re-reads
@@ -1530,7 +1556,7 @@ baseline defaults to the newest final release tag older than `VERSION`; that
 tag is resolved once to a commit. CI selects changes to managed release markers,
 the current version's changelog section, the lock schema, or release enforcement
 inputs. Its always-required `ci-paths` job runs the check with the immutable
-pull-request event base SHA as `BASE_REF`; a failed check blocks
+first parent of the tested merge commit as `BASE_REF`; a failed check blocks
 `core`. Unchanged release identity avoids the dependency installation and check.
 Missing baseline history fails the check. Preparation uses a frozen environment
 until its explicit `uv lock` step. It validates the date and every changelog

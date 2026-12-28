@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import re
+import runpy
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -71,6 +75,7 @@ MERGE_GATE_GUARD_TOKENS = (
 )
 
 MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
+    ("ci.yml", "code-test", "Run local slow tests in changed files"): "test-changed-slow",
     ("ci.yml", "tuning-liveness", "Run real-CLI tuning liveness matrix"): "tuning-liveness-gate",
     ("ci.yml", "sql-execution-evidence", "Run the executed SQL comparison gate"): "sql-execution-gate",
     ("ci.yml", "pr-uat-slice", "Run stage 1 of the release gate for seven local engines at scale 0.01"): "uat-sweep",
@@ -696,6 +701,68 @@ def test_guard_steps_follow_naming_convention() -> None:
         f"{GUARD_ID_PREFIX!r} + continue-on-error: true for guards, neither "
         "for setup/aggregator steps):\n  " + "\n  ".join(violations)
     )
+
+
+@pytest.mark.parametrize("mismatch", ["pyspark", "scala", "delta-spark"])
+def test_delta_cache_rejects_a_different_installed_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mismatch: str
+) -> None:
+    helper = runpy.run_path(str(REPO_ROOT / ".github/actions/tpcdi-engine/delta_jars.py"))
+    versions = dict(zip(("pyspark", "scala", "delta-spark"), helper["VERSIONS"], strict=True))
+    versions[mismatch] = "0.0.0"
+    for package in ("pyspark", "delta-spark"):
+        info = tmp_path / f"{package.replace('-', '_')}-{versions[package]}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Name: {package}\nVersion: {versions[package]}\n", encoding="utf-8")
+    jars = tmp_path / "pyspark" / "jars"
+    jars.mkdir(parents=True)
+    (jars / f"scala-library-{versions['scala']}.jar").touch()
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(SystemExit, match="Expected Spark/Scala/Delta"):
+        helper["cache_key"]()
+
+
+@pytest.mark.parametrize("statuses", [(503, 200), (404,), (200,)], ids=["transient", "permanent", "corrupt"])
+def test_delta_fetch_verifies_before_install_and_reuses_offline(
+    tmp_path: Path, statuses: tuple[int, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    fetch = runpy.run_path(str(REPO_ROOT / ".github/actions/tpcdi-engine/delta_jars.py"))["verified_jar"]
+    coordinate = "io.delta:delta-storage:4.5.0"
+    payload = b"test jar"
+    digest = hashlib.sha256(payload).hexdigest()
+    requests: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            requests.append(self.path)
+            self.send_response(statuses[min(len(requests), len(statuses)) - 1])
+            self.end_headers()
+            self.wfile.write(b"corrupt" if statuses == (200,) else payload)
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        repository = f"http://127.0.0.1:{server.server_port}"
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        thread.start()
+        try:
+            if len(statuses) == 1:
+                with pytest.raises(SystemExit) as failure:
+                    fetch(tmp_path, coordinate, digest, repository)
+                assert coordinate in str(failure.value)
+                assert repository in str(failure.value)
+                assert not list(tmp_path.iterdir())
+            else:
+                jar = fetch(tmp_path, coordinate, digest, repository)
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert requests == ["/io/delta/delta-storage/4.5.0/delta-storage-4.5.0.jar"] * len(statuses)
+    if len(statuses) > 1:
+        assert fetch(tmp_path, coordinate, digest, repository).read_bytes() == payload
+        jar.write_bytes(b"wrong cached version")
+        with pytest.raises(SystemExit, match="SHA-256 mismatch"):
+            fetch(tmp_path, coordinate, digest, repository)
 
 
 def test_lint_guard_summary_step_exists() -> None:

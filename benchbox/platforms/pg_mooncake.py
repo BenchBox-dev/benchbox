@@ -436,7 +436,7 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
                 SELECT c.relname
                 FROM pg_catalog.pg_class c
                 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                WHERE c.relkind = 'r'
+                WHERE c.relkind IN ('r', 'p')
                   AND n.nspname = %s
                 ORDER BY c.relname
                 """,
@@ -445,10 +445,9 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
             tables = [row[0].lower() for row in cursor.fetchall()]
             should_commit = True
             return tables
-        except Exception as e:
-            self.logger.warning(f"Failed to get pg_mooncake tables: {e}")
+        except Exception:
             connection.rollback()
-            return []
+            raise
         finally:
             cursor.close()
             if should_commit:

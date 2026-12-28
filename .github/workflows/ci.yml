@@ -75,10 +75,14 @@ jobs:
             exit 1
           fi
           python -I "$RUNNER_TEMP/comment-policy-runner.py"
+      - name: Resolve the tested base commit
+        id: merge-base
+        if: ${{ !cancelled() && steps.checkout.conclusion == 'success' }}
+        uses: ./.github/actions/tested-base
       - name: Enforce pinned notice drift
         id: notice-drift
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           : "${BASE_REF:?BASE_REF is required}"
@@ -94,9 +98,9 @@ jobs:
           python -I "$RUNNER_TEMP/trusted_check_scope.py" --check-drift --base "$BASE_REF"
       - name: Fail on copied project files and misplaced TPC-DI tool files
         id: copy-guard
-        if: ${{ !cancelled() && steps.checkout.conclusion == 'success' }}
+        if: ${{ !cancelled() && steps.merge-base.conclusion == 'success' }}
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           : "${BASE_REF:?BASE_REF is required}"
@@ -128,7 +132,7 @@ jobs:
           python -I -S copy_guard.py --root "$GITHUB_WORKSPACE" --hash-list forbidden_hashes.json --approved-hashes approved_hashes.json
       - name: Install uv for the path-gated checks
         id: uv
-        if: ${{ !cancelled() && steps.checkout.conclusion == 'success' && (needs.ci-paths.outputs.unit-docs == 'true' || needs.ci-paths.outputs.unit-results-data == 'true') }}
+        if: ${{ !cancelled() && steps.merge-base.conclusion == 'success' && (needs.ci-paths.outputs.unit-docs == 'true' || needs.ci-paths.outputs.unit-results-data == 'true') }}
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
           enable-cache: false
@@ -157,7 +161,7 @@ jobs:
         if: ${{ !cancelled() && steps.results-install.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           uv run -- python scripts/generate_corpus_inventory.py --check
           uv run -- python scripts/generate_corpus_rule_data.py --check
@@ -174,7 +178,7 @@ jobs:
         if: ${{ !cancelled() && steps.results-corpus.conclusion == 'success' }}
         env:
           UV_PYTHON: "3.12"
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           live="$RUNNER_TEMP/corpus-live-paths.txt"
@@ -183,7 +187,9 @@ jobs:
           git diff --no-renames --name-only -z --diff-filter=d "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$live"
           git diff --no-renames --name-only -z --diff-filter=D "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$deleted"
           git diff --no-renames --name-only -z --diff-filter=A "$BASE_SHA...HEAD" -- results-data/bundles | tr '\0' '\n' > "$added"
-          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted" --added-corpus-paths "$added"
+          changed="$RUNNER_TEMP/corpus-changed-companion-paths.txt"
+          cat "$live" "$deleted" > "$changed"
+          uv run -- python scripts/validate_submission.py --corpus-changed-paths "$live" --deleted-corpus-paths "$deleted" --added-corpus-paths "$added" --companion-paths "$changed"
       - name: Corpus, submission, and explorer-pipeline contract tests
         id: results-tests
         if: ${{ !cancelled() && steps.results-permits.conclusion == 'success' }}
@@ -307,10 +313,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Flag fast-baseline path changes
         id: fast-baseline-paths
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
@@ -331,7 +341,7 @@ jobs:
       - name: Select release candidate
         id: release
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
@@ -350,7 +360,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.release.outputs.release-version }}
           UPSTREAM_FRESHNESS_REQUIRED: ${{ steps.release.outputs.upstream-freshness-required }}
           RELEASE_IDENTITY_CHANGED: ${{ steps.release.outputs.release-identity-changed }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
           BASE_REF: ${{ github.base_ref }}
         run: |
           skip=
@@ -371,7 +381,7 @@ jobs:
         if: startsWith(github.base_ref, 'release/')
         env:
           BASE_REF: ${{ github.base_ref }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           uv run --locked -- python -m scripts.check_line_sqlglot_adoption --base-ref "$BASE_REF" --base-sha "$EVENT_BASE_SHA" --body-env PR_BODY
@@ -386,8 +396,8 @@ jobs:
         id: classify
         run: |
           python scripts/path_filter_decision.py \
-            --base-ref "${{ github.event.pull_request.base.sha }}" \
-            --rules-base-ref "${{ github.event.pull_request.base.sha }}" \
+            --base-ref "${{ steps.merge-base.outputs.sha }}" \
+            --rules-base-ref "${{ steps.merge-base.outputs.sha }}" \
             --json-out ci-path-decision.json \
             --lists-dir .ci-paths \
             --github-output "$GITHUB_OUTPUT" \
@@ -395,7 +405,7 @@ jobs:
 
       - name: Check changelog fragments
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }
@@ -410,7 +420,7 @@ jobs:
       - name: Flag changed paths read by later jobs
         id: path-flags
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           test -f .ci-paths/changed.txt
@@ -440,7 +450,7 @@ jobs:
           if grep -qE '^(benchbox/core/(vector_search/(generator\.py|generator_specs\.yaml|benchmark\.py)|(amplab|h2odb|coffeeshop|tsbs_devops|joinorder_synthetic|write_primitives|transaction_primitives)/generator(\.py|_specs\.yaml)|tsbs_devops/schema\.py|joinorder/schema\.py|primitives/generator_base\.py)|benchbox/data/coffeeshop/.*|benchbox/utils/coffeeshop_seed_loader\.py|tests/unit/generators/sf1_size_baseline\.json)$' .ci-paths/trunk-lane-changed.txt; then generator_volume=true; fi
           echo "generator-volume-needed=$generator_volume" >> "$GITHUB_OUTPUT"
           native_datagen_parity=false
-          if grep -qE '^(benchbox/_vendor/sqlglot\.json|benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search|coffeeshop|clickbench|joinorder_synthetic|amplab|tsbs_devops|flightdata|nyctaxi)/|benchbox/core/library_synthetic\.py|docker/(clickhouse|postgresql|cedardb|doris|starrocks|databend|trino)/|tests/unit/sql_compat/golden_corpus/(frozen|recorded)/area_tpcdi_|benchbox/sql_compat/rules/query_adapter/[a-z_]+_tpcdi_rewrites\.py|benchbox/platforms/stream_load_labels\.py|tests/integration/platforms/test_stream_load_exactly_once_live\.py|benchbox/platforms/dataframe/|benchbox/platforms/(duckdb|datafusion|clickhouse|clickhouse_local|ducklake|hardcharger|gizmosql|mysql_wire|polars|postgresql|cedardb|doris|starrocks|pyspark|databend|trino|shadow_publication|spark|spark_sql|presto_trino_adapter_base|presto_trino_bulk|presto_trino_utils)(/|[a-z_]*\.py)|benchbox/platforms/_spark_helpers\.py|scripts/tpcdi/(local_server\.py|no_java_shim/java|check_subscale_result\.py|compare_warehouses\.py|compare_cross_engine\.py|EXPECTED_DIFFERENCES_NONE\.yaml)|benchbox/platforms/clickhouse/|benchbox/(tpch_skew|h2odb|vector_search|coffeeshop|clickbench|amplab|tsbs_devops)\.py|benchbox/core/validation/|benchbox/core/dataframe/(query_resolution|window_spec)\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|synthetic_backend|query_generation|derived_consumers)\.py|tests/fixtures/golden/native_synthetic_hashes\.json|benchbox/data/coffeeshop/|benchbox/utils/coffeeshop_seed_loader\.py|benchbox/core/joinorder/schema(_specs)?\.(py|yaml)|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/platforms/test_tpcdi_stream_load_values_live\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|test_tpcdi_dataframe_family_scale\.py|test_tpcdi_concurrent_reader_visibility\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
+          if grep -qE '^(\.github/actions/tpcdi-engine/|benchbox/_vendor/sqlglot\.json|benchbox/_vendor/__init__\.py|benchbox/utils/dialect_utils\.py|benchbox/core/(ssb|tpch|tpcds|tpcdi|tpchavoc|read_primitives|write_primitives|transaction_primitives|primitives|datavault|tpcds_obt|ai_primitives|tpch_skew|h2odb|vector_search|coffeeshop|clickbench|joinorder_synthetic|amplab|tsbs_devops|flightdata|nyctaxi)/|benchbox/core/library_synthetic\.py|docker/(clickhouse|postgresql|cedardb|doris|starrocks|databend|trino)/|tests/unit/sql_compat/golden_corpus/(frozen|recorded)/area_tpcdi_|benchbox/sql_compat/rules/query_adapter/[a-z_]+_tpcdi_rewrites\.py|benchbox/platforms/stream_load_labels\.py|tests/integration/platforms/test_stream_load_exactly_once_live\.py|benchbox/platforms/dataframe/|benchbox/platforms/(duckdb|datafusion|clickhouse|clickhouse_local|ducklake|hardcharger|gizmosql|mysql_wire|polars|postgresql|cedardb|doris|starrocks|pyspark|databend|trino|shadow_publication|spark|spark_sql|presto_trino_adapter_base|presto_trino_bulk|presto_trino_utils)(/|[a-z_]*\.py)|benchbox/platforms/_spark_helpers\.py|scripts/tpcdi/(local_server\.py|no_java_shim/java|check_subscale_result\.py|compare_warehouses\.py|compare_cross_engine\.py|EXPECTED_DIFFERENCES_NONE\.yaml)|benchbox/platforms/clickhouse/|benchbox/(tpch_skew|h2odb|vector_search|coffeeshop|clickbench|amplab|tsbs_devops)\.py|benchbox/core/validation/|benchbox/core/dataframe/(query_resolution|window_spec)\.py|benchbox/_binaries/(tpc-h|tpc-ds)/|_sources/(tpc-h|tpc-ds)/|benchbox/utils/(datagen_backend|datagen_manifest|datagen_version|native_datagen|query_generation|data_validation)\.py|benchbox/utils/format_converters/|benchbox/core/runner/conversion\.py|benchbox/cli/orchestrator\.py|_project/scripts/capture_tpc_query_(corpus|replay)\.py$|tests/integration/test_native_(datagen_backend|ssb_backend|tpch_skew_backend|h2odb_vector_search_backend|synthetic_backend|query_generation|derived_consumers)\.py|tests/fixtures/golden/native_synthetic_hashes\.json|benchbox/data/coffeeshop/|benchbox/utils/coffeeshop_seed_loader\.py|benchbox/core/joinorder/schema(_specs)?\.(py|yaml)|tests/integration/test_tpch_skew_duckdb\.py|tests/integration/platforms/test_tpcdi_stream_load_values_live\.py|tests/integration/core/(test_tpcdi_native_staging_parity\.py|test_tpcdi_dataframe_family_scale\.py|test_tpcdi_concurrent_reader_visibility\.py|tpcdi_digen_file_sha256\.json)|tests/native_parity_scales\.py|tests/fixtures/tpc_query_(corpus|replay)/|pyproject\.toml$|uv\.lock$)' .ci-paths/changed.txt; then native_datagen_parity=true; fi
           echo "native-datagen-parity-needed=$native_datagen_parity" >> "$GITHUB_OUTPUT"
           tpcdi_digest_added="$(python3 scripts/publication/check_tpcdi_digest_acceptance.py --added "$EVENT_BASE_SHA")"
           echo "tpcdi-digest-added=$tpcdi_digest_added" >> "$GITHUB_OUTPUT"
@@ -469,7 +479,7 @@ jobs:
         id: units
         run: |
           python scripts/ci_units.py \
-            --base-ref "${{ github.event.pull_request.base.sha }}" \
+            --base-ref "${{ steps.merge-base.outputs.sha }}" \
             --json-out ci-unit-decision.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -490,7 +500,7 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin develop
           python scripts/coverage_test_selection.py fetch-map \
-            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --base-sha "${{ steps.merge-base.outputs.sha }}" \
             --dest-dir .coverage-map \
             --json-out coverage-fetch.json
 
@@ -505,7 +515,7 @@ jobs:
           fi
           python scripts/coverage_test_selection.py select \
             "${map_args[@]}" \
-            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --base-sha "${{ steps.merge-base.outputs.sha }}" \
             --decision-in ci-path-decision.json \
             --nodeids-out coverage-nodeids.txt \
             --json-out coverage-selection.json \
@@ -544,7 +554,7 @@ jobs:
           set -euo pipefail
           python scripts/heavy_tier_needed.py \
             --decision-in ci-path-decision.json \
-            --base-ref "${{ github.event.pull_request.base.sha }}" \
+            --base-ref "${{ steps.merge-base.outputs.sha }}" \
             --selection-in coverage-selection.json \
             --github-output "$GITHUB_OUTPUT" \
             --summary "$GITHUB_STEP_SUMMARY"
@@ -577,6 +587,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Fetch base branch
         run: git fetch --no-tags origin "${{ github.base_ref || 'develop' }}:refs/remotes/origin/${{ github.base_ref || 'develop' }}"
 
@@ -592,7 +606,7 @@ jobs:
       - name: Recreate path lists
         run: |
           python scripts/path_filter_decision.py \
-            --base-ref "${{ github.event.pull_request.base.sha }}" \
+            --base-ref "${{ steps.merge-base.outputs.sha }}" \
             --json-out ci-path-decision.json \
             --lists-dir .ci-paths
 
@@ -656,6 +670,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Validate skill config, receipt, and tool pin
         run: python3 scripts/skill_sync_ci_policy.py validate --manifest skill-sync.conf
 
@@ -692,7 +710,7 @@ jobs:
 
       - name: Audit instruction authority and PR commit identity
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           python3 _project/scripts/agent_instruction_audit.py
           python3 _project/scripts/agent_instruction_audit.py --check-commit-range "$BASE_SHA"
@@ -728,6 +746,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Fetch base branch
         env:
           BASE_REF: ${{ github.base_ref || 'develop' }}
@@ -740,9 +762,11 @@ jobs:
 
       - name: Validate changed audit develop SHA stamps
         shell: bash
+        env:
+          TESTED_BASE: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
-          git diff --name-only --diff-filter=ACMRT "origin/${{ github.base_ref || 'develop' }}...HEAD" \
+          git diff --name-only --diff-filter=ACMRT "$TESTED_BASE...HEAD" \
             | grep -E '^_project/audits/.*\.md$' > /tmp/changed-audits.txt || true
           if [ ! -s /tmp/changed-audits.txt ]; then
             echo "No changed audit Markdown files to validate."
@@ -776,6 +800,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -794,14 +822,14 @@ jobs:
         id: guard-uv-lock-revision
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: make uv-lock-revision-check
 
       - name: SQLGlot repro retirement check (runs repros on sqlglot upgrade)
         id: guard-sqlglot-repro-retirement
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
           BENCHBOX_QUESTDB_DSN: postgresql://admin:quest@127.0.0.1:8812/qdb
         run: make sqlglot-repro-retirement-check
 
@@ -920,7 +948,7 @@ jobs:
         id: guard-docs-contract-diff
         continue-on-error: true
         env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: uv run -- python scripts/check_docs_contract_changes.py
 
       - name: Dependency audit (no unused declarations)
@@ -942,21 +970,21 @@ jobs:
         id: guard-duplicate-delta
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: make duplicate-check-delta
 
       - name: Check added or modified tests for assertion-free and tautological bodies
         id: guard-added-test-usefulness
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: uv run -- python scripts/check_added_test_usefulness.py
 
       - name: Report pytest skip sites added against the PR base
         id: guard-skip-diff
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: uv run -- python scripts/audit_skip_xfail.py --base-ref
 
       - name: Complexity policy and report
@@ -968,7 +996,7 @@ jobs:
         id: guard-complexity-delta
         continue-on-error: true
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
         run: make complexity-check
 
       - name: Run promoted regression reproducers
@@ -1080,6 +1108,11 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
 
       - name: Set up Python 3.14
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
@@ -1154,6 +1187,12 @@ jobs:
             echo "Lowest available memory during the fast tests: ${min_mib} MiB of ${total_mib} MiB" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit "$status"
+
+      - name: Run local slow tests in changed files
+        timeout-minutes: 10
+        env:
+          TESTED_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: uv run --frozen -- python -m scripts.changed_slow_tests "$TESTED_BASE"
 
       - name: Check fast-tier junit parses
         if: always()
@@ -2206,6 +2245,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -2219,7 +2262,7 @@ jobs:
 
       - name: Run the generator volume gate
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           uv run -- python -m scripts.generator_volume_gate \
             --base-ref "$BASE_SHA" \
@@ -2258,6 +2301,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Set up Python 3.12
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -2276,7 +2323,7 @@ jobs:
 
       - name: Run the executed SQL comparison gate
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ steps.merge-base.outputs.sha }}
           BENCHBOX_POSTGRES_DSN: postgresql://benchbox:benchbox@127.0.0.1:5432/benchbox_test
         run: make sql-execution-gate
 
@@ -2895,6 +2942,10 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Set up Python 3.14
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
@@ -2913,11 +2964,13 @@ jobs:
 
       - name: Collect the base tree markers once in a clean worktree
         shell: bash
+        env:
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fast-tier-base"
           base_tree="$RUNNER_TEMP/fast-tier-base-tree"
-          git worktree add --detach "$base_tree" HEAD^1
+          git worktree add --detach "$base_tree" "$BASE_SHA"
           cd "$base_tree"
           uv sync --group dev
           uv run -- python -m pytest --collect-only -q -p no:warnings -p no:cacheprovider -n 0 --assert=plain \

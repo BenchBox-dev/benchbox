@@ -8,7 +8,7 @@ register_ddl_rewrite(
     transformer_id="translate_ddl:key_model",
     description="Transform standard DDL to valid Doris OLAP DDL through translate_ddl: strip FOREIGN KEY "
     "and PRIMARY KEY constraints, map TIME/STRING/TEXT/SMALLINT types, write the DUPLICATE KEY and "
-    "DISTRIBUTED BY HASH layout, and set PROPERTIES(replication_num) for single-node deployments.",
+    "DISTRIBUTED BY HASH layout, and set PROPERTIES(replication_num), also on CREATE TABLE AS, for single-node deployments.",
     reason="Doris OLAP rejects standard SQL DDL in multiple ways: it does not support "
     "FOREIGN KEY or PRIMARY KEY constraint syntax, lacks TIME as a column type, "
     "and requires explicit DUPLICATE KEY and DISTRIBUTED BY HASH clauses — "

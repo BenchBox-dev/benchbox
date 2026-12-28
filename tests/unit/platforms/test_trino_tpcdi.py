@@ -55,7 +55,7 @@ def test_publication_replaces_dimensions_before_the_rows_that_point_at_them_and_
 
 def test_named_parameters_are_not_bound_inside_string_literals():
     assert bind_named_parameters(
-        "SELECT ':id', :id, 'a''b' WHERE x = :name", {"id": 1, "name": "o'k"}, sql_literal
+        "SELECT ':id', :id, 'a''b' WHERE x = :name", {"id": 1, "name": "o'k"}, sql_literal, backslash_escapes=False
     ) == ("SELECT ':id', 1, 'a''b' WHERE x = 'o''k'")
 
 

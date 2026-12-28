@@ -67,10 +67,12 @@ class TuningConfigMixin:
             unsupported = self.tuning_metadata_unsupported_reason()
             if unsupported is not None:
                 result = MetadataValidationResult()
-                result.add_error(
-                    f"{unsupported} BenchBox cannot tell whether this database was tuned, "
-                    "so it is recreated instead of reused."
-                )
+                unknown = f"{unsupported} BenchBox cannot tell whether this database was tuned"
+                external = getattr(self, "table_mode", "native") == "external"
+                if external or (self.tuning_enabled and self.get_effective_tuning_configuration()):
+                    result.add_error(f"{unknown}, so a tuned or external run cannot reuse it.")
+                else:
+                    result.add_warning(f"{unknown}.")
                 self._drift_validation_result = result
                 return result
 
@@ -94,7 +96,9 @@ class TuningConfigMixin:
                     result = MetadataValidationResult()
                     if metadata_manager.last_load_error:
                         result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
-                    elif existing_tunings is not None or self._has_tuned_run_marker(metadata_manager):
+                    elif (
+                        existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
+                    ) and metadata_manager.tuned_records_apply_to_this_benchmark():
                         result.add_warning("Database contains tuning metadata but no tunings expected")
                         if not self.tuning_enabled:
                             result.add_error(
@@ -129,7 +133,7 @@ class TuningConfigMixin:
         if ledger is not None and not ledger.metadata_store_unsupported:
             ledger.metadata_store_unsupported = True
             self.logger.warning(
-                "%s This run proceeds without a tuned-run marker, and a database created by it cannot be reused.",
+                "%s This run proceeds without a tuned-run marker, and later tuned runs cannot reuse its database.",
                 reason,
             )
         return True
@@ -199,8 +203,4 @@ class TuningConfigMixin:
                 "Could not record that refresh functions or data maintenance modified this database; "
                 "refusing to run them because a later run could not tell the data had changed"
             )
-        committer = getattr(connection, "commit", None) or getattr(
-            getattr(connection, "connection", None), "commit", None
-        )
-        if callable(committer):
-            committer()
+        self._commit_if_supported(connection)

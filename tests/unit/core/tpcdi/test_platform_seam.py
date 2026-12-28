@@ -412,6 +412,65 @@ def test_a_failed_shadow_swap_drops_its_clones_and_publishes_nothing(monkeypatch
     assert hooks.events[1][1] == "DimAccount__shadow"
 
 
+def test_a_clone_that_fails_part_way_is_dropped_with_the_earlier_ones(monkeypatch):
+    class FailingHooks(Recorder):
+        def clone_table(self, connection, table, clone):
+            super().clone_table(connection, table, clone)
+            if table == "DimCustomer":
+                raise RuntimeError("clone failed")
+
+    hooks = FailingHooks()
+    runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
+    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
+    sql = "INSERT INTO DImessages SELECT 1; INSERT INTO DimCustomer SELECT 1; INSERT INTO DimAccount SELECT 1"
+
+    with pytest.raises(RuntimeError, match="clone failed"):
+        apply.run(Counting(), sql, ["unused"], runtime, {})
+
+    assert [event[2] for event in hooks.events if event[0] == "clone"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+    assert [event[1] for event in hooks.events if event[0] == "drop"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("drop_error", "raised_error"), [(OSError, RuntimeError), (KeyboardInterrupt, KeyboardInterrupt)]
+)
+def test_failing_drops_do_not_stop_cleanup(monkeypatch, drop_error, raised_error):
+    class FailingHooks(Recorder):
+        def publish(self, connection, swaps):
+            raise RuntimeError("publication failed")
+
+        def drop_table(self, connection, table):
+            super().drop_table(connection, table)
+            raise drop_error(f"{table} is busy")
+
+    hooks = FailingHooks()
+    runtime = TPCDIRuntime(foreign_profile(apply="shadow_swap"), hooks, visibility_active=True)
+    monkeypatch.setattr(apply, "render_sql", lambda sql, profile, *, before=(), after=(): ["SELECT 1"])
+    sql = "INSERT INTO DImessages SELECT 1; INSERT INTO DimCustomer SELECT 1"
+
+    with pytest.raises(raised_error) as raised:
+        apply.run(Counting(), sql, ["unused"], runtime, {})
+
+    assert [event[1] for event in hooks.events if event[0] == "drop"] == [
+        "DImessages__shadow",
+        "DimCustomer__shadow",
+    ]
+    if raised_error is KeyboardInterrupt:
+        assert str(raised.value.__cause__) == "publication failed"
+    else:
+        assert str(raised.value) == "publication failed"
+        assert raised.value.__notes__ == [
+            "could not drop DImessages__shadow: DImessages__shadow is busy",
+            "could not drop DimCustomer__shadow: DimCustomer__shadow is busy",
+        ]
+
+
 def test_without_a_visibility_session_a_shadow_swap_platform_writes_directly():
     runtime, hooks = shadow_runtime(active=False)
 
@@ -531,3 +590,12 @@ def test_no_spark_etl_rewrite_follows_the_one_that_writes_the_statement_out() ->
 def test_a_profile_naming_an_xml_reader_that_does_not_exist_is_refused():
     with pytest.raises(ValueError, match="XML reader 'webbed'"):
         foreign_profile(xml="webbed")
+
+
+@pytest.mark.parametrize("platform", ["citus", "timescaledb", "paradedb", "pg-mooncake"])
+def test_an_extension_that_only_repeats_postgresql_is_refused_with_the_reason(platform):
+    message = run_gate.tpcdi_refusal(platform=platform)
+
+    assert "only repeat plain PostgreSQL" in message
+    assert "PostgreSQL is the supported engine" in message
+    assert run_gate.tpcdi_refusal(platform="postgresql") is None

@@ -13,6 +13,7 @@ from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
@@ -335,9 +336,7 @@ class DataVaultETLTransformer(CompressionMixin):
                     schema = pq.read_schema(paths[0])
                     names = schema.names
                     decimals = {field.name for field in schema if pa.types.is_decimal(field.type)}
-                    escaped_paths = [str(path).replace("'", "''") for path in paths]
-                    path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-                    source = f"read_parquet({path_list}, hive_partitioning=false)"
+                    source = f"read_parquet({duckdb_path_list(paths)}, hive_partitioning=false)"
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
@@ -385,13 +384,11 @@ class DataVaultETLTransformer(CompressionMixin):
                 conn.execute(f"CREATE TABLE {table_name} AS SELECT * FROM {view_name}")
                 conn.unregister(view_name)
             else:
-                escaped_paths = [str(path).replace("'", "''") for path in paths]
-                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 parallel = "false" if any(detect_compression(str(p)) for p in paths) else "true"
                 sql = f"""
                     CREATE TABLE {table_name} AS
                     SELECT * FROM read_csv(
-                        {path_list},
+                        {duckdb_csv_source(paths)},
                         delim='|',
                         header=false,
                         names={columns},

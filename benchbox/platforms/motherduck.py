@@ -19,6 +19,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestL
 from benchbox.platforms.base.external_objects import duckdb_relation_kinds
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.duckdb_paths import duckdb_path_list
 
 duckdb: Any = None
 
@@ -56,6 +57,7 @@ _build_motherduck_config = make_platform_config_builder(
 class MotherDuckAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
+    reads_duckdb_path_patterns = True
     previews_external_views = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -343,10 +345,9 @@ class MotherDuckAdapter(PlatformAdapter):
 
         for table_name, table_files in tables.items():
             logger.info(f"Loading {table_name} from {len(table_files)} file(s)")
-            sources = ", ".join("'" + str(path).replace("'", "''") + "'" for path in table_files)
             connection.execute(f"""
                 INSERT INTO {table_name}
-                SELECT * FROM read_parquet([{sources}], hive_partitioning=false)
+                SELECT * FROM read_parquet({duckdb_path_list(table_files)}, hive_partitioning=false)
             """)
 
             result = connection.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
