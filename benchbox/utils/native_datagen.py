@@ -1053,17 +1053,18 @@ class NativeDatagenMixin(DatagenBackendBinding):
     def native_parquet_codec(self) -> str:
         return binding_plain_output(getattr(self, "datagen_binding", None))[1]
 
+    def _time_tables(self) -> frozenset[str]:
+        schemas = self.native_organization_schemas() or {}
+        return frozenset(name for name, schema in schemas.items() if _declares_time(schema))
+
     def native_organization_config(self) -> Any | None:
         config = getattr(self, "_data_organization_config", None)
         if config is not None:
             return config
         output = open_table_output(getattr(self, "datagen_binding", None))
-        if output is None:
-            return None
-        schemas = self.native_organization_schemas() or {}
-        return replace(
-            output, converted_tables=frozenset(name for name, schema in schemas.items() if _declares_time(schema))
-        )
+        if output is not None and output.output_format == "delta":
+            return replace(output, converted_tables=self._time_tables())
+        return output
 
     def should_use_compression(self) -> bool:
         return (
@@ -1221,7 +1222,12 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if "part_set" in manifest and getattr(self, "_data_organization_config", None) is None:
             expected_layout = None
         else:
-            expected_layout = self._native_layout(manifest.get("tables", {}))
+            config = self.native_organization_config()
+            if isinstance(config, OpenTableOutput) and config.output_format == "iceberg":
+                time_tables = self._time_tables()
+                if time_tables.isdisjoint((manifest.get("data_organization") or {}).get("tables", {})):
+                    config = replace(config, converted_tables=time_tables)
+            expected_layout = self._native_layout(manifest.get("tables", {}), config=config)
         layout_matches = manifest.get("data_organization") == expected_layout
         parts_match = "part_set" in manifest or manifest.get("native_parts", 1) == self.native_parts()
         if not (layout_matches and parts_match):

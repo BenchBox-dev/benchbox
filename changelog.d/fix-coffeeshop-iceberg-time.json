@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "CoffeeShop Iceberg datasets now store order_time as a time value written directly by the native generator, as organized and multipart Iceberg already did. Datasets converted by earlier versions are reused unchanged; to get the typed column, generate into a new --output directory."
+    }
+  ]
+}

@@ -95,6 +95,20 @@ Replaced files and older table versions stay on disk, because earlier snapshots 
 delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
 intend to repair again.
 
+## Moving converted CoffeeShop Iceberg data to a typed `order_time`
+
+CoffeeShop Iceberg data now stores `order_time` in `order_lines` as `time` (microseconds). Earlier versions converted it
+from delimited files and stored it as a string. BenchBox reuses such a converted dataset as it is and does not migrate
+it. To get the typed column, generate into another directory, so that the original stays available:
+
+```bash
+benchbox run --platform duckdb --benchmark coffeeshop --scale 1 --phases generate --table-format iceberg \
+  --output ./data/coffeeshop_typed
+```
+
+Do not use `--force` on the old directory. Check any query or tool that reads `order_time` as a string before you switch
+to the new directory. Delta Lake has no time-of-day type, so ordinary Delta data is still converted as before.
+
 ## What is refused
 
 `--datagen-part` fails with an explicit error for the legacy backend, for benchmarks the library generates as source

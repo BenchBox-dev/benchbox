@@ -420,6 +420,81 @@ def test_organized_table_formats_hold_the_native_values_in_physical_order(
     assert pq.read_metadata(data_file).row_group(0).num_rows == min(1000, expected.num_rows)
 
 
+def _ordinary_coffeeshop(directory: Path, table_format: str) -> Any:
+    benchmark = CoffeeShopBenchmark(scale_factor=0.01, output_dir=directory)
+    bind_datagen_backend(benchmark, "native", wheel.__version__, table_format=table_format)
+    return benchmark
+
+
+def test_ordinary_iceberg_keeps_the_typed_time_and_delta_leaves_it_to_conversion(tmp_path: Path) -> None:
+    pytest.importorskip("pyiceberg")
+    case = next(case for case in CASES if case.benchmark == "coffeeshop")
+    benchmark = _ordinary_coffeeshop(tmp_path / "iceberg", "iceberg")
+    benchmark.generate_data()
+    manifest = _manifest(tmp_path / "iceberg")
+    assert _manifest_identity_matches(benchmark, manifest)
+    entry = manifest["tables"][case.table]["formats"]["iceberg"][0]
+    stored = _read_table_format("iceberg", tmp_path / "iceberg" / entry["path"])
+    assert stored.schema.field("order_time").type == pa.time64("us")
+    expected = _expected(case, tmp_path / "reference")
+    keys = [("order_id", "ascending"), ("line_number", "ascending")]
+    assert stored.sort_by(keys).column("order_time").cast(pa.string()).to_pylist() == [
+        None if value is None else f"{value}.000000"
+        for value in expected.sort_by(keys).column("order_time").to_pylist()
+    ]
+
+    delta = _ordinary_coffeeshop(tmp_path / "delta", "delta")
+    delta.generate_data()
+    assert set(_manifest(tmp_path / "delta")["tables"][case.table]["formats"]) == {"tbl"}
+
+
+def test_converted_iceberg_data_is_reused_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("pyiceberg")
+    import pyarrow.compute as pc
+
+    from benchbox.core.runner.conversion import FormatConversionOrchestrator
+    from benchbox.utils.datagen_manifest import file_sha256
+    from benchbox.utils.format_converters import ConversionOptions
+
+    old, new = tmp_path / "converted", tmp_path / "typed"
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            native_datagen.NativeDatagenMixin,
+            "native_organization_config",
+            lambda self: dataclasses.replace(
+                native_datagen.open_table_output(self.datagen_binding),
+                converted_tables=frozenset({"order_lines"}),
+            ),
+        )
+        benchmark = _ordinary_coffeeshop(old, "iceberg")
+        benchmark.generate_data()
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        manifest_path=old / MANIFEST_FILENAME,
+        output_dir=old,
+        target_format="iceberg",
+        schemas=benchmark.get_schema(),
+        options=ConversionOptions(delimiter=",", has_header=False),
+    )
+
+    def original_files() -> dict[Path, str]:
+        return {path: file_sha256(path) for path in old.rglob("*") if path.is_file()}
+
+    def times(directory: Path) -> pa.ChunkedArray:
+        entry = _manifest(directory)["tables"]["order_lines"]["formats"]["iceberg"][0]
+        table = _read_table_format("iceberg", directory / entry["path"])
+        return table.sort_by([("order_id", "ascending"), ("line_number", "ascending")]).column("order_time")
+
+    before = original_files()
+    assert _manifest_identity_matches(_ordinary_coffeeshop(old, "iceberg"), _manifest(old))
+    converted = times(old)
+    assert pa.types.is_string(converted.type) or pa.types.is_large_string(converted.type)
+    _ordinary_coffeeshop(new, "iceberg").generate_data()
+    typed = times(new)
+    assert typed.type == pa.time64("us")
+    assert typed.equals(pc.strptime(converted, format="%H:%M:%S", unit="us").cast(typed.type))
+    assert original_files() == before
+
+
 @pytest.mark.parametrize("output_format", ["parquet", "iceberg"])
 def test_generation_never_opens_the_parquet_it_wrote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output_format: str
