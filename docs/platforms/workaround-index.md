@@ -62,13 +62,19 @@ release notes a matching fix so the workaround does not linger past its need.
 - **Verify**: any future swap must show identical ORDER BY clauses for the
   primitives benchmarks and unchanged schema-test output for all others.
 
-## Read Primitives unit prices in DataFrame mode
+## Read Primitives unit prices
 
 `decimal_arithmetic` divides the extended price by the positive quantity
 as `DECIMAL(38,23)`. It keeps terminating prices, including half cents,
 exact. For a recurring price, it truncates toward zero after 23 fractional
 digits. The query stops if an operand does not fit `DECIMAL(15,2)` or a
 terminating price needs more than 23 fractional digits.
+
+In SQL mode, BenchBox supplies exact division for the DuckDB, DataFusion,
+PostgreSQL, ClickHouse and BigQuery dialects. It refuses this query on
+CedarDB, pg_duckdb, pg_mooncake, Firebolt and dialects without an exact
+implementation. Use an adapter-created connection for direct PostgreSQL
+runs: a raw driver connection does not identify the engine behind it.
 
 ## Queries that can return floating-point results from exact amounts
 
