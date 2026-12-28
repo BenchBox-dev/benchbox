@@ -61787,6 +61787,13 @@
       "status": "open",
       "title": "Trunk UAT skips only on verified producer evidence"
     },
+    "scheduled-incident-remediation-ownership-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Reconcile actionable automated GitHub incidents to one owned tracker task each"
+    },
     "scheduled-run-confirmation-20261026": {
       "claim": null,
       "needs": [],
