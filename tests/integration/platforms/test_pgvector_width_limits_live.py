@@ -6,7 +6,9 @@ import pytest
 
 from benchbox.core.tuning.interface import PlatformOptimizationConfiguration, UnifiedTuningConfiguration
 from benchbox.core.vector_search import VectorSearchBenchmark, pgvector
+from benchbox.core.vector_search.ann import HnswTuning
 from benchbox.platforms.postgresql import PostgreSQLAdapter
+from tests.integration.test_hnsw_settings_database_reuse import _run, _tuning_file
 
 from .conftest import skip_unless_docker_service
 

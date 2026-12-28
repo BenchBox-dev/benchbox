@@ -33,7 +33,15 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
+def _run(
+    tmp_path: Path,
+    benchmark: str,
+    tuning: str,
+    platform: str = "duckdb",
+    *,
+    options: tuple[str, ...] = (),
+    env: dict[str, str] | None = None,
+):
     output = tmp_path / "out"
     earlier = set(output.rglob("*.json"))
     completed = run_cli_command(
@@ -41,6 +49,7 @@ def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
             "run",
             "--platform",
             platform,
+            *(part for option in options for part in ("--platform-option", option)),
             "--mode",
             "sql",
             "--benchmark",
@@ -54,7 +63,7 @@ def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
             "--non-interactive",
         ],
         home=_home(tmp_path),
-        env={"BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
+        env={**(env or {}), "BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
         timeout=300,
     )
     written = [
