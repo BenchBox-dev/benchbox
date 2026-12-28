@@ -75,6 +75,7 @@ from benchbox.validation.bundle import (
     combined_evidence_defects,
     manifest_cpu_attestation,
     manifest_known_defect_reason,
+    public_plan_errors,
     resolve_translator_version,
     throughput_stream_defects,
 )
@@ -277,6 +278,8 @@ def _public_companion_bytes(
         public_payload = _sanitize_applied_companion(anonymizer.anonymize_result_payload(payload))
     else:
         public_payload = anonymizer.anonymize_result_payload(payload)
+        if suffix == ".plans.json" and "errors" in public_payload:
+            public_payload["errors"] = public_plan_errors(public_payload["errors"])
 
     leaks = find_public_path_leaks(public_payload)
     if leaks:
