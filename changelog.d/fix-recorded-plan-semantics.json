@@ -1,1 +1,10 @@
-{"schema":1,"entries":[{"category":"fixed","breaking":false,"text":"Plan comparisons now preserve Photon grouping, filters, projections and top-K ordering, resolve LakeSail join aliases, and report ClickHouse plans without action details as incomparable rather than identical."}]}
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Plan comparisons now preserve Photon grouping, filters, projections and top-K ordering, resolve LakeSail join aliases, and report ClickHouse plans without action details as incomparable. Recapture Spark-family plans made with earlier development builds of fingerprint v3. Plans from v0.6.0 use v2 and remain readable but cannot be compared with v3."
+    }
+  ]
+}

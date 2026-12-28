@@ -99,6 +99,19 @@ def test_printed_step_details_are_stored(engine, condition, predicate, group_key
     assert 5 in _values(engine, "base", "limit_count")
 
 
+def test_clickhouse_projection_actions_are_distinct_from_an_omitted_action_list():
+    parser = ClickHouseQueryPlanParser()
+    text = "Expression (Project names)\n  ReadFromMergeTree (default.orders)"
+    actions = "Actions: INPUT : 0 -> __table1.amount UInt32 : 0\nPositions: 0\n"
+    detailed = parser.parse_explain_output("1", text.replace("  Read", actions + "  Read"))
+    saved = QueryPlanDAG.from_dict(detailed.to_dict())
+    assert compare_query_plans(detailed, saved).plans_identical
+    bare = parser.parse_explain_output("1", text)
+    for left, right in ((saved, bare), (bare, saved)):
+        result = compare_query_plans(left, right)
+        assert not result.comparable and not result.plans_identical
+
+
 def test_clickhouse_action_plans_stay_comparable_after_reload():
     plan = _parse("clickhouse", "base")
     restored = QueryPlanDAG.from_dict(plan.to_dict())
@@ -228,6 +241,23 @@ def test_clickhouse_literals_are_stored_without_type_suffixes():
     assert any("greater(__table1.o_totalprice, 100)" in text for text in filters)
     literal_free = {_parse("clickhouse", shape).normalized_fingerprint for shape in ("base", "filter")}
     assert len(literal_free) == 1
+
+
+def test_spark_truncated_filter_does_not_match_an_unfiltered_scan():
+    parser = SparkQueryPlanParser()
+    scan = "PhotonScan parquet db.orders[id#5] DataFilters: [{}], Format: parquet"
+    filtered = parser.parse_explain_output("1", scan.format("isnotnull(id#5..."))
+    assert filtered.logical_root.filter_expressions == ["..."]
+    assert not compare_query_plans(filtered, parser.parse_explain_output("1", scan.format(""))).plans_identical
+
+
+def test_spark_plan_from_released_v2_cannot_match_v3_after_reload():
+    plan = _parse("spark", "base")
+    stored = plan.to_dict()
+    stored["fingerprint_version"] = 2
+    legacy = QueryPlanDAG.from_dict(stored)
+    result = compare_query_plans(legacy, plan)
+    assert not result.comparable and "version 2 vs 3" in result.summary
 
 
 def test_spark_truncated_scan_metadata_does_not_depend_on_column_ids():

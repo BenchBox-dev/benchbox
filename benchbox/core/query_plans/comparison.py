@@ -164,6 +164,8 @@ def _missing_nested_plan(node: LogicalOperator) -> bool:
 
 
 def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
+    if root.properties.get("clickhouse_actions_present"):
+        return False
     pending = [root]
     needs_actions = False
     while pending:

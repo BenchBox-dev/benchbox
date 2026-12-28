@@ -256,10 +256,9 @@ class SparkQueryPlanParser(QueryPlanParser):
 
     def _extract_scan_filters(self, details: str) -> list[str]:
         filters = [
-            item
+            "..." if item.endswith("...") else item
             for listed in self._METADATA_FILTERS_RE.findall(details)
             for item in _items(listed)
-            if not item.endswith("...")
         ]
         predicate = re.search(r"(?<![\w])predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)", details)
         if predicate:
