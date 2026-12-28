@@ -13,6 +13,15 @@
       "session": "b3e3e680ae3f4e5bac3b315c8fa18930",
       "source": "Owner choice dialog in the agent session, 2026-12-24",
       "text": "Deletion of unused query plan code is approved within the limits of this item, after the compare and parser fixes merge."
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:11:56Z",
+      "session": "6682330c23634dce8ed306962a6055fa",
+      "source": "Owner choice dialog in query-plan session 2026-12-28, following the 85% status report",
+      "text": "Supersedes the previous wait for a replacement cut: #5465 and #5500 may merge before the v0.6.1 cut once green through normal review and CI. Send both merge SHAs to the release lead for fresh qualification. No release authorization or bypass."
     }
   ],
   "description": "## Problem\nThese have no caller outside their own module, exports or tests: structural_backbone_counts, comparable_subset_signature, structural_backbones_match (comparison.py); detect_antipatterns, analyze_plan (insights.py); create_plan_history (history.py); validate_root_operator, describe_tree, normalize_operator_type, clear_unknown_type_warnings (query_plan_models.py); plan_metadata_utils.py.\n\n## Change\nDelete them with their tests and exports. Keep compute_complexity_score and render_comparison, which have callers.\n\n## Decision gates\n1. Stop and ask before removing any name the published API docs document.\n2. The deprecated compare-plans command, --normalize-plan-literals and the capture measurement script are user or operator surfaces: list them for the owner, do not delete them here.\n\n## Verification rubric\n- Language server reference search is empty for each name before deletion.\n- Net lines are negative; tests of the touched modules pass.\n\n## Guardrails\nDeletion only; no behaviour change and no refactoring.",
@@ -47,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ac9b6051fefc4de7ad3f8e02655f528c",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:11:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "bd0acfbcbc5949c1b16c19ae747c4b79",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
