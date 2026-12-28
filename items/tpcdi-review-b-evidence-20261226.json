@@ -22,6 +22,15 @@
       "session": "6d1604c3732f4728acecf0307647b785",
       "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-27",
       "text": "Keep the three ClickHouse Local SF3 results from before #5345 stored but stop ranking them, using the existing retired-result mechanism."
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2026-12-28T12:01:12Z",
+      "session": "83b519c03c99400cb4aa3f911ee5b35b",
+      "source": "Owner cancelled; no decision.",
+      "text": "If needed, approve parse_float_as_decimal=false on the entire private DataFusion audit session (not EPS alone), with no change to caller, load or thresholds?"
     }
   ],
   "description": "Fix group B of the outside review at e7ca1d287d. No new framework and no result format change.",
@@ -160,6 +169,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a43eec36e02349c8b84b19c4be05d9c8",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T12:01:12Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ac1ceed82c874be7b08575ec76c2a6cc",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
