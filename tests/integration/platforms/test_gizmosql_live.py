@@ -155,7 +155,6 @@ def tpcds(tmp_path_factory: pytest.TempPathFactory) -> tuple[Any, Path]:
     return benchmark, data_dir
 
 
-@pytest.mark.medium
 @pytest.mark.parametrize("benchmark_fixture", ["tpch", "tpcds"])
 def test_parquet_load_matches_delimited(
     server: Any, request: pytest.FixtureRequest, benchmark_fixture: str, tmp_path: Path

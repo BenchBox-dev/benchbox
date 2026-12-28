@@ -83,7 +83,6 @@ def test_a_fresh_load_is_marked_and_reloads_clean(empty_questdb: tuple[QuestDBAd
     assert _rows(connection, "SELECT r_regionkey FROM region") == []
 
 
-@pytest.mark.medium
 def test_parquet_load_matches_delimited_tpch(empty_questdb: tuple[QuestDBAdapter, Any], tmp_path: Path) -> None:
     adapter, connection = empty_questdb
     benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")

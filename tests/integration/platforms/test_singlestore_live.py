@@ -51,7 +51,6 @@ def singlestore_adapter():
     yield adapter
 
 
-@pytest.mark.medium
 def test_parquet_load_matches_delimited_tpch(singlestore_adapter: SingleStoreAdapter, tmp_path: Path) -> None:
     from benchbox import TPCH
 
