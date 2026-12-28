@@ -19,7 +19,7 @@
       "text": "0.6.1 waits: fix ClickHouse and CedarDB before 0.6.1. Exact sooner, although this probably needs a new release of the SQL translation library and makes 0.6.1 later."
     }
   ],
-  "description": "BenchBox rewrites queries for ClickHouse and CedarDB with decimal_division_to_double (benchbox/platforms/clickhouse/query_rewrites.py, benchbox/platforms/cedardb.py). Amounts become floating point before SUM or AVG adds them, so cents can be lost. Measured on ClickHouse: 0.009765625 instead of 0.01 when large amounts cancel. Removing the rule is not enough on ClickHouse: its own division kept only 2 decimals. The rule was added so that TPC-DS results match DuckDB, which also divides in floating point.\n\nExpected result: money stays decimal until the final step of an average or ratio, on both platforms.",
+  "description": "BenchBox rewrites queries for ClickHouse and CedarDB with decimal_division_to_double (benchbox/platforms/clickhouse/query_rewrites.py, benchbox/platforms/cedardb.py). Amounts become floating point before SUM or AVG adds them, so cents can be lost. Measured on ClickHouse: 0.009765625 instead of 0.01 when large amounts cancel. Removing the rule is not enough on ClickHouse: its own division kept only 2 decimals. The rule was added so that TPC-DS results match DuckDB, which also divides in floating point.\n\nExpected result: money stays decimal until the final step of an average or ratio, on both platforms.\n\n## Verification rubric\nPass: a table for each platform lists every affected query with old, new and exact values, and none is a cent out unless a named exception covers it. Fail: a platform is inferred rather than run.",
   "sessions": [
     {
       "actor": "native-datagen-money",
@@ -35,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "504f4387fcc0414ba539c2eb1aa1f557",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:00:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "02769ad9388c4dd191378e677213e5ce",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
