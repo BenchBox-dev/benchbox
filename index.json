@@ -38460,15 +38460,10 @@
       "title": "Expose native plain Parquet slices and explicit local unsorted file counts"
     },
     "datagen-part-set-multihost-qualification-20261220": {
-      "claim": {
-        "expires_at": "2026-12-29T04:22:53Z",
-        "generation": "4874f23c39344f29a6a62d64f1f7400f",
-        "renewals": 0,
-        "worker": "parq-five-part-delivery"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Document the single-host evidence boundary for independent workers"
     },
     "datagen-part-set-performance": {

@@ -7,6 +7,7 @@
     "Cite the existing local Spark and single-host results and state why the measurement and Spark scripts stay manual. Do not schedule or provision new infrastructure.",
     "Guide distinguishes manually assigned ranges from automatic scheduling, whole tables on part 1, durable progress, retry and the final verify/commit step; qualified hosts are not inferred from local JVMs. Check the examples against the implementation. The public mirror is owned by native-site-guide-accuracy-20261226."
   ],
+  "closing_note": "#5492 merged at be9eace47a5d3fda6163f48ec8b23d521a1b6120. The operator guide separates worker assignments and retries from scheduling, documents shared filesystem requirements and limits evidence to a single host. The owner accepted the existing single-host evidence. Validated 510 links, CLI parser examples and required gates.",
   "context": "Source: multipart delivery, 2026-12-20. Owner chose local-only Spark evidence for #5167 (dialog 2026-12-20, proof=local).\n\nOperator guide change 1747b04337 on docs/part-set-worker-guidance; make docs-validate passed (510 links, no broken anchors); actual parser accepted all four 32-part examples. Waiting on preflight, PR and merge; PARQ retains coordination while freeing the slot for a disjoint handoff.",
   "decisions": [
     {
@@ -103,6 +104,15 @@
       "generation": "4874f23c39344f29a6a62d64f1f7400f",
       "op": "take",
       "op_id": "a6166043bdbc4f338983e1995a88dd36",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:22:57Z",
+      "client": "omp-coding-agent",
+      "generation": "4874f23c39344f29a6a62d64f1f7400f",
+      "op": "finish",
+      "op_id": "5ace0cf7dfb64081968bc177fea651d3",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
