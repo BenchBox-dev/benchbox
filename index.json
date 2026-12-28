@@ -58567,7 +58567,7 @@
       ],
       "priority": "high",
       "status": "active",
-      "title": "Decide whether to cut 0.6.1 after a few days of 0.6.0 reports"
+      "title": "Release 0.6.1 from develop"
     },
     "release-v2-probe-runs-head-script-with-merge-ref-permissions-20261119": {
       "claim": null,

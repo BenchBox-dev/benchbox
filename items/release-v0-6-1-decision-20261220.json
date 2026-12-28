@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Paused for native 1–11, incl. exact money. Generator 0.5.0 (old 0.4.12 item ID), then #5501. Multipart CLI/Iceberg extras optional. Coordination only.",
+  "context": "Paused: native 1-11 incl. exact money. Generator 0.5.0 then #5501. CLI/Iceberg extras optional.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -129,7 +129,7 @@
       "text": "Pause the release until the inflight native datagen fixes and improvements have fully landed in 0.6.1. Other sessions may land fixes and corrections that are safe for it."
     }
   ],
-  "description": "Cut BenchBox 0.6.1 from develop (option (a), decision 3), following docs/internal/release-guide.md as written at execution time.\n\nFixes the false TPC-DS qualification failure for Q36, Q70 and Q86 in 0.6.0 (#5138), and ships Hardcharger (ship-hardcharger-in-0-6-1-20261218).\n\nGuardrails: the owner authorises the tag, the pypi approval and the site promotion, each in that turn. Evidence must be for the tagged commit. Live cloud spend only where a decision here or on a linked item approves it. Keep the v0.6.0 site pin until 0.6.1 is published.",
+  "description": "Follow docs/internal/release-guide.md. Ship #5138 (TPC-DS Q36/70/86) and ship-hardcharger-in-0-6-1-20261218. Exact tag evidence. Fresh owner OK each: tag, PyPI, site. Keep v0.6.0 pin until published. Cloud spend only by explicit tracker decision.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5138",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/50556472690",
@@ -427,6 +427,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "32d572ab0911423da699e9740e29d809",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T14:28:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8e4a542792fe4361adb0046f3ff0dca0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
