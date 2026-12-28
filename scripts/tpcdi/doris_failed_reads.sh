@@ -33,7 +33,8 @@ filter() {
     return head statement(s)
   }
   function trace_line(s,    head, rest) {
-    if (s ~ /^[ \t]+at [A-Za-z0-9_$.\/<>]+\([A-Za-z0-9_$. :]*\)/ || s ~ /^[ \t]+\.\.\. [0-9]+ more/) return s
+    if (match(s, /^[ \t]+at [A-Za-z0-9_$.\/<>]+\([A-Za-z0-9_$. :]*\)|^[ \t]+\.\.\. [0-9]+ more/))
+      return substr(s, 1, RLENGTH)
     if (s ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/ && match(s, /\[[A-Za-z0-9_$.<>]+\(\):[0-9]+\]/))
       return substr(s, 1, RSTART + RLENGTH - 1)
     if (match(s, /^(Caused by: )?([A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z0-9_$]*(Exception|Error)/)) {
@@ -70,17 +71,42 @@ filter() {
     next
   }
   mode == "trace" {
-    safe = trace_line($0)
+    safe = substr(trace_line($0), 1, 400)
+    if ($0 ~ /^(RuntimeLogger )?[0-9][0-9][0-9][0-9]-/) {
+      planner = ""
+      cause = ""
+      if (match(safe, /\(mysql-nio-pool-[0-9]+\|[0-9]+\)/)) {
+        thread = substr(safe, RSTART, RLENGTH)
+        if (safe ~ /\[StmtExecutor.execute\(\):[0-9]+\]$/ && thread in prior)
+          cause = prior[thread]
+        delete prior[thread]
+        if (safe ~ /\[StmtExecutor.executeByNereids\(\):[0-9]+\]$/ && index($0, "Nereids plan query failed")) {
+          planner = thread
+          frames = 0
+        }
+      }
+    }
+    if (planner && safe != "" && frames < 40) {
+      prior[planner] = prior[planner] safe "\n"
+      frames++
+    }
     for (i = 1; i <= count; i++) {
-      if (index($0, wanted[i])) left[i] = 61
+      if (index($0, wanted[i])) {
+        if (cause && !reported[i]) {
+          block[i] = cause block[i]
+          reported[i] = 1
+        }
+        left[i] = 61
+      }
       if (left[i] > 0) {
         if (safe != "" && kept[i] < 120) {
-          block[i] = block[i] substr(safe, 1, 400) "\n"
+          block[i] = block[i] safe "\n"
           kept[i]++
         }
         left[i]--
       }
     }
+    cause = ""
     next
   }
   (safe = trace_line($0)) != "" { print substr(safe, 1, 400) }

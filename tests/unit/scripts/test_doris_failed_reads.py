@@ -65,6 +65,51 @@ def test_an_empty_message_read_of_any_table_is_printed_with_its_stack(tmp_path):
 
 
 @posix_only
+def test_planner_error_preceding_the_query_id_is_bounded_redacted_and_thread_specific(tmp_path):
+    (tmp_path / "fe.audit.log").write_text(record("aaa-1", "SELECT count(*) FROM exchanged", EMPTY), encoding="utf-8")
+    warning = "RuntimeLogger 2026-12-26 01:00:00,000 WARN"
+    planner = "[StmtExecutor.executeByNereids():751] Nereids plan query failed: SELECT 'private-sql'"
+    frames = "\tat org.apache.doris.Other.step(Other.java:7)\n" * 80
+    (tmp_path / "fe.warn.log").write_text(
+        f"{warning} (mysql-nio-pool-4|263) {planner}\n"
+        "java.lang.IllegalStateException: private-message\n"
+        "\tat org.apache.doris.Planner.plan(Planner.java:12) private-suffix\n"
+        f"{frames}{warning} (mysql-nio-pool-3|262) {planner}\n"
+        "java.lang.UnrelatedException: secret\n"
+        f"{warning} (mysql-nio-pool-4|263) [StmtExecutor.execute():552] failed stmt[1, aaa-1]\n"
+        f"org.apache.doris.common.NereidsException: {EMPTY}\n",
+        encoding="utf-8",
+    )
+
+    output = capture(tmp_path)
+
+    assert output.index("java.lang.IllegalStateException: <message omitted>") < output.index("NereidsException")
+    assert "Planner.plan(Planner.java:12)" in output
+    assert output.count("Other.step") < 40
+    assert "UnrelatedException" not in output
+    assert "private-" not in output
+
+
+@posix_only
+def test_reused_worker_does_not_attach_an_earlier_planner_error(tmp_path):
+    (tmp_path / "fe.audit.log").write_text(record("bbb-2", "SELECT count(*) FROM exchanged", EMPTY), encoding="utf-8")
+    header = "RuntimeLogger 2026-12-26 01:00:00,000 WARN (mysql-nio-pool-4|263)"
+    (tmp_path / "fe.log").write_text(
+        f"{header} [StmtExecutor.executeByNereids():751] Nereids plan query failed:\n"
+        "java.lang.EarlierException\n"
+        f"{header} [StmtExecutor.execute():552] failed stmt[1, aaa-1]\n"
+        f"{header} [StmtExecutor.execute():552] failed stmt[2, bbb-2]\n"
+        "java.lang.CurrentException\n",
+        encoding="utf-8",
+    )
+
+    output = capture(tmp_path)
+
+    assert "CurrentException" in output
+    assert "EarlierException" not in output
+
+
+@posix_only
 def test_literals_client_details_and_long_statements_are_not_printed(tmp_path):
     statement = "SELECT * FROM t WHERE a = 'secret-value' AND b = \"other-secret\" AND c = 918273 " + "x" * 5000
     (tmp_path / "fe.audit.log").write_text(
