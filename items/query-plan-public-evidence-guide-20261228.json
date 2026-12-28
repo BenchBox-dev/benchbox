@@ -4,6 +4,17 @@
     "Correct Fabric SHOWPLAN_TEXT and avoid implying general live Redshift, MotherDuck or other derivative validation. Preserve version-specific behavior. Verify examples, rendered page, links and project docs gates.",
     "Record site PR, review and merge. Avoid private paths, credentials, unpublished claims and manual deployment. If upstream behavior changes, update the evidence before claiming verification."
   ],
+  "decisions": [
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:25:54Z",
+      "session": "6682330c23634dce8ed306962a6055fa",
+      "source": "Owner choice dialog in query-plan session 2026-12-28, following the 85% status report",
+      "text": "Submit a site PR correcting the public reference guide with evidence levels; preserve historical post and no manual deploy."
+    }
+  ],
   "description": "The site reference can confuse parser reuse with verified engine behavior and names the wrong Fabric acquisition command. Use a separate BenchBox-dev/benchbox-site PR. Do not edit the historical blog post or deploy manually.",
   "links": [
     "plan-fields-missing-for-unpublished-engines-20261224",
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "ae9c0486c13641bcb59bab43b71bb8ff",
+      "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
+      "at": "2026-12-28T13:25:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d41f2b6d2a774a4a971516b4413dcdd6",
       "session_id": "6682330c23634dce8ed306962a6055fa"
     }
   ]
