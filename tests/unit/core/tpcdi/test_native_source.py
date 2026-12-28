@@ -627,6 +627,9 @@ def directory_contents(root: Path) -> dict[str, bytes | str | None]:
         "file-symlink",
         "directory-symlink",
         "manifest-symlink",
+        "marker-symlink",
+        "staging-symlink",
+        "duplicate-record",
         "escaping-path",
         "foreign-benchmark",
         "invalid-manifest",
@@ -656,6 +659,15 @@ def test_regeneration_deletes_nothing_unless_every_entry_is_proven(
     elif change == "manifest-symlink":
         result.manifest_path.rename(outside)
         result.manifest_path.symlink_to(outside)
+    elif change == "marker-symlink":
+        (out / GENERATION_IN_PROGRESS_MARKER).symlink_to(outside)
+    elif change == "staging-symlink":
+        out.rename(outside)
+        out.symlink_to(outside, target_is_directory=True)
+    elif change == "duplicate-record":
+        entries = next(iter(next(iter(manifest["tables"].values()))["formats"].values()))
+        entries.append(entries[0])
+        result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     elif change == "escaping-path":
         outside.write_text("keep\n")
         entry = next(iter(manifest["tables"].values()))["formats"]

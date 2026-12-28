@@ -493,23 +493,28 @@ def _recorded_sizes(output_dir: Path) -> dict[str, int]:
         raise _unprovable(output_dir, f"holds files but no TPC-DI {MANIFEST_FILENAME}")
     try:
         manifest = load_manifest(manifest_path)
-        sizes = {
-            entry["path"]: entry["size_bytes"]
-            for table in manifest["tables"].values()
-            for entries in table["formats"].values()
-            for entry in entries
-        }
-        owned = (
-            manifest["benchmark"] == BENCHMARK_ID
-            and manifest["source"]["provider"] in _OWNING_PROVIDERS
-            and bool(sizes)
-            and all(_is_staging_path(name) and type(size) is int for name, size in sizes.items())
-        )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        owned = False
-    if not owned:
-        raise _unprovable(output_dir, f"has a {MANIFEST_FILENAME} that is not valid TPC-DI generation evidence")
+        if manifest["benchmark"] != BENCHMARK_ID or manifest["source"]["provider"] not in _OWNING_PROVIDERS:
+            raise ValueError("wrong source")
+        sizes: dict[str, int] = {}
+        for table in manifest["tables"].values():
+            for entries in table["formats"].values():
+                for entry in entries:
+                    name, size = entry["path"], entry["size_bytes"]
+                    if not _is_staging_path(name) or name in sizes or type(size) is not int or size < 0:
+                        raise ValueError("invalid file record")
+                    sizes[name] = size
+        if not sizes:
+            raise ValueError("no file records")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise _unprovable(output_dir, f"has no valid TPC-DI generation evidence in {MANIFEST_FILENAME}") from exc
     return sizes
+
+
+def staging_directory(output_dir: Path | str) -> Path:
+    path = Path(output_dir)
+    if path.is_symlink() or (path / GENERATION_IN_PROGRESS_MARKER).is_symlink():
+        raise _unprovable(path, "has a linked staging directory or generation marker")
+    return path.resolve()
 
 
 def prepare_output_dir(output_dir: Path) -> None:
@@ -562,7 +567,7 @@ def _read_report(output: Path, scale: int) -> SourceReport:
 def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
     started = mono_time()
     scale = validate_tpcdi_scale(scale_factor)
-    output = Path(output_dir).resolve()
+    output = staging_directory(output_dir)
     module = load_benchbox_datagen()
     library_version = str(module.__version__)
     reusable = _reusable_staging(output, scale)
