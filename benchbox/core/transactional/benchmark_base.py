@@ -354,23 +354,12 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
 
     def _manifest_rows(self, connection: DatabaseConnection, manifest: str) -> list[tuple[Any, ...]]:
         benchmark_id, _scale, _spec = self._staging_provenance_key()
-        from benchbox.core.tuning.metadata import TuningMetadataManager
-        from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
-
         sql = (
             "SELECT source_digest, scale, spec_version, created_at FROM "
             f"{self._quote_identifier(manifest)} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
         )
-        if isinstance(connection, PlatformAdapterConnection):
-            native = connection.connection
-            manager = TuningMetadataManager(connection.platform_adapter, connection=native)
-            if (
-                any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
-                or manager._is_spark_session(native)
-                or callable(getattr(connection.platform_adapter, "fetch_rows", None))
-            ):
-                return manager._fetch_all(native, sql)
-            return connection.fetch_materialized_rows(sql)
+        if fetch_all := getattr(type(connection), "fetch_unsampled_rows", None):
+            return fetch_all(connection, sql)
         cursor = connection.execute(sql)
         if (error := failed_platform_error(cursor)) is not None:
             raise RuntimeError(f"Failed to read the staging manifest: {error}")

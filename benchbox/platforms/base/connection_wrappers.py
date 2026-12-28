@@ -219,7 +219,20 @@ class PlatformAdapterConnection:
             )
         return PlatformAdapterCursor(result)
 
-    def fetch_materialized_rows(self, query: str) -> list[tuple[Any, ...]]:
+    def fetch_unsampled_rows(self, query: str) -> list[tuple[Any, ...]]:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        native = self.connection
+        manager = TuningMetadataManager(self.platform_adapter, connection=native)
+        if (
+            any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
+            or manager._is_spark_session(native)
+            or callable(getattr(self.platform_adapter, "fetch_rows", None))
+        ):
+            return manager._fetch_all(native, query)
+        return self._fetch_materialized_rows(query)
+
+    def _fetch_materialized_rows(self, query: str) -> list[tuple[Any, ...]]:
         from benchbox.core.primitives_benchmark_utils import failed_platform_error
         from benchbox.platforms.base.result_capture import materialized_result_validation
 
