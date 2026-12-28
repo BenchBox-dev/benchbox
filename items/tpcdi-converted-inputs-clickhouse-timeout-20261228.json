@@ -4,7 +4,7 @@
     "Preserve CLI coverage of parts=2, parquet zstd and text zstd on ClickHouse Local, per-variant result metadata, 258 eligible checks and source integrity. Keep native generation coverage and verify parallel isolation. No retries, higher timeouts, skips or reduced audit.",
     "Run the focused file and inspect hosted JUnit for both cases on the affected medium configuration. Verify sufficient headroom below 60s across repeated observations or report a reproducible blocker and obtain an owner decision before changing the test budget."
   ],
-  "context": "Trunk job 161914517393 timed out on both variants in run_audit:279 (chDB). On 3cf2382580 the same two tests passed, shard 1 JUnit 18073389633 in run 52352592605: parquet 29.974s and text 29.579s. #5532 job 161951977127 timed out in the same location after 61.00s / 61.16s, with two workers. Both issue fresh generate,load,power in separate directories. Investigate reuse of existing immutable staging with separate output and independent generated-input verification. No evidence that trading arithmetic or zstd is causal. Confirm release sequencing before publishing.",
+  "context": "Trunk job 161914517393 timed out on both variants in run_audit:279 (chDB). On 3cf2382580 the same two tests passed, shard 1 JUnit 18073389633 in run 52352592605: parquet 29.974s and text 29.579s. #5532 job 161951977127 timed out in the same location after 61.00s / 61.16s, with two workers. Both issue fresh generate,load,power in separate directories. Investigate reuse of existing immutable staging with separate output and independent generated-input verification. No evidence that trading arithmetic or zstd is causal. Confirm release sequencing before publishing.\n\nAlso on trunk 52365201750 (60.04 and 60.35s) and #5532 job 161951977127 (61.00 and 61.16s) both traces end in chDB query via run_audit:279 with two workers. Test used eight new --output directories, bypassing native source and SF0.01 reuse. caacd02b01 uses canonical CLI output name for the existing module fixture, keeping real generate,load,power, parts=2, all reader variants, separate result roots and 60s deadline. Asserts staging_unchanged and 258/258 on each. Local entire file 92 passed; ClickHouse Local Parquet 9.18s, text 6.97s. Static checks passed. Need hosted medium JUnit, independent review and merge, then corroboration on trunk. No measured claim about engine performance.",
   "description": "Both zstd variants time out intermittently on trunk and on the trade-recount PR. Diagnose shared setup versus chDB execution in tests/unit/core/tpcdi/test_input_layout.py::test_every_offered_engine_passes_the_audit_on_converted_inputs. Keep independent coverage of both reader paths. This is separate from production conversion changes.",
   "sessions": [
     {
@@ -22,6 +22,14 @@
       "generation": "79742a50413441a2ad1d2a557685ca10",
       "op": "take",
       "op_id": "797592118ed04c2281cbd3a71a9aae90",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T19:50:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d0b554374b34fedb39c75a3fec057b3",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
