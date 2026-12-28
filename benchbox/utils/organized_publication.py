@@ -9,9 +9,8 @@ import shutil
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory, gettempdir
-from typing import IO, Any
-from uuid import uuid4
+from tempfile import NamedTemporaryFile, TemporaryDirectory, gettempdir
+from typing import Any
 
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import (
@@ -515,7 +514,7 @@ def publish_staged_tables(
 
 class GenerationLeases:
     def __init__(self) -> None:
-        self._files: list[IO[bytes]] = []
+        self._files: list[AbstractContextManager[Any]] = []
 
     def hold(self, output_dir: Path, folder: Path, *, require_directory: bool = False) -> None:
         from benchbox.utils.host_lock import try_lock
@@ -524,12 +523,11 @@ class GenerationLeases:
         with _publication(output_dir):
             if _folder_name(output_dir, folder) != name or (require_directory and not folder.is_dir()):
                 raise DatagenBackendError(f"Table folder changed before it could be locked: {folder}. Retry the run.")
-            _leased(output_dir, name)
-            leases = _lease_folder(output_dir)
+            leases = output_dir / _LEASES if os.access(output_dir, os.W_OK) else _local_lease_folder(output_dir)
             if leases.is_symlink():
                 raise DatagenBackendError(f"Refusing a symlinked lock folder: {leases}")
             leases.mkdir(exist_ok=True)
-            lease = (leases / f"{_lease_prefix(name)}.{uuid4().hex}.lock").open("x+b")
+            lease = NamedTemporaryFile(dir=leases, prefix=f"{_lease_prefix(name)}.", suffix=".lock")
             if not try_lock(lease.fileno()):
                 lease.close()
                 raise DatagenBackendError(f"Cannot lock the table folder in use: {folder}")
@@ -557,9 +555,7 @@ def _folder_name(output_dir: Path, folder: Path) -> str:
     return folder.resolve().relative_to(output_dir.resolve()).as_posix()
 
 
-def _lease_folder(output_dir: Path) -> Path:
-    if os.access(output_dir, os.W_OK):
-        return output_dir / _LEASES
+def _local_lease_folder(output_dir: Path) -> Path:
     return Path(gettempdir()) / f"benchbox-{_lease_prefix(str(output_dir.resolve()))}.leases"
 
 
@@ -570,17 +566,22 @@ def _lease_prefix(name: str) -> str:
 def _leased(output_dir: Path, name: str) -> bool:
     from benchbox.utils.host_lock import try_lock, unlock
 
-    leases = _lease_folder(output_dir)
-    if leases.is_symlink():
-        return True
-    for path in leases.glob(f"{_lease_prefix(name)}.*.lock"):
-        if path.is_symlink() or not path.is_file():
+    pattern = f"{_lease_prefix(name)}.*.lock"
+    for leases in (output_dir / _LEASES, _local_lease_folder(output_dir)):
+        if leases.is_symlink():
             return True
-        with path.open("a+b") as lease:
-            if not try_lock(lease.fileno()):
+        for path in leases.glob(pattern):
+            if path.is_symlink():
                 return True
-            unlock(lease.fileno())
-        path.unlink(missing_ok=True)
+            try:
+                with path.open("r+b") as lease:
+                    if not try_lock(lease.fileno()):
+                        return True
+                    unlock(lease.fileno())
+            except FileNotFoundError:
+                continue
+            except PermissionError:
+                return True
     return False
 
 
@@ -688,12 +689,12 @@ def remove_superseded_tables(output_dir: Path) -> None:
 
 
 def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
+    files = entry.get("files") if isinstance(entry, dict) else None
     if (
         folder.is_symlink()
         or folder.resolve() != output_dir.resolve() / folder.relative_to(output_dir)
         or not folder.is_dir()
-        or not isinstance(entry, dict)
-        or not isinstance(files := entry.get("files"), dict)
+        or not isinstance(files, dict)
         or not files
     ):
         return False

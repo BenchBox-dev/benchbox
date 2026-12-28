@@ -437,6 +437,29 @@ def test_live_benchmark_keeps_previous_generation_until_it_exits(tmp_path: Path)
     assert _generations(tmp_path) == _current(tmp_path, "iceberg")
 
 
+def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path, monkeypatch) -> None:
+    from benchbox.utils import organized_publication
+
+    config = _config("ssb", "delta")
+    _generate(config, tmp_path)
+    old = _current(tmp_path, "delta")
+    reader = _benchmark(config, tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication.os, "access", lambda path, mode: False)
+        organized_publication.hold_generations(reader, tmp_path, _manifest(tmp_path))
+
+    folder = next(iter(old))
+    prefix = organized_publication._lease_prefix(folder.relative_to(tmp_path).as_posix())
+    foreign = tmp_path / ".benchbox-leases" / f"{prefix}.notes.lock"
+    foreign.write_bytes(b"keep")
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert old <= _generations(tmp_path)
+    del reader
+    organized_publication.remove_superseded_tables(tmp_path)
+    assert not old & _generations(tmp_path)
+    assert foreign.read_bytes() == b"keep"
+
+
 @pytest.mark.parametrize("damage", ["renamed", "same_size", "link"])
 def test_deletion_needs_exact_unchanged_metadata(tmp_path: Path, damage: str) -> None:
     _generate(_config("ssb", "delta"), tmp_path)

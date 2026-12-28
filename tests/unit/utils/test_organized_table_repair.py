@@ -24,6 +24,7 @@ from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, verify_file_digests
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
+from benchbox.utils.organized_publication import remove_superseded_tables
 
 pytestmark = [
     pytest.mark.unit,
@@ -189,11 +190,16 @@ def test_changed_table_metadata_or_layout_starts_a_new_table(tmp_path: Path, tab
     root = _generator(tmp_path, table_format).generate()["orders"]
     metadata = next(root.glob("_delta_log/*.json" if table_format == "delta" else "metadata/snap-*.avro"))
     metadata.write_bytes(metadata.read_bytes() + b"\n")
-    second = _generator(tmp_path, table_format).generate()["orders"]
+    reader = _generator(tmp_path, table_format)
+    second = reader.generate()["orders"]
     assert second != root
     third = _generator(tmp_path, table_format, compression="snappy").generate()["orders"]
     assert third not in (root, second)
     assert _keys(_read(third, table_format)) == _keys(_read(second, table_format))
+    del reader
+    remove_superseded_tables(tmp_path)
+    assert not second.exists()
+    assert metadata.exists()
 
 
 def test_direct_format_switch_cleans_organized_output(tmp_path: Path) -> None:

@@ -1084,8 +1084,8 @@ def _execute_load_only_mode(
             data_dir = _resolve_output_dir_handler(benchmark, None)
         if data_dir is None:
             raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
-        if isinstance(data_dir, Path) and (manifest := read_source_manifest(data_dir)):
-            hold_generations(benchmark, data_dir, manifest)
+        if isinstance(data_dir, Path):
+            hold_generations(benchmark, data_dir, read_source_manifest(data_dir))
 
         (
             table_stats,
@@ -2518,8 +2518,8 @@ def _ensure_data_generated(
         benchmark.generate_data()
     if replaced:
         remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
-    if isinstance(output_dir, Path) and (manifest := read_source_manifest(output_dir)):
-        hold_generations(benchmark, output_dir, manifest)
+    if isinstance(output_dir, Path):
+        hold_generations(benchmark, output_dir, read_source_manifest(output_dir))
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
