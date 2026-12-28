@@ -1,13 +1,9 @@
 {
   "acceptance": [
-    "Decision gate: the owner decides whether open gap issues may block a release, and the window length, before any release-path or digest change is implemented.",
-    "Verify: docs/internal/merge-queue-governance.md names who responds to a gap issue and by when.",
-    "Verify: an overdue gap issue produces a visible signal (comment, report line or warning) without anyone checking manually; show it on a test fixture.",
-    "Verify: the release path either blocks on or reports open gap issues, as the owner decides.",
-    "Negative check: a gap issue that is not overdue produces no signal, and no code path closes an issue without an attester's clean review or the existing missing-signal re-evaluation.",
-    "Guardrail: closure rules stay unchanged; agents never close, label or edit a gap issue."
+    "Owner and 24-hour window documented; existing assignees and claims preserved. Exactly at deadline and just before, test first response, no response, bot noise, pagination, and reopen; signal overdue issues automatically without comment spam.",
+    "Release readiness surfaces open gaps and overdue warnings, including read failure, without blocking solely on gaps. Verify real release-blocking issues and unreadable mandatory checks still refuse. No mutation in release checks.",
+    "Reviewed merge, targeted tests and current GitHub evidence."
   ],
-  "blocked_reason": "Owner decision: name the response owner and window, release warning versus blocking rule, and apply current gap closure policy rather than obsolete attestation text.",
   "context": "Found while answering which processes ensure soundness gap issues get addressed, then reviewing the seven open ones on 2026-11-12.\n\n2026-12-05: two gap issues are open: #2807 (2 comments; waits on joeharris76/theseus#77) and #4403 (commit 59ad7aa1f, PR #4381, opened 2026-11-20, no comments after 15 days). The other six from 2026-11-12 were closed after attested clean reviews. The owner decision on release blocking and the response window remains open.\n\n2026-12-10 D3 update: #4765 (commit cab34ac4b, PR #4735, reason class 'override of a review High finding' for Theseus 0.3.1 pin live Dec 6-8) was reopened for an independent provenance review by codex or muse (tracked in external-review-theseus-031-pin-4765-20261210; agy excluded due to conflict of interest). #4403 (PR #4381, no review signal on baseline JSON fixtures replaced 6 times since Nov 20) was confirmed closed by the owner (D3).\n\nOwner decision: name the response owner and window, release warning versus blocking rule, and apply current gap closure policy rather than obsolete attestation text.",
   "decisions": [
     {
@@ -29,7 +25,7 @@
       "text": "evidence-close — Apply current policy: post evidence and close only resolved or disproven findings; fix live BenchBox defects by reviewed PR. Leave unresolved issues open and owned. No blanket closure or fabricated attestation."
     }
   ],
-  "description": "The soundness merge digest (_project/scripts/soundness_merge_digest.py, run daily by .github/workflows/soundness-merge-digest.yml) opens a soundness-review-gap issue for each merged soundness-path commit without an accountable review and closes it only on an attester's clean external review or a fix (docs/internal/merge-queue-governance.md:453-467). Nothing assigns the issue, sets a deadline or escalates it, and the label blocks nothing: scripts/release_blocker_check.py reads only release-blocking. On 2026-11-12 seven gap issues were open, the oldest from 2026-10-09, all without comments; reviewing them found one live Medium defect (#2807) that had been carried into the current review gate. Six were then closed with attested clean reviews; #2807 is still open (tracked in joeharris76/theseus#77); #4403, opened 2026-11-20, is a second open example with no response. Decide and implement a response policy in proportion to the risk. Options: an owner and a response window in the governance doc; a reminder or escalation from the digest when a gap issue passes the window; listing open gap issues in the release readiness check as a warning or a block; running the external review automatically when the digest opens the issue.",
+  "description": "Update the current merge-and-trunk-governance document, not the superseded merge-queue document. Preserve §6 ordinary evidence closure, never automate gap disposition in the incident importer. Keep release-blocking label and fresh canary gates. Reuse the incident response policy, Github read path and existing release checks.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:e5d016c94a8f4c507bfd7f06",
@@ -85,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "96adb514697f472bbbe1dfd9a28a36a2",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:59:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "625a76550c89493fb674e394d95c5918",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
