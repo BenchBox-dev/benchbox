@@ -8,7 +8,7 @@
     "The full hosted run on the published wheel meets every approved limit, apart from misses decision 2 allows; the run and each miss are recorded here.",
     "The adoption pull request is merged with required CI and hosted review, and TPC-DI identities are confirmed."
   ],
-  "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.",
+  "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.\n\nGenerator source + version: https://github.com/BenchBox-dev/benchbox-datagen/pull/126 at 227cd77045; draft, independent source SHIP, not published. Partition values for money now show fixed two decimals even for CSV, whose file contents are unchanged. Freeze exactly the verified merged tree before tagging. Prepare the library in parallel with #5506; the adoption PR still follows #5506.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -69,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "22afc0a3430e4512bea6b6f195a2942a",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T14:20:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b310e30673784e7d919bfacac9c37bcb",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
