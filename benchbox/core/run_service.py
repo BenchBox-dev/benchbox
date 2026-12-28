@@ -27,10 +27,12 @@ class RunRefusedError(RuntimeError):
     pass
 
 
-def require_vector_search_route(platform: str, mode: str | None = None) -> VectorSearchAdmission:
+def require_vector_search_route(
+    platform: str, mode: str | None = None, *, table_mode: str | None = None
+) -> VectorSearchAdmission:
     from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
 
-    admission = vector_search_admission(platform, mode)
+    admission = vector_search_admission(platform, mode, table_mode=table_mode)
     if not admission.executable:
         raise RunRefusedError(f"vector_search is unavailable on {admission.platform}: {admission.reason}")
     return admission
@@ -88,10 +90,11 @@ def refuse_unsupported_run(
     iterations: int | None = None,
     official: bool = False,
     mode: str | None = None,
+    table_mode: str | None = None,
 ) -> None:
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
-        require_vector_search_route(platform, mode)
+        require_vector_search_route(platform, mode, table_mode=table_mode)
     message = None
     if key == "tpcdi":
         from benchbox.core.tpcdi.run_gate import tpcdi_refusal
@@ -548,6 +551,7 @@ def execute_run(
         platform=getattr(database_config, "type", None),
         phases=phases_to_run,
         mode=getattr(database_config, "execution_mode", None),
+        table_mode=(config.options or {}).get("table_mode"),
     )
     run = partial(
         _execute_run,
