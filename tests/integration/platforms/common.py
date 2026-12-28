@@ -275,7 +275,9 @@ class _BigQueryClient:
         }
         return dataset
 
-    def query(self, sql: str) -> _BigQueryQueryJob:
+    def query(
+        self, sql: str, *, job_config: QueryJobConfig | None = None, location: str | None = None
+    ) -> _BigQueryQueryJob:
         return _BigQueryQueryJob(self._state, sql)
 
     def load_table_from_uri(self, uri: str, table_ref: str, job_config: Any) -> _BigQueryLoadJob:
@@ -327,6 +329,13 @@ class LoadJobConfig:
         return None
 
 
+@dataclass
+class _ScalarQueryParameter:
+    name: str
+    type_: str
+    value: Any
+
+
 class QueryJobConfig:
     def __init__(self, dry_run: bool = False, **_: Any) -> None:
         self.dry_run = dry_run
@@ -367,6 +376,7 @@ def install_google_cloud_stubs(
     bigquery_module.Dataset = Dataset
     bigquery_module.LoadJobConfig = LoadJobConfig
     bigquery_module.QueryJobConfig = QueryJobConfig
+    bigquery_module.ScalarQueryParameter = _ScalarQueryParameter
     bigquery_module.SourceFormat = SourceFormat
     bigquery_module.WriteDisposition = WriteDisposition
     bigquery_module.QueryPriority = QueryPriority
