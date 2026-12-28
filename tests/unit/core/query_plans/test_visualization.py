@@ -549,6 +549,14 @@ class TestMeasuredValues:
         assert all(re.search(measured, step) for step in steps), rendered
         assert any("Scan" in step and "rows=4,000," in step for step in steps), rendered
 
+    @pytest.mark.parametrize("platform", ["pg_duckdb", "pg-mooncake"])
+    def test_embedded_plan_does_not_report_wrapper_measurements(self, platform):
+        scan = {"Node Type": "Custom Scan", "Actual Rows": 0, "Actual Loops": 1, "Actual Total Time": 0.001}
+        plan = _postgres_plan({"Node Type": "Limit", "Plans": [scan], "Actual Rows": 0, "Actual Loops": 1})
+        tree = render_plan(plan, VisualizationOptions(source_platform=platform))
+        assert tree.count("embedded execution not shown") == 2
+        assert "rows=0" not in tree and "time=" not in tree
+
     def test_postgres_steps_show_per_loop_values_including_children(self):
         captured = POSTGRES_ANALYZE_FIXTURE.read_text(encoding="utf-8")
         plan = PostgreSQLQueryPlanParser().parse_explain_output("q1", captured)
