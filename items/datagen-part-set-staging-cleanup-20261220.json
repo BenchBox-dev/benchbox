@@ -5,6 +5,7 @@
     "The site guide and CLI help describe the step; a merged PR with a changelog fragment, or a recorded decision to keep the manual procedure with the reason.",
     "Never infer liveness from age or PID on a shared filesystem. If a safe operative lock cannot distinguish legacy attempts, document a stopped-worker procedure; do not delete automatically. Record retry scope for interrupted ranges without serializing writer batches."
   ],
+  "closing_note": "Merged #5496, 445a1be4135df7b2537064215b7a28dbcaf7b9d7. Documented offline quarantine before recovery after real os._exit; preserve other/live attempts and unknown data, no unsafe auto-delete. 69 combined part/CLI tests and 11 guard/interrupt checks passed (one existing skip), docs validated, required CI, duration and hosted SHIP passed.",
   "context": "Source: Spark qualification and offline-replacement work, 2026-12-20.\n\nOperator instructions in BenchBox here; native-site-guide-accuracy-20261226 mirrors them after merge. Do not gate CLI delivery on that downstream PR.\n\nManual procedure selected per the safety gate. generate_part_slice releases publication_lock while writing the range and legacy .part-attempt-* directories carry no owner lock. Neither an idle lock nor a PID proves a directory is dead. Never delete automatically. Commit d3c8f835e8: crash at part publication left an attempt, replacement refused, offline quarantine preserved every file digest and mtime, replacement then worked. Existing staging and symlink guards remain intact. Focused 121 passed, CLI help, Ruff, comment policy and docs validation passed. Public guide mirrors this after merge. PARQ retains landing coordination.\n\nAddressed recovery order at 9563f15308. Stop workers, quarantine the exact abandoned attempt, recover any journal, then verify. 23 focused cases and docs validation passed. #5496 in hosted review.\n\nIntegrated #5494 and #5498 at f2fcb1808e. Recomputed each CLI surface digest against the combined tree; no mismatch. Combined tests for the native part flow and actual CLI snapshot: 69 passed. Hosted review SHIP, awaiting merge.\n\nCI job 161713624946 found the new process-interruption test needed registration in coverage_always_select. Registered the actual test module without changing selection or skipping cases. Focused shadow guard and interruption checks: 11 passed, one existing shadow-mode skip; comment policy clean. Resubmitting the corrected head.",
   "decisions": [
     {
@@ -136,6 +137,15 @@
       "generation": "5737d91652e34ae8be4c188264fe297c",
       "op": "take",
       "op_id": "71b19a9594ac4caf96f993aa90b861c1",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T12:50:02Z",
+      "client": "omp-coding-agent",
+      "generation": "5737d91652e34ae8be4c188264fe297c",
+      "op": "finish",
+      "op_id": "921f295af0ef46799fc7a17701dbea01",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
