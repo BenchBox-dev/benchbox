@@ -69774,6 +69774,13 @@
       "status": "done",
       "title": "Document what TPC-DI admission checks establish and what stays self-reported"
     },
+    "tpcdi-exact-trade-recount-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Count trade fee violations without floating-point comparisons"
+    },
     "tpcdi-explorer-display-unranked-recorded-rps": {
       "claim": null,
       "needs": [

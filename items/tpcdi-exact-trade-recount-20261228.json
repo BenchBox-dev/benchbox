@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Verify 0.29 × 100 equals 29.00, either side of the boundary, malformed input and real source recount/sample identity.",
+    "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
+  ],
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
+  "description": "Compare charge and commission with price times quantity in exact arithmetic in historical and incremental recounts and downsampling. If sampled keys or a published identity changes, stop for approval of the new identity and fresh SF3 proof.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T17:57:54Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a23900612fad4b3e99dee611b519e223",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
