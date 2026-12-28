@@ -16,11 +16,16 @@ CREDENTIAL = re.compile(
     rb"|\b[\w-]*(?:password|passwd|secret|token|api[_-]?key)\b[\"']?\s*[:=]\s*(?:\"[^\"]*\"|'[^']*'|\S+)",
     re.I,
 )
+MIN_SECRET_LENGTH = 4
 
 
 def main() -> int:
     values = {
-        part for name, value in os.environ.items() if SENSITIVE.search(name) for part in value.splitlines() if part
+        part
+        for name, value in os.environ.items()
+        if SENSITIVE.search(name)
+        for part in value.splitlines()
+        if len(part) >= MIN_SECRET_LENGTH
     }
     host = urlsplit(os.environ.get("REVIEW_GATEWAY_URL", "")).hostname
     if host:
