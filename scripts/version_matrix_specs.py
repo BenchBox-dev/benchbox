@@ -259,7 +259,7 @@ POLARS_22 = replace(
     qualification_sha256=None,
     qualification_commit_bound=True,
     compare_previous_version=True,
-    quiet_host=AdmissionPolicy(need_gib=8.0, max_load_ratio=0.1, hold_seconds=300.0),
+    quiet_host=AdmissionPolicy(need_gib=8.0, max_load_ratio=0.2, hold_seconds=300.0),
     quiet_wait_s=3600.0,
 )
 
