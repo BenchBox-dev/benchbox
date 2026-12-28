@@ -79,7 +79,7 @@ class TestEMRServerlessCoverage:
         assert job_id == "job-1"
         assert s3_client.put_object.called
         payload = s3_client.put_object.call_args.kwargs["Body"].decode()
-        assert 'spark.sql("USE benchbox")' in payload
+        assert 'spark.sql("USE `benchbox`")' in payload
         assert "SELECT 1" in payload
 
     def test_submit_job_run_escapes_quote_bearing_query(self, adapter):
@@ -124,7 +124,7 @@ class TestEMRServerlessCoverage:
             },
         ]
         s3_client.get_object.side_effect = [
-            {"Body": BytesIO(b'{"part-000.json": 8, "part-001.json": 8}')},
+            {"Body": BytesIO(b'{"columns":["a"],"parts":{"part-000.json":8,"part-001.json":8}}')},
             {"Body": BytesIO(b'{"a":1}\n')},
             {"Body": BytesIO(b'{"a":2}\n')},
         ]
@@ -134,7 +134,9 @@ class TestEMRServerlessCoverage:
         assert rows == [{"a": 1}, {"a": 2}]
         assert s3_client.list_objects_v2.call_args.kwargs["ContinuationToken"] == "second"
 
-    @pytest.mark.parametrize("case", ["rows", "empty", "ddl", "write-denied", "read-denied", "missing-part"])
+    @pytest.mark.parametrize(
+        "case", ["rows", "empty", "ddl", "write-denied", "read-denied", "missing-part", "missing-column"]
+    )
     def test_execute_query_uses_submitted_script_results(self, adapter, case, tmp_path):
         s3 = MagicMock()
         emr = MagicMock()
@@ -143,7 +145,8 @@ class TestEMRServerlessCoverage:
         emr.start_job_run.return_value = {"jobRunId": "service-job-id"}
         spark = MagicMock()
         frame = spark.sql.return_value
-        frame.columns = [] if case == "ddl" else ["value"]
+        columns = ["leading", "value", "trailing"]
+        frame.columns = [] if case == "ddl" else columns
         frame.write.mode.return_value = frame.write
         objects = {}
         fs = MagicMock()
@@ -173,12 +176,22 @@ class TestEMRServerlessCoverage:
         fs.listStatus.side_effect = list_status
         fs.create.side_effect = create
 
-        def write_rows(uri, *, compression):
+        def write_rows(uri, *, compression, ignoreNullFields):
             assert compression == "none"
+            assert ignoreNullFields is False
             assert uri.startswith("s3://bucket/prefix/results/")
             if case == "write-denied":
                 raise PermissionError("write denied")
-            objects[path(uri).key + "part.json"] = b"" if case == "empty" else b'{"value":9007199254740992.17}\n'
+            prefix = path(uri).key
+            if case == "empty":
+                objects[prefix + "part-0.json"] = b""
+            else:
+                objects[prefix + "part-1.json"] = b'{"trailing":null,"value":null,"leading":null}\n'
+                objects[prefix + "part-0.json"] = (
+                    b'{"value":9007199254740992.17,"trailing":null}'
+                    if case == "missing-column"
+                    else b'{"value":9007199254740992.17,"trailing":null,"leading":null}\n'
+                )
 
         def complete_job(**kwargs):
             assert kwargs["jobRunId"] == "service-job-id"
@@ -217,9 +230,19 @@ class TestEMRServerlessCoverage:
         elif case == "missing-part":
             assert result["status"] == "FAILED"
             assert "Incomplete Spark result files" in result["error"]
+        elif case == "missing-column":
+            assert result["status"] == "FAILED"
+            assert "does not match receipt schema" in result["error"]
         else:
             assert result["status"] == "SUCCESS"
-            assert result["results"] == ([] if case != "rows" else [{"value": Decimal("9007199254740992.17")}])
+            assert [list(row.items()) for row in result["results"]] == (
+                [
+                    [("leading", None), ("value", Decimal("9007199254740992.17")), ("trailing", None)],
+                    [("leading", None), ("value", None), ("trailing", None)],
+                ]
+                if case == "rows"
+                else []
+            )
         if case == "ddl":
             frame.write.mode.assert_not_called()
         else:

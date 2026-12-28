@@ -4,8 +4,8 @@
 
 from __future__ import annotations
 
+import json
 import runpy
-import sys
 from datetime import date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -260,13 +260,13 @@ class TestRunnerFormat:
 
 
 class TestJobScript:
-    @pytest.mark.parametrize("case", ["rows", "ddl", "denied"])
-    def test_uploaded_script_serializes_only_nonempty_schemas(self, adapter, monkeypatch, tmp_path, case):
+    @pytest.mark.parametrize("case", ["rows", "ddl", "denied", "duplicate-columns"])
+    def test_uploaded_driver_commits_only_after_writing_receipt(self, adapter, tmp_path, case):
         s3 = MagicMock()
         spark = MagicMock()
         job = MagicMock()
         frame = spark.sql.return_value
-        frame.columns = [] if case == "ddl" else ["value"]
+        frame.columns = {"ddl": [], "duplicate-columns": ["value", "value"]}.get(case, ["value"])
         frame.write.mode.return_value = frame.write
         if case == "denied":
             frame.write.json.side_effect = PermissionError("write denied")
@@ -278,36 +278,44 @@ class TestJobScript:
             "output_path": "s3://bucket/results/",
             "query": query,
         }
-        resolve = MagicMock(return_value=args)
-        modules = {
-            "awsglue": SimpleNamespace(),
-            "awsglue.transforms": SimpleNamespace(),
-            "awsglue.utils": SimpleNamespace(getResolvedOptions=resolve),
-            "awsglue.context": SimpleNamespace(GlueContext=lambda sc: SimpleNamespace(spark_session=spark)),
-            "awsglue.job": SimpleNamespace(Job=lambda context: job),
-            "pyspark": SimpleNamespace(),
-            "pyspark.context": SimpleNamespace(SparkContext=object),
-        }
-        for name, module in modules.items():
-            monkeypatch.setitem(sys.modules, name, module)
+        files = MagicMock()
+        files.part_sizes.return_value = {"part.json": 12}
+        files_factory = MagicMock(return_value=files)
+        operations = []
+        files.write_receipt.side_effect = lambda name, receipt: operations.append((name, json.loads(receipt)))
+        job.commit.side_effect = lambda: operations.append("commit")
 
         with patch.object(adapter, "_get_s3_client", return_value=s3):
             adapter._upload_job_script()
         script = tmp_path / "driver.py"
         script.write_bytes(s3.put_object.call_args.kwargs["Body"])
+        main = runpy.run_path(str(script))["main"]
         if case == "denied":
             with pytest.raises(PermissionError, match="write denied"):
-                runpy.run_path(str(script))
-            job.commit.assert_not_called()
+                main(spark, job, args, files_factory)
+            assert not operations
+        elif case == "duplicate-columns":
+            with pytest.raises(ValueError, match="Duplicate Spark result column names"):
+                main(spark, job, args, files_factory)
+            assert not operations
         else:
-            runpy.run_path(str(script))
-            job.commit.assert_called_once_with()
-        assert [call.args[0] for call in spark.sql.call_args_list] == ["USE benchbox", query]
-        assert "JOB_RUN_ID" in resolve.call_args.args[1]
-        if case == "ddl":
+            main(spark, job, args, files_factory)
+            assert operations == [
+                ("_BENCHBOX_COMPLETE", {"columns": frame.columns, "parts": {} if case == "ddl" else {"part.json": 12}}),
+                "commit",
+            ]
+        assert [call.args[0] for call in spark.sql.call_args_list] == ["USE `benchbox`", query]
+        job.init.assert_called_once_with("job", args)
+        if case == "duplicate-columns":
+            files_factory.assert_not_called()
+        else:
+            files_factory.assert_called_once_with(spark, "s3://bucket/results/run/")
+        if case in {"ddl", "duplicate-columns"}:
             frame.write.mode.assert_not_called()
         else:
-            frame.write.json.assert_called_once_with("s3://bucket/results/run/", compression="none")
+            frame.write.json.assert_called_once_with(
+                "s3://bucket/results/run/", compression="none", ignoreNullFields=False
+            )
 
 
 class TestCreateExternalTables:

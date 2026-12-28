@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from datetime import datetime
 
 import pytest
 
@@ -91,3 +92,125 @@ def test_forced_managed_replacement_retires_only_replaced_evidence(tmp_path, mon
         assert metadata.has_refresh_marker()
         assert metadata.tuned_records_apply_to_this_benchmark()
         assert metadata.validate_unified_tunings(tuning).is_valid
+
+
+@pytest.fixture(params=[GizmoSQLAdapter, HardchargerAdapter])
+def managed(request, tmp_path, monkeypatch):
+    duckdb = pytest.importorskip("duckdb")
+    database = str(tmp_path / "managed.duckdb")
+    adapter = request.param(dry_run=True)
+    adapter.dry_run = False
+    tuning = UnifiedTuningConfiguration()
+    adapter.tuning_enabled = True
+    adapter.unified_tuning_configuration = tuning
+    monkeypatch.setattr(adapter, "create_connection", lambda **_: duckdb.connect(database))
+    monkeypatch.setattr(adapter, "execute_query", lambda conn, sql, _: {"result": conn.execute(sql).fetchall()})
+    if isinstance(adapter, GizmoSQLAdapter):
+        adapter.dry_run_mode = False
+        monkeypatch.setattr(adapter, "_source_row_counts", lambda: {adapter.benchmark.table: 1})
+    else:
+        monkeypatch.setattr(adapter, "_connect", lambda *, schema: duckdb.connect(database))
+        monkeypatch.setattr(adapter, "_generated_rows", lambda: {adapter.benchmark.table: 1})
+    with closing(duckdb.connect(database)) as connection:
+        yield adapter, connection, TuningMetadataManager(adapter, connection=connection), tuning
+
+
+def decide(adapter, connection):
+    if isinstance(adapter, GizmoSQLAdapter):
+        adapter._existing_db_decided = False
+        adapter._decide_database_reuse(connection)
+    else:
+        adapter.handle_existing_database()
+
+
+def create_table(connection, name):
+    connection.execute(f"CREATE TABLE {name} (id INTEGER PRIMARY KEY)")
+    connection.execute(f"INSERT INTO {name} VALUES (42)")
+
+
+def seed_legacy(manager, tuning):
+    assert manager.create_metadata_table()
+    records = manager._build_section_marker_records(tuning, manager._platform_key(), datetime.now())
+    manager._batch_insert_records(records)
+
+
+def inventory_unavailable(*_):
+    raise RuntimeError("Inventory unavailable")
+
+
+@pytest.mark.parametrize("inventory", ["exclusive", "shared", "unknown"])
+def test_legacy_snapshot_requires_proven_exclusive_scope(managed, monkeypatch, inventory):
+    adapter, connection, manager, tuning = managed
+    adapter.benchmark = Benchmark("target")
+    create_table(connection, "target")
+    seed_legacy(manager, tuning)
+    if inventory == "shared":
+        create_table(connection, "unrelated")
+    elif inventory == "unknown":
+        monkeypatch.setattr(TuningMetadataManager, "_legacy_tuning_inventory", inventory_unavailable)
+
+    if inventory == "exclusive":
+        decide(adapter, connection)
+        assert adapter.database_was_reused
+    else:
+        with pytest.raises(RuntimeError, match="Refusing to reuse the managed database"):
+            decide(adapter, connection)
+    assert connection.execute("SELECT id FROM target").fetchall() == [(42,)]
+    if inventory == "shared":
+        assert connection.execute("SELECT id FROM unrelated").fetchall() == [(42,)]
+
+
+@pytest.mark.parametrize("unknown", [False, True])
+def test_disjoint_scoped_load_keeps_legacy_refusal(managed, monkeypatch, unknown):
+    adapter, connection, manager, tuning = managed
+    adapter.benchmark = Benchmark("older")
+    create_table(connection, "older")
+    seed_legacy(manager, tuning)
+
+    adapter.benchmark = Benchmark("newer")
+    decide(adapter, connection)
+    assert not adapter.database_was_reused
+    if unknown:
+        monkeypatch.setattr(TuningMetadataManager, "_legacy_tuning_inventory", inventory_unavailable)
+
+    assert manager.write_tuned_run_marker()
+    create_table(connection, "newer")
+    assert manager.save_unified_tunings(tuning)
+    decide(adapter, connection)
+    assert adapter.database_was_reused
+
+    adapter.benchmark = Benchmark("older")
+    adapter.tuning_enabled = False
+    with pytest.raises(RuntimeError, match="tuned database for a notuning run"):
+        decide(adapter, connection)
+    assert connection.execute("SELECT id FROM older").fetchall() == [(42,)]
+
+
+def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch):
+    duckdb = pytest.importorskip("duckdb")
+    database = str(tmp_path / "managed.duckdb")
+    adapter = GizmoSQLAdapter(dry_run=True)
+    adapter.dry_run = adapter.dry_run_mode = False
+    monkeypatch.setattr(adapter, "create_connection", lambda **_: duckdb.connect(database))
+    monkeypatch.setattr(adapter, "execute_query", lambda conn, sql, _: {"result": conn.execute(sql).fetchall()})
+
+    class TwoTables(Benchmark):
+        def get_create_tables_sql(self, dialect="standard", tuning_config=None):
+            return "CREATE TABLE alpha (id INTEGER); CREATE TABLE beta (id INTEGER)"
+
+        def get_schema(self):
+            return {"alpha": {}, "beta": {}}
+
+    adapter.benchmark = TwoTables("alpha")
+    adapter.tuning_enabled = False
+    with closing(duckdb.connect(database)) as connection:
+        manager = TuningMetadataManager(adapter, connection=connection)
+        assert manager.write_tuned_run_marker()
+        create_table(connection, "alpha")
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="tuned database for a notuning run"):
+                adapter._decide_database_reuse(connection)
+        assert connection.execute("SELECT id FROM alpha").fetchall() == [(42,)]
+        assert (
+            connection.execute("SELECT 1 FROM information_schema.tables WHERE table_name = 'beta'").fetchone() is None
+        )

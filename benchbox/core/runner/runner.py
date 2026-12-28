@@ -998,7 +998,8 @@ def _run_load_only_table_phase(
                 phases = adapter._setup_reused_database_phases(benchmark, connection)
             else:
                 phases = adapter._setup_fresh_database_phases(benchmark, connection, effective_tuning_config)
-            schema_time, _, load_time, table_stats, _, tuning_metadata_saved = phases
+            schema_time, schema, load_time, table_stats, _, tuning_metadata_saved = phases
+            schema_phase = {"status": schema.status, "duration_ms": schema.duration_ms}
             per_table_timings = getattr(adapter, "_last_per_table_timings", None)
         else:
             table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
@@ -1007,11 +1008,9 @@ def _run_load_only_table_phase(
             require_loaded_tables(benchmark, table_stats)
             if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
                 record_layout(connection)
-        schema_phase = {
-            "status": "SKIPPED",
-            "duration_ms": 0,
-            "reason": "External table mode bypasses native schema+load materialization",
-        }
+            schema_phase = {"status": "SKIPPED", "duration_ms": 0}
+        if schema_phase["status"] == "SKIPPED":
+            schema_phase["reason"] = "External table mode bypasses native schema+load materialization"
         return (
             table_stats,
             load_time,

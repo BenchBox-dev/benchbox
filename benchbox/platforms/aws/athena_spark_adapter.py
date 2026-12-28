@@ -4,10 +4,8 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -32,6 +30,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import decode_result_json, spark_use_database
 from benchbox.platforms.base.config_utils import make_platform_config_builder
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
@@ -51,6 +50,13 @@ except ImportError:
     BOTO3_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+def _decode_stdout_json(payload: str) -> Any:
+    try:
+        return decode_result_json(payload)
+    except ValueError as exc:
+        raise RuntimeError("Invalid Athena Spark result JSON") from exc
 
 
 class AthenaSparkSessionState:
@@ -325,15 +331,28 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         client = self._get_athena_client()
 
         if code_type == "SQL":
-            code_literal = json.dumps(code)
+            try:
+                use_database = spark_use_database(self.database)
+            except ValueError as exc:
+                raise ConfigurationError(str(exc)) from exc
             execution_code = f"""
-spark.sql("USE {self.database}")
-result = spark.sql({code_literal})
-row_count = 0
-if result.columns:
-    for row in result.toJSON().toLocalIterator():
-        print("BENCHBOX_ROW " + row)
-        row_count += 1
+import json
+
+spark.sql({use_database!r})
+result = spark.sql({code!r})
+columns = result.columns
+if columns:
+    print("BENCHBOX_SCHEMA " + json.dumps(columns))
+    row_count = 0
+    setting = "spark.sql.jsonGenerator.ignoreNullFields"
+    previous = spark.conf.get(setting)
+    spark.conf.set(setting, "false")
+    try:
+        for row in result.toJSON().toLocalIterator():
+            print("BENCHBOX_ROW " + row)
+            row_count += 1
+    finally:
+        spark.conf.set(setting, previous)
     print("BENCHBOX_COMPLETE rows " + str(row_count))
 else:
     print("BENCHBOX_COMPLETE command")
@@ -393,21 +412,35 @@ else:
 
         response = s3_client.get_object(Bucket=bucket, Key=key)
         content = response["Body"].read().decode("utf-8")
-        prefix = "BENCHBOX_ROW "
-        results = []
-        completion = None
-        for line in content.splitlines():
-            if line.startswith(prefix):
-                if completion is not None:
-                    raise RuntimeError("Athena Spark row after completion receipt")
-                results.append(json.loads(line[len(prefix) :], parse_float=Decimal))
-            elif line.startswith("BENCHBOX_COMPLETE "):
-                if completion is not None:
-                    raise RuntimeError("Duplicate Athena Spark completion receipt")
-                completion = line
-        if completion != f"BENCHBOX_COMPLETE rows {len(results)}" and not (
-            not results and completion == "BENCHBOX_COMPLETE command"
-        ):
+        columns: dict[str, None] | None = None
+        results: list[dict[str, Any]] = []
+        complete = False
+        for line in content.split("\n"):
+            if not line.startswith("BENCHBOX_"):
+                continue
+            tag, _, payload = line.partition(" ")
+            if complete:
+                raise RuntimeError("Unexpected Athena Spark record after completion receipt")
+            if tag == "BENCHBOX_SCHEMA" and columns is None:
+                names = _decode_stdout_json(payload)
+                if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+                    raise RuntimeError("Invalid Athena Spark result schema")
+                columns = dict.fromkeys(names)
+                if len(columns) != len(names):
+                    raise RuntimeError("Duplicate columns in Athena Spark result schema")
+            elif tag == "BENCHBOX_ROW" and columns is not None:
+                row = _decode_stdout_json(payload)
+                if not isinstance(row, dict) or row.keys() != columns.keys():
+                    raise RuntimeError("Athena Spark result row does not match its schema")
+                results.append({name: row[name] for name in columns})
+            elif tag == "BENCHBOX_COMPLETE":
+                expected = "command" if columns is None else f"rows {len(results)}"
+                complete = payload == expected
+                if not complete:
+                    raise RuntimeError("Missing or incomplete Athena Spark result receipt")
+            else:
+                raise RuntimeError("Unexpected Athena Spark result record")
+        if not complete:
             raise RuntimeError("Missing or incomplete Athena Spark result receipt")
         return results
 

@@ -625,17 +625,38 @@ class TuningMetadataManager:
             f") state CROSS JOIN ({kept}) kept WHERE state.tuned_rows = 0"
         )
 
+    def _uses_shared_tuning_inventory(self) -> bool:
+        adapter = self.platform_adapter
+        return (
+            getattr(adapter, "_tuning_inventory_in_current_schema", False) is True
+            or getattr(adapter, "resets_tables_in_place", False) is True
+        )
+
+    def _legacy_tuning_inventory(self, conn: Any) -> set[str]:
+        if getattr(self.platform_adapter, "_tuning_inventory_in_current_schema", False) is True:
+            rows = self._fetch_all(
+                conn,
+                "SELECT lower(table_name) AS table_name FROM information_schema.tables "
+                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+                ("table_name",),
+            )
+            return {_first_column(row) for row in rows}
+        return set(self.platform_adapter._get_existing_tables(conn))
+
     def _name_tables_tuned_by_an_earlier_version(self) -> None:
-        if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
-            return
-        if not self._benchmark_tables() or self._tuned_tables():
+        tables = self._benchmark_tables()
+        if not self._uses_shared_tuning_inventory() or not tables or self._tuned_tables():
             return
         if self.load_tunings() is None:
             if self.last_load_error:
                 raise RuntimeError(f"Could not read the tuning records: {self.last_load_error}")
             return
         with self._managed_connection() as conn:
-            others = self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
+            try:
+                inventory = self._legacy_tuning_inventory(conn)
+                others = self.platform_adapter._unrelated_tables(inventory) if inventory else {self._UNSCOPED_TUNED_RUN}
+            except Exception:
+                others = {self._UNSCOPED_TUNED_RUN}
             if others:
                 self._execute_sql(conn, self._name_tuned_tables_sql(self._metadata_table_name, self._names_sql(others)))
 
@@ -798,10 +819,12 @@ class TuningMetadataManager:
         if states := self._tuned_table_states():
             _, settings = self._applicable_tuned_state(states)
             return settings == self._settings_fingerprint(unified_config)
-        if getattr(self.platform_adapter, "resets_tables_in_place", False) is not True:
+        if not self._uses_shared_tuning_inventory():
             return True
+        tables = self._benchmark_tables()
         with self._managed_connection() as conn:
-            return not self.platform_adapter._unrelated_tables(set(self.platform_adapter._get_existing_tables(conn)))
+            existing = self._legacy_tuning_inventory(conn)
+            return bool(tables) and tables <= existing and not self.platform_adapter._unrelated_tables(existing)
 
     def _compare_section_hashes(
         self, unified_config: UnifiedTuningConfiguration, result: MetadataValidationResult

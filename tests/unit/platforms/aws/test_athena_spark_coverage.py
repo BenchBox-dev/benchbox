@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import runpy
 from decimal import Decimal
 from types import SimpleNamespace
@@ -270,25 +271,21 @@ def test_submit_calculation_with_wait() -> None:
     mock_wait.assert_called_once_with("calc-1")
 
 
-def test_submit_calculation_escapes_quote_bearing_sql() -> None:
-    import ast
-    import json
+def test_submit_calculation_rejects_database_variable_substitution() -> None:
+    from benchbox.core.exceptions import ConfigurationError
 
     adapter = _adapter()
     adapter._session_id = "sess-1"
+    adapter.database = "${spark:namespace}"
     client = MagicMock()
-    client.start_calculation_execution.return_value = {
-        "CalculationExecutionId": "calc-3",
-        "State": "COMPLETED",
-    }
 
-    query = "SELECT 'it''s' FROM t WHERE x = 'a\nb\\'"
-    with patch.object(adapter, "_get_athena_client", return_value=client):
-        adapter._submit_calculation(query, wait_for_completion=False)
+    with (
+        patch.object(adapter, "_get_athena_client", return_value=client),
+        pytest.raises(ConfigurationError, match="variable substitution"),
+    ):
+        adapter._submit_calculation("SELECT 1", wait_for_completion=False)
 
-    code = client.start_calculation_execution.call_args.kwargs["CodeBlock"]
-    ast.parse(code)
-    assert json.dumps(query) in code
+    client.start_calculation_execution.assert_not_called()
 
 
 def test_submit_calculation_python_code_type() -> None:
@@ -351,25 +348,51 @@ def test_get_calculation_result_propagates_permission_error() -> None:
 def test_fetch_results_from_s3_parses_json_lines() -> None:
     adapter = _adapter()
     s3 = MagicMock()
-    s3.get_object.return_value = {
-        "Body": MagicMock(read=lambda: b'BENCHBOX_ROW {"a": 1}\nBENCHBOX_ROW {"b": 2}\nBENCHBOX_COMPLETE rows 2\n')
-    }
+    content = (
+        b'Athena log\nBENCHBOX_SCHEMA ["z","a"]\n'
+        b'BENCHBOX_ROW {"a":1,"z":null}\nBENCHBOX_ROW {"z":2,"a":null}\nBENCHBOX_COMPLETE rows 2\n'
+    )
+    s3.get_object.return_value = {"Body": MagicMock(read=lambda: content)}
 
     with patch.object(adapter, "_get_s3_client", return_value=s3):
         results = adapter._fetch_results_from_s3("s3://bucket/key/data.json")
 
-    assert results == [{"a": 1}, {"b": 2}]
+    assert [list(row.items()) for row in results] == [[("z", None), ("a", 1)], [("z", 2), ("a", None)]]
 
 
-@pytest.mark.parametrize("content", [b"logs only\n", b'BENCHBOX_ROW {"a": 1}\n', b"BENCHBOX_COMPLETE rows 1\n"])
-def test_fetch_results_from_s3_rejects_incomplete_output(content) -> None:
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"logs only\n",
+        b'BENCHBOX_ROW {"a":1}\n',
+        b"BENCHBOX_COMPLETE rows 0\n",
+        b'BENCHBOX_SCHEMA ["a"]\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_COMPLETE command\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_SCHEMA ["a"]\nBENCHBOX_COMPLETE rows 0\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_COMPLETE rows 0\nBENCHBOX_ROW {"a":1}\n',
+        b"BENCHBOX_COMPLETE command\nBENCHBOX_COMPLETE command\n",
+        b'BENCHBOX_SCHEMA ["a","a"]\nBENCHBOX_COMPLETE rows 0\n',
+        b'BENCHBOX_SCHEMA ["a",1]\nBENCHBOX_COMPLETE rows 0\n',
+        b"BENCHBOX_SCHEMA {}\nBENCHBOX_COMPLETE rows 0\n",
+        b"BENCHBOX_SCHEMA []\nBENCHBOX_COMPLETE rows 0\n",
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW {}\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW [null]\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW {"a":1,"a":2}\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW {"a":NaN}\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW {"a":null,"b":2}\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW {\nBENCHBOX_COMPLETE rows 1\n',
+        b'BENCHBOX_SCHEMA ["a"]\nBENCHBOX_ROW\nBENCHBOX_COMPLETE rows 0\n',
+    ],
+)
+def test_fetch_results_from_s3_rejects_corrupt_output(content) -> None:
     adapter = _adapter()
     s3 = MagicMock()
     s3.get_object.return_value = {"Body": MagicMock(read=lambda: content)}
 
     with (
         patch.object(adapter, "_get_s3_client", return_value=s3),
-        pytest.raises(RuntimeError, match="incomplete Athena Spark result"),
+        pytest.raises(RuntimeError, match="Athena Spark"),
     ):
         adapter._fetch_results_from_s3("s3://bucket/key/data.txt")
 
@@ -390,14 +413,32 @@ def test_fetch_results_from_s3_propagates_permission_error() -> None:
 def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_path) -> None:
     adapter = _adapter()
     adapter._session_id = "sess-1"
+    adapter.database = "name'\"`\\💡"
     athena = MagicMock()
     s3 = MagicMock()
     spark = MagicMock()
     frame = spark.sql.return_value
-    frame.columns = [] if case == "ddl" else ["value"]
-    frame.toJSON.return_value.toLocalIterator.return_value = iter(
-        [] if case == "empty" else ['{"value":9007199254740992.17}'] * 101
-    )
+    frame.columns = [] if case == "ddl" else ["z", "value", "text", "a"]
+    setting = "spark.sql.jsonGenerator.ignoreNullFields"
+    configuration = {setting: "true"}
+    spark.conf.get.side_effect = configuration.__getitem__
+    spark.conf.set.side_effect = configuration.__setitem__
+    value = Decimal("9007199254740992.17")
+    text = "text'\"\\\u2028"
+    rows = [] if case == "empty" else [(None, value, text, None)] * 100 + [(None, None, None, None)]
+
+    def generate_json():
+        for row in rows:
+            fields = (
+                json.dumps(name)
+                + ":"
+                + (str(cell) if isinstance(cell, Decimal) else json.dumps(cell, ensure_ascii=False))
+                for name, cell in zip(frame.columns, row, strict=True)
+                if cell is not None or configuration[setting] == "false"
+            )
+            yield "{" + ",".join(fields) + "}"
+
+    frame.toJSON.return_value.toLocalIterator.side_effect = generate_json
     athena.get_calculation_execution_status.return_value = {"Status": {"State": "COMPLETED"}}
     athena.get_calculation_execution.return_value = {
         "Result": {"StdOutS3Uri": "s3://bucket/stdout", "ResultS3Uri": "s3://bucket/summary"}
@@ -420,14 +461,15 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
 
     athena.start_calculation_execution.side_effect = start_calculation
     s3.get_object.side_effect = get_object
-    query = "CREATE TABLE t (value DECIMAL(20,2))" if case == "ddl" else "SELECT value FROM t"
+    query = "CREATE TABLE t (value DECIMAL(20,2))" if case == "ddl" else "SELECT 'it''s 💡\n\\', value FROM t"
     with (
         patch.object(adapter, "_get_athena_client", return_value=athena),
         patch.object(adapter, "_get_s3_client", return_value=s3),
     ):
         result = adapter.execute_query(None, query, "q1")
 
-    assert spark.sql.call_args.args == (query,)
+    assert [call.args for call in spark.sql.call_args_list] == [("USE `name'\"``\\💡`",), (query,)]
+    assert configuration[setting] == "true"
     if case == "read-denied":
         assert result["status"] == "FAILED"
         assert "stdout denied" in result["error"]
@@ -436,7 +478,8 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
         assert "Missing Athena Spark stdout" in result["error"]
     else:
         assert result["status"] == "SUCCESS"
-        assert result["results"] == ([{"value": Decimal("9007199254740992.17")}] * 101 if case == "rows" else [])
+        expected = [list(zip(frame.columns, row, strict=True)) for row in rows] if case == "rows" else []
+        assert [list(row.items()) for row in result["results"]] == expected
     if case == "ddl":
         frame.toJSON.assert_not_called()
 

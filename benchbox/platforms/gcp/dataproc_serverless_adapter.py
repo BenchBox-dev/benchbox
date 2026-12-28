@@ -30,6 +30,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import spark_use_database
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.platforms.gcp._dataproc_query import dataproc_query_script
 from benchbox.platforms.gcp._gcs_path import (
@@ -203,7 +204,7 @@ class DataprocServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkEx
         select_database: bool = True,
     ) -> tuple[str, str]:
         client = self._get_batch_client()
-        database_query = f"USE {self.database}" if select_database else ""
+        database_query = spark_use_database(self.database) if select_database else ""
 
         batch_id = f"benchbox-{uuid.uuid4().hex[:12]}"
         results_path = dataproc_result_uri(self.gcs_staging_dir, batch_id)

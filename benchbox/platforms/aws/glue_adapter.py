@@ -524,7 +524,6 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 WorkerType=self.worker_type,
                 NumberOfWorkers=self.number_of_workers,
                 Timeout=self.job_timeout,
-                MaxConcurrentRuns=self.max_concurrent_runs,
                 ExecutionProperty={"MaxConcurrentRuns": self.max_concurrent_runs},
             )
             logger.info(f"Created Glue job: {job_name}")
@@ -538,34 +537,30 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         return job_name
 
     def _upload_job_script(self) -> str:
-        script_content = """
-import sys
-from awsglue.transforms import *
-from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
-from awsglue.context import GlueContext
-from awsglue.job import Job
+        script_content = (
+            result_writer_source()
+            + """
 
-args = getResolvedOptions(sys.argv, ['JOB_NAME', 'JOB_RUN_ID', 'database', 'output_path', 'query'])
+def main(spark, job, args, files_factory=HadoopResultFiles):
+    job.init(args["JOB_NAME"], args)
+    spark.sql(spark_use_database(args["database"]))
+    result = spark.sql(args["query"])
+    write_spark_results(spark, result, args["output_path"] + args["JOB_RUN_ID"] + "/", files_factory)
+    job.commit()
 
-sc = SparkContext()
-glueContext = GlueContext(sc)
-spark = glueContext.spark_session
-job = Job(glueContext)
-job.init(args['JOB_NAME'], args)
 
-# Execute the query
-query = args['query']
-database = args['database']
+if __name__ == "__main__":
+    import sys
 
-# Set database
-spark.sql(f"USE {database}")
+    from awsglue.context import GlueContext
+    from awsglue.job import Job
+    from awsglue.utils import getResolvedOptions
+    from pyspark.context import SparkContext
 
-result = spark.sql(query)
+    args = getResolvedOptions(sys.argv, ["JOB_NAME", "JOB_RUN_ID", "database", "output_path", "query"])
+    context = GlueContext(SparkContext())
+    main(context.spark_session, Job(context), args)
 """
-        script_content += result_writer_source()
-        script_content += (
-            '\nwrite_spark_results(spark, result, args["output_path"] + args["JOB_RUN_ID"] + "/")\njob.commit()\n'
         )
 
         script_key = f"{self.s3_prefix}/scripts/benchbox_query_runner.py"

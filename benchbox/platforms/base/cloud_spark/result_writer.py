@@ -1,7 +1,14 @@
 import json
+from decimal import Decimal
 from pathlib import Path
 
 RESULT_RECEIPT = "_BENCHBOX_COMPLETE"
+
+
+def spark_use_database(database: str) -> str:
+    if "${" in database:
+        raise ValueError("Spark database name cannot contain a variable substitution")
+    return "USE `" + database.replace("`", "``") + "`"
 
 
 def result_writer_source() -> str:
@@ -30,9 +37,56 @@ class HadoopResultFiles:
 
 
 def write_spark_results(spark, result, uri, files_factory=HadoopResultFiles) -> None:
+    columns = result.columns
+    if len(set(columns)) != len(columns):
+        raise ValueError("Duplicate Spark result column names")
     files = files_factory(spark, uri)
     parts = {}
-    if result.columns:
-        result.write.mode("overwrite").json(uri, compression="none")
+    if columns:
+        result.write.mode("overwrite").json(uri, compression="none", ignoreNullFields=False)
         parts = files.part_sizes()
-    files.write_receipt(RESULT_RECEIPT, json.dumps(parts).encode("ascii"))
+    files.write_receipt(RESULT_RECEIPT, json.dumps({"columns": columns, "parts": parts}).encode("ascii"))
+
+
+def _decode_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Duplicate Spark result JSON keys")
+    return result
+
+
+def _reject_constant(value):
+    raise ValueError(f"Invalid Spark result JSON constant: {value}")
+
+
+def decode_result_json(payload):
+    return json.loads(payload, parse_float=Decimal, object_pairs_hook=_decode_object, parse_constant=_reject_constant)
+
+
+def read_result_receipt(content, uri):
+    receipt = decode_result_json(content)
+    if not isinstance(receipt, dict):
+        raise ValueError(f"Invalid Spark result receipt at {uri}")
+    columns, parts = receipt.get("columns"), receipt.get("parts")
+    if (
+        not isinstance(columns, list)
+        or any(not isinstance(column, str) for column in columns)
+        or len(set(columns)) != len(columns)
+        or not isinstance(parts, dict)
+        or (not columns and parts)
+        or any(
+            not name.endswith(".json") or "/" in name or type(size) is not int or size < 0
+            for name, size in parts.items()
+        )
+    ):
+        raise ValueError(f"Invalid Spark result receipt at {uri}")
+    return dict.fromkeys(columns).keys(), parts
+
+
+def read_result_rows(content, columns, uri):
+    for line in content.split(b"\n"):
+        if line.strip():
+            row = decode_result_json(line)
+            if not isinstance(row, dict) or row.keys() != columns:
+                raise ValueError(f"Spark result row does not match receipt schema at {uri}")
+            yield {column: row[column] for column in columns}

@@ -55,12 +55,37 @@ def test_reused_mutations_need_a_complete_generation(tmp_path, mode, outcome):
     try:
         assert manager.save_unified_tunings(settings)
         if outcome == "complete":
-            assert load()[-1]
+            phases = load()
+            assert phases[-1]
+            if mode == "load_only":
+                assert phases[4]["status"] == "SKIPPED"
+                assert phases[4]["duration_ms"] == 0
             assert manager.validate_unified_tunings(settings).is_valid
         else:
             with pytest.raises(RuntimeError, match="during registration|missing or empty"):
                 load()
             assert not manager.validate_unified_tunings(settings).is_valid
+    finally:
+        adapter.close_connection(connection)
+
+
+@pytest.mark.parametrize("elapsed", [0.0, 0.25])
+def test_load_only_includes_executed_external_namespace_setup(tmp_path, elapsed):
+    settings = UnifiedTuningConfiguration()
+    settings.platform_optimizations.z_ordering_enabled = True
+    adapter = SQLiteAdapter(database_path=str(tmp_path / "fresh.db"), tuning_enabled=True, tuning_config=settings)
+    adapter.schema_is_namespace_only = True
+    adapter.table_mode = "external"
+    adapter.supports_external_tables = True
+    adapter.create_schema = lambda *_: elapsed
+    adapter.create_external_tables = lambda *_, namespace_ready: ({"orders": 1}, 0.5, {})
+    benchmark = SimpleNamespace(output_dir=tmp_path, REQUIRED_LOADED_TABLES=("orders",))
+    adapter.benchmark_instance = benchmark
+    connection = adapter.create_connection()
+    try:
+        phases = _run_load_only_table_phase(adapter, benchmark, connection, tmp_path, "external", True, settings)
+        assert phases[3] == elapsed
+        assert phases[4] == {"status": "SUCCESS", "duration_ms": int(elapsed * 1000)}
     finally:
         adapter.close_connection(connection)
 

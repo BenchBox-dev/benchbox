@@ -170,14 +170,14 @@ class ConnectionLifecycleMixin:
 
     def _check_managed_database(self, **connection_config: Any) -> None:
         tables_exist = self.check_benchmark_tables_exist(**connection_config)
-        if tables_exist is False:
+        retains_tables = tables_exist is False and getattr(self, "_managed_load_retains_tables", False)
+        if tables_exist is False and not retains_tables:
             self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
             self._check_pending_load()
             self._clear_stale_refresh_marker(**connection_config)
             self.database_was_reused = False
             return
-        if tables_exist is True:
-            self.log_verbose("Managed database has required benchmark tables")
+        if tables_exist is True or retains_tables:
             self._require_unrefreshed_managed_database(**connection_config)
         if self.tuning_metadata_unsupported_reason() is None:
             with self.non_destructive_connection_context():
@@ -188,7 +188,9 @@ class ConnectionLifecycleMixin:
                     f"Refusing to reuse the managed database: {issues}. "
                     "BenchBox does not drop managed databases; fix the reported problem or use another database."
                 )
-        self.database_was_reused = True
+        if retains_tables:
+            self._check_pending_load()
+        self.database_was_reused = tables_exist is not False
 
     def handle_existing_database(self, **connection_config) -> None:
         self._adopt_connection_target(connection_config)

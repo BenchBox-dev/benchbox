@@ -70,15 +70,16 @@ class LocalDataproc:
         self.queries.append(statement)
         if not statement.startswith("USE ") and self.failure == "query":
             raise RuntimeError("query failed")
-        return SimpleNamespace(columns=[] if self.rows is None else ["n"], write=self)
+        return SimpleNamespace(columns=[] if self.rows is None else ["leading", "n", "trailing"], write=self)
 
     def mode(self, mode):
         assert mode == "overwrite"
         return self
 
-    def json(self, uri, *, compression):
+    def json(self, uri, *, compression, ignoreNullFields):
         assert uri == self.result_uri
         assert compression == "none"
+        assert ignoreNullFields is False
         if self.failure == "write":
             raise RuntimeError("write failed")
         for index, part in enumerate(self.rows):
@@ -110,7 +111,10 @@ def configured_adapter(request, monkeypatch, tmp_path):
     return configure
 
 
-PARTS = [b'{"n": 9007199254740992.17}\n', b'{"n": 4}\n{"n": 5}\n']
+PARTS = [
+    b'{"n":9007199254740992.17,"trailing":null,"leading":null}\n',
+    b'{"trailing":null,"n":null,"leading":null}\n{"leading":5,"n":null,"trailing":null}\n',
+]
 QUERY = 'SELECT """quote\\t and\nnewline"""'
 
 
@@ -129,8 +133,12 @@ def test_complete_multipart_results(configured_adapter, staging, canonical):
     result = adapter.execute_query(None, QUERY, "q1")
     assert result["status"] == "SUCCESS", result
     assert result["rows_returned"] == 3
-    assert result["results"] == [{"n": Decimal("9007199254740992.17")}, {"n": 4}, {"n": 5}]
-    assert local.queries == ['USE quote"slash\\tline\nbreak', QUERY]
+    assert [list(row.items()) for row in result["results"]] == [
+        [("leading", None), ("n", Decimal("9007199254740992.17")), ("trailing", None)],
+        [("leading", None), ("n", None), ("trailing", None)],
+        [("leading", 5), ("n", None), ("trailing", None)],
+    ]
+    assert local.queries == ['USE `quote"slash\\tline\nbreak`', QUERY]
     assert local.stopped
 
 

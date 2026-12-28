@@ -461,6 +461,7 @@ class GizmoSQLAdapter(PlatformAdapter):
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
     _supported_tuning_type_names = ()
+    _tuning_inventory_in_current_schema = True
 
     @property
     def platform_name(self) -> str:
@@ -802,12 +803,16 @@ class GizmoSQLAdapter(PlatformAdapter):
         self._decision_connection = connection
         try:
             self.handle_existing_database(**connection_config)
+        except Exception:
+            self._existing_db_decided = False
+            raise
         finally:
             self._decision_connection = None
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
         connection = self._decision_connection
         expected = self._expected_tables()
+        self._managed_load_retains_tables = False
         if connection is None or not expected:
             return False
         present = {
@@ -818,6 +823,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 "WHERE table_catalog = current_database() AND table_schema = current_schema()",
             )
         }
+        self._managed_load_retains_tables = not self.force_recreate and not present.isdisjoint(expected)
         counts = {
             name: int((self._first_row(connection, f"SELECT count(*) FROM {quote_identifier(name)}") or [0])[0])
             if name in present

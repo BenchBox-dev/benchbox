@@ -1,8 +1,6 @@
-import json
-from decimal import Decimal
 from typing import Any
 
-from benchbox.platforms.base.cloud_spark.result_writer import RESULT_RECEIPT
+from benchbox.platforms.base.cloud_spark.result_writer import RESULT_RECEIPT, read_result_receipt, read_result_rows
 
 
 def read_spark_results(client: Any, bucket: str, prefix: str) -> list[dict[str, Any]]:
@@ -23,14 +21,16 @@ def read_spark_results(client: Any, bucket: str, prefix: str) -> list[dict[str, 
 
     if not complete:
         raise RuntimeError(f"Missing Spark result completion receipt at s3://{bucket}/{prefix}")
-    expected_parts = json.loads(client.get_object(Bucket=bucket, Key=prefix + RESULT_RECEIPT)["Body"].read())
+    uri = f"s3://{bucket}/{prefix}"
+    receipt = client.get_object(Bucket=bucket, Key=prefix + RESULT_RECEIPT)["Body"].read()
+    columns, expected_parts = read_result_receipt(receipt, uri)
     if expected_parts != parts:
-        raise RuntimeError(f"Incomplete Spark result files at s3://{bucket}/{prefix}")
+        raise RuntimeError(f"Incomplete Spark result files at {uri}")
 
     results: list[dict[str, Any]] = []
-    for name, size in parts.items():
+    for name, size in sorted(parts.items()):
         body = client.get_object(Bucket=bucket, Key=prefix + name)["Body"].read()
         if len(body) != size:
-            raise RuntimeError(f"Incomplete Spark result file at s3://{bucket}/{prefix}{name}")
-        results.extend(json.loads(line, parse_float=Decimal) for line in body.splitlines() if line)
+            raise RuntimeError(f"Incomplete Spark result file at {uri}{name}")
+        results.extend(read_result_rows(body, columns, uri + name))
     return results

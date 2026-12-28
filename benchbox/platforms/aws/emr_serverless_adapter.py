@@ -34,7 +34,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
-from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source
+from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source, spark_use_database
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -335,7 +335,7 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
 
 def main(spark):
     try:
-        spark.sql({json.dumps(f"USE {self.database}")})
+        spark.sql({json.dumps(spark_use_database(self.database))})
         result = spark.sql({query_literal})
         write_spark_results(spark, result, {json.dumps(results_path)})
     finally:
