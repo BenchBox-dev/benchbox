@@ -42315,9 +42315,9 @@
     },
     "exact-division-clickhouse-cedardb-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T14:46:36Z",
-        "generation": "a99fe3a045c04463a8051139898b2296",
-        "renewals": 0,
+        "expires_at": "2026-12-29T18:42:52Z",
+        "generation": "124f457229c14bb39365cb50650cd844",
+        "renewals": 1,
         "worker": "native-datagen-server-division"
       },
       "needs": [],
