@@ -132,6 +132,24 @@ def test_a_conversion_that_converts_nothing_leaves_the_manifest_unchanged(tmp_pa
     assert _manifest(tmp_path) == before
 
 
+def test_repeated_iceberg_conversion_keeps_only_snapshots_another_reader_needs(tmp_path: Path) -> None:
+    config = _config("iceberg")
+    _run(config, tmp_path)
+    original = set(tmp_path.rglob("*.parquet"))
+    assert original
+
+    reader = _run(config, tmp_path)
+    live = set(tmp_path.rglob("*.parquet"))
+    assert len(live) == len(original)
+    assert live.isdisjoint(original)
+
+    _run(config, tmp_path)
+    assert live < set(tmp_path.rglob("*.parquet"))
+    del reader
+    _run(config, tmp_path)
+    assert len(list(tmp_path.rglob("*.parquet"))) == len(original)
+
+
 def test_repeating_a_killed_conversion_lists_every_file_it_leaves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

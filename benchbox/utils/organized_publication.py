@@ -559,14 +559,19 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
 class GenerationLeases:
     def __init__(self) -> None:
         self._locks = ExitStack()
+        self._converted = self._locks.enter_context(ExitStack())
         finalize(self, self._locks.close)
+
+    def release_converted(self) -> None:
+        self._converted.close()
 
     def hold(self, output_dir: Path, folder: Path) -> None:
         relative = folder.relative_to(output_dir)
         if ".." in relative.parts or folder.resolve() != output_dir.resolve() / relative:
             raise DatagenBackendError(f"Refusing a linked table folder: {folder}")
+        locks = self._locks if _is_generation_name(relative.as_posix()) else self._converted
         try:
-            if _lock_generation(self._locks, folder, exclusive=False):
+            if _lock_generation(locks, folder, exclusive=False):
                 return
         except FileNotFoundError:
             pass

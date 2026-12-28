@@ -101,6 +101,7 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
+    GenerationLeases,
     hold_generations,
     owned_table_paths,
     record_replaceable_files,
@@ -1546,8 +1547,12 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
-    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
     table_format = (getattr(benchmark_config, "options", None) or {}).get("table_format")
+    if phases.generate and str(table_format).lower() == "iceberg":
+        leases = getattr(benchmark, "_generation_leases", None)
+        if isinstance(leases, GenerationLeases):
+            leases.release_converted()
+    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
     if table_format and (converted or freshly_generated or manifest_reused):
         _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
 
