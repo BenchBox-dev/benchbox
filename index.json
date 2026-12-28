@@ -30137,6 +30137,15 @@
       "status": "done",
       "title": "Validate blog filename/date agreement, required fields, and toctree coverage"
     },
+    "blog-how-data-platforms-treat-money-20261228": {
+      "claim": null,
+      "needs": [
+        "exact-money-everywhere-20261227"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Write a blog post on how data platforms treat money differently"
+    },
     "blog-preview-artifact-scoping": {
       "claim": null,
       "needs": [],

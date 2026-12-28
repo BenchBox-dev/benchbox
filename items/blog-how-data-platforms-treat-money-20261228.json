@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Every example was run on a named engine version, and its query and output are in the post or linked from it.",
+    "The post covers at least DuckDB, ClickHouse, Polars, DataFusion, pandas, Dask and PySpark, and says which platforms were not tested.",
+    "It states what BenchBox did wrong, what changed, and the exceptions that remain.",
+    "The owner approved the draft.",
+    "The benchbox-site pull request passed its checks and hosted review and is merged."
+  ],
+  "description": "## Request from the owner\nWrite a blog post about the differences in how data platforms treat money. Highlight what BenchBox observed and what it changed in response.\n\n## Problem\nThe exact-money work for 0.6.1 found that the same query on the same DECIMAL data can add, multiply, divide, round or store an amount differently on each engine, and that BenchBox itself hid some of it. Readers cannot see this from a benchmark time.\n\n## Outcome\nOne published post on the BenchBox blog that shows, with short examples a reader can run, where engines differ, what BenchBox got wrong, and what changed.\n\n## Observations to start from (measure each again before publishing)\n- ClickHouse: a decimal multiplied by a fractional number is Float64. Storing into DECIMAL(15,2) cuts the extra digits where DuckDB rounds, so about half of 100,000 prices raised by 10% were stored one cent low.\n- DuckDB, the reference: sums are exact, but AVG and decimal division return DOUBLE, and quantile_cont on a decimal cuts the result to the column's scale.\n- Polars: decimal products and averages lost digits. Eight TPC-H queries (3, 5, 6, 7, 9, 10, 15, 19) were wrong on DECIMAL(15,2) Parquet.\n- DataFusion SQL: a fractional number in a query is Float64 unless parse_float_as_decimal is set.\n- pandas with Arrow decimals: a plain division kept only five decimals in one case; percentiles return floats.\n- Dask: decimal totals and averages needed their own aggregation.\n- PySpark: all 22 TPC-H and 103 TPC-DS queries matched DuckDB.\n- BenchBox: its DataFrame loader turned DECIMAL into float64; some queries divided before adding; the comparison treated a float as equal to a decimal; the write checks only counted rows.\n\n## What changed in response\nSee the pull requests and decisions linked from exact-money-everywhere-20261227.\n\n## Decision gates\n- The owner approves the draft before it is published.\n- Do not publish before the release that contains the changes.\n\n## Verification rubric\nPass: every number comes from a run named in the post, with the engine version and the query. Fail: a claim about an engine rests on one version without saying so, or the post calls 0.6.1 exact everywhere.\n\n## Guardrails\n- Neutral tone: describe behaviour and cite each vendor's documentation; do not rank engines by it.\n- Name the approved exceptions (decisions 4, 5 and 6 on exact-money-everywhere-20261227).\n- The blog lives in BenchBox-dev/benchbox-site: worktree under ~/Developer/worktrees/, pull request to next, human identity, no agent attribution. Use the blog skill.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5456",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5475"
+  ],
+  "sessions": [
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T02:05:49Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ab676b1553f23138ccd36ad14de7299f",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    }
+  ]
+}
