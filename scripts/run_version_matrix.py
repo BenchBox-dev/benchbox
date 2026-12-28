@@ -963,6 +963,34 @@ def _qualification_record(spec: MatrixSpec, qualification: Path, repo_root: Path
     return {"sha256": digest, "benchbox_commit": recorded}
 
 
+def _prepare_matrix_data(
+    spec: MatrixSpec, *, output_dir: Path, repo_root: Path, env: dict[str, str], log_path: Path
+) -> None:
+    for name, scale in spec.benchmarks:
+        status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
+        if status:
+            raise RuntimeError(f"data generation failed for {name}; see {log_path}")
+    first_cell = Cell(spec.benchmark_ids[0], spec.baseline_version, "A")
+    prepare_cell_environment(first_cell, spec, repo_root=repo_root, env=env, log_path=log_path)
+    for name, scale in spec.benchmarks:
+        status, _, _ = _run_logged(prime_command(spec, name, scale), cwd=repo_root, env=env, log_path=log_path)
+        if status:
+            raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
+    _write_json(output_dir / "layout.json", {"files": dataset_layout(output_dir / "datagen")})
+
+
+def _in_flight(round_index: int, position: int, cell: Cell, attempts: int) -> dict[str, Any]:
+    return {
+        "round": round_index,
+        "position": position,
+        "benchmark": cell.benchmark,
+        "version": cell.version,
+        "setup": cell.setup,
+        "started_at": datetime.now(tz=timezone.utc).isoformat(),
+        "attempts": attempts,
+    }
+
+
 def run_polars_matrix(
     spec: MatrixSpec,
     *,
@@ -999,17 +1027,7 @@ def run_polars_matrix(
     env["POLARS_MAX_THREADS"] = str(spec.thread_count)
     memory_limit_bytes = cell_memory_limit_bytes()
 
-    for name, scale in spec.benchmarks:
-        status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
-        if status:
-            raise RuntimeError(f"data generation failed for {name}; see {log_path}")
-    first_cell = Cell(spec.benchmark_ids[0], spec.baseline_version, "A")
-    prepare_cell_environment(first_cell, spec, repo_root=repo_root, env=env, log_path=log_path)
-    for name, scale in spec.benchmarks:
-        status, _, _ = _run_logged(prime_command(spec, name, scale), cwd=repo_root, env=env, log_path=log_path)
-        if status:
-            raise RuntimeError(f"Parquet conversion failed for {name}; see {log_path}")
-    _write_json(output_dir / "layout.json", {"files": dataset_layout(output_dir / "datagen")})
+    _prepare_matrix_data(spec, output_dir=output_dir, repo_root=repo_root, env=env, log_path=log_path)
     timing = {"setup_s": round(elapsed_seconds(opened), 3), "quiet_wait_s": 0.0, "cells_s": 0.0}
     started = mono_time()
 
@@ -1039,15 +1057,7 @@ def run_polars_matrix(
         for position, cell in enumerate(order, start=1):
             if (round_index, cell) in recorded:
                 continue
-            manifest["in_flight"] = {
-                "round": round_index,
-                "position": position,
-                "benchmark": cell.benchmark,
-                "version": cell.version,
-                "setup": cell.setup,
-                "started_at": datetime.now(tz=timezone.utc).isoformat(),
-                "attempts": retried.get((round_index, cell), 1),
-            }
+            manifest["in_flight"] = _in_flight(round_index, position, cell, retried.get((round_index, cell), 1))
             _write_json(output_dir / MANIFEST_NAME, manifest)
             try:
                 timing["cells_s"] = round(elapsed_seconds(started) - timing["quiet_wait_s"], 3)

@@ -567,9 +567,9 @@ def test_dataset_layout_records_parquet_row_groups_compression_and_manifest_dige
     table_dir = tmp_path / "tpch_sf10" / "lineitem"
     table_dir.mkdir(parents=True)
     pq.write_table(pa.table({"a": list(range(10))}), table_dir / "part-1.parquet", row_group_size=4, compression="zstd")
-    (table_dir / "part-2.tbl").write_text("1|\n", encoding="utf-8")
+    (table_dir / "part-2.tbl").write_bytes(b"1|\n")
     manifest = tmp_path / "tpch_sf10" / "_datagen_manifest.json"
-    manifest.write_text("{}", encoding="utf-8")
+    manifest.write_bytes(b"{}")
 
     layout = {entry["path"]: entry for entry in run_version_matrix.dataset_layout(tmp_path)}
 
