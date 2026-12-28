@@ -38436,10 +38436,12 @@
     },
     "datagen-part-set-extensions-decision-20261220": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "native-manifest-builder-single-path-20261221"
+      ],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Decide which unsupported part-set combinations to add, then deliver the chosen ones"
+      "status": "open",
+      "title": "Expose native plain Parquet slices and explicit local unsorted file counts"
     },
     "datagen-part-set-multihost-qualification-20261220": {
       "claim": null,

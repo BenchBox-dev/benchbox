@@ -1,11 +1,9 @@
 {
   "acceptance": [
-    "The owner's choice for each combination is recorded on this item with its source before implementation starts.",
-    "For each chosen combination: parts generated in reverse order match an ordinary local run by file name, size and SHA-256; a retry leaves healthy files and timestamps unchanged; the verified set loads through the DuckDB CLI and every loaded table matches an ordinary run on row count and row checksum; a changed option is refused without writing.",
-    "Each combination left unsupported still fails before writing with a message naming the reason, and the site guide lists it. A merged PR with a changelog fragment covers the chosen ones."
+    "For plain Parquet the only new feature check is identical generated output: with the same inputs, writer, codec and N, one full write and separately assigned parts yield identical relative data file names and bytes. No additional retry, load, performance or platform-matrix qualification for plain Parquet.",
+    "Default output is unchanged. Explicit local unsorted native text and Parquet parts use the ordinary writer; preserve the existing rules for first-only tables and the manifest record of all data files. Document these controls."
   ],
-  "blocked_reason": "Waits on the owner's choice of which unsupported part-set combinations to add (ask through the choice dialog, one question per combination).",
-  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).",
+  "context": "Source: adversarial review and delivery of multipart generation, 2026-12-20. Related: datagen-bb-legacy-only-options-native (options on ordinary native runs), bts-archive-mirror-benchbox-datagen-20261210 (FlightData archives).\n\nOwner narrowed the plain Parquet acceptance to output identity only, overriding the earlier repair/load requirement for Parquet. Zstandard, options, CLI, upstream TPC-DI/OBT and site guidance are tracked separately.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -44,7 +42,7 @@
       "text": "Add independent TPC-DI source generation only with full ETL and digest parity.\nAdd independent TPC-DS OBT generation with source-file identity and parity proof.\nComplete the existing writer integration first, then implement the separate TPC-DI and OBT source APIs in BenchBox-dev/benchbox-datagen and integrate them in BenchBox with the requested parity checks. Do not publish a release."
     }
   ],
-  "description": "## Problem\n--datagen-part (BenchBox #5167) is qualified for twelve native benchmarks with default options and uncompressed delimited files only. It refuses: non-default benchmark options (tpch_skew presets other than moderate, vector_search widths other than 128, TSBS settings), compressed output, Parquet output, NYC Taxi, FlightData at scale 0.1 and above (both download source files), TPC-DI and the TPC-DS OBT. Each refusal is explicit and tested; none is a defect. No user has asked for any of them yet.\n\n## Outcome\nThe owner chooses which combinations are worth supporting. Each chosen one is delivered with the same proof as the qualified matrix; the rest stay refused, with the reason in the user guide.\n\n## Decision gates\n- Ask the owner (choice dialog, one question per combination) before any code. No answer means no work.\n- Downloaded sources: only if the source data itself can be divided without re-downloading per part; otherwise keep refused.\n- Parquet: Spark-managed Parquet already has a documented recipe; add generator-owned Parquet parts only if the library can promise byte-identical files per part.\n\nGuardrails: work in a preflighted worktree; heavy runs only through make heavy-run with data under ~/Developer/benchmark_runs, deleted before close; no paid or cloud resources; published part-set behaviour for the qualified matrix (BenchBox #5167) must not change; merge only with required CI and hosted review.",
+  "description": "Use the existing Rust writer for selected plain Parquet files and explicit local unsorted parts=N, not a new generator. Reuse ordinary file publication, range and stamp rules; only Delta/Iceberg require transaction commits. Keep coordinated sorting, clustering and physical partitioning, first-only tables, default file counts and Spark support. Do not introduce a second resolver, automatic sizing, conversion, scheduler or validation suite. Gate: same-N datagen output must be identical. Other options and source APIs have separate delivery items.\nGuardrails: preflighted linked worktree; reuse native writer and existing checks. No live cloud, spending, release, unowned file changes, skipped gates or relaxed budgets. Use locked entrypoints and private test outputs; clean only owned artifacts. Required CI and hosted review on the final head, user-facing changes noted in changelog.d, merge to develop before closing.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2071ff0a052a63ce363919f9",
@@ -92,6 +90,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "708e8c2bb78b4879add9ff915ffa3a66",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T03:28:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2f3deac90019459e8508941b47992e32",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
