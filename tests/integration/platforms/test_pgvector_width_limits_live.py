@@ -69,10 +69,11 @@ def test_q5_cli_floor_and_inherited_search_effort(tmp_path):
         connection.execute("SET hnsw.ef_search = 200")
         for settings in ({}, {"m": 16, "ef_construction": 64}):
             with pgvector.pgvector_index(connection, HnswTuning(settings)):
-                current, default = connection.execute(
+                setting = connection.execute(
                     "SELECT setting, boot_val FROM pg_settings WHERE name = 'hnsw.ef_search'"
                 ).fetchone()
-                assert current == default != "200"
+                assert setting is not None
+                assert setting[0] == setting[1] != "200"
             assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("200",)
         with (
             pytest.raises(psycopg.errors.DivisionByZero),
@@ -81,6 +82,7 @@ def test_q5_cli_floor_and_inherited_search_effort(tmp_path):
             assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("128",)
             connection.execute("SELECT 1 / 0")
         assert connection.execute("SHOW hnsw.ef_search").fetchone() == ("200",)
+        assert connection.execute("SELECT to_regclass('pg_temp.benchbox_vector_ann')").fetchone() == (None,)
 
 
 def test_failed_index_setup_recovers_before_the_next_query(tmp_path):

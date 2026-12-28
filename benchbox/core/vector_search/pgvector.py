@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from benchbox.core.query_catalog_base import QuerySkippedError
@@ -91,7 +91,9 @@ def verify_pgvector_settings(connection: Any, tuning: HnswTuning) -> None:
 
 
 @contextmanager
-def pgvector_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tuple[float, float]]:
+def pgvector_index(
+    connection: Any, tuning: HnswTuning = UNTUNED, *, adapter_managed: bool = False
+) -> Iterator[tuple[float, float]]:
     build_options = tuning.build_options(_BUILD_OPTIONS)
     create_index = (
         "CREATE INDEX benchbox_vector_hnsw ON pg_temp.benchbox_vector_ann USING hnsw (embedding vector_cosine_ops)"
@@ -116,8 +118,9 @@ def pgvector_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tu
     if tuning.ef_search is not None:
         tuning.record(f"SET hnsw.ef_search = {tuning.ef_search}", PHASE_SESSION)
     try:
-        verify_pgvector_settings(connection, tuning)
-        yield copy_seconds, build_seconds
+        with nullcontext() if adapter_managed else connection.transaction():
+            verify_pgvector_settings(connection, tuning)
+            yield copy_seconds, build_seconds
     finally:
         from psycopg.pq import TransactionStatus
 
@@ -128,7 +131,14 @@ def pgvector_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tu
 
 
 @contextmanager
-def prepare_pgvector(connection: Any, candidate: str, exact: str, tuning: HnswTuning = UNTUNED) -> Iterator[AnnProbe]:
+def prepare_pgvector(
+    connection: Any,
+    candidate: str,
+    exact: str,
+    tuning: HnswTuning = UNTUNED,
+    *,
+    adapter_managed: bool = False,
+) -> Iterator[AnnProbe]:
     version = pgvector_version(connection)
     if candidate != pgvector_candidate(1):
         raise ValueError("Q5 SQL differs from the verified pgvector workload")
@@ -147,6 +157,6 @@ def prepare_pgvector(connection: Any, candidate: str, exact: str, tuning: HnswTu
         with connection.transaction():
             return score_probes(connection, select)
 
-    with pgvector_index(connection, tuning) as (copy_seconds, build_seconds):
+    with pgvector_index(connection, tuning, adapter_managed=adapter_managed) as (copy_seconds, build_seconds):
         verify_pgvector_scan(connection, candidate)
         yield AnnProbe(candidate, reference, version, copy_seconds, build_seconds, probe_recalls)

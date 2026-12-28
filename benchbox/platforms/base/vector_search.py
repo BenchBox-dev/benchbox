@@ -68,7 +68,9 @@ class VectorSearchExecutionMixin:
                     candidate = benchmark.get_query("Q5", dialect="postgres")
                     exact = benchmark.get_query("Q1", dialect="postgres")
                     try:
-                        probe = stack.enter_context(prepare_pgvector(connection, candidate, exact, tuning))
+                        probe = stack.enter_context(
+                            prepare_pgvector(connection, candidate, exact, tuning, adapter_managed=True)
+                        )
                         connection.commit()
                         return probe
                     except Exception:
