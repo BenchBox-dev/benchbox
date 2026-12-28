@@ -8,6 +8,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "Mocked tests: tests/unit/platforms/test_parquet_registration_loaders.py. A DuckDB and HardCharger test for directly written tables is committed on chore/organized-datagen-evidence (b9d7671bf6), not merged. Managed Spark platforms list Delta and Iceberg and were never run with direct tables: see managed-spark-table-format-over-parquet.",
+  "decisions": [
+    {
+      "actor": "native-datagen-money",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:08:19Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, native data generation session, choice dialogs (forms 1 and 2), 2026-12-28",
+      "text": "Deliver this item as part of the native data generation work, after the 0.6.1 items. It may merge when it is ready."
+    }
+  ],
   "description": "Problem: Parquet support for Doris, StarRocks, SingleStore, QuestDB, GizmoSQL, MotherDuck, TimescaleDB, ParadeDB and Citus is proven only with mocked connections. CedarDB and cuDF are left out until someone runs them. No CI job loads directly written Delta or Iceberg tables on Spark. Outcome: each claim has a real load, or is recorded as untested.\nDecision gates: use the existing live container jobs; add no new required check. An engine without a live job (Doris, StarRocks, QuestDB, TimescaleDB, ParadeDB, Citus) gets one recorded local container run at SF 0.01, under the lock. MotherDuck and any cloud engine need owner approval for a live run; without it, record 'not run live'. cuDF needs a GPU: record it as untested unless one is available. A platform that fails is removed from the list in the same pull request.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review.",
   "sessions": [
     {
@@ -25,6 +36,14 @@
       "op": "update",
       "op_id": "5da88513d9b0461a9a4b2197407d5916",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:08:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "019537b899dd58db419d6263db5f5921",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
 }
