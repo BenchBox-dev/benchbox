@@ -819,12 +819,12 @@ jobs:
         run: |
           uv sync --group dev
 
-      - name: Compare QuestDB TPC-H money with DuckDB
+      - name: Check QuestDB table ownership and compare TPC-H money with DuckDB
         id: guard-questdb-money
         continue-on-error: true
         run: |
           report="$RUNNER_TEMP/questdb-money.xml"
-          uv run -- python -m pytest tests/integration/platforms/test_questdb_exact_money.py -m live_questdb -n 0 -q --junitxml="$report"
+          uv run -- python -m pytest tests/integration/platforms/test_questdb_database_marker.py tests/integration/platforms/test_questdb_exact_money.py -m live_questdb -n 0 -q --junitxml="$report"
           uv run -- python -c 'import sys, xml.etree.ElementTree as ET; cases = ET.parse(sys.argv[1]).findall(".//testcase"); assert cases and not any(c.find("skipped") is not None for c in cases)' "$report"
 
       - name: Validate uv.lock revision against the PR base
