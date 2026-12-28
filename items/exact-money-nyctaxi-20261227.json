@@ -17,6 +17,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, chat messages",
       "text": "\"data that can't be stored as money need to use precise decimal types. float imprecision is unacceptable for money values\" and \"Note that this applies to ALL platforms and benchmarks. Monetary values MUST be precise.\""
+    },
+    {
+      "actor": "native-datagen-money",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-28T13:37:37Z",
+      "session": "a46397d59fb74119bc66378509f829a5",
+      "source": "Joe Harris, choice dialog, native data session, 2026-12-28",
+      "text": "Owner, after objecting to sorted synthetic data being refused: \"Release 0.4.12 now and adopt it in 0.6.1. Nothing is taken away.\" Told that 0.4.12 also carries #123 and needs a full hosted measurement and an adoption pull request."
     }
   ],
   "description": "## Rule from the owner\nMoney is exact on every platform and in every benchmark. Stored amounts, sums, differences and products stay exact decimals. Averages and ratios add up exactly and divide once, as DuckDB does.\n\n## Problem\nNYC Taxi declares nine money columns as DOUBLE: fare_amount, extra, mta_tax, tip_amount, tolls_amount, improvement_surcharge, congestion_surcharge, airport_fee and total_amount. It is the only benchmark whose schema does this. The published source files also hold doubles.\n\n## Outcome\nEach value is rounded once to cents on import, and is a decimal in files, tables and queries.\n\n## Decision gates\n- Use DECIMAL(10,2) unless a source value does not fit; then widen it and record the value.\n- If the generator library writes these columns as floats, fix it there in its own pull request. Do not release the library without the owner's approval; BenchBox casts on import until then.\n\n## Verification rubric\nPass: exact totals match DuckDB on every surface the benchmark supports. Fail: old and new files are mixed in one dataset, or a value changes by more than rounding to cents.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
@@ -51,6 +60,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3f114e49a57b8a94a696d41a28322fd0",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T13:37:37Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ae9c43b113c7f69146a17399c5beab38",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
