@@ -3,7 +3,11 @@
     "A verified set from before this change still loads and re-verifies unchanged after a proven compatible patch; existing worker stamps stay intact.",
     "Mixed worker stamps, an unsupported release, changed cases or ranges, edited paths or tables, and missing receipts fail closed. A normal load does not reread full file contents."
   ],
-  "context": "Checking the registry output evidence and stored identity on the #5481 base. The current equality compares the installed writer string even if benchmark, version line, scale evidence, options, boundaries and all contract cases match. Plan to change verification only; loading and cross-version repair remain strict.",
+  "acceptance_met": [
+    "A verified set from before this change still loads and re-verifies unchanged after a proven compatible patch; existing worker stamps stay intact.",
+    "Mixed worker stamps, an unsupported release, changed cases or ranges, edited paths or tables, and missing receipts fail closed. A normal load does not reread full file contents."
+  ],
+  "context": "Checking the registry output evidence and stored identity on the #5481 base. The current equality compares the installed writer string even if benchmark, version line, scale evidence, options, boundaries and all contract cases match. Plan to change verification only; loading and cross-version repair remain strict.\n\nb48ad83f4d: 189 focused part-set, transaction, CLI and contract cases passed; covered patch re-verification preserves the original manifest bytes and mtimes; different versions cannot repair, and changed or unverified contracts fail closed. Ruff, format and comment checks passed. PARQ retains landing pending CI and hosted review.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -88,6 +92,14 @@
       "generation": "c9bf937dc30f4c3d82d32462731e8633",
       "op": "take",
       "op_id": "392fe83f966445bba2cd3f607f765455",
+      "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
+    },
+    {
+      "actor": "parq-five-part-delivery",
+      "at": "2026-12-28T04:29:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a19a82a2383645008bf7edcc0443b8f7",
       "session_id": "b666214c8eae4093bcf4a67b18f70a3c"
     }
   ]
