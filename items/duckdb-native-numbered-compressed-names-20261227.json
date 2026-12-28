@@ -4,7 +4,12 @@
     "The name table in test_source_file_names.py also covers native mode on the local engines, with only two outcomes: all rows loaded, or refused.",
     "Polars, which reads these names correctly, still does."
   ],
-  "context": "Hint: the path helper added in PR 5424 can already tell DuckDB the compression. Guardrails: decide by the file name and do not read whole files; add no fast tests.",
+  "acceptance_met": [
+    "Native DuckDB and MotherDuck load all rows of these names correctly, or refuse them before anything is created.",
+    "The name table in test_source_file_names.py also covers native mode on the local engines, with only two outcomes: all rows loaded, or refused.",
+    "Polars, which reads these names correctly, still does."
+  ],
+  "context": "Hint: the path helper added in PR 5424 can already tell DuckDB the compression. Guardrails: decide by the file name and do not read whole files; add no fast tests.\n\nBenchBox cd9234b0f0, native DuckDB load reads single and multi-file orders.{tbl,dat,csv}.{gz,zst}.1 by name. 806 passed across the source-name matrix, caller and format tests; no new fast cases. Awaiting server checks and review. External and DataFrame support remains unchanged.",
   "description": "A native DuckDB load of a file named like orders.tbl.gz.1, orders.csv.gz.1 or orders.tbl.zst.1 can load wrong rows without an error, because DuckDB decides the compression from the last suffix and reads the compressed bytes as text. Reproduced locally on 2026-12-27 while testing external mode, which now refuses these names. BenchBox's own generators normally write orders.tbl.1.gz, which works; whether any supported producer writes the other form is not known. Native loads and DataFrame runs on other engines have no name check either, but mostly end in an error.",
   "sessions": [
     {
@@ -22,6 +27,14 @@
       "generation": "069359ab4134441d9ddc49364bbacfb6",
       "op": "take",
       "op_id": "35c1f888074341c6b4bb4eb04137498b",
+      "session_id": "ccc5f06575cd4209ac6848c10c6b3357"
+    },
+    {
+      "actor": "native-datagen-numbered-duckdb",
+      "at": "2026-12-28T20:21:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "822b06bb95564165ab0b3a23f6fdd6a8",
       "session_id": "ccc5f06575cd4209ac6848c10c6b3357"
     }
   ]
