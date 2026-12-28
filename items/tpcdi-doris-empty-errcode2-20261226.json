@@ -3,7 +3,7 @@
     "When a CI reader test fails with this error, the frontend log printed by the job is attached here with the failing statement and stack. The test is not loosened and no retry is added to hide it.",
     "The cause is identified from a captured log, or the error is reproduced on a newer Doris release and reported upstream, or the owner accepts it as a documented limit."
   ],
-  "context": "Capture work is in #5485. No Doris TPC-DI failure found in 317 failed, cancelled or retried CI/SF3/Trunk runs since Dec 25. Earlier reproductions lack a usable statement and frontend stack; run 51864345753 did not capture the cause. Do not infer a fix from a passing diagnostic probe. Preserve strict failures and require real incident evidence or an owner disposition.",
+  "context": "Capture work is in #5485. No Doris TPC-DI failure found in 317 failed, cancelled or retried CI/SF3/Trunk runs since Dec 25. Earlier reproductions lack a usable statement and frontend stack; run 51864345753 did not capture the cause. Do not infer a fix from a passing diagnostic probe. Preserve strict failures and require real incident evidence or an owner disposition.\n\nMerged #5485 (bd45991141): collect all failed statements with bounded, redacted traces; retain current log priority. Pinned Doris image 52202125332 on earlier 0e0a664fd3 verified required tools and query IDs, not the final redaction and rotation changes. No empty-message reproduction. Investigation still open.",
   "description": "Doris 4.0.3, single backend: 2 of 1,760,000 reads failed with error 1105, errCode = 2 and an empty message while INSERT OVERWRITE TABLE rewrote the table being read. Controls: 0 of 640,000 with no publication and 0 of 960,000 while an unrelated table was overwritten, too few to show that publication causes it. No missing, wrong or mixed read was seen. An 8,000-read CI run should hit it about 1% of the time. Separately, after many thousands of back-to-back overwrites the server stopped answering (No backend available as scan node); cause not established.",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f8c8016e982d4d93af5b994edbc6dadf",
+      "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-28T03:02:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a9d1772e71ac41b7ade416411ac86470",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
     }
   ]
