@@ -290,7 +290,7 @@ def test_dask_loads_the_parquet_values_through_the_resolver(tmp_path: Path, monk
     assert stats == {"title": 4}
     assert frame["id"].tolist() == ROWS["id"]
     assert frame["name"].tolist() == ROWS["name"]
-    assert frame["amount"].fillna(0).tolist() == [float(value or 0) for value in ROWS["amount"]]
+    assert frame["amount"].fillna(0).tolist() == [Decimal(str(value or 0)) for value in ROWS["amount"]]
     assert frame["amount"].isna().tolist() == [value is None for value in ROWS["amount"]]
     assert [None if pd.isna(value) else pd.Timestamp(value).date() for value in frame["day"]] == ROWS["day"]
     assert [None if pd.isna(value) else bool(value) for value in frame["flag"]] == ROWS["flag"]

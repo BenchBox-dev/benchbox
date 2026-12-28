@@ -37,7 +37,8 @@ _ADAPTERS = {
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
     module, name = _ADAPTERS[engine]
-    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)()
+    options = {"execution_engine": "threaded"} if engine == "dask" else {}
+    return getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)(**options)
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
@@ -273,3 +274,25 @@ def test_the_gate_accepts_only_the_exact_decimal(amount: Any, problem: str | Non
         )
 
     assert [problem in divergence.detail for divergence in divergences] == ([] if problem is None else [True])
+
+
+class _Lines:
+    name = "lines"
+
+    def get_schema(self) -> dict[str, Any]:
+        columns = [{"name": "quantity", "type": "INTEGER"}, {"name": "price", "type": "DECIMAL(16,2)"}]
+        return {"lines": {"name": "lines", "columns": columns}}
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_a_missing_quantity_in_text_does_not_turn_a_product_into_a_float(engine: str, tmp_path: Path) -> None:
+    path = tmp_path / "lines.tbl"
+    path.write_text(f"3|{LARGE}\n|0.01\n", encoding="utf-8")
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+
+    adapter.load_table(ctx, "lines", [path], column_names=["quantity", "price"], delimiter="|", benchmark=_Lines())
+    lines = ctx.get_table("lines")
+    total = materialize((lines["quantity"] * lines["price"]).sum())
+
+    assert (type(total), total) == (Decimal, 3 * LARGE)

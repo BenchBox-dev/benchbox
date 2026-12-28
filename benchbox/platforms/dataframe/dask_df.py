@@ -13,17 +13,16 @@ import tempfile
 from collections import Counter
 from dataclasses import asdict
 from datetime import timedelta
-from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 try:
     import dask.dataframe as dd
-    from dask.dataframe.extensions import make_scalar
     from dask.distributed import Client, LocalCluster
 
-    make_scalar.register(Decimal, lambda _: Decimal(1))
+    from benchbox.platforms.dataframe.dask_decimals import DecimalSupport
+
     DASK_AVAILABLE = True
 except ImportError:
     dd = None
@@ -50,7 +49,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.removed_options import reject_removed_keywords
-from benchbox.platforms.dataframe.pandas_df import _pandas_decimal_types, _pandas_string_columns
+from benchbox.platforms.dataframe.pandas_df import _pandas_exact_types, _pandas_string_columns
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
@@ -309,6 +308,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         try:
             if self.scheduler_address:
                 self._client = Client(self.scheduler_address)
+                self._client.register_plugin(DecimalSupport())
                 if self.verbose:
                     logger.info(f"Connected to Dask scheduler at {self.scheduler_address}")
             else:
@@ -330,6 +330,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 try:
                     self._cluster = LocalCluster(**cluster_kwargs)
                     self._client = Client(self._cluster)
+                    self._client.register_plugin(DecimalSupport())
                 finally:
                     self._cluster_environment = {
                         key: (before.get(key), value) for key, value in os.environ.items() if before.get(key) != value
@@ -470,13 +471,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             read_kwargs["header"] = None
 
         string_columns: list[str] = []
-        decimal_types = _pandas_decimal_types(names, column_types)
+        decimal_types, integer_types = _pandas_exact_types(names, column_types)
         if names:
             read_kwargs["names"] = names
             string_columns = _pandas_string_columns(names, column_types, set())
             read_kwargs["dtype"] = {
                 **dict.fromkeys(string_columns, "object"),
                 **dict.fromkeys(decimal_types, "string[pyarrow]"),
+                **integer_types,
             }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):

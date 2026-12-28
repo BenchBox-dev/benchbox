@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -7,34 +8,27 @@ import pytest
 from click.testing import CliRunner
 
 from benchbox.cli.main import cli
-from benchbox.clickbench import ClickBench
 from benchbox.core.benchmark_registry import get_presort_table_configs
 from benchbox.core.config import BenchmarkConfig
-from benchbox.core.run_service import RunRefusedError, refuse_organized_parquet
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import DatabaseConfig
-from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
-from benchbox.tpcdi import TPCDI
 from benchbox.tpch import TPCH
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 ADAPTERS = {"pandas-df": PandasDataFrameAdapter}
-REFUSAL = "exact decimal arithmetic is not supported yet"
 
 
 def _organization(output_format: str = "parquet", **extra: object) -> dict[str, object]:
     return {"table_configs": get_presort_table_configs("tpch"), "output_format": output_format, **extra}
 
 
-REQUESTS = {
+PARQUET_REQUESTS = {
     "parquet-sorted": _organization(),
-    "delta-sorted": _organization("delta"),
-    "iceberg-sorted": _organization("iceberg"),
     "partitioned": _organization(table_partition_configs={"lineitem": ["l_returnflag"]}),
     "parts": _organization(parts=2),
     "clustered": {"table_cluster_configs": {"lineitem": ["l_shipdate"]}, "output_format": "parquet"},
@@ -69,25 +63,44 @@ def _files(directory: Path) -> list[Path]:
     return [path for path in directory.rglob("*") if path.is_file()]
 
 
-@pytest.mark.parametrize("platform", ADAPTERS)
-@pytest.mark.parametrize("request_name", REQUESTS)
-def test_organized_request_is_refused_before_any_file_is_written(
-    tmp_path: Path, platform: str, request_name: str
-) -> None:
+def _record_revenue(adapter: PandasDataFrameAdapter) -> list[tuple]:
+    rows: list[tuple] = []
+    execute = adapter.execute_query
+
+    def record(*args: object, **kwargs: object) -> dict:
+        result = execute(*args, **kwargs)
+        rows.append(result["first_row"])
+        return result
+
+    adapter.execute_query = record
+    return rows
+
+
+def _duckdb_revenue(benchmark: TPCH, data: Path) -> tuple:
+    files = [str(path) for path in data.rglob("*.parquet") if "lineitem" in str(path.relative_to(data))]
+    with duckdb.connect() as connection:
+        connection.read_parquet(files).create_view("lineitem")
+        return connection.execute(benchmark.get_query(6)).fetchone()
+
+
+@pytest.mark.parametrize("request_name", PARQUET_REQUESTS)
+def test_organized_parquet_run_totals_money_as_duckdb_does(tmp_path: Path, request_name: str) -> None:
     data = tmp_path / "data"
-    benchmark = TPCH(scale_factor=0.01, output_dir=data, data_organization=REQUESTS[request_name])
+    benchmark = TPCH(scale_factor=0.01, output_dir=data, data_organization=PARQUET_REQUESTS[request_name])
+    adapter = PandasDataFrameAdapter()
+    revenue = _record_revenue(adapter)
 
-    with pytest.raises(RunRefusedError, match=REFUSAL):
-        _run(platform, benchmark)
+    result = _run("pandas-df", benchmark, adapter)
 
-    assert _files(data) == []
+    assert {query["status"] for query in result.query_results} == {"SUCCESS"}
+    assert set(revenue) == {_duckdb_revenue(benchmark, data)}
+    assert isinstance(revenue[0][0], Decimal)
 
 
-@pytest.mark.parametrize("platform", ADAPTERS)
-def test_plain_decimal_parquet_is_refused_before_generation(tmp_path: Path, platform: str) -> None:
+def test_plain_decimal_parquet_table_format_is_refused_before_generation(tmp_path: Path) -> None:
     data = tmp_path / "data"
-    with pytest.raises(RunRefusedError, match="--table-format parquet"):
-        _run(platform, TPCH(scale_factor=0.01, output_dir=data), table_format="parquet")
+    with pytest.raises(RuntimeError, match="does not support table format 'parquet'"):
+        _run("pandas-df", TPCH(scale_factor=0.01, output_dir=data), table_format="parquet")
     assert _files(data) == []
 
 
@@ -149,43 +162,39 @@ def test_unsupported_table_format_is_refused_before_any_file_is_written(tmp_path
     "layout",
     [
         ["--presort", "parquet-sorted"],
-        ["--presort", "delta-sorted"],
-        ["--presort", "iceberg-sorted"],
         ["--presort", "parquet-sorted", "--file-layout", "parts=2"],
         ["--file-layout", "partition=lineitem.l_returnflag"],
     ],
-    ids=["sorted", "delta", "iceberg", "parts", "partition"],
+    ids=["sorted", "parts", "partition"],
 )
-@pytest.mark.parametrize("platform", ADAPTERS)
-def test_command_line_layout_request_is_refused(tmp_path: Path, platform: str, layout: list[str]) -> None:
-    output, data = _invoke(tmp_path, platform, layout)
+def test_command_line_layout_request_runs_on_pandas(tmp_path: Path, layout: list[str]) -> None:
+    result, output, data = _invoke(tmp_path, "pandas-df", [*layout, "--queries", "6"])
 
-    assert REFUSAL in output
-    assert _files(data) == []
+    assert result == 0, output
+    assert any(data.rglob("*.parquet"))
 
 
 @pytest.mark.parametrize("platform", ADAPTERS)
 def test_tuning_file_with_sort_keys_is_refused(tmp_path: Path, platform: str) -> None:
     tuning = Path(__file__).parents[3] / "examples/tunings/duckdb/tpch_tuned.yaml"
 
-    output, data = _invoke(tmp_path, platform, ["--tuning", str(tuning)])
+    result, output, data = _invoke(tmp_path, platform, ["--tuning", str(tuning)])
 
+    assert result != 0
     assert "Tuning type 'sorting' is not supported" in output
     assert _files(data) == []
 
 
-def _invoke(tmp_path: Path, platform: str, layout: list[str]) -> tuple[str, Path]:
+def _invoke(tmp_path: Path, platform: str, layout: list[str]) -> tuple[int, str, Path]:
     data = tmp_path / "data"
     arguments = ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--output", str(data)]
     result = CliRunner().invoke(cli, [*arguments, "--non-interactive", "--ignore-memory-warnings", *layout])
 
-    assert result.exit_code != 0
-    return " ".join(result.output.split()), data
+    return result.exit_code, " ".join(result.output.split()), data
 
 
-@pytest.mark.parametrize("platform", ADAPTERS)
 @pytest.mark.parametrize("prior", [{"data_organization": _organization()}, {}], ids=["sorted", "table-format"])
-def test_cached_parquet_dataset_is_not_loaded(tmp_path: Path, platform: str, prior: dict[str, object]) -> None:
+def test_cached_parquet_dataset_totals_money_as_duckdb_does(tmp_path: Path, prior: dict[str, object]) -> None:
     data = tmp_path / "data"
     writer = TPCH(scale_factor=0.01, output_dir=data, **prior)
     if not prior:
@@ -193,22 +202,19 @@ def test_cached_parquet_dataset_is_not_loaded(tmp_path: Path, platform: str, pri
 
         bind_native_output(writer, "parquet", "zstd")
     writer.generate_data()
-    before = _files(data)
+    benchmark = TPCH(scale_factor=0.01, output_dir=data)
+    adapter = PandasDataFrameAdapter()
+    revenue = _record_revenue(adapter)
 
-    with pytest.raises(RunRefusedError, match=REFUSAL):
-        ADAPTERS[platform]().run_benchmark(
-            TPCH(scale_factor=0.01, output_dir=data),
-            benchmark_config=BenchmarkConfig(
-                name="tpch",
-                display_name="TPC-H",
-                scale_factor=0.01,
-                queries=["6"],
-                options={},
-            ),
-            data_dir=data,
-        )
+    adapter.run_benchmark(
+        benchmark,
+        benchmark_config=BenchmarkConfig(
+            name="tpch", display_name="TPC-H", scale_factor=0.01, queries=["6"], options={}
+        ),
+        data_dir=data,
+    )
 
-    assert _files(data) == before
+    assert set(revenue) == {_duckdb_revenue(benchmark, data)}
 
 
 @pytest.mark.parametrize("platform", ADAPTERS)
@@ -217,50 +223,3 @@ def test_plain_run_still_succeeds(tmp_path: Path, platform: str) -> None:
 
     assert result.validation_status != "FAILED"
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
-
-
-@pytest.mark.parametrize("column_type", ["DECIMAL(12,2)", "DOUBLE"])
-def test_layout_request_without_declared_decimals_is_decided_by_the_files(tmp_path: Path, column_type: str) -> None:
-    layout = {"table_partition_configs": {"hits": ["AdvEngineID"]}, "output_format": "parquet"}
-    benchmark = ClickBench(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=layout)
-    file = tmp_path / "hits.parquet"
-    duckdb.sql(f"SELECT 1::{column_type} AS amount").write_parquet(str(file))
-
-    refuse_organized_parquet("pandas-df", benchmark)
-    if column_type == "DOUBLE":
-        refuse_organized_parquet("pandas-df", benchmark, [file])
-    else:
-        with pytest.raises(RunRefusedError, match=REFUSAL):
-            refuse_organized_parquet("pandas-df", benchmark, [file])
-
-
-@pytest.mark.parametrize(
-    ("platform", "adapter"),
-    [("datafusion-df", DataFusionDataFrameAdapter), ("polars-df", PolarsDataFrameAdapter)],
-)
-def test_exact_decimal_platforms_accept_a_sorted_request(tmp_path: Path, platform: str, adapter: type) -> None:
-    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "data", data_organization=_organization())
-
-    result = _run(platform, benchmark, adapter())
-
-    assert {query["status"] for query in result.query_results} == {"SUCCESS"}
-
-
-def test_only_platforms_without_exact_decimals_are_refused() -> None:
-    benchmark = TPCH(scale_factor=0.01, data_organization=_organization())
-    refused = set()
-    for platform in ("polars-df", "pandas-df", "pyspark-df", "pyspark", "datafusion-df", "dask-df"):
-        try:
-            refuse_organized_parquet(platform, benchmark)
-        except RunRefusedError:
-            refused.add(platform)
-
-    assert refused == {"pandas-df"}
-
-
-def test_tpcdi_source_file_requests_are_left_to_tpcdi(monkeypatch: pytest.MonkeyPatch) -> None:
-    benchmark = TPCDI(scale_factor=3)
-    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2, "output_format": "text"}')
-
-    assert refuse_organized_parquet("pandas-df", benchmark) is None
-    assert refuse_organized_parquet("pandas-df", benchmark._impl) is None

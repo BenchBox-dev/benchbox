@@ -1985,9 +1985,8 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
 def _refuse_unsupported_request(
     benchmark: Any, benchmark_config: BenchmarkConfig, platform_name: str | None, options: dict[str, Any]
 ) -> None:
-    from benchbox.core.run_service import refuse_organized_parquet, refuse_unsupported_pgvector_input
+    from benchbox.core.run_service import refuse_unsupported_pgvector_input
 
-    refuse_organized_parquet(platform_name, benchmark, requested_format=options.get("table_format"))
     refuse_unsupported_pgvector_input(platform_name, benchmark, options, getattr(benchmark_config, "queries", None))
 
 

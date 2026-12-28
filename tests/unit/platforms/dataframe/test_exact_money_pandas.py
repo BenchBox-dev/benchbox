@@ -103,3 +103,21 @@ def test_the_gate_rejects_a_float_amount_from_pandas() -> None:
         )
 
     assert ["returns a float where the reference returns a decimal" in d.detail for d in divergences] == [True]
+
+
+def test_a_distributed_shuffle_leaves_amounts_decimal() -> None:
+    pd = pytest.importorskip("pandas")
+    dd = pytest.importorskip("dask.dataframe")
+    pytest.importorskip("distributed")
+    from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+    table = _money([1, 2, 1, 1], [LARGE, Decimal("5.00"), None, Decimal("0.01")])
+    adapter = DaskDataFrameAdapter(n_workers=1, threads_per_worker=1, execution_engine="distributed")
+    try:
+        frame = dd.from_pandas(table.to_pandas(types_mapper=pd.ArrowDtype), npartitions=3)
+        shuffled = frame.shuffle(on="k").compute()
+    finally:
+        adapter.close()
+
+    assert shuffled["v"].dtype == pd.ArrowDtype(pa.decimal256(30, 2))
+    assert sorted(shuffled["v"].dropna()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
