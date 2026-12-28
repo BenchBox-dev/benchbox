@@ -144,7 +144,7 @@
       "text": "Start the timed matrix as soon as the round gate admits after prep; owner keeps the host quiet about 2 hours."
     }
   ],
-  "description": "Measure Polars 1.44.2, 2.1.0 and 2.2.0 (A default, B in-memory, C streaming) on SSB, paginated ClickBench, TPC-H and TPC-DS at SF10 as one fresh experiment on a quiet host, with scripts/run_polars_22_study.sh at the pvm22-fresh-quiet-harness merge commit.\n\n## Decision gates\n- Starts only after pvm22-fresh-quiet-harness merges; the measured revision is that merge commit.\n- prep (gate + DuckDB references) runs under normal heavy-work admission; the timed matrix starts when the round gate admits (owner 2026-12-27).\n- A round-gate refusal or any stop mid-matrix ends the experiment: keep the root as evidence, start a fresh root in the next quiet window (never RESUME across windows).\n\n## Guardrails\n- Never lower thresholds, relax limits, retry a cell, or rerun TPC-DS. Never reuse ~/Developer/benchmark_runs/polars-22 (diagnostic, kept in place).\n- Run roots under ~/Developer/benchmark_runs/polars-22-<UTC stamp>; delete each root's datagen/ and databases/ after certification evidence is taken.",
+  "description": "Measure Polars 1.44.2, 2.1.0 and 2.2.0 (A default, B in-memory, C streaming) on SSB, paginated ClickBench, TPC-H and TPC-DS at SF10 as one fresh experiment on a quiet host, with scripts/run_polars_22_study.sh at the pvm22-fresh-quiet-harness merge commit. Decisions 12-15 here and 1-5 on pvm22-fresh-quiet-harness supersede decisions 3, 5 and 7 here.\n\n## Decision gates\n- Starts after pvm22-fresh-quiet-harness merges; the measured revision is that merge commit.\n- Before prep, record free disk; main and tpcds need >= 80 GiB free. If short, stop and ask the owner what to delete; never lower the floor or delete unapproved data.\n- prep runs under normal heavy-work admission; main starts when the round gate admits (owner 2026-12-27).\n- A round-gate refusal or stop during main ends the experiment: keep the root, start a fresh root next quiet window. After two abandoned roots, stop and ask the owner.\n- tpcds runs only after main completes in the same root. Its stop, including a gate refusal, uses up the single attempt and does not invalidate main.\n- A failed per-invocation check excludes that run; it is never retried, and cells without enough qualified rounds are reported as not qualified. This item finishes only with a complete main.\n\n## Guardrails\n- Never lower thresholds, relax limits, retry a cell or rerun TPC-DS. The study never resumes. Never reuse ~/Developer/benchmark_runs/polars-22 (diagnostic, kept in place). Roots: ~/Developer/benchmark_runs/polars-22-<UTC stamp>.",
   "links": [
     "https://github.com/pola-rs/polars/releases/tag/py-2.2.0",
     "_project/analysis/polars-version-matrix/methodology.md"
@@ -421,6 +421,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f705dd8b7d2a4822a7da80b27a9d9100",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-28T03:30:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5f0d497079ed4c7f8b4d451d69d1b0b6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
