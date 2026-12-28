@@ -4,6 +4,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from urllib.parse import unquote
 
+from benchbox.utils.duckdb_paths import duckdb_path_list
+
 HIVE_PARQUET_PLATFORMS = frozenset({"duckdb", "polars", "polars-df", "pandas", "pandas-df"})
 HIVE_NULL_PARTITION = "__HIVE_DEFAULT_PARTITION__"
 
@@ -63,9 +65,8 @@ def hive_parquet_select(file_paths: Sequence[Path], columns: Mapping[str, str]) 
         return None
     outer_hive_keys(file_paths, columns)
     names = ", ".join('"' + name.replace('"', '""') + '"' for name in columns)
-    paths = ", ".join(_sql_literal(str(path)) for path in file_paths)
     types = ", ".join(f"{_sql_literal(key)}: {_sql_literal(type_name)}" for key, type_name in key_types.items())
-    return f"SELECT {names} FROM read_parquet([{paths}], hive_partitioning=true, hive_types={{{types}}})"
+    return f"SELECT {names} FROM read_parquet({duckdb_path_list(file_paths)}, hive_partitioning=true, hive_types={{{types}}})"
 
 
 def supports_hive_parquet(platform: str | None) -> bool:

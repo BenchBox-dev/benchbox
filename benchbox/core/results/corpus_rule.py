@@ -666,11 +666,19 @@ def _tpcdi_audit_receipt_problems(
     ):
         problems.append("The audit substitutions do not match the shipped TPC-DI audit SQL pre-steps.")
     if not _predates_audit_receipt(inventory, platform, mode, version):
-        accepted = _accepted_for(inventory.get("executed_sql_sha256_by_platform"), platform, mode)
+        accepted = _accepted_for(inventory.get("accepted_audit_receipts"), platform, mode)
+        modifications = audit.get("approved_modifications")
+        paired = [
+            receipt["modifications"]
+            for receipt in accepted
+            if receipt["sql_sha256"] == audit.get("executed_sql_sha256")
+        ]
         if not accepted:
             problems.append("The platform's executed audit SQL digest is missing from the rule data.")
-        elif audit.get("executed_sql_sha256") not in accepted:
+        elif not paired:
             problems.append("The executed audit SQL receipt is missing or does not match the shipped TPC-DI profile.")
+        elif modifications not in paired and modifications in [receipt["modifications"] for receipt in accepted]:
+            problems.append("The audit modifications do not belong to the executed audit SQL receipt.")
     return problems
 
 
@@ -712,8 +720,10 @@ def _tpcdi_audit_detail_problems(audit: Mapping[str, Any], inventory: Mapping[st
 def _tpcdi_approved_modification_problems(
     audit: Mapping[str, Any], inventory: Mapping[str, Any], platform: str, mode: str | None
 ) -> list[str]:
-    sequences = _accepted_for(inventory.get("accepted_modification_sequences"), platform, mode)
-    if not sequences or not all(isinstance(sequence, list) for sequence in sequences):
+    receipts = _accepted_for(inventory.get("accepted_audit_receipts"), platform, mode)
+    recorded = [_mapping(receipt).get("modifications") for receipt in receipts]
+    sequences = [sequence for sequence in recorded if isinstance(sequence, list)]
+    if not sequences or len(sequences) != len(recorded):
         return ["The approved audit modifications registry is missing from the rule data."]
     registry = [item for sequence in sequences for item in sequence]
     modifications = audit.get("approved_modifications")

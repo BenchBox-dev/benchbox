@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`show-plan` and MCP plan trees now identify the engine that ran the query, show CedarDB's measured rows and avoid reporting unverified step times or PostgreSQL wrapper measurements as embedded engine work. Saved plans and fingerprints are unchanged."
+    }
+  ]
+}

@@ -13,6 +13,46 @@ file for fast no-credential coverage, add the captured file alongside it,
 and flip `validated_against_live` to `true` with the engine/version noted
 in `models`.
 
+## Platform and execution-mode evidence
+
+This inventory covers the 49 SQL and 18 DataFrame entries advertised at
+`8ad17e63b9`, plus the deprecated `clickhouse` SQL alias. A shared parser
+does not verify an engine. A recorded plan verifies only the shapes in the
+fixture, not the engine's current release or every field it can print.
+
+| Mode | Platforms | Evidence and limits |
+|---|---|---|
+| SQL | `duckdb`, `sqlite`, `postgresql`, `datafusion`, `cedardb`, `questdb` | Captured cases in `tests/unit/query_plans/parser_conformance/`. Checks include field changes, public export and reload. PostgreSQL does not print the limit value; SQLite's query plan omits most expressions. |
+| SQL | `clickhouse-server`, `trino`, `presto` | Recorded shapes below and live plan assertions in [run 52188813131](https://github.com/BenchBox-dev/BenchBox/actions/runs/52188813131). |
+| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Doris capture uses SHAPE PLAN, not the more detailed VERBOSE examples. |
+| SQL | `gizmosql`, `hardcharger` | Local single-node probes on GizmoSQL 1.42.5 and Hardcharger 2.15.1: filtered grouped scan, static and analyzed, repeated and changed predicate. No distributed verification. |
+| SQL | `motherduck`, `ducklake`, `citus`, `paradedb`, `pg-duckdb`, `pg-mooncake`, `timescaledb` | Unverified derivatives. The PostgreSQL parser does not traverse Citus worker plans or embedded DuckDB execution plans. |
+| SQL | `athena`, `starburst`, `clickhouse-cloud`, `clickhouse` (deprecated), `databricks`, `databricks-df`, `pyspark`, `lakesail`, `velox` | Unverified routes. Neither SQL parser reuse nor a different execution mode establishes support. |
+| SQL | `bigquery`, `fabric_dw`, `firebolt`, `redshift`, `snowflake`, `synapse` | Unverified. Constructed examples are not engine captures. |
+| SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |
+| DataFrame | `polars`, `datafusion` | Real frames in the parser and captured-content tests. Polars reports the optimized plan, not proof of GPU or streaming execution. |
+| DataFrame | `lakesail` | Recorded Spark Connect plans below. |
+| DataFrame | `pyspark` | Unverified. SQL fixtures do not prove DataFrame capture. |
+| DataFrame | `pandas`, `dask`, `cudf` | No BenchBox plan capture. Dask itself is lazy. |
+| DataFrame | `athena-spark`, `databricks`, `databricks-df`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-spark`, `glue`, `quanton`, `snowpark-connect`, `synapse-spark` | Advertised but not selectable through the DataFrame adapter factory. |
+
+Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
+export, reload and comparison. Its additional recorded cases check that
+different shapes remain distinguishable. They do not establish field-level
+coverage for those parsers. The independent field expectations live in
+`test_captured_plan_semantics.py` and `test_captured_plan_content.py`.
+
+Do not publish companions where the plan names the parser instead of the
+engine. The recorded ClickHouse Local, ClickHouse Server and LakeSail
+cases reload and compare but fail strict seed intake for this reason.
+
+For analyzed steps, DuckDB and local GizmoSQL provide operator seconds
+summed over threads. PostgreSQL reports inclusive milliseconds per loop.
+CedarDB reports rows per operator but time per pipeline. MotherDuck and
+Hardcharger lack a verified interpretation across deployment modes; the
+tree shows row counts without claiming a time. The PostgreSQL wrappers'
+measurements do not describe the work inside an embedded DuckDB plan.
+
 ## Parser validation status
 
 Captured fixtures (`<engine>_captured_<shape>.<ext>`, shapes `scan_filter`,

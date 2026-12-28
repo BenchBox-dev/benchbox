@@ -127,6 +127,11 @@ times must match.
 
 Qualification refuses an existing scratch database. After the check it closes and removes
 the scratch database, or clears the separate DataFrame context, even if qualification failed.
+After a failed load, BenchBox requires its marker before dropping a server database. It also keeps the
+database if the platform reports unrelated objects or a listing error. The check covers only objects
+the platform lists. For example, Snowflake lists tables in the current schema, not views or objects in
+other schemas. Use a dedicated, unused database name. If cleanup refuses, inspect the named database
+before removing it yourself.
 Server platforms may require additional privileges to create and drop that database.
 
 ### Second performance run (schema 2.9)

@@ -97,7 +97,32 @@ def _corrupt(path: Path) -> None:
     os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
-@pytest.mark.parametrize("damage", ["missing", "corrupt"])
+def test_open_table_reuse_does_not_read_data_files(tmp_path: Path, table_format: str, monkeypatch) -> None:
+    generator = _generator(tmp_path, table_format)
+    generator.generate()
+    recorded = _manifest(tmp_path)
+    victim = _live_files(tmp_path, table_format)[0]
+    _corrupt(victim)
+    original = Path.open
+
+    def checked(path, *args, **kwargs):
+        if path.suffix == ".parquet":
+            pytest.fail(f"Unexpected data file read on reuse: {path}")
+        return original(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", checked)
+        patch.setattr("benchbox.utils.organized_publication.file_sha256", lambda p: pytest.fail(f"hashed {p}"))
+        assert generator.manifest_matches_datagen_identity(recorded)
+    with pytest.raises(ValueError, match="Files changed"):
+        verify_file_digests(recorded, tmp_path)
+    generator.force_regenerate = True
+    generator.generate()
+    assert victim not in _live_files(tmp_path, table_format)
+    verify_file_digests(_manifest(tmp_path), tmp_path)
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated"])
 def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     tmp_path: Path, table_format: str, damage: str
 ) -> None:
@@ -109,7 +134,7 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     if damage == "missing":
         victim.unlink()
     else:
-        _corrupt(victim)
+        victim.write_bytes(victim.read_bytes()[:-1])
     assert not _generator(tmp_path, table_format).manifest_matches_datagen_identity(_manifest(tmp_path))
 
     repaired = _generator(tmp_path, table_format)
@@ -122,7 +147,7 @@ def test_a_damaged_file_is_replaced_in_a_new_version_and_healthy_files_stay(
     assert entry["metadata"]["table_version"] == 1
     on_disk = set(root.rglob("*.parquet"))
     assert on_disk - {victim} == set(live)
-    assert (victim in on_disk) == (damage == "corrupt")
+    assert (victim in on_disk) == (damage == "truncated")
     assert _keys(_read(root, table_format)) == expected
     assert repaired.manifest_matches_datagen_identity(_manifest(tmp_path))
     assert [path.name for path in (tmp_path / "organized" / table_format).iterdir()] == [root.parent.name]

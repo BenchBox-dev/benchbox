@@ -78,6 +78,17 @@ OUTPUTS = {
 }
 
 
+@pytest.mark.parametrize("output", OUTPUTS)
+def test_every_layout_can_be_written_twice_through_a_symlinked_folder(tmp_path: Path, output: str) -> None:
+    (tmp_path / "volume").mkdir()
+    (tmp_path / "tpch").symlink_to(tmp_path / "volume", target_is_directory=True)
+
+    for _ in range(2):
+        _, paths = OUTPUTS[output](tmp_path / "tpch")
+
+    assert all(path.is_file() for table in ROWS for path in as_list(paths[table]))
+
+
 @pytest.mark.parametrize("through_symlink", [False, True])
 @pytest.mark.parametrize("after", OUTPUTS)
 @pytest.mark.parametrize("before", OUTPUTS)
@@ -292,7 +303,30 @@ def test_unchanged_rerun_keeps_every_file_and_skips_generation(tmp_path, monkeyp
     assert calls == [["nation"]]
 
 
-@pytest.mark.parametrize("damage", ["missing", "same-size", "truncated"])
+def test_copied_partitions_are_reused_without_reading_contents(tmp_path, monkeypatch):
+    from benchbox.utils.datagen_manifest import verify_file_digests
+
+    source, restored = tmp_path / "source", tmp_path / "restored"
+    generator, paths = generate(source, layout())
+    shutil.copytree(source, restored, copy_function=shutil.copyfile)
+    generator.output_dir = restored
+    victim = restored / paths["orders"][1].relative_to(source)
+    data = bytearray(victim.read_bytes())
+    data[0] ^= 1
+    victim.write_bytes(data)
+    os.utime(victim, ns=(1, 1))
+    recorded = manifest(restored)
+    with monkeypatch.context() as patch:
+        patch.setattr("benchbox.utils.organized_publication.file_sha256", lambda p: pytest.fail(f"hashed {p}"))
+        assert generator.manifest_matches_datagen_identity(recorded)
+    with pytest.raises(ValueError, match="Files changed"):
+        verify_file_digests(recorded, restored)
+    generate(restored, layout())
+    verify_file_digests(manifest(restored), restored)
+    assert victim.read_bytes() == paths["orders"][1].read_bytes()
+
+
+@pytest.mark.parametrize("damage", ["missing", "truncated"])
 def test_only_damaged_tables_are_rewritten(tmp_path, monkeypatch, damage):
     config = layout(table_configs={"orders": [SortColumn("o_orderdate")], "nation": [SortColumn("n_name")]})
     generator, paths = generate(tmp_path, config)
@@ -301,9 +335,7 @@ def test_only_damaged_tables_are_rewritten(tmp_path, monkeypatch, damage):
     if damage == "missing":
         victim.unlink()
     else:
-        data = bytearray(victim.read_bytes())
-        data[len(data) // 2] ^= 0xFF
-        victim.write_bytes(data[:-1] if damage == "truncated" else data)
+        victim.write_bytes(victim.read_bytes()[:-1])
     assert not generator.manifest_matches_datagen_identity(recorded)
     calls = []
     original = wheel.write_tables
@@ -589,15 +621,29 @@ def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, conf
     assert (tmp_path / "orders.parquet").is_file()
 
 
+@pytest.mark.parametrize("partitioned", [False, True])
+def test_a_text_run_removes_the_sorted_files_of_an_interrupted_mixed_run(tmp_path, monkeypatch, partitioned):
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(native_datagen, "publish_native_tables", interrupted)
+        with pytest.raises(KeyboardInterrupt):
+            generate(tmp_path, layout() if partitioned else SINGLE_FILE, table_format="parquet")
+    assert list(tmp_path.glob("orders*"))
+
+    generate(tmp_path, None, ROWS)
+
+    assert [path.name for path in tmp_path.glob("orders*")] == ["orders.tbl"]
+
+
 def test_an_interrupted_mixed_parquet_run_can_be_repeated(tmp_path, monkeypatch):
     write = native_datagen.write_native_tables
 
     def interrupted(request, output_dir, **kwargs):
-        generation = write(request, output_dir, **kwargs)
-        if output_dir == tmp_path:
-            (tmp_path / "nation.parquet").write_bytes(b"partial")
-            raise KeyboardInterrupt
-        return generation
+        write(request, output_dir, **kwargs)
+        (output_dir / "nation.parquet").write_bytes(b"partial")
+        raise KeyboardInterrupt
 
     monkeypatch.setattr(native_datagen, "write_native_tables", interrupted)
     with pytest.raises(KeyboardInterrupt):
