@@ -21,6 +21,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
+  "closing_note": "Merged #5511, de48dc1cab72175d8e6f14683799ecaf149538db. 722 focused tests, 34 preserved comparisons, 7/7 live PostgreSQL cases on fb19db29d7 (run 52313215082). Hosted SHIP, CI and duration passed. CLI refused 5 and 9 before generation (exit 1). 10 completed Q5 and 100-probe scoring (exit 0). DuckDB and older bundles unchanged. Site and release coordinator notified.",
   "context": "Evidence: ~/Developer/benchmark_runs/vector-evidence/54537664f8-hnsw/runs/low-pg and low-duck (develop 54537664f8, 10,000 vectors, 2026-12-25). The setting was added by PR #5317.\nvector-search-adversarial-review-20261226 may propose changes to the same file. Check its result before starting.\n\n2026-12-27: the external review is finished (finding F9) and agrees with this item as written; there is nothing left to wait for. pgvector-inherited-ef-search-not-recorded-20261227 changes nearby code: an inherited value below 10 is covered there, not here.\n\n2026-12-28: Two lock-taking live-probe admission windows of 60 minutes each ended with error 76 before any engine action. At the second refusal, free space was 44.41 GiB vs 50 required; memory pressure was 2 vs 1. Cached local pgvector 0.8.7-pg16 image available. No proof of inheritance or search floor from these attempts; rerun on a qualified host. Do not lower admission limits.\n\n2026-12-28: PostgreSQL 16.16, pgvector 0.8.7, datagen 0.4.11 SF 0.01 seed 123 width 128. Verified HNSW plan on each probe for 9/10/11 against one graph. All 100 probes gave 9 neighbors at 9; all 100 gave 10 at both 10 and 11. PostgreSQL-only minimum 10 confirmed. No change to DuckDB, historical failed bundles or K.\n\nd9a8c5d528: benchbox run PostgreSQL Vector Search, generate/load/power, exits 1 for both 5 and 9 at tuning configuration validation. Neither reaches connection or generates a data file. Diagnostic: outside the postgresql range 10 to 1000; Q5 needs 10 neighbors. The original low-pg 2.16 result bc57d22f still reconstructs with postgresql-pgvector-hnsw-ef_search-5 and no recall block. No clamping or historical schema change. Site notified in vector-search-hnsw-settings-and-receipts-20261228.\n\nHosted CLI on a505381966 (52308278605), SF 0.01, passed ef_search 10 through load and power, exit 0, 100-probe recall and exact postgresql-pgvector-hnsw-ef_search-10 revision. The same test then exposed a separate SQL failure cleanup bug; require final unbroken live pass before merge.\n\n72414c41b4 passed the full live CLI test on hosted run 52310006711, including restoration and temporary table cleanup. Rerun on final head before closure.",
   "decisions": [
     {
@@ -129,6 +130,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d294f89bf5cb4371b352b6af7918684b",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T15:09:10Z",
+      "client": "omp-coding-agent",
+      "generation": "d68d6c4b568a4867a720853846eca7c5",
+      "op": "finish",
+      "op_id": "8f7cae674afa45bb9a7cfc2daa6ce5e1",
       "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
     }
   ]
