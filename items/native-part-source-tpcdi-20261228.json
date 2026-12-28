@@ -138,6 +138,15 @@
       "op": "update",
       "op_id": "2b74fcffc0564f9c850b7a0c247848a3",
       "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
+    },
+    {
+      "actor": "parq-source-writers-20261228",
+      "at": "2026-12-28T14:05:27Z",
+      "client": "omp-coding-agent",
+      "generation": "3d766fc6b05b461ebe52ba33a164a6ff",
+      "op": "release",
+      "op_id": "04e83c4a70e443028d5cb3ec168d164d",
+      "session_id": "b125ca96c1dc41288a9fba1e8b60a00a"
     }
   ]
 }
