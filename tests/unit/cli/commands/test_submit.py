@@ -772,6 +772,23 @@ def test_submit_load_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert "Error loading result file" in result.output
 
 
+def test_submit_refuses_legacy_text_without_printing_it(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    _write_valid_submission_bundle(src)
+    plan = {"platform": "polars", "plan_text": 'DF ["private_column"]; PROJECT */1 COLUMNS'}
+    payload = {"queries": {"q1": {"plan_format": "text", "plan": plan}}}
+    src.with_suffix(".plans.json").write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+    out_dir = tmp_path / "submission"
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--output", str(out_dir)])
+
+    assert result.exit_code == 1
+    assert "Raw engine plan text" in result.output
+    assert "private_column" not in result.output
+    assert not list(out_dir.rglob("*.plans.json"))
+
+
 def test_submit_copies_companion_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     src = tmp_path / "tpch_duckdb.json"
     _write_valid_submission_bundle(src)

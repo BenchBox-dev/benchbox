@@ -835,14 +835,14 @@ class AnonymizationManager:
         return any(is_secret_option_key(match.group(1)) for match in _MESSAGE_SECRET_ASSIGNMENT_RE.finditer(value))
 
     def _sanitize_public_message(self, value: str) -> str:
-        cleaned = self.remove_pii(value)
+        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", value)
+        cleaned = self.remove_pii(cleaned)
         cleaned = _MESSAGE_SECRET_ASSIGNMENT_RE.sub(
             lambda match: (
                 f"{match.group(1)}={PUBLIC_REDACTED_VALUE}" if is_secret_option_key(match.group(1)) else match.group(0)
             ),
             cleaned,
         )
-        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", cleaned)
         cleaned = _MESSAGE_URL_RE.sub(lambda match: self._hash_public_identifier(match.group(0), "endpoint"), cleaned)
         cleaned = PRIVATE_LOCAL_PATH_RE.sub(lambda match: self._hash_public_identifier(match.group(0), "path"), cleaned)
         return cleaned

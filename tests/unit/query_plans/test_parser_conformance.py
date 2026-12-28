@@ -434,6 +434,22 @@ def test_plan_platform_naming_a_mode_must_match_the_run_mode(mode, platform, acc
             check_plans(primary, companion)
 
 
+def test_firebolt_sort_order_survives_public_intake(tmp_path):
+    parser = get_parser_for_platform("firebolt")
+    rows = []
+    for placement in ("First", "Last"):
+        text = f'[0] [Sort] OrderBy: [v Descending {placement}]\n \\_[1] [StoredTable] Name: "orders"'
+        plan = parser.parse_explain_output(placement, text)
+        rows.append(_row(placement, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+    primary, companion, loaded = _export(tmp_path, "Firebolt", rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    first, last = [row["query_plan"] for row in loaded.query_results]
+    assert first.logical_root.sort_keys == [{"expr": "v NULLS FIRST", "direction": "DESC"}]
+    assert last.logical_root.sort_keys == [{"expr": "v NULLS LAST", "direction": "DESC"}]
+    assert not compare_query_plans(first, last).plans_identical
+
+
 def _with_null_order(engine: str, placement: str):
     text = _raw(engine, "order_by")
     if engine == "cedardb":

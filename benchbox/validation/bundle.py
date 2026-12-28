@@ -181,7 +181,7 @@ def _load_timing_field_helpers():
 REDACTED_PLACEHOLDER = "<redacted>"
 
 
-BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]{8,}", flags=re.IGNORECASE)
+BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
 _URL_PASSWORD_RE = re.compile(r"://[^/@\s:'\"]*:(?!\*)[^/@\s'\"]+@")
 _SECRET_ASSIGNMENT_RE = re.compile(r"\b([a-z0-9][a-z0-9_.-]*)=([^&\s,;)]*)", flags=re.IGNORECASE)
 
@@ -4281,22 +4281,23 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     return findings
 
 
+def _raw_plan_entry(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    if entry.get("plan_format") == "text" or isinstance(plan, str):
+        return True
+    return any(
+        container.get(key) is not None
+        for container in (entry, plan)
+        if isinstance(container, dict)
+        for key in ("plan_text", "plan_data")
+    )
+
+
 def contains_raw_plan_text(data: dict[str, Any]) -> bool:
     for payload in (data, data.get("plans")):
         queries = payload.get("queries") if isinstance(payload, dict) else None
-        if not isinstance(queries, dict):
-            continue
-        for entry in queries.values():
-            if not isinstance(entry, dict):
-                continue
-            plan = entry.get("plan")
-            if entry.get("plan_format") == "text" or isinstance(plan, str):
-                return True
-            for container in (entry, plan):
-                if isinstance(container, dict) and any(
-                    container.get(k) is not None for k in ("plan_text", "plan_data")
-                ):
-                    return True
+        if isinstance(queries, dict) and any(_raw_plan_entry(e) for e in queries.values() if isinstance(e, dict)):
+            return True
     return False
 
 
@@ -4336,9 +4337,16 @@ def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) 
     findings: list[str] = []
     if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
         findings.append(f"plans.queries[{query_id}].plan exposes a credential")
-    if entry.get("plan_format") != "text":
+    if not _raw_plan_entry(entry):
         return findings
-    if not isinstance(plan, dict) or not _is_structural_polars_text(query_id, plan):
+    if (
+        entry.get("plan_format") != "text"
+        or entry.get("plan_text") is not None
+        or entry.get("plan_data") is not None
+        or not isinstance(plan, dict)
+        or plan.get("platform") != "polars"
+        or not _is_structural_polars_text(query_id, plan)
+    ):
         findings.append(f"plans.queries[{query_id}].plan holds unrecognised raw engine plan text")
     return findings
 

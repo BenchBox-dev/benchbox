@@ -78,7 +78,7 @@ class TestFireboltParserDetailExtraction:
         restored = type(dag).from_dict(dag.to_dict())
         project, sort, aggregate, predicate, join, left, right = _collect(restored.logical_root)
         assert project.projection_expressions == ["k", "total"]
-        assert sort.sort_keys == [{"expr": "total", "direction": "DESC", "nulls": "FIRST"}]
+        assert sort.sort_keys == [{"expr": "total NULLS FIRST", "direction": "DESC"}]
         assert aggregate.group_by_keys == ["k"] and aggregate.aggregation_functions == ["total: sum(v)"]
         assert predicate.filter_expressions == ["(v > 1)"]
         assert join.join_conditions == ["(x.l_quantity = y.n)"] and join.join_type == JoinType.LEFT

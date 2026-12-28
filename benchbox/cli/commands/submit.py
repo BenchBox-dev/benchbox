@@ -37,7 +37,7 @@ from benchbox.core.results.anonymization import (
     AnonymizationManager,
     MissingPublicPseudonymSaltError,
     anonymize_applied_tuning_payload,
-    anonymize_plans_payload,
+    public_plans_payload,
     public_pseudonym_salt_path,
     require_public_pseudonym_salt,
     resolve_public_pseudonym_salt,
@@ -72,6 +72,7 @@ from benchbox.validation.bundle import (
     VENDOR_PROVENANCE_FIELDS,
     _hash_bytes,
     _hash_file,
+    contains_raw_plan_text,
     evaluate_vendor_conditions,
     export_anonymized_errors,
     find_public_path_leaks,
@@ -279,7 +280,13 @@ def _inline_requested_tuning(payload: dict[str, object]) -> dict[str, object] | 
     return requested if isinstance(requested, dict) else None
 
 
+def _refuse_raw_plans(payload: dict[str, object]) -> None:
+    if contains_raw_plan_text(payload):
+        raise click.ClickException("Raw engine plan text cannot be submitted. Export structural plans instead.")
+
+
 def _anonymize_bundle_payload(payload: dict[str, object], manager: AnonymizationManager) -> dict[str, object]:
+    _refuse_raw_plans(payload)
     working = dict(payload)
     export = working.pop("export", None)
     raw_requested = _inline_requested_tuning(working)
@@ -311,7 +318,8 @@ def _anonymize_companion_file(path: Path, manager: AnonymizationManager) -> dict
     elif path.name.endswith(".applied.json"):
         anonymized = anonymize_applied_tuning_payload(payload)
     elif path.name.endswith(".plans.json"):
-        anonymized = anonymize_plans_payload(payload)
+        _refuse_raw_plans(payload)
+        anonymized = public_plans_payload(payload, manager)
     else:
         anonymized = manager.anonymize_result_payload(payload)
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(anonymized)))]

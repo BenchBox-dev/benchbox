@@ -684,6 +684,21 @@ def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
     assert "roles" not in failing(world, "does not identify a primary result query")
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"plan": "private output"},
+        {"plan": {"plan_text": "private output"}},
+        {"plan_format": "dag", "plan": {"plan_data": {"nested": "private output"}}},
+        {"plan_format": "dag", "plan_text": "private output"},
+    ],
+)
+def test_plan_format_cannot_hide_raw_fields(entry):
+    findings = unanonymized_plans_findings({"queries": {"1": entry}})
+    assert any("unrecognised raw engine plan text" in finding for finding in findings)
+    assert "private output" not in str(findings)
+
+
 def test_new_seed_refuses_raw_text_that_the_published_corpus_still_accepts() -> None:
     primary = json.loads(POLARS_TEXT.read_bytes())
     plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())

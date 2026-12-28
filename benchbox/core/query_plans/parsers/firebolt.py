@@ -172,7 +172,7 @@ class FireboltQueryPlanParser(QueryPlanParser):
         if not match:
             return sort_key(text)
         direction = "ASC" if match[2] == "Ascending" else "DESC"
-        return {"expr": match[1], "direction": direction, "nulls": match[3].upper()}
+        return sort_key(f"{match[1]} {direction} NULLS {match[3].upper()}")
 
     @staticmethod
     def _classify_join_type(mode: str) -> JoinType:
