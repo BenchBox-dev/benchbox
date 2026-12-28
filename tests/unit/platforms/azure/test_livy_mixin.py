@@ -19,6 +19,7 @@ class _ConcreteAdapter(LivyStatementMixin):
         self._query_count: int = 0
         self._headers = {"Authorization": "Bearer tok"}
         self._session_id = 42
+        self._probed_session_id = 42
 
     def _get_headers(self) -> dict[str, str]:
         return self._headers
@@ -79,7 +80,7 @@ class TestExecuteStatement:
 
     def test_calls_ensure_session_to_get_session_id(self) -> None:
         adapter = _ConcreteAdapter()
-        adapter._session_id = 99
+        adapter._session_id = adapter._probed_session_id = 99
         captured_session_ids: list[int] = []
 
         def _fake_exec(**kwargs: Any) -> tuple[dict[str, Any], float]:

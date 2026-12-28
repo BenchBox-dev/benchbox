@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Native loads on Athena Spark, EMR Serverless, Glue, Dataproc, Dataproc Serverless, Synapse Spark, Fabric Spark and Quanton now count the rows in each table after creating it and report that number. Before, they reported no rows, so every run stopped with \"no rows were loaded for any table\" even when the tables were correct. The load time now includes the counting, as it already did for external tables. If a count cannot be read, the run stops with an error that names the table. Not yet verified on the live services.",
+      "platforms": [
+        "athena-spark",
+        "emr-serverless",
+        "glue",
+        "dataproc",
+        "dataproc-serverless",
+        "synapse-spark",
+        "fabric-spark",
+        "quanton"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Managed Spark platforms now stop before uploading when the data files are not in the format the tables would be created in. The error names the table, the format found, the format requested and the options to run again with. Default runs on Fabric Spark and Quanton, which generate delimited files, now stop this way instead of uploading data that the tables could not read; on Quanton those tables were empty. Use `--table-format delta` or `--table-format parquet` on Fabric Spark, `--table-format delta --platform-option table_format=delta` on Quanton, and `--table-format parquet` on the others. Not yet verified on the live services.",
+      "platforms": [
+        "athena-spark",
+        "emr-serverless",
+        "glue",
+        "dataproc",
+        "dataproc-serverless",
+        "synapse-spark",
+        "fabric-spark",
+        "quanton"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Synapse Spark runs no longer stop with \"'dict' object has no attribute 'lower'\" after loading data. Not yet verified on live Synapse Spark.",
+      "platforms": [
+        "synapse-spark"
+      ]
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Fabric Spark and Synapse Spark queries now report the rows they returned. Before, every query was recorded as returning 0 rows. BenchBox now asks the service for up to 1,000,000 rows per query (`livy.rsc.sql.num-rows`) instead of its default 1,000. Once per session, outside the query timing, it checks that more than 1,000 rows arrive. A query fails with an error when its rows cannot be read or when the result may have been cut off; a result of exactly 1,000 rows fails only if that check did not pass. Not yet verified on the live services.",
+      "platforms": [
+        "fabric-spark",
+        "synapse-spark"
+      ]
+    }
+  ]
+}
