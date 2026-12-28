@@ -1,5 +1,8 @@
 {
-  "blocked_reason": "Owner decision on #2807: may evidence of default-branch-only behavior replace the old explicit release/pin condition, or is a new independent retarget rule required?",
+  "acceptance": [
+    "All five issue records link evidence or a merged correction; no outstanding live finding was silently closed.",
+    "Re-read GitHub and tracker, distinguish new incidents from the original five, and record residual limitations."
+  ],
   "context": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.\n\nOwner decision on #2807: may evidence of default-branch-only behavior replace the old explicit release/pin condition, or is a new independent retarget rule required?",
   "decisions": [
     {
@@ -12,7 +15,7 @@
       "text": "evidence-close — Apply current policy: post evidence and close only resolved or disproven findings; fix live BenchBox defects by reviewed PR. Leave unresolved issues open and owned. No blanket closure or fabricated attestation. retire-premise — Supersede the old pin condition for this finding. Post evidence to Theseus #77 and BenchBox #2807 and close both as inapplicable to the documented GitHub.com behavior, provided final verification holds. No new release or change to the trust rule."
     }
   ],
-  "description": "Owner decision: evidence-backed GitHub disposition and scope of fixes. Never treat a missing review as proof of a defect or a green run as proof of correction.",
+  "description": "The five post-merge review gaps need individual decisions, not blanket closure. Use independent evidence on current develop, original commits and the current governance §6. Never substitute issue text for current policy.",
   "sessions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -44,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "cf94b99e529b4ddea86fe0b1236f87e6",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-28T17:58:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a9df91d851441d981ad522a1d8fc52f",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]

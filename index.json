@@ -64145,10 +64145,16 @@
     },
     "soundness-current-gap-disposition-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "theseus-77-pin-fix-and-attest-gap-2807-20261112",
+        "github-incident-4764",
+        "github-incident-5008",
+        "github-incident-5299",
+        "github-incident-5351"
+      ],
       "priority": "high",
-      "status": "blocked",
-      "title": "Adjudicate soundness gaps #2807, #4764, #5008, #5299 and #5351 against current develop"
+      "status": "open",
+      "title": "Verify disposition of #2807, #4764, #5008, #5299 and #5351"
     },
     "soundness-dead-exception-report-20261022": {
       "claim": null,
