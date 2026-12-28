@@ -251,6 +251,15 @@
       "op": "update",
       "op_id": "3e4adadab5505b7f45c7e74624d5cc92",
       "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
+    },
+    {
+      "actor": "native-datagen-adopt",
+      "at": "2026-12-28T00:38:59Z",
+      "client": "omp-coding-agent",
+      "generation": "aaa16e3fa9424e558bef715a29028424",
+      "op": "take",
+      "op_id": "18d2dcdf5d28ddc6960ddf22625d8b7c",
+      "session_id": "7c5eeb503ee9464794e7fca2ab65e4ee"
     }
   ]
 }
