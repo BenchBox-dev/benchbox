@@ -34728,6 +34728,13 @@
       "status": "done",
       "title": "Give benchbox compare distinct exit codes for regression, not comparable, and error"
     },
+    "compare-gate-scale-mismatch-exit-4": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Return exit 4 for different scale factors with benchbox compare --fail-on-regression"
+    },
     "compare-interactive-file-selection": {
       "claim": null,
       "needs": [],

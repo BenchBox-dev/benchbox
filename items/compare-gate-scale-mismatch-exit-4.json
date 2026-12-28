@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "With --fail-on-regression 10%, comparing SF 0.01 and SF 0.1 exits 4 (NOT_COMPARABLE) in both orders, whether timings otherwise pass or regress. Explain the refusal and name both scales.",
+    "Without the gate, comparisons still warn and report both scales without refusing. JSON stdout stays parseable.",
+    "Test both argument orders with equal scales, 1 versus 1.0, and missing scales. None triggers a scale refusal; existing regression outcomes (0 or 3) remain intact.",
+    "Document the changed exit contract and add a breaking-change changelog fragment for the eligible release."
+  ],
+  "description": "A regression gate can pass or fail solely because two runs processed different amounts of data. In the next release that permits breaking changes, treat a recorded scale mismatch as not comparable when --fail-on-regression is set. Use the existing scale_compatibility result, not the loader’s default scale. Keep v0.6.1 warning-only.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5517"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:418bf7da96c534305f763ff3",
+      "at": "2026-12-28T18:07:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b37dd00364ca4140a49bbb912245689f",
+      "session_id": "14bce1f0ff05484ebd76a7a9451347b5"
+    }
+  ]
+}
