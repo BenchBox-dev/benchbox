@@ -9,6 +9,7 @@ import pytest
 from benchbox.core.results import exporter as exporter_module
 from benchbox.core.results.anonymization import anonymize_plans_payload, find_public_path_leaks
 from benchbox.core.results.exporter import ResultExporter
+from benchbox.validation.bundle import unanonymized_plans_findings
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -101,6 +102,34 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
     assert HOME not in text
     assert DATA_DIR not in text
     assert Path(tmp_path).as_posix() not in text
+
+
+def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_path):
+    payload = _payload()
+    payload["capture_failures"] = 1
+    payload["queries"]["Q1"].update(stream=2, iteration=3)
+    payload["errors"] = [{"query_id": "Q3", "error": "open postgresql://u:pw@h/db token=abc Bearer abcdefgh12345678"}]
+    monkeypatch.setattr(exporter_module, "build_plans_payload", lambda _result: payload)
+    result = make_benchmark_results(benchmark_id="tpch", platform="polars-df", query_plans_captured=2)
+
+    public = ResultExporter(output_dir=tmp_path / "public", anonymize=True).export_result(result, formats=["json"])
+    text = public["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
+    companion = json.loads(text)
+    local = ResultExporter(output_dir=tmp_path / "local", anonymize=False).export_result(result, formats=["json"])
+
+    assert companion["queries"] == {}
+    assert (companion["plans_captured"], companion["capture_failures"]) == (0, 3)
+    assert companion["errors"][1] == {
+        "query_id": "Q1",
+        "error": "Query plan withheld from public export: engine plan text could not be converted to a structural plan",
+        "reason": "raw_plan_withheld",
+        "stream_id": 2,
+        "iteration": 3,
+    }
+    for secret in ("u:pw", "token=abc", "abcdefgh12345678", "PROJECT 2/16", "legacy.parquet"):
+        assert secret not in text
+    assert unanonymized_plans_findings(companion) == []
+    assert "PROJECT 2/16" in local["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
 
 
 CUSTOM_HOME = "/srv/synthetic-home-xyz"

@@ -25,6 +25,7 @@ from benchbox.core.results import platform_options as _platform_options
 from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
+    BEARER_TOKEN_RE,
     PRIVATE_LOCAL_PATH_RE,
     REDACTED_PLACEHOLDER,
     LocalPathDetector,
@@ -113,6 +114,10 @@ _MESSAGE_URL_RE = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s'\",;)]*", flags=re.IGN
 _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     r"\b([a-z0-9][a-z0-9_.-]*)=[^&\s,;)]*",
     flags=re.IGNORECASE,
+)
+RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
+_RAW_PLAN_WITHHELD_MESSAGE = (
+    "Query plan withheld from public export: engine plan text could not be converted to a structural plan"
 )
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
@@ -837,6 +842,7 @@ class AnonymizationManager:
             ),
             cleaned,
         )
+        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", cleaned)
         cleaned = _MESSAGE_URL_RE.sub(lambda match: self._hash_public_identifier(match.group(0), "endpoint"), cleaned)
         cleaned = PRIVATE_LOCAL_PATH_RE.sub(lambda match: self._hash_public_identifier(match.group(0), "path"), cleaned)
         return cleaned
@@ -974,6 +980,48 @@ def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str |
     return sanitized
 
 
+def public_plans_payload(
+    plans_payload: dict[str, Any], manager: AnonymizationManager, roots: Iterable[str | Path] = ()
+) -> dict[str, Any]:
+    sanitized = anonymize_plans_payload(plans_payload, roots)
+    _withhold_raw_text_plans(sanitized)
+    for error in sanitized.get("errors") or []:
+        if isinstance(error, dict) and isinstance(error.get("error"), str):
+            error["error"] = manager._sanitize_public_message(error["error"])
+    return sanitized
+
+
+def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
+    queries = payload.get("queries")
+    if not isinstance(queries, dict):
+        return
+    withheld = {
+        key: entry for key, entry in queries.items() if isinstance(entry, dict) and entry.get("plan_format") == "text"
+    }
+    if not withheld:
+        return
+    errors = list(payload.get("errors") or [])
+    failed = {error.get("query_id") for error in errors if isinstance(error, dict)}
+    newly_failed: set[str] = set()
+    for key, entry in withheld.items():
+        del queries[key]
+        query_id = key.rpartition("#")[0] if "#" in key else key
+        if query_id not in failed:
+            newly_failed.add(query_id)
+        errors.append(
+            {
+                "query_id": query_id,
+                "error": _RAW_PLAN_WITHHELD_MESSAGE,
+                "reason": RAW_PLAN_WITHHELD_REASON,
+                **({"stream_id": entry["stream"]} if "stream" in entry else {}),
+                **({"iteration": entry["iteration"]} if "iteration" in entry else {}),
+            }
+        )
+    payload["errors"] = errors
+    payload["plans_captured"] = len({key.rpartition("#")[0] if "#" in key else key for key in queries})
+    payload["capture_failures"] = (payload.get("capture_failures") or 0) + len(newly_failed)
+
+
 __all__ = [
     "PRIVATE_LOCAL_PATH_RE",
     "PUBLIC_PSEUDONYM_SALT_ENV",
@@ -987,6 +1035,7 @@ __all__ = [
     "ensure_public_pseudonym_salt",
     "find_public_path_leaks",
     "local_path_detector",
+    "public_plans_payload",
     "public_pseudonym_salt_path",
     "require_public_pseudonym_salt",
     "resolve_public_pseudonym_salt",

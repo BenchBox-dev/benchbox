@@ -12,6 +12,7 @@ from zipfile import ZipFile
 import pytest
 
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, QueryPlanDAG
+from benchbox.validation.bundle import unanonymized_plans_findings
 from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -683,14 +684,40 @@ def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
     assert "roles" not in failing(world, "does not identify a primary result query")
 
 
-@pytest.mark.parametrize("invalid", [{"plan_text": True}, {"logical_root": {}}])
-def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any]) -> None:
+def test_new_seed_refuses_raw_text_that_the_published_corpus_still_accepts() -> None:
     primary = json.loads(POLARS_TEXT.read_bytes())
     plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
-    verifier.check_plans(primary, plans)
-    next(iter(plans["queries"].values()))["plan"].update(invalid)
-    with pytest.raises(verifier.Refusal, match="not a supported text plan"):
+    assert unanonymized_plans_findings(plans) == []
+    with pytest.raises(verifier.Refusal, match="requires a structural plan"):
         verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"plan_text": "Traceback: engine exploded"},
+        {"plan_data": {"logical_plan": {"nested": "unknown"}}},
+    ],
+)
+def test_corpus_validation_refuses_unrecognised_plan_text(change: dict[str, Any]) -> None:
+    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
+    next(iter(plans["queries"].values()))["plan"].update(change)
+    assert any("unrecognised raw engine plan text" in finding for finding in unanonymized_plans_findings(plans))
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "postgresql://bench:hunter2@db.internal/tpch",
+        "Authorization: Bearer abcdefgh12345678",
+        "connect failed token=abc123",
+    ],
+)
+def test_corpus_validation_refuses_credentials_but_accepts_redactions(secret: str) -> None:
+    payload = {"queries": {}, "errors": [{"query_id": "Q1", "error": secret}]}
+    assert unanonymized_plans_findings(payload) == ["plans.errors exposes a credential"]
+    payload["errors"][0]["error"] = "Bearer <redacted> token=<redacted> postgresql://****@db/tpch"
+    assert unanonymized_plans_findings(payload) == []
 
 
 @pytest.mark.parametrize(
@@ -761,14 +788,6 @@ def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(chan
         "truncated": "truncated logical operator",
     }.get(change, "primary result query execution")
     with pytest.raises(verifier.Refusal, match=reason):
-        verifier.check_plans(primary, plans)
-
-
-def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
-    primary = json.loads(POLARS_TEXT.read_bytes())
-    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
-    next(iter(plans["queries"].values()))["fingerprint"] = "0" * 64
-    with pytest.raises(verifier.Refusal, match="fingerprint for the public text"):
         verifier.check_plans(primary, plans)
 
 
@@ -1009,15 +1028,6 @@ def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, t
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["capture_time_ms"] = value
     with pytest.raises(verifier.Refusal, match="invalid capture duration"):
-        verifier.check_plans(primary, plans)
-
-
-def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
-    path = POLARS_TEXT
-    primary = json.loads(path.read_bytes())
-    plans = json.loads(path.with_suffix(".plans.json").read_bytes())
-    next(iter(plans["queries"].values()))["fingerprint_normalized"] = "0" * 64
-    with pytest.raises(verifier.Refusal, match="unsupported text fingerprint"):
         verifier.check_plans(primary, plans)
 
 
