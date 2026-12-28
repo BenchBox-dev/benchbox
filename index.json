@@ -31903,6 +31903,13 @@
       "status": "dropped",
       "title": "Text-edit CI runs report required checks as failed when the full CI run is still queued, blocking auto-merge"
     },
+    "ci-tpcdi-converted-inputs-chdb-timeouts-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Diagnose 60-second chDB timeouts in the TPC-DI converted-input audit"
+    },
     "ci-trunk-duration-trend-alarm-20261025": {
       "claim": null,
       "needs": [

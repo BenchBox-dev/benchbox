@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Gate: compare the complete failing traces, corresponding same-SHA rerun and neighboring Linux shard history. Record installed chDB and generator versions. Do not assert the PR caused this solely because it turned red.",
+    "After the TPC-DI pause lifts, use a bounded Linux run of the two exact parameters in isolation and in the original order with adjacent passing controls. Record durations, slow SQL stage, fixture isolation and audit verdicts. Do not rerun broad test tiers to reproduce.",
+    "If wrong answers, corrupted state or hangs appear, stop and report the concrete failing inputs for a correctness decision. If neither failure recurs, document the limits of the investigation and close with evidence rather than guessing a fix.",
+    "If repeatable, fix the identified cause without skipping audits, reducing coverage, extending the timeout blindly, or weakening resource controls. Demonstrate correct audit outputs within the existing limit and a green required shard.",
+    "No shared DB mutation, production work or release hold. Follow worktree and heavy-lock requirements. Any code change closes at a reviewed merged PR."
+  ],
+  "description": "CI 52329146443 attempt 1, medium-test shard 0, on c733ecebe1: tests/unit/core/tpcdi/test_input_layout.py::test_every_offered_engine_passes_the_audit_on_converted_inputs timed out on clickhouse-local output2 (Parquet/zstd) and output7 (zstd). Both stacks ended in chdb query ArrowStream via clickhouse/client.py:249. No wrong answer established. Separate from the native table change and the DataFusion decimal issue.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:faeb8bdfbb7eb4f251acf778",
+      "at": "2026-12-28T16:10:24Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "96a45eff2ef948729441a9b18f5f7bb4",
+      "session_id": "f84c9d193d8749b18ec8161762cdb7a8"
+    }
+  ]
+}
