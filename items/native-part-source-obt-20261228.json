@@ -4,6 +4,7 @@
     "Schema, ordered records and coverage match default output for text and Parquet. Omission preserves names, bytes and rotation; no empty file or guessed glob. Do not overwrite unowned data.",
     "Focused upstream checks, CI and review pass and PR is merged outside the 0.5.0 release contents."
   ],
+  "closing_note": "BenchBox-dev/benchbox-datagen#125 merged at 8e66dd0e0c3660c6be0878965b84dac71c6f27b0 after the v0.5.0 release commit 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf; the tag is unchanged and does not include the source option. Reviewed head e1ab3ec9b passed hosted Rust, Python, TPC-DI goldens and distribution checks. 54 targeted Rust and 32 Python source cases passed locally. No release made. OBT splits preserve ordered rows, coverage and automatic limits. Text and Parquet examples produced three files and a manifest.",
   "context": "One-call decision supersedes worker allocation. Share the optional binding and upstream feature PR with native-part-source-tpcdi-20261228. No release, version bump or inclusion in 0.5.0.",
   "decisions": [
     {
@@ -155,6 +156,15 @@
       "generation": "9417a5fedfb0410fba5e8c89958e2cba",
       "op": "take",
       "op_id": "52792f609f364d7e8200deb3153ddf62",
+      "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
+    },
+    {
+      "actor": "parq-live-files-20261228",
+      "at": "2026-12-28T15:12:27Z",
+      "client": "omp-coding-agent",
+      "generation": "9417a5fedfb0410fba5e8c89958e2cba",
+      "op": "finish",
+      "op_id": "7f7653d3d5f74f28867c6ca61d6133bd",
       "session_id": "a52b1bee8f7a44f3832c637d282d5c9c"
     }
   ]
