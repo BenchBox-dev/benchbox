@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Union
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
 from benchbox.utils.file_format import detect_compression
+from benchbox.utils.source_files import refuse_repeated_sources
 from benchbox.utils.version import get_package_version
 
 if TYPE_CHECKING:
@@ -435,11 +436,13 @@ class DataGenerationManifest:
             target.parent.mkdir(parents=True, exist_ok=True)
             stamp_file_digests(manifest, target.parent)
 
-        with target.open("w", encoding="utf-8") as fh:
+        written = target.with_name(f".{target.name}.writing") if isinstance(target, Path) else target
+        with written.open("w", encoding="utf-8") as fh:
             json.dump(manifest, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
         if isinstance(target, Path):
+            written.replace(target)
             forget_replaced_files(target.parent, manifest)
         return target
 
@@ -553,15 +556,6 @@ def manifest_entry_path(root: Path, entry: dict[str, Any]) -> Path:
         kind = "directory" if entry.get("is_directory") else "regular file"
         raise ValueError(f"Manifest entry is not a {kind} under {root}: {entry.get('path')}")
     return path
-
-
-def directory_file_states(directory: Path) -> dict[str, tuple[int, int, int]]:
-    states = {}
-    for path in directory.rglob("*"):
-        if path.is_file() and not path.is_symlink():
-            stat = path.stat()
-            states[path.relative_to(directory).as_posix()] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-    return states
 
 
 def layout_requested(layout: Mapping[str, Any] | None) -> bool:
@@ -745,6 +739,7 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
                         return None
                     paths.append(candidate)
                 if paths:
+                    refuse_repeated_sources({table_name: paths})
                     return fmt, paths
             return None
     delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")

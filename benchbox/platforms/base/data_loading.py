@@ -43,6 +43,7 @@ from benchbox.utils.iceberg_layout import (
     resolve_iceberg_metadata_file,
 )
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
 
@@ -637,10 +638,9 @@ class DataSourceResolver:
             )
 
         self._select_manifest_override_tables(source, benchmark, data_dir)
-        require_hive_parquet_support(
-            getattr(self._manifest_source, "_platform_name", None),
-            {table: self._normalize_paths(paths) for table, paths in source.tables.items()},
-        )
+        listed = {table: self._normalize_paths(paths) for table, paths in source.tables.items()}
+        refuse_repeated_sources(listed)
+        require_hive_parquet_support(getattr(self._manifest_source, "_platform_name", None), listed)
 
         return source
 
@@ -658,6 +658,7 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
         ]
         for table in manifest.get("tables", {})
     }
+    refuse_repeated_sources(files)
     require_hive_parquet_support(platform, files)
     return files
 
@@ -2253,9 +2254,9 @@ class DataLoader:
                     shard_paths.append(pp)
                     continue
                 data_globs = ["*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"]
-                dir_files: list[Path] = []
+                dir_files: set[Path] = set()
                 for pattern in data_globs:
-                    dir_files.extend(pp.glob(pattern))
+                    dir_files.update(pp.glob(pattern))
                 if not dir_files:
                     raise DataLoadingError(
                         f"Table '{table_name}': shard path is a directory with no data files: {pp}. "
@@ -2271,6 +2272,7 @@ class DataLoader:
                 f"but {len(missing_shards)} missing "
                 f"({len(shard_paths)} valid files). Use --force datagen to regenerate."
             )
+        refuse_repeated_sources({table_name: shard_paths})
 
         total = 0
         for group in partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower())):
