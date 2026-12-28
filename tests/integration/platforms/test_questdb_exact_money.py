@@ -102,9 +102,11 @@ def test_tpch_q11_decimal_times_integer(tmp_path):
     with duckdb.connect() as reference, psycopg.connect(**adapter._get_connection_params(), autocommit=True) as conn:
         reference.execute(ddl)
         reference.execute(f"COPY {name} FROM '{data.as_posix()}' (HEADER false, DELIMITER ',')")
-        q11, total, count = reference.execute(
+        aggregate = reference.execute(
             f"SELECT SUM(ps_supplycost * ps_availqty) * 0.0001, SUM(ps_supplycost), COUNT(ps_supplycost) FROM {name}"
         ).fetchone()
+        assert aggregate is not None
+        q11, total, count = aggregate
         expected = q11, total / count, total / 8
         assert expected == (Decimal("0.000149"), Decimal("0.135"), Decimal("0.03375"))
         (statement,) = translate_ddl(
