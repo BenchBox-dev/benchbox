@@ -76,6 +76,17 @@ def refuse_unsupported_pgvector_input(
         raise RunRefusedError(message)
 
 
+def refuse_open_table_layout_for_dataframes(platform: str | None, benchmark: Any) -> None:
+    from benchbox.utils.native_datagen import requested_open_table_format
+
+    table_format = requested_open_table_format(benchmark)
+    if table_format is not None:
+        raise RunRefusedError(
+            f"{platform or 'This platform'} cannot load sorted or organized {table_format} tables in DataFrame mode. "
+            "Use --presort parquet-sorted, or run a SQL platform."
+        )
+
+
 def _organization_requested(benchmark: Any) -> bool:
     from benchbox.utils.native_datagen import data_organization_in_effect
 
@@ -684,6 +695,7 @@ __all__ = [
     "RunRefusedError",
     "refuse_unsupported_run",
     "refuse_unsupported_pgvector_input",
+    "refuse_open_table_layout_for_dataframes",
     "require_vector_search_route",
     "AdapterFactory",
     "begin_run",

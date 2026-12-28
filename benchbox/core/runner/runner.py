@@ -1841,7 +1841,12 @@ def _configure_lifecycle_adapter(
     if adapter is not None and requested_format:
         adapter.requested_table_format = requested_format
 
-    return adapter, _is_dataframe_adapter(adapter)
+    if not _is_dataframe_adapter(adapter):
+        return adapter, False
+    from benchbox.core.run_service import refuse_open_table_layout_for_dataframes
+
+    refuse_open_table_layout_for_dataframes(getattr(adapter, "platform_name", None), benchmark)
+    return adapter, True
 
 
 def _is_dataframe_adapter(adapter: Any | None) -> bool:

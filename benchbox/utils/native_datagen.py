@@ -1610,6 +1610,15 @@ def data_organization_in_effect(benchmark: Any) -> bool:
     )
 
 
+def requested_open_table_format(benchmark: Any) -> str | None:
+    environment = os.getenv(DATA_ORGANIZATION_ENV)
+    formats = [json.loads(environment).get("output_format")] if environment else []
+    for target in (benchmark, _instance_component(benchmark, "_impl")):
+        for component in _organization_components(target):
+            formats.append(getattr(_instance_component(component, "_data_organization_config"), "output_format", None))
+    return next((name for name in formats if name in OPEN_TABLE_FORMATS), None)
+
+
 def validate_generation_layout(benchmark: Any) -> None:
     implementation = _instance_component(benchmark, "_impl") or benchmark
     validate_source = getattr(type(implementation), "_validate_source_layout", None)

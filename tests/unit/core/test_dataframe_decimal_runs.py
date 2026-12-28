@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from benchbox.cli.main import cli
 from benchbox.core.benchmark_registry import get_presort_table_configs
 from benchbox.core.config import BenchmarkConfig
+from benchbox.core.run_service import RunRefusedError
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import DatabaseConfig
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
@@ -95,6 +96,27 @@ def test_organized_parquet_run_totals_money_as_duckdb_does(tmp_path: Path, reque
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
     assert set(revenue) == {_duckdb_revenue(benchmark, data)}
     assert isinstance(revenue[0][0], Decimal)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+@pytest.mark.parametrize("adapter", [PandasDataFrameAdapter, PolarsDataFrameAdapter])
+def test_sorted_open_tables_are_refused_before_generation(tmp_path: Path, adapter: type, table_format: str) -> None:
+    data = tmp_path / "data"
+    benchmark = TPCH(scale_factor=0.01, output_dir=data, data_organization=_organization(table_format))
+
+    with pytest.raises(RunRefusedError, match=f"cannot load sorted or organized {table_format} tables in DataFrame"):
+        _run("dataframe", benchmark, adapter())
+
+    assert _files(data) == []
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_a_sorted_open_table_request_on_the_command_line_is_refused(tmp_path: Path, table_format: str) -> None:
+    result, output, data = _invoke(tmp_path, "polars-df", ["--presort", f"{table_format}-sorted"])
+
+    assert result != 0
+    assert "Use --presort parquet-sorted, or run a SQL platform." in output
+    assert _files(data) == []
 
 
 def test_plain_decimal_parquet_table_format_is_refused_before_generation(tmp_path: Path) -> None:
