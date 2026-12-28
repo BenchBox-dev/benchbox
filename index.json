@@ -59140,15 +59140,10 @@
       "title": "Result Export Format Documentation"
     },
     "result-identity-includes-table-mode-20261226": {
-      "claim": {
-        "expires_at": "2026-12-29T04:11:26Z",
-        "generation": "f560362c280045ec859f1f27d008ebe9",
-        "renewals": 0,
-        "worker": "parq-five-part-delivery"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Give external results their own identity in comparisons, trends and published IDs"
     },
     "result-ingestion-hardening-followup": {
