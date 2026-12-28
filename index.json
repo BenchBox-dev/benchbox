@@ -57669,17 +57669,12 @@
       "title": "Snowflake output-location guidance contradicts itself (credential prompt defaults to a stage the registry never lists)"
     },
     "recorded-spark-clickhouse-plan-semantics-20261228": {
-      "claim": {
-        "expires_at": "2026-12-29T15:24:48Z",
-        "generation": "f787461e26a74852a243a471a72ad12a",
-        "renewals": 0,
-        "worker": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3"
-      },
+      "claim": null,
       "needs": [
         "query-plan-windows-selection-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve Photon fields and LakeSail aliases; refuse incomplete ClickHouse comparisons"
     },
     "recreate-protect-unrelated-tables-20261226": {
