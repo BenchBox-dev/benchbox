@@ -53,7 +53,7 @@ def test_failed_index_setup_recovers_before_the_next_query(tmp_path):
     assert check.call_count == 1
     rows = {row["query_id"]: row for row in result.query_results}
     assert rows["Q5"]["status"] == "FAILED"
-    assert "division by zero" in rows["Q5"]["error"]
+    assert "division by zero" in rows["Q5"]["error_message"]
     assert all(rows[q]["status"] == "SUCCESS" for q in ("Q1", "Q2", "Q3", "Q4", "Q6"))
 
 
