@@ -50,6 +50,15 @@
       "op": "take",
       "op_id": "abefc9d0109a47a5a10efb4826f3d848",
       "session_id": "5c34d6c83b3e4b04b37fd08ffd852585"
+    },
+    {
+      "actor": "native-datagen-explicit-parquet",
+      "at": "2026-12-28T18:42:45Z",
+      "client": "omp-coding-agent",
+      "generation": "775640bcc5ac4f20a56e3eb11473714c",
+      "op": "take",
+      "op_id": "c2eeb2b4d48044f49684c70b94b987d5",
+      "session_id": "8e169b96eb1442c297e56080e2b03a62"
     }
   ]
 }
