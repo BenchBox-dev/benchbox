@@ -114,7 +114,7 @@ case "$stage" in
     for group in ssb-clickbench tpch; do
       grep -q '"complete": true' "$root/$group/matrix-manifest.json" 2>/dev/null || stop "main is not complete in $root ($group)"
     done
-    matrix tpcds "${TPCDS_DEADLINE_S:-2400}" tpcds
+    matrix tpcds "${TPCDS_DEADLINE_S:-2400}" tpcds || exit 1
     ;;
 esac
 echo "study stage $stage done" | tee -a "$root/study.log"
