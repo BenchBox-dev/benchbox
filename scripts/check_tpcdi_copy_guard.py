@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -43,16 +44,38 @@ def git_output(root: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout.decode("utf-8")
 
 
-def tree_files(root: Path) -> list[str]:
-    listed = git_output(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
-    return sorted(name for name in listed.split("\0") if name and (root / name).is_file())
+def scan_tree(root: Path, max_bytes: int) -> tuple[list[str], dict[str, str], list[str]]:
+    listed = git_output(root, "ls-files", "-t", "-z", "--stage", "--cached", "--others", "--exclude-standard")
+    files = []
+    digests = {}
+    gitlinks = []
+    for entry in listed.split("\0"):
+        if not entry:
+            continue
+        untracked = entry.startswith("? ")
+        if untracked:
+            name = entry[2:]
+        else:
+            metadata, name = entry.split("\t", 1)
+            if metadata[2:].startswith("160000 "):
+                gitlinks.append(name)
+                continue
 
-
-def gitlink_entries(root: Path) -> list[str]:
-    listed = git_output(root, "ls-files", "-s", "-z")
-    return sorted(
-        entry.split("\t", 1)[1] for entry in listed.split("\0") if entry.startswith("160000 ") and "\t" in entry
-    )
+        path = root / name
+        try:
+            info = path.stat()
+            if not stat.S_ISREG(info.st_mode):
+                if untracked:
+                    continue
+                raise OSError(f"tracked path is not a regular file: {name}")
+            if info.st_size <= max_bytes:
+                digests[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            if not untracked:
+                raise
+            continue
+        files.append(name)
+    return files, digests, gitlinks
 
 
 def load_forbidden(path: Path) -> tuple[set[str], int]:
@@ -66,15 +89,6 @@ def load_forbidden(path: Path) -> tuple[set[str], int]:
 
 def load_official(path: Path) -> set[str]:
     return {entry["sha256"] for entry in json.loads(path.read_text(encoding="utf-8"))["files"]}
-
-
-def file_digests(root: Path, files: list[str], max_bytes: int) -> dict[str, str]:
-    digests = {}
-    for name in files:
-        path = root / name
-        if path.stat().st_size <= max_bytes:
-            digests[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return digests
 
 
 def recorded_hash_violations(digests: dict[str, str], forbidden: set[str]) -> list[str]:
@@ -114,10 +128,9 @@ def unlisted_sql_violations(root: Path, files: list[str]) -> list[str]:
 
 
 def check(root: Path, hash_list: Path | None = None, approved_hashes: Path | None = None) -> list[str]:
-    files = tree_files(root)
     forbidden, max_bytes = load_forbidden(hash_list or root / HASH_LIST)
     official = load_official(approved_hashes or root / APPROVED_HASHES)
-    digests = file_digests(root, files, max_bytes)
+    files, digests, gitlinks = scan_tree(root, max_bytes)
     problems = []
     problems += [f"recorded project file: {n}" for n in recorded_hash_violations(digests, forbidden)]
     problems += [
@@ -126,7 +139,7 @@ def check(root: Path, hash_list: Path | None = None, approved_hashes: Path | Non
     ]
     problems += [f"generator or tool file: {n}" for n in misplaced_tool_violations(files)]
     problems += [f"ETL SQL not listed in {ETL_PROVENANCE}: {n}" for n in unlisted_sql_violations(root, files)]
-    problems += [f"gitlink entry: {n}" for n in gitlink_entries(root)]
+    problems += [f"gitlink entry: {n}" for n in gitlinks]
     return problems
 
 
@@ -141,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         problems = check(args.root.resolve(), args.hash_list, args.approved_hashes)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
-        print(f"copy guard: cannot run: {error!r}", file=sys.stderr)
+        print(f"copy guard: cannot run: {error}", file=sys.stderr)
         return 2
     if problems:
         print("\n".join(sorted(problems)), file=sys.stderr)
