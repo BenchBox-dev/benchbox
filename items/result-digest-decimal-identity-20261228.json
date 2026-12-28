@@ -1,7 +1,8 @@
 {
   "acceptance": [
-    "Prove distinct cent totals above 2^53 remain distinguishable in exact verification, including export/reload; document the scope of approximate evidence and maintain compatibility controls.",
-    "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
+    "Capture one versioned digest per result in one pass. Preserve Decimal distinctions above 2^53 and equality across equivalent scales, including signed zero.",
+    "Verify version and exact identity through export, reload and re-export, reject incompatible digest versions in comparisons, and leave historical bundles unchanged.",
+    "Merge only after independent review and required current-head CI."
   ],
   "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
   "decisions": [
@@ -31,6 +32,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f52f8102f277430f8cc813cd2d211c13",
+      "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native-datagen-money",
+      "at": "2026-12-28T18:24:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "848cec990abe45cf8622dc02d6982f5b",
       "session_id": "a46397d59fb74119bc66378509f829a5"
     }
   ]
