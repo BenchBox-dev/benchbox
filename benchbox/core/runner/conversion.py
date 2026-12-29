@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,7 +20,7 @@ from benchbox.core.manifest import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME, DatagenBackendError
 from benchbox.utils.datagen_contract import recorded_output_stamp
-from benchbox.utils.datagen_manifest import file_sha256, layout_requested, read_source_manifest
+from benchbox.utils.datagen_manifest import file_sha256, forget_replaced_files, layout_requested, read_source_manifest
 from benchbox.utils.datagen_version import native_source_staleness
 from benchbox.utils.format_converters import (
     ConversionOptions,
@@ -37,12 +37,19 @@ from benchbox.utils.native_datagen import (
     NATIVE_ORGANIZATION_VERSION,
     PARQUET_ROW_GROUP_ROWS,
     NativeLibraryRequest,
+    NativeTableFile,
     publish_native_tables,
     validate_native_parquet_request,
     vector_row_group_layout,
-    written_by_benchbox,
+    vector_table_layouts,
 )
-from benchbox.utils.organized_publication import owned_table_paths, publishing_files
+from benchbox.utils.organized_publication import (
+    GenerationLeases,
+    owned_table_paths,
+    publishing_files,
+    refuse_unlisted_files,
+    remove_replaced_files,
+)
 from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
@@ -90,6 +97,13 @@ def _parquet_table_layouts(manifest: ManifestV2) -> dict[str, dict[str, Any]]:
             }
             if physical_options := entry.conversion_options.get("physical_options"):
                 layouts[table]["physical_options"] = physical_options
+        elif table == "vectors" and len(entries) > 1 and manifest.benchmark == "vector_search":
+            layouts.update(
+                vector_table_layouts(
+                    ((entry.row_count, entry.row_groups) for entry in entries if entry.row_count is not None),
+                    manifest.extra_fields["native_options"]["dimensions"],
+                )
+            )
         elif "row_group_bytes" in metadata:
             layouts[table] = {key: metadata[key] for key in ("row_group_size", "row_group_bytes", "row_group_rows")}
     return layouts
@@ -122,6 +136,28 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
+        target_key = target_format.lower()
+        if target_key in {"delta", "iceberg"} and isinstance(output_dir, Path):
+            snapshot = load_manifest(manifest_path)
+            if (
+                isinstance(snapshot, ManifestV2)
+                and snapshot.tables
+                and all(table.formats.keys() == {target_key} for table in snapshot.tables.values())
+            ):
+                with closing(GenerationLeases()) as leases:
+                    for table in snapshot.tables.values():
+                        for entry in table.formats[target_key]:
+                            if entry.is_directory:
+                                leases.hold(output_dir, output_dir / entry.path)
+                    if load_manifest(manifest_path) != snapshot:
+                        raise DatagenBackendError("The manifest changed before validation. Retry the conversion.")
+                    result = self._convert_tables(
+                        manifest_path, output_dir, target_key, schemas, options, direct=snapshot
+                    )
+                    if load_manifest(manifest_path) != snapshot:
+                        raise DatagenBackendError("The manifest changed during validation. Retry the conversion.")
+                    return result
+
         target_dir = (options.output_dir if options else None) or output_dir
         with ExitStack() as locks:
             for directory in sorted({output_dir.resolve(), target_dir.resolve()}):
@@ -135,9 +171,11 @@ class FormatConversionOrchestrator:
         target_format: str,
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None,
+        *,
+        direct: ManifestV2 | None = None,
     ) -> dict[str, ConversionResult]:
         logger.info(f"Loading manifest: {manifest_path}")
-        manifest = load_manifest(manifest_path)
+        manifest = direct or load_manifest(manifest_path)
 
         if not isinstance(manifest, ManifestV2):
             logger.info("Upgrading manifest v1 to v2")
@@ -160,12 +198,14 @@ class FormatConversionOrchestrator:
         results = {}
         tables_list = list(manifest.tables.keys())
         total_tables = len(tables_list)
-        refuse_repeated_sources({name: self._get_source_files(manifest, name, output_dir) for name in tables_list})
+        refuse_repeated_sources(
+            {name: self._get_source_files(manifest, name, output_dir, target_key) for name in tables_list}
+        )
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
-        in_place = not _exports_elsewhere(base_options, output_dir)
+        in_place = direct is None and not _exports_elsewhere(base_options, output_dir)
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
@@ -175,12 +215,12 @@ class FormatConversionOrchestrator:
             )
             source_files = [output_dir / f.path for f in source_entries]
 
-            if not source_files:
+            if not source_files and direct is None:
                 logger.warning(f"No source files found for table: {table_name}")
                 continue
 
             if source_format == target_key:
-                if not base_options.partition_cols and all(f.exists() for f in source_files):
+                if source_files and not base_options.partition_cols and all(f.exists() for f in source_files):
                     self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
@@ -307,7 +347,9 @@ class FormatConversionOrchestrator:
             else:
                 target_dir = directory.parent
                 name = f"{table_name}.{'parquet' if isinstance(converter, ParquetConverter) else 'vortex'}"
-                with publishing_files(target_dir, _owned_files(target_dir, [name]), [name]) as work:
+                with publishing_files(
+                    target_dir, owned_table_paths(target_dir, read_source_manifest(target_dir)), [name]
+                ) as work:
                     result = converter.convert(
                         source_files=source_files,
                         table_name=table_name,
@@ -423,7 +465,15 @@ class FormatConversionOrchestrator:
         options: ConversionOptions,
     ) -> dict[str, ConversionResult]:
         target_dir = options.output_dir or output_dir
-        names = [f"{table}.parquet" for table in manifest.tables]
+        previous = read_source_manifest(target_dir)
+        owned = owned_table_paths(target_dir, previous)
+        existing: dict[str, set[str]] = {}
+        for path in target_dir.glob("*.parquet"):
+            table, _, suffix = path.stem.partition(".")
+            if table in manifest.tables and (path.stem == table or suffix.isdecimal()):
+                existing.setdefault(table, set()).add(path.name)
+        for table, names in existing.items():
+            refuse_unlisted_files(target_dir, names, owned.get(table, ()))
         generation = publish_native_tables(
             NativeLibraryRequest(
                 manifest.benchmark,
@@ -434,18 +484,25 @@ class FormatConversionOrchestrator:
                 compression=options.compression or "none",
             ),
             target_dir,
-            _owned_files(target_dir, names),
+            owned,
             tables=manifest.extra_fields.get("native_table_selection"),
-            expected=names,
+            parts=manifest.extra_fields.get("native_parts", 1),
         )
+        for table, file in generation.files.items():
+            if table in existing:
+                remove_replaced_files(target_dir, table, existing[table], (part.path for part in file.parts))
+        if existing and _exports_elsewhere(options, output_dir):
+            forget_replaced_files(target_dir, previous)
         results: dict[str, ConversionResult] = {}
         dimensions = (manifest.extra_fields.get("native_options") or {}).get("dimensions")
+
+        def file_metadata(table: str, part: NativeTableFile) -> dict[str, Any]:
+            metadata: dict[str, Any] = {"row_groups": part.row_groups, "sha256": part.sha256}
+            if table == "vectors" and manifest.benchmark == "vector_search" and part.row_groups is not None:
+                metadata.update(vector_row_group_layout(part.rows, part.row_groups, int(dimensions)) or {})
+            return metadata
+
         for table_name, table_file in generation.files.items():
-            group_layout = {}
-            if manifest.benchmark == "vector_search" and table_name == "vectors" and table_file.row_groups is not None:
-                layout = vector_row_group_layout(table_file.rows, table_file.row_groups, int(dimensions))
-                if layout is not None:
-                    group_layout = {key: layout[key] for key in ("row_group_bytes", "row_group_rows")}
             if options.validate_row_count:
                 expected_rows = options.expected_row_count
                 if expected_rows is None:
@@ -456,24 +513,30 @@ class FormatConversionOrchestrator:
                         f"found {table_file.rows} in Parquet"
                     )
             source_entries = self._get_source_entries(manifest, table_name)
+            files = table_file.parts
+            metadata: dict[str, Any] = {
+                "compression": options.compression,
+                "partitioned": False,
+                "parquet_writer": files[0].parquet_writer,
+            }
+            if table_file.segments:
+                metadata["parts"] = [
+                    {"size_bytes": part.size_bytes, "row_count": part.rows, **file_metadata(table_name, part)}
+                    for part in files
+                ]
+            else:
+                metadata.update(file_metadata(table_name, table_file))
             results[table_name] = ConversionResult(
-                output_files=[table_file.path],
+                output_files=[part.path for part in files],
                 row_count=table_file.rows,
                 source_size_bytes=sum(entry.size_bytes for entry in source_entries),
                 output_size_bytes=table_file.size_bytes,
-                metadata={
-                    "row_groups": table_file.row_groups,
-                    "compression": options.compression,
-                    "partitioned": False,
-                    "parquet_writer": table_file.parquet_writer,
-                    "sha256": table_file.sha256,
-                    **group_layout,
-                },
+                metadata=metadata,
                 converted_at=datetime.now(timezone.utc).isoformat(),
                 conversion_options={
                     "compression": options.compression,
                     "row_group_size": PARQUET_ROW_GROUP_ROWS,
-                    "merge_shards": True,
+                    "merge_shards": len(files) == 1,
                     "partition_cols": [],
                     "validate_row_count": options.validate_row_count,
                 },
@@ -561,8 +624,11 @@ class FormatConversionOrchestrator:
     def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
         return self._get_source_format_and_entries(manifest, table_name)[1]
 
-    def _get_source_files(self, manifest: ManifestV2, table_name: str, output_dir: Path) -> list[Path]:
-        return [output_dir / f.path for f in self._get_source_entries(manifest, table_name)]
+    def _get_source_files(
+        self, manifest: ManifestV2, table_name: str, output_dir: Path, target_format: str | None = None
+    ) -> list[Path]:
+        _, entries = self._get_source_format_and_entries(manifest, table_name, target_format=target_format)
+        return [output_dir / f.path for f in entries]
 
     def _get_source_row_count(self, manifest: ManifestV2, table_name: str) -> int | None:
         if manifest.extra_fields.get("row_counts_source") != "measured":
@@ -608,7 +674,9 @@ class FormatConversionOrchestrator:
                 manifest.tables[table_name] = table_formats
 
             converted_files = []
-            for output_file in result.output_files:
+            parts = result.metadata.get("parts")
+            for index, output_file in enumerate(result.output_files):
+                facts = parts[index] if parts else result.metadata
                 try:
                     relative_path = output_file.relative_to(output_dir)
                 except ValueError:
@@ -616,32 +684,29 @@ class FormatConversionOrchestrator:
 
                 file_entry = ConvertedFileEntry(
                     path=str(relative_path),
-                    size_bytes=result.output_size_bytes,
-                    row_count=result.row_count,
+                    size_bytes=facts.get("size_bytes", result.output_size_bytes),
+                    row_count=facts.get("row_count", result.row_count),
                     converted_from=result.source_format,
                     converted_at=result.converted_at,
                     compression=result.conversion_options.get("compression"),
-                    row_groups=result.metadata.get("row_groups"),
+                    row_groups=facts.get("row_groups"),
                     is_directory=output_file.is_dir(),
-                    sha256=result.metadata.get("sha256")
-                    or (file_sha256(output_file) if output_file.is_file() else None),
+                    sha256=facts.get("sha256") or (file_sha256(output_file) if output_file.is_file() else None),
                     conversion_options=result.conversion_options,
                     metadata={
                         "parquet_writer": result.metadata["parquet_writer"],
                         "row_group_size": result.conversion_options.get("row_group_size"),
-                        "row_groups": result.metadata.get("row_groups"),
+                        "row_groups": facts.get("row_groups"),
                         "compression": result.conversion_options.get("compression"),
-                        **{
-                            key: result.metadata[key]
-                            for key in ("row_group_bytes", "row_group_rows")
-                            if key in result.metadata
-                        },
+                        **{key: facts[key] for key in ("row_group_bytes", "row_group_rows") if key in facts},
                     }
                     if target_format.lower() == "parquet" and "parquet_writer" in result.metadata
                     else {},
                 )
                 if file_entry.is_directory:
                     file_entry.metadata["directory_files"] = result.metadata["directory_files"]
+                    if result.metadata.get("size_from_members"):
+                        file_entry.metadata["size_from_members"] = True
                 converted_files.append(file_entry)
 
             table_formats.formats[target_format] = converted_files
@@ -776,14 +841,6 @@ class FormatConversionOrchestrator:
                 f"Existing {target_format} row count mismatch for {table_name}: "
                 f"expected {expected_row_count}, found {actual_rows}"
             )
-
-
-def _owned_files(target_dir: Path, names: list[str]) -> dict[str, set[str]]:
-    owned = owned_table_paths(target_dir, read_source_manifest(target_dir))
-    for name in names:
-        if written_by_benchbox(target_dir / name):
-            owned.setdefault(name.rpartition(".")[0], set()).add(name)
-    return owned
 
 
 def _expected_rows(options: ConversionOptions, entries: list[Any]) -> int | None:

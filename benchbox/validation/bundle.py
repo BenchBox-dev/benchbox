@@ -97,6 +97,18 @@ except ImportError:
     PRODUCERS = ("ci", "manual")
 
 try:
+    from benchbox.core.results.platform_options import is_secret_option_key
+except ImportError:
+
+    def is_secret_option_key(key: str) -> bool:
+        normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+        return any(
+            part in normalized
+            for part in ("password", "passwd", "pwd", "token", "secret", "credential", "apikey", "accesskey")
+        )
+
+
+try:
     from benchbox.utils.environment import EXECUTION_CLASSES
 except ImportError:
     EXECUTION_CLASSES = ("native", "container")
@@ -167,6 +179,32 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+
+
+BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
+_URL_PASSWORD_RE = re.compile(r"://[^/@\s:'\"]*:(?!\*)[^/@\s'\"]+@")
+_SECRET_ASSIGNMENT_RE = re.compile(r"\b([a-z0-9][a-z0-9_.-]*)=([^&\s,;)]*)", flags=re.IGNORECASE)
+
+
+def contains_public_credential(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(contains_public_credential(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_public_credential(item) for item in value)
+    if not isinstance(value, str):
+        return False
+    if _URL_PASSWORD_RE.search(value) or BEARER_TOKEN_RE.search(value):
+        return True
+    for match in _SECRET_ASSIGNMENT_RE.finditer(value):
+        assigned = match.group(2).strip("'\"")
+        if (
+            assigned
+            and not assigned.startswith(("*", REDACTED_PLACEHOLDER, "[REDACTED]"))
+            and is_secret_option_key(match.group(1))
+        ):
+            return True
+    return False
+
 
 NEUTRAL_PLACEHOLDERS = frozenset({"/data", "/output"})
 
@@ -832,8 +870,6 @@ VENDOR_NOTICE_PLATFORMS: Mapping[str, str] = {
     "athena": "AWS Service Terms section 1.8: send the replication information to AWS",
     "clickhouse-cloud": "ClickHouse Acceptable Use Policy section 2: send the replication information to ClickHouse",
     "motherduck": "MotherDuck MSA section 1.5: send the replication information to MotherDuck",
-    "bigquery": "Google Cloud Service Specific Terms section 7: record the notice sent to Google before publishing",
-    "databricks": "Databricks Acceptable Use Policy benchmark paragraph: record the notice sent to Databricks before publishing",
 }
 
 TIERED_PLATFORMS: Mapping[str, str] = {
@@ -855,7 +891,7 @@ UNSETTLED_VENDOR_PLATFORMS: frozenset[str] = frozenset(
 
 VENDOR_CONDITIONS_MANDATORY_FROM = "2026-11-18"
 MANDATORY_VENDOR_PLATFORMS: frozenset[str] = frozenset({"bigquery", "snowflake", "databricks"})
-MANDATORY_VENDOR_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
+VENDOR_CONDITION_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
 MANDATORY_PLAN_TIERS: tuple[str, ...] = ("paid", "free", "trial")
 VENDOR_STATUS_PRE_POLICY = "pre_policy"
 VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
@@ -894,7 +930,7 @@ def _nonempty_string(value: object) -> bool:
 
 def _notice_errors_and_warnings(manifest: Mapping[str, Any], platform: str) -> tuple[list[str], list[str]]:
     notice = manifest.get("vendor_notice")
-    if platform not in VENDOR_NOTICE_PLATFORMS:
+    if platform not in VENDOR_NOTICE_PLATFORMS and platform not in MANDATORY_VENDOR_PLATFORMS:
         if notice is not None and not isinstance(notice, Mapping):
             return ["Manifest vendor_notice must be an object with sent_on (YYYY-MM-DD) and a reference"], []
         return [], []
@@ -945,18 +981,23 @@ def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
     return max(parsed) if parsed else None
 
 
-def _mandatory_fields_present(manifest: Mapping[str, Any]) -> bool:
+def _notice_mandatory(platform: str) -> bool:
+    return platform in MANDATORY_VENDOR_PLATFORMS and platform in VENDOR_NOTICE_PLATFORMS
+
+
+def _mandatory_fields_present(manifest: Mapping[str, Any], platform: str) -> bool:
     return (
         manifest.get("plan_tier") in MANDATORY_PLAN_TIERS
-        and manifest.get("vendor_notice") is not None
+        and (manifest.get("vendor_notice") is not None or not _notice_mandatory(platform))
         and manifest.get("self_run") is True
     )
 
 
 def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
-    if vendor_platform_key(manifest.get("platform")) not in MANDATORY_VENDOR_PLATFORMS:
+    platform = vendor_platform_key(manifest.get("platform"))
+    if platform not in MANDATORY_VENDOR_PLATFORMS:
         return VENDOR_STATUS_NOT_APPLICABLE
-    if _mandatory_fields_present(manifest):
+    if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
     manifest_date = _vendor_manifest_date(manifest)
     if manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM):
@@ -968,7 +1009,7 @@ def _mandatory_field_messages(manifest: Mapping[str, Any], platform: str) -> lis
     missing: list[str] = []
     if manifest.get("plan_tier") not in MANDATORY_PLAN_TIERS:
         missing.append("plan_tier (--plan-tier)")
-    if manifest.get("vendor_notice") is None:
+    if manifest.get("vendor_notice") is None and _notice_mandatory(platform):
         missing.append("vendor_notice (--vendor-notice-date and --vendor-notice-ref)")
     self_run = manifest.get("self_run")
     if self_run is None or (self_run is False and platform not in SELF_RUN_PLATFORMS):
@@ -4255,6 +4296,7 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parser_unavailable",
         "parse_error",
         "serialization_error",
+        "raw_plan_withheld",
     }
 )
 
@@ -4297,6 +4339,26 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]
     return []
 
 
+def _raw_plan_entry(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    if entry.get("plan_format") == "text" or isinstance(plan, str):
+        return True
+    return any(
+        container.get(key) is not None
+        for container in (entry, plan)
+        if isinstance(container, dict)
+        for key in ("plan_text", "plan_data")
+    )
+
+
+def contains_raw_plan_text(data: dict[str, Any]) -> bool:
+    for payload in (data, data.get("plans")):
+        queries = payload.get("queries") if isinstance(payload, dict) else None
+        if isinstance(queries, dict) and any(_raw_plan_entry(e) for e in queries.values() if isinstance(e, dict)):
+            return True
+    return False
+
+
 def unanonymized_plans_findings(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return []
@@ -4313,6 +4375,7 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
             if not isinstance(entry, dict):
                 continue
             plan = entry.get("plan")
+            findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
             if not isinstance(plan, dict):
                 continue
             if plan.get("raw_explain_output") is not None:
@@ -4321,6 +4384,48 @@ def unanonymized_plans_findings(data: Any) -> list[str]:
                 _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
             )
     return findings
+
+
+def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
+    fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    if isinstance(plan, dict):
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    findings: list[str] = []
+    if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
+        findings.append(f"plans.queries[{query_id}].plan exposes a credential")
+    if not _raw_plan_entry(entry):
+        return findings
+    if (
+        entry.get("plan_format") != "text"
+        or entry.get("plan_text") is not None
+        or entry.get("plan_data") is not None
+        or not isinstance(plan, dict)
+        or plan.get("platform") != "polars"
+        or not _is_structural_polars_text(query_id, plan)
+    ):
+        findings.append(f"plans.queries[{query_id}].plan holds unrecognised raw engine plan text")
+    return findings
+
+
+def _is_structural_polars_text(query_id: str, plan: dict[str, Any]) -> bool:
+    plan_data = plan.get("plan_data")
+    if plan_data is not None and not isinstance(plan_data, dict):
+        return False
+    try:
+        from benchbox.core.errors import PlanParseError
+        from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+    except ImportError:
+        return False
+
+    parser = PolarsQueryPlanParser()
+    for text in (plan.get("plan_text"), *(plan_data or {}).values()):
+        if not isinstance(text, str):
+            return False
+        try:
+            parser.parse_explain_output(query_id, text)
+        except PlanParseError:
+            return False
+    return True
 
 
 def export_anonymized_errors(payload: Any) -> list[str]:

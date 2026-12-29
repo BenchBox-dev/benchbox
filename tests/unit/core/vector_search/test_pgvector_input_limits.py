@@ -61,7 +61,7 @@ def _run(tmp_path: Path, dimensions: int, queries: list[str] | None = None, *, o
             for layout in (
                 {"table_configs": {"vectors": [{"name": "id"}]}},
                 {"table_partition_configs": {"vectors": ["category"]}},
-                {"parts": 2},
+                {"table_cluster_configs": {"vectors": ["category", "id"]}},
             )
         ),
     ],
@@ -70,6 +70,16 @@ def test_unsupported_input_is_refused_before_data_is_generated(tmp_path, dimensi
     with pytest.raises(RunRefusedError, match=message):
         _run(tmp_path, dimensions, queries, **options)
     assert not list((tmp_path / "data").rglob("*.*"))
+
+
+def test_split_csv_reaches_pgvector_without_a_parquet_request(tmp_path, monkeypatch) -> None:
+    from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts": 2}')
+    with pytest.raises(_Connected):
+        _run(tmp_path, 128)
+    with pytest.raises(RunRefusedError, match="cannot load vectors from Parquet"):
+        _run(tmp_path, 128, table_format="parquet")
 
 
 def test_other_platforms_keep_their_own_limits() -> None:

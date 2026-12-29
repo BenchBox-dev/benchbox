@@ -195,6 +195,21 @@ def _row_groups(path: Path) -> list[int]:
     return [metadata.row_group(index).num_rows for index in range(metadata.num_row_groups)]
 
 
+def test_sorted_vector_part_layouts_match_their_own_footer(tmp_path: Path) -> None:
+    organization = DataOrganizationConfig(table_configs={"vectors": [SortColumn("category")]}, parts=2)
+    options = {"dimensions": 1536, "data_organization": organization.to_dict()}
+    _generate(_config("vector_search", 0.54, parquet=True, options=options), tmp_path)
+    manifest = _manifest(tmp_path)
+    entries = manifest["tables"]["vectors"]["formats"]["parquet"]
+    assert len(entries) == 2
+    groups = []
+    for entry in entries:
+        sizes = _row_groups(tmp_path / entry["path"])
+        assert entry["metadata"]["row_group_rows"] == sizes
+        groups.extend(sizes)
+    assert manifest["parquet_table_layouts"]["vectors"]["row_group_rows"] == groups
+
+
 def test_vector_search_records_the_physical_row_groups_without_reading_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -634,6 +649,53 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
     assert _convert(source, "parquet", "zstd", output_dir=target)
     assert {path.name for path in target.glob("*.parquet")} == {path.name for path in source.glob("*.parquet")}
     assert (source / MANIFEST_FILENAME).read_bytes() == before
+
+
+def test_repeated_plain_exports_replace_only_prior_parquet_members(tmp_path: Path) -> None:
+    target = tmp_path / "export"
+    source = tmp_path / "source"
+    for parts in (1, 4, 2, 1):
+        options = {"data_organization": {"parts": parts}} if parts > 1 else {}
+        _generate(_config("tpch", 0.01, parquet=False, options=options), source)
+        assert _convert(source, "parquet", output_dir=target)
+        expected = {f"orders.{n}.parquet" for n in range(1, parts + 1)} if parts > 1 else {"orders.parquet"}
+        assert {path.name for path in target.glob("orders*.parquet")} == expected
+        assert sum(pq.read_metadata(target / name).num_rows for name in expected) == 15_000
+        assert list(source.glob("orders.tbl*"))
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders.3.parquet"])
+def test_split_export_refuses_an_unlisted_overlapping_file(tmp_path: Path, name: str) -> None:
+    source, target = tmp_path / "source", tmp_path / "target"
+    target.mkdir()
+    foreign = target / name
+    foreign.write_bytes(b"mine")
+    _generate(_config("tpch", 0.01, parquet=False, options={"data_organization": {"parts": 2}}), source)
+    with pytest.raises(DatagenBackendError, match="manifest does not list"):
+        _convert(source, "parquet", output_dir=target)
+    assert foreign.read_bytes() == b"mine"
+    assert list(target.glob("*.parquet")) == [foreign]
+
+
+def test_changing_codec_preserves_plain_parts_and_their_file_metadata(tmp_path: Path) -> None:
+    options = {"data_organization": {"parts": 2}}
+    _generate(_config("tpch", 0.01, parquet=True, options=options), tmp_path)
+    original = set(tmp_path.glob("*.parquet"))
+    assert tmp_path / "orders.2.parquet" in original
+    assert _convert(tmp_path, "parquet", "snappy")
+    assert set(tmp_path.glob("*.parquet")) == original
+    manifest = _manifest(tmp_path)
+    assert manifest["native_parts"] == 2
+    for entry in manifest["tables"]["orders"]["formats"]["parquet"]:
+        path = tmp_path / entry["path"]
+        footer = pq.read_metadata(path)
+        assert entry["size_bytes"] == path.stat().st_size
+        assert entry["row_count"] == footer.num_rows
+        assert entry["sha256"] == _sha256(path)
+        assert entry["metadata"]["row_groups"] == footer.num_row_groups
+        assert footer.row_group(0).column(0).compression == "SNAPPY"
+    config = _config("tpch", 0.01, parquet=True, codec="snappy", options=options)
+    assert _generate(config, tmp_path) == (False, True)
 
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:

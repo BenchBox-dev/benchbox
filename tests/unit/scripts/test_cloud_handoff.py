@@ -553,6 +553,18 @@ def test_start_stops_before_any_session_when_an_earlier_step_fails(
 def test_no_session_id_redacts_output_and_reports_status(tmp_path, monkeypatch, program, state, detail):
     (tmp_path / "claude").symlink_to(sys.executable)
     monkeypatch.setenv("PATH", str(tmp_path))
+    if state == "still running":
+        elapsed = 0.0
+
+        def wait_for_input(readers, writers, errors, timeout):
+            nonlocal elapsed
+            ready = select(readers, writers, errors, timeout if detail != "0 bytes received" else 0.01)
+            elapsed += 2 if ready[0] else timeout
+            return ready
+
+        select = handoff.select.select
+        monkeypatch.setattr(handoff, "select", SimpleNamespace(select=wait_for_input))
+        monkeypatch.setattr(handoff, "monotonic", lambda: elapsed)
     with pytest.raises(handoff.HandoffError) as failure:
         handoff.create_session(["claude", "-c", program], tmp_path, timeout=2)
     message = str(failure.value)

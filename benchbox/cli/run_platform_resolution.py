@@ -9,7 +9,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionError
-from benchbox.cli.composite_params import CompressionConfig
+from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.platform import (
     get_platform_alias_mode,
     normalize_platform_name,
@@ -394,7 +394,9 @@ def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | Non
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+        require_vector_search_route(
+            platform, getattr(s, "resolved_mode", None), table_mode=getattr(s, "table_mode", None)
+        )
     except RunRefusedError as exc:
         return str(exc)
     return None
@@ -581,11 +583,13 @@ def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) 
         platform,
         _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
     )
-    if layout is not None:
+    if layout is not None and not (s.table_format_value is None and layout.keys() == {"parts"}):
         codec = _organized_codec(s.table_format, _requested_table_compression(s))
         if codec is not None:
             layout["compression"] = s.table_format_compression = codec
-    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+    elif s.table_format_value is None:
+        s.table_format_compression = None
+    if s.table_format_value == "vortex":
         s.table_format_compression = None
     return layout
 
@@ -626,8 +630,8 @@ def _apply_file_layout(
             "--file-layout sort= and cluster= apply to the tpcdi source files only; "
             "other benchmarks sort through --presort or a tuning file"
         )
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    if payload is None and not partitions and (output or {}).get("output_format") not in (None, "parquet"):
+        raise ValueError("--file-layout parts=N alone requires native delimited or plain Parquet output")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
@@ -690,6 +694,21 @@ def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
         raise click.BadParameter(
             f"Invalid compression type '{codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
         )
+
+
+def _resolve_file_compression(s: types.SimpleNamespace) -> None:
+    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
+        if s.table_format is None and s.compression is not None:
+            s.table_format = TableFormatConfig()
+        if s.table_format is not None and s.table_format.format == "parquet":
+            s.compression = None
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
+    s.comp_config = s.compression or CompressionConfig()
+    s.compression_cli_set = s.compression is not None
+    s.no_compression = not s.comp_config.enabled
+    s.compression_type = s.comp_config.type
+    s.compression_level = s.comp_config.level
 
 
 def _requested_table_compression(s: types.SimpleNamespace) -> Any:

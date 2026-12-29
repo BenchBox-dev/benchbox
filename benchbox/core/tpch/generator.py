@@ -711,6 +711,9 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
 
             manifest_paths: dict[str, Path | list[Path]] = {}
             if existing_manifest is not None:
+                from benchbox.utils.organized_publication import hold_generations
+
+                hold_generations(self, target_dir, existing_manifest)
                 self._refresh_reused_manifest(target_dir, existing_manifest)
                 manifest_paths = self._paths_from_manifest(target_dir, existing_manifest)
                 if manifest_paths:
@@ -1138,12 +1141,8 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             more = "..." if len(empties) > 5 else ""
             raise RuntimeError(f"File format consistency violation: Found empty compressed files: {names}{more}")
 
-    def native_parts(self) -> int:
-        return (
-            1
-            if self.native_organization_config() is not None or self.native_table_format() == "parquet"
-            else self.parallel
-        )
+    def _default_text_parts(self) -> int:
+        return self.parallel
 
     def _generate_native(self, target_dir: Path) -> dict[str, Path | list[Path]]:
         from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_organized_tables
@@ -1181,7 +1180,6 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             seed=getattr(self, "seed", None),
             extra_metadata={
                 "row_counts_source": _MEASURED_ROW_COUNTS_SOURCE,
-                **({"native_parts": parts} if parts > 1 else {}),
                 **generation.output_stamp,
                 **layout_metadata,
             },
@@ -1195,6 +1193,7 @@ class TPCHDataGenerator(NativeDatagenMixin, CompressionMixin, CloudStorageGenera
             self._add_native_manifest_entry(manifest, table, table_file, formats[0])
         require_manifest_files(manifest.file_counts()[1], label="TPC-H", output_dir=target_dir)
         manifest.write()
+        self._generation_leases = generation.leases
         self.log_operation_complete("TPC-H data generation (benchbox-datagen)")
         return paths
 

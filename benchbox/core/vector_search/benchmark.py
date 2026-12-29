@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
@@ -199,6 +199,9 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
         results: dict[str, Any],
         stack: ExitStack,
     ) -> None:
+        iteration_scope = nullcontext
+        if dialect and dialect.lower() in {"postgres", "postgresql"}:
+            iteration_scope = getattr(connection, "transaction", nullcontext)
         for query_id in queries:
             description = self.query_manager.get_description(query_id)
             probe: AnnProbe | None = None
@@ -233,10 +236,11 @@ class VectorSearchBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, Dat
             }
 
             for i in range(iterations):
-                start = mono_time()
                 try:
-                    result = self._execute_sql(connection, sql_text)
-                    duration = elapsed_seconds(start)
+                    with iteration_scope():
+                        start = mono_time()
+                        result = self._execute_sql(connection, sql_text)
+                        duration = elapsed_seconds(start)
                     if probe is not None:
                         probe.score(result)
                         samples.append(duration)

@@ -1,8 +1,54 @@
 <!-- Copyright 2026 Joe Harris / BenchBox Project. Licensed under the MIT License. -->
 
-# Generating a dataset with independent workers
+# Generating a dataset in multiple files
 
-On one machine, start with ordinary `benchbox datagen`. Use `--datagen-part` when you want to assign
+To split large tables and load them in one run, set the file count.
+
+TPC-DS OBT and TPC-DI have an extra requirement: their source files are split during generation
+only if the installed `benchbox-datagen` accepts `parts` in `write_source_files`. Without that
+support, a TPC-DS OBT run that requests two or more parts stops with this error:
+
+```text
+Splitting TPC-DS OBT requires a benchbox-datagen build with write_source_files(parts=...). Install a compatible build or omit the parts setting.
+```
+
+TPC-DI reports no error. It generates its source files whole and can still split inputs when it
+prepares them for loading. The TPC-H example below does not depend on this support.
+
+```bash
+benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
+the manifest. No separate verification step is needed. Small reference tables such as `nation`
+and `region` stay whole. With a sort or partition layout, the count applies to organized tables
+only. Omit `--file-layout` to keep the usual file counts.
+
+## TPC-DS OBT and TPC-DI source files
+
+Use the same `--file-layout` option for these benchmarks. For example:
+
+```bash
+benchbox run --platform duckdb --benchmark tpcds_obt --scale 0.01 --phases generate,load \
+  --table-format parquet --file-layout parts=2 --output ./data
+```
+
+TPC-DS OBT keeps generation order. BenchBox reads the numbered Parquet or delimited files
+listed in the manifest. Sorting, partitioning and clustering are not supported. In Python,
+pass `data_organization={"parts": 2}` to `TPCDSOBT`.
+
+For TPC-DI, request `--file-layout parts=2` without a table format or compression for plain
+text. In Python, pass `data_organization={"output_format": "text", "parts": 2}` to `TPCDI`.
+At supported whole-number scales starting at 3, the native generator can split six historical inputs: `Trade`,
+`TradeHistory`, `CashTransaction`, `HoldingHistory`, `WatchHistory` and `DailyMarket`.
+BenchBox prepares the remaining layout at load time. Incremental batches stay whole.
+If you generate and load separately, specify the same layout both times. A TPC-DI run with
+an input layout is not a standard result.
+
+## Independent workers
+
+Use `--datagen-part` when you want to assign
 work independently or retry just one slice. You or your scheduler start the workers. BenchBox does
 not start them for you.
 
@@ -114,6 +160,20 @@ directory in that case.
 Replaced files and older table versions stay on disk, because earlier snapshots still refer to them. BenchBox does not
 delete them. Allow for the extra space when you repair parts, and do not vacuum or expire snapshots in a directory you
 intend to repair again.
+
+## Moving converted CoffeeShop Iceberg data to a typed `order_time`
+
+CoffeeShop Iceberg data now stores `order_time` in `order_lines` as `time` (microseconds). Earlier versions converted it
+from delimited files and stored it as a string. BenchBox reuses such a converted dataset as it is and does not migrate
+it. To get the typed column, generate into another directory, so that the original stays available:
+
+```bash
+benchbox run --platform duckdb --benchmark coffeeshop --scale 1 --phases generate --table-format iceberg \
+  --output ./data/coffeeshop_typed
+```
+
+Do not use `--force` on the old directory. Check any query or tool that reads `order_time` as a string before you switch
+to the new directory. Delta Lake has no time-of-day type, so ordinary Delta data is still converted as before.
 
 ## What is refused
 
