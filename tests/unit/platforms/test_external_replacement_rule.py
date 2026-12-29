@@ -294,6 +294,36 @@ class ClickHouse(Platform):
         self.tables[table] = f"SELECT * FROM s3('{location}*.parquet', '', '', 'Parquet')"
 
 
+SPARK_SCHEMA = "Schema: root\n" + "".join(
+    f" |-- {name}: {kind} (nullable = true)\n"
+    for name, kind in [
+        ("id", "long"),
+        ("flag", "string"),
+        ("name", "string"),
+        ("price", "decimal(15,2)"),
+        ("ratio", "float"),
+    ]
+)
+
+
+def _write_parquet(path: Path, label: str) -> None:
+    import decimal
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    table = pa.table(
+        {
+            "id": pa.array([1], pa.int64()),
+            "flag": ["x"],
+            "name": [label],
+            "price": pa.array([decimal.Decimal("1.50")], pa.decimal128(15, 2)),
+            "ratio": pa.array([1.0], pa.float32()),
+        }
+    )
+    pq.write_table(table, path)
+
+
 class _SparkAdapter(SparkExternalTableMixin):
     platform_name = "spark"
     database = "benchbox"
@@ -317,7 +347,7 @@ class _SparkAdapter(SparkExternalTableMixin):
         rows = [
             {
                 "tableName": name,
-                "information": f"Table: {name}\nType: EXTERNAL\nProvider: parquet\nLocation: {location}\n",
+                "information": f"Table: {name}\nType: EXTERNAL\nProvider: parquet\nLocation: {location}\n{SPARK_SCHEMA}",
             }
             for name, location in self.platform.tables.items()
         ]
@@ -337,6 +367,12 @@ class Spark(Platform):
     def __init__(self, store, tmp_path):
         super().__init__(store, tmp_path)
         self.adapter = _SparkAdapter(self)
+
+    def files(self, version, tables=("orders",)):
+        paths = super().files(version, tables)
+        for table, [path] in paths.items():
+            _write_parquet(path, f"{version} {table}")
+        return paths
 
     def run(self, benchmark):
         source = Path(benchmark.tables["orders"][0]).parent
@@ -765,7 +801,7 @@ class Snowflake(Platform):
                 return platform.rows
 
             def fetchone(self):
-                return platform.rows[0]
+                return platform.rows[0] if platform.rows else None
 
             def close(self):
                 pass
@@ -1156,5 +1192,271 @@ def test_snowflake_checks_every_tables_staged_columns_before_creating_any(tmp_pa
 
     with pytest.raises(ValueError, match="table 'lineitem' do not all have its columns"):
         platform.run(_benchmark(platform.files("first", ("orders", "lineitem")), 1.0))
+
+    assert platform.writes == []
+
+
+BOTH = ("lineitem", "orders")
+
+
+def _without_second_schema(platform: Platform) -> SimpleNamespace:
+    benchmark = _benchmark(platform.files("first", BOTH), 1.0)
+    benchmark.get_schema = lambda: _schema(["lineitem"])
+    return benchmark
+
+
+def _athena_without_a_statement(tmp_path, monkeypatch):
+    platform = Athena(ObjectStore(), tmp_path)
+    build = platform.adapter._build_external_table_statements
+
+    def only_lineitem(benchmark, locations):
+        return {table: sql for table, sql in build(benchmark, locations).items() if table != "orders"}
+
+    monkeypatch.setattr(platform.adapter, "_build_external_table_statements", only_lineitem)
+    return platform, _benchmark(platform.files("first", BOTH), 1.0), "No CREATE TABLE statement.*orders"
+
+
+def _synapse_without_columns(tmp_path, monkeypatch):
+    platform = Synapse(ObjectStore(), tmp_path)
+    return platform, _without_second_schema(platform), "No schema definition.*orders"
+
+
+def _trino_without_columns(tmp_path, monkeypatch):
+    platform = Hive(ObjectStore(), tmp_path)
+    return platform, _without_second_schema(platform), "No schema definition.*orders"
+
+
+def _clickhouse_with_two_formats(tmp_path, monkeypatch):
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.adapter.requested_table_format = "parquet"
+    benchmark = _supplied_file()
+    benchmark.tables = {
+        "lineitem": ["s3://data/lineitem.parquet"],
+        "orders": ["s3://data/orders/metadata/v1.metadata.json"],
+    }
+    benchmark.get_schema = lambda: _schema(BOTH)
+    return platform, benchmark, "source files are iceberg.*orders"
+
+
+def _clickhouse_with_an_unreadable_kept_view(tmp_path, monkeypatch):
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.load("first", tables=BOTH)
+    del platform.tables["lineitem"]
+    execute = platform.execute
+
+    def cannot_read_orders(sql):
+        if sql == "SELECT COUNT(*) FROM orders":
+            raise RuntimeError("403")
+        return execute(sql)
+
+    platform.execute = cannot_read_orders
+    platform.writes = []
+    return platform, _benchmark(platform.files("first", BOTH), 1.0), "cannot read the existing view orders"
+
+
+def _snowflake_iceberg_without_a_volume(tmp_path, monkeypatch):
+    platform = Snowflake(ObjectStore(), tmp_path)
+    platform.adapter.iceberg_external_volume = None
+    folder = _iceberg(tmp_path, "s3://bucket/sf1/bench/orders")
+    platform.sources = {"lineitem": ["s3://cloud/lineitem.parquet"], "orders": [folder]}
+    benchmark = _benchmark(platform.files("first", BOTH), 1.0)
+    return platform, benchmark, "requires --platform-option iceberg_external_volume"
+
+
+def _local_snowflake_files(platform: Snowflake, tmp_path: Path, extra: dict) -> dict:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    files = {}
+    for table in BOTH:
+        files[table] = [tmp_path / f"{table}.parquet"]
+        pq.write_table(pa.table({name: [1] for name, _ in COLUMNS} | extra), files[table][0])
+    return files
+
+
+def _answer_for_orders(platform: Snowflake, query: str, rows: list[tuple]) -> None:
+    execute = platform.execute
+
+    def answer(sql, *args):
+        execute(sql, *args)
+        if query in sql and "/orders/" in sql:
+            platform.rows = rows
+
+    platform.execute = Mock(side_effect=answer)
+
+
+def _snowflake_with_an_empty_stage(tmp_path, monkeypatch):
+    platform = Snowflake(ObjectStore(), tmp_path)
+    benchmark = _benchmark(_local_snowflake_files(platform, tmp_path, {}), 1.0)
+    _answer_for_orders(platform, "SELECT 1 FROM", [])
+    return platform, benchmark, "ORDERS has no rows"
+
+
+def _snowflake_with_numeric_dates(tmp_path, monkeypatch):
+    platform = Snowflake(ObjectStore(), tmp_path)
+    benchmark = _benchmark(_local_snowflake_files(platform, tmp_path, {"day": [20240101]}), 1.0)
+    schema = _schema(BOTH)
+    for table in schema.values():
+        table["columns"].append({"name": "day", "type": "DATE"})
+    benchmark.get_schema = lambda: schema
+    platform.staged_names = [*platform.staged_names, "day"]
+    _answer_for_orders(platform, "TYPEOF", [("INTEGER",)])
+    return platform, benchmark, "day .*ORDERS as numbers"
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _athena_without_a_statement,
+        _synapse_without_columns,
+        _trino_without_columns,
+        _clickhouse_with_two_formats,
+        _clickhouse_with_an_unreadable_kept_view,
+        _snowflake_iceberg_without_a_volume,
+        _snowflake_with_an_empty_stage,
+        _snowflake_with_numeric_dates,
+    ],
+    ids=lambda case: case.__name__.lstrip("_"),
+)
+def test_a_problem_with_the_second_table_changes_nothing(tmp_path, monkeypatch, case) -> None:
+    platform, benchmark, message = case(tmp_path, monkeypatch)
+    before = dict(platform.tables)
+
+    with pytest.raises(REFUSED) as refused:
+        platform.run(benchmark)
+
+    assert platform.writes == []
+    assert platform.tables == before
+    assert re.search(message, str(refused.value))
+
+
+def _hide_orders_details(platform: Platform, query: str) -> None:
+    execute = platform.execute
+
+    def hidden(sql, *args):
+        execute(sql, *args)
+        if query in " ".join(sql.split()):
+            platform.rows = [row for row in platform.rows if row[0].lower() != "orders"]
+
+    platform.execute = Mock(side_effect=hidden)
+
+
+@pytest.mark.parametrize(
+    ("make", "query"),
+    [(Synapse, "SELECT t.name, s.location"), (Snowflake, "information_schema.external_tables")],
+    ids=["synapse", "snowflake"],
+)
+def test_an_existing_table_without_readable_details_is_refused_by_name(make, query, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first", tables=BOTH)
+    _hide_orders_details(platform, query)
+
+    with pytest.raises(RuntimeError, match=r"cannot read the details of the existing external table\(s\) orders,"):
+        platform.load("second", 10.0, BOTH)
+
+    assert platform.writes == []
+
+
+@pytest.mark.parametrize("rows", [None, [{"output": "+---+"}]], ids=["no result", "no table entry"])
+def test_spark_stops_when_the_lookup_cannot_be_read(tmp_path, rows) -> None:
+    platform = Spark(ObjectStore(), tmp_path)
+    platform.adapter.execute_query = lambda *_, **__: {"status": "SUCCESS", "results": rows}
+
+    with pytest.raises(ConfigurationError, match="no table was changed"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert platform.store.uploads == []
+
+
+def test_livy_stops_when_the_lookup_reply_has_no_data() -> None:
+    from benchbox.platforms.azure.fabric_spark_adapter import FabricSparkAdapter
+
+    adapter = object.__new__(FabricSparkAdapter)
+    adapter._execute_statement = lambda *_, **__: {"status": "ok"}
+
+    with pytest.raises(ConfigurationError, match="no table was changed"):
+        adapter._lookup_spark_tables(None, "", ["orders"])
+
+
+SPARK_REPLY_HEADER = (
+    "Catalog: spark_catalog\nDatabase: default\nTable: orders\nCreated Time: Tue Dec 29 09:52:41 EST 2026\n"
+    "Last Access: UNKNOWN\nCreated By: Spark 4.2.0\nType: EXTERNAL\n"
+)
+SPARK_REPLIES = {
+    "parquet": "Provider: PARQUET\nLocation: {location}\nSchema: root\n |-- id: long (nullable = true)\n"
+    " |-- name: string (nullable = true)\n |-- price: decimal(15,2) (nullable = true)\n"
+    " |-- day: date (nullable = true)\n\n",
+    "csv": "Provider: CSV\nLocation: {location}\nSchema: root\n |-- _c0: string (nullable = true)\n\n",
+    "csv with options": "Provider: CSV\nLocation: {location}\nStorage Properties: [sep=|, header=true]\n"
+    "Schema: root\n |-- id: string (nullable = true)\n |-- name: string (nullable = true)\n\n",
+    "csv with columns": "Provider: CSV\nLocation: {location}\nStorage Properties: [delimiter=|]\n"
+    "Schema: root\n |-- id: integer (nullable = true)\n |-- name: string (nullable = true)\n"
+    " |-- tag: string (nullable = true)\n\n",
+    "other separator": "Provider: CSV\nLocation: {location}\nStorage Properties: [sep=;]\n"
+    "Schema: root\n |-- _c0: string (nullable = true)\n\n",
+    "other column type": "Provider: PARQUET\nLocation: {location}\nSchema: root\n |-- id: string (nullable = true)\n"
+    " |-- name: string (nullable = true)\n |-- price: decimal(15,2) (nullable = true)\n"
+    " |-- day: date (nullable = true)\n\n",
+    "added by the service": "Provider: PARQUET\nLocation: {location}\n"
+    "Storage Properties: [serialization.format=1]\nSchema: root\n |-- id: long (nullable = true)\n"
+    " |-- name: string (nullable = true)\n |-- price: decimal(15,2) (nullable = true)\n"
+    " |-- day: date (nullable = true)\n\n",
+}
+
+
+@pytest.mark.parametrize(
+    ("reply", "file_format", "kept"),
+    [
+        ("parquet", "parquet", True),
+        ("added by the service", "parquet", True),
+        ("other column type", "parquet", False),
+        ("csv", "csv", True),
+        ("csv with options", "csv", False),
+        ("csv with columns", "csv", False),
+        ("other separator", "csv", False),
+    ],
+)
+def test_spark_compares_columns_and_read_options(tmp_path, reply, file_format, kept) -> None:
+    import datetime
+    import decimal
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    source = tmp_path / "orders.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "id": pa.array([1], pa.int64()),
+                "name": ["a"],
+                "price": pa.array([decimal.Decimal("1.50")], pa.decimal128(15, 2)),
+                "day": [datetime.date(2020, 1, 1)],
+            }
+        ),
+        source,
+    )
+    platform = Spark(ObjectStore(), tmp_path)
+    location = "s3://elsewhere/orders/"
+    information = SPARK_REPLY_HEADER + SPARK_REPLIES[reply].format(location=location)
+    adapter = platform.adapter
+    adapter.execute_query = lambda *_, **__: {"status": "SUCCESS", "results": [{"information": information}]}
+    adapter._source_paths = lambda table: [source]
+
+    with contextlib.nullcontext() if kept else pytest.raises(ConfigurationError, match="orders"):
+        adapter.register_spark_tables(None, {"orders": location}, file_format)
+
+    assert platform.writes == []
+
+
+def test_clickhouse_reads_the_view_with_the_exact_name(tmp_path) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.tables["ORDERS"] = platform.tables["orders"]
+    platform.tables["orders"] = "SELECT id FROM finance.orders"
+    platform.writes = []
+
+    with pytest.raises(RuntimeError, match="will not replace.*orders"):
+        platform.load("first")
 
     assert platform.writes == []

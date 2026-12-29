@@ -248,10 +248,20 @@ class ExternalObjectGuardMixin:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
 
-    def refuse_to_replace_tables_or_views(self, connection: Any, table_names: Iterable[str]) -> None:
+    def refuse_to_replace_tables_or_views(self, connection: Any, table_names: Iterable[str]) -> dict[str, str]:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         self.refuse_views(name for name, kind in kinds.items() if kind == VIEW)
+        return kinds
+
+    def refuse_unreadable(self, kinds: Mapping[str, str], readable: Iterable[str]) -> None:
+        unreadable = sorted({name for name, kind in kinds.items() if kind == EXTERNAL_TABLE} - set(readable))
+        if unreadable:
+            raise self.external_refusal_error(
+                f"External mode cannot read the details of the existing {EXTERNAL_TABLE}(s) {', '.join(unreadable)}, "
+                "so no table was changed. Check your permissions, use another database or schema, or drop them "
+                "yourself."
+            )
 
     def refuse_real_tables(self, table_names: Iterable[str]) -> None:
         real = sorted(table_names)

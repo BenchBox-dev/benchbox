@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -66,16 +66,97 @@ def _text_lines(value: Any) -> Iterator[str]:
             yield from _text_lines(item)
 
 
-def _parse_table_details(rows: Any) -> dict[str, dict[str, str]]:
-    details: dict[str, dict[str, str]] = {}
-    current: dict[str, str] | None = None
+_DETAIL_KEYS = ("Type", "Location", "Provider", "Storage Properties", "Partition Columns")
+_SCHEMA_COLUMN = re.compile(r" \|-- (.+?): (\S+) \(nullable")
+_READ_OPTION_DEFAULTS = {
+    "charset": "utf-8",
+    "comment": "",
+    "delimiter": ",",
+    "encoding": "utf-8",
+    "escape": "\\",
+    "header": "false",
+    "multiline": "false",
+    "nullvalue": "",
+    "pathglobfilter": "",
+    "quote": '"',
+    "recursivefilelookup": "false",
+    "sep": ",",
+}
+_SPARK_TYPES = {
+    "int8": "byte",
+    "int16": "short",
+    "int32": "integer",
+    "int64": "long",
+    "float": "real",
+    "double": "double",
+    "bool": "boolean",
+    "string": "string",
+    "large_string": "string",
+    "binary": "binary",
+    "large_binary": "binary",
+}
+
+
+def _parse_table_details(rows: Any) -> dict[str, dict[str, Any]]:
+    details: dict[str, dict[str, Any]] = {}
+    current: dict[str, Any] | None = None
     for line in _text_lines(rows):
         key, _, value = line.partition(": ")
         if key == "Table":
             current = details.setdefault(value.strip().lower(), {})
-        elif current is not None and key in ("Type", "Location", "Provider"):
+        elif current is None:
+            continue
+        elif key in _DETAIL_KEYS:
             current.setdefault(key, value.strip())
+        elif column := _SCHEMA_COLUMN.match(line):
+            current.setdefault("Columns", []).append((column[1], column[2]))
     return details
+
+
+def _read_options(properties: str) -> str:
+    options = (
+        part.partition("=")[::2] for part in re.split(r", (?=[\w.]+=)", properties.removeprefix("[").removesuffix("]"))
+    )
+    return " ".join(
+        sorted(
+            f"{key.lower()}={value}"
+            for key, value in options
+            if key.lower() in _READ_OPTION_DEFAULTS and value.lower() != _READ_OPTION_DEFAULTS[key.lower()]
+        )
+    )
+
+
+def _spark_columns(details: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
+    partitions = set(re.findall(r"`([^`]*)`", details.get("Partition Columns", "")))
+    return tuple(
+        (name, "real" if kind == "float" else kind)
+        for name, kind in details.get("Columns", [])
+        if name not in partitions
+    )
+
+
+def _spark_type(arrow_type: Any) -> str:
+    import pyarrow as pa
+
+    if pa.types.is_dictionary(arrow_type):
+        arrow_type = arrow_type.value_type
+    if pa.types.is_decimal(arrow_type):
+        return f"decimal({arrow_type.precision},{arrow_type.scale})"
+    if pa.types.is_date(arrow_type):
+        return "date"
+    if pa.types.is_timestamp(arrow_type):
+        return "timestamp"
+    return _SPARK_TYPES.get(str(arrow_type), "")
+
+
+def _parquet_source_columns(sources: Iterable[Path]) -> tuple[tuple[str, str], ...]:
+    for source in sources:
+        for path in sorted(source.rglob("*.parquet")) if source.is_dir() else [source]:
+            if path.suffix == ".parquet" and not path.name.startswith((".", "_")) and path.is_file():
+                import pyarrow.parquet as pq
+
+                return tuple((field.name, _spark_type(field.type)) for field in pq.read_schema(path))
+    return ()
 
 
 def _location_key(location: str) -> tuple[str, str, str]:
@@ -92,6 +173,7 @@ def _in_scheme_of(location: str, uri: str) -> str:
 class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
     external_refusal_error = ConfigurationError
     _external_plan: tuple[dict[str, str], dict[str, str]] | None = None
+    _source_paths: Callable[[str], list[Path]] | None = None
 
     def _load_staged_tables(
         self, benchmark: Any, connection: Any, data_dir: Path, file_format: str, table_format: str
@@ -123,6 +205,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         self._refuse_unreadable_sources(source_dir, tables, file_format, table_format.lower(), data_files)
         benchmark_name = getattr(benchmark, "name", None) or type(benchmark).__name__
         self._external_plan = None
+        self._source_paths = lambda table: self._table_source_paths(source_dir, table, file_format, data_files)
 
         def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:
             self._external_plan = (dict(uris), self._plan_spark_tables(connection, uris, table_format, benchmark_name))
@@ -141,16 +224,25 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
 
     @staticmethod
+    def _table_source_paths(
+        source_dir: Path,
+        table: str,
+        file_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> list[Path]:
+        if data_files is None:
+            return resolve_table_source_files(source_dir, table, file_format)
+        entry = data_files.get(table) or []
+        return [Path(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)]
+
     def _table_source_formats(
+        self,
         source_dir: Path,
         table: str,
         file_format: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
     ) -> set[str]:
-        if data_files is None:
-            return _source_formats(resolve_table_source_files(source_dir, table, file_format))
-        entry = data_files.get(table) or []
-        return _source_formats(map(Path, [entry] if isinstance(entry, (str, Path)) else entry))
+        return _source_formats(self._table_source_paths(source_dir, table, file_format, data_files))
 
     def _refuse_unreadable_sources(
         self,
@@ -238,17 +330,34 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
                 f"Refusing to replace table(s) that are not external: {', '.join(refused)}. "
                 "Dropping them could delete their data; drop or rename them, or use another database."
             )
-        requested = {table: ExternalDefinition(uri, file_format) for table, uri in table_uris.items()}
         found = {
             table: ExternalDefinition(
-                _in_scheme_of(details.get("Location", ""), table_uris[table]), details.get("Provider", "")
+                _in_scheme_of(details.get("Location", ""), table_uris[table]),
+                details.get("Provider", ""),
+                _spark_columns(details),
+                _read_options(details.get("Storage Properties", "")),
             )
             for table, details in current.items()
+        }
+        requested = {
+            table: ExternalDefinition(uri, file_format, self._registered_columns(table, file_format, found.get(table)))
+            for table, uri in table_uris.items()
         }
         manifests = self._upload_manifests()
         if any(not found[table].matches(requested[table]) for table in found):
             benchmark = benchmark or self._requested_benchmark(manifests, table_uris)
         return self.plan_external_tables(requested, found, benchmark=benchmark or "", manifests=manifests)
+
+    def _registered_columns(
+        self, table: str, file_format: str, existing: ExternalDefinition | None
+    ) -> tuple[tuple[str, str], ...]:
+        if existing is None:
+            return ()
+        if file_format.lower() == "csv":
+            return tuple((f"_c{index}", "string") for index in range(len(existing.columns)))
+        if file_format.lower() != "parquet" or self._source_paths is None:
+            return ()
+        return _parquet_source_columns(self._source_paths(table))
 
     def _registration_database(self) -> str:
         return getattr(self, "database", "") or ""
@@ -257,7 +366,13 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         scope = f" IN {database}" if database else ""
         statement = f"SHOW TABLE EXTENDED{scope} LIKE '{'|'.join(tables)}'"
         try:
-            return _parse_table_details(self._query_table_details(connection, statement))
+            rows = self._query_table_details(connection, statement)
+            if rows is None:
+                raise ValueError("the lookup returned no result")
+            details = _parse_table_details(rows)
+            if rows and not details:
+                raise ValueError(f"no table entry can be read from the lookup result: {str(rows)[:200]}")
+            return details
         except Exception as e:
             raise ConfigurationError(f"Cannot list the existing tables, so no table was changed: {e}") from e
 
@@ -265,7 +380,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
         result = self.execute_query(connection, statement, query_id="spark-table-lookup")
         if result.get("status") != "SUCCESS":
             raise RuntimeError(result.get("error") or result.get("status"))
-        return result.get("results") or []
+        return result.get("results")
 
     def _count_registered_tables(self, connection: Any, tables: list[str]) -> dict[str, int]:
         table_stats: dict[str, int] = {}

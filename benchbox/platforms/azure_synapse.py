@@ -1001,8 +1001,9 @@ class AzureSynapseAdapter(PlatformAdapter):
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
             files = self._select_external_sources(benchmark, data_source.tables)
-            self.refuse_to_replace_tables_or_views(connection, data_source.tables)
+            kinds = self.refuse_to_replace_tables_or_views(connection, data_source.tables)
             existing = self._existing_external_tables(cursor, {name.lower() for name in data_source.tables})
+            self.refuse_unreadable(kinds, existing)
             actions: dict[str, str] = {}
 
             def plan_before_upload(uris: dict[str, str], _: dict[str, str]) -> None:

@@ -578,7 +578,7 @@ def _synapse(paths: list[Any]) -> Any:
         schema="dbo",
         container="c",
         storage_path="p",
-        refuse_to_replace_tables_or_views=lambda *_: None,
+        refuse_to_replace_tables_or_views=lambda *_: {},
         _existing_external_tables=lambda *_: {},
         storage_account="a",
         storage_credential="credential",

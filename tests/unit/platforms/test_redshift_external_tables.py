@@ -752,3 +752,15 @@ def test_create_repoints_an_iceberg_table_whose_metadata_location_is_stale(creat
 
     assert creating.glue.updates == ["orders"]
     assert creating.glue.tables["orders"]["Parameters"]["metadata_location"] == current
+
+
+def test_create_registers_nothing_when_the_second_table_has_no_columns(creating, tmp_path):
+    tables = {name: [_parquet(tmp_path / name, 17)] for name in ("lineitem", "orders")}
+    benchmark = Orders(tables)
+    columns = benchmark.get_schema()["orders"]
+    benchmark.get_schema = lambda: {"lineitem": columns}
+
+    with pytest.raises(ValueError, match="orders"):
+        creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
+
+    assert creating.session.catalog == {}

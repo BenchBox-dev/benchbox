@@ -9,7 +9,7 @@ import os
 import posixpath
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
@@ -55,6 +55,15 @@ _FILE_VIEW_QUERY = re.compile(
     r"SELECT\s+\*\s+FROM\s+(s3|gcs|iceberg)\('((?:\\.|[^'\\])*)'((?:'(?:\\.|[^'\\])*'|[^()'])*)\)", re.IGNORECASE
 )
 _VIEW_ARGUMENT = re.compile(r"'(?:\\.|[^'\\])*'|[^,\s]+")
+
+
+def _by_table_name(rows: Iterable[tuple[str, Any]], names: set[str]) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    for name, value in rows:
+        key = name.lower()
+        if key in names and (key not in found or name == key):
+            found[key] = value
+    return found
 
 
 class ClickHouseCloudAdapter(ClickHouseAdapter):
@@ -641,9 +650,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         rows = connection.execute(
             "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
         )
-        for name, query in rows:
-            if name.lower() not in views:
-                continue
+        for key, query in _by_table_name(rows, views).items():
             match = _FILE_VIEW_QUERY.fullmatch(query.strip())
             url = match[2].replace("https://storage.googleapis.com/", "gs://") if match else ""
             arguments = _VIEW_ARGUMENT.findall(match[3]) if match else []
@@ -655,14 +662,14 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 and arguments[2:] == ([] if function == "iceberg" else ["'Parquet'"])
             )
             file_format = ("iceberg" if function == "iceberg" else "parquet") if written else ""
-            found[name.lower()] = ExternalDefinition(url, file_format)
+            found[key] = ExternalDefinition(url, file_format)
             if written and any(item != "''" for item in credentials):
-                credentialed.add(name.lower())
+                credentialed.add(key)
         return found, credentialed
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
-        return {name.lower(): VIEW if engine == "View" else TABLE for name, engine in rows if name.lower() in names}
+        return {name: VIEW if engine == "View" else TABLE for name, engine in _by_table_name(rows, names).items()}
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:
         from benchbox.platforms.base.data_loading import resolve_adapter_data_source

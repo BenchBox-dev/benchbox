@@ -1308,6 +1308,7 @@ class SnowflakeAdapter(PlatformAdapter):
                         found[name.lower()] = ExternalDefinition("", "iceberg")
                         if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
                             marks[name.lower()] = (marked[1], marked[2])
+            self.refuse_unreadable(kinds, found.keys() | marks.keys())
             return found, marks
         finally:
             cursor.close()
@@ -1489,9 +1490,8 @@ class SnowflakeAdapter(PlatformAdapter):
         columns: list[tuple[str, str, str]],
     ) -> None:
         source = f"{location} (FILE_FORMAT => '{self.schema}.{_INFER_FILE_FORMAT}')"
-        cursor.execute(f"SELECT COUNT(*) FROM {source}")
-        row = cursor.fetchone()
-        if not (row and row[0]):
+        cursor.execute(f"SELECT 1 FROM {source} LIMIT 1")
+        if not cursor.fetchone():
             self._refuse_empty_external_table(table_name, staged_location, file_paths)
         staged = [(name, column_type, f"$1:{value.partition(':')[2]}") for name, column_type, value in columns]
         self._refuse_numeric_dates(cursor, table_name, staged, source)
