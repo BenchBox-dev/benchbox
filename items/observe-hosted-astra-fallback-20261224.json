@@ -8,6 +8,17 @@
   ],
   "blocked_reason": "Waits for a real Claude quota outage during a hosted review. Unblock when a review in any of the four repositories is answered by gpt-6.3 Astra, or stalls for lack of quota.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:37:31Z",
+      "session": "1f1444243cfd439bbeee944ece5f419b",
+      "source": "Joe, 29 December 2026, in chat: \"yes to all, proceed\", answering the proposal to replace natural-incident requirements with controlled verification.",
+      "text": "Injected provider failures replace the wait for a real outage: an isolated proxy returns quota errors for Claude while the pinned omp, the hosted settings and real Astra are used. Includes a quality and cost comparison. The live gateway and chains are not changed. Natural outages become extra evidence, not a condition for closing."
+    }
+  ],
   "description": "Astra is the first backup for the three largest review sizes in all four repositories. It has answered direct requests, and Theseus's move to the next provider is tested, but no hosted review has used it in a real quota outage. An early local trial also found that Astra at medium effort missed one known disputed finding.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5255",
@@ -29,6 +40,14 @@
       "op": "update",
       "op_id": "fc2f925a0aa64df0ab9828ea3663eda7",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:37:31Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d5b1ddc33c1746049f441ab1a6a8e0eb",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
 }
