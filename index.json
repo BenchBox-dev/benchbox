@@ -50631,7 +50631,8 @@
     "native-part-generator-options-20261228": {
       "claim": null,
       "needs": [
-        "datagen-part-set-extensions-decision-20261220"
+        "datagen-part-set-extensions-decision-20261220",
+        "native-part-choices-20261229"
       ],
       "priority": "high",
       "status": "open",
