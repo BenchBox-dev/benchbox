@@ -46,6 +46,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-29, answer to a blocking question form",
       "text": "Keep pandas' own grouping for exact money, so results stay a true measure of pandas. State in the docs that exact money makes it slower. Do not send decimal sums to PyArrow's grouping. Measured on 200,000 rows and one sum: 772 ms against 9.7 ms for floats with 20,000 groups, and 9.5 ms against 2.0 ms with 24 groups."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T23:27:56Z",
+      "session": "624ffc2b23294aeaaae6413a0aea32cc",
+      "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
+      "text": "Keep the grouped sum that pandas and Dask provide, although exact money makes TPC-H about five to six times slower there. State the slowdown and its figures in the release notes. Do not switch to the Arrow sum."
     }
   ],
   "deferrals": [
@@ -186,6 +195,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "423d1bd7f1ef4fbd8e120a9c92d78384",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T23:27:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b51406835ae74777bed6d01fd754b478",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
