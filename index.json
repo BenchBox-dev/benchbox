@@ -72529,6 +72529,15 @@
       "status": "done",
       "title": "Set HOSTNAME for the local Trino stack so it starts under mocker"
     },
+    "trino-plan-grouping-sets-not-compared-20261229": {
+      "claim": null,
+      "needs": [
+        "plan-differences-reported-as-identical-20261229"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compare grouping sets in Trino query plans"
+    },
     "trino-platform-adapter": {
       "claim": null,
       "needs": [],

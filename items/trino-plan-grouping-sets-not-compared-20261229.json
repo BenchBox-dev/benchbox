@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Changing the grouping sets makes two Trino plans compare as different (test; fails before the fix).",
+    "The same query captured twice still compares as identical.",
+    "Presto is checked and either fixed or recorded as not affected.",
+    "The changelog names the engines whose fingerprints change."
+  ],
+  "description": "Trino prints ROLLUP, CUBE and GROUPING SETS on its GroupId operator, in the \"symbols\" descriptor field. The Presto and Trino plan parser does not read that field, so plans that differ only in their grouping sets compare as identical. Seen on a live local Trino 484: ROLLUP(k,g) against GROUPING SETS((k,g),(g)), and CUBE(k,g) against ROLLUP(k,g). Presto was not checked. The fix changes fingerprints for affected Trino-family plans.",
+  "links": [
+    "benchbox/core/query_plans/parsers/presto_trino.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T20:44:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a5b52ac482e4440aa075f0284fc3596c",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}
