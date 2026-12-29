@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Verify all sizes, codecs, legacy cache handling and upsert prices with a boundary value and exact values read from files."
   ],
-  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nPR #5533 updated to 73cdaadd68. Automatic bulk generation now warns on missing or conflicting ownership and still publishes the base manifest. Explicit generation refuses without touching old files. Local 60 passed on the final patch, Windows ratchet lowered; hosted review and slow tests pending.\n\nUpdated #5533 d9f8dd79f5: 579 focused passed, then all four slow scale/receipt checks passed under the host lock. All sizes, codecs and upserts, redirected destinations, corrupt later shards, foreign sidecars, partial moves and hard interruption are covered. Independent re-review SHIP. Replied to and resolved D4, D11 and D12; hosted review and required checks still apply.\n\n#5533 e9c0cf28cf addressed D21–26; local 9af82b4c3a fixes D28/29, 513 passes. Await generator-volume 162180103805 for D27, then update both SF1 baselines and companion page before pushing.",
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nPR #5533 updated to 73cdaadd68. Automatic bulk generation now warns on missing or conflicting ownership and still publishes the base manifest. Explicit generation refuses without touching old files. Local 60 passed on the final patch, Windows ratchet lowered; hosted review and slow tests pending.\n\nUpdated #5533 d9f8dd79f5: 579 focused passed, then all four slow scale/receipt checks passed under the host lock. All sizes, codecs and upserts, redirected destinations, corrupt later shards, foreign sidecars, partial moves and hard interruption are covered. Independent re-review SHIP. Replied to and resolved D4, D11 and D12; hosted review and required checks still apply.\n\n#5533 5040f070f5 includes 041c31ad11. D21–29 addressed; 513 tests plus 79 measurement tests passed. SF1 hosted 162180103805: 1457725304 bytes each with unchanged tolerance; companion size page in benchbox-site. Recheck hosted CI and review.",
   "description": "Bulk Parquet stores o_totalprice as DOUBLE. Use the declared decimal price through every codec. Do not adopt unrelated files or a stale float cache.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
   "sessions": [
     {
@@ -129,6 +129,14 @@
       "generation": "f4dcddb513734f23bbc6daa1b0ae6fc2",
       "op": "release",
       "op_id": "9865f724b05a4df1b4b96961b62efb7f",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T02:08:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f704cdac0cd94a118c9a071908f2013e",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
