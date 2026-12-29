@@ -21,8 +21,8 @@ Configure each cloud environment once:
 | `BENCHBOX_EPHEMERAL_CLONE` | `1` |
 | `BENCHBOX_GIT_NAME` | The human commit author's name |
 | `BENCHBOX_GIT_EMAIL` | The human commit author's email |
-| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
-| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier |
+| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. For the review gateway, also install `tailscale` and `tailscaled`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
+| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier. A setup script that downloads the `uv` or Tailscale installer also needs the root domains `astral.sh` and `tailscale.com`; list them separately, because a wildcard entry may not cover its root |
 | `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:review-ci` nodes (reusable, ephemeral, pre-approved, tagged) |
 | `REVIEW_GATEWAY_URL` | Optional. The gateway's tailnet URL |
 | `REVIEW_CLOUD_GATEWAY_TOKEN` | Optional. The token of the `review-cloud` gateway client |
@@ -32,6 +32,10 @@ Set the `BENCHBOX_*` rows as environment variables, not secrets, so they stay
 visible to every command and Git hook in the session. `TS_AUTHKEY`,
 `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are credentials: never
 print, log, commit or paste their values anywhere.
+
+In Codex Cloud, leave the environment's own Tailscale VPN setting off.
+`scripts/cloud_gateway.sh` starts its own `tailscaled` from `TS_AUTHKEY`, so
+the setting would add a second tailnet connection that the script does not use.
 
 The `node` range comes from a dependency of the markdownlint pre-commit hook;
 an older `node` makes that hook fail to install. `make cloud-bootstrap` refuses
