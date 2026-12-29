@@ -1,13 +1,88 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+import benchbox.platforms.postgresql as postgresql_module
+from benchbox import ReadPrimitives
+from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
+from benchbox.platforms.cedardb import CedarDBAdapter
 from benchbox.platforms.clickhouse.query_rewrites import rewrite_query_for_clickhouse
+from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
+from benchbox.platforms.pg_mooncake import PgMooncakeAdapter
+from benchbox.platforms.postgresql import PostgreSQLAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "firebolt", "cedardb", "pg_duckdb", "pg_mooncake"])
+def test_decimal_arithmetic_refuses_unsupported_dialects(dialect, tmp_path):
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    with pytest.raises(QuerySkippedError, match="no exact DECIMAL"):
+        benchmark.translate_query("decimal_arithmetic", dialect)
+    queries = benchmark.get_queries(dialect=dialect)
+    assert "decimal_arithmetic" not in queries
+    assert "count_star" in queries
+
+
+@pytest.mark.parametrize("platform", ["CedarDB", "pg_duckdb", "pg_mooncake"])
+def test_postgres_dialect_does_not_bypass_exact_decimal_platform_gate(platform, tmp_path):
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    assert "decimal_arithmetic" in benchmark.get_queries(dialect="postgres")
+    assert "decimal_arithmetic" in benchmark.get_platform_skip_queries(platform)
+    assert "decimal_arithmetic" not in benchmark.get_platform_skip_queries("PostgreSQL")
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "denied"),
+    [(PostgreSQLAdapter, False), (CedarDBAdapter, True), (PgDuckDBAdapter, True), (PgMooncakeAdapter, True)],
+)
+@pytest.mark.parametrize("stream", [False, True])
+def test_read_primitives_exact_decimal_direct_dispatch(adapter_class, denied, stream, monkeypatch, tmp_path):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = ("1",)
+    cursor.fetchall.return_value = []
+    connection = type("Connection", (SimpleNamespace,), {"__module__": "psycopg"})(
+        cursor=Mock(return_value=cursor), execute=Mock(return_value=cursor), commit=Mock(), rollback=Mock()
+    )
+    psycopg = Mock(__version__="3.1.0")
+    psycopg.connect.return_value = connection
+    monkeypatch.setattr(postgresql_module, "psycopg", psycopg)
+    adapter = adapter_class()
+    with (
+        patch.object(adapter, "handle_existing_database"),
+        patch.object(adapter, "check_server_database_exists", return_value=True),
+    ):
+        direct = adapter.new_stream_connection(None) if stream else adapter.create_connection()
+    connection.cursor.reset_mock()
+
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+    query_id = "decimal_arithmetic"
+    if denied:
+        reason = f"dialect '{adapter.platform_name}': no exact DECIMAL"
+        with pytest.raises(QuerySkippedError, match=reason):
+            benchmark.execute_query(query_id, direct)
+        report = benchmark.run_benchmark(direct, [query_id])["queries"][query_id]
+        assert report["sql_text"] is None
+        assert not report["iterations"][0]["success"]
+        assert reason in report["iterations"][0]["error"]
+        connection.execute.assert_not_called()
+        connection.cursor.assert_not_called()
+    else:
+        expected_sql = benchmark.translate_query(query_id, "postgres")
+        benchmark.execute_query(query_id, direct)
+        connection.execute.assert_called_once_with(expected_sql)
+        connection.execute.reset_mock()
+        report = benchmark.run_benchmark(direct, [query_id])["queries"][query_id]
+        assert report["iterations"][0]["success"], report["iterations"]
+        assert report["sql_text"] == expected_sql
+        connection.execute.assert_called_once_with(expected_sql)
 
 
 def _variant(tmp_path, query_id, dialect):
