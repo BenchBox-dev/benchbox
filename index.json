@@ -43241,7 +43241,7 @@
         "result-identity-includes-table-mode-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Rank external results separately in Explorer"
     },
     "explorer-facet-model-environment-contract-refactor": {

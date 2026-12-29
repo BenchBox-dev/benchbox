@@ -5,6 +5,7 @@
     "Published native rankings are unchanged.",
     "Unavailable scan and cost figures are shown as unavailable, not as zero."
   ],
+  "blocked_reason": "Waits for PR 5501, which adds Explorer read model 26 (money representation). External ranking then becomes read model 27; the owner of 5501 has agreed to leave 27 free and will send the merge commit.",
   "context": "Recorded as not proven when redshift-trust-results closed.\n\n2026-12-26 local check. Explorer a5c0b860, core 59b017a6d9, two synthetic DuckDB TPC-H SF0.01 bundles (tbl external and native), local build only. Result: the external run is ranked beside the native one with no label. Both are in cohort tpch-sf0.01-power, both ranking eligible, same variant label DuckDB. Compare shows a Same ranking badge and says native is 33 times better. Medians pool the two. The bundle JSON holds table_mode and external_format; results.duckdb has no column for either. Cost shows as unavailable, not zero; no scan field is shown at all. No published bundle has table_mode, so nothing public is wrong today. Smallest label fix is in core: published_variant_id in benchbox/core/results/execution_variant.py and variant_label in _project/scripts/explorer_pipeline/models.py. Unranking also needs an exclusion in models.py and wording in the site's displayEligibility.ts. Not checked: Parquet external, static result pages, Open local result.\n\n2026-12-27: core half is ready on local branch feat/explorer-external-ranking (41212fca6a), stacked on PR 5410: read model 26 adds table_mode and external_format; version 25 stays the default and leaves external results out. All 684 published bundles give identical rows before and after. Order: core PR, site PR, then a small core PR that makes 26 the default. Open point, needed only before an external result is published: results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. Counting them separately would hold back the first external results until three exist.\n\n2026-12-27: site half ready on local branch feat/explorer-external-ranking in benchbox-site (7a34dfce4e); core branch rebased to 34371f4f5d and the default switch is on feat/explorer-read-model-26-default (eb0e71f3a1). Browser check: 10 version 25 pages identical to next; external ranking, labels and mixed comparison checked with synthetic runs. Order: PR 5410, core branch, site PR, site deployment, default switch.\n\n2026-12-29: Explorer read model 26 is now used for money representation (site commit 08024ffa, core branch feat/exact-result-storage-and-digests). External ranking must move to version 27 and build on that change after it merges.",
   "decisions": [
     {
@@ -154,6 +155,14 @@
       "generation": "9615721c95824754bffb1697424d82d8",
       "op": "release",
       "op_id": "cbb0b2c69d664f9ea1b9e5094b7a2d5f",
+      "session_id": "df74724433f64ce08425baf59bcf66f1"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-29T13:56:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "232963086e9549898e491d120fab3798",
       "session_id": "df74724433f64ce08425baf59bcf66f1"
     }
   ]
