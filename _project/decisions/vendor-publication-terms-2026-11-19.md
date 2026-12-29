@@ -240,5 +240,8 @@ benchmark clauses were read again on that day.
   same version number as a release, so the version alone does not say which
   code ran: for three private BigQuery results, release 0.6.0 regenerates 214
   of 219 queries and the commit actually used regenerates all 219. Putting the
-  query text in each bundle was rejected.
+  query text in each bundle was rejected. Results made before BenchBox recorded
+  its build are accepted when the submitter declares a released version. The
+  recorded value shows how BenchBox was installed; it does not prove which code
+  ran.
 - **Earlier results.** No new decision. The answer to question 3 above stands.

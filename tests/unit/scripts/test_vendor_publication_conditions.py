@@ -11,6 +11,7 @@ from benchbox.validation.bundle import (
     VENDOR_STATUS_INCOMPLETE,
     VENDOR_STATUS_NOT_APPLICABLE,
     VENDOR_STATUS_PRE_POLICY,
+    bundle_benchbox_build,
     evaluate_vendor_conditions,
     vendor_platform_key,
     vendor_publication_status,
@@ -217,6 +218,21 @@ class TestMandatoryFieldsAfterCutoff:
         )
         assert len(errors) == 1
         assert "released BenchBox version" in errors[0]
+
+    @pytest.mark.parametrize(
+        ("bundle", "accepted"),
+        [
+            ({"result_schema_version": "2.14"}, True),
+            ({"result_schema_version": "2.17"}, False),
+            ({"result_schema_version": "2.17", "execution": {"benchbox_build": "development"}}, False),
+            ({"result_schema_version": "2.17", "execution": {"benchbox_build": "release"}}, True),
+        ],
+        ids=["predates-recording", "field-removed", "development", "release"],
+    )
+    def test_released_build_declaration_counts_only_for_results_that_could_not_record_it(self, bundle, accepted):
+        manifest = complete("bigquery", submitted_at=POST_CUTOFF, released_build=True)
+        manifest[BUNDLE_BENCHBOX_BUILD_KEY] = bundle_benchbox_build(bundle)
+        assert (evaluate_vendor_conditions(manifest)[0] == []) == accepted
 
     def test_build_not_checked_on_other_platforms_or_pre_policy_results(self):
         assert evaluate_vendor_conditions({"platform": "duckdb", BUNDLE_BENCHBOX_BUILD_KEY: "development"})[0] == []
