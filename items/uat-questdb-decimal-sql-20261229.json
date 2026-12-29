@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners.",
+    "Fix through supported translator or adapter contracts with focused regression cases and reviewed changes. Escalate external fork or release dependencies. Confirm real QuestDB and fresh scheduled results on all nine workloads."
+  ],
+  "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Classify Q8 and Q14 DOUBLE times DECIMAL(19,18), precision overflow, percentile, update and other SQL failures. Separate #5506, #5538 and SQLGlot upstream. No broad cast, skip, SQL text substitution, custom dialect forks or weaker validation.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52420010292"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T01:54:53Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "461bbf1a28d544729d261ab0fd483954",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}
