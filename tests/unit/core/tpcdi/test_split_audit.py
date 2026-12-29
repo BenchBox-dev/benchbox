@@ -13,7 +13,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import SPLIT_AUDIT_MODIFICATION, profile_for
 from benchbox.utils.dialect_utils import union_branch_texts
 
-pytestmark = [pytest.mark.unit, pytest.mark.medium]
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def test_split_audit_checks_are_the_verbatim_parts_of_the_single_statement():
