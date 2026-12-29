@@ -589,6 +589,24 @@ def test_external_reader_keeps_its_snapshot_without_a_local_manifest(
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("empty", [[], {"formats": {}}, {"formats": {"delta": []}}])
+def test_empty_manifest_inventory_preserves_recorded_generations(tmp_path: Path, empty: Any) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "organized/delta/run/customer"
+    folder.mkdir(parents=True)
+    member = folder / "data.parquet"
+    member.write_bytes(b"original")
+    publication.record_generation(tmp_path, folder, [member.name])
+    record = tmp_path / SUPERSEDED_TABLES_FILENAME
+    previous = record.read_bytes()
+    path = tmp_path / MANIFEST_FILENAME
+    path.write_text(json.dumps({"tables": {"customer": empty}}), encoding="utf-8")
+    publication.remove_superseded_tables(tmp_path)
+    assert member.read_bytes() == b"original"
+    assert record.read_bytes() == previous
+
+
 @pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member", "case", "case-member"])
 def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str) -> None:
     from benchbox.utils.organized_publication import record_generation, remove_superseded_tables

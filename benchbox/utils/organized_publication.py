@@ -1481,18 +1481,19 @@ def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | N
         manifest = _read_json(path)
     if not isinstance(manifest.get("tables"), dict) or not manifest["tables"]:
         raise _unowned_file_error(path)
-    entries = file_entries(manifest, None)
-    if not entries:
-        raise _unowned_file_error(path)
     listed = set()
-    for entry in entries:
+    has_entries = False
+    for entry in file_entries(manifest, None):
+        has_entries = True
         names = [entry["path"]]
         if (entry.get("metadata") or {}).get("directory_files") is not None:
             names.extend(recorded_entry_files(entry))
         for name in names:
             if (relative := _listed_path(root, name)) is not None:
                 listed.add(relative)
-    if any(part.casefold().startswith(".benchbox-retiring-") for item in listed for part in item.parts):
+    if not has_entries or any(
+        part.casefold().startswith(".benchbox-retiring-") for item in listed for part in item.parts
+    ):
         raise _unowned_file_error(path)
     return listed
 
