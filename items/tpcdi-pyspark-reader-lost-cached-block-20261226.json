@@ -5,7 +5,7 @@
     "The fix is merged, or an engine fault is recorded with the owner decision and the upstream issue.",
     "The reader test passes without a retry, a tolerance or a setting used only for TPC-DI."
   ],
-  "context": "2026-12-26: Spark 4.2.0 block-manager race proven by a pure PySpark repro (55 errors in 26,275 reads, 0 wrong counts). That the lost block is Delta snapshot state is inferred: no Delta loop reproduced it. Rejected: turning off Delta snapshot caching (TPC-H SF1 on Delta about 43 s to 135 s per power iteration, and an internal setting); reading from a second Spark application (needs a shared catalog and two writers on one local Delta table). v0.6.1 lists it as a known limitation (#5398). Left: the upstream Spark report, which needs the owner's Apache account.\n\nDecision 4 supersedes the earlier note about an upstream report: do not file a Spark issue. Per decision 3, #5417 may merge only after the v0.6.1 tag, not just the release branch cut. #5398 remains the release disposition. Pure Spark control 51992600277: 40/31925 failed reads for local[4], 0/32191 for local[4,4]; not proof of eliminating the Delta race. TPC-H SF1 control 51996233860 showed no material penalty.\n\nHeld for actual v0.6.1 tag, not release branch cut. Local #5417 at 5e7070a224 preserves explicit masters and default local retry policy. 499 focused tests passed, one skipped. A real local Spark task failed once and retried successfully; per-run counters reset and an unavailable count stays not_captured. This does not reproduce the lost-block race. Keep known-limitation text. Require real retry evidence, current digest acceptance and unchanged output before closing.",
+  "context": "2026-12-26: Spark 4.2.0 block-manager race proven by a pure PySpark repro (55 errors in 26,275 reads, 0 wrong counts). That the lost block is Delta snapshot state is inferred: no Delta loop reproduced it. Rejected: turning off Delta snapshot caching (TPC-H SF1 on Delta about 43 s to 135 s per power iteration, and an internal setting); reading from a second Spark application (needs a shared catalog and two writers on one local Delta table). v0.6.1 lists it as a known limitation (#5398). Left: the upstream Spark report, which needs the owner's Apache account.\n\nDecision 4 supersedes the earlier note about an upstream report: do not file a Spark issue. Per decision 3, #5417 may merge only after the v0.6.1 tag, not just the release branch cut. #5398 remains the release disposition. Pure Spark control 51992600277: 40/31925 failed reads for local[4], 0/32191 for local[4,4]; not proof of eliminating the Delta race. TPC-H SF1 control 51996233860 showed no material penalty.\n\nHeld for actual v0.6.1 tag, not release branch cut. Local #5417 at 5e7070a224 preserves explicit masters and default local retry policy. 499 focused tests passed, one skipped. A real local Spark task failed once and retried successfully; per-run counters reset and an unavailable count stays not_captured. This does not reproduce the lost-block race. Keep known-limitation text. Require real retry evidence, current digest acceptance and unchanged output before closing.\n\nLocal fix/tpcdi-spark-attempt-reporting based on 5e7070a224: failed attempts are not necessarily retries, remote sessions have no local counter, and empty or regressing snapshots are unavailable, not zero. Integration with #5417 remains post-tag. 299 non-JVM unit and caller checks passed; real fail-once proof separately subject to heavy admission. No hosted evidence or digest acceptance for this tree.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -125,6 +125,14 @@
       "generation": "087c67a1bf554c509667dff326963af3",
       "op": "take",
       "op_id": "b22fd69bfdfe4a0d83d847c8bdd44833",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T02:16:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8e48f85e67104346be859eb4768c062f",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
