@@ -28410,9 +28410,9 @@
     },
     "athena-spark-counts-printed-lines-20261227": {
       "claim": {
-        "expires_at": "2026-12-28T05:02:48Z",
-        "generation": "f6f330cdd4fc49c1a16bd3493d0e5262",
-        "renewals": 1,
+        "expires_at": "2026-12-30T13:54:21Z",
+        "generation": "9a95e3ef2cf04cf28cafe4f1a6dd07d6",
+        "renewals": 0,
         "worker": "external-tables-ci"
       },
       "needs": [
