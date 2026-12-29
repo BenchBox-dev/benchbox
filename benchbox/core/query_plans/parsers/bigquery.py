@@ -16,7 +16,7 @@ from benchbox.core.results.query_plan_models import (
 
 logger = logging.getLogger(__name__)
 
-_STAGE_PREFIX_RE = re.compile(r"^S\d+:\s*", re.IGNORECASE)
+_STAGE_PREFIX_RE = re.compile(r"^S([0-9A-F]+):\s*", re.IGNORECASE)
 _STAGE_OUTPUT_PREFIX = "__stage"
 _VARIABLE_RE = re.compile(r"\$\d+")
 _STAGE_OPERATIONS = frozenset(
@@ -184,15 +184,27 @@ class BigQueryQueryPlanParser(QueryPlanParser):
     def _apply_steps(
         self, steps: list[_StageStep], stage_inputs: list[tuple[str | None, LogicalOperator]]
     ) -> LogicalOperator | None:
-        read = {step.fields.get("table_name") for step in steps} - {None}
+        read = {
+            table
+            for step in steps
+            if (table := step.fields.get("table_name")) and table.startswith(_STAGE_OUTPUT_PREFIX)
+        }
+        if len(read) == len(stage_inputs) == 1 and stage_inputs[0][0] is None:
+            stage_inputs = [(next(iter(read)), stage_inputs[0][1])]
         unread = {output: operator for output, operator in stage_inputs if output in read}
         pending = [_StepInput(operator, set()) for output, operator in stage_inputs if output not in read]
         joins_left = sum(step.logical_type == LogicalOperatorType.JOIN for step in steps)
         root = None
         for step in steps:
             is_scan = step.logical_type == LogicalOperatorType.SCAN
-            if is_scan and step.fields["table_name"].startswith(_STAGE_OUTPUT_PREFIX):
-                if operator := unread.pop(step.fields["table_name"], None):
+            if is_scan and step.fields["table_name"] in read:
+                operator = unread.pop(step.fields["table_name"], None)
+                if "projection_expressions" in step.fields or "filter_expressions" in step.fields:
+                    if operator is None:
+                        raise ValueError("BigQuery READ expressions have no unique input stage")
+                    operator = self._stage_read(step, operator)
+                    root = operator
+                if operator is not None:
                     pending.append(_StepInput(operator, step.variables))
                 continue
             joins_left -= step.logical_type == LogicalOperatorType.JOIN
@@ -211,6 +223,17 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             root.children = [*(item.operator for item in pending if item.operator is not root), *root.children]
         return root
 
+    def _stage_read(self, step: _StageStep, source: LogicalOperator) -> LogicalOperator:
+        return self._create_logical_operator(
+            operator_type=LogicalOperatorType.PROJECT
+            if "projection_expressions" in step.fields
+            else LogicalOperatorType.FILTER,
+            children=[source],
+            physical_operator=self._create_physical_operator(step.kind, properties={}, platform_metadata={}),
+            filter_expressions=step.fields.get("filter_expressions"),
+            projection_expressions=step.fields.get("projection_expressions"),
+        )
+
     @staticmethod
     def _step_inputs(step: _StageStep, pending: list[_StepInput], joins_left: int) -> list[int]:
         indexes = list(range(len(pending)))
@@ -226,6 +249,8 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         for substep in cls._collect_substeps(stage):
             if match := re.search(r"\bTO\s+(__stage\w+)", substep):
                 return match.group(1)
+        if label := _STAGE_PREFIX_RE.match(str(stage.get("name", ""))):
+            return f"__stage{label[1]}_output"
         return None
 
     def _named_operation(

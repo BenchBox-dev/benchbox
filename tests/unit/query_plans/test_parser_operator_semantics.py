@@ -47,7 +47,7 @@ def _snowflake(join, expression):
 
 def _stage(number, name, steps, inputs=()):
     return {
-        "name": f"S{number:02d}: {name}",
+        "name": f"S{number:02X}: {name}",
         "id": str(number),
         "inputStages": list(inputs),
         "steps": [{"kind": kind, "substeps": substeps} for kind, substeps in steps],
@@ -187,6 +187,29 @@ def test_bigquery_stage_keeps_printed_fields_in_the_fingerprint():
         assert _bigquery(json.loads(json.dumps(stage).replace(old, new))).plan_fingerprint != plan.plan_fingerprint
 
 
+def test_bigquery_coalesced_reads_bind_by_printed_label_not_input_order():
+    plan = _bigquery(
+        _stage(1, "Input", [("READ", ["FROM a"]), ("WRITE", ["TO __stage01_output"])]),
+        _stage(2, "Input", [("READ", ["FROM b"]), ("WRITE", ["TO __stage02_output"])]),
+        _stage(9, "Coalesce", [("READ", ["FROM __stage01_output"])], ["1"]),
+        _stage(10, "Coalesce", [("READ", ["FROM __stage02_output"])], ["2"]),
+        _stage(
+            11,
+            "Join",
+            [
+                ("READ", ["$1", "FROM __stage0A_output", "WHERE equal($1, 8)"]),
+                ("READ", ["$2", "FROM __stage09_output"]),
+                ("JOIN", ["INNER HASH JOIN ON $1 = $2"]),
+            ],
+            ["9", "10"],
+        ),
+    )
+    left, right = plan.logical_root.children
+    assert left.filter_expressions == ["equal($1, 8)"]
+    assert left.children[0].children[0].table_name == "b"
+    assert right.children[0].children[0].table_name == "a"
+
+
 def test_bigquery_stage_keeps_every_operation_it_runs():
     plan = _bigquery(
         _stage(0, "Input", [("READ", ["FROM tpch.orders"]), ("WRITE", ["TO __stage00_output"])]),
@@ -285,7 +308,25 @@ def test_bigquery_stage_inputs_keep_the_order_they_are_read_in():
         ),
     )
 
-    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", "b"))
+    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", ("Project", "b")))
+    assert plan.logical_root.children[1].children[0].projection_expressions == ["$1"]
+
+
+@pytest.mark.parametrize("write", [[], [("WRITE", ["TO __stage00_output"])]])
+def test_bigquery_intermediate_read_keeps_predicate_and_column_order(write):
+    source = _stage(0, "Input", [("READ", ["$1:k, $2:v", "FROM orders"]), *write])
+
+    def read_stage(columns, threshold):
+        read = ("READ", [columns, "FROM __stage00_output", f"WHERE equal($1, {threshold})"])
+        return _bigquery(source, _stage(1, "Output", [read, ("WRITE", ["TO __stage01_output"])], ["0"]))
+
+    base = read_stage("$1, $2", 10)
+    assert _shape(base.logical_root) == ("Project", "orders")
+    assert base.logical_root.filter_expressions == ["equal($1, 10)"]
+    assert base.logical_root.projection_expressions == ["$1, $2"]
+    assert read_stage("$1, $2", 11).plan_fingerprint != base.plan_fingerprint
+    assert read_stage("$2, $1", 10).plan_fingerprint != base.plan_fingerprint
+    assert read_stage("$1, $2", 10).plan_fingerprint == base.plan_fingerprint
 
 
 def test_bigquery_reading_a_stage_output_is_not_a_table_scan():
