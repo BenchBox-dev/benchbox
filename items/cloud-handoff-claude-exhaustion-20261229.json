@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Use supported, bounded read-only account evidence and explicit provider refusal. State exhausted versus unknown honestly. Stop before push/launch on confirmed exhaustion and explain the reset when available.",
+    "When a session is known pending preserve its link and receipt, avoid duplicate dispatch, do not treat silence or quota as a failed session. Allow a valid final report to win. Verify stale, missing, malformed, reset and mixed-window paths and prevent raw output leaks.",
+    "Test the real launcher/wait command with deterministic proof, focused unit tests, docs and a reviewed PR without requiring use of the exhausted provider."
+  ],
+  "description": "Owner priority: cloud-handoff should detect exhausted usage instead of waiting 90 minutes after a launch returns a session link without a final report. Preserve Claude-only default; do not resubmit, switch providers, inspect secrets, use private endpoints or spend tokens to probe. Coordinate with #5521 and the existing usage-routing item.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5521"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T01:54:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7394b9922800409baca3fc94bf31f93d",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    }
+  ]
+}

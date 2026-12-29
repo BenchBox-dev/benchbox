@@ -33073,6 +33073,13 @@
       "status": "dropped",
       "title": "cloud-handoff cannot pass a dispute of a local review finding"
     },
+    "cloud-handoff-claude-exhaustion-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Detect exhausted Claude subscription capacity before and during cloud handoffs"
+    },
     "cloud-handoff-codex-dispatch-20261214": {
       "claim": null,
       "needs": [
