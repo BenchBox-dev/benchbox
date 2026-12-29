@@ -439,6 +439,22 @@ class TestPostgreSQLAdapter:
 
         assert adapter.test_connection() is False
 
+    def test_shared_input_database_names_follow_the_run(self, postgres_stubs):
+        config = {"benchmark": "tpch", "scale_factor": 0.01}
+        workloads = ("tpch", "read_primitives", "write_primitives", "transaction_primitives", "tpchavoc")
+        targets = [
+            PostgreSQLAdapter.from_config(dict(config, run_benchmark_name=workload)).database for workload in workloads
+        ]
+        assert targets == [
+            "benchbox_tpch_sf001",
+            "benchbox_read_primitives_sf001",
+            "benchbox_write_primitives_sf001",
+            "benchbox_transaction_primitives_sf001",
+            "benchbox_tpchavoc_sf001",
+        ]
+        explicit = dict(config, run_benchmark_name="write_primitives", database="selected")
+        assert PostgreSQLAdapter.from_config(explicit).database == "selected"
+
     def test_from_config_generates_database_name(self, postgres_stubs):
         config = {
             "host": "pg.example.com",
