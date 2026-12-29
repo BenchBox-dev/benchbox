@@ -152,7 +152,8 @@ def _conversion_files(
     missing: set[Path] | None = None,
 ) -> dict[str, str]:
     record = directory / _CONVERSION_RECORDS[table_format]
-    if directory.is_symlink() or record.is_symlink():
+    _require_directory(directory, _path_key(directory))
+    if record.is_symlink():
         raise _unowned_file_error(record)
     if not record.exists():
         return {}
@@ -717,6 +718,8 @@ def _remove_stale(
     publishing: bool = False,
 ) -> None:
     directory = output_dir / table
+    directory_key = _path_key(directory)
+    _require_directory(directory, directory_key)
     formats = [fmt for fmt, receipt in _CONVERSION_RECORDS.items() if f"{table}/{receipt}" in stale]
     with ExitStack() as locks:
         busy = (
@@ -762,6 +765,7 @@ def _remove_stale(
                 if before_unlink is not None:
                     before_unlink(path)
                 path.unlink()
+        _require_directory(directory, directory_key)
         _retire_members(directory, verified, before_unlink)
         if (stale or verified) and directory.is_dir():
             if "ducklake" in formats:
@@ -1321,6 +1325,8 @@ def remove_superseded_tables(output_dir: Path) -> None:
             listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
             if not listed:
                 raise ValueError("the manifest does not list valid table paths")
+            if any(part.casefold().startswith(".benchbox-retiring-") for path in listed for part in path.parts):
+                raise ValueError("the manifest selects files in a retirement journal")
             protected = {_path_key(root.joinpath(*path.parts[:4])) for path in listed}
             record = _read_generations(output_dir)
             for folder in candidates:
@@ -1453,8 +1459,8 @@ def _retire_members(
 ) -> None:
     if not stamps:
         return
-    if directory.is_symlink():
-        raise _unowned_file_error(directory)
+    identity = deferred[2] if deferred is not None else _path_key(directory)
+    _require_directory(directory, identity)
     for name, stamp in stamps.items():
         if not _unchanged(directory / name, stamp):
             raise _unowned_file_error(directory / name)
@@ -1463,8 +1469,7 @@ def _retire_members(
     quarantine = None
     try:
         for name in sorted(stamps, key=lambda item: item in _CONVERSION_RECORDS.values()):
-            if deferred is not None:
-                _require_directory(directory, deferred[2])
+            _require_directory(directory, identity)
             original = stamps[name]
             if quarantine is None or retirement is not None:
                 quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
@@ -1477,11 +1482,13 @@ def _retire_members(
                 "retirement": retirement,
             }
             publish_json(journal, move)
-            if not _remove_inventory(
-                directory, {name: original}, discard, before_unlink, replacement, retain=retirement is not None
-            ):
+            if before_unlink is not None:
+                before_unlink(directory / name)
+            _require_directory(directory, identity)
+            if not _remove_inventory(directory, {name: original}, discard, replacement, retain=retirement is not None):
                 raise _unowned_file_error(directory / name)
             if retirement is None:
+                _require_directory(directory, identity)
                 journal.unlink()
             else:
                 pending[quarantine.name] = move
@@ -1511,19 +1518,19 @@ def _remove_inventory(
     folder: Path,
     files: dict[str, Any],
     discard: Path,
-    before_unlink: Callable[[Path], None] | None = None,
     replacement: tuple[str, Callable[[int | None], None]] | None = None,
     *,
     retain: bool = False,
 ) -> bool:
+    folder_key, quarantine_key = _path_key(folder), _path_key(discard.parent)
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
+        _require_directory(folder, folder_key)
+        _require_directory(discard.parent, quarantine_key)
         stamp = files[name]
         member = folder / name
         if member.resolve() != root / name:
             return False
-        if before_unlink is not None:
-            before_unlink(member)
         with ExitStack() as handles:
             fd = None
             if os.name != "nt":
@@ -1534,6 +1541,8 @@ def _remove_inventory(
                     handles.callback(os.close, fd)
             source = member if fd is None else member.name
             os.rename(source, discard, src_dir_fd=fd)
+            _require_directory(folder, folder_key)
+            _require_directory(discard.parent, quarantine_key)
             try:
                 if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
@@ -1548,6 +1557,8 @@ def _remove_inventory(
                     discard.unlink()
                 return False
             if not retain:
+                _require_directory(folder, folder_key)
+                _require_directory(discard.parent, quarantine_key)
                 discard.unlink()
     return True
 

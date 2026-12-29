@@ -1325,6 +1325,14 @@ def test_committed_retirement_finishes_after_interrupted_deletion(
     publication.remove_superseded_tables(tmp_path)
     with pytest.raises(DatagenBackendError):
         publication.hold_generations(reader, tmp_path, manifest, "delta")
+    journal = next(folder.glob(".benchbox-retiring-*/replacement.json"))
+    protected = [journal, journal.parent]
+    if not receipt:
+        protected.append(next(folder.glob(".benchbox-retiring-*/member")))
+    for listed in protected:
+        path.write_text(json.dumps({"tables": {"active": [{"path": str(listed)}]}}))
+        publication.remove_superseded_tables(tmp_path)
+        assert listed.exists()
     path.write_bytes(replacement)
     publication.remove_superseded_tables(tmp_path)
     assert not folder.exists()
@@ -1347,6 +1355,7 @@ def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) ->
     _generate(config, root)
     _convert("ssb", root, "delta")
     reader = _benchmark(config, root)
+    owned = publication.owned_table_paths(root, _manifest(root))["customer"]
     publication.hold_generations(reader, root, _manifest(root), "delta")
     _generate(_config("ssb", "iceberg"), root)
     reader._generation_leases.close()
@@ -1356,6 +1365,9 @@ def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) ->
     before = _read(elsewhere, "delta")
     with pytest.raises(DatagenBackendError), publication.converting_table(folder, "delta"):
         pytest.fail("Publication must not follow a redirected table directory")
+    retired = {name for name in owned if name.startswith("customer/")}
+    with pytest.raises(DatagenBackendError):
+        publication.remove_replaced_files(root, "customer", retired, [])
     publication.remove_superseded_tables(root)
     assert (elsewhere / ".benchbox-delta.json").is_file()
     assert _read(elsewhere, "delta").equals(before)
