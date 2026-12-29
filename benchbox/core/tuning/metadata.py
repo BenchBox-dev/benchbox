@@ -575,7 +575,7 @@ class TuningMetadataManager:
                 "SELECT 1 FROM "
                 f"{self._metadata_table_name} "
                 f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
-                f"AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}'"
+                f"AND tuning_type IN ('{self._TUNING_TYPE_RUN_KIND}', '{self._TUNING_TYPE_TUNED_TABLE}')"
             )
             with self._managed_connection() as conn:
                 return self._fetch_one(conn, query_sql) is not None
@@ -713,7 +713,11 @@ class TuningMetadataManager:
             f"AND (column_order < 0 OR tuning_type = '{self._TUNING_TYPE_RUN_KIND}') THEN 'g:' || ABS(column_order) "
             f"ELSE configuration_hash END IN (SELECT 'g:' || column_order FROM {qualified_name} "
             f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 "
-            f"AND column_name NOT IN ({reset}))"
+            f"AND column_name NOT IN ({reset}) AND (column_name <> '{self._UNSCOPED_TUNED_RUN}' OR ("
+            f"'g:' || column_order IN (SELECT configuration_hash FROM {qualified_name} "
+            f"WHERE table_name NOT IN ('{self._SECTION_MARKER_TABLE}', '{self._REFRESH_STATE_TABLE}')) AND "
+            f"'g:' || column_order NOT IN (SELECT configuration_hash FROM {qualified_name} "
+            f"WHERE LOWER(table_name) IN ({reset})))))"
         )
 
     def has_refresh_marker(self) -> bool:
@@ -1201,7 +1205,7 @@ class TuningMetadataManager:
                     sections[kind] = name
                     if kind == self._TUNING_TYPE_COLUMNS_HASH:
                         columns_hash = value
-            else:
+            elif not generation:
                 if kind in legacy:
                     raise ValueError("Ambiguous legacy tuning metadata; database reuse is unsafe")
                 legacy[kind] = value
@@ -1453,6 +1457,18 @@ class TuningMetadataManager:
                     f"expected {expected_spec}, found {existing_spec}"
                 )
 
+    def _has_unattributed_tunings(self) -> bool:
+        sql = (
+            f"SELECT COUNT(*) FROM {self._metadata_table_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}' "
+            f"AND ((table_name <> '{self._SECTION_MARKER_TABLE}' AND configuration_hash NOT LIKE 'g:%') "
+            f"OR (table_name = '{self._SECTION_MARKER_TABLE}' AND column_order >= 0 "
+            f"AND (column_order = 0 OR tuning_type NOT IN "
+            f"('{self._TUNING_TYPE_RUN_KIND}', '{self._TUNING_TYPE_TUNED_TABLE}'))))"
+        )
+        with self._managed_connection() as conn:
+            row = self._fetch_one(conn, sql)
+        return row is None or int(row[0]) != 0
+
     def clear_tunings(self, benchmark_name: Optional[str] = None) -> bool:
         try:
             self.last_load_error = None
@@ -1465,6 +1481,9 @@ class TuningMetadataManager:
             if tables:
                 states = self._tuned_table_states()
                 retained = states.keys() - tables
+                if not any(generation == 0 for generation, _ in states.values()) and self._has_unattributed_tunings():
+                    self.logger.error("Cannot clear tuning records without table ownership")
+                    return False
                 if retained and (
                     truncate or self._UNSCOPED_TUNED_RUN in retained or any(states[name][0] == 0 for name in retained)
                 ):

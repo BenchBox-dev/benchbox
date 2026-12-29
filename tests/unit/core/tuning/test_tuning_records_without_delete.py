@@ -144,6 +144,44 @@ def test_legacy_unscoped_attempt_cannot_borrow_an_earlier_completion(manager):
     assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
 
 
+def test_superseded_legacy_markers_do_not_poison_new_settings(manager):
+    settings = _sorted_settings("orders", "price")
+    assert manager.create_metadata_table()
+    for _ in range(2):
+        manager._batch_insert_records(manager._build_tuned_run_records("tuned", datetime.now(), 0))
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert manager.save_unified_tunings(settings)
+    assert manager.validate_unified_tunings(settings).is_valid
+    assert manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
+
+
+@pytest.mark.parametrize("with_current", [False, True])
+def test_scoped_clear_cannot_remove_legacy_evidence_without_table_names(manager, connection, with_current):
+    connection.set_authorizer(None)
+    orders = _sorted_settings("orders", "price")
+    assert manager.create_metadata_table()
+    manager._save_column_tunings(manager._as_benchmark_tunings(orders), "legacy")
+    manager._batch_insert_records(manager._build_section_marker_records(orders, "sqlite", datetime.now()))
+    manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    if with_current:
+        assert manager.save_unified_tunings(_sorted_settings("sales", "id"))
+    assert not manager.clear_tunings()
+    assert connection.execute(
+        "SELECT column_name FROM benchbox_tuning_metadata WHERE table_name = 'orders'"
+    ).fetchall() == [("price",)]
+
+
+def test_scope_free_snapshot_without_columns_cannot_certify_replaced_tables(manager, connection):
+    connection.set_authorizer(None)
+    manager.platform_adapter.benchmark_instance = None
+    settings = UnifiedTuningConfiguration()
+    assert manager.save_unified_tunings(settings)
+    for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"sales"}):
+        connection.execute(sql)
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert manager.has_tuned_run_marker()
+
+
 @pytest.mark.parametrize("operation", ["clear", "reset"])
 def test_scoped_removal_keeps_a_legacy_snapshot(manager, connection, operation):
     connection.set_authorizer(None)
