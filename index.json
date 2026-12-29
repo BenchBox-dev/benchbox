@@ -62831,6 +62831,16 @@
       "status": "done",
       "title": "benchbox setup --platform wizard prompts do not handle a closed stdin"
     },
+    "share-path-and-plan-helpers-20261229": {
+      "claim": null,
+      "needs": [
+        "release-v0-6-1-decision-20261220",
+        "public-plan-diagnostic-migration-parity-20261228"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Share the duplicated path-safety, file-suffix and public-plan checks"
+    },
     "share-tpch-datagen-with-primitives": {
       "claim": null,
       "needs": [],
