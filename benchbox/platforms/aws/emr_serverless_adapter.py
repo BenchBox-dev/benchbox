@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import uuid
@@ -25,6 +24,7 @@ if TYPE_CHECKING:
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.removed_options import reject_removed_adapter_keywords
+from benchbox.platforms.aws._spark_results import read_spark_results
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkConfigMixin,
@@ -33,6 +33,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source, spark_use_database
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -115,7 +116,7 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
 
         s3_parts = s3_staging_dir[5:].split("/", 1)
         self.s3_bucket = s3_parts[0]
-        self.s3_prefix = s3_parts[1] if len(s3_parts) > 1 else ""
+        self.s3_prefix = s3_parts[1].strip("/") if len(s3_parts) > 1 else ""
 
         self.application_id = compute_resource
         self.s3_staging_dir = s3_staging_dir.rstrip("/")
@@ -315,34 +316,43 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
 
     def _run_spark_ddl(self, statement: str) -> None:
         self._ensure_application_started()
-        self._wait_for_job_run(self._submit_job_run(statement))
+        job_run_id, results_prefix = self._submit_job_run(statement)
+        self._wait_for_job_run(job_run_id)
+        self._retrieve_results(results_prefix)
 
-    def _submit_job_run(self, query: str) -> str:
+    def _submit_job_run(self, query: str) -> tuple[str, str]:
         client = self._get_emr_serverless_client()
 
-        job_run_id = f"benchbox-{uuid.uuid4().hex[:12]}"
-        results_path = f"{self.s3_staging_dir}/results/{job_run_id}"
+        submission_id = f"benchbox-{uuid.uuid4().hex[:12]}"
+        results_prefix = f"{self.s3_prefix}/results/{submission_id}/".lstrip("/")
+        results_path = f"s3://{self.s3_bucket}/{results_prefix}"
 
-        query_literal = json.dumps(query)
-        job_script = f'''
-from pyspark.sql import SparkSession
+        job_script = f"""
+{result_writer_source()}
 
-spark = SparkSession.builder \\
-    .appName("BenchBox Query") \\
-    .config("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog") \\
-    .config("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \\
-    .enableHiveSupport() \\
-    .getOrCreate()
 
-spark.sql("USE {self.database}")
+def main(spark):
+    try:
+        spark.sql({spark_use_database(self.database)!r})
+        result = spark.sql({query!r})
+        write_spark_results(spark, result, {results_path!r})
+    finally:
+        spark.stop()
 
-result = spark.sql({query_literal})
-result.write.mode("overwrite").json("{results_path}")
 
-spark.stop()
-'''
+if __name__ == "__main__":
+    from pyspark.sql import SparkSession
 
-        script_key = f"{self.s3_prefix}/scripts/{job_run_id}.py"
+    spark = SparkSession.builder \\
+        .appName("BenchBox Query") \\
+        .config("spark.sql.catalog.glue_catalog", "org.apache.iceberg.spark.SparkCatalog") \\
+        .config("spark.sql.catalog.glue_catalog.catalog-impl", "org.apache.iceberg.aws.glue.GlueCatalog") \\
+        .enableHiveSupport() \\
+        .getOrCreate()
+    main(spark)
+"""
+
+        script_key = f"{self.s3_prefix}/scripts/{submission_id}.py".lstrip("/")
         s3_client = self._get_s3_client()
         s3_client.put_object(
             Bucket=self.s3_bucket,
@@ -371,7 +381,7 @@ spark.stop()
 
         response = client.start_job_run(**job_config)
         self._started_work.add(response["jobRunId"])
-        return response["jobRunId"]
+        return response["jobRunId"], results_prefix
 
     def _wait_for_job_run(self, job_run_id: str) -> tuple[str, dict[str, Any]]:
         client = self._get_emr_serverless_client()
@@ -399,25 +409,8 @@ spark.stop()
 
         raise RuntimeError(f"Job run {job_run_id} timed out after {self.timeout_minutes} minutes")
 
-    def _retrieve_results(self, job_run_id: str) -> list[dict[str, Any]]:
-        s3_client = self._get_s3_client()
-        results_prefix = f"{self.s3_prefix}/results/{job_run_id}/"
-
-        response = s3_client.list_objects_v2(
-            Bucket=self.s3_bucket,
-            Prefix=results_prefix,
-        )
-
-        results = []
-        for obj in response.get("Contents", []):
-            if obj["Key"].endswith(".json"):
-                obj_response = s3_client.get_object(Bucket=self.s3_bucket, Key=obj["Key"])
-                content = obj_response["Body"].read().decode()
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line))
-
-        return results
+    def _retrieve_results(self, results_prefix: str) -> list[dict[str, Any]]:
+        return read_spark_results(self._get_s3_client(), self.s3_bucket, results_prefix)
 
     def execute_query(
         self,
@@ -435,10 +428,10 @@ spark.stop()
             with outside_query_timer():
                 self._ensure_application_started()
             start_time = mono_time()
-            job_run_id = self._submit_job_run(query)
+            job_run_id, results_prefix = self._submit_job_run(query)
             ledger.add_request(REQUEST_KIND_QUERY, job_run_id)
             state, resource_usage = self._wait_for_job_run(job_run_id)
-            results = self._retrieve_results(job_run_id)
+            results = self._retrieve_results(results_prefix)
             elapsed = elapsed_seconds(start_time)
 
             with outside_query_timer():

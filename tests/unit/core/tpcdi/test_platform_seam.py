@@ -22,6 +22,7 @@ from benchbox.core.tpcdi.etl.render import default_profile
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, STEPS_BY_NAME
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import (
+    SHADOW_APPLY_STRATEGIES,
     SPLIT_AUDIT_MODIFICATION,
     TPCDIPlatformProfile,
     admitted_keys,
@@ -100,7 +101,7 @@ def test_duckdb_records_the_strategies_it_always_used():
     assert profile is not None and profile.admitted
     assert profile.strategy_labels() == DUCKDB_STRATEGIES
     assert _etl_evidence(profile)["strategies"] == DUCKDB_STRATEGIES
-    assert profile.native_ingest and not profile.shadow_swap
+    assert profile.native_ingest and profile.strategies["apply"] not in SHADOW_APPLY_STRATEGIES
     assert ("duckdb", "sql") in admitted_keys()
 
 
