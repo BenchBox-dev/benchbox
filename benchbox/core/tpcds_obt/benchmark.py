@@ -517,17 +517,12 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         return apply_rewrites(query_text, "clickhouse", rewrites, keep_unchanged=False)
 
     @staticmethod
-    def _translation_rewrites(target: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
+    def _translation_rewrites(target: str, resolved: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
         if target in _DERIVED_TABLE_ALIAS_DIALECTS:
             return [("add_derived_table_aliases", {})]
         from benchbox.core.tpcds.queries import sales_total_rewrites
-        from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect
 
-        try:
-            resolved = resolve_sql_dialect(target)
-        except UnknownSqlDialectError:
-            return []
-        rewrites = sales_total_rewrites(target, query_id)
+        rewrites = sales_total_rewrites(target, resolved, query_id)
         if resolved == "spark":
             if query_id in _SPARK_ALIAS_ORDER_QUERY_IDS:
                 rewrites.append(("inline_order_by_aliases", {}))
@@ -542,21 +537,23 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def translate_query_text(self, query_text: str, target_dialect: str, *, query_id: int | None = None) -> str:
         target = target_dialect.lower()
-        if target not in {"duckdb", "standard", "ansi"}:
-            from benchbox.core.dataframe.schema_utils import schema_columns_for_target
-            from benchbox.utils.dialect_utils import translate_sql_query
+        if target in {"duckdb", "standard", "ansi"}:
+            return query_text
+        from benchbox.core.dataframe.schema_utils import schema_columns_for_target
+        from benchbox.utils.dialect_utils import resolve_sql_dialect, translate_sql_query
 
-            translation_target = "clickhouse" if target == "clickhouse-local" else target
-            query_text = translate_sql_query(
-                query_text,
-                target_dialect=translation_target,
-                source_dialect="duckdb",
-                identify=True,
-                rewrites=self._translation_rewrites(target, query_id) or None,
-                schema_columns=schema_columns_for_target(translation_target, lambda: self.get_schema()),
-            )
+        resolved = resolve_sql_dialect(target)
+        translation_target = resolved if resolved == "clickhouse" else target
+        query_text = translate_sql_query(
+            query_text,
+            target_dialect=translation_target,
+            source_dialect="duckdb",
+            identify=True,
+            rewrites=self._translation_rewrites(target, resolved, query_id) or None,
+            schema_columns=schema_columns_for_target(translation_target, lambda: self.get_schema()),
+        )
 
-        if target in {"clickhouse", "clickhouse-local"} and query_id is not None:
+        if resolved == "clickhouse" and query_id is not None:
             query_text = self._rewrite_clickhouse_query(query_id, query_text)
         return query_text
 

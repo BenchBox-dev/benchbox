@@ -216,13 +216,13 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             resolved = resolve_sql_dialect(target)
         except UnknownSqlDialectError:
             return query
-        rewrites = sales_total_rewrites(target, query_id)
+        rewrites = sales_total_rewrites(target, resolved, query_id)
 
         if query_id in _POSTGRES_ROLLUP_ORDER_QUERY_IDS and resolved == "postgres":
             rewrites.append(("inline_order_by_aliases", {}))
         if query_id in _ZERO_DIVISOR_COLUMNS_BY_QUERY:
             rewrites.append(("nullif_zero_divisors", {"columns": _ZERO_DIVISOR_COLUMNS_BY_QUERY[query_id]}))
-        if "clickhouse" in target:
+        if resolved == "clickhouse":
             if query_id in {47, 57}:
                 rewrites.append(("alias_qualified_projections", {}))
             if query_id in {10, 35} and variant is None:

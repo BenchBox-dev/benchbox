@@ -139,6 +139,23 @@ def test_clickhouse_q66_qualifies_alias_shadowed_columns_across_seeds():
         assert "enable_analyzer = 0" not in clickhouse
 
 
+@pytest.mark.parametrize("query_id", [4, 66])
+@pytest.mark.parametrize("obt", [False, True])
+def test_registered_clickhouse_targets_use_the_same_exact_sales_query(query_id, obt):
+    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
+
+    benchmark = TPCDSOBTBenchmark(scale_factor=1.0) if obt else _bench()
+    options = {} if obt else {"seed": SEEDS[0]}
+    expected = benchmark.get_query(query_id, dialect="clickhouse", **options)
+    if query_id == 66:
+        assert "SUM(x.jan_sales)" in expected
+        assert "SUM(jan_sales)" not in expected
+    for deployment in ("server", "cloud", "local"):
+        for separator in ("-", "_"):
+            dialect = f"clickhouse{separator}{deployment}"
+            assert benchmark.get_query(query_id, dialect=dialect, **options) == expected, dialect
+
+
 @pytest.mark.parametrize("obt", [False, True])
 def test_clickhouse_preserves_decimal_sales_totals(tmp_path, obt):
     require_chdb()
