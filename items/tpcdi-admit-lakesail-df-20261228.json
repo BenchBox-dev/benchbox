@@ -7,6 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "Record the merged revision, tested base, actual Sail server version and source identities. Check the image and version guard agree, the reader is independent where required and the audit hash/sequence pair survives catalog generation. No digest acceptance from an intermediate tree."
   ],
+  "context": "Local fix/tpcdi-sail-version-gate 1322b8bce5 atop 5fb261c915: guard previously ran before the profile existed. Now first-run checks reject old, missing or invalid versions before staging. 67 focused tests, Ruff, typecheck and comment policy passed. Integrate into #5411 after the tag and #5506. Historical evidence 51999504812 job 160776647988 artifact 17931639579 on 5b224ade0373: platform.version 0.8.0, datagen 0.4.10, 258/258, comparison step success (exit 0). This predates the guard and is not shipping-tree evidence. Still need actual server, SQL-disabled ETL, reader, SF0.01, SF3 and SF5 checks on the combined tree.",
   "description": "Use #5411, not the blocked LakeSail SQL path. The unpublished admission must suffice for Group C to start without waiting for Group D publication. Preserve all test and scale requirements from the engine item. A setting specific to TPC-DI requires owner approval. On a documented block, follow the engine item’s stop and dependency rules; never count a failed admission as passed.\n\nAdmission only, per tpcdi-review-c-simplify-20261226 decision 1. Reuse matching retained artifacts; do not launch extra benchmarks for this split. Preserve the release pause, original engine decision gates and attempt counts. If proof is missing, record the precise gap rather than closing. No publication, scoring or release authorization. Recheck changed execution paths on the final tree before publishing once after D; the StarRocks hold remains. Full support and publication remain on tpcdi-dataframe-lakesail-20261220.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5411"
@@ -27,6 +28,14 @@
       "generation": "a3ab4ff9c7ec4739a794360436028545",
       "op": "take",
       "op_id": "b2429aa26bd1440799e60c26ab3db189",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T01:57:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1a7f484bc8cc4f3fa27e2d60d940f598",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
