@@ -18,7 +18,7 @@ from benchbox.core.schemas import BenchmarkConfig, SystemProfile
 
 run_module = sys.modules["benchbox.cli.commands.run"]
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CREDENTIALS = {"host": "wg.1.us-east-1.redshift-serverless.amazonaws.com", "username": "u", "password": "p"}
 STORAGE_REQUIRED = "Cloud platform requires --output parameter"

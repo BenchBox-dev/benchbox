@@ -11,7 +11,7 @@ import pytest
 from benchbox.platforms import redshift
 from benchbox.platforms.redshift_history import HISTORY_COLUMNS, HISTORY_LOOKBACK
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 SESSION_ID = 9001
 BOOL, INT8, INT2, INT4, TEXT, TIMESTAMP = 16, 20, 21, 23, 25, 1114
