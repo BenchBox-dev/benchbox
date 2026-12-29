@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The pending remote replacement test preserves a foreign copy with and without forced regeneration. Missing or different previous change time refuses reuse even when the other fields match.",
+    "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
+    "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
+  ],
+  "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274.",
+  "description": "A same-byte copy with a restored modification time must not inherit ownership from a previous NYC Taxi download after interruption. Extend the existing pending receipt check, retaining support for staging-file rename. First red trunk run 52387603378 surfaced the #5522 regression; the later live loader change did not change Taxi.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52387603378",
+    "benchbox/core/nyctaxi/downloader.py",
+    "tests/unit/core/nyctaxi/test_library_synthetic.py"
+  ],
+  "sessions": [
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T00:46:26Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "032bedf79b174daa9743002e249aa212",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    }
+  ]
+}
