@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ HEALTHY_PROBE = (
 @pytest.fixture
 def mocker_cli(monkeypatch, tmp_path):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
-    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target: None)
+    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target, dockerfile: None)
     monkeypatch.setattr(mocker_launch, "BUILD_CONTEXT_ROOT", tmp_path / "build-contexts")
     docker_assets.resolve_container_cli.cache_clear()
     yield
@@ -90,13 +91,13 @@ def test_velox_runs_on_the_platform_its_compose_file_declares(mocker_cli, monkey
     assert argv[-2:] == ["benchbox-velox:dev", "connect"]
 
 
+def _build_velox(runner) -> None:
+    spec = docker_assets.docker_platform_spec("velox")
+    mocker_launch.build_images(spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=runner)
+
+
 def test_the_build_runs_from_a_staged_copy_that_is_removed_afterwards(mocker_cli):
     root = mocker_launch.BUILD_CONTEXT_ROOT
-    abandoned = root / "build-abandoned"
-    recent = root / "build-in-use"
-    abandoned.mkdir(parents=True)
-    recent.mkdir()
-    os.utime(abandoned, (0, 0))
     built_from = []
 
     def run(argv, **kwargs):
@@ -104,10 +105,42 @@ def test_the_build_runs_from_a_staged_copy_that_is_removed_afterwards(mocker_cli
         built_from.append(kwargs["cwd"])
         return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
 
-    spec = docker_assets.docker_platform_spec("velox")
-    mocker_launch.build_images(spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run)
+    _build_velox(run)
     assert [context.parent for context in built_from] == [root]
-    assert list(root.iterdir()) == [recent]
+    assert list(root.iterdir()) == []
+
+
+_HELD_BUILD = """
+import sys, time
+from pathlib import Path
+from tests.uat import mocker_launch
+mocker_launch.BUILD_CONTEXT_ROOT = Path(sys.argv[1])
+mocker_launch.stage_build_context = lambda target, dockerfile: None
+with mocker_launch._staged_checkout("Dockerfile") as context:
+    print(context, flush=True)
+    time.sleep(60)
+"""
+
+
+def test_a_copy_is_kept_while_its_build_runs_and_removed_once_that_build_is_killed(mocker_cli):
+    root = mocker_launch.BUILD_CONTEXT_ROOT
+    owner = subprocess.Popen(
+        [sys.executable, "-c", _HELD_BUILD, str(root)],
+        cwd=docker_assets.REPO_ROOT,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        held = Path(owner.stdout.readline().strip())
+        assert held.parent == root
+        _build_velox(_runner())
+        assert held.is_dir()
+    finally:
+        owner.kill()
+        owner.communicate()
+    assert held.is_dir()
+    _build_velox(_runner())
+    assert not held.exists()
 
 
 def test_build_contexts_live_where_the_macos_builder_can_read_them():
@@ -124,9 +157,10 @@ def test_a_dry_run_or_an_image_without_a_build_stages_nothing(mocker_cli):
 
 
 def test_staging_outside_a_git_checkout_names_the_reason(tmp_path, monkeypatch):
+    (tmp_path / "Dockerfile").write_text("FROM x\n")
     monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
     with pytest.raises(docker_assets.DockerAssetError, match="not a git repository"):
-        mocker_launch.stage_build_context(tmp_path / "staged")
+        mocker_launch.stage_build_context(tmp_path / "staged", "Dockerfile")
 
 
 @pytest.mark.parametrize(
@@ -152,28 +186,33 @@ def test_prepull_builds_directly_only_for_images_mocker_must_build(cli, platform
     assert calls == expected
 
 
-def test_the_staged_build_context_holds_the_checkout_without_ignored_files(tmp_path, monkeypatch):
+def test_the_staged_build_context_holds_only_what_the_dockerfile_copies(tmp_path, monkeypatch):
     checkout = tmp_path / "checkout"
-    (checkout / "docker").mkdir(parents=True)
+    for directory in ("docker", "pkg/__pycache__", "tests"):
+        (checkout / directory).mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
     for name, text in {
-        ".gitignore": ".venv/\n",
-        "docker/Dockerfile": "FROM x\n",
-        "gone.txt": "",
-        "new.py": "1\n",
+        ".gitignore": "__pycache__/\n",
+        "docker/Dockerfile": "FROM x\nCOPY --from=tools /uv /bin/\nCOPY --chown=a:a README.md \\\n  pkg /opt/\n",
+        "README.md": "",
+        "pkg/gone.py": "",
+        "pkg/kept.py": "",
+        "pkg/new.py": "",
+        "pkg/__pycache__/kept.pyc": "",
+        "tests/test_pkg.py": "",
+        "uv": "",
     }.items():
         (checkout / name).write_text(text)
-    subprocess.run(["git", "add", ".gitignore", "docker/Dockerfile", "gone.txt"], cwd=checkout, check=True)
-    (checkout / "gone.txt").unlink()
-    (checkout / ".venv").mkdir()
-    (checkout / ".venv" / "big").write_text("x")
+    subprocess.run(["git", "add", "pkg/gone.py", "pkg/kept.py", "tests"], cwd=checkout, check=True)
+    (checkout / "pkg" / "gone.py").unlink()
     monkeypatch.setattr(docker_assets, "REPO_ROOT", checkout)
     staged = tmp_path / "staged"
-    mocker_launch.stage_build_context(staged)
-    assert sorted(str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()) == [
-        ".gitignore",
+    mocker_launch.stage_build_context(staged, "docker/Dockerfile")
+    assert sorted(p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()) == [
+        "README.md",
         "docker/Dockerfile",
-        "new.py",
+        "pkg/kept.py",
+        "pkg/new.py",
     ]
 
 
