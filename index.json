@@ -69507,12 +69507,17 @@
       "title": "TPC-DI step 31: Results Explorer shows TPC_DI_RPS and phase throughputs (benchbox-site, with the core read-model check)"
     },
     "tpcdi-admit-lakesail-df-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T01:53:52Z",
+        "generation": "a3ab4ff9c7ec4739a794360436028545",
+        "renewals": 0,
+        "worker": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec"
+      },
       "needs": [
         "tpcdi-dataframe-pyspark-20261220"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Qualify the merged LakeSail DataFrame implementation before simplifying shared hooks"
     },
     "tpcdi-admit-pyspark-sql-20261228": {
