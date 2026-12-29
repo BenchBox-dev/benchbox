@@ -12,6 +12,7 @@
   ],
   "context": "Follow-up to finding F18 of the external Vector Search review and to mocker-upgrade-retire-local-workarounds-20261225.\n\n2026-12-29: BenchBox #5580 merged (a68ec4289d). Staged copy: Velox 18,098 files / 273 MiB to 1,809 files / 35 MiB; LakeSail to 2 files. Both images built on mocker 0.9.10 and each stack answered a query. Tests cover a copy left by a killed build and a copy in use.\nOnly the Linux Docker build is unproven. The scheduled trunk-uat run on 2026-12-31 (17:00 UTC start) runs the Velox stack in its \"UAT stage 3 query-engines\" job. Next: if that job tests a commit that contains a68ec4289d and passes, mark criterion 0 met and finish; if it fails while building docker/velox/Dockerfile, fix the COPY lines.",
   "description": "Problem: tests/uat/mocker_launch.py builds local images from a copy of the whole checkout under ~/.benchbox/build-contexts (18,072 files, 271 MiB on 2026-12-26). After a hard kill, the copy is removed by age (24 hours), not by checking whether its owner still runs.\nThe copy is still needed on mocker 0.9.10 with Apple container 1.1.0: a build under /tmp or /var/folders gets an empty context. The earlier \"invalid tar header\" fault did not recur in 12 full builds, but 0.7.2 also passed 3 of 3, so it is not proven fixed.\nOutcome: the staged copy holds only what docker/velox/Dockerfile and docker/lakesail/Dockerfile use, and an abandoned copy is removed when its owner is gone.",
+  "not_before": "2026-12-31T22:00:00Z",
   "sessions": [
     {
       "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
@@ -45,6 +46,14 @@
       "generation": "1e884ede706e472594eef7cc0733576a",
       "op": "release",
       "op_id": "5362c254710a410b8fcb5fe9f77004b5",
+      "session_id": "4d14ff363cb44acebb4026b06cb67b2a"
+    },
+    {
+      "actor": "reconcile-7adf4c759fde43218aad8d92db0e1720",
+      "at": "2026-12-29T23:12:18Z",
+      "client": "reconcile",
+      "op": "update",
+      "op_id": "ae55a05f03264657b8337b341ceefe8c",
       "session_id": "4d14ff363cb44acebb4026b06cb67b2a"
     }
   ]
