@@ -42481,7 +42481,7 @@
         "exasol-local-evaluation-runs"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Capture Exasol query plans from profiling data without skewing timings"
     },
     "exasol-saas-token-auth": {

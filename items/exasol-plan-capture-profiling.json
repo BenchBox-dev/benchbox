@@ -5,6 +5,7 @@
     "Parser has fixtures with recorded provenance and passes cross-engine conformance tests",
     "PR opened with make pr-open"
   ],
+  "blocked_reason": "Needs exasol-local-evaluation-runs and explicit owner priority under G1. Keep profile collection out of timed execution and do not infer structure from flat statistics.",
   "context": "Item-specific guardrails: never profile timed executions. The capture phase re-executes queries in a separate pass. Do not fabricate plan structure the profile does not contain.\n\nShared Exasol guardrails: worktree-only writes with make agent-write-preflight; explicit-path staging, never git add -A; commit identity check, no attribution trailers; uv only; lazy pyexasol import; no credentials in Git, logs, fixtures, or tracker; no live cloud runs; code-skill self-review then make pr-preflight and make pr-open, no auto-merge without make pr-ready; durable artifacts carry no tracker IDs or session narrative; stop and report on failed gates, unverified behavior, license questions, or unapproved host changes.\n\n2026-12-24 review: do not add another engine until plan-parsers-drop-or-mislabel-published-plan-content-20261224 merges; existing parsers mislabel published plans.",
   "description": "Exasol has no EXPLAIN. Plans exist only as profiling data, after execution: `ALTER SESSION SET PROFILE='ON'`, run the query, `FLUSH STATISTICS`, then read `EXA_USER_PROFILE_LAST_DAY` (or `EXA_STATISTICS.EXA_USER_PROFILE_LAST_DAY`) filtered by session and statement ID. Add capture and a parser so that `--capture-plans` works for Exasol.\n\nTasks:\n1. Measure profiling overhead: timed TPC-H SF 1 runs with PROFILE on and off.\n2. Implement capture in the isolated post-measurement phase: re-run each query in a separate profiled pass, never inside timed execution. Implement `get_query_plan` / `get_query_plan_parser`.\n3. Add `benchbox/core/query_plans/parsers/exasol.py` following existing parsers, with fixtures and provenance recorded in tests/fixtures/query_plans/PROVENANCE.md.\n4. Add conformance tests in tests/unit/query_plans alongside the existing engines.\n\nDecision gates:\n- G1 Start only with explicit user priority.\n- G2 If profiling cannot be isolated from timed execution, stop. Plan capture must not change measured timings.\n- G3 If profile rows lack the operator structure the parser framework needs, stop and report instead of synthesizing a plan tree.",
   "links": [
@@ -29,6 +30,14 @@
       "op": "update",
       "op_id": "62d061fe791d42b7bfbea154f78a5add",
       "session_id": "b3e3e680ae3f4e5bac3b315c8fa18930"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:30:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2edda709be22ce9597f5823741ec2f88",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
 }
