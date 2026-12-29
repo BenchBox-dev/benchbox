@@ -6,6 +6,7 @@
   ],
   "acceptance_met": [
     "A Linux CI workflow (e.g. pr/ci or nightly Linux job, without Docker) runs tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture with CHDB_LIVE=1 and -n 0, guarded against zero passing tests.",
+    "A workflow unit test pins the CHDB_LIVE=1 invocation, -n 0 flag, and no-passing-tests guard.",
     "CI run logs show all TestLiveChdbQueryPlanCapture cases (including scan_filter) executing and passing on locked chDB."
   ],
   "context": "Identified during PR #4518 review (2026-12-03). PR #4518 wired TestLiveClickHouseQueryPlanCapture (server mode) into .github/workflows/docker-integration.yml, but TestLiveChdbQueryPlanCapture (in-process chDB 4.5.0 / ClickHouse 26.11) remains gated behind CHDB_LIVE=1 which no workflow sets. Wiring it on Linux avoids macOS chDB dlopen constraints and requires no Docker daemon.\n\n2026-12-04: #4518 is being landed as sponsored PR #4640 (open). #4640 wires only the server-mode TestLiveClickHouseQueryPlanCapture into docker-integration.yml (run 47169267288 passed 8 of 8); CHDB_LIVE is still set by no workflow, so this item is unchanged and independent of #4640's merge.\n\n67d88f3619 on test/chdb-plan-capture-linux adds a separate CHDB_LIVE=1, -n 0 step in the Linux ClickHouse job before compose startup and selects on chDB requirement and lock changes. Workflow suite: 57 passed including empty/failed selection and pin scope. Ruff, types and comment policy passed. Await cloud pr-open, hosted review and actual Linux plan and pipeline cases; no macOS chDB run.\n\nPR #5545 draft. Advisory findings accepted: 69bcccece8 selects on native chdb-core changes and uses uv sync --locked before capture. 58 workflow tests passed including chDB and native lock changes and rejected zero-pass status. Await repeat receipt and hosted review. Do not equate workflow tests with actual embedded execution.\n\nHosted run 52438633243 job 162218421939 on 69bcccece8: locked chDB 4.5.0 + chdb-core 26.11.1 passed all 8 embedded PLAN/PIPELINE cases (scan+filter, join, aggregate, union) before compose; separate server passed its 8. Hosted review identified partial skips, group flattening and split lock records; strengthen controls and rerun.\n\nb858606dd1: require explicit pass for all eight cases, preserve groups/extras and split lock entries. 62 checks passed including partial/empty run, removed dev requirement and changed first of two engine records. Exact-head hosted proof pending.\n\nOn b858606dd1, GitHub run 52440873040 job 162225119439 passed all eight explicit embedded cases in 3.31s, then all eight server cases in 2.57s. On 11e86cf5dd, helper-only changes select the job and the test now enforces embedded capture before Compose. 63 workflow tests passed. Awaiting hosted review of this head.\n\n11e86cf5dd: Linux job 162229340399 run 52442101566 passed all eight embedded cases (4.59s) and eight server cases (3.26s). D7 requests that the skip guard also fail if a new ninth case is collected but does not pass.\n\n03a8c3eef4 requires a positive count equal to all collected chDB cases, including future shapes, plus each of the eight explicit passes. 66 workflow tests passed, including a skipped ninth case and XFAIL. Hosted review and merge still required.",
@@ -149,6 +150,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f5fc4fe10bfe6d7ce3507dc2a1468435",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T03:51:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "54bd7f0fc768519064959e18bfc94ab6",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
