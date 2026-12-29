@@ -135,6 +135,16 @@ class FormatConversionOrchestrator:
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None = None,
     ) -> dict[str, ConversionResult]:
+        target_key = target_format.lower()
+        if target_key in {"delta", "iceberg"} and isinstance(output_dir, Path):
+            snapshot = load_manifest(manifest_path)
+            if (
+                isinstance(snapshot, ManifestV2)
+                and snapshot.tables
+                and all(table.formats.keys() == {target_key} for table in snapshot.tables.values())
+            ):
+                return self._convert_tables(manifest_path, output_dir, target_key, schemas, options, direct=snapshot)
+
         target_dir = (options.output_dir if options else None) or output_dir
         with ExitStack() as locks:
             for directory in sorted({output_dir.resolve(), target_dir.resolve()}):
@@ -148,9 +158,11 @@ class FormatConversionOrchestrator:
         target_format: str,
         schemas: dict[str, dict[str, Any]],
         options: ConversionOptions | None,
+        *,
+        direct: ManifestV2 | None = None,
     ) -> dict[str, ConversionResult]:
         logger.info(f"Loading manifest: {manifest_path}")
-        manifest = load_manifest(manifest_path)
+        manifest = direct or load_manifest(manifest_path)
 
         if not isinstance(manifest, ManifestV2):
             logger.info("Upgrading manifest v1 to v2")
@@ -173,12 +185,14 @@ class FormatConversionOrchestrator:
         results = {}
         tables_list = list(manifest.tables.keys())
         total_tables = len(tables_list)
-        refuse_repeated_sources({name: self._get_source_files(manifest, name, output_dir) for name in tables_list})
+        refuse_repeated_sources(
+            {name: self._get_source_files(manifest, name, output_dir, target_key) for name in tables_list}
+        )
 
         logger.info(f"Converting {total_tables} tables to {target_format}")
 
         base_options = options or ConversionOptions()
-        in_place = not _exports_elsewhere(base_options, output_dir)
+        in_place = direct is None and not _exports_elsewhere(base_options, output_dir)
 
         for idx, table_name in enumerate(tables_list, 1):
             logger.info(f"[{idx}/{total_tables}] Converting table: {table_name}")
@@ -188,18 +202,18 @@ class FormatConversionOrchestrator:
             )
             source_files = [output_dir / f.path for f in source_entries]
 
-            if not source_files:
-                logger.warning(f"No source files found for table: {table_name}")
-                continue
-
             if source_format == target_key:
-                if not base_options.partition_cols and all(f.exists() for f in source_files):
+                if source_files and not base_options.partition_cols and all(f.exists() for f in source_files):
                     self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
                     logger.info(f"[{idx}/{total_tables}] Skipping {table_name}: already available in {target_format}")
                     continue
                 raise RuntimeError(
                     f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
                 )
+
+            if not source_files:
+                logger.warning(f"No source files found for table: {table_name}")
+                continue
 
             missing_files = [f for f in source_files if not f.exists()]
             if missing_files:
@@ -597,8 +611,11 @@ class FormatConversionOrchestrator:
     def _get_source_entries(self, manifest: ManifestV2, table_name: str) -> list[Any]:
         return self._get_source_format_and_entries(manifest, table_name)[1]
 
-    def _get_source_files(self, manifest: ManifestV2, table_name: str, output_dir: Path) -> list[Path]:
-        return [output_dir / f.path for f in self._get_source_entries(manifest, table_name)]
+    def _get_source_files(
+        self, manifest: ManifestV2, table_name: str, output_dir: Path, target_format: str | None = None
+    ) -> list[Path]:
+        _, entries = self._get_source_format_and_entries(manifest, table_name, target_format=target_format)
+        return [output_dir / f.path for f in entries]
 
     def _get_source_row_count(self, manifest: ManifestV2, table_name: str) -> int | None:
         if manifest.extra_fields.get("row_counts_source") != "measured":
@@ -675,6 +692,8 @@ class FormatConversionOrchestrator:
                 )
                 if file_entry.is_directory:
                     file_entry.metadata["directory_files"] = result.metadata["directory_files"]
+                    if result.metadata.get("size_from_members"):
+                        file_entry.metadata["size_from_members"] = True
                 converted_files.append(file_entry)
 
             table_formats.formats[target_format] = converted_files

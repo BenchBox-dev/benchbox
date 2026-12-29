@@ -466,7 +466,10 @@ def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: 
     assert not any(path.exists() for path in paths)
 
 
-def test_cleanup_of_deferred_iceberg_preserves_a_shared_delta_directory(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("previous", "target"), [("iceberg", "delta"), ("delta", "iceberg")])
+def test_shared_converted_table_validates_before_and_after_cleanup(tmp_path: Path, previous: str, target: str) -> None:
+    from benchbox.core.runner.runner import _validate_manifest_entry
+    from benchbox.utils.data_validation import BenchmarkDataValidator
     from benchbox.utils.organized_publication import (
         hold_generations,
         owned_table_paths,
@@ -476,27 +479,37 @@ def test_cleanup_of_deferred_iceberg_preserves_a_shared_delta_directory(tmp_path
 
     config = _config("ssb")
     _generate(config, tmp_path)
-    _convert("ssb", tmp_path, "iceberg")
+    _convert("ssb", tmp_path, previous)
     manifest = _manifest(tmp_path)
     reader = _benchmark(config, tmp_path)
-    hold_generations(reader, tmp_path, manifest, "iceberg")
+    hold_generations(reader, tmp_path, manifest, previous)
     paths = owned_table_paths(tmp_path, manifest)["customer"]
-    ice = {name for name in paths if name.startswith("customer/")}
-    remove_replaced_files(tmp_path, "customer", ice, [])
-    _convert("ssb", tmp_path, "delta")
+    retired = {name for name in paths if name.startswith("customer/")}
+    remove_replaced_files(tmp_path, "customer", retired, [])
+    _convert("ssb", tmp_path, target)
     current = _manifest(tmp_path)
-    del current["tables"]["customer"]["formats"]["iceberg"]
+    del current["tables"]["customer"]["formats"][previous]
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(current), encoding="utf-8")
-    assert _read(tmp_path / "customer", "iceberg").num_rows == 300
+    folder = tmp_path / "customer"
 
+    def check_target() -> None:
+        entry = _manifest(tmp_path)["tables"]["customer"]["formats"][target][0]
+        assert _validate_manifest_entry(entry, tmp_path, "customer")
+        assert BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
+        assert _read(folder, target).num_rows == 300
+
+    remove_superseded_tables(tmp_path)
+    assert retired and all((tmp_path / name).is_file() for name in retired)
+    assert _read(folder, previous).num_rows == 300
+    check_target()
     del reader
     remove_superseded_tables(tmp_path)
-    assert not any((tmp_path / name).exists() for name in ice)
-    assert _read(tmp_path / "customer", "delta").num_rows == 300
-    from benchbox.core.runner.runner import _validate_manifest_entry
-
-    delta = current["tables"]["customer"]["formats"]["delta"][0]
-    assert _validate_manifest_entry(delta, tmp_path, "customer")
+    assert not any((tmp_path / name).exists() for name in retired)
+    check_target()
+    next(folder.rglob("*.parquet")).unlink()
+    entry = _manifest(tmp_path)["tables"]["customer"]["formats"][target][0]
+    assert not _validate_manifest_entry(entry, tmp_path, "customer")
+    assert not BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
 
 
 @pytest.mark.parametrize("separate_root", [False, True])
@@ -520,13 +533,16 @@ def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: P
 
 
 @pytest.mark.parametrize("nested", [False, True])
-def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp_path: Path, nested: bool) -> None:
+@pytest.mark.parametrize(("source", "target"), [("iceberg", "delta"), ("delta", "iceberg")])
+def test_external_reader_keeps_its_snapshot_without_a_local_manifest(
+    tmp_path: Path, nested: bool, source: str, target: str
+) -> None:
     from benchbox.core.runner import runner
 
     config = _config("ssb")
     _generate(config, tmp_path)
-    _convert("ssb", tmp_path, "iceberg")
-    external = _config("ssb", "iceberg")
+    _convert("ssb", tmp_path, source)
+    external = _config("ssb", source)
     external.options["table_mode"] = "external"
     reader = _benchmark(external, tmp_path / "external")
     folder = tmp_path / "customer"
@@ -534,8 +550,12 @@ def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp
     runner._run_data_generation_phase(
         reader, external, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
     )
-    _generate(_config("ssb", "delta"), tmp_path)
-    assert _read(folder, "iceberg").num_rows == 300
+    _generate(_config("ssb", target), tmp_path)
+    assert _read(folder, source).num_rows == 300
+    assert not _generate(_config("ssb", target), tmp_path)[0]
+    del reader
+    runner.remove_superseded_tables(tmp_path)
+    assert not folder.exists()
 
 
 @pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member"])
@@ -628,6 +648,52 @@ def test_a_missing_unused_format_does_not_prevent_a_live_reader(tmp_path: Path) 
     _generate(_config("ssb", "iceberg"), tmp_path)
     assert old <= _generations(tmp_path)
     assert _read(next(path for path in old if path.name == "customer"), "delta").num_rows == 300
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_direct_table_reuse_validates_without_writing(tmp_path: Path, table_format: str) -> None:
+    from benchbox.core.runner.runner import _run_format_conversion
+
+    config = _config("ssb", table_format)
+    _generate(config, tmp_path)
+    benchmark = _benchmark(config, tmp_path)
+    path = tmp_path / MANIFEST_FILENAME
+    original = path.read_bytes()
+    assert _run_format_conversion(benchmark, config) == {}
+    assert path.read_bytes() == original
+    manifest = json.loads(original)
+    entries = manifest["tables"]["customer"]["formats"][table_format]
+    entries[0]["row_count"] += 1
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(RuntimeError) as mismatch:
+        _run_format_conversion(benchmark, config)
+    assert "row count mismatch" in str(mismatch.value.__cause__)
+    entries.append(entries[0])
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(RuntimeError) as duplicate:
+        _run_format_conversion(benchmark, config)
+    assert "more than once" in str(duplicate.value.__cause__)
+    manifest["data_organization"]["version"] = 0
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(RuntimeError) as layout:
+        _run_format_conversion(benchmark, config)
+    assert "predates typed layouts" in str(layout.value.__cause__)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_legacy_table_lists_reach_conversion(tmp_path: Path, table_format: str) -> None:
+    from benchbox.core.runner.runner import _run_format_conversion
+
+    _generate(_config("ssb"), tmp_path)
+    config = _config("ssb", table_format)
+    manifest = _manifest(tmp_path)
+    tables = {name: table["formats"]["tbl"] for name, table in manifest["tables"].items()}
+    legacy = {"benchmark": "ssb", "scale_factor": 0.01, "tables": tables}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(legacy), encoding="utf-8")
+    assert _run_format_conversion(_benchmark(config, tmp_path), config)
+    upgraded = _manifest(tmp_path)
+    assert upgraded["version"] == 2
+    assert _read(tmp_path / "customer", table_format).num_rows == 300
 
 
 def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path) -> None:
@@ -806,6 +872,42 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert foreign.is_dir()
     assert set(directory.rglob("*.parquet")) == {directory / "key=new" / "part.parquet"}
     assert hashes[directory / "key=old" / "part.parquet"] == 1
+
+
+@pytest.mark.parametrize("deferred", [False, True])
+def test_converted_member_substituted_after_verification_is_preserved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deferred: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "customer"
+    member = folder / "old.parquet"
+    with publication.converting_table(folder, "iceberg") as (work, _):
+        (work / member.name).write_bytes(b"old")
+    checked = publication._unchanged
+
+    def swap_after_check(path: Path, stamp: Any) -> bool:
+        valid = checked(path, stamp)
+        if path == member:
+            other = tmp_path / "other"
+            other.write_bytes(b"new")
+            other.replace(member)
+        return valid
+
+    monkeypatch.setattr(publication, "_unchanged", swap_after_check)
+    if deferred:
+        reader = _benchmark(_config("ssb"), tmp_path)
+        publication.hold_external_generations(reader, {"customer": member})
+        names = {f"customer/{path.name}" for path in folder.iterdir()}
+        publication.remove_replaced_files(tmp_path, "customer", names, [])
+        manifest = {"tables": {"customer": [{"path": "customer.tbl"}]}}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+        del reader
+        publication.remove_superseded_tables(tmp_path)
+    else:
+        with pytest.raises(DatagenBackendError), publication.converting_table(folder, "iceberg") as (work, _):
+            (work / "current.parquet").write_bytes(b"current")
+    assert member.read_bytes() == b"new"
 
 
 def test_interrupted_iceberg_publication_never_exposes_an_empty_member(

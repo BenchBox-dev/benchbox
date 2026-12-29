@@ -105,7 +105,7 @@ from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, gene
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
     GenerationLeases,
-    deferred_iceberg_table,
+    deferred_converted_table,
     hold_external_generations,
     hold_generations,
     owned_table_paths,
@@ -1285,12 +1285,6 @@ def _run_format_conversion(
         logger.warning(f"Cannot convert format: manifest not found at {manifest_path}")
         return None
 
-    if table_format in {"iceberg", "delta"} and isinstance(output_dir, Path):
-        manifest = read_source_manifest(output_dir)
-        tables = manifest.get("tables", {})
-        if tables and all(set(table.get("formats", {})) == {table_format} for table in tables.values()):
-            return None
-
     try:
         schemas = get_table_schemas_from_benchmark(benchmark)
     except RuntimeError as e:
@@ -1660,7 +1654,7 @@ def _run_data_generation_phase(
     table_format = options.get("table_format")
     if not freshly_generated and not manifest_reused and str(options.get("table_mode")).lower() == "external":
         return time.monotonic() - datagen_start, freshly_generated, manifest_reused
-    if phases.generate and str(table_format).lower() == "iceberg":
+    if phases.generate and str(table_format).lower() in {"delta", "iceberg"}:
         leases = getattr(benchmark, "_generation_leases", None)
         if isinstance(leases, GenerationLeases):
             leases.release_converted()
@@ -2858,7 +2852,7 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
         if not any(
             str(e.get("path", "")).rstrip("/") == table_name or str(e.get("path", "")).startswith(recorded_prefix)
             for e in all_entries
-        ) and not deferred_iceberg_table(table_dir):
+        ) and not deferred_converted_table(table_dir):
             logger.warning(
                 "Datagen cache rejected: directory '%s/' collides with table "
                 "name but is not recorded in manifest. Regenerating.",
