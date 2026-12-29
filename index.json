@@ -61134,15 +61134,10 @@
       "title": "Losing one model provider must never stop reviews or merges"
     },
     "review-refused-on-policy-change-not-retried-20261225": {
-      "claim": {
-        "expires_at": "2026-12-30T14:20:13Z",
-        "generation": "e3f4edf954ad45c6b428d8d7908128fb",
-        "renewals": 1,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Retry a hosted review that was refused because the review policy changed while it was queued"
     },
     "review-refuses-when-policy-changes-while-queued-20261223": {
