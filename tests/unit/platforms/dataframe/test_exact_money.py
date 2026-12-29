@@ -135,11 +135,24 @@ def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_pa
     assert Decimal(result.stdout.strip()) == Decimal("90071992547409.94")
 
 
+_OPEN_ADAPTERS: list[Any] = []
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _close_adapters():
+    yield
+    while _OPEN_ADAPTERS:
+        _OPEN_ADAPTERS.pop().close()
+
+
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
     module, name = _ADAPTERS[engine]
-    adapter = getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)
-    return adapter(**_OPTIONS.get(engine, {}))
+    adapter_class = getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)
+    adapter = adapter_class(**_OPTIONS.get(engine, {}))
+    if hasattr(adapter, "close"):
+        _OPEN_ADAPTERS.append(adapter)
+    return adapter
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
