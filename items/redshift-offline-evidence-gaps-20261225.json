@@ -76,6 +76,15 @@
       "op": "take",
       "op_id": "500349cec99b454683ab526a9f343eea",
       "session_id": "5c98fd61653346a4b091676dfc1a30b3"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2026-12-29T13:54:56Z",
+      "client": "omp-coding-agent",
+      "generation": "e2235ab7c23f468eaca9b7237d1bed1e",
+      "op": "take",
+      "op_id": "55f61ea40fc8482ca5a26274f04777c7",
+      "session_id": "552e78c451c34f6fad9c6ecd1e130141"
     }
   ]
 }
