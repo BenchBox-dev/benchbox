@@ -39140,7 +39140,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Derive the publication ledger from inventory digests and remove ledger-seed.json"
     },
     "derived-benchmark-data-copies-20261122": {
