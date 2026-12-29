@@ -5,7 +5,7 @@
     "The catalog lookup uses the same result reader.",
     "Tests go through the adapter's query entry point and fail on the old code."
   ],
-  "context": "Decision gate: stop and ask if AWS limits the size of the stdout file so that a normal benchmark result could be cut off; record the documented limit and its source. Guardrails: do not run the query twice to count rows; the extra work must not fall inside the measured query time without saying so; use the way the other managed Spark services return rows if it fits; no live cloud call. Verification: focused Athena Spark tests, then the normal PR checks. State that it is not verified live.\n\n2026-12-27: ready on local branch fix/athena-spark-result-rows (62dce104bb), stacked on fix/external-table-replacement-rule. Rows are emitted as JSON with a count and end marker. AWS documents no size limit for the stdout file; a cut-off result fails the query. Not verified live.",
+  "context": "Decision gate: stop and ask if AWS limits the size of the stdout file so that a normal benchmark result could be cut off; record the documented limit and its source. Guardrails: do not run the query twice to count rows; the extra work must not fall inside the measured query time without saying so; use the way the other managed Spark services return rows if it fits; no live cloud call. Verification: focused Athena Spark tests, then the normal PR checks. State that it is not verified live.\n\n2026-12-27: ready on local branch fix/athena-spark-result-rows (62dce104bb), stacked on fix/external-table-replacement-rule. Rows are emitted as JSON with a count and end marker. AWS documents no size limit for the stdout file; a cut-off result fails the query. Not verified live.\n\n2026-12-29: rebuilt on develop as fix/athena-spark-real-rows, without the replacement rule, so it can merge alone. The release session allows it as a safe fix.",
   "description": "Athena Spark queries print their result with result.show(100), and the adapter treats each printed line as a row. The borders and header count as rows, so a one-row result counts as about five, and output stops at 100 rows. Until now real runs probably reported 0 rows, because the adapter read the wrong S3 location; the external-table replacement change corrects that location, which makes the wrong count visible. Found by reading the code and with fakes on 2026-12-27; not run on AWS.",
   "sessions": [
     {
@@ -49,6 +49,14 @@
       "generation": "9a95e3ef2cf04cf28cafe4f1a6dd07d6",
       "op": "take",
       "op_id": "81cd7fb3bbb641a986249b6a29792ee3",
+      "session_id": "94038006976b4171bdae1a0713c24245"
+    },
+    {
+      "actor": "external-tables-ci",
+      "at": "2026-12-29T13:54:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d399da50585c42898e6afcc01cf4bc9c",
       "session_id": "94038006976b4171bdae1a0713c24245"
     }
   ]
