@@ -963,7 +963,7 @@ def _local_paths(value: Any) -> Iterator[Path]:
         from benchbox.utils.cloud_storage import is_cloud_path
 
         name = os.fspath(value)
-        if isinstance(name, str) and not is_cloud_path(name):
+        if isinstance(name, str) and (not isinstance(value, str) or "://" not in name or not is_cloud_path(name)):
             yield Path(name).resolve()
 
 
@@ -1137,7 +1137,7 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             for table in manifest["tables"]
             for item in get_table_files(manifest, table, fmt)
         )
-        if current or not directory.exists():
+        if not directory.exists():
             del record[name]
             continue
         with ExitStack() as locks:
@@ -1153,7 +1153,7 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 if _interrupted(directory):
                     logger.warning("Keeping %s: unresolved publication journal", directory)
                     continue
-            if not receipt.is_file():
+            if current or not receipt.is_file():
                 del record[name]
                 continue
             stamps: dict[str, _Stamp] = {}

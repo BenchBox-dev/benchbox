@@ -1193,9 +1193,10 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert hashes[(directory / "key=new" / "part.parquet").stat().st_ino] == 1
 
 
-@pytest.mark.parametrize(("receipt", "relisted"), [(True, False), (False, False), (False, True)])
+@pytest.mark.parametrize("receipt", [False, True])
+@pytest.mark.parametrize("relisted", [None, "member", "table"])
 def test_deferred_cleanup_recovers_its_own_interruption(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool, relisted: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool, relisted: str | None
 ) -> None:
     from benchbox.utils import organized_publication as publication
 
@@ -1203,7 +1204,8 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     _generate(config, tmp_path)
     _convert("ssb", tmp_path, "delta")
     reader = _benchmark(config, tmp_path)
-    publication.hold_generations(reader, tmp_path, _manifest(tmp_path), "delta")
+    manifest = _manifest(tmp_path)
+    publication.hold_generations(reader, tmp_path, manifest, "delta")
     _generate(_config("ssb", "iceberg"), tmp_path)
     reader._generation_leases.close()
     folder = tmp_path / "customer"
@@ -1244,27 +1246,44 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     if relisted:
         path = tmp_path / MANIFEST_FILENAME
         replacement = path.read_bytes()
-        path.write_text(json.dumps({"tables": {"customer": [{"path": str(member)}]}}))
+        if relisted == "member":
+            manifest = {"tables": {"customer": [{"path": str(member)}]}}
+        else:
+            manifest["tables"] = {"customer": manifest["tables"]["customer"]}
+        path.write_text(json.dumps(manifest))
         publication.remove_superseded_tables(tmp_path)
         assert not journal.exists() and publication.file_sha256(member) == original[-1]
+        if relisted == "table":
+            publication.hold_generations(reader, tmp_path, manifest, "delta")
+            reader._generation_leases.close()
+            assert marker not in json.loads(state_path.read_bytes())
+            return
         path.write_bytes(replacement)
     publication.remove_superseded_tables(tmp_path)
     assert not folder.exists()
 
 
-def test_external_path_like_reader_protects_its_generation(tmp_path: Path) -> None:
+@pytest.mark.parametrize("relative", [False, True])
+def test_external_path_like_reader_protects_its_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: bool
+) -> None:
     from pathlib import PurePath
     from types import SimpleNamespace
 
     from benchbox.utils import organized_publication as publication
 
+    if relative:
+        if os.name == "nt":
+            pytest.skip("requires POSIX directory names")
+        monkeypatch.chdir(tmp_path)
+        tmp_path = Path("s3:archive")
     folder = tmp_path / "organized/delta/run/customer"
     member = folder / "_delta_log/00.json"
     member.parent.mkdir(parents=True)
     member.write_bytes(b"live")
     publication.record_generation(tmp_path, folder, ["_delta_log/00.json"])
     reader = SimpleNamespace()
-    publication.hold_external_generations(reader, {"customer": [PurePath(folder)]})
+    publication.hold_external_generations(reader, {"customer": [folder if relative else PurePath(folder)]})
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps({"tables": {"customer": [{"path": "new.tbl"}]}}))
     publication.remove_superseded_tables(tmp_path)
     assert member.read_bytes() == b"live"
