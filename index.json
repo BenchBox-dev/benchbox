@@ -67187,7 +67187,7 @@
         "manifest-and-file-ownership-evidence-20261228"
       ],
       "priority": "critical",
-      "status": "open",
+      "status": "blocked",
       "title": "Protect a retained Taxi file when a pending download’s inode is reused"
     },
     "tco-calculator-cost-forecasting": {
