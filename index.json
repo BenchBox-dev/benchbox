@@ -36839,17 +36839,12 @@
       "title": "✅ Database Management Boundaries"
     },
     "database-marker-follow-ups-20261226": {
-      "claim": {
-        "expires_at": "2026-12-30T02:17:13Z",
-        "generation": "0c7794309fc44e22903056c772e3acbc",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "server-database-drop-needs-marker-20261226"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Close the narrower gaps in the server database marker"
     },
     "database-naming-nested-key-order": {
