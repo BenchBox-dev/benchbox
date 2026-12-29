@@ -33074,10 +33074,15 @@
       "title": "cloud-handoff cannot pass a dispute of a local review finding"
     },
     "cloud-handoff-claude-exhaustion-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T01:55:09Z",
+        "generation": "f9794cedd01341258f5ce8e86713a463",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Detect exhausted Claude subscription capacity before and during cloud handoffs"
     },
     "cloud-handoff-codex-dispatch-20261214": {
