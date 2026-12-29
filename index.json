@@ -69857,7 +69857,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "blocked",
+      "status": "open",
       "title": "TPC-DI on Doris: about 1 read in a million fails with an empty errCode 2 during INSERT OVERWRITE"
     },
     "tpcdi-duckdb-republish-after-reader-change-20261225": {
