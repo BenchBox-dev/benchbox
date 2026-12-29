@@ -74150,7 +74150,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Restore QuestDB decimal SQL compatibility across nine UAT workloads"
     },
     "uat-quiet-hides-first-failure-output-20261111": {
