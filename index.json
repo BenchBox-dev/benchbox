@@ -62097,7 +62097,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Reconcile automated incidents to owned, deduplicated tracker tasks every six hours"
     },
     "scheduled-run-confirmation-20261026": {
