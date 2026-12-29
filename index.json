@@ -73764,7 +73764,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Start the Apple container service before local mocker UAT bring-up"
     },
     "uat-cell-teardown-orphans-child-processes": {
