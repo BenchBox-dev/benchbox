@@ -58165,6 +58165,13 @@
       "status": "open",
       "title": "Decide whether to estimate Redshift Spectrum charges for external runs"
     },
+    "redshift-statements-without-rows-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Accept statements that return no rows in Redshift execute_query"
+    },
     "redshift-tpc-h-production-readiness-fixes": {
       "claim": null,
       "needs": [],
