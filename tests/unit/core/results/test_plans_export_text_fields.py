@@ -104,9 +104,11 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
     assert Path(tmp_path).as_posix() not in text
 
 
-@pytest.mark.parametrize(
-    ("row", "query_id"),
-    [
+def test_public_plan_errors_keep_verified_legacy_and_normalized_selectors():
+    from benchbox.core.results.anonymization import anonymize_plans_payload
+    from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
+
+    for row, query_id in (
         ({"query_id": "Q1"}, "1"),
         ({"id": "14a"}, "Q14A"),
         ({"id": "Q14A"}, "14a"),
@@ -115,25 +117,20 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
         ({"id": "Q1v1"}, "1_v1"),
         ({"id": "22_v10"}, "Q22v10"),
         ({"id": "Q22v10"}, "22_v10"),
-    ],
-)
-def test_public_plan_errors_keep_verified_legacy_and_normalized_selectors(row, query_id):
-    from benchbox.core.results.anonymization import anonymize_plans_payload
-    from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
-
-    primary = {"queries": [row]}
-    details = {"query_id": query_id, "run_type": "measurement", "error": "unknown private_column"}
-    plans = {
-        "queries": {query_id: {"plan_capture_error": "private", "plan_capture_reason": "private_column"}},
-        "errors": [details],
-        "plans": {"errors": {query_id: "private"}},
-    }
-    assert unanonymized_plans_findings(plans, primary=primary)
-    public = anonymize_plans_payload(plans, primary=primary)
-    assert public["errors"] == [details | {"error": PUBLIC_PLAN_ERROR}]
-    assert public["plans"]["errors"] == {query_id: PUBLIC_PLAN_ERROR}
-    assert public["queries"][query_id] == {"plan_capture_error": PUBLIC_PLAN_ERROR}
-    assert not unanonymized_plans_findings(public, primary=primary)
+    ):
+        primary = {"queries": [row]}
+        details = {"query_id": query_id, "run_type": "measurement", "error": "unknown private_column"}
+        plans = {
+            "queries": {query_id: {"plan_capture_error": "private", "plan_capture_reason": "private_column"}},
+            "errors": [details],
+            "plans": {"errors": {query_id: "private"}},
+        }
+        assert unanonymized_plans_findings(plans, primary=primary), row
+        public = anonymize_plans_payload(plans, primary=primary)
+        assert public["errors"] == [details | {"error": PUBLIC_PLAN_ERROR}], row
+        assert public["plans"]["errors"] == {query_id: PUBLIC_PLAN_ERROR}, row
+        assert public["queries"][query_id] == {"plan_capture_error": PUBLIC_PLAN_ERROR}, row
+        assert not unanonymized_plans_findings(public, primary=primary), row
 
 
 @pytest.mark.parametrize(
