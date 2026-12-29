@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from benchbox.core.tpcdi.platform_profile import APPLY_TRANSACTION, XML_CLIENT, TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
 from benchbox.core.tpcdi.profile_columns import staged_columns
+from benchbox.sql_compat.rules.query_adapter.postgresql_tpcdi_rewrites import COMPANION_PACKAGES, STRATEGIES
 
 TPCDI_PROFILE = TPCDIPlatformProfile(
     platform="cedardb",
@@ -11,13 +12,8 @@ TPCDI_PROFILE = TPCDIPlatformProfile(
     engine_package="psycopg",
     qualified_version="v2026-12-02",
     server_engine=True,
-    companion_packages={"psycopg": "3.3.3", "psycopg-binary": "3.3.3"},
-    strategies={
-        "ingest": "copy_from_stdin",
-        "xml": XML_CLIENT,
-        "apply": APPLY_TRANSACTION,
-        "boolean": "boolean",
-    },
+    companion_packages=COMPANION_PACKAGES,
+    strategies=STRATEGIES,
     etl_rewrites=(
         (
             "year_range_frames_to_numeric_key",

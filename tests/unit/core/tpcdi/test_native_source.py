@@ -40,14 +40,11 @@ from tests.unit.core.tpcdi.test_phases_and_audit import measured_records, outcom
 
 benchbox_datagen = pytest.importorskip("benchbox_datagen")
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.fast,
-    pytest.mark.skipif(
-        get_default_datagen_backend("tpcdi", scale_factor=3) != "native",
-        reason="the native backend is not the default on this platform",
-    ),
-]
+requires_native = pytest.mark.skipif(
+    get_default_datagen_backend("tpcdi", scale_factor=3) != "native",
+    reason="the native backend is not the default on this platform",
+)
+pytestmark = [pytest.mark.unit, pytest.mark.fast, requires_native]
 
 NATIVE_REPORT = """TPC-DI Data Generation Report
 =============================
@@ -258,6 +255,7 @@ def test_the_native_manifest_names_the_library_and_omits_retired_tool_fields(
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
+        "requested_parts": 1,
         **registry_output_stamp("tpcdi", 3, benchbox_datagen.__version__),
     }
     assert set(result.as_record()) & {"java_major", "pdgf_version", "tools_sha256", "digen_version"} == set()
@@ -474,7 +472,7 @@ def test_staging_written_by_the_retired_generator_is_refused_and_never_reused(
 
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         staging.verify_staging(out)
-    assert staging._reusable_staging(out.resolve(), 3) is None
+    assert staging._reusable_staging(out.resolve(), 3, parts=1) is None
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         phases.check_staging(out, scale_factor=3)
 
@@ -705,13 +703,15 @@ def test_the_benchmark_generate_phase_runs_the_library_into_its_source_directory
 ) -> None:
     from benchbox.core.tpcdi import benchmark as benchmark_module
 
-    calls: list[tuple[Any, Path]] = []
+    calls: list[tuple[Any, Path, int]] = []
     monkeypatch.setattr(
-        benchmark_module, "generate_staging", lambda scale, target: calls.append((scale, target)) or "result"
+        benchmark_module,
+        "generate_staging",
+        lambda scale, target, *, parts: calls.append((scale, target, parts)) or "result",
     )
     bench = TPCDIBenchmark(scale_factor=5, output_dir=tmp_path / "bench")
     assert bench.generate_source_data() == "result"
-    assert calls == [(5, bench.config.source_dir / "digen")]
+    assert calls == [(5, bench.config.source_dir / "digen", 1)]
 
 
 def test_the_benchmark_generate_phase_honours_the_run_time_limit(
@@ -721,7 +721,9 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
     from benchbox.utils.run_deadline import current_run_deadline
 
     seen: list[Any] = []
-    monkeypatch.setattr(benchmark_module, "generate_staging", lambda scale, target: seen.append(current_run_deadline()))
+    monkeypatch.setattr(
+        benchmark_module, "generate_staging", lambda scale, target, *, parts: seen.append(current_run_deadline())
+    )
     bench = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     bench.generate_source_data(timeout_seconds=120)
     assert seen[0] is not None

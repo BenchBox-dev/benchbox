@@ -15,7 +15,8 @@ import tempfile
 import threading
 import time
 import types
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterator
@@ -29,6 +30,7 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
@@ -48,7 +50,9 @@ TABLE_RESET = re.compile(
     + r")(?:\s+(?:CASCADE|PURGE|RESTRICT)|\s+WHERE\s+.*)?",
     re.IGNORECASE,
 )
-UNLISTED_OBJECTS = re.compile(r"FROM (pg_class c|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE)
+UNLISTED_OBJECTS = re.compile(
+    r"FROM (pg_class c|pg_catalog\.pg_proc p|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE
+)
 TABLE_CREATE = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:\w+\s+){0,3}?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(" + QUALIFIED_NAME + ")",
     re.IGNORECASE,
@@ -915,13 +919,16 @@ DATABRICKS = Spec(
 )
 
 SPECS: dict[str, Spec] = {
-    "athena": Spec(config=AWS),
+    "athena": Spec(config=AWS, scripted={r"FROM information_schema\.tables": []}),
     "athena-spark": Spec(
         config={**AWS, "compute_resource": "spark-wg"},
         patches={"_wait_for_session_ready": lambda *a, **k: None},
         source=PARQUET_SOURCE,
     ),
-    "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
+    "bigquery": Spec(
+        config={"project_id": "bench-project", "dataset_id": CATALOG_NAME},
+        patches={"_get_existing_tables": lambda *a, **k: []},
+    ),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
     "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
@@ -977,6 +984,7 @@ SPECS: dict[str, Spec] = {
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
         scripted={
             r"GIZMOSQL_VERSION\(\)": [("v1.39.0", "Core")],
+            r"FROM benchbox_tuning_metadata\b": [],
             r"^\s*SELECT\s+version\(\)": [("v1.5.5",)],
             r"FROM duckdb_settings\(\) WHERE name IN": [("access_mode", "automatic")],
             r"readonly FROM duckdb_databases": [(False,)],
@@ -1267,6 +1275,7 @@ def ledger(world: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Ledger]:
     ledger = Ledger(world=world)
     ledger.scripted.append((CONNECTION_PROBE, [(1,)]))
     ledger.scripted.append((UNLISTED_OBJECTS, []))
+    ledger.scripted.append((re.compile(r"SELECT column_name, column_order FROM benchbox_tuning_metadata\b", re.I), []))
     ledger.protect_current_files()
 
     for module, attribute in (
@@ -1324,7 +1333,7 @@ NETWORK_STAND_INS: dict[str, Callable[..., Any]] = {
 }
 
 
-def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool) -> Any:
+def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool, tuning_enabled: bool = True) -> Any:
     config: dict[str, Any] = {
         "database_path": str(world / "db" / "bench.db"),
         "host": "db.test",
@@ -1335,8 +1344,8 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
         "catalog": CATALOG_NAME,
         "force_recreate": force_recreate,
         "drop_unrelated_tables": force_recreate,
-        "tuning_enabled": True,
-        "unified_tuning_configuration": UnifiedTuningConfiguration(),
+        "tuning_enabled": tuning_enabled,
+        "unified_tuning_configuration": UnifiedTuningConfiguration() if tuning_enabled else None,
     }
     config.update(
         {key: value.format(world=world) if isinstance(value, str) else value for key, value in case.spec.config.items()}
@@ -1344,6 +1353,17 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     ledger.scripted[:0] = [(re.compile(pattern, re.IGNORECASE), rows) for pattern, rows in case.spec.scripted.items()]
     ledger.adapter = case.key
     adapter = PlatformRegistry.get_adapter_class(case.key)(**config)
+    if case.key == "gizmosql" and tuning_enabled:
+        markers = TuningMetadataManager(adapter)._build_section_marker_records(
+            config["unified_tuning_configuration"], case.key, datetime(2026, 1, 1)
+        )
+        ledger.scripted.insert(
+            0,
+            (
+                re.compile(r"SELECT table_name, tuning_type, column_name, column_order,", re.I),
+                list(map(astuple, markers)),
+            ),
+        )
     for attribute, replacement in case.spec.patches.items():
         setattr(adapter, attribute, replacement)
     if case.spec.prepare:
@@ -1593,8 +1613,7 @@ def test_a_missing_source_file_is_refused_before_a_new_schema_is_created(key, wo
 
 @pytest.mark.parametrize(("case", "table_mode", "force_recreate"), refusal_params())
 def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate, world, ledger):
-    adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
-    adapter.tuning_enabled = False
+    adapter = make_adapter(case, world, ledger, force_recreate=force_recreate, tuning_enabled=False)
     if case.key == "bigquery" and not force_recreate:
         adapter._get_existing_tables = lambda connection: []
     adapter.table_mode = table_mode
@@ -1638,8 +1657,9 @@ READS_THE_FOLDER_NOT_THE_LIST = {"motherduck": "its Parquet folder", "snowpark-c
 @pytest.mark.parametrize("mixed", [False, True], ids=["cloud", "mixed"])
 @pytest.mark.parametrize("case", [case for case in CASE_PARAMS if case.id not in READS_THE_FOLDER_NOT_THE_LIST])
 def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, monkeypatch):
-    adapter = make_adapter(case, world, ledger, force_recreate=case.id in KEEPS_THE_EXISTING_DATABASE)
-    adapter.tuning_enabled = False
+    adapter = make_adapter(
+        case, world, ledger, force_recreate=case.id in KEEPS_THE_EXISTING_DATABASE, tuning_enabled=False
+    )
     adapter.check_database_exists = lambda **_: False
     if case.key in CLOUD_FOLDERS:
         monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: [])

@@ -26,7 +26,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_schema_statements,
     spark_session_tuning_conf_entries,
@@ -432,22 +431,23 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.error(f"Failed to connect to LakeSail Sail: {e}")
             raise
 
-    def _create_database_container(self, connection: Any) -> None:
-        purge_orphaned_warehouse_directory(connection, logger=self.logger)
-
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         spark = connection
 
         try:
-            self._create_database_container(spark)
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             statements = spark_schema_statements(schema_sql, table_format=self.table_format, strip_constraints=True)
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
+                require_ownership_to_drop=self.require_ownership_to_drop,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
 

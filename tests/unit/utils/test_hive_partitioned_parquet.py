@@ -373,16 +373,119 @@ def test_foreign_files_block_replacement_without_changing_anything(tmp_path, lin
     assert not list(tmp_path.glob(".organized-*"))
 
 
+@pytest.mark.parametrize("relative", ["orders", "orders/o_orderstatus=F"])
+def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
+    import os
+    import subprocess
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    directory = root / relative
+    external = tmp_path / "external"
+    directory.rename(external)
+    if os.name == "nt":
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(directory), str(external)], check=True)
+    else:
+        directory.symlink_to(external, target_is_directory=True)
+    before = {path: path.read_bytes() for path in external.rglob("*.parquet")}
+    recorded = manifest(root)
+    with pytest.raises(DatagenBackendError):
+        generate(root, layout(compression="gzip"))
+    assert before and all(path.read_bytes() == contents for path, contents in before.items())
+    assert manifest(root) == recorded
+
+
+@pytest.mark.parametrize("before_parents", [True, False])
+@pytest.mark.parametrize("listed", [False, True])
+def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_parents, listed):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders/key=1/part.parquet"
+    if not before_parents:
+        member.parent.mkdir(parents=True)
+
+    def collide(moves):
+        member.parent.mkdir(parents=True, exist_ok=True)
+        member.write_bytes(b"mine")
+
+    owned = {"orders": [member.relative_to(root).as_posix()]} if listed else {}
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, owned, before_publish=collide) as work:
+        source = work / member.relative_to(root)
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"new")
+    assert member.read_bytes() == b"mine"
+
+
+@pytest.mark.parametrize("after_isolation", [False, True])
+def test_existing_partition_refuses_a_late_file_swap(tmp_path, monkeypatch, after_isolation):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders.parquet"
+    member.write_bytes(b"old")
+    other = tmp_path / "unrelated"
+    other.write_bytes(b"new")
+    move = publication._move_exclusive
+
+    def replace(source, target, **kwargs):
+        if source.name == member.name and target.name == "member":
+            if not after_isolation:
+                other.replace(member)
+            result = move(source, target, **kwargs)
+            if after_isolation:
+                other.replace(member)
+            return result
+        return move(source, target, **kwargs)
+
+    monkeypatch.setattr(publication, "_move_exclusive", replace)
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, {"orders": [member.name]}) as work:
+        (work / member.name).write_bytes(b"generated")
+    assert member.read_bytes() == b"new"
+    if after_isolation:
+        assert next(root.glob(".benchbox-retiring-*/member")).read_bytes() == b"old"
+
+
+def test_partition_parent_cannot_redirect_an_inflight_replacement(tmp_path, monkeypatch):
+    import os
+
+    from benchbox.utils import organized_publication
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    place = organized_publication._place_staged_file
+    external = tmp_path / "external"
+    external.mkdir()
+    victim = None
+
+    def redirect(source, target, **kwargs):
+        nonlocal victim
+        if target.parent.parent == root / "orders" and victim is None:
+            victim = external / target.name
+            victim.write_bytes(b"mine")
+            target.parent.rename(tmp_path / "original")
+            if os.name != "nt":
+                target.parent.symlink_to(external, target_is_directory=True)
+        place(source, target, **kwargs)
+
+    monkeypatch.setattr(organized_publication, "_place_staged_file", redirect)
+    with pytest.raises((DatagenBackendError, PermissionError)):
+        generate(root, layout(compression="gzip"))
+    assert victim is not None and victim.read_bytes() == b"mine"
+
+
 def interrupt_publication_after_two_files(monkeypatch) -> None:
     from benchbox.utils import organized_publication
 
     place, placed = organized_publication._place_staged_file, []
 
-    def place_two_files(source, target):
+    def place_two_files(source, target, **kwargs):
         if len(placed) == 2:
             raise OSError("disk detached")
         placed.append(target)
-        place(source, target)
+        place(source, target, **kwargs)
 
     monkeypatch.setattr(organized_publication, "_place_staged_file", place_two_files)
 

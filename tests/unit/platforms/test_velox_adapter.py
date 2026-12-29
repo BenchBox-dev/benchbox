@@ -8,8 +8,21 @@ import pytest
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
+
+
+@pytest.fixture(autouse=True)
+def session_class_survives_an_import_without_pyspark(monkeypatch):
+    from benchbox.platforms import velox
+
+    monkeypatch.setattr(velox, "SparkSession", velox.SparkSession or MagicMock())
+
+
+@pytest.fixture(autouse=True)
+def _spark_available():
+    with patch("benchbox.platforms.velox.SparkSession", MagicMock()):
+        yield
 
 
 class TestVeloxAdapterInit:
@@ -59,7 +72,7 @@ class TestVeloxAdapterInit:
         assert adapter.deployment == "local"
         assert adapter.endpoint == "sc://localhost:50051"
         assert adapter.gluten_jar_path == ""
-        assert adapter.gluten_version == "1.6.0"
+        assert adapter.gluten_version == "unknown"
         assert adapter.offheap_size == "8g"
         assert adapter.app_name == "BenchBox-Velox"
         assert adapter.database == "default"
@@ -465,7 +478,7 @@ class TestVeloxLocalModeValidation:
         with patch.object(velox_module, "SparkSession", mock_session_class):
             session = adapter._create_spark_session()
         assert session is not None
-        mock_builder.master.assert_called_once_with("local[*]")
+        mock_builder.master.assert_called_once_with("local[*,4]")
 
 
 class TestVeloxRemoteMode:
@@ -527,6 +540,18 @@ class TestVeloxPlatformInfo:
             },
         ):
             yield
+
+    @pytest.mark.parametrize(("stated", "recorded"), [("1.6.0", "1.6.0"), (None, "unknown")])
+    def test_platform_info_records_the_gluten_version_the_server_states(self, mock_pyspark, stated, recorded):
+        from benchbox.platforms.velox import VeloxAdapter
+
+        adapter = VeloxAdapter(_deployment_selector="remote")
+        connection = MagicMock()
+        connection.conf.get.side_effect = lambda key, default=None: (
+            stated if key == "spark.benchbox.gluten.version" else default
+        )
+
+        assert adapter.get_platform_info(connection)["gluten_version"] == recorded
 
     def test_platform_info_no_connection(self, mock_pyspark):
         from benchbox.platforms.velox import VeloxAdapter

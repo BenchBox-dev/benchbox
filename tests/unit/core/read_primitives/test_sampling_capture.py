@@ -128,6 +128,29 @@ def test_saved_postgresql_plans_count_rows_read_not_rows_kept(scan, rows_read):
     assert (work["sampling_topn"].operator, work["sampling_topn"].rows_read) == ("top-N heapsort", rows_read)
 
 
+@pytest.mark.parametrize("with_native_scan", [False, True])
+def test_sampled_citus_worker_is_not_a_query_total(with_native_scan):
+    from benchbox.core.analysis.sampling import plan_work
+    from benchbox.core.query_plans.parsers.postgresql import PostgreSQLQueryPlanParser
+
+    scan = {"Node Type": "Seq Scan", "Relation Name": "items_4", "Actual Rows": 12, "Actual Loops": 1}
+    worker = {"Plan": {"Node Type": "Sort", "Sort Method": "top-N heapsort", "Plans": [scan]}}
+    job = {"Task Count": 8, "Tasks Shown": "One of 8", "Tasks": [{"Remote Plan": [[worker]]}]}
+    distributed = {
+        "Node Type": "Custom Scan",
+        "Custom Plan Provider": "Citus Adaptive",
+        "Distributed Query": {"Job": job},
+    }
+    branches = [distributed, {**scan, "Relation Name": "local"}] if with_native_scan else [distributed]
+    raw = json.dumps([{"Plan": {"Node Type": "Limit", "Plans": branches}}])
+    saved = _saved_plan(PostgreSQLQueryPlanParser(), "sampling_limit", raw)
+    visible = saved["query_plan"].logical_root.children[0].children[0].children[0]
+    assert visible.physical_operator.properties["actual_rows"] == 12
+    work = plan_work([saved])["sampling_limit"]
+    assert work.operator == "Limit"
+    assert work.rows_read is None
+
+
 def test_clickhouse_category_respects_physical_key_and_dialect(monkeypatch):
     class Catalog:
         def execute(self, sql):

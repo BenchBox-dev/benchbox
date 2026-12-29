@@ -1516,6 +1516,7 @@ class TestCreateSchema:
         mock_conn.query.return_value = mock_query_job
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             result = adapter.create_schema(Mock(), mock_conn)
 
         assert isinstance(result, float)
@@ -1533,6 +1534,7 @@ class TestCreateSchema:
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"),
             pytest.raises(RuntimeError, match="schema creation failed"),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             adapter.create_schema(Mock(), mock_conn)
 
     def test_new_dataset_created_when_not_found(self):
@@ -1544,9 +1546,10 @@ class TestCreateSchema:
         mock_conn.dataset.return_value = Mock()
         mock_bq = MagicMock()
         mock_bq.Dataset.return_value = Mock()
-        mock_conn.get_dataset.side_effect = _make_not_found_exception()
         mock_conn.create_dataset.return_value = Mock()
-        mock_conn.query.return_value = Mock()
+        mock_conn.get_dataset.side_effect = [_make_not_found_exception(), mock_conn.create_dataset.return_value]
+        mock_conn.list_tables.return_value = []
+        mock_conn.query.return_value = Mock(ddl_operation_performed="CREATE")
 
         with (
             patch.object(bq_module, "bigquery", mock_bq),
@@ -1578,6 +1581,10 @@ class TestLoadData:
                 return_value=({"LINEITEM": 100}, {"LINEITEM": {"total_ms": 10}}),
             ) as mock_direct,
         ):
+            mock_conn.list_tables.return_value = [
+                Mock(table_id="LINEITEM"),
+                Mock(table_id="benchbox_database_marker"),
+            ]
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         mock_direct.assert_called_once()
@@ -1604,6 +1611,10 @@ class TestLoadData:
                 return_value=({"LINEITEM": 500}, {"LINEITEM": {"total_ms": 20}}),
             ) as mock_cloud,
         ):
+            mock_conn.list_tables.return_value = [
+                Mock(table_id="LINEITEM"),
+                Mock(table_id="benchbox_database_marker"),
+            ]
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         actual_conn, actual_source, actual_bucket, actual_benchmark = mock_cloud.call_args.args

@@ -20,12 +20,12 @@ def delta_row_count(table_dir: str | Path) -> int:
     return DeltaTable(_delta_root(table_dir)).to_pyarrow_dataset().count_rows()
 
 
-def live_table_files(table_dir: Path, file_format: str) -> list[tuple[Path, str]]:
+def live_table_files(table_dir: Path, file_format: str, *, require_local_scan: bool = False) -> list[tuple[Path, str]]:
     _refuse_escaping_links(table_dir)
     if file_format == "delta":
         relative_paths = _delta_files(table_dir)
     else:
-        relative_paths = read_iceberg_current_files(table_dir).relative_paths()
+        relative_paths = read_iceberg_current_files(table_dir, require_local_scan=require_local_scan).relative_paths()
     return [(table_dir / relative, relative) for relative in relative_paths]
 
 

@@ -213,7 +213,9 @@ class TestTPCDSFailedPlatformResult:
     @staticmethod
     def _benchmark_with_sql(monkeypatch: pytest.MonkeyPatch, *statements: str) -> Any:
         class _Benchmark:
-            def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
+            def translate_query_text(
+                self, query: str, source_dialect: str, target_dialect: str, *, query_id: int
+            ) -> str:
                 return query
 
         monkeypatch.setattr(

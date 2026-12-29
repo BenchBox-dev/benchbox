@@ -134,6 +134,7 @@ class ExternalTable(NamedTuple):
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "database")
+    stores_staging_ownership = False
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
@@ -1191,9 +1192,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
+            existing = set() if self.dry_run_mode else set(self._native_tables(cursor))
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
             statements = translate_ddl(
                 schema_sql,
                 self.get_target_dialect(),
@@ -1206,11 +1211,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     table_name = self._extract_table_name(statement)
                     if table_name:
                         table_name_lower = table_name.strip('"').lower()
-                        drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
-                        self.log_notice(f"Executing destructive schema reset: {drop_statement}")
-                        cursor.execute(drop_statement)
+                        if table_name_lower in existing:
+                            self.require_ownership_to_drop(connection, table_name_lower, existing)
+                            drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
+                            self.log_notice(f"Executing destructive schema reset: {drop_statement}")
+                            cursor.execute(drop_statement)
 
                 cursor.execute(statement)
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
                 self.logger.info(f"Executed schema statement: {statement[:100]}...")
 
             self.logger.info("Schema created")
@@ -2358,18 +2368,23 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         try:
             if self.table_mode == "external":
                 return list(self._external_tables(cursor))
-            cursor.execute(
-                """
-                SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = %s
-                AND table_type = 'BASE TABLE'
-                """,
-                (self.schema,),
-            )
-            return [row[0].lower() for row in cursor.fetchall()]
+            return self._native_tables(cursor)
         finally:
             cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+
+    def _native_tables(self, cursor: Any) -> list[str]:
+        cursor.execute(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = current_schema()
+            AND table_type = 'BASE TABLE'
+            """,
+        )
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def analyze_table(self, connection: Any, table_name: str) -> None:
         cursor = connection.cursor()

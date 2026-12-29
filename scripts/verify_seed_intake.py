@@ -407,7 +407,7 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         raise Refusal(f"companion {RAW_EXPLAIN_OMITTED_KEY} must be true when present")
     if contains_raw_plan_text(payload):
         raise Refusal("companion holds raw engine plan text; a new seed requires a structural plan")
-    findings = unanonymized_plans_findings(payload)
+    findings = unanonymized_plans_findings(payload, primary=primary)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
         raise Refusal("; ".join(findings))

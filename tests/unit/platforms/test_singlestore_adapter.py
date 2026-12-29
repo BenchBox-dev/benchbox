@@ -154,6 +154,14 @@ class TestSingleStoreFromConfig:
         assert adapter.port == 3306
         assert adapter.database == "test_db"
 
+    def test_run_database_preserves_explicit_and_environment_overrides(self, monkeypatch):
+        config = {"benchmark": "tpch", "run_benchmark_name": "tpchavoc", "scale_factor": 0.01}
+        monkeypatch.delenv("SINGLESTORE_DATABASE", raising=False)
+        assert SingleStoreAdapter.from_config(config).database == "benchbox_tpchavoc_sf001"
+        monkeypatch.setenv("SINGLESTORE_DATABASE", "configured")
+        assert SingleStoreAdapter.from_config(config).database == "configured"
+        assert SingleStoreAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self):
         config = {
             "benchmark": "tpch",

@@ -15,6 +15,7 @@ from benchbox.core.constants import (
     GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS,
     GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
+from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.hooks.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionSpec, parse_bool, parse_int
 from benchbox.core.semi_structured.events import EventSpec
 from benchbox.utils.datagen_manifest import DataGenerationManifest, get_table_files
@@ -227,6 +228,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
                 entry["result_digest"] = compute_result_digest(rows)
             evidence[round_index, query_id] = entry
 
+        attempts: list[int | str] = []
         read_external(
             engine,
             files,
@@ -236,6 +238,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
             rounds=warmup_iterations + iterations,
             timings=timings,
             on_rows=record,
+            attempts=attempts,
         )
         version = engine_version(engine)
         results = []
@@ -272,6 +275,8 @@ class SemiStructuredBenchmark(BaseBenchmark):
             table_statistics={"events": self.spec.rows},
             validation_status="PASSED",
         )
+        if attempts:
+            result.failed_task_attempts = NOT_CAPTURED if NOT_CAPTURED in attempts else sum(attempts)
         result.timing_method = effective_timing_method(TIMING_METHOD_QUERY_ONLY, result.query_results)
         return result
 

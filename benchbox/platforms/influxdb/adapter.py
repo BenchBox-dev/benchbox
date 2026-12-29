@@ -51,6 +51,7 @@ class InfluxDBAdapter(
 ):
     plan_capture_phase_eligible = True
     stores_load_layout = False
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     default_service_port = 8181
 

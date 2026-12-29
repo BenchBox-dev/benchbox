@@ -484,6 +484,7 @@ class SQLiteAdapter(PlatformAdapter):
         self.log_very_verbose(f"Executing schema creation script ({len(schema_sql)} characters)")
 
         connection.executescript(schema_sql)
+        self._record_primitive_script(benchmark, connection, schema_sql, "sqlite")
         connection.commit()
 
         duration = elapsed_seconds(start_time)

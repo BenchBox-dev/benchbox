@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse Cloud now recreates the selected database after an authorized reset. If another client takes the name first, BenchBox stops instead of loading into that database."
+    }
+  ]
+}

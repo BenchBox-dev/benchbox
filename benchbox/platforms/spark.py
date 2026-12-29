@@ -11,6 +11,7 @@ from typing import Any
 
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.heavy_run_events import current_run_id
 from benchbox.utils.resource_limits import heavy_memory_budget_gib
@@ -201,7 +202,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._dialect = "spark"
 
-        self.master = config.get("master") or "local[*]"
+        self.master = config.get("master") or local_master()
         self.app_name = config.get("app_name") or "BenchBox"
         self.deploy_mode = config.get("deploy_mode")
 
@@ -242,8 +243,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         spark_group.add_argument(
             "--master",
             type=str,
-            default="local[*]",
-            help="Spark master URL (local[*], spark://host:port, k8s://host:port, yarn)",
+            help=f"Spark master URL (local[*], spark://host:port, k8s://host:port, yarn). Default: {local_master()}",
         )
         spark_group.add_argument("--app-name", type=str, default="BenchBox", help="Spark application name")
         spark_group.add_argument(
@@ -541,16 +541,21 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         spark = connection
 
         try:
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(
                 schema_sql, table_format=fmt, strip_constraints=spark_format_strips_constraints(fmt)
             )
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
+                require_ownership_to_drop=self.require_ownership_to_drop,
                 on_location_collision=self._remove_orphaned_table_location,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
 
@@ -600,6 +605,15 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         return get_spark_query_plan(connection, query, logger=self.logger)
+
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        if self.master.startswith("local"):
+            self._failed_task_baseline = failed_task_total(connection)
+
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        if not self.master.startswith("local"):
+            return None
+        return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
 
     def close_connection(self, connection: Any) -> None:
         try:
