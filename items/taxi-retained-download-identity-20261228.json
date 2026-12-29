@@ -42,6 +42,14 @@
       "session": "54242fcbe9c64422b44a6f91bebb6a92",
       "source": "Owner answer to the two-directory cleanup question in the native generation recovery session, 2026-12-28.",
       "text": "Delete only those two inactive pytest directories after checking again that the original owners have exited and no processes have files open."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 5,
+      "kind": "question",
+      "recorded_at": "2026-12-29T01:49:25Z",
+      "session": "54242fcbe9c64422b44a6f91bebb6a92",
+      "text": "Do you authorize the outside-streak fix-forward for #5543 at f4e0a8f941aca58e29efd4cbe6a4545afaeef274 for trunk run 52387603378? The retained-file ownership regression comes from #5522, outside the streak."
     }
   ],
   "description": "A same-byte copy with a restored modification time must not inherit ownership from a previous NYC Taxi download after interruption. Extend the existing pending receipt check, retaining support for staging-file rename. First red trunk run 52387603378 surfaced the #5522 regression; the later live loader change did not change Taxi.",
@@ -173,6 +181,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "10231c795a774dfbba86e6157fb171e1",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:49:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "17e014b19e0642909539cdd8aa23184a",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
