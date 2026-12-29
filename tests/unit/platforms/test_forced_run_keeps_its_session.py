@@ -78,7 +78,7 @@ class _Session:
         self.version = "4.0.0"
         self.sparkContext = MagicMock()
         self.conf = MagicMock()
-        self.catalog = SimpleNamespace(listDatabases=self._databases, listTables=self._tables)
+        self.catalog = SimpleNamespace(listDatabases=self._databases, listTables=self._tables, listFunctions=list)
 
     def _require_live(self):
         if self.stopped:
@@ -196,6 +196,19 @@ def _assert_released(platform, server, process):
     if platform == "pyspark":
         assert SparkSessionManager._refcount == 0
     assert process.terminate.call_count == (1 if platform == "lakesail-auto" else 0)
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_nonforced_run_keeps_compatible_benchmark_tables(harness, platform):
+    adapter, server, _, _ = harness(platform)
+    adapter.force_recreate = False
+    with patch.object(adapter, "_validate_database_tunings", return_value=SimpleNamespace(is_valid=True, warnings=[])):
+        session = adapter.create_connection()
+
+    assert adapter.database_was_reused
+    assert session.current == "shared"
+    assert server.databases["shared"] == ["lineitem"]
+    assert server.statements("DROP") == []
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
