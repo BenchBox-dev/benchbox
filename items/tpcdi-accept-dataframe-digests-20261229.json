@@ -5,7 +5,7 @@
     "Hosted scale factor 3 evidence for every added digest passes: 258 of 258 audit checks and all 20 tables equal to DuckDB.",
     "check_tpcdi_digest_acceptance.py --release passes on the merge commit, and the release coordinator has the SHA."
   ],
-  "context": "Planned with acceptance: one hosted SF5 run of the five DataFrame engines on the final digests, because #5506, #5433 and #5411 each change them and their profiles state SF5 as the largest scale passed. Dispatch tpcdi-sf3-evidence.yml with scale=5 on the acceptance branch. Whether 0.6.1 waits for it is not yet agreed with the release coordinator.",
+  "context": "Planned with acceptance: one hosted SF5 run of the five DataFrame engines on the final digests, because #5506, #5433 and #5411 each change them and their profiles state SF5 as the largest scale passed. Dispatch tpcdi-sf3-evidence.yml with scale=5 on the acceptance branch. Agreed with the release coordinator 2026-12-29: start it once the final code is on develop; 0.6.1 does not wait for it. Report any unaccepted difference before the tag at once; that stops the release until the owner decides. Do not call SF5 verified until it has finished.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -41,6 +41,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a86bc0fa247b4fc3aaf6d7f9bb556f6f",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T21:46:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "26016229b4344e998abd847353279f8a",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
