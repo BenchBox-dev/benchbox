@@ -5,6 +5,17 @@
   ],
   "blocked_reason": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.",
   "context": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.",
+  "decisions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:04:42Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-29, QuestDB authorization",
+      "text": "upstream-pr — Implement the necessary corrections by PR in BenchBox-dev/benchbox-sqlglot and BenchBox. Verify exact monetary values, overflow, NULLs, cleanup and supported engine behavior. Wait for a maintainer release before adopting a new pin; no production publication authorized."
+    }
+  ],
   "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Classify Q8 and Q14 DOUBLE times DECIMAL(19,18), precision overflow, percentile, update and other SQL failures. Separate #5506, #5538 and SQLGlot upstream. No broad cast, skip, SQL text substitution, custom dialect forks or weaker validation.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52420010292"
@@ -24,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "38224c60e58c46c3adc35e548c026a06",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:04:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9bb466c803c04bf0b863cd34792361c4",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
