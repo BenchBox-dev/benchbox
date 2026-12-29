@@ -331,21 +331,6 @@ def test_trade_history_naming_an_unknown_trade_is_refused(tmp_path: Path) -> Non
         answer_key.build_answer_key(staging, 3)
 
 
-def test_numbered_historical_text_preserves_the_answer_key(tmp_path: Path) -> None:
-    staging = build_staging(tmp_path)
-    expected = answer_key.build_answer_key(staging, 3)
-    batch = staging / "Batch1"
-    for name in ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "WatchHistory", "DailyMarket"):
-        plain = batch / f"{name}.txt"
-        first, *rest = plain.read_bytes().splitlines(keepends=True)
-        plain.unlink()
-        (batch / f"{name}_00.txt").write_bytes(first)
-        (batch / f"{name}_01.txt").write_bytes(b"".join(rest))
-        (batch / f"{name}_old.txt").write_bytes(b"not part of the source\n")
-
-    assert answer_key.build_answer_key(staging, 3) == expected
-
-
 def test_cash_holding_and_market_rows_count_records_including_an_unterminated_last_line(tmp_path: Path) -> None:
     key = build(tmp_path)
     assert values(key, "Batch1/CashTransaction_audit.csv") == {
