@@ -354,14 +354,17 @@ def _publish_conversion(
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
-        if name == pointer or name.startswith("_delta_log/"):
+        commit = name == pointer or name.startswith("_delta_log/")
+        if commit:
             _check_snapshot(directory, installed)
         target = directory / name
         if files.get(name) == incoming[name]:
             installed[name] = stamps[name]
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        installed[name] = _publish_member(directory, name, outputs[name], staged_files[name], stamps.get(name))
+        installed[name] = _publish_member(
+            directory, name, outputs[name], staged_files[name], stamps.get(name), snapshot=installed if commit else None
+        )
     _check_snapshot(directory, installed)
     if table_format == "delta":
         if previous:
@@ -395,13 +398,32 @@ def _check_snapshot(directory: Path, members: Mapping[str, _Stamp]) -> None:
             raise _unowned_file_error(path)
 
 
-def _publish_member(directory: Path, name: str, source: Path, staged: _Stamp, prior: _Stamp | None) -> _Stamp:
-    target = directory / name
+def _publish_member(
+    directory: Path,
+    name: str,
+    source: Path,
+    staged: _Stamp,
+    prior: _Stamp | None,
+    *,
+    snapshot: Mapping[str, _Stamp] | None = None,
+) -> _Stamp:
+    installed = staged
+
+    def install(fd: int | None) -> None:
+        nonlocal installed
+        installed = _link_verified(source, directory / name, staged, directory_fd=fd)
+        if snapshot is not None:
+            try:
+                _check_snapshot(directory, snapshot)
+            except (DatagenBackendError, OSError):
+                _retire_members(directory, {name: installed}, remove_empty_folders=False)
+                raise
+
     if prior is None:
-        return _link_verified(source, target, staged)
-    installation: dict[str, _Stamp] = {}
-    _retire_members(directory, {name: prior}, replacement=(source, staged, installation))
-    return installation[name]
+        install(None)
+    else:
+        _retire_members(directory, {name: prior}, replacement=(staged[-1], install))
+    return installed
 
 
 @contextmanager
@@ -890,21 +912,17 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
     selected = set()
     for table in manifest.get("tables", {}):
         for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table):
-            relative = _listed_path(root, entry["path"])
-            generation = Path(*relative.parts[:4])
-            if _is_generation_name(generation.as_posix()):
-                folders[root / generation] = root
+            path = (root / entry["path"].replace("\\", "/")).resolve()
+            selected.add(path)
+            if path.is_relative_to(root):
+                generation = Path(*path.relative_to(root).parts[:4])
+                if _is_generation_name(generation.as_posix()):
+                    folders[root / generation] = root
             if entry.get("is_directory"):
-                folder = root / relative
-                selected.add(folder)
                 members = (entry.get("metadata") or {}).get("directory_files", ())
-                if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members) or _external_table_root(folder):
-                    folders[folder] = root
-            elif len(relative.parts) > 1 and not _is_generation_name(generation.as_posix()):
-                folder = root / relative.parts[0]
-                if any((folder / record).is_file() for record in _OPEN_TABLE_RECEIPTS) or _interrupted(folder):
-                    folders[folder] = root
-    _hold_folders(owner, folders, selected)
+                if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members):
+                    folders[path] = path.parent
+    _hold_folders(owner, folders, selected, root)
 
 
 def _listed_path(root: Path, name: str) -> Path:
@@ -941,22 +959,22 @@ def _external_table_root(folder: Path) -> bool:
 
 
 def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
-    folders: dict[Path, Path] = {}
-    selected = set(_local_paths(tables))
+    _hold_folders(owner, {}, set(_local_paths(tables)))
+
+
+def _hold_folders(owner: Any, folders: dict[Path, Path], selected: set[Path], root: Path | None = None) -> None:
+    visited = set()
     for path in selected:
         for folder in (path, *path.parents):
-            if not folder.is_dir():
-                continue
-            if not _external_table_root(folder):
+            if folder == root or folder in visited:
+                break
+            visited.add(folder)
+            if not folder.is_dir() or not _external_table_root(folder):
                 continue
             if len(folder.parts) >= 5 and _is_generation_name(Path(*folder.parts[-4:]).as_posix()):
                 folders[folder] = folder.parents[3]
             else:
                 folders[folder] = folder.parent
-    _hold_folders(owner, folders, selected)
-
-
-def _hold_folders(owner: Any, folders: dict[Path, Path], selected: set[Path]) -> None:
     if folders:
         leases = GenerationLeases()
         for folder, root in folders.items():
@@ -997,7 +1015,12 @@ def _is_generation_name(name: str) -> bool:
 
 
 def record_generation(
-    output_dir: Path, folder: Path, files: Iterable[str] = (), *, hashes: Mapping[str, str] | None = None
+    output_dir: Path,
+    folder: Path,
+    files: Iterable[str] = (),
+    *,
+    hashes: Mapping[str, str] | None = None,
+    data_files: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> None:
     name = _folder_name(output_dir, folder)
     if not _is_generation_name(name):
@@ -1016,7 +1039,14 @@ def record_generation(
             or not path.is_file()
         ):
             raise DatagenBackendError(f"Cannot record ownership of generated file: {path}")
-        members[relative] = _stamp(path)
+        if data_files is not None and relative in data_files:
+            file = data_files[relative]
+            identity = _identity(path)
+            if identity[2:4] != (file["bytes"], file["modified_ns"]):
+                raise DatagenBackendError(f"Data file changed before ownership was recorded: {path}")
+            members[relative] = (*identity, file["sha256"])
+        else:
+            members[relative] = _stamp(path)
         if hashes is not None and relative in hashes and members[relative][-1] != hashes[relative]:
             raise DatagenBackendError(f"Committed file changed before ownership was recorded: {path}")
     entry = {"files": members} if members else None
@@ -1259,7 +1289,7 @@ def _retire_members(
     before_unlink: Callable[[Path], None] | None = None,
     *,
     remove_empty_folders: bool = True,
-    replacement: tuple[Path, _Stamp, dict[str, _Stamp]] | None = None,
+    replacement: tuple[str, Callable[[int | None], None]] | None = None,
     retirement: list[Any] | None = None,
 ) -> None:
     if not stamps:
@@ -1280,7 +1310,7 @@ def _retire_members(
                 {
                     "name": name,
                     "original": original,
-                    "replacement": replacement[1][-1] if replacement else None,
+                    "replacement": replacement[0] if replacement else None,
                     "retirement": retirement,
                 },
             )
@@ -1308,7 +1338,7 @@ def _remove_inventory(
     files: dict[str, Any],
     discard: Path,
     before_unlink: Callable[[Path], None] | None = None,
-    replacement: tuple[Path, _Stamp, dict[str, _Stamp]] | None = None,
+    replacement: tuple[str, Callable[[int | None], None]] | None = None,
 ) -> bool:
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
@@ -1332,7 +1362,7 @@ def _remove_inventory(
                 if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
                 if replacement is not None:
-                    replacement[2][name] = _link_verified(replacement[0], member, replacement[1], directory_fd=fd)
+                    replacement[1](fd)
             except (DatagenBackendError, OSError):
                 try:
                     os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)

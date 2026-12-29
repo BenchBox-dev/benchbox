@@ -1249,7 +1249,7 @@ def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_pa
         assert publication._lock_generation(locks, folder, exclusive=True)
 
 
-@pytest.mark.parametrize("selection", ["direct", "converted", "legacy"])
+@pytest.mark.parametrize("selection", ["direct", "converted", "legacy", "directory"])
 def test_selected_member_keeps_its_table_leased_across_manifest_replacement(tmp_path: Path, selection: str) -> None:
     from types import SimpleNamespace
 
@@ -1263,7 +1263,10 @@ def test_selected_member_keeps_its_table_leased_across_manifest_replacement(tmp_
     else:
         folder = next(iter(_current(tmp_path, "delta")))
     member = next(folder.rglob("*.parquet"))
-    if selection == "legacy":
+    if selection == "directory":
+        nested = folder / "_delta_log"
+        selected = {"tables": {folder.name: [{"path": str(nested), "is_directory": True}]}}
+    elif selection == "legacy":
         selected = _manifest(tmp_path)
         entry = selected["tables"][folder.name]["formats"]["delta"][0]
         entry.pop("metadata")
@@ -1322,6 +1325,42 @@ def test_late_substitution_does_not_retire_the_prior_members(tmp_path: Path, mon
             (work / f"{part}.parquet").write_bytes(b"new")
     assert installed[0].read_bytes() == b"alt"
     assert (folder / "old").read_bytes() == b"keep"
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_data_substitution_during_commit_rolls_back_the_pointer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, table_format: str
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "orders"
+    pointer = Path("_delta_log/01.json" if table_format == "delta" else "metadata/v1.metadata.json")
+    with publication.converting_table(folder, table_format) as (work, _):
+        (work / "prior.parquet").write_bytes(b"old")
+        (work / pointer.parent).mkdir()
+        (work / (pointer if table_format == "iceberg" else "_delta_log/00.json")).write_bytes(b"before")
+    install = publication._install_member
+    member = folder / "new.parquet"
+
+    def substitute(source: Path, target: Path, **kwargs: Any) -> None:
+        install(source, target, **kwargs)
+        if target.name == pointer.name:
+            other = tmp_path / "user"
+            other.write_bytes(b"alt")
+            other.replace(member)
+
+    monkeypatch.setattr(publication, "_install_member", substitute)
+    with pytest.raises(DatagenBackendError), publication.converting_table(folder, table_format) as (work, _):
+        (work / member.name).write_bytes(b"new")
+        (work / pointer.parent).mkdir(exist_ok=True)
+        (work / pointer).write_bytes(b"after")
+    assert member.read_bytes() == b"alt"
+    assert (folder / "prior.parquet").read_bytes() == b"old"
+    if table_format == "delta":
+        assert not (folder / pointer).exists()
+        assert (folder / "_delta_log/00.json").read_bytes() == b"before"
+    else:
+        assert (folder / pointer).read_bytes() == b"before"
 
 
 @pytest.mark.parametrize("edit", ["member", "receipt", "mapped"])

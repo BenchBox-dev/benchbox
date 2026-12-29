@@ -655,12 +655,13 @@ def _write_open_table(
     staged = json.loads(receipt)
     data = staged["directory"]
     staged_files = [".benchbox-owner", f"{data}/receipt.json", f"{data}/.receipt-sha256"]
-    staged_files.extend(f"{data}/{file['name']}" for file in staged["files"])
+    data_files = {f"{data}/{file['name']}": file for file in staged["files"]}
+    staged_files.extend(data_files)
     journal_root = root / ".benchbox-commits"
     journal_root.mkdir()
     (journal_root / "lock").touch(exist_ok=False)
     staged_files.append(".benchbox-commits/lock")
-    record_generation(dataset_dir, root, staged_files)
+    record_generation(dataset_dir, root, staged_files, data_files=data_files)
     committed = json.loads(module.commit_table(root, [receipt], expected_version=-1, replace=None))
     journal = f".benchbox-commits/{committed['version']}"
     state_path = f"{journal}/state.json"
@@ -681,7 +682,10 @@ def _write_open_table(
         **{f"{journal}/{name}": digest for name, digest in state["hashes"].items()},
         **{(metadata / name).as_posix(): digest for name, digest in state["hashes"].items()},
     }
-    record_generation(dataset_dir, root, [*staged_files, *hashes], hashes=hashes)
+    committed_files = {file["path"]: file for file in committed["files"]}
+    if committed_files.keys() != data_files.keys():
+        raise DatagenBackendError(f"Committed files differ from the staged inventory for {root}")
+    record_generation(dataset_dir, root, [*staged_files, *hashes], hashes=hashes, data_files=committed_files)
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),

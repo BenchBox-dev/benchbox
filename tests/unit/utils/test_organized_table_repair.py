@@ -249,6 +249,7 @@ def test_generation_does_not_reopen_the_data_files_it_wrote(
 
     with monkeypatch.context() as patch:
         patch.setattr("benchbox.utils.datagen_manifest.file_sha256", metadata_only)
+        patch.setattr("benchbox.utils.organized_publication.file_sha256", metadata_only)
         _generator(tmp_path, table_format).generate()
     manifest = _manifest(tmp_path)
     verify_file_digests(manifest, tmp_path)
