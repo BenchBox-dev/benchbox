@@ -7,6 +7,10 @@
     "CedarDB is proven on a live server. If none can run, the item stays open and says so.",
     "Independent review, merged pull request, changelog fragment, and release lead told."
   ],
+  "acceptance_met": [
+    "For each query that divides money inside a total, the result equals a high-precision reference to the cent, including a cancellation case and a case with at least 30,000 rows. Tests fail on develop and run through the BenchBox query path, not the engine alone.",
+    "CedarDB is proven on a live server. If none can run, the item stays open and says so."
+  ],
   "context": "Gate: if a change to the SQL translation library is needed, session 968 reviews and releases it; send a tested commit first. Guardrails: do not change what a published query calculates, do not loosen a comparison tolerance, do not turn a failing query into a skip.\n\nLive proof https://github.com/BenchBox-dev/benchbox/actions/runs/52333821429 passed on SQLGlot #304 head 33e95695e2 using consumer 31181d3771. ClickHouse job 161859809736 and CedarDB 161859917161 include Q4/Q66 both standalone and OBT. 568 control statements unchanged including 192 PostgreSQL; eight intended changes. Release lead notified. Awaiting conditional fork publication and verified BenchBox adoption.\n\nOfficial App pin merged in #5530. Accepted review finding: qualification still reduced CedarDB to the PostgreSQL dialect, skipping the exact SUM rewrites. Corrected by reusing tpcds_query_target for qualification; Q4/Q66 rendered on real native inputs. 224 scoped tests passed including chDB totals. New consumer 21c9fce7e4.\n\nPublisher proof: #304 merged a8caea8196288dce8d98f95ec1a2c2476c3a7edb after independent review, CI and both server layouts (52333821429). Verified delivery 52351277875 → 52351945723 → #5530 merged 857fc71adacc1c6688ed193ad3cc9096d51c0288. Archive and baseline SHA256 36d4ecef687d8b16fc329591b176e49b995e60a801d87e0d7141384d0624ff9a; 18/18 SF3 passed. Pin evidence only, not closure of the BenchBox consumer item.\n\n#5546 published: preflight passed with 3,211 tests and 4 skips; protected chDB import fix at 9f671d5f11 verified by 67 focused tests. Require hosted SHIP, normal gates, both actual Docker servers and confirmed merge.",
   "decisions": [
     {
@@ -174,6 +178,14 @@
       "generation": "f57b77738f6f413aa000b2cada0596b2",
       "op": "take",
       "op_id": "e3c20c2f4f764cbeae119fc07c38223e",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T03:22:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3e3f3b3cb0774f0dbe035934662fe18c",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
