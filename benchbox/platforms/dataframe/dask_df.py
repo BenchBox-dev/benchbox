@@ -164,6 +164,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         self._client: Client | None = None
         self._cluster: LocalCluster | None = None
+        self._decimal_support: DecimalSupport | None = None
 
         self._validate_and_apply_tuning()
         self._apply_local_resource_envelope_defaults()
@@ -173,6 +174,11 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             self._record_distributed_tuning()
         else:
             self._warn_cluster_only_options()
+
+        self._decimal_support = DecimalSupport()
+        self._decimal_support.setup(None)
+        if self._client is not None:
+            self._client.register_plugin(self._decimal_support)
 
     def _warn_cluster_only_options(self) -> None:
         from benchbox.core.option_notices import warn_option_not_applied
@@ -308,7 +314,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         try:
             if self.scheduler_address:
                 self._client = Client(self.scheduler_address)
-                self._client.register_plugin(DecimalSupport())
                 if self.verbose:
                     logger.info(f"Connected to Dask scheduler at {self.scheduler_address}")
             else:
@@ -330,7 +335,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 try:
                     self._cluster = LocalCluster(**cluster_kwargs)
                     self._client = Client(self._cluster)
-                    self._client.register_plugin(DecimalSupport())
                 finally:
                     self._cluster_environment = {
                         key: (before.get(key), value) for key, value in os.environ.items() if before.get(key) != value
@@ -381,12 +385,24 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return json.dumps(state, indent=2, sort_keys=True, default=str)
 
     def __del__(self) -> None:
-        self.close()
+        self._close_cluster()
 
     def close(self) -> None:
+        self._close_cluster()
+        if support := getattr(self, "_decimal_support", None):
+            self._decimal_support = None
+            support.teardown(None)
+
+    def _close_cluster(self) -> None:
         if not hasattr(self, "_client"):
             return
         if self._client is not None:
+            support = getattr(self, "_decimal_support", None)
+            if self.scheduler_address and support:
+                try:
+                    self._client.unregister_worker_plugin(support.name)
+                except Exception as e:
+                    logger.warning(f"Failed to remove Dask decimal support from shared workers: {e}")
             try:
                 self._client.close()
             except Exception as e:

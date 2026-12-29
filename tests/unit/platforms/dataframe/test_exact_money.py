@@ -72,17 +72,18 @@ with LocalCluster(
 ) as cluster:
     with Client(cluster) as user_client:
         before = shuffled(plain)
+        amounts = pd.array(
+            [Decimal("90071992547409.93"), Decimal("0.01"), Decimal("-90071992547409.93")],
+            dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
+        )
+        money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
+        original_money = shuffled(money)
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
         adapter = DaskDataFrameAdapter(
             working_dir=sys.argv[1], execution_engine="distributed", scheduler_address=cluster.scheduler_address
         )
         try:
-            amounts = pd.array(
-                [Decimal("90071992547409.93"), Decimal("0.01"), Decimal("-90071992547409.93")],
-                dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
-            )
-            money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
             received = shuffled(money)
             pd.testing.assert_frame_equal(received, money)
             print(received["amount"].sum())
@@ -91,6 +92,7 @@ with LocalCluster(
 
         with user_client.as_current():
             pd.testing.assert_frame_equal(shuffled(plain), before)
+            pd.testing.assert_frame_equal(shuffled(money), original_money)
 """
 
 
@@ -104,6 +106,33 @@ def test_dask_money_shuffle_preserves_unrelated_work_on_a_supplied_scheduler(tmp
         timeout=45,
     )
     assert Decimal(result.stdout.strip()) == Decimal("0.01")
+
+
+_DASK_FRAME_OUTLIVES_ADAPTER = """\
+import gc
+import sys
+
+from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+frame = DaskDataFrameAdapter(working_dir=sys.argv[2], execution_engine="threaded").read_parquet(sys.argv[1])
+gc.collect()
+print(frame["amount"].sum().compute())
+"""
+
+
+def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_path):
+    pytest.importorskip("distributed")
+    path = tmp_path / "money.parquet"
+    amounts = pa.array([Decimal("90071992547409.93"), Decimal("0.01")], pa.decimal128(18, 2))
+    pq.write_table(pa.table({"amount": amounts}), path)
+    result = subprocess.run(
+        [sys.executable, "-c", _DASK_FRAME_OUTLIVES_ADAPTER, str(path), str(tmp_path / "work")],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=45,
+    )
+    assert Decimal(result.stdout.strip()) == Decimal("90071992547409.94")
 
 
 def _adapter(engine: str) -> Any:
