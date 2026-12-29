@@ -206,7 +206,7 @@ def _external(platform: str, **options: Any) -> PlatformAdapter:
             server_hostname="h", http_path="p", access_token="t", uc_catalog="c", uc_schema="s", uc_volume="v"
         )
     elif platform == "clickhouse-cloud":
-        adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://b/p/")
+        adapter = ClickHouseCloudAdapter(host="h", password="p", database="bench", s3_staging_url="s3://b/p/")
     else:
         adapter = SnowflakeAdapter(
             account="a", username="u", password="p", compute_resource="w", database="d", staging_root="s3://b/p"

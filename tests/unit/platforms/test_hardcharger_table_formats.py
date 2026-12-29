@@ -23,6 +23,8 @@ class Server:
         self.sent.append(sql)
         if any(sql.startswith(prefix) for prefix in self.failing):
             raise RuntimeError(f"server refused: {sql}")
+        if sql.startswith("SELECT lower(table_name) FROM"):
+            return [(name,) for name in self.relations]
         if sql.startswith("SELECT lower(table_name)"):
             return list(self.relations.items())
         if "table_type FROM information_schema.tables" in sql:

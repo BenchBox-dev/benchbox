@@ -156,7 +156,7 @@ class DummyStreamQueryWithSql:
 
 def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
     benchmark = SimpleNamespace(
-        translate_query_text=lambda sql, _src, _tgt: f"TRANSLATED::{sql}",
+        translate_query_text=lambda sql, _src, _tgt, *, query_id: f"TRANSLATED::{sql}",
         _apply_target_dialect_overrides=lambda _qid, sql, _tgt: sql,
     )
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2, dialect="duckdb")
@@ -197,7 +197,7 @@ def test_pregenerate_stream_queries_routes_through_dsqgen_streams(monkeypatch):
 def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monkeypatch):
     calls: list[tuple[str, object]] = []
     implementation = SimpleNamespace(
-        translate_query_text=lambda sql, _src, _tgt: calls.append(("translate", sql)) or f"T::{sql}",
+        translate_query_text=lambda sql, _src, _tgt, *, query_id: calls.append(("translate", query_id)) or f"T::{sql}",
         _apply_target_dialect_overrides=lambda qid, sql, _tgt: calls.append(("override", qid)) or f"O::{sql}",
     )
     throughput = TPCDSThroughputTest(
@@ -214,7 +214,7 @@ def test_pregenerate_stream_queries_resolves_translation_from_wrapper_impl(monke
     result = throughput._pregenerate_stream_queries(TPCDSThroughputTestConfig(num_streams=1))
 
     assert result[1][0][1] == "O::T::select 7;"
-    assert calls == [("translate", "select 7;"), ("override", 7)]
+    assert calls == [("translate", 7), ("override", 7)]
 
 
 def test_pregenerate_stream_queries_wraps_dsqgen_failure(monkeypatch):
@@ -247,7 +247,7 @@ def test_official_power_and_throughput_rounds_share_one_generation(monkeypatch):
 
     monkeypatch.setattr("benchbox.core.tpcds.streams.generate_dsqgen_streams", _fake_generate_dsqgen_streams)
     official_query_streams.cache_clear()
-    benchmark = SimpleNamespace(translate_query_text=lambda sql, _src, _tgt: sql)
+    benchmark = SimpleNamespace(translate_query_text=lambda sql, _src, _tgt, *, query_id: sql)
     throughput = TPCDSThroughputTest(benchmark=benchmark, connection_factory=DummyConn, num_streams=2)
     try:
         power_stream = _official_power_stream(benchmark, {"num_streams": 2}, 3.0, 7, "duckdb")

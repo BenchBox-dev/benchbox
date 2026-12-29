@@ -108,7 +108,7 @@ def _format_measured_values(operator: LogicalOperator, platform: str, is_wrapper
     if rows is None and seconds is None and ms is None and loops is None:
         return ""
     if is_wrapper:
-        return "  | actual: embedded execution not shown"
+        return "  | actual: wrapper measurements withheld"
     if loops == 0:
         return "  | actual: never executed"
 

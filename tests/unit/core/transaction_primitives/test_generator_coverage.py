@@ -110,49 +110,6 @@ def test_compress_file_supports_gzip_and_bzip2_and_rejects_unknown(
         generator._compress_file(src, "zip")
 
 
-def test_check_bulk_load_files_exist_validates_required_files_and_scale(
-    generator: TransactionPrimitivesDataGenerator,
-) -> None:
-    assert not generator.check_bulk_load_files_exist()
-
-    for name in [
-        "csv_small_1k.csv",
-        "csv_medium_100k.csv",
-        "csv_large_1m.csv",
-        "parquet_small_1k.parquet",
-        "parquet_medium_100k.parquet",
-        "parquet_large_1m.parquet",
-        "csv_with_errors.csv",
-        "csv_with_nulls.csv",
-        "csv_parallel_part1.csv",
-        "csv_parallel_part2.csv",
-        "csv_parallel_part3.csv",
-        "csv_parallel_part4.csv",
-    ]:
-        (generator.files_dir / name).write_text("x", encoding="utf-8")
-
-    metadata = generator.files_dir / ".bulk_load_metadata.json"
-    metadata.write_text(json.dumps({"scale_factor": 1.0}), encoding="utf-8")
-
-    assert generator.check_bulk_load_files_exist()
-
-    metadata.write_text(json.dumps({"scale_factor": 2.0}), encoding="utf-8")
-    assert not generator.check_bulk_load_files_exist()
-
-
-def test_write_bulk_load_metadata_writes_json(generator: TransactionPrimitivesDataGenerator) -> None:
-    (generator.files_dir / "dummy.txt").write_text("x", encoding="utf-8")
-
-    generator._write_bulk_load_metadata()
-
-    metadata_path = generator.files_dir / ".bulk_load_metadata.json"
-    data = json.loads(metadata_path.read_text(encoding="utf-8"))
-
-    assert data["scale_factor"] == 1.0
-    assert data["file_count"] >= 1
-    assert "generated_at" in data
-
-
 def test_write_staging_file_without_compression(generator: TransactionPrimitivesDataGenerator) -> None:
     generator.tpch_generator = SimpleNamespace(should_use_compression=lambda: False)
     (generator.output_dir / "orders.tbl").write_text("1|2|\n3|4|\n", encoding="utf-8")
@@ -306,10 +263,9 @@ def test_generate_combines_tables_and_writes_manifest(
     assert wrote_manifest["tables"] == result
 
 
-def test_generate_bulk_load_files_returns_empty_without_orders(
-    generator: TransactionPrimitivesDataGenerator,
-) -> None:
-    assert generator.generate_bulk_load_files() == {}
+def test_generate_bulk_load_files_refuses_missing_orders(generator: TransactionPrimitivesDataGenerator) -> None:
+    with pytest.raises(ValueError, match="No TPC-H orders"):
+        generator.generate_bulk_load_files()
 
 
 def test_generate_special_test_files_creates_expected_outputs(
