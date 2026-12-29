@@ -58938,11 +58938,13 @@
       },
       "needs": [
         "adopt-benchbox-datagen-0-4-12-20261228",
-        "manifest-and-file-ownership-evidence-20261228",
+        "adopt-datagen-source-file-parts-20261229",
         "direct-load-calls-replace-user-tables-20261226",
         "exact-money-everywhere-20261227",
+        "manifest-and-file-ownership-evidence-20261228",
         "platform-format-profiles-and-slow-test-ci-20261226",
-        "release-canary-spark-jdk-20261227"
+        "release-canary-spark-jdk-20261227",
+        "windows-organized-cleanup-tests-20261229"
       ],
       "priority": "high",
       "status": "active",
