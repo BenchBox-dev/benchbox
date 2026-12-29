@@ -42656,6 +42656,17 @@
       "status": "done",
       "title": "Execution/results hardening: retire legacy TPC metrics and normalize power-result conversion"
     },
+    "execution-specialized-result-contracts-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-canonical-result-boundaries-20261228",
+        "execution-dataframe-skip-evidence-20261228",
+        "execution-tpc-measurement-boundaries-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Align canonical result finalization and evidence contracts for DataFrame, TPC, transactional, and ETL workloads"
+    },
     "execution-sql-lifecycle-pilot-20261228": {
       "claim": null,
       "needs": [
