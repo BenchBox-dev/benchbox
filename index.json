@@ -43237,9 +43237,9 @@
     },
     "explorer-external-result-check-20261225": {
       "claim": {
-        "expires_at": "2026-12-28T05:03:15Z",
-        "generation": "744959e502884843a25705d5ccbcfa91",
-        "renewals": 1,
+        "expires_at": "2026-12-30T13:54:39Z",
+        "generation": "9615721c95824754bffb1697424d82d8",
+        "renewals": 0,
         "worker": "external-tables-explorer"
       },
       "needs": [
