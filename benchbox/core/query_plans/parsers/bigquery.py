@@ -19,6 +19,11 @@ logger = logging.getLogger(__name__)
 _STAGE_PREFIX_RE = re.compile(r"^S([0-9A-F]+):\s*", re.IGNORECASE)
 _STAGE_OUTPUT_PREFIX = "__stage"
 _VARIABLE_RE = re.compile(r"\$\d+")
+_JOIN_HEADER_RE = re.compile(
+    r"^(?:(?:INNER|LEFT|RIGHT|FULL|CROSS|OUTER|ANTI|SEMI|HASH|MERGE|BROADCAST)\s+)*"
+    r"(?:JOIN|CROSS)(?:\s+EACH\s+WITH\s+(?:ALL|EACH))?(?=\s|$)",
+    re.IGNORECASE,
+)
 _STAGE_OPERATIONS = frozenset(
     {
         LogicalOperatorType.SCAN,
@@ -263,7 +268,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 return LogicalOperatorType.OTHER, {}
             return logical_type, {"table_name": table} if table else {}
         if logical_type == LogicalOperatorType.JOIN:
-            return logical_type, {"join_type": self._classify_join_type(substeps)}
+            return logical_type, self._join_fields(substeps)
         return logical_type, {}
 
     def _stage_steps(self, stage: dict[str, Any]) -> list[_StageStep]:
@@ -298,9 +303,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             if columns := [line for line in lines if line.startswith("$")]:
                 fields["projection_expressions"] = columns
         elif kind == LogicalOperatorType.JOIN:
-            fields["join_type"] = self._classify_join_type(lines)
-            if conditions := [condition for line in lines if (condition := line.partition(" ON ")[2].strip())]:
-                fields["join_conditions"] = conditions
+            return self._join_fields(lines)
         elif kind == LogicalOperatorType.AGGREGATE:
             for line in lines:
                 if line.startswith("GROUP BY "):
@@ -318,7 +321,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                         raise ValueError("BigQuery step repeats a row count")
                     fields[field] = int(match[2])
                 elif kind == LogicalOperatorType.SORT:
-                    fields.setdefault("sort_keys", []).append(sort_key(line))
+                    fields.setdefault("sort_keys", []).extend(sort_key(key) for key in split_top_level(line))
                 else:
                     raise ValueError("Unrecognized BigQuery LIMIT step")
             if kind == LogicalOperatorType.LIMIT and "limit_count" not in fields:
@@ -372,19 +375,28 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(substeps: list[str]) -> JoinType:
-        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps)
-        for keyword, join_type in (
-            ("anti", JoinType.ANTI),
-            ("semi", JoinType.SEMI),
-            ("left", JoinType.LEFT),
-            ("right", JoinType.RIGHT),
-            ("full", JoinType.FULL),
-            ("cross", JoinType.CROSS),
-        ):
-            if keyword in declared:
-                return join_type
-        return JoinType.INNER
+    def _join_fields(lines: list[str]) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        for line in lines:
+            if header := _JOIN_HEADER_RE.match(line):
+                tokens = header[0].lower().split()
+                for kind in (
+                    JoinType.ANTI,
+                    JoinType.SEMI,
+                    JoinType.LEFT,
+                    JoinType.RIGHT,
+                    JoinType.FULL,
+                    JoinType.CROSS,
+                    JoinType.INNER,
+                ):
+                    if kind.value in tokens:
+                        fields["join_type"] = kind
+                        break
+                line = line[header.end() :].strip()
+            if line:
+                condition = re.sub(r"^ON\s+", "", line, flags=re.IGNORECASE)
+                fields.setdefault("join_conditions", []).append(condition)
+        return fields
 
     @staticmethod
     def _stage_metrics(stage: dict[str, Any]) -> dict[str, Any]:

@@ -187,6 +187,40 @@ def test_bigquery_stage_keeps_printed_fields_in_the_fingerprint():
         assert _bigquery(json.loads(json.dumps(stage).replace(old, new))).plan_fingerprint != plan.plan_fingerprint
 
 
+@pytest.mark.parametrize(
+    ("lines", "kind"),
+    [
+        (["left_code = right_code"], None),
+        (["LEFT OUTER HASH JOIN EACH WITH EACH", "ON left_code = right_code"], JoinType.LEFT),
+        (["inner hash join on left_code = right_code"], JoinType.INNER),
+        (["INNER HASH JOIN EACH WITH ALL left_code = right_code"], JoinType.INNER),
+    ],
+)
+def test_bigquery_join_preserves_predicates_without_inferring_type_from_columns(lines, kind):
+    steps = [("READ", ["FROM a"]), ("READ", ["FROM b"]), ("JOIN", lines)]
+    stage = _stage(0, "Join+", steps)
+    first = _bigquery(stage)
+    assert first.logical_root.join_conditions == ["left_code = right_code"]
+    assert first.logical_root.join_type == kind
+    assert first.plan_fingerprint == _bigquery(stage).plan_fingerprint
+    changed = json.loads(json.dumps(stage).replace("right_code", "right_id"))
+    assert first.plan_fingerprint != _bigquery(changed).plan_fingerprint
+
+
+def test_bigquery_sort_recognizes_separate_keys_but_not_nested_commas():
+    def ordered(keys):
+        return _bigquery(_stage(0, "Sort+", [("READ", ["FROM a"]), ("SORT", keys)]))
+
+    first = ordered(["COALESCE($1, 'x,y') DESC, $2 ASC"])
+    assert first.logical_root.sort_keys == [
+        {"expr": "COALESCE($1, 'x,y')", "direction": "DESC"},
+        {"expr": "$2", "direction": "ASC"},
+    ]
+    assert first.plan_fingerprint == ordered(["COALESCE($1, 'x,y') DESC", "$2 ASC"]).plan_fingerprint
+    assert first.plan_fingerprint != ordered(["COALESCE($1, 'x,y') ASC, $2 ASC"]).plan_fingerprint
+    assert first.plan_fingerprint != ordered(["$2 ASC, COALESCE($1, 'x,y') DESC"]).plan_fingerprint
+
+
 def test_bigquery_coalesced_reads_bind_by_printed_label_not_input_order():
     plan = _bigquery(
         _stage(1, "Input", [("READ", ["FROM a"]), ("WRITE", ["TO __stage01_output"])]),
