@@ -171,7 +171,7 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
     assert "-n 0" in embedded["run"]
 
 
-@pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES))
+@pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES.keys() - {"chdb"}))
 @pytest.mark.parametrize(
     ("pytest_summary", "pytest_exit", "step_exit"),
     [
@@ -183,10 +183,34 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
 def test_plan_capture_step_fails_unless_a_live_test_passes(
     tmp_path: Path, service: str, pytest_summary: str, pytest_exit: int, step_exit: int
 ) -> None:
+    _run_plan_capture_step(tmp_path, service, pytest_summary, pytest_exit, step_exit)
+
+
+@pytest.mark.parametrize(
+    ("passed", "summary", "exit_code", "expected"),
+    [
+        (8, "8 passed", 0, 0),
+        (8, "8 passed", 1, 1),
+        (4, "4 passed, 4 skipped", 0, 1),
+        (7, "7 passed", 0, 1),
+        (0, "8 skipped", 0, 1),
+        (0, "", 0, 1),
+    ],
+)
+def test_embedded_capture_requires_both_modes_and_all_shapes(tmp_path, passed, summary, exit_code, expected):
+    cases = [
+        f"file.py::TestLiveChdbQueryPlanCapture::test_live_{mode}_semantics[{shape}] PASSED"
+        for mode in ("plan", "pipeline")
+        for shape in ("scan_filter", "join", "aggregate", "union")
+    ]
+    _run_plan_capture_step(tmp_path, "chdb", "\n".join([*cases[:passed], summary]), exit_code, expected)
+
+
+def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exit: int, step_exit: int) -> None:
     skip_without_posix_shell()
     shim = tmp_path / "bin" / "uv"
     shim.parent.mkdir()
-    shim.write_text(f"#!/bin/sh\necho '{pytest_summary}'\nexit {pytest_exit}\n", encoding="utf-8")
+    shim.write_text(f"#!/bin/sh\necho '{output}'\nexit {pytest_exit}\n", encoding="utf-8")
     shim.chmod(0o755)
     step_script = re.sub(
         r"/tmp/\w+_plan_capture_output\.txt",
@@ -372,6 +396,7 @@ PYPROJECT = """[project]
 name = "x"
 version = "1"
 dependencies = ["duckdb>=1"]
+optional-dependencies.clickhouse = ["chdb>=4.5.0"]
 
 [dependency-groups]
 dev = [
@@ -397,6 +422,8 @@ version = "2.15.1"
 name = "pytest"
 version = "8.0.0"
 """
+LOCK += '\n[[package]]\nname = "chdb-core"\nversion = "1.0.0"\n'
+LOCK += '\n[[package]]\nname = "chdb-core"\nversion = "2.0.0"\n'
 
 
 def _commit_changes(repo: Path, files: dict[str, str]) -> None:
@@ -482,7 +509,8 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ),
         ({"pyproject.toml": PYPROJECT.replace("chdb>=4.5.0", "chdb>=4.6.0")}, {"clickhouse"}),
         ({"uv.lock": LOCK.replace('name = "pytest"', 'name = "chdb"')}, {"clickhouse"}),
-        ({"uv.lock": LOCK + '\n[[package]]\nname = "chdb-core"\nversion = "1.0.0"\n'}, {"clickhouse"}),
+        ({"pyproject.toml": PYPROJECT.replace('    "chdb>=4.5.0",', "")}, {"clickhouse"}),
+        ({"uv.lock": LOCK.replace('version = "1.0.0"', 'version = "1.0.1"')}, {"clickhouse"}),
         ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
         (
             {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},

@@ -148,28 +148,31 @@ jobs:
 
 
           def requirements(document):
-              groups = [
-                  document.get("project", {}).get("dependencies", []),
-                  *document.get("project", {}).get("optional-dependencies", {}).values(),
-                  *(
-                      [item for item in group if isinstance(item, str)]
-                      for group in document.get("dependency-groups", {}).values()
-                  ),
-              ]
-              return {requirement for group in groups for requirement in group}
+              project = document.get("project", {})
+              groups = {
+                  "project": project.get("dependencies", []),
+                  **{f"extra:{k}": v for k, v in project.get("optional-dependencies", {}).items()},
+                  **{f"group:{k}": v for k, v in document.get("dependency-groups", {}).items()},
+              }
+              pins = {}
+              for group, items in groups.items():
+                  for item in items:
+                      if isinstance(item, str):
+                          pins.setdefault(requirement_name(item), set()).add((group, item))
+              return pins
 
 
           def locked(document):
-              return {package["name"]: package for package in document.get("package", [])}
+              packages = {}
+              for package in document.get("package", []):
+                  packages.setdefault(package["name"], []).append(package)
+              return packages
 
 
-          before_project, after_project = base("pyproject.toml"), head("pyproject.toml")
+          before_project, after_project = requirements(base("pyproject.toml")), requirements(head("pyproject.toml"))
           before_lock, after_lock = locked(base("uv.lock")), locked(head("uv.lock"))
           for service, names in PACKAGES.items():
-              def pins(document):
-                  return {item for item in requirements(document) if requirement_name(item) in names}
-
-              project_changed = pins(before_project) != pins(after_project)
+              project_changed = any(before_project.get(name) != after_project.get(name) for name in names)
               lock_changed = any(before_lock.get(name) != after_lock.get(name) for name in names)
               if project_changed or lock_changed:
                   print(service)
@@ -475,12 +478,17 @@ jobs:
           set -o pipefail
           uv run --locked -- python -m pytest \
             tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture \
-            -n 0 --tb=short -v -p no:cacheprovider \
+            -n 0 --tb=short -v --color=no -p no:cacheprovider \
             | tee /tmp/chdb_plan_capture_output.txt
-          if ! grep -Eq '(^|[^0-9])[1-9][0-9]* passed' /tmp/chdb_plan_capture_output.txt; then
-            echo "::error::Embedded ClickHouse live plan capture produced no passing tests."
-            exit 1
-          fi
+          for mode in plan pipeline; do
+            for shape in scan_filter join aggregate union; do
+              case_id="TestLiveChdbQueryPlanCapture::test_live_${mode}_semantics[$shape]"
+              if ! grep -Fq "::$case_id PASSED" /tmp/chdb_plan_capture_output.txt; then
+                echo "::error::Missing successful live capture: $case_id"
+                exit 1
+              fi
+            done
+          done
 
       - name: Bring up ClickHouse compose stack
         run: docker compose -f docker/clickhouse/docker-compose.yml up -d --wait
