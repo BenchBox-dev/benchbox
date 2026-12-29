@@ -72577,12 +72577,17 @@
       "title": "Set HOSTNAME for the local Trino stack so it starts under mocker"
     },
     "trino-plan-grouping-sets-not-compared-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T22:00:11Z",
+        "generation": "b5c53e62ff3a43639137f545a90d6b1b",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [
         "plan-differences-reported-as-identical-20261229"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Compare grouping sets in Trino query plans"
     },
     "trino-platform-adapter": {
