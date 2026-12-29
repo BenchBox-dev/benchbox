@@ -4,7 +4,7 @@
     "Decide D5 coverage and unreviewed managed routes, actual contract precedence, permission versus notice, account-holder vs hosted/community publication (especially Google third-party wording), and reproducibility requirements. A public Git push, PR or artifact is disclosure, not just website deployment.",
     "Separately decide any retrospective Snowflake action, narrow historical eligibility, public status compatibility and D6 review cadence. Missing records are not proof no notice was sent. No automatic mail, backfill, withdrawal, or invented dates. Record each unresolved case as held and keep its dependent work blocked."
   ],
-  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: does the owner accept the verified vendor-specific approach and authorize implementation? On 2026-12-27 the owner selected “Prepare a detailed tracker plan and decision gates for the recommendation. No implementation yet.” Related: tpchavoc-bigquery-republish-20261226. D2 addresses Snowflake, not Google.",
+  "context": "Settled by decisions 3 to 11. Related: tpchavoc-bigquery-republish-20261226. D2 addresses Snowflake, not Google.",
   "decisions": [
     {
       "actor": "sqlglot-fork-session",
@@ -227,6 +227,14 @@
       "generation": "5a5bc03e7c444cc58a566461f70f9240",
       "op": "take",
       "op_id": "8ace3b03d9bf4d998fe2d0bd4954c6a5",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T17:45:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3904bb9a9846473d9db170c691c1784b",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
