@@ -542,8 +542,16 @@ def _qualified_projections_aliased(legacy: str, fork: str) -> bool:
     return "AVG(SUM(" in fork and "AVG(SUM(" not in legacy and "v1.d_year AS d_year" in fork
 
 
-def _shadowed_columns_qualified(legacy: str, fork: str) -> bool:
-    return "SUM(x.jan_sales)" in fork and "SUM(x.jan_sales)" not in legacy and "WITH channel_sales" in legacy
+def _monthly_sales_summed_before_division(legacy: str, fork: str) -> bool:
+    return (
+        "WITH channel_sales" in legacy
+        and "sales_amount / nullIf(w_warehouse_sq_ft, 0)" in legacy
+        and all(
+            f"CAST(SUM(x.{month}_sales) AS Nullable(Float64)) / nullIf(w_warehouse_sq_ft, 0) AS {month}_sales_per_sq_foot"
+            in fork
+            for month in ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+        )
+    )
 
 
 def _sample_aggregates_guarded(legacy: str, fork: str) -> bool:
@@ -702,11 +710,10 @@ CLASSIFICATIONS: list[tuple[str, str, str, Callable[[str, str], bool]]] = [
     ),
     (
         r"clickhouse\.pipeline\.tpcds_q66",
-        "equivalent",
-        "The legacy regex moved the monthly sums into a channel_sales CTE; the runtime keeps the dsqgen shape and "
-        "qualifies the columns a projection alias of the same name hides. Both return the DuckDB row on "
-        "ClickHouse 26.11.",
-        _shadowed_columns_qualified,
+        "legacy-bug",
+        "Dividing each sale before summing loses cents during cancellation. The runtime qualifies the monthly "
+        "columns hidden by projection aliases, sums decimal sales and divides once by the grouped, nonzero area.",
+        _monthly_sales_summed_before_division,
     ),
 ]
 

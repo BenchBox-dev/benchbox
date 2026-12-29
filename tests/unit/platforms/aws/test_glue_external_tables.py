@@ -4,6 +4,9 @@
 
 from __future__ import annotations
 
+import argparse
+import json
+import runpy
 from datetime import date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -258,15 +261,82 @@ class TestRunnerFormat:
 
 
 class TestJobScript:
-    def test_script_resolves_job_run_id(self, adapter):
+    @pytest.mark.parametrize("case", ["rows", "ddl", "denied", "duplicate-columns"])
+    def test_uploaded_driver_commits_only_after_writing_receipt(self, adapter, tmp_path, case):
+        s3 = MagicMock()
+        spark = MagicMock()
+        job = MagicMock()
+        frame = spark.sql.return_value
+        frame.columns = {"ddl": [], "duplicate-columns": ["value", "value"]}.get(case, ["value"])
+        frame.write.mode.return_value = frame.write
+        frame.write.option.return_value = frame.write
+        if case == "denied":
+            frame.write.json.side_effect = PermissionError("write denied")
+        query = "INSERT INTO t VALUES (7)" if case == "ddl" else "SELECT 7 AS value"
+        args = {
+            "JOB_NAME": "job",
+            "JOB_RUN_ID": "run",
+            "database": "benchbox",
+            "output_path": "s3://bucket/results/",
+            "query": query,
+        }
+        argv = ["driver.py", *(f"--{name}={value}" for name, value in args.items())]
 
-        mock_s3 = MagicMock()
-        with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
+        def resolve_options(arguments, options):
+            parser = argparse.ArgumentParser()
+            parser.add_argument("--JOB_RUN_ID")
+            for option in options:
+                parser.add_argument(f"--{option}", required=True)
+            return vars(parser.parse_args(arguments[1:]))
+
+        files = MagicMock()
+        files.part_sizes.return_value = {"part.json": 12}
+        files_factory = MagicMock(return_value=files)
+        operations = []
+        files.write_receipt.side_effect = lambda name, receipt: operations.append((name, json.loads(receipt)))
+        job.commit.side_effect = lambda: operations.append("commit")
+
+        with patch.object(adapter, "_get_s3_client", return_value=s3):
             adapter._upload_job_script()
+        script = tmp_path / "driver.py"
+        script.write_bytes(s3.put_object.call_args.kwargs["Body"])
+        bootstrap = runpy.run_path(str(script))["bootstrap"]
 
-        body = mock_s3.put_object.call_args[1]["Body"].decode("utf-8")
-        assert "'JOB_RUN_ID'" in body
-        assert "args['JOB_RUN_ID']" in body
+        def run():
+            bootstrap(
+                argv, resolve_options, object, lambda _: MagicMock(spark_session=spark), lambda _: job, files_factory
+            )
+
+        if case == "denied":
+            with pytest.raises(PermissionError, match="write denied"):
+                run()
+            assert not operations
+        elif case == "duplicate-columns":
+            with pytest.raises(ValueError, match="Duplicate Spark result column names"):
+                run()
+            assert not operations
+        else:
+            run()
+            assert operations == [
+                ("_BENCHBOX_COMPLETE", {"columns": frame.columns, "parts": {} if case == "ddl" else {"part.json": 12}}),
+                "commit",
+            ]
+        assert [call.args[0] for call in spark.sql.call_args_list] == ["USE `benchbox`", query]
+        job.init.assert_called_once_with("job", args)
+        if case == "duplicate-columns":
+            files_factory.assert_not_called()
+        else:
+            files_factory.assert_called_once_with(spark, "s3://bucket/results/run/")
+        if case in {"ddl", "duplicate-columns"}:
+            frame.write.mode.assert_not_called()
+        else:
+            frame.write.option.assert_called_once_with("timestampNTZFormat", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
+            frame.write.json.assert_called_once_with(
+                "s3://bucket/results/run/",
+                compression="none",
+                ignoreNullFields=False,
+                timestampFormat="yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+            )
 
 
 class TestCreateExternalTables:

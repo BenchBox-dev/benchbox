@@ -28,6 +28,7 @@ pytestmark = [
 @pytest.fixture(autouse=True)
 def _unguarded_schema_creation(monkeypatch):
     monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection: None)
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda *_: [])
 
 
 @pytest.fixture(autouse=True)
@@ -1420,9 +1421,12 @@ class TestHandleExistingDatabase:
     def test_reuse_when_all_tables_have_data(self, questdb_stubs):
         tables = ["region", "nation", "lineitem"]
         adapter = self._make_adapter_with_benchmark(questdb_stubs, tables)
-        self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables=set())
-
-        adapter.handle_existing_database()
+        existing = self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables=set())
+        metadata = Mock()
+        metadata.cursor.return_value.fetchall.return_value = []
+        metadata.cursor.return_value.fetchone.side_effect = [(1,), (0,), None]
+        with patch.object(adapter, "_open_connection", side_effect=[existing, metadata]):
+            adapter.handle_existing_database()
 
         assert adapter.database_was_reused is True
 
