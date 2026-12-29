@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Object to dictionary to object keeps output_format and output_format_chosen for Parquet, text and unset (test on the real class; the Parquet case fails before the fix).",
-    "The dictionary for an unset format is unchanged, so cached datasets that store it are still reused (test)."
+    "The dictionary for an unset format is unchanged, so cached datasets that store it are still reused (test).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Smallest fix: write output_format whenever output_format_chosen is true. Guardrail: check who hashes or stores this dictionary (manifest layout stamps, reuse checks) and do not force a regeneration of existing organized data; if the fix would, record that and ask before merging. Not for 0.6.1.\n\nPR #5535 opened at 06d831e4d9 after 115 focused tests and the hosted preflight. Awaiting head-specific CI and review.\n\nHosted review returned SHIP for #5535 at 06d831e4d9. The 115 focused checks covered explicit Parquet, text, unset round trips and preservation of the existing unset dictionary and cache identity. Current develop Trunk run 52365201750 is red; no merge or bypass claimed.\n\n#5535 refreshed to ebabe82a7a following upstream TPC-DI changes. 1,434 changed-file tests passed (two Vortex skips); local review SHIP. Waiting for hosted checks for the current head.",
   "decisions": [
@@ -115,6 +116,14 @@
       "generation": "462201bb3cd54fc6ae0b00f185da50aa",
       "op": "take",
       "op_id": "bc799978a2144f2b94b9b44e3911a53d",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T03:03:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f56a217a0ac04bc482fe73d60df341cc",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
