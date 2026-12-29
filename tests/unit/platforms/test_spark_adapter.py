@@ -188,10 +188,10 @@ class TestSparkAdapter:
 
         adapter = SparkAdapter()
 
-        assert adapter.master == "local[*]"
+        assert adapter.master == "local[*,4]"
         assert adapter.app_name == "BenchBox"
         assert adapter.database == "default"
-        assert adapter.driver_memory == bounded_default_driver_memory("local[*]")
+        assert adapter.driver_memory == bounded_default_driver_memory("local[*,4]")
         assert adapter.executor_memory == "4g"
         assert adapter.executor_cores == 2
         assert adapter.disable_cache is True
@@ -376,7 +376,7 @@ class TestSparkAdapter:
 
         conf = SparkAdapter()._get_spark_conf()
 
-        assert conf["spark.driver.memory"] == bounded_default_driver_memory("local[*]")
+        assert conf["spark.driver.memory"] == bounded_default_driver_memory("local[*,4]")
         assert conf["spark.executor.memory"] == "4g"
         assert conf["spark.executor.cores"] == "2"
         assert conf["spark.sql.inMemoryColumnarStorage.enabled"] == "false"
@@ -399,7 +399,7 @@ class TestSparkAdapter:
         monkeypatch.setenv("BENCHBOX_HEAVY_RUN_ID", "run-1")
         monkeypatch.setenv("BENCHBOX_HEAVY_MEMORY_BUDGET_GIB", "20")
 
-        assert bounded_default_driver_memory("local[*]") == "12g"
+        assert bounded_default_driver_memory("local[*,4]") == "12g"
 
     @pytest.mark.parametrize(
         ("budget_gib", "expected"), [("8", "4g"), ("6", "3g"), ("4", "1g"), ("3.5", "1g"), ("1", "1g")]
@@ -410,13 +410,13 @@ class TestSparkAdapter:
         monkeypatch.setenv("BENCHBOX_HEAVY_RUN_ID", "run-1")
         monkeypatch.setenv("BENCHBOX_HEAVY_MEMORY_BUDGET_GIB", budget_gib)
 
-        assert bounded_default_driver_memory("local[*]") == expected
+        assert bounded_default_driver_memory("local[*,4]") == expected
 
     def test_default_driver_memory_is_unbounded_outside_heavy_run(self, monkeypatch):
         monkeypatch.delenv("BENCHBOX_HEAVY_RUN_ID", raising=False)
         monkeypatch.setenv("BENCHBOX_HEAVY_MEMORY_BUDGET_GIB", "8")
 
-        assert bounded_default_driver_memory("local[*]") == default_spark_driver_memory("local[*]")
+        assert bounded_default_driver_memory("local[*,4]") == default_spark_driver_memory("local[*]")
 
     def test_default_driver_memory_for_cluster_master_ignores_the_heavy_budget(self, monkeypatch):
         monkeypatch.setenv("BENCHBOX_HEAVY_RUN_ID", "run-1")

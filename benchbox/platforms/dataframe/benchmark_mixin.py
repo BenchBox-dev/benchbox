@@ -562,7 +562,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             platform=platform_info,
         )
         builder.mark_started()
-        host_load_start = ResultCaptureMixin._collect_resource_utilization()
+        host_load_start = self._start_run_facts()
         builder.set_timing_contract(self.timing_method)
         builder.set_validation_status("NOT_RUN")
         builder.set_system_profile(_client_host_profile(system_profile))
@@ -647,10 +647,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         {"error": str(load_err), "phase": "data_loading"},
                     )
                     builder.set_phase_status("data_loading", "FAILED")
-                    self._attach_applied_tuning_ledger(builder)
-                    self._stamp_host_load(builder, host_load_start)
-                    builder.mark_completed()
-                    self._finalize_engine_observation(platform_info)
+                    self._finish_measurement(builder, host_load_start, platform_info)
                     return builder.build()
             elif phases.load and skip_data_loading:
                 logger.info("Skipping DataFrame table loading for benchmark-managed workload")
@@ -751,8 +748,19 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
         self._attach_applied_tuning_ledger(builder)
         self._stamp_host_load(builder, host_load_start)
+        builder.set_failed_task_attempts(self.failed_task_attempts())
         builder.mark_completed()
         self._finalize_engine_observation(platform_info)
+
+    def _start_run_facts(self) -> dict[str, Any]:
+        self.begin_task_attempt_count()
+        return ResultCaptureMixin._collect_resource_utilization()
+
+    def begin_task_attempt_count(self) -> None:
+        pass
+
+    def failed_task_attempts(self) -> int | str | None:
+        return None
 
     def _record_paired_diagnostics(
         self,
