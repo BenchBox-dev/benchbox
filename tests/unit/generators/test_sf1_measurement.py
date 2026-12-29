@@ -136,6 +136,23 @@ def test_measure_many_parallel_resolves_alias_without_regenerating(monkeypatch):
     assert len(calls) == 1
 
 
+def test_incomplete_bulk_cannot_be_cached_as_a_successful_measurement(monkeypatch):
+    from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+
+    mod = _load_script()
+
+    def generate(self):
+        path = Path(self.output_dir) / "orders.tbl"
+        path.write_bytes(b"orders")
+        return {"orders": path}
+
+    monkeypatch.setattr(WritePrimitivesDataGenerator, "generate", generate)
+    record = mod.measure_one("write_primitives")
+    assert record.error and "incomplete or stale bulk" in record.error
+    assert not record.total_bytes
+    assert "write_primitives" not in mod._RECORD_CACHE
+
+
 def test_measure_unknown_benchmark_records_error():
     mod = _load_script()
     record = mod.measure_one("no-such-benchmark")
@@ -174,7 +191,10 @@ def test_compressed_variants_and_parquet_do_not_count(tmp_path):
     (tmp_path / "a.tbl").write_text("x" * 100)
     (tmp_path / "a.tbl.gz").write_text("x" * 10)
     (tmp_path / "b.parquet").write_bytes(b"y" * 50)
-    (tmp_path / ".bulk_load_metadata.json").write_text('{"ts": "now"}')
+    auxiliary = tmp_path / "write_primitives_auxiliary"
+    auxiliary.mkdir()
+    for name in (".bulk_load_metadata.json", ".bulk_load_pending.json", "_datagen_replaced_files.json"):
+        (auxiliary / name).write_bytes(b'{"files": {}}')
     total, count = mod._sum_paths(str(tmp_path))
     assert total == 100
     assert count == 1
