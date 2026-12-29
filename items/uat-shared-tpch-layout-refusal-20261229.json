@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing.",
-    "Require tests for matching, mismatched, missing and interrupted layout evidence. No implicit destructive reload. Verify a reviewed correction and fresh scheduled evidence on all ten cells."
+    "Require tests for matching, mismatched, missing and interrupted layout evidence and generated StarRocks targets at all three scales. No implicit destructive reload. Verify a reviewed correction and fresh scheduled evidence on all fifteen cells."
   ],
   "acceptance_met": [
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing."
@@ -18,7 +18,7 @@
       "text": "per-run — Use the benchmark being run to name automatically generated databases on these five platforms, matching ClickHouse. Predictable and avoids future collisions, but distinct benchmarks can require separate loads and more server storage."
     }
   ],
-  "description": "Natural run 52420010292 tested 5a37ef1a2397. Artifacts 18105695576 and 18105066877: all 10 PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore write_primitives and tpchavoc cells refused benchbox_tpch_sf001 reuse before queries. Coordinate with #5537 and direct-load owners. Do not bypass layout or ownership refusal.",
+  "description": "Natural run 52420010292 tested 5a37ef1a2397. Artifacts 18105695576 and 18105066877: 10 PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore write_primitives and tpchavoc cells refused benchbox_tpch_sf001 reuse before queries. Artifact 18109246076: StarRocks write_primitives SF0.01/0.1 and tpchavoc SF0.01/0.1/1 refused the shared database at each scale. Apply run-specific generated names only. Coordinate with #5537 and direct-load owners. Do not bypass layout or ownership refusal.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52420010292"
   ],
@@ -88,6 +88,14 @@
       "generation": "d9464c0f072a4136901dfb17bfb3e29c",
       "op": "take",
       "op_id": "1472c54ead434ed48488e680b89522ec",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T03:00:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b688c139abc246249d03510dc9f42780",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
