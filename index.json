@@ -70483,7 +70483,8 @@
         "sqlglot-fork-tpcdi-starrocks-doris-20261223",
         "tpcdi-atomic-replacement-probe-20261223",
         "tpcdi-sql-candidate-profiles-20261220",
-        "tpcdi-admit-pyspark-sql-20261228"
+        "tpcdi-admit-pyspark-sql-20261228",
+        "tpcdi-review-d-performance-20261226"
       ],
       "priority": "medium",
       "status": "open",
