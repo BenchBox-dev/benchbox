@@ -8,7 +8,7 @@ import pytest
 from benchbox.core.tpcdi import phases, step_timings
 from scripts.tpcdi import compare_cross_engine
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def test_nested_parts_are_not_counted_twice_and_carry_their_phase(
