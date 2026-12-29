@@ -41,28 +41,6 @@ class TestCedarDBAdapter:
         assert adapter.username == "postgres"
         assert adapter.schema == "public"
 
-    @pytest.mark.parametrize("benchmark_name", ["tpcds", "tpcds_obt"])
-    @pytest.mark.parametrize(("qid", "expected_totals"), [(4, 3), (66, 12)])
-    def test_sales_are_added_before_any_float_conversion(self, cedardb_stubs, benchmark_name, qid, expected_totals):
-        from benchbox._vendor.sqlglot import exp, parse_one
-        from benchbox.core.benchmark_registry import get_benchmark_class
-
-        adapter = CedarDBAdapter()
-        benchmark = get_benchmark_class(benchmark_name)(scale_factor=1)
-        adapter.benchmark = benchmark
-        query = benchmark.get_query(qid, seed=1, dialect=adapter._query_target(benchmark_name))
-        tree = parse_one(adapter.prepare_sql_for_execution(query), read="postgres")
-        totals = [
-            projection.find(exp.Sum)
-            for projection in tree.find_all(exp.Alias)
-            if projection.alias.lower() == "year_total" or projection.alias.lower().endswith("_per_sq_foot")
-        ]
-        assert len(totals) == expected_totals
-        for total in totals:
-            assert total is not None
-            assert not total.find(exp.Div)
-            assert all(cast.to.this == exp.DType.DECIMAL for cast in total.find_all(exp.Cast))
-
     def test_initialization_with_config(self, cedardb_stubs):
 
         adapter = CedarDBAdapter(

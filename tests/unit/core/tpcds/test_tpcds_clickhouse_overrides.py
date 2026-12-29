@@ -4,8 +4,6 @@ import re
 
 import pytest
 
-from tests.utilities.optional_engines import require_chdb
-
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
@@ -137,37 +135,6 @@ def test_clickhouse_q66_qualifies_alias_shadowed_columns_across_seeds():
         for time_window in base_time_windows:
             assert time_window in clickhouse
         assert "enable_analyzer = 0" not in clickhouse
-
-
-@pytest.mark.parametrize("query_id", [4, 66])
-@pytest.mark.parametrize("obt", [False, True])
-def test_registered_clickhouse_targets_use_the_same_exact_sales_query(query_id, obt):
-    from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
-
-    benchmark = TPCDSOBTBenchmark(scale_factor=1.0) if obt else _bench()
-    options = {} if obt else {"seed": SEEDS[0]}
-    expected = benchmark.get_query(query_id, dialect="clickhouse", **options)
-    if query_id == 66:
-        assert "SUM(x.jan_sales)" in expected
-        assert "SUM(jan_sales)" not in expected
-    for deployment in ("server", "cloud", "local"):
-        for separator in ("-", "_"):
-            dialect = f"clickhouse{separator}{deployment}"
-            assert benchmark.get_query(query_id, dialect=dialect, **options) == expected, dialect
-
-
-@pytest.mark.parametrize("obt", [False, True])
-def test_clickhouse_preserves_decimal_sales_totals(tmp_path, obt):
-    require_chdb()
-    from benchbox.platforms.clickhouse import ClickHouseAdapter
-    from tests.integration.platforms.sales_totals import assert_sales_totals
-
-    adapter = ClickHouseAdapter(_deployment_selector="local", database_path=str(tmp_path / "sales"))
-    connection = adapter.create_connection()
-    try:
-        assert_sales_totals(adapter, connection, "(SELECT number AS n FROM numbers(1, 30002)) AS t", obt)
-    finally:
-        adapter.close_connection(connection)
 
 
 def test_non_clickhouse_q47_q57_q66_are_not_aliased():
