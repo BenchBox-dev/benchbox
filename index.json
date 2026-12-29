@@ -58939,6 +58939,7 @@
         "manifest-and-file-ownership-evidence-20261228",
         "platform-format-profiles-and-slow-test-ci-20261226",
         "release-canary-spark-jdk-20261227",
+        "tpcdi-accept-dataframe-digests-20261229",
         "windows-organized-cleanup-tests-20261229"
       ],
       "priority": "high",
