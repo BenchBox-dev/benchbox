@@ -196,6 +196,8 @@ def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
     if plan.logical_root.properties.get("spark_fields_truncated"):
         return "Plans are not comparable: Spark truncated a field list; increase spark.sql.debug.maxToStringFields"
     platform = plan.platform.lower().replace("-", "_")
+    if platform in {"synapse", "azure_synapse"}:
+        return "Plans are not comparable: Synapse distributed operations omit local query steps and expressions"
     if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
         return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
     if platform in {

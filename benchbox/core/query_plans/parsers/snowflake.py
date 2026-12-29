@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 class SnowflakeQueryPlanParser(QueryPlanParser):
     _OPERATOR_KEYWORDS: tuple[tuple[str, LogicalOperatorType], ...] = (
-        ("joinfilter", LogicalOperatorType.SCAN),
+        ("joinfilter", LogicalOperatorType.FILTER),
         ("tablescan", LogicalOperatorType.SCAN),
         ("scan", LogicalOperatorType.SCAN),
         ("valuesclause", LogicalOperatorType.SCAN),
@@ -140,7 +140,7 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
 
         operation = str(node.get("operation", "")).strip()
         logical_type = self._map_operator_type(operation)
-        details = self._node_details(node)
+        expressions = self._expressions(node)
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
@@ -149,16 +149,18 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
                 kwargs["table_name"] = table
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(operation)
-            conditions = self._join_condition(node)
-            if conditions:
-                kwargs["join_conditions"] = conditions
+            kwargs["join_conditions"] = expressions
+        if logical_type in (LogicalOperatorType.SCAN, LogicalOperatorType.PROJECT):
+            kwargs["projection_expressions"] = expressions
+        elif logical_type == LogicalOperatorType.FILTER:
+            kwargs["filter_expressions"] = expressions
 
         physical_op = self._create_physical_operator(
             operation or "Unknown",
             properties={},
             platform_metadata={
                 "node_id": node.get("id"),
-                "details": details or None,
+                "details": " ".join(expressions) if expressions else None,
             },
         )
 
@@ -176,16 +178,6 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
             if keyword in normalized:
                 return logical_type
         return LogicalOperatorType.OTHER
-
-    @staticmethod
-    def _node_details(node: dict[str, Any]) -> str:
-        parts: list[str] = []
-        expressions = node.get("expressions")
-        if isinstance(expressions, list):
-            parts.extend(str(item).strip() for item in expressions if str(item).strip())
-        elif isinstance(expressions, str) and expressions.strip():
-            parts.append(expressions.strip())
-        return " ".join(parts)
 
     @staticmethod
     def _extract_table(node: dict[str, Any]) -> str | None:
@@ -213,11 +205,10 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
         return JoinType.INNER
 
     @staticmethod
-    def _join_condition(node: dict[str, Any]) -> list[str] | None:
+    def _expressions(node: dict[str, Any]) -> list[str] | None:
         expressions = node.get("expressions")
         if isinstance(expressions, list) and expressions:
-            conditions = [str(item).strip() for item in expressions if str(item).strip()]
-            return conditions or None
+            return [str(item).strip() for item in expressions if str(item).strip()] or None
         if isinstance(expressions, str) and expressions.strip():
             return [expressions.strip()]
         return None

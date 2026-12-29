@@ -388,9 +388,10 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         assert saved.raw_explain_output is None
         assert _fields(saved) == _fields(plan)
         comparison = compare_query_plans(plan, saved)
-        if source in {"clickhouse-local", "clickhouse-server"}:
+        if source in {"clickhouse-local", "clickhouse-server", "azure_synapse"}:
             assert not comparison.comparable and not comparison.plans_identical
-            assert "actions=1" in comparison.summary
+            reason = "Synapse distributed operations" if source == "azure_synapse" else "actions=1"
+            assert reason in comparison.summary
         else:
             assert comparison.fingerprints_match
     if len(plans) > 1:

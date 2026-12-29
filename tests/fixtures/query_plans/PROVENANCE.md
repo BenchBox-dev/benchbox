@@ -59,6 +59,29 @@ Neither is a live BenchBox capture. The Azure Synapse, BigQuery, Fabric
 Warehouse, Firebolt, MotherDuck, Snowflake and Velox sample files have
 no attributable live capture; treat them as illustrative only.
 
+Separate offline checks used published output, not these sample files:
+
+- BigQuery [job statistics](https://github.com/karlarao/bq_sql_tuning/blob/3ff663b43dca1bc1364953afd2b669c0e37cdd73/myjob.export2.json)
+  and [TPC-DS Q1](https://github.com/snithish/tpc-ds_big-query/blob/eaead84f73bbcd3cde7c28cd338f303f11e383e4/results/scale_3/query1_1570991861-stat.json):
+  read only `statistics.query.queryPlan`. The engine versions are unknown.
+- [Firebolt 4.26.0](https://docs.firebolt.io/reference-sql/commands/queries/explain):
+  the default logical example has six operators and two type annotations.
+- [Snowflake JSON EXPLAIN](https://docs.snowflake.com/en/sql-reference/sql/explain):
+  the `JoinFilter` above the second table scan filters rows; it is not a third scan.
+- [Synapse distributed EXPLAIN](https://github.com/MicrosoftDocs/sql-docs/blob/d49f59f1c6ae568ac3cc14b97eb96b56b1287091/docs/t-sql/queries/explain-transact-sql.md#L139-L282):
+  distributed steps alone cannot establish equality of local execution plans.
+
+The regression cases use independently constructed inputs. A mutation of a
+recording tests sensitivity to a field, not a second execution on that engine.
+
+For a separate live BigQuery SQL check, the Python SDK (3.45.1) returned
+completed job stages for a grouped scan of the US public Shakespeare sample.
+With the result cache disabled, two executions filtering `word_count > 100`
+matched and `word_count > 200` differed. The named scan, predicate, group
+key, sum, descending sort and limit survived public export and reload.
+This covers the completed-job path, not dry runs or every stage topology.
+The service does not report an engine version. No job metadata is stored here.
+
 For analyzed steps, DuckDB and local GizmoSQL provide operator seconds
 summed over threads. PostgreSQL reports inclusive milliseconds per loop.
 CedarDB reports rows per operator but time per pipeline. MotherDuck and

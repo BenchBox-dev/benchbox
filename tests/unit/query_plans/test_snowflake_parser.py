@@ -65,15 +65,22 @@ class TestSnowflakeParserBasics:
 
 
 class TestSnowflakeParserOperatorMapping:
-    def test_joinfilter_maps_to_scan_not_join(self, parser):
+    def test_join_filter_and_projections_are_distinct_from_the_scan(self, parser):
         payload = (
-            '{"Operations": [[{"id": 0, "operation": "Result"}, '
-            '{"id": 1, "operation": "JoinFilter", "parentOperators": [0], "objects": ["DB.T"]}]]}'
+            '{"Operations": [[{"id": 0, "operation": "Result", "expressions": ["T.K"]}, '
+            '{"id": 1, "operation": "JoinFilter", "parentOperators": [0], "expressions": ["joinKey: (K = V)"]}, '
+            '{"id": 2, "operation": "TableScan", "parentOperators": [1], "objects": ["DB.T"], "expressions": ["K"]}]]}'
         )
-        dag = parser.parse_explain_output("q", payload)
-        types = [n.operator_type for n in _collect(dag.logical_root)]
-        assert LogicalOperatorType.SCAN in types
-        assert LogicalOperatorType.JOIN not in types
+        plan = parser.parse_explain_output("q", payload)
+        project, predicate, scan = _collect(plan.logical_root)
+        assert project.projection_expressions == ["T.K"]
+        assert predicate.operator_type == LogicalOperatorType.FILTER
+        assert predicate.filter_expressions == ["joinKey: (K = V)"]
+        assert scan.operator_type == LogicalOperatorType.SCAN
+        assert scan.table_name == "DB.T" and scan.projection_expressions == ["K"]
+        for old, new in (("T.K", "T.V"), ("K = V", "K = W"), ('["K"]', '["V"]')):
+            changed = parser.parse_explain_output("q", payload.replace(old, new))
+            assert changed.plan_fingerprint != plan.plan_fingerprint
 
     def test_left_outer_join_detected(self, parser):
         payload = (
@@ -153,12 +160,8 @@ class TestSnowflakeJoinConditionSorting:
             }
         )
 
-    def test_join_condition_returns_list_of_stripped_strings(self, parser):
-        conditions = SnowflakeQueryPlanParser._join_condition({"expressions": ["  a.id = b.id ", "a.type = b.type"]})
-        assert conditions == ["a.id = b.id", "a.type = b.type"]
-
-    def test_multi_condition_join_sets_list_directly(self, parser):
-        dag = parser.parse_explain_output("q", self._join_payload(["a.id = b.id", "a.type = b.type"]))
+    def test_multi_condition_join_strips_outer_whitespace(self, parser):
+        dag = parser.parse_explain_output("q", self._join_payload(["  a.id = b.id ", "a.type = b.type"]))
         joins = [n for n in _collect(dag.logical_root) if n.operator_type == LogicalOperatorType.JOIN]
         assert len(joins) == 1
         assert joins[0].join_conditions == ["a.id = b.id", "a.type = b.type"]

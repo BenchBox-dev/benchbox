@@ -153,6 +153,40 @@ def test_redshift_sort_merge_is_not_a_join():
     assert plan.logical_root.operator_type == LogicalOperatorType.SORT
 
 
+def test_bigquery_stage_keeps_printed_fields_in_the_fingerprint():
+    steps = [
+        ("READ", ["$1:k, $2:v", "FROM orders", "WHERE equal($2, 7)"]),
+        ("READ", ["$3:k", "FROM items"]),
+        ("JOIN", ["INNER HASH JOIN EACH WITH ALL ON $1 = $3"]),
+        ("FILTER", ["greater($2, 12)"]),
+        ("AGGREGATE", ["GROUP BY $4 := $1", "$5 := SUM($2)"]),
+        ("SORT", ["$5 DESC", "LIMIT 100"]),
+    ]
+    stage = _stage(0, "Join+", steps)
+    plan = _bigquery(stage)
+    sort = plan.logical_root
+    aggregate = sort.children[0]
+    predicate = aggregate.children[0]
+    join = predicate.children[0]
+    scan = join.children[0]
+    assert scan.filter_expressions == ["equal($2, 7)"] and scan.projection_expressions == ["$1:k, $2:v"]
+    assert join.join_conditions == ["$1 = $3"]
+    assert predicate.filter_expressions == ["greater($2, 12)"]
+    assert aggregate.group_by_keys == ["$4 := $1"] and aggregate.aggregation_functions == ["$5 := SUM($2)"]
+    assert sort.sort_keys == [{"expr": "$5", "direction": "DESC"}] and sort.limit_count == 100
+    for old, new in [
+        ("$2:v", "$2:x"),
+        ("$2, 7", "$2, 8"),
+        ("$1 =", "$2 ="),
+        ("12", "13"),
+        ("$4 := $1", "$4 := $2"),
+        ("SUM", "AVG"),
+        ("DESC", "ASC"),
+        ("100", "101"),
+    ]:
+        assert _bigquery(json.loads(json.dumps(stage).replace(old, new))).plan_fingerprint != plan.plan_fingerprint
+
+
 def test_bigquery_stage_keeps_every_operation_it_runs():
     plan = _bigquery(
         _stage(0, "Input", [("READ", ["FROM tpch.orders"]), ("WRITE", ["TO __stage00_output"])]),

@@ -6,6 +6,7 @@ import re
 from typing import Any, NamedTuple
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -20,6 +21,7 @@ _STAGE_OUTPUT_PREFIX = "__stage"
 _VARIABLE_RE = re.compile(r"\$\d+")
 _STAGE_OPERATIONS = frozenset(
     {
+        LogicalOperatorType.SCAN,
         LogicalOperatorType.JOIN,
         LogicalOperatorType.AGGREGATE,
         LogicalOperatorType.SORT,
@@ -246,21 +248,55 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             if not isinstance(step, dict):
                 continue
             kind = str(step.get("kind", "")).strip()
-            substeps = self._collect_substeps({"steps": [step]})
             logical_type = self._keyword_type(kind)
-            variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
-            if logical_type == LogicalOperatorType.SCAN:
-                if table := self._extract_table(substeps):
-                    result.append(_StageStep(kind, logical_type, {"table_name": table}, variables))
-            elif logical_type == LogicalOperatorType.JOIN:
-                fields = {"join_type": self._classify_join_type(substeps)}
+            if kind.upper() == "WRITE" or logical_type not in _STAGE_OPERATIONS:
+                continue
+            substeps = self._step_lines(step)
+            fields = self._step_fields(logical_type, substeps)
+            if fields is not None:
+                variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
                 result.append(_StageStep(kind, logical_type, fields, variables))
-            elif logical_type in _STAGE_OPERATIONS and kind.upper() != "WRITE":
-                result.append(_StageStep(kind, logical_type, {}, variables))
         return result
 
+    def _step_fields(self, kind: LogicalOperatorType, lines: list[str]) -> dict[str, Any] | None:
+        fields: dict[str, Any] = {}
+        if kind == LogicalOperatorType.SCAN:
+            if not (table := self._extract_table(lines)):
+                return None
+            fields["table_name"] = table
+            if predicates := [line[6:] for line in lines if line.startswith("WHERE ")]:
+                fields["filter_expressions"] = predicates
+            if columns := [line for line in lines if line.startswith("$")]:
+                fields["projection_expressions"] = columns
+        elif kind == LogicalOperatorType.JOIN:
+            fields["join_type"] = self._classify_join_type(lines)
+            if conditions := [condition for line in lines if (condition := line.partition(" ON ")[2].strip())]:
+                fields["join_conditions"] = conditions
+        elif kind == LogicalOperatorType.AGGREGATE:
+            for line in lines:
+                if line.startswith("GROUP BY "):
+                    fields["group_by_keys"] = split_top_level(line[9:])
+                else:
+                    fields.setdefault("aggregation_functions", []).append(line)
+        elif kind in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT):
+            for line in lines:
+                if match := re.fullmatch(r"LIMIT\s+(\d+)", line):
+                    fields["limit_count"] = int(match[1])
+                elif kind == LogicalOperatorType.SORT:
+                    fields.setdefault("sort_keys", []).append(sort_key(line))
+        elif kind == LogicalOperatorType.FILTER and lines:
+            fields["filter_expressions"] = lines
+        elif kind == LogicalOperatorType.PROJECT and lines:
+            fields["projection_expressions"] = lines
+        return fields
+
     @staticmethod
-    def _collect_substeps(stage: dict[str, Any]) -> list[str]:
+    def _step_lines(step: dict[str, Any]) -> list[str]:
+        items = step.get("substeps")
+        return [text for item in items if (text := str(item).strip())] if isinstance(items, list) else []
+
+    @classmethod
+    def _collect_substeps(cls, stage: dict[str, Any]) -> list[str]:
         steps = stage.get("steps")
         substeps: list[str] = []
         if isinstance(steps, list):
@@ -268,14 +304,8 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 if not isinstance(step, dict):
                     continue
                 kind = str(step.get("kind", "")).strip()
-                items = step.get("substeps")
-                if isinstance(items, list):
-                    for item in items:
-                        text = str(item).strip()
-                        if text:
-                            substeps.append(f"{kind}: {text}" if kind else text)
-                elif kind:
-                    substeps.append(kind)
+                for text in cls._step_lines(step):
+                    substeps.append(f"{kind}: {text}" if kind else text)
         return substeps
 
     @classmethod
@@ -304,7 +334,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _classify_join_type(substeps: list[str]) -> JoinType:
-        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps if step.lower().startswith("join:"))
+        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps)
         for keyword, join_type in (
             ("anti", JoinType.ANTI),
             ("semi", JoinType.SEMI),
