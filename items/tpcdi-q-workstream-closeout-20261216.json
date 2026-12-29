@@ -7,7 +7,7 @@
     "No unmerged TPC-DI branch, draft PR or worktree remains without a tracker item that explains it.",
     "tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished, with the owner decisions they hold still readable."
   ],
-  "context": "Out of scope: cloud engines (tpcdi-28 to 30) and the site pages items.\nAt closeout: delete tpcdi-container-engines.yml if Doris and StarRocks have cells or are blocked; delete docs/internal/tpcdi-engine-survey.md once no open item uses it.\nKnown exception to raise with the owner at closeout if still open: tpcdi-polars-tokio-thread-setting-probe-20261220, a setting only TPC-DI uses on Polars.\n\nLakeSail SQL is blocked with its failing statement, run link and next options on tpcdi-27-platform-lakesail-20261120, which the first criterion allows. Removed from the hard dependencies; check its status by hand at closeout.\n\nScope table, to do after #5404, #5411 and #5446 merge (they edit neighbouring rows): in benchbox/core/tpcdi/scope_dispositions.json set these SQL rows from planned to blocked, each with its reason and item, then regenerate quality/tpcdi-scope-table.md: lakesail (Sail 0.8.0, lakehq/sail#3443; tpcdi-27-platform-lakesail-20261120), presto (wrong rows, prestodb/presto#28917; tpcdi-26-platform-presto-20261120), singlestore (licence; tpcdi-platform-singlestore-20261223), sqlite (tpcdi-platform-sqlite-20261223). Presto is no longer deferred by the owner.\n\nWorktree accounting 2026-12-27: 55 finished folders and 21 reviewed older folders removed; local branches retained. No product work to rescue from those 21 (includes discarded #5184, Trino appendix tests and Velox ANSI probes). See the 2026-12-27 item history for the list.",
+  "context": "Cloud engines and site work are out of scope. At closeout retire tpcdi-container-engines.yml once Doris and StarRocks have cells or are blocked, and docs/internal/tpcdi-engine-survey.md only if unused. Raise tpcdi-polars-tokio-thread-setting-probe-20261220 if still open. M4 needs a later quiet day.\n\nAfter #5411 and #5446 (adjacent scope rows), refresh scope_dispositions.json and regenerate quality/tpcdi-scope-table.md. At 0f99bc7342: 14 SQL + 5 DF, none unevaluated. Block SQL: Sail 0.8.0 lakehq/sail#3443 (tpcdi-27-platform-lakesail-20261120, outside hard needs), Presto missing rows prestodb/presto#28917 (tpcdi-26-platform-presto-20261120; no longer deferred), SingleStore licence and SQLite decimals (tpcdi-platform-{singlestore,sqlite}-20261223). Reconcile Firebolt date limit, QuestDB DDL/delete, InfluxDB DDL, Spark alias and paused pg-duckdb with family records.\n\nWorktrees: 55 finished and 21 reviewed older folders removed Dec 27; branches retained, see history. At 0f99bc7342, 167 distinct local/tracking branch names matching TPC-DI or spark-local-task-retries outside ancestry: 51 merged PR heads, 16 closed, 7 open, 93 without matching PR. Reconcile probes and successors before cleanup; no deletion authorized.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -348,6 +348,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "38203f34ba144efea736eacf0cba8983",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T02:36:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6cc9744d9767408797319e717d775d85",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
