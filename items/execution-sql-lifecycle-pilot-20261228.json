@@ -1,11 +1,14 @@
 {
   "acceptance": [
-    "A focused framework-owned SQL execution lifecycle (extending existing shared execution infrastructure rather than creating a universal SQL/DataFrame/ETL monolith) handles timer exclusion, request/byte accounting, validation, capability-gated digest hooks, dry-run policy, and canonical result finalization while keeping PlatformAdapter.execute_query abstract (or transport-enforced) during extraction.",
-    "SQLite (cursor transport) and DataFusion (non-cursor Arrow transport) are piloted on the shared SQL lifecycle and pass the behavioral conformance suite with unchanged result and timing evidence.",
-    "The pilot measures and records actual duplication removed, net line delta, and extension cost before scaling migration to other adapter families."
+    "A focused framework-owned SQL execution lifecycle (extending existing shared execution infrastructure rather than creating a universal SQL/DataFrame/ETL monolith) handles timer exclusion, request/byte accounting, validation, capability-gated digest hooks, dry-run policy, and strict canonical result finalization while preserving pending DeferredPlatformTiming record identity through resolution and keeping PlatformAdapter.execute_query abstract (or transport-enforced) during extraction.",
+    "SQLite (cursor transport) and DataFusion (non-cursor Arrow transport) pass behavioral characterization before and after cutover with unchanged evidence, preserving approved typed instrumentation and redacted export/reload contracts; consume execution-datafusion-fetch-representation-20261228 behavior when available without folding its semantic change into this extraction.",
+    "The pilot measures and records actual duplication removed, net line delta, and extension cost before scaling migration to other adapter families, without redefining monetary arithmetic, digest identity, or TPC measurement policy."
   ],
   "context": "Parent umbrella: execution-architecture-20261228. Coordinates with result-digest-decimal-identity-20261228 for capability-gated digest hooks. Keep QueryRequest/RawExecutionOutcome minimal and SQL-focused; retain separate DataFrame family execution and TPC outer measurement ownership. Do not make PlatformAdapter.execute_query concrete without an enforced transport requirement.",
   "description": "Pilot the framework-owned SQL execution lifecycle on SQLite and DataFusion to prove both cursor and non-cursor transports with measured duplication and extension-cost evidence before broad migration.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5506"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
@@ -13,6 +16,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000016",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:45Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000115",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
