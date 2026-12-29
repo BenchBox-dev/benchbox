@@ -5,6 +5,7 @@
     "A failed lock attempt leaves no extra open file handle, and an unreadable journal logs a warning and deletes nothing (tests).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged as #5559, 0514a3f449. An interrupted or rolled-back re-download succeeds on the first retry, including a kill during rollback. Changed files are refused, a failed lock attempt keeps no handle, and an unreadable journal warns and deletes nothing. Local tests 402 passed, 11 skipped; cloud preflight, hosted review and CI passed. Limit: after a kill that left no restored identity, a change to ctime alone is accepted, but inode, size, mtime and SHA-256 must still match. Not tested: the synthetic-fallback record in the same module also compares ctime.",
   "description": "## Problem\nA forced NYC Taxi re-download parks the old file, then moves the new one into place. Both moves change ctime, and the pending record compares an identity that includes ctime. If the process dies between the moves, or the second move fails and rolls back, every retry is refused although the old file is intact. Nothing is lost; the user must move the file away by hand.\n\nTwo small faults sit in the same code: a failed POSIX lock attempt keeps its file handle until the caller exits, and an unreadable recovery journal is skipped silently.\n\n## Limits\n- Keep ctime in the previous-file identity. Without it a recycled inode is accepted (Actions run 52387603378).\n- Keep the guard against edits during linking and the hash taken after a move.\n- Not a prerequisite of 0.6.1.",
   "links": [
     "benchbox/core/nyctaxi/downloader.py",
@@ -26,6 +27,15 @@
       "generation": "b5ba3558962e4c3db45cb0a525c7e778",
       "op": "take",
       "op_id": "0f36d84d79ffe1bd759d6a2b807e5f77",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T19:53:45Z",
+      "client": "omp-coding-agent",
+      "generation": "b5ba3558962e4c3db45cb0a525c7e778",
+      "op": "finish",
+      "op_id": "5885e1b610628bb8f36d761cd45d74c0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
