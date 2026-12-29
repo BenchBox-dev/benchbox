@@ -41316,6 +41316,13 @@
       "status": "done",
       "title": "Remove Doris load leftovers kept only because out-of-scope tests import them"
     },
+    "doris-starrocks-qualify-date-rewrite-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Doris and StarRocks: date arithmetic in a projection is not rewritten after QUALIFY is moved"
+    },
     "doris-tpcds-obt-results-capped-parallelism-20261111": {
       "claim": null,
       "needs": [

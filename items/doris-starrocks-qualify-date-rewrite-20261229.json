@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A query with QUALIFY and date arithmetic in its projection gives DATE_ADD on both dialects (test fails before the fix).",
+    "The other rewrites in the same chain are checked for the same fault.",
+    "The speed gain of PR 5451 is kept, or its loss is stated."
+  ],
+  "description": "Since PR 5451 the rewrites share one parsed query. After the QUALIFY rewrite, stale parent links make the later date rewrite skip projections: d_date + 5 stays in the output on Doris and StarRocks, where the code before the PR produced DATE_ADD. Checked by a probe on the PR head; the same order of rewrites is on develop at 0d8d65568 (dialect_utils.py, QUALIFY_ELIMINATING_DIALECTS block).",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5451"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:59:34Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4a046ec6b5124fd09cba7722962aa288",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    }
+  ]
+}
