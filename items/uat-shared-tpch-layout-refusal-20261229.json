@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing."
   ],
-  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.",
+  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.\n\nIndependently confirmed all five file layout refusals in 18109246076: benchbox_tpch_sf001, _sf01, _sf1. c875add0e9493d69f573d6ba15bbf8bcce967317 extends the same branch to StarRocks. All 550 tests passed including six adapters, SF 0.01/0.1/1 and prior guards. Not scheduled evidence.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -96,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b688c139abc246249d03510dc9f42780",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T03:00:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9d3b16bdf81748458cb3b6d27db88aeb",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
