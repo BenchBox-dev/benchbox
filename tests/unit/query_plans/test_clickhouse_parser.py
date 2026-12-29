@@ -117,8 +117,12 @@ class TestClickHouseProjections:
             root = parser.parse_explain_output("q", text).logical_root
             return root.get_structural_signature(normalize_literals=True)
 
-        wider = CAPTURED_PROJECTION.replace("2_UInt8", "300_UInt16").replace("UInt8", "UInt16")
-        assert signature(wider) == signature(CAPTURED_PROJECTION)
+        constant = "         COLUMN Const(UInt8) -> 2_UInt8 UInt8 : 2\n"
+        extra = constant + "         COLUMN Const(UInt8) -> 7_UInt8 UInt8 : 5\n"
+        assert signature(CAPTURED_PROJECTION.replace(constant, extra)) == signature(CAPTURED_PROJECTION)
+        for literal in ("300_UInt16", "0.25_Float64", "1e30_Float64", "9131_Date", "-5_Decimal(15, 2)"):
+            changed = CAPTURED_PROJECTION.replace("2_UInt8", literal)
+            assert signature(changed) == signature(CAPTURED_PROJECTION), literal
         assert signature(CAPTURED_PROJECTION.replace("multiply", "divide")) != signature(CAPTURED_PROJECTION)
 
 

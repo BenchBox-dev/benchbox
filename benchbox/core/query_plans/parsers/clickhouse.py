@@ -70,11 +70,12 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*|.*\bWITH FILL\b.*)"
     )
     _LITERAL_TYPE = re.compile(
-        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?|'(?:[^'\\]|\\.)*')"
-        r"_(?:U?Int\d+|Float\d+|String|Decimal\d*|Nullable\((?:[^()]|\([^()]*\))*\))"
+        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|'(?:[^'\\]|\\.)*')"
+        r"_[A-Z]\w*(?:\((?:[^()]|\([^()]*\))*\))?"
     )
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")
     _COMPUTED_ACTION = re.compile(r"^(?:COLUMN|FUNCTION|ALIAS|ARRAY JOIN)\b")
+    _UNNAMED_CONSTANT = re.compile(r"^COLUMN (?:-?\d|'|_CAST\()")
     _ACTION_SLOT = re.compile(r" ::? \d+(?=[,)\s]|$)")
     _ACTION_TYPE = re.compile(r"Const\(.*?\) -> | [A-Z]\w*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?$")
 
@@ -210,8 +211,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 for action in node["actions"]
                 if cls._COMPUTED_ACTION.match(action)
             ]
-            if computed:
-                kwargs["projection_expressions"] = computed
+            if named := [action for action in computed if not cls._UNNAMED_CONSTANT.match(action)]:
+                kwargs["projection_expressions"] = named
 
         if logical_type == LogicalOperatorType.JOIN:
             join_type = fields.get("Type")
