@@ -376,10 +376,10 @@ def _restore_moves(
             _finish_move(journal)
 
 
-def _report_restored(
-    restored: Callable[[str, list[Any]], None] | None, target: Path, move: dict[str, Any], *, parked: bool
-) -> None:
-    if restored is not None and (parked or (target.is_file() and move.get("restored") == list(_identity(target)))):
+def _report_restored(restored: Callable[[str, list[Any]], None] | None, target: Path, move: dict[str, Any]) -> None:
+    if restored is None or not target.is_file():
+        return
+    if move["restored"] == list(_identity(target)) if "restored" in move else _matches_moved(target, move["original"]):
         restored(move["name"], move["original"])
 
 
