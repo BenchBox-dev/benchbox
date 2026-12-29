@@ -481,7 +481,7 @@ class TuningMetadataManager:
 
     def _legacy_boundary(self, rows: list[tuple]) -> str:
         legacy = sorted(
-            tuple(map(str, row))
+            tuple(map(str, row[:4] + row[5:] if row[1] == self._TUNING_TYPE_TUNED_TABLE else row))
             for row in rows
             if row[0] == self._SECTION_MARKER_TABLE
             and row[1] in (self._TUNING_TYPE_RUN_KIND, self._TUNING_TYPE_TUNED_TABLE)
@@ -1293,9 +1293,22 @@ class TuningMetadataManager:
             return
         if not columns.issubset(names) or len(fingerprints) != 1:
             raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
-        if not scope or any(
-            name not in states or states[name][0] <= 0 or states[name][1] != self._RETIRED_VALUE for name in scope
-        ):
+        self._require_retirement_boundary(rows, scope, states)
+
+    def _require_retirement_boundary(
+        self, rows: list[tuple], scope: set[str], states: dict[str, tuple[int, str]]
+    ) -> None:
+        boundary = self._legacy_boundary(rows)
+        writers: dict[int, list[str]] = {}
+        for table, kind, writer, generation, *_ in rows:
+            if table == self._SECTION_MARKER_TABLE and kind == self._TUNING_TYPE_RUN_KIND and generation > 0:
+                writers.setdefault(generation, []).append(writer.partition(":")[2])
+        retired = {
+            name
+            for name, (generation, value) in states.items()
+            if value == self._RETIRED_VALUE and writers.get(generation) == [boundary]
+        }
+        if not scope or not scope.issubset(retired):
             raise ValueError("No recorded reset of legacy tunings for this scope; database reuse is unsafe")
 
     def _snapshot_records(self) -> list[tuple]:

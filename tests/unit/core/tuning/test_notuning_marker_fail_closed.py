@@ -249,14 +249,20 @@ def test_external_tuned_path_marker_failure_blocks_run(tmp_path):
     assert created == []
 
 
-def test_interrupted_legacy_completion_cannot_authorize_an_omitted_table(tmp_path):
+@pytest.mark.parametrize("prior_reset", [False, True])
+def test_interrupted_legacy_completion_cannot_authorize_an_omitted_table(tmp_path, prior_reset):
     db = _db_path(tmp_path)
     adapter = _notuning_adapter(db)
-    adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
     connection = adapter.create_connection()
     try:
         metadata = TuningMetadataManager(adapter, connection=connection)
         assert metadata.create_metadata_table()
+        if prior_reset:
+            adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
+            assert metadata.save_unified_tunings(UnifiedTuningConfiguration())
+            for sql in metadata.forget_tunings_statements("benchbox_tuning_metadata", {"sales"}, {"orders"}):
+                connection.execute(sql)
+        adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
         settings = UnifiedTuningConfiguration()
         settings.enable_all_constraints()
         now = datetime.now()
@@ -272,6 +278,33 @@ def test_interrupted_legacy_completion_cannot_authorize_an_omitted_table(tmp_pat
     result = plain._validate_database_tunings(database_path=db)
     assert not result.is_valid
     assert any("No recorded reset" in error for error in result.errors)
+
+
+def test_resetting_legacy_table_preserves_disjoint_numbered_save(tmp_path):
+    adapter = _notuning_adapter(_db_path(tmp_path))
+    connection = adapter.create_connection()
+    try:
+        adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}})
+        metadata = TuningMetadataManager(adapter, connection=connection)
+        assert metadata.create_metadata_table()
+        legacy = _column_tuned_config()
+        now = datetime.now()
+        metadata._save_column_tunings(metadata._as_benchmark_tunings(legacy), "legacy")
+        metadata._batch_insert_records(metadata._build_section_marker_records(legacy, "sqlite", now))
+        metadata._batch_insert_records(metadata._build_tuned_run_records("tuned", now, 0)[:1])
+        metadata._batch_insert_records(
+            metadata._build_tuned_run_records(metadata._settings_fingerprint(legacy), now, 0)
+        )
+        adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
+        current = UnifiedTuningConfiguration()
+        assert metadata.save_unified_tunings(current)
+        for sql in metadata.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"sales"}):
+            connection.execute(sql)
+        assert metadata.validate_unified_tunings(current).is_valid
+        metadata._batch_insert_records(metadata._build_tuned_run_records("tuned", now, 0)[:1])
+        assert not metadata.validate_unified_tunings(current).is_valid
+    finally:
+        adapter.close_connection(connection)
 
 
 @pytest.mark.parametrize("ownership", ["absent", "verified", "wrong_table", "duplicate"])

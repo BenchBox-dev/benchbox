@@ -337,12 +337,16 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
                 raise ConfigurationError(str(exc)) from exc
             execution_code = f"""
 import json
+import sys
+
+def write_record(record):
+    sys.stdout.write(record + "\\n")
 
 spark.sql({use_database!r})
 result = spark.sql({code!r})
 columns = result.columns
 if columns:
-    print("BENCHBOX_SCHEMA " + json.dumps(columns))
+    write_record("BENCHBOX_SCHEMA " + json.dumps(columns))
     row_count = 0
     from pyspark.sql import functions as F
     options = {{
@@ -351,11 +355,11 @@ if columns:
         "timestampNTZFormat": "yyyy-MM-dd'T'HH:mm:ss.SSSSSS",
     }}
     for row in result.select(F.to_json(F.struct("*"), options)).toLocalIterator():
-        print("BENCHBOX_ROW " + row[0])
+        write_record("BENCHBOX_ROW " + row[0])
         row_count += 1
-    print("BENCHBOX_COMPLETE rows " + str(row_count))
+    write_record("BENCHBOX_COMPLETE rows " + str(row_count))
 else:
-    print("BENCHBOX_COMPLETE command")
+    write_record("BENCHBOX_COMPLETE command")
 """
         else:
             execution_code = code
