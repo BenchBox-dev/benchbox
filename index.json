@@ -53965,7 +53965,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Compare the columns and calculations printed on DataFusion and Spark scans"
+      "title": "Compare the columns and calculations printed on DataFusion, Spark, LakeSail and Databend scans"
     },
     "plan-shared-parser-engine-identity-20261228": {
       "claim": null,
