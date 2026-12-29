@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.utils.cloud_storage import DatabricksPath, create_path_handler
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-from benchbox.utils.file_format import detect_compression
+from benchbox.utils.file_format import detect_compression, detect_data_format
 from benchbox.utils.source_files import refuse_repeated_sources
 from benchbox.utils.version import get_package_version
 
@@ -32,6 +32,53 @@ SUPERSEDED_TABLES_FILENAME = "_datagen_superseded_tables.json"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
+
+
+def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
+    metadata = entry.get("metadata") or {}
+    member_size = metadata.get("size_from_members")
+    names = metadata.get("directory_files")
+    if not isinstance(names, list) or not names:
+        return -1 if member_size else compute_entry_size(path)
+    for fmt, control in (("delta", "_delta_log"), ("iceberg", "metadata")):
+        receipt = f".benchbox-{fmt}.json"
+        if receipt not in names:
+            continue
+        record = path / receipt
+        if record.is_symlink() or not record.is_file() or (path / control).is_symlink():
+            return -1
+        try:
+            document = json.loads(record.read_bytes())
+        except (OSError, ValueError):
+            return -1
+        files = document.get("files") if isinstance(document, dict) else None
+        if not isinstance(files, dict) or set(names) != files.keys() | {receipt}:
+            return -1
+        if fmt == "iceberg":
+            from benchbox.utils.native_datagen import is_table_location
+
+            try:
+                if not is_table_location("iceberg", path):
+                    return -1
+            except (OSError, ValueError):
+                return -1
+        for item in (path / control).rglob("*"):
+            if item.is_symlink():
+                return -1
+            if item.is_file() and files.get(item.relative_to(path).as_posix()) != file_sha256(item):
+                return -1
+    if not member_size:
+        return compute_entry_size(path)
+    root = path.resolve()
+    total = 0
+    for name in names:
+        if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:
+            return -1
+        member = path / name
+        if member.is_symlink() or not member.is_file() or member.resolve() != root / name:
+            return -1
+        total += member.stat().st_size
+    return total
 
 
 def compute_entry_size(path: Path) -> int:
@@ -436,12 +483,14 @@ class DataGenerationManifest:
             target.parent.mkdir(parents=True, exist_ok=True)
             stamp_file_digests(manifest, target.parent)
 
-        with target.open("w", encoding="utf-8") as fh:
-            json.dump(manifest, fh, indent=2, sort_keys=False)
-            fh.write("\n")
+        from benchbox.utils.part_publication import publish_json
 
+        publish_json(target, manifest, sort_keys=False, allow_nan=True)
         if isinstance(target, Path):
+            from benchbox.utils.organized_publication import remove_superseded_tables
+
             forget_replaced_files(target.parent, manifest)
+            remove_superseded_tables(target.parent)
         return target
 
 
@@ -556,15 +605,6 @@ def manifest_entry_path(root: Path, entry: dict[str, Any]) -> Path:
     return path
 
 
-def directory_file_states(directory: Path) -> dict[str, tuple[int, int, int]]:
-    states = {}
-    for path in directory.rglob("*"):
-        if path.is_file() and not path.is_symlink():
-            stat = path.stat()
-            states[path.relative_to(directory).as_posix()] = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
-    return states
-
-
 def layout_requested(layout: Mapping[str, Any] | None) -> bool:
     return any(
         table.get("sort") or table.get("partition") or table.get("cluster")
@@ -627,10 +667,9 @@ def stamp_file_digests(manifest: dict[str, Any], root: Path) -> None:
 
 def write_generated_manifest(manifest: dict[str, Any], output_dir: Path) -> Path:
     stamp_file_digests(manifest, output_dir)
-    target = output_dir / MANIFEST_FILENAME
-    with target.open("w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, indent=2)
-    return target
+    from benchbox.utils.part_publication import publish_json
+
+    return publish_json(output_dir / MANIFEST_FILENAME, manifest, sort_keys=False, allow_nan=True, end="")
 
 
 def verify_file_digests(manifest: dict[str, Any], root: Path, tables: Iterable[str] | None = None) -> None:
@@ -724,31 +763,75 @@ def get_available_formats(manifest: dict[str, Any], table_name: str | None = Non
     return list(formats) if formats else ["tbl"]
 
 
+def _recorded_table_formats(manifest: dict, table_name: str) -> dict:
+    tables = manifest.get("tables", {})
+    if not isinstance(tables, dict):
+        raise ValueError("Invalid source manifest: expected a table mapping")
+    table = tables.get(table_name, {})
+    if isinstance(table, list):
+        formats: dict[str, list] = {}
+        for entry in table:
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if not isinstance(path, str) or not path:
+                raise ValueError(f"Invalid legacy file path for table {table_name}")
+            formats.setdefault(detect_data_format(path), []).append(entry)
+        if len(formats) > 1:
+            raise ValueError(f"Mixed legacy file formats for table {table_name}")
+        return formats or {"tbl": []}
+    if not isinstance(table, dict) or not isinstance(table.get("formats", {}), dict):
+        raise ValueError(f"Invalid formats for table {table_name}")
+    return table.get("formats", {})
+
+
 def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path]] | None:
+    resolved = resolve_table_source_with_entries(source_dir, table_name)
+    return (resolved[0], resolved[1]) if resolved is not None else None
+
+
+def resolve_table_source_with_entries(
+    source_dir: Path, table_name: str, *, expected_scale: float | None = None
+) -> tuple[str, list[Path], list[dict[str, Any]]] | None:
     source_root = source_dir.resolve()
-    manifest = read_source_manifest(source_dir)
-    if manifest:
-        table_entry = (manifest.get("tables") or {}).get(table_name)
-        formats_section = table_entry.get("formats") if isinstance(table_entry, dict) else None
-        if isinstance(formats_section, dict) and any(formats_section.values()):
-            for fmt in ("tbl", "parquet", "delta", "iceberg"):
-                entries = formats_section.get(fmt) or []
-                if not entries:
-                    continue
-                paths: list[Path] = []
-                for entry in entries:
-                    if not isinstance(entry, dict) or not entry.get("path"):
-                        return None
-                    candidate = (source_dir / entry["path"]).resolve()
-                    if not candidate.is_relative_to(source_root):
-                        raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
-                    if not candidate.exists():
-                        return None
-                    paths.append(candidate)
-                if paths:
-                    refuse_repeated_sources({table_name: paths})
-                    return fmt, paths
-            return None
+    manifest_path = source_root / MANIFEST_FILENAME
+    try:
+        manifest = load_manifest(manifest_path)
+    except FileNotFoundError:
+        if manifest_path.is_symlink():
+            raise
+        return _discover_table_source(source_root, table_name)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
+        raise ValueError(f"Invalid table inventory in {manifest_path}")
+    if expected_scale is not None:
+        scale = manifest.get("scale_factor")
+        if isinstance(scale, bool) or scale != expected_scale:
+            raise ValueError(f"Expected {table_name} scale factor {expected_scale}, found {scale!r} in {manifest_path}")
+    formats = _recorded_table_formats(manifest, table_name)
+    if formats:
+        for fmt in ("tbl", "parquet", "delta", "iceberg"):
+            entries = formats.get(fmt, [])
+            if not isinstance(entries, list):
+                raise ValueError(f"Invalid {fmt} file list for table {table_name}")
+            paths: list[Path] = []
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("path"), str) or not entry["path"]:
+                    raise ValueError(f"Invalid {fmt} file path for table {table_name}")
+                candidate = (source_dir / entry["path"]).resolve()
+                if not candidate.is_relative_to(source_root):
+                    raise ValueError(f"Manifest path escapes source directory: {entry['path']!r}")
+                paths.append(candidate)
+            if paths:
+                refuse_repeated_sources({table_name: paths})
+                directory_table = fmt in {"delta", "iceberg"}
+                if directory_table and len(paths) != 1:
+                    raise ValueError(f"Expected one {fmt} directory for table {table_name}, found {len(paths)}")
+                is_source = Path.is_dir if directory_table else Path.is_file
+                if not all(is_source(path) for path in paths):
+                    return None
+                return fmt, paths, entries
+    return None
+
+
+def _discover_table_source(source_dir: Path, table_name: str) -> tuple[str, list[Path], list[dict[str, Any]]] | None:
     delimited = re.compile(rf"{re.escape(table_name)}\.tbl(?P<shard>\.\d+)?(?P<codec>\.(?:zst|gz|bz2|xz))?")
     groups: dict[tuple[bool, bool, str], list[Path]] = {}
     for candidate in sorted(source_dir.glob(f"{table_name}.tbl*")):
@@ -757,16 +840,16 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
             codec = match["codec"] or ""
             groups.setdefault((not codec, match["shard"] is None, codec), []).append(candidate)
     if groups:
-        return "tbl", groups[min(groups)]
+        return "tbl", groups[min(groups)], []
     parquet_path = source_dir / f"{table_name}.parquet"
     if parquet_path.is_file():
-        return "parquet", [parquet_path]
+        return "parquet", [parquet_path], []
     for delta_candidate in (source_dir / "organized" / "delta" / table_name, source_dir / table_name):
         if (delta_candidate / "_delta_log").is_dir():
-            return "delta", [delta_candidate]
+            return "delta", [delta_candidate], []
     for iceberg_candidate in (source_dir / "organized" / "iceberg" / table_name, source_dir / table_name):
         if (iceberg_candidate / "metadata").is_dir():
-            return "iceberg", [iceberg_candidate]
+            return "iceberg", [iceberg_candidate], []
     return None
 
 
@@ -788,12 +871,9 @@ def iter_table_source_batches(fmt: str, paths: list[Path]) -> Iterator[Any]:
 
 
 def _iceberg_scan(table_dir: Path) -> Any:
-    from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+    from benchbox.utils.iceberg_layout import open_iceberg_directory
 
-    metadata = resolve_iceberg_metadata_file(table_dir)
-    if metadata is None:
-        raise FileNotFoundError(f"Iceberg metadata not found in {table_dir}")
-    return open_static_iceberg_table(metadata).scan()
+    return open_iceberg_directory(table_dir).scan()
 
 
 def read_table_source_arrow(fmt: str, paths: list[Path]) -> Any:

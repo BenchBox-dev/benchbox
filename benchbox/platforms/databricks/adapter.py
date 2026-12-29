@@ -37,9 +37,12 @@ from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.upload_validation import UploadValidationEngine
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
+from benchbox.platforms.base.data_loading import escape_sql_string_literal
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.remote_work import StartedRemoteWork, cancel_cursor_query
 from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata, with_canonical_compute
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -1953,9 +1956,46 @@ class DatabricksAdapter(PlatformAdapter):
             )
         return stage_root
 
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> Any:
+        source = super()._resolve_load_source(benchmark, data_dir)
+        if source is not None:
+            stage_root = self._resolve_stage_root(data_dir)
+            local = self._require_upload_files(source.tables, stage_root)
+            if not local and self.table_mode == "external":
+                self._external_sources(source.tables, stage_root)
+        return source
+
+    def _require_upload_files(self, data_files: dict, stage_root: str) -> bool:
+        listed = {table: self._normalize_table_file_inputs(files) for table, files in data_files.items()}
+        has_local = False
+        for table, paths in listed.items():
+            for path in paths:
+                if self._is_cloud_uri(str(path)):
+                    continue
+                if is_cloud_path(path):
+                    from benchbox.core.exceptions import ConfigurationError
+
+                    raise ConfigurationError(
+                        f"Table '{table}' lists a cloud file Databricks cannot load: {path}. "
+                        "Use s3://, gs://, abfss:// or dbfs:/."
+                    )
+                has_local = True
+        if has_local and stage_root.startswith("dbfs:/Volumes/"):
+            for table, paths in listed.items():
+                require_native_sources(
+                    table,
+                    paths,
+                    platform=self.platform_name,
+                    loads_cloud_files=False,
+                    remedy="List only cloud files, or only local files, for the whole dataset.",
+                )
+        return has_local
+
     def _maybe_upload_to_uc_volume(self, data_files: dict, stage_root: str, data_dir: Path, connection: Any) -> dict:
         from benchbox.utils.cloud_storage import DatabricksPath
 
+        if not self._require_upload_files(data_files, stage_root):
+            return data_files
         data_is_local = isinstance(data_dir, DatabricksPath) or not self._is_cloud_uri(str(data_dir))
 
         def _is_complete_uc_volume_path(p: str) -> bool:
@@ -1981,6 +2021,10 @@ class DatabricksAdapter(PlatformAdapter):
 
         return data_files
 
+    def _source_uri(self, path: Any, stage_root: str) -> str:
+        uri = str(path)
+        return uri if self._is_cloud_uri(uri) else f"{stage_root}/{self._path_name(path)}"
+
     def _resolve_file_uri_and_delimiter(
         self,
         file_path,
@@ -2000,7 +2044,7 @@ class DatabricksAdapter(PlatformAdapter):
                 wildcard = self._detect_manifest_wildcard([self._path_name(path_like) for path_like in file_path])
                 if wildcard:
                     first_path = str(file_path[0])
-                    if first_path.startswith("dbfs:/Volumes/"):
+                    if self._is_cloud_uri(first_path):
                         file_uri = f"{first_path.rsplit('/', 1)[0]}/{wildcard}"
                     else:
                         file_uri = f"{stage_root}/{wildcard}"
@@ -2023,13 +2067,8 @@ class DatabricksAdapter(PlatformAdapter):
                 )
                 return file_uri, filename, delimiter
 
-        if isinstance(file_path, str) and file_path.startswith("dbfs:/Volumes/"):
-            file_uri = file_path
-            uri_path = file_path.replace("dbfs:", "")
-            filename = uri_path.split("/")[-1]
-        else:
-            filename = self._path_name(file_path)
-            file_uri = f"{stage_root}/{filename}"
+        filename = self._path_name(file_path)
+        file_uri = self._source_uri(file_path, stage_root)
 
         filename_for_format = filename.replace(".*", "")
         dialect_path = Path(filename_for_format)
@@ -2039,13 +2078,7 @@ class DatabricksAdapter(PlatformAdapter):
     def _expand_copy_sources(self, file_path: Any, stage_root: str, file_uri: str) -> list[str]:
         entries = self._normalize_table_file_inputs(file_path)
         if len(entries) > 1 and "*" not in file_uri:
-            sources = []
-            for entry in entries:
-                entry_str = str(entry)
-                if entry_str.startswith("dbfs:/") or self._is_cloud_uri(entry_str):
-                    sources.append(entry_str)
-                else:
-                    sources.append(f"{stage_root}/{self._path_name(entry)}")
+            sources = [self._source_uri(entry, stage_root) for entry in entries]
 
             source_parents = {source.rsplit("/", 1)[0] for source in sources}
             is_partition_directory = any("=" in segment for segment in file_uri.rstrip("/").split("/"))
@@ -2054,15 +2087,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         if "*" not in file_uri:
             return [file_uri]
-        sources = []
-        for entry in entries:
-            entry_str = str(entry)
-            if "*" in entry_str:
-                continue
-            if entry_str.startswith("dbfs:/Volumes/"):
-                sources.append(entry_str)
-            else:
-                sources.append(f"{stage_root}/{self._path_name(entry)}")
+        sources = [self._source_uri(entry, stage_root) for entry in entries if "*" not in str(entry)]
         if not sources:
             raise ValueError(
                 "Databricks COPY INTO does not accept glob patterns: "
@@ -2072,12 +2097,7 @@ class DatabricksAdapter(PlatformAdapter):
         return sources
 
     def _resolve_csv_delimiter(self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None) -> str:
-        from benchbox.platforms.base.data_loading import NO_BENCHMARK, DataSource, resolve_csv_dialect
-
-        dialect_source = data_source or DataSource(source_type="databricks_copy_into", tables={})
-        return resolve_csv_dialect(
-            dialect_source, table_name, file_path, benchmark if benchmark is not None else NO_BENCHMARK
-        ).delimiter
+        return self._resolve_copy_dialect(data_source, table_name, file_path, benchmark).delimiter
 
     def _resolve_copy_dialect(self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None):
         from benchbox.platforms.base.data_loading import NO_BENCHMARK, DataSource, resolve_csv_dialect
@@ -2086,11 +2106,6 @@ class DatabricksAdapter(PlatformAdapter):
         return resolve_csv_dialect(
             dialect_source, table_name, file_path, benchmark if benchmark is not None else NO_BENCHMARK
         )
-
-    def _resolve_csv_null_marker(
-        self, data_source: Any, table_name: str, file_path: Path, benchmark: Any | None
-    ) -> str | None:
-        return self._resolve_copy_dialect(data_source, table_name, file_path, benchmark).null_marker
 
     def _get_column_list_for_table(self, benchmark, table_name: str, cursor: Any | None = None) -> str:
         table_name_upper = table_name.upper()
@@ -2191,15 +2206,12 @@ class DatabricksAdapter(PlatformAdapter):
             null_dialect_path = Path(self._path_name(file_path[0]))
         else:
             null_dialect_path = Path(filename.replace(".*", ""))
-        null_marker = self._resolve_csv_null_marker(
-            data_source, table_name or null_dialect_path.stem, null_dialect_path, benchmark
-        )
         copy_dialect = self._resolve_copy_dialect(
             data_source, table_name or null_dialect_path.stem, null_dialect_path, benchmark
         )
         null_options = ""
-        if null_marker:
-            sentinel = null_marker.replace("'", "''")
+        if copy_dialect.null_marker:
+            sentinel = copy_dialect.null_marker.replace("'", "''")
             null_options = f", 'nullValue'='{sentinel}'"
         file_headers = table_file_headers(data_source, table_name)
 
@@ -2227,6 +2239,7 @@ class DatabricksAdapter(PlatformAdapter):
         copy_options = " COPY_OPTIONS('force' = 'true')"
         copy_time = 0.0
         for source_uri, source_header in zip(copy_sources, header_flags, strict=True):
+            source_uri = escape_sql_string_literal(source_uri)
             if is_parquet:
                 copy_sql = (
                     f"COPY INTO {table_name_upper} FROM (SELECT {cast_select} FROM '{source_uri}') FILEFORMAT = PARQUET"
@@ -2355,6 +2368,32 @@ class DatabricksAdapter(PlatformAdapter):
                     f"contains {folders[inner]}. Put each table's files in a separate folder, or use native mode."
                 )
 
+    def _external_sources(self, tables: dict, stage_root: str) -> tuple[dict[str, str], dict[str, list[str]]]:
+        locations: dict[str, str] = {}
+        sources: dict[str, list[str]] = {}
+        for table, files in tables.items():
+            listed = [self._source_uri(path, stage_root) for path in self._normalize_table_file_inputs(files)]
+            if not listed:
+                raise ValueError(f"Databricks external table {table} has no source files.")
+            if len(listed) == 1:
+                location = self._external_location_from_file_uri(listed[0])
+            else:
+                location = self._common_remote_directory(listed)
+                if not location or any(
+                    "=" not in part
+                    for uri in listed
+                    for part in self._external_location_from_file_uri(uri).removeprefix(location).split("/")
+                    if part
+                ):
+                    raise ValueError(
+                        f"Databricks external table {table} cannot register files in different folders: "
+                        f"{', '.join(listed)}. Use a single folder, Hive partitions, or native mode."
+                    )
+            locations[table.lower()] = location
+            sources[table.lower()] = listed
+        self._refuse_overlapping_folders(locations)
+        return locations, sources
+
     def _refuse_unexpected_files(self, cursor: Any, table_name: str, sources: list[str]) -> None:
         cursor.execute(f"SELECT DISTINCT _metadata.file_path FROM {table_name}")
         expected = {self._comparable_uri(source) for source in sources}
@@ -2384,25 +2423,19 @@ class DatabricksAdapter(PlatformAdapter):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
             stage_root = self._resolve_stage_root(data_dir)
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
+            locations, sources = self._external_sources(data_source.tables, stage_root)
 
             cursor.execute(f"USE CATALOG {self.catalog}")
             cursor.execute(f"USE SCHEMA {self.schema}")
             self.record_external_format("parquet")
             self.refuse_to_replace_real_tables(connection, data_source.tables)
-
-            locations: dict[str, str] = {}
-            sources: dict[str, list[str]] = {}
-            for table_name, file_path in data_source.tables.items():
-                file_uri = self._resolve_file_uri_and_delimiter(file_path, stage_root)[0]
-                locations[table_name.lower()] = self._external_location_from_file_uri(file_uri)
-                sources[table_name.lower()] = self._expand_copy_sources(file_path, stage_root, file_uri)
-            self._refuse_overlapping_folders(locations)
             self._refuse_external_tables_elsewhere(connection, locations)
 
             for table_name_lower, location in locations.items():
                 table_name_upper = table_name_lower.upper()
                 cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
-                cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location}'")
+                location_sql = escape_sql_string_literal(location)
+                cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location_sql}'")
                 try:
                     self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
                 except Exception:

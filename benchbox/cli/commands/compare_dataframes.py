@@ -54,6 +54,11 @@ def compare_dataframes(
         console.print("\nRun with --list-platforms to see available platforms")
         sys.exit(1)
 
+    from benchbox.cli.run_refusal import exit_if_run_refused
+
+    for platform in (*platforms, vs_sql):
+        exit_if_run_refused(benchmark, platform=platform)
+
     data_dir = data_dir or Path(f"benchmark_runs/{benchmark}/sf{str(scale).replace('.', '')}/data")
     if not data_dir.exists():
         console.print(f"[red]Error: Data directory not found: {data_dir}[/red]")

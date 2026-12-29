@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-# Copyright 2026 Joe Harris / BenchBox Project.
-# Licensed under the MIT License.
 
 from __future__ import annotations
 
 import argparse
 import sys
 import time
-from pathlib import Path
+
+from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 try:
     import cudf
@@ -60,7 +59,7 @@ def estimate_memory_requirement(scale_factor: float) -> float:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run TPC-H on cuDF (GPU)")
+    parser = argparse.ArgumentParser(description="Run SSB on cuDF (GPU)")
     parser.add_argument("--scale", type=float, default=0.01, help="Scale factor")
     parser.add_argument("--device", type=int, default=0, help="CUDA device ID")
     parser.add_argument("--spill", action="store_true", help="Enable GPU->CPU memory spilling")
@@ -70,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     device_id = args.device
 
     print("=" * 70)
-    print("cuDF GPU DataFrame TPC-H Benchmark")
+    print("cuDF GPU DataFrame SSB Benchmark")
     print("=" * 70)
 
     print("\nGPU Status:")
@@ -91,11 +90,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print("  Could not query GPU memory")
 
-    data_dir = Path(f"benchmark_runs/tpch/sf{scale_factor}/data")
+    data_dir = get_benchmark_runs_datagen_path("ssb", scale_factor)
     if not data_dir.exists():
         print(f"\nWarning: Data directory not found: {data_dir}")
         print("Generate data first with:")
-        print(f"  benchbox run --platform duckdb --benchmark tpch --scale {scale_factor} --phases load")
+        print(
+            f"  benchbox run --platform duckdb --benchmark ssb --scale {scale_factor} --phases generate --table-format parquet"
+        )
         print("\nSkipping query execution.")
         return 0
 
@@ -111,43 +112,18 @@ def main(argv: list[str] | None = None) -> int:
 
     ctx = adapter.create_context()
 
-    parquet_dir = data_dir / "parquet"
-    if not parquet_dir.exists():
-        print(f"Parquet directory not found: {parquet_dir}")
-        return 1
+    from benchbox.core.ssb.schema import TABLES
 
     print("\nLoading tables to GPU memory...")
-    print("  (This transfers data from CPU to GPU - may take a moment)")
-
-    tables = [
-        "lineitem",
-        "orders",
-        "customer",
-        "supplier",
-        "part",
-        "partsupp",
-        "nation",
-        "region",
-    ]
-
     load_start = time.time()
-    for table in tables:
-        table_path = parquet_dir / f"{table}.parquet"
-        if table_path.exists():
-            try:
-                start = time.time()
-                df = cudf.read_parquet(str(table_path))
-                load_time = time.time() - start
-
-                row_count = len(df)
-                mem_usage = df.memory_usage().sum() / (1024**2)
-
-                ctx[table] = df
-                print(f"  {table}: {row_count:,} rows, {mem_usage:.1f} MB GPU, loaded in {load_time:.2f}s")
-            except Exception as e:
-                print(f"  {table}: Error loading - {e}")
-        else:
-            print(f"  {table}: File not found")
+    for table in TABLES:
+        paths = sorted(data_dir.rglob(f"{table}*.parquet"))
+        if not paths:
+            print(f"No Parquet files for {table} under {data_dir}")
+            return 1
+        start = time.time()
+        row_count = adapter.load_table(ctx, table, paths)
+        print(f"  {table}: {row_count:,} rows loaded in {time.time() - start:.2f}s")
 
     total_load_time = time.time() - load_start
     print(f"\nTotal load time: {total_load_time:.2f}s")
@@ -161,14 +137,13 @@ def main(argv: list[str] | None = None) -> int:
     print("Executing Sample Queries")
     print("-" * 70)
 
-    from benchbox.core.tpch.dataframe_queries import get_query
+    from benchbox.core.ssb.dataframe_queries import get_ssb_query
 
-    sample_queries = ["Q1", "Q6"]
+    sample_queries = ["Q1.1", "Q2.1"]
 
     for qid in sample_queries:
-        try:
-            query = get_query(qid)
-        except KeyError:
+        query = get_ssb_query(qid)
+        if query is None:
             print(f"\nQuery {qid} not found")
             continue
 
@@ -213,8 +188,8 @@ def main(argv: list[str] | None = None) -> int:
     print("\nNext steps:")
     print("  - Try larger scale factors: --scale 1.0")
     print("  - Enable memory spilling: --spill")
-    print("  - Compare with CPU: python examples/dataframe/polars_tpch.py")
-    print("  - Run full benchmark: benchbox run --platform cudf-df --benchmark tpch")
+    print("  - Compare with CPU: benchbox run --platform polars-df --benchmark ssb")
+    print("  - Run full benchmark: benchbox run --platform cudf-df --benchmark ssb")
 
     return 0
 

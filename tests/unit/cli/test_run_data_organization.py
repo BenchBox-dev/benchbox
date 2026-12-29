@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,6 +19,7 @@ from benchbox.cli.run_platform_resolution import (
     _requested_layout_output,
     _resolve_data_organization_payload,
 )
+from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
 
 pytestmark = [
@@ -356,6 +359,11 @@ def test_a_table_codec_named_with_the_format_reaches_the_sorted_tables(monkeypat
     _resolve_data_organization(state, resolve_dataframe=False)
 
     assert state.data_organization_payload["compression"] == "snappy"
+
+    exported = json.loads(os.environ[DATA_ORGANIZATION_ENV])
+    replay = DataOrganizationConfig.from_dict(DataOrganizationConfig.from_dict(exported).to_dict())
+    assert replay.output_format_chosen
+    assert (replay.output_format, replay.compression) == ("parquet", "snappy")
 
 
 def test_the_wizards_table_codec_reaches_the_sorted_tables_or_conflicts(monkeypatch: pytest.MonkeyPatch) -> None:

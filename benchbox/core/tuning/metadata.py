@@ -38,6 +38,9 @@ _PLATFORM_KEY_ALIASES = {
 }
 
 _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
+_POSTGRES_CATALOG_PLATFORMS = frozenset(
+    {"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus", "cedardb"}
+)
 _TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
@@ -81,6 +84,10 @@ _METADATA_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
     "clickhouse_local": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_server": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
     "clickhouse_cloud": ("clickhouse", _CLICKHOUSE_METADATA_OPTIONS),
+}
+
+_MARKER_DDL_TARGETS: dict[str, tuple[str, dict[str, Any]]] = {
+    "questdb": ("questdb", {"drop_type_parameters": {"VARCHAR"}}),
 }
 
 
@@ -223,6 +230,9 @@ class TuningMetadataManager:
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
     _ANY_TABLE_REFRESHED = "refresh_state"
+    _TUNING_TYPE_LOAD_LAYOUT = "load_layout"
+    _ALL_TABLES_LOADED = "__all_tables__"
+    UNRECORDED_LOAD_LAYOUT = "unrecorded"
 
     _METADATA_SCHEMA_VERSION = 3
 
@@ -567,7 +577,8 @@ class TuningMetadataManager:
         reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
         forget = (
             f"DELETE FROM {qualified_name} WHERE NOT ("
-            f"tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}') "
+            f"tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}', "
+            f"'{self._TUNING_TYPE_LOAD_LAYOUT}') "
             f"AND column_name NOT IN ({reset}))"
         )
         return [name_the_refreshed_tables, self._name_tuned_tables_sql(qualified_name, kept), forget]
@@ -578,6 +589,61 @@ class TuningMetadataManager:
             return bool(refreshed)
         tables = self._benchmark_tables()
         return not tables or not refreshed.isdisjoint(tables)
+
+    def loaded_layouts(self) -> set[str]:
+        records = self._load_layout_records()
+        return {
+            records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))[1]
+            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
+        }
+
+    def write_load_layout(self, layout: str) -> bool:
+        records = self._load_layout_records()
+        stale = {
+            table: records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))
+            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
+        }
+        stale = {table: record for table, record in stale.items() if record[1] != layout}
+        if not stale:
+            return True
+        if not self.create_metadata_table():
+            return False
+        created_at = datetime.now()
+        self._batch_insert_records(
+            [
+                TuningMetadata(
+                    table_name=self._REFRESH_STATE_TABLE,
+                    tuning_type=self._TUNING_TYPE_LOAD_LAYOUT,
+                    column_name=table,
+                    column_order=sequence + 1,
+                    configuration_hash=layout,
+                    created_at=created_at,
+                    platform=self._platform_key(),
+                )
+                for table, (sequence, _) in sorted(stale.items())
+            ]
+        )
+        self._table_exists = True
+        return True
+
+    def _load_layout_records(self) -> dict[str, tuple[int, str]]:
+        self.last_load_error = None
+        if not self._table_exists_check():
+            if self.last_load_error:
+                raise RuntimeError(f"Could not read the loaded file layout: {self.last_load_error}")
+            return {}
+        query_sql = (
+            f"SELECT column_name, column_order, configuration_hash FROM {self._metadata_table_name} "
+            f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}'"
+        )
+        records: dict[str, tuple[int, str]] = {}
+        with self._managed_connection() as conn:
+            for row in self._fetch_all(conn, query_sql):
+                table, sequence, layout = str(row[0]).lower(), int(row[1]), str(row[2])
+                if table not in records or sequence > records[table][0]:
+                    records[table] = (sequence, layout)
+        return records
 
     def _refreshed_tables(self) -> set[str]:
         self.last_load_error = None
@@ -698,20 +764,7 @@ class TuningMetadataManager:
                 )
                 result.add_error("Table tuning column attributes drifted from persisted database metadata")
 
-    _INDEX_PLAIN_FORM_PLATFORMS = frozenset(
-        {
-            "duckdb",
-            "motherduck",
-            "sqlite",
-            "postgresql",
-            "timescaledb",
-            "pg_duckdb",
-            "pg_mooncake",
-            "paradedb",
-            "citus",
-            "cedardb",
-        }
-    )
+    _INDEX_PLAIN_FORM_PLATFORMS = _POSTGRES_CATALOG_PLATFORMS | {"duckdb", "motherduck", "sqlite"}
     _INDEX_TSQL_PLATFORMS = frozenset({"synapse"})
 
     def _first_row_query(self, select_sql: str) -> str:
@@ -750,26 +803,34 @@ class TuningMetadataManager:
                 self.logger.warning(f"Failed to create tuning metadata index (non-fatal): {e}")
         return True
 
-    def create_marker_table(self, name: str) -> None:
-        _, options = _METADATA_DDL_TARGETS.get(self._platform_key(), ("", {}))
-        null = " NOT NULL" if "default_layout" in options else ""
+    def create_marker_table(self, name: str, schema: Optional[str] = None) -> None:
+        platform = self._platform_key()
+        target = _MARKER_DDL_TARGETS.get(platform, _METADATA_DDL_TARGETS.get(platform))
+        null = " NOT NULL" if target and "default_layout" in target[1] else ""
         columns = f"table_name VARCHAR(255){null}, tuning_type VARCHAR(50){null}"
-        self._create_table(self._get_create_table_sql(name, columns))
+        self._create_table(self._get_create_table_sql(name, columns, target=target, schema=schema))
 
     def _create_table(self, create_sql: str) -> None:
         with self._managed_connection() as conn:
             self._execute_sql(conn, create_sql)
 
-    def _get_create_table_sql(self, name: Optional[str] = None, columns: str = _METADATA_COLUMNS) -> str:
+    def _get_create_table_sql(
+        self,
+        name: Optional[str] = None,
+        columns: str = _METADATA_COLUMNS,
+        *,
+        target: Optional[tuple[str, dict[str, Any]]] = None,
+        schema: Optional[str] = None,
+    ) -> str:
         base_sql = f"""
         CREATE TABLE IF NOT EXISTS {name or self._metadata_table_name} ({columns}
         )"""
 
-        target = _METADATA_DDL_TARGETS.get(self._platform_key())
+        target = target or _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
             return base_sql
         dialect, options = target
-        return translate_ddl(base_sql, dialect, identify=False, **options)[0]
+        return translate_ddl(base_sql, dialect, identify=False, schema=schema, **options)[0]
 
     def _get_create_index_sql(self) -> Optional[str]:
         platform = self._platform_key()
@@ -996,11 +1057,20 @@ class TuningMetadataManager:
             return self._table_exists
 
         try:
-            query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
             with self._managed_connection() as conn:
-                self._fetch_one(conn, query_sql)
-                self._table_exists = True
-                return True
+                if self._platform_key() in _POSTGRES_CATALOG_PLATFORMS:
+                    name = self._format_literal(self._metadata_table_name)
+                    row = self._fetch_one(
+                        conn,
+                        "SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_class "
+                        f"WHERE relname = {name} AND pg_catalog.pg_table_is_visible(oid))",
+                    )
+                    self._table_exists = bool(_first_column(row))
+                else:
+                    query_sql = self._first_row_query(f"SELECT COUNT(*) FROM {self._metadata_table_name}")
+                    self._fetch_one(conn, query_sql)
+                    self._table_exists = True
+                return self._table_exists
         except Exception as exc:
             if not self._is_missing_metadata_table_error(exc):
                 self.last_load_error = str(exc)

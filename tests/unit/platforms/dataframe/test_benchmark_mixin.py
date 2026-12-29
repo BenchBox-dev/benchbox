@@ -552,7 +552,10 @@ def test_tpch_reference_mismatch_fails_the_query_and_run() -> None:
 
 
 def test_capture_plans_uses_profiled_execution_without_capture_plan_kw(tmp_path):
-    adapter = DummyPandasProfiledAdapter(query_plan={"kind": "logical"})
+    from benchbox.core.dataframe.profiling import QueryPlan
+
+    plan = QueryPlan(platform="polars", plan_type="optimized", plan_text='DF ["a"]; PROJECT */1 COLUMNS')
+    adapter = DummyPandasProfiledAdapter(query_plan=plan)
     tbl_path = tmp_path / "customer.tbl"
     tbl_path.write_text("1|Alice|\n")
     benchmark = DummyBenchmark({"customer": tbl_path})

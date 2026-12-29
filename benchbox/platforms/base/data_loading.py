@@ -18,6 +18,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -25,8 +26,10 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
 from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
@@ -38,10 +41,11 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
 from benchbox.utils.iceberg_layout import (
-    local_iceberg_properties,
+    open_iceberg_directory,
     open_static_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.open_table_files import delta_row_count
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.source_files import refuse_repeated_sources
 
@@ -517,6 +521,19 @@ class ManifestFileSource:
             return {}
 
 
+CheckedSource = tuple[Any, Path, DataSource]
+_CHECKED_SOURCE: ContextVar[CheckedSource | None] = ContextVar("benchbox_checked_source", default=None)
+
+
+@contextmanager
+def loading_from(checked: CheckedSource | None) -> Iterator[None]:
+    token = _CHECKED_SOURCE.set(checked)
+    try:
+        yield
+    finally:
+        _CHECKED_SOURCE.reset(token)
+
+
 class DataSourceResolver:
     def __init__(
         self,
@@ -617,6 +634,19 @@ class DataSourceResolver:
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
     def resolve(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
+        checked = _CHECKED_SOURCE.get()
+        if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
+            source = checked[2]
+        else:
+            source = self.locate(benchmark, data_dir, manifest_data)
+        platform = str(self._manifest_source._platform_name or "")
+        key = normalize_platform_key(platform)
+        if source is not None and self._manifest_source._table_mode != "external" and key != "databricks":
+            for table, listed in source.tables.items():
+                require_native_sources(table, listed, platform=platform, loads_cloud_files=key == "bigquery")
+        return source
+
+    def locate(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
         source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
             if source:
@@ -1429,57 +1459,6 @@ class DuckDBDuckLakeHandler(FileFormatHandler):
                 pass
 
 
-@contextmanager
-def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
-    try:
-        from pyiceberg.catalog.sql import SqlCatalog
-    except ImportError as e:
-        raise RuntimeError(
-            "Iceberg support requires the 'pyiceberg' package with SQL support. "
-            "Install it with: uv add 'pyiceberg[sql-sqlite,pyarrow]' --optional table-formats"
-        ) from e
-
-    import tempfile
-
-    warehouse_path = str(file_path.parent)
-    metadata_file = resolve_iceberg_metadata_file(file_path)
-    if metadata_file is None:
-        raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
-    catalog_fd = None
-    catalog_db = None
-
-    try:
-        catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
-        os.close(catalog_fd)
-        catalog_fd = None
-
-        catalog = SqlCatalog(
-            "benchbox_catalog",
-            uri=f"sqlite:///{catalog_db}",
-            warehouse=warehouse_path,
-            **local_iceberg_properties(metadata_file),
-        )
-        try:
-            table_identifier = ("benchbox", validated_table)
-            catalog.create_namespace_if_not_exists(table_identifier[0])
-            catalog.register_table(table_identifier, str(metadata_file))
-            yield catalog.load_table(table_identifier)
-        finally:
-            catalog.engine.dispose()
-
-    finally:
-        if catalog_fd is not None:
-            try:
-                os.close(catalog_fd)
-            except Exception:
-                pass
-        if catalog_db and os.path.exists(catalog_db):
-            try:
-                os.unlink(catalog_db)
-            except Exception:
-                pass
-
-
 class IcebergFileHandler(FileFormatHandler):
     def get_delimiter(self) -> str:
         return ""
@@ -1487,14 +1466,12 @@ class IcebergFileHandler(FileFormatHandler):
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
 
-        with open_iceberg_table(file_path, validated_table) as iceberg_table:
-            arrow_table = iceberg_table.scan().to_arrow()
-            row_count = arrow_table.num_rows
+        arrow_table = open_iceberg_directory(file_path).scan().to_arrow()
 
-            if row_count == 0:
-                return 0
+        if arrow_table.num_rows == 0:
+            return 0
 
-            return insert_arrow_table(connection, validated_table, arrow_table)
+        return insert_arrow_table(connection, validated_table, arrow_table)
 
 
 class VortexFileHandler(FileFormatHandler):
@@ -2091,6 +2068,8 @@ def _live_data_size(path: Path) -> int:
 def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
     try:
         if path.is_dir():
+            if (path / "_delta_log").is_dir():
+                return delta_row_count(path), True
             metadata_file = resolve_iceberg_metadata_file(path)
             if metadata_file is None:
                 return None
@@ -2444,7 +2423,6 @@ def run_staged_table_loads(
 
 class SchemaHelpersMixin:
     def _calculate_data_size(self, benchmark: Any) -> float:
-        from benchbox.utils.cloud_storage import is_cloud_path
 
         data_dir = getattr(benchmark, "output_dir", None)
         if data_dir is None or is_cloud_path(str(data_dir)):

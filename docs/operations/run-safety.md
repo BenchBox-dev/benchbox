@@ -80,7 +80,8 @@ What the check looks for:
 | DuckLake | Tables and views in every schema, and files in the data folder that the catalog does not list. A cloud data folder is never cleared. | Macros |
 | ClickHouse Local directory | Tables and views in every database, and files BenchBox or chDB did not create at the top of the directory | Functions; files inside the chDB folders |
 | DataFusion and Polars working directory | Everything in the directory. Only this benchmark's Parquet tables are accepted. | |
-| PostgreSQL family, Redshift, Synapse | Tables and views in every schema | Functions, sequences, types |
+| PostgreSQL and its extensions | Tables, views, standalone sequences, functions and procedures in user schemas, excluding objects installed by extensions | Custom types and aggregates |
+| CedarDB, Redshift, Synapse | Tables and views in every schema | Functions, sequences, types |
 | BigQuery dataset | Tables and views | Routines, models |
 | Trino, Presto, StarRocks and other servers | Tables and views in the target database or schema | Functions and other objects |
 
@@ -124,9 +125,31 @@ so a table you add later under a name a benchmark uses can be replaced or droppe
 
 If BenchBox cannot list the tables in an existing database, the run stops and changes nothing.
 
-This rule does not cover Fabric Warehouse, QuestDB and Snowpark Connect. On those platforms every run that loads data
-replaces the tables that share a name with the benchmark's tables, with or without `--force`; the exception is that a
-forced run on Fabric Warehouse or Snowpark Connect is refused. Use a database that holds none of your own tables.
+Fabric Warehouse and Snowpark Connect apply the rule before they load: without the marker, a schema that holds tables
+with the benchmark's names stops the run, even if the data is complete. Both refuse `--force datagen`, so after loading
+with an earlier version use an empty schema. A marked schema is reloaded on each run. A schema that holds other tables
+is not marked, so a second run there stops too.
+
+QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
+version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
+the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
+
+## Changing the file layout needs an explicit reload
+
+**Warning:** regenerating files does not reload a database. If the files to load differ in number, compression, sorting,
+partitioning or table format from those a database was loaded with, the run stops before any query runs and leaves the
+database unchanged. The number of files also depends on generation parallelism. The run stops again on every retry, even
+though the new files already exist. To load the new files, add `--platform-option force_recreate=true`, which keeps the
+generated files and applies the same checks as a forced run above. `--force datagen` also reloads, after generating the
+files again. A run with the same files reuses the database.
+
+A run that only executes queries, with no `--file-layout`, sorting or `--table-format`, uses the database as it is.
+BenchBox records the loaded layout in the `benchbox_tuning_metadata` table of the target. External tables read their
+source directly and do not require a database reload for layout changes. A database without that record,
+such as one an earlier version loaded, is reused only by a run that names no layout; otherwise it needs one explicit
+reload. Athena, DataFusion, Polars, InfluxDB and QuestDB cannot store the record. On those platforms, BenchBox refuses
+reuse when you specify a layout and cannot detect a layout change you do not specify. For databases that BenchBox does
+not drop, including managed ones, follow the error message to remove or reset the database yourself.
 
 ## Generation time estimate
 

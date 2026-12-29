@@ -687,7 +687,7 @@ class TestModeParameterValidation:
 
     def test_validate_config_unsupported_mode_for_platform(self, tool_functions):
         fn = tool_functions["run_benchmark"]
-        result = fn(platform="sqlite", benchmark="tpch", scale_factor=1.0, mode="dataframe", validate_only=True)
+        result = fn(platform="sqlite", benchmark="ssb", scale_factor=1.0, mode="dataframe", validate_only=True)
 
         assert result["valid"] is False
         assert any("doesn't support dataframe mode" in e for e in result["errors"])
@@ -706,7 +706,7 @@ class TestModeParameterValidation:
 
     def test_run_benchmark_rejects_unsupported_mode(self, tool_functions):
         fn = tool_functions["run_benchmark"]
-        result = fn(platform="sqlite", benchmark="tpch", scale_factor=0.01, mode="dataframe")
+        result = fn(platform="sqlite", benchmark="ssb", scale_factor=0.01, mode="dataframe")
 
         assert result.get("status") == "failed"
         assert result.get("error_code") == "VALIDATION_UNSUPPORTED_MODE"
@@ -748,7 +748,7 @@ class TestModeParameterValidation:
 
     def test_dry_run_rejects_unsupported_mode(self, tool_functions):
         fn = tool_functions["run_benchmark"]
-        result = fn(platform="sqlite", benchmark="tpch", scale_factor=0.01, mode="dataframe", dry_run=True)
+        result = fn(platform="sqlite", benchmark="ssb", scale_factor=0.01, mode="dataframe", dry_run=True)
 
         assert result.get("status") == "error"
         assert result.get("error_code") == "VALIDATION_UNSUPPORTED_MODE"

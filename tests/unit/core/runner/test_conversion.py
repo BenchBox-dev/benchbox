@@ -10,6 +10,7 @@ from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
 from benchbox.core.runner import conversion as conv_module, runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions, ConversionResult
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
@@ -33,7 +34,7 @@ class _FakeConverter:
             source_format="tbl",
             converted_at="2026-02-09T00:00:00Z",
             conversion_options={"compression": options.compression if options else "snappy"},
-            metadata={"row_groups": 1},
+            metadata={"row_groups": 1, "directory_files": []},
         )
 
 
@@ -377,11 +378,12 @@ def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: 
     ensure("o_orderstatus")
     changed = ensure("o_orderpriority")
     (tmp_path / MANIFEST_FILENAME).unlink()
-    missing = ensure("o_orderpriority")
+    with pytest.raises(DatagenBackendError, match="manifest does not list it"):
+        ensure("o_orderpriority")
 
     assert changed[0].startswith(differs)
-    assert missing[0] == "Generating benchmark data..."
-    assert not any(message.startswith(differs) for message in missing)
+    assert messages[0] == "Generating benchmark data..."
+    assert not any(message.startswith(differs) for message in messages)
 
 
 def test_iceberg_conversion_of_a_sibling_folder_table_records_the_path_written(tmp_path):

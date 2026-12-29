@@ -3,6 +3,8 @@ from __future__ import annotations
 import importlib.metadata
 import json
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +20,9 @@ from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 from benchbox.utils.verbosity import VerbositySettings
+from tests.unit.platforms.test_managed_spark_upload_registration import _build, _local_staging
 from tests.utilities.optional_engines import pyspark_skip_reason
+from tests.utilities.spark_row_counts import livy_sql_output
 
 ICEBERG_RUNTIME = "org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0"
 
@@ -58,11 +62,9 @@ def _benchmark(config: BenchmarkConfig, directory: Path) -> Any:
     return get_benchmark_instance(config, benchmark_class=get_core_benchmark_class("tpch"), output_dir=directory)
 
 
-def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:
-    from pyspark.sql import functions
-
+@contextmanager
+def _spark_adapter(benchmark: Any, config: BenchmarkConfig, work: Path) -> Iterator[tuple[Any, Any]]:
     packages = f"io.delta:delta-spark_4.1_2.13:{importlib.metadata.version('delta-spark')},{ICEBERG_RUNTIME}"
-    benchmark = _benchmark(config, directory)
     adapter, _ = _configure_lifecycle_adapter(
         None,
         DatabaseConfig(type="spark", name="spark"),
@@ -82,6 +84,16 @@ def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tup
     )
     spark = adapter.create_connection(database="default")
     try:
+        yield adapter, spark
+    finally:
+        spark.stop()
+
+
+def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tuple[int, int]]:
+    from pyspark.sql import functions
+
+    benchmark = _benchmark(config, directory)
+    with _spark_adapter(benchmark, config, work) as (adapter, spark):
         adapter.create_schema(benchmark, spark)
         adapter.load_data(benchmark, spark, directory)
         contents = {}
@@ -91,8 +103,6 @@ def _load(directory: Path, config: BenchmarkConfig, work: Path) -> dict[str, tup
             row = hashes.agg(functions.count("h"), functions.sum("h")).first()
             contents[table] = (row[0], int(row[1] or 0))
         return contents
-    finally:
-        spark.stop()
 
 
 @pytest.fixture(scope="module")
@@ -128,6 +138,53 @@ def _direct(directory: Path, table_format: str) -> BenchmarkConfig:
     config = _config({"table_format": table_format, "table_format_compression": "snappy"})
     _ensure_data_generated(_benchmark(config, directory), config)
     return config
+
+
+@pytest.mark.parametrize(
+    ("platform", "table_format"),
+    [("fabric-spark", "parquet"), ("fabric-spark", "delta"), ("quanton", "delta")],
+)
+def test_managed_spark_load_reports_the_rows_spark_counts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    delimited: dict[str, tuple[int, int]],
+    platform: str,
+    table_format: str,
+) -> None:
+    config = _config({"table_format": table_format, "table_format_compression": "snappy"})
+    benchmark = _benchmark(config, tmp_path / "data")
+    _ensure_data_generated(benchmark, config)
+    adapter = _build(platform, monkeypatch, **({"table_format": "delta"} if platform == "quanton" else {}))
+    adapter.requested_table_format = table_format
+    adapter._staging = _local_staging(tmp_path / "staging")
+
+    with _spark_adapter(benchmark, _config({"table_format": "delta"}), tmp_path) as (_, spark):
+
+        def run(statement: str) -> tuple[list[str], list[list[Any]]]:
+            frame = spark.sql(statement)
+            return frame.columns, [list(row) for row in frame.collect()]
+
+        def execute_query(connection: Any, query: str, query_id: str) -> dict[str, Any]:
+            columns, rows = run(query)
+            return {"status": "SUCCESS", "results": [dict(zip(columns, row, strict=True)) for row in rows]}
+
+        if platform == "quanton":
+            monkeypatch.setattr(adapter, "_run_spark_ddl", run)
+            monkeypatch.setattr(adapter, "execute_query", execute_query)
+        else:
+            monkeypatch.setattr(adapter, "_execute_statement", lambda code, kind="sql": livy_sql_output(*run(code)))
+        run("CREATE DATABASE IF NOT EXISTS benchbox")
+        run("USE benchbox")
+        stats, _, _ = adapter.load_data(benchmark, None, tmp_path / "data")
+        providers = {
+            row["data_type"].lower()
+            for table in stats
+            for row in spark.sql(f"DESCRIBE TABLE EXTENDED {table}").collect()
+            if row["col_name"] == "Provider"
+        }
+
+    assert stats == {table: rows for table, (rows, _) in delimited.items()}
+    assert providers == {table_format}
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])

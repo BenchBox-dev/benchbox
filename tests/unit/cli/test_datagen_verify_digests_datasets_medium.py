@@ -109,6 +109,17 @@ def test_verify_digests_checks_tpcdi_staging(tmp_path: Path, monkeypatch: pytest
     _assert_verified_until_edited(directory, directory / "Batch1" / "DailyMarket.txt")
 
 
+def test_verify_digests_rejects_an_unrecorded_delta_append(tmp_path: Path) -> None:
+    delta = pytest.importorskip("deltalake")
+    directory = tmp_path / "data"
+    table = _converted(directory, "delta").parent
+    assert _verify(directory).exit_code == 0
+    delta.write_deltalake(table, delta.DeltaTable(table).to_pyarrow_table().slice(0, 1), mode="append")
+    result = _verify(directory)
+    assert result.exit_code == ExitCode.ERROR
+    assert "Digests verified" not in result.output
+
+
 def test_verify_digests_refuses_a_converted_folder_without_its_receipt(tmp_path: Path) -> None:
     directory = tmp_path / "data"
     victim = _converted(directory, "delta")
