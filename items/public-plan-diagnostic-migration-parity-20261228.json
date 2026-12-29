@@ -11,6 +11,17 @@
   ],
   "blocked_reason": "D51 changes Explorer sidecar acceptance. Await owner decision.",
   "context": "Supported offline tool, see results-phase-2-runbook.md. PR #5544 after local receipt (266 passed). Local advisory reproduced a private path in a legacy map key. 384c4475c1 rejects remaining private paths before hashing or writing. Updated matching throughput run 2 / stream 1 / iteration 2 fixture. 586 passed; Ruff, formatting, typing and comments clean. No published corpus migration or inventory edits. Pending repeat receipt, normal hosted review and merge on green develop.\n\nEarlier review fixes: bind normalized identity and modes, withhold private diagnostics before hashing, verify source ownership, keep actual plan keys, refuse unrecognized shapes, ambiguous case and symlinks. See #5544 for complete revisions. No archive writes.\n\nPR #5544 at 482c47765e rejects nested primary plan fields, binds captured keys and execution suffixes to the primary, preserves IDs also used as metadata keys, and checks normalized counts. Split companion emission and audit writes to satisfy the complexity guard, and replaced a malformed submit test fixture. No real archive writes. Local results: 1,577 passed with 2 case-sensitive skips; 298 boundary cases (overlap, 2 skips); 289 Explorer cases; lint/format, type check (3 pre-existing warnings), complexity delta, comments and changelog passed. Await hosted review and gates.\n\n87af348f53: D47–D50 addressed. 439 passed/2 case-sensitive skips in conformance, privacy and integration tests after fixture corrections. Explorer and CLI 255 passed. Both failed CI fixtures used invalid plans:[] envelopes. Complexity delta, Ruff, formatting, types, comments and changelog passed.",
+  "decisions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:39:53Z",
+      "session": "b07be01c6ff845668ffcabe7bd1a5173",
+      "source": "Owner choice dialog, 2026-12-29 UTC, hashes=enforce-declared. Extends #5544 to Explorer at build time only.",
+      "text": "Yes. Reject a missing or mismatched declared file. Keep legacy bundles without manifests readable, with no rewriting of historical files."
+    }
+  ],
   "description": "The existing maintainer-only _project/scripts/results_explorer_corpus_migrate.py:_public_companion_payload applies generic result anonymization to .plans.json. Unlike public export and Explorer it does not rebuild top-level plan errors. Current inventory contains none. This is a maintenance parity gap, not a live publication defect and not part of the 232 manifest-disposition decision.",
   "links": [
     "corpus-migrate-232-pending-manifest-writes"
@@ -255,6 +266,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "52722bb872234f38a208aa9597a9b9de",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T13:39:53Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f4a4aadd7bb24a8096cf82c9b5d2e45b",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
