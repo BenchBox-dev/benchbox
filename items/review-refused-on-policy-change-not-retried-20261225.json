@@ -21,6 +21,15 @@
       "session": "57636531cdeb4e5c9c9b222246c21cda",
       "source": "Owner's choice form, 26 December 2026",
       "text": "One automatic retry per head after a policy-change refusal is approved. This replaces the 23 December decision that a line in the merge guide was enough."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:37:22Z",
+      "session": "1f1444243cfd439bbeee944ece5f419b",
+      "source": "Joe, 29 December 2026, in chat: \"yes to all, proceed\", answering the proposal to replace natural-incident requirements with controlled verification.",
+      "text": "A controlled exercise replaces the wait for a natural incident: released Theseus workflows in a disposable GitHub repository, with the policy changed while a review is queued. Natural incidents become extra evidence, not a condition for closing."
     }
   ],
   "description": "## Problem\nIf `.github/review.yml` changes on develop while a hosted review is queued, the review stops without a verdict: \"Not reviewed · the trusted checkout's .github/review.yml differs from the develop tip\". The refusal is correct. But the head then needs someone to notice it and dispatch a new review by hand. Until then review-gate shows a red failure that looks like a verdict.\n\nSeen twice on #5323:\n- Head f7ae2b2769, refused 2026-12-24 21:14 UTC. No new verdict had been posted when the branch moved on, about an hour later.\n- Head 81dfa850be, refused 2026-12-25 02:17 UTC, dispatched by hand at 02:50, SHIP at 04:54.\n\nQueues of an hour or more make this likely after every policy change. `review.yml` changed on develop at least twice on 24 December (#5305 and #5328).\n\nThe hourly sweep in `review-verdict.yml` dispatches due retries. Whether it covers this refusal is not known; the first case suggests that it may not.\n\n## Change\nFirst establish whether the sweep retries this refusal, and after how long. If it does not, make it do so. The sweep belongs to Theseus, so that fix is probably a Theseus change followed by a lock update here. If the sweep does cover it, document the expected delay in `docs/agent/merge-authority.md` and close this item.\n\n## Decision gates\n- Record the sweep's behaviour, with run IDs or the code that decides it, before any edit.\n- If the fix is in Theseus, record it in the Theseus tracker, link it here, and set this item to blocked with that reason. Do not build a second dispatcher in BenchBox.\n- Any change to when a review is trusted, or to what review-gate accepts, is the owner's decision.\n\n## Verification rubric\nPass: a head refused for this reason gets a new review without manual action, within a stated time, and only one.\nFail: a review runs under the old policy, a refusal counts as a pass, or a head with a review queued or running gets a second one.\n## Guardrails\n- Work only in a linked worktree (`make worktree-create`, `make agent-write-preflight`); human commit identity; stage named paths only.\n- Never add skip or xfail, loosen a threshold, bypass a check, lift a hold or post a stand-in review.\n- Arm with one `make pr-arm` job, only when required CI is green and the hosted review says SHIP on the exact head.\n- No explanatory comments or docstrings (`make comment-policy-check`).\n- Do not change `.github/review.yml` on develop only to reproduce this. Use a test, or wait for the next real change.\n- A retry must not use up the daily rerun budget, as `docs/agent/merge-authority.md` already states for a failure before any reviewer ran.",
@@ -79,6 +88,14 @@
       "op": "update",
       "op_id": "82750323397140bdb3db56bb759f1edc",
       "session_id": "658755221ed6422bb49cbcb23584fa3b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:37:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "80a502ad346b45b09c2d8bae448d8339",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
 }
