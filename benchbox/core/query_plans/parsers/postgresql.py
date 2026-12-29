@@ -20,13 +20,10 @@ logger = logging.getLogger(__name__)
 
 def _complete_duckdb_subtree(node: LogicalOperator) -> bool:
     kind = node.operator_type
+    if not node.physical_operator or node.physical_operator.platform_metadata.get("incomplete_fields"):
+        return False
     if kind == LogicalOperatorType.SCAN:
-        return bool(
-            node.table_name
-            and not node.children
-            and node.physical_operator
-            and not node.physical_operator.platform_metadata.get("incomplete_scan")
-        )
+        return bool(node.table_name) and not node.children
     if kind == LogicalOperatorType.JOIN:
         if len(node.children) != 2 or not node.join_type or not (node.join_conditions or node.join_type == "cross"):
             return False
@@ -261,7 +258,10 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
                 if isinstance(item, list):
                     plans.extend(self._worker_plans(item))
                 elif isinstance(item, dict) and isinstance(item.get("Plan"), dict):
-                    plans.append(self._parse_plan_node(item["Plan"]))
+                    try:
+                        plans.append(self._parse_plan_node(item["Plan"]))
+                    except (AttributeError, TypeError, ValueError):
+                        logger.debug("Omitting malformed Citus worker plan")
         return plans
 
     def _extract_operator_specific_info(

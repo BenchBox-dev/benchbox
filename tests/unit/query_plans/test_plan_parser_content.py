@@ -352,6 +352,28 @@ def test_missing_embedded_fields_cannot_be_filled_from_unrelated_metadata(name, 
     assert not (operator.join_conditions or operator.filter_expressions or operator.aggregation_functions)
 
 
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("HASH_JOIN", {"Join Type": "INNER", "Conditions": ["k = v", None]}),
+        ("FILTER", {"Expression": ["k > 1", {}]}),
+        ("HASH_GROUP_BY", {"Aggregates": ["sum(k)"], "Groups": 1}),
+        ("HASH_GROUP_BY", {"Aggregates": ["sum(k)", {}], "Groups": ["v"]}),
+        ("ORDER_BY", {"Order By": ["k ASC", None]}),
+        ("TOP_N", {"Order By": "k DESC", "Top": 1, "Offset": True}),
+        ("PROJECTION", {"Projections": ["k", 1]}),
+    ],
+)
+def test_partly_decoded_embedded_fields_cannot_establish_equality(name, fields):
+    tables = ("a", "b") if name == "HASH_JOIN" else ("a",)
+    children = [{"name": "SEQ_SCAN", "extra_info": {"Table": table}} for table in tables]
+    nested = {"name": name, "extra_info": fields, "children": children}
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": [nested]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    assert plan.logical_root.children[0].children[0].table_name == "a"
+    assert not compare_query_plans(plan, plan).comparable
+
+
 @pytest.mark.parametrize("children", [None, [None], [{}], "truncated"])
 def test_invalid_embedded_child_does_not_erase_the_native_plan(children):
     nested = {"name": "FILTER", "extra_info": {"Expression": "k > 1"}, "children": children}
@@ -378,6 +400,23 @@ def test_embedded_root_variants_preserve_grouping_and_qualified_tables():
     assert compare_query_plans(first, capture("north.items", False)).plans_identical
     assert first.plan_fingerprint != capture("south.items", True).plan_fingerprint
     assert not compare_query_plans(capture(None, False), first).comparable
+
+
+@pytest.mark.parametrize("invalid", [{"Plans": [None]}, {"Plans": None}, {"Node Type": "Sort", "Sort Key": [42]}])
+def test_invalid_citus_worker_does_not_erase_native_or_sibling_scans(invalid):
+    remote = [[{"Plan": invalid}, {"Plan": {"Node Type": "Seq Scan", "Relation Name": "shard_2"}}]]
+    job = {"Task Count": 2, "Tasks": [{"Remote Plan": remote}]}
+    citus = {
+        "Node Type": "Custom Scan",
+        "Custom Plan Provider": "Citus Adaptive",
+        "Distributed Query": {"Job": job},
+    }
+    native = {"Node Type": "Append", "Plans": [citus, {"Node Type": "Seq Scan", "Relation Name": "local"}]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": native}]))
+    distributed, local = plan.logical_root.children
+    assert local.table_name == "local"
+    assert distributed.children[0].table_name == "shard_2"
+    assert not compare_query_plans(plan, plan).comparable
 
 
 def test_partial_citus_job_preserves_visible_tasks_but_cannot_establish_equality():
