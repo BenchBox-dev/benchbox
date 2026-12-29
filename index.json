@@ -41665,10 +41665,10 @@
     },
     "duckdb-native-numbered-compressed-names-20261227": {
       "claim": {
-        "expires_at": "2026-12-29T20:17:49Z",
-        "generation": "069359ab4134441d9ddc49364bbacfb6",
+        "expires_at": "2026-12-30T03:21:01Z",
+        "generation": "8255a760d5cd47d5b13346b46bfa9dcf",
         "renewals": 0,
-        "worker": "native-datagen-numbered-duckdb"
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [
         "duckdb-native-load-glob-characters-wrong-file-20261226",
