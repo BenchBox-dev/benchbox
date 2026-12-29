@@ -1194,7 +1194,7 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
 
 
 @pytest.mark.parametrize("receipt", [False, True])
-@pytest.mark.parametrize("relisted", [None, "member", "table"])
+@pytest.mark.parametrize("relisted", [None, "member", "table", "incomplete"])
 def test_deferred_cleanup_recovers_its_own_interruption(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool, relisted: str | None
 ) -> None:
@@ -1210,6 +1210,7 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     reader._generation_leases.close()
     folder = tmp_path / "customer"
     member = folder / ".benchbox-delta.json" if receipt else next(folder.rglob("*.parquet"))
+    rows = _read(folder, "delta")
     original = publication._stamp(member)
     check = publication._matches_moved
 
@@ -1222,8 +1223,12 @@ def test_deferred_cleanup_recovers_its_own_interruption(
         patch.setattr(publication, "_matches_moved", stop)
         with pytest.raises(KeyboardInterrupt):
             publication.remove_superseded_tables(tmp_path)
-    saved = next(folder.glob(".benchbox-retiring-*/member"))
-    journal = saved.with_name("replacement.json")
+    journal = next(
+        path
+        for path in folder.glob(".benchbox-retiring-*/replacement.json")
+        if json.loads(path.read_bytes())["name"] == member.relative_to(folder).as_posix()
+    )
+    saved = journal.with_name("member")
     state_path = tmp_path / publication.SUPERSEDED_TABLES_FILENAME
     state = json.loads(state_path.read_bytes())
     marker = "customer/.benchbox-delta.json"
@@ -1251,10 +1256,18 @@ def test_deferred_cleanup_recovers_its_own_interruption(
         else:
             manifest["tables"] = {"customer": manifest["tables"]["customer"]}
         path.write_text(json.dumps(manifest))
+        if relisted == "incomplete":
+            saved.unlink()
+            publication.remove_superseded_tables(tmp_path)
+            assert journal.is_file()
+            with pytest.raises(DatagenBackendError):
+                publication.hold_generations(reader, tmp_path, manifest, "delta")
+            return
         publication.remove_superseded_tables(tmp_path)
         assert not journal.exists() and publication.file_sha256(member) == original[-1]
         if relisted == "table":
             publication.hold_generations(reader, tmp_path, manifest, "delta")
+            assert _read(folder, "delta").equals(rows)
             reader._generation_leases.close()
             assert marker not in json.loads(state_path.read_bytes())
             return
@@ -1263,9 +1276,9 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert not folder.exists()
 
 
-@pytest.mark.parametrize("relative", [False, True])
+@pytest.mark.parametrize("relative", [None, "path", "embedded"])
 def test_external_path_like_reader_protects_its_generation(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str | None
 ) -> None:
     from pathlib import PurePath
     from types import SimpleNamespace
@@ -1276,14 +1289,17 @@ def test_external_path_like_reader_protects_its_generation(
         if os.name == "nt":
             pytest.skip("requires POSIX directory names")
         monkeypatch.chdir(tmp_path)
-        tmp_path = Path("s3:archive")
+        tmp_path = Path("s3:archive/local:" if relative == "embedded" else "s3:archive")
     folder = tmp_path / "organized/delta/run/customer"
     member = folder / "_delta_log/00.json"
     member.parent.mkdir(parents=True)
     member.write_bytes(b"live")
     publication.record_generation(tmp_path, folder, ["_delta_log/00.json"])
     reader = SimpleNamespace()
-    publication.hold_external_generations(reader, {"customer": [folder if relative else PurePath(folder)]})
+    path: str | PurePath = folder if relative else PurePath(folder)
+    if relative == "embedded":
+        path = f"{tmp_path}//organized/delta/run/customer"
+    publication.hold_external_generations(reader, {"customer": [path]})
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps({"tables": {"customer": [{"path": "new.tbl"}]}}))
     publication.remove_superseded_tables(tmp_path)
     assert member.read_bytes() == b"live"

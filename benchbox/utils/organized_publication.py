@@ -216,7 +216,11 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
 
 
 def _restore_moves(
-    directory: Path, *, retirement: list[Any] | None = None, authorized: Mapping[str, str] | None = None
+    directory: Path,
+    *,
+    retirement: list[Any] | None = None,
+    authorized: Mapping[str, str] | None = None,
+    recovered: list[Path] | None = None,
 ) -> None:
     for retired in directory.glob(".benchbox-retiring-*"):
         if retired.is_symlink() or not retired.is_dir():
@@ -249,9 +253,16 @@ def _restore_moves(
             elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
                 raise _unowned_file_error(target)
             saved.unlink()
-        journal.unlink()
-        if not any(retired.iterdir()):
-            retired.rmdir()
+        if recovered is not None:
+            recovered.append(journal)
+        else:
+            _finish_move(journal)
+
+
+def _finish_move(journal: Path) -> None:
+    journal.unlink()
+    if not any(journal.parent.iterdir()):
+        journal.parent.rmdir()
 
 
 def _matches_moved(path: Path, original: Sequence[Any]) -> bool:
@@ -963,7 +974,9 @@ def _local_paths(value: Any) -> Iterator[Path]:
         from benchbox.utils.cloud_storage import is_cloud_path
 
         name = os.fspath(value)
-        if isinstance(name, str) and (not isinstance(value, str) or "://" not in name or not is_cloud_path(name)):
+        if isinstance(value, str) and value.partition(":")[2].startswith("//") and is_cloud_path(value):
+            return
+        if isinstance(name, str):
             yield Path(name).resolve()
 
 
@@ -1176,14 +1189,19 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
 
 def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
     directory = receipt.parent
-    if not receipt.exists():
-        _restore_moves(directory, retirement=expected, authorized={receipt.name: expected[-1]})
+    recovered: list[Path] = []
+    _restore_moves(directory, retirement=expected, authorized={receipt.name: expected[-1]}, recovered=recovered)
     if not receipt.is_file() or receipt.is_symlink() or not _matches_moved(receipt, expected):
         return
     document = _read_json(receipt)
     files = document.get("files")
-    if document.get("table") == directory.name and isinstance(files, dict):
-        _restore_moves(directory, retirement=expected, authorized=files)
+    if document.get("table") != directory.name or not isinstance(files, dict):
+        return
+    _restore_moves(directory, retirement=expected, authorized=files, recovered=recovered)
+    if _conversion_files(directory, _OPEN_TABLE_RECEIPTS[receipt.name]) != files:
+        raise _unowned_file_error(directory)
+    for journal in recovered:
+        _finish_move(journal)
 
 
 def remove_superseded_tables(output_dir: Path) -> None:
@@ -1341,12 +1359,15 @@ def _retire_members(
     for name, stamp in stamps.items():
         if not _unchanged(directory / name, stamp):
             raise _unowned_file_error(directory / name)
-    quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
+    pending: dict[Path, _Stamp] = {}
+    quarantine = None
     try:
-        discard = quarantine / "member"
-        journal = quarantine / "replacement.json"
         for name in sorted(stamps, key=lambda item: item in _CONVERSION_RECORDS.values()):
             original = stamps[name]
+            if quarantine is None or retirement is not None:
+                quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
+            discard = quarantine / "member"
+            journal = quarantine / "replacement.json"
             publish_json(
                 journal,
                 {
@@ -1356,12 +1377,22 @@ def _retire_members(
                     "retirement": retirement,
                 },
             )
-            if not _remove_inventory(directory, {name: original}, discard, before_unlink, replacement):
+            if not _remove_inventory(
+                directory, {name: original}, discard, before_unlink, replacement, retain=retirement is not None
+            ):
                 raise _unowned_file_error(directory / name)
-            journal.unlink()
+            if retirement is None:
+                journal.unlink()
+            else:
+                pending[discard] = original
     finally:
-        if not any(quarantine.iterdir()):
+        if quarantine is not None and not any(quarantine.iterdir()):
             quarantine.rmdir()
+    for saved, stamp in pending.items():
+        if not _matches_moved(saved, stamp):
+            raise _unowned_file_error(saved)
+        saved.unlink()
+        _finish_move(saved.with_name("replacement.json"))
     if remove_empty_folders:
         parents = {parent for name in stamps for parent in Path(name).parents if parent.parts}
         _remove_empty_directories(directory, parents)
@@ -1381,6 +1412,8 @@ def _remove_inventory(
     discard: Path,
     before_unlink: Callable[[Path], None] | None = None,
     replacement: tuple[str, Callable[[int | None], None]] | None = None,
+    *,
+    retain: bool = False,
 ) -> bool:
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
@@ -1413,7 +1446,8 @@ def _remove_inventory(
                 else:
                     discard.unlink()
                 return False
-            discard.unlink()
+            if not retain:
+                discard.unlink()
     return True
 
 
