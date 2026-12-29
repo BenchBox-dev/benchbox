@@ -1328,6 +1328,49 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert not folder.exists()
 
 
+def test_shared_sources_do_not_prevent_converted_recovery_or_retirement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "derived"
+    sibling = tmp_path / "tpch_sf001"
+    sibling.mkdir()
+    source = sibling / "orders.tbl"
+    source.write_bytes(b"shared")
+    config = _config("ssb")
+    _generate(config, root)
+    _convert("ssb", root, "delta")
+    reader = _benchmark(config, root)
+    publication.hold_generations(reader, root, _manifest(root), "delta")
+    _generate(_config("ssb", "iceberg"), root)
+    reader._generation_leases.close()
+    folder = root / "customer"
+    manifest = _manifest(root)
+    manifest["tables"]["shared"] = {"formats": {"delta": [{"path": "../tpch_sf001/orders.tbl"}]}}
+    (root / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    member = next(folder.rglob("*.parquet"))
+    matches = publication._matches_moved
+
+    def stop(path: Path, expected: Any) -> bool:
+        if path.parent.parent == folder and expected[-1] == digest:
+            raise KeyboardInterrupt
+        return matches(path, expected)
+
+    digest = publication.file_sha256(member)
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_matches_moved", stop)
+        with pytest.raises(KeyboardInterrupt):
+            publication.remove_superseded_tables(root)
+    assert not member.exists()
+    with pytest.raises(KeyboardInterrupt), publication.converting_table(folder, "delta"):
+        assert publication.file_sha256(member) == digest
+        raise KeyboardInterrupt
+    publication.remove_superseded_tables(root)
+    assert not folder.exists()
+    assert source.read_bytes() == b"shared"
+
+
 @pytest.mark.parametrize("receipt", [False, True])
 def test_committed_retirement_finishes_after_interrupted_deletion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool
