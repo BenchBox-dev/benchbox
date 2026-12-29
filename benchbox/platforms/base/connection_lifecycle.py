@@ -539,12 +539,16 @@ class ConnectionLifecycleMixin:
         ):
             return
         existing = {name.lower() for name in self._get_existing_tables(connection)}
-        if (
-            not existing
-            or not existing <= BOOKKEEPING_TABLES - {DATABASE_MARKER}
-            or self.unlisted_objects_in_database(connection)
-        ):
+        if not existing or not existing <= BOOKKEEPING_TABLES - {DATABASE_MARKER}:
             return
+        if unlisted := self.unlisted_objects_in_database(connection):
+            records = ", ".join(sorted(existing))
+            raise RuntimeError(
+                f"Database '{self._server_database_name()}' holds BenchBox records ({records}) but none of the tables "
+                f"they describe, and it also holds {', '.join(sorted(unlisted)[:5])}. BenchBox will not load into it, "
+                f"because the old records could describe the new tables. Nothing was changed. Drop {records} yourself, "
+                f"or use another database or schema{self._replacement_advice('recreate it')}"
+            )
         for name in sorted(existing):
             self._drop_bookkeeping_table(connection, name)
 

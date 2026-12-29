@@ -682,13 +682,14 @@ def test_records_of_removed_tuned_tables_do_not_describe_an_untuned_reload(tmp_p
     assert not _is_reused(storage, tuned=True)
 
 
-def test_leftover_records_stay_when_the_database_holds_unlisted_objects(tmp_path: Path) -> None:
+@pytest.mark.parametrize("tuned", [True, False])
+def test_a_load_stops_when_leftover_records_sit_beside_other_objects(tmp_path: Path, tuned: bool) -> None:
     storage = tmp_path / "server"
     with pytest.raises(KeyboardInterrupt):
         _open_loaded(storage, tuned=True, stop=True)
 
-    with pytest.raises(RuntimeError, match="tuned-run marker"):
-        _open_loaded(storage, tuned=True, unlisted=("private.orders",))
+    with pytest.raises(RuntimeError, match=r"benchbox_tuning_metadata.*view sales.*Nothing was changed"):
+        _open_loaded(storage, tuned=tuned, unlisted=("view sales",))
 
     assert _tables(storage) == {"benchbox_tuning_metadata"}
 
