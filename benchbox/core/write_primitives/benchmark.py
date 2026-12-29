@@ -181,7 +181,6 @@ def _resolve_validation_sql(
 
 
 _SINGLE_STATEMENT_SETUP_DIALECTS = frozenset({"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse"})
-_NO_TRUNCATE_DIALECTS = frozenset({"sqlite"})
 _COUNT_PROBE_DIALECTS = frozenset({"clickhouse"})
 _SUMMED_ROWCOUNT_DIALECTS = frozenset({"sqlite"})
 
@@ -707,11 +706,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "ddl_truncate_target": "orders",
         }
 
-        clear_verb = "DELETE FROM" if self._setup_dialect.lower() in _NO_TRUNCATE_DIALECTS else "TRUNCATE TABLE"
         for table_name in reset_map:
             try:
-                quoted = self._quote_identifier(table_name)
-                connection.execute(f"{clear_verb} {quoted}")
+                connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")

@@ -5,6 +5,7 @@ import re
 import sqlite3
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import duckdb
 import pytest
@@ -621,6 +622,23 @@ def test_datafusion_write_loader_leaves_staging_to_setup(tmp_path, conn):
     benchmark.setup(connection, dialect="datafusion")
 
     assert _rows(connection, "update_ops_orders") == _rows(conn, "orders")
+
+
+@pytest.mark.parametrize("benchmark_class", [TransactionPrimitivesBenchmark, WritePrimitivesBenchmark])
+@pytest.mark.parametrize(
+    ("dialect", "statement"),
+    [("doris", "TRUNCATE TABLE "), ("questdb", "TRUNCATE TABLE "), ("sqlite", "DELETE FROM ")],
+)
+def test_a_partial_table_is_cleared_without_a_constant_predicate(benchmark_class, dialect, statement):
+    benchmark = benchmark_class(scale_factor=0.01)
+    benchmark._setup_dialect = dialect
+    connection = MagicMock()
+    connection.execute.return_value.platform_result = None
+
+    benchmark._clear_owned_staging_table(connection, "staging")
+
+    (call,) = connection.execute.call_args_list
+    assert call.args[0] == statement + benchmark._quote_identifier("staging")
 
 
 @pytest.mark.parametrize("dialect", ["duckdb", "questdb", "bigquery"])

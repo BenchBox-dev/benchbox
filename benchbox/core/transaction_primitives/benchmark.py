@@ -398,7 +398,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
 
         for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:
-                connection.execute(f"TRUNCATE TABLE {self._quote_identifier(table_name)}")
+                connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")

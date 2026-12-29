@@ -33,6 +33,7 @@ from benchbox.utils.part_publication import publication_lock
 SCRIPT_SOURCE_DIALECT = "duckdb"
 ResultT = TypeVar("ResultT")
 _SQL_ROLLBACK_AFTER_ERROR_DIALECTS = frozenset({"databricks"})
+_NO_TRUNCATE_DIALECTS = frozenset({"sqlite"})
 _STARROCKS_BETWEEN_RE = re.compile(r"(?P<column>\w+)\s+BETWEEN\s+(?P<lo>\S+)\s+AND\s+(?P<hi>\S+)", re.IGNORECASE)
 _STARROCKS_UNCONDITIONAL_DELETE_RE = re.compile(r"^\s*DELETE\s+FROM\s+\S+\s*$", re.IGNORECASE)
 
@@ -552,13 +553,12 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
         if table_name not in self._owned_staging_tables(connection):
             self._refuse_staging_names([table_name])
 
+    def _clear_table_sql(self, table_name: str) -> str:
+        verb = "DELETE FROM" if self._setup_dialect.lower() in _NO_TRUNCATE_DIALECTS else "TRUNCATE TABLE"
+        return f"{verb} {self._quote_identifier(table_name)}"
+
     def _clear_owned_staging_table(self, connection: DatabaseConnection, table_name: str) -> None:
-        quoted = self._quote_identifier(table_name)
-        if self._setup_dialect.lower() == "questdb":
-            sql = f"TRUNCATE TABLE {quoted}"
-        else:
-            sql = f"DELETE FROM {quoted} WHERE 1 = 1"
-        if (error := failed_platform_error(connection.execute(sql))) is not None:
+        if (error := failed_platform_error(connection.execute(self._clear_table_sql(table_name)))) is not None:
             raise RuntimeError(f"Failed to clear {table_name}: {error}")
 
     def _staging_names_digest(self) -> str:
