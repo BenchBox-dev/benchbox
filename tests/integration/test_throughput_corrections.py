@@ -23,7 +23,7 @@ pytestmark = [
 
 def _tpcds_benchmark(translate=None) -> Mock:
     benchmark = Mock()
-    benchmark.translate_query_text = translate or (lambda sql, _source, _target: sql)
+    benchmark.translate_query_text = translate or (lambda sql, _source, _target, *, query_id: sql)
     benchmark._apply_target_dialect_overrides = lambda _query_id, sql, _target: sql
     return benchmark
 
@@ -195,7 +195,7 @@ class TestGenerationExcludedFromTiming:
 
     def test_tpcds_generation_time_excluded_from_timing(self):
 
-        def slow_translate(sql, _source, _target):
+        def slow_translate(sql, _source, _target, *, query_id):
             time.sleep(self.GENERATION_SLEEP)
             return sql
 
