@@ -45725,10 +45725,15 @@
       "title": "Resolve soundness gap #5351 with commit-specific evidence"
     },
     "github-incident-5525": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T04:24:10Z",
+        "generation": "d4f6408d6a3f46d0a1647f7f0ed398e0",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Resolve the fast-tier duration ceiling alarm #5525"
     },
     "github-incident-5531": {
