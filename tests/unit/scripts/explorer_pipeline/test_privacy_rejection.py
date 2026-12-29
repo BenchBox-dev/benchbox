@@ -92,10 +92,27 @@ def test_explorer_rejects_private_plans_nested_in_primary_rows(tmp_path: Path, e
         _public_bundle_data(bundle, primary, AnonymizationManager.for_public_only_bundles())
 
 
+def _assert_plans_rejected(root: Path, inline: bool, cases: list) -> None:
+    data_dir = root / "data"
+    bundle = _write_bundle(data_dir / "bundles", "clean.json")
+    primary = json.loads(bundle.read_bytes())
+    for plans in cases:
+        if inline:
+            bundle.write_text(json.dumps(primary | {"plans": plans}), encoding="utf-8")
+        else:
+            bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
+        try:
+            ExplorerPipeline().run(data_dir, root / "out")
+        except PrivacyRejectionError as error:
+            assert "diagnostic check" in str(error), plans
+            assert "private synthetic" not in str(error), plans
+        else:
+            pytest.fail(f"published {plans}")
+
+
 @pytest.mark.parametrize("inline", [False, True])
-@pytest.mark.parametrize(
-    "entry",
-    [
+def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool) -> None:
+    entries = [
         {"plan": {"raw_explain_output": "private synthetic diagnostic"}},
         {"plan": {"query_id": "Authorization: Bearer synthetic", "logical_root": {"operator_type": "Scan"}}},
         {"plan": {"query_id": "Q6", "logical_root": {"operator_type": "Scan"}}},
@@ -115,25 +132,13 @@ def test_explorer_rejects_private_plans_nested_in_primary_rows(tmp_path: Path, e
         {"plan": {"logical_root": {"physical_operator": {"properties": {"error_message": "private"}}}}},
         {"raw_explain_output": "private synthetic diagnostic", "plan": {"logical_root": {"operator_type": "Scan"}}},
         {"plan": {"logical_root": {"children": ["private synthetic diagnostic"]}}},
-    ],
-)
-def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool, entry) -> None:
-    data_dir = tmp_path / "data"
-    bundle = _write_bundle(data_dir / "bundles", "clean.json")
-    plans = {"queries": {"Q1": entry}}
-    if inline:
-        bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
-    else:
-        bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
-    with pytest.raises(PrivacyRejectionError, match="diagnostic check") as caught:
-        ExplorerPipeline().run(data_dir, tmp_path / "out")
-    assert "private synthetic" not in str(caught.value)
+    ]
+    _assert_plans_rejected(tmp_path, inline, [{"queries": {"Q1": entry}} for entry in entries])
 
 
 @pytest.mark.parametrize("inline", [False, True])
-@pytest.mark.parametrize(
-    "plans",
-    [
+def test_explorer_rejects_unsafe_plan_envelopes(tmp_path: Path, inline: bool) -> None:
+    envelopes = [
         {"queries": {"Authorization: Bearer private synthetic": {"plan": {"logical_root": {}}}}},
         {"queries": {"Q1#0:power:private": {"plan": {"logical_root": {}}}}},
         {"queries": {"unmatched": {"plan": {"logical_root": {}}}}},
@@ -141,18 +146,8 @@ def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool
         {"queries": {}, "Error": "private synthetic diagnostic"},
         {"plans": {"plans": {"errors": {"Q1": "private synthetic diagnostic"}}}},
         {"queries": {}, "Errors": {"private_column": "private synthetic diagnostic"}},
-    ],
-)
-def test_explorer_rejects_unsafe_plan_envelopes(tmp_path: Path, inline: bool, plans) -> None:
-    data_dir = tmp_path / "data"
-    bundle = _write_bundle(data_dir / "bundles", "clean.json")
-    if inline:
-        bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
-    else:
-        bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
-    with pytest.raises(PrivacyRejectionError, match="diagnostic check") as caught:
-        ExplorerPipeline().run(data_dir, tmp_path / "out")
-    assert "private synthetic" not in str(caught.value)
+    ]
+    _assert_plans_rejected(tmp_path, inline, envelopes)
 
 
 def test_explorer_and_seed_keep_verified_error_keys_even_when_metadata_would_drop_them(tmp_path: Path) -> None:
