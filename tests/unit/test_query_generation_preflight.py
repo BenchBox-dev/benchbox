@@ -101,8 +101,8 @@ def test_tpcds_throughput_preflight_detects_generation_failures(monkeypatch):
 
     thr = _mk_tpcds_throughput()
 
-    def _translate(sql, source, target):
-        if sql == "SELECT 7":
+    def _translate(sql, source, target, *, query_id):
+        if query_id == 7 and sql == "SELECT 7":
             raise RuntimeError("Template substitution error for q7")
         return sql
 
@@ -111,4 +111,4 @@ def test_tpcds_throughput_preflight_detects_generation_failures(monkeypatch):
     with pytest.raises(RuntimeError) as ei:
         thr.run()
     assert "preflight failed" in str(ei.value).lower()
-    assert "q7" in str(ei.value)
+    assert "Template substitution error for q7" in str(ei.value)
