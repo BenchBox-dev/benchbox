@@ -37,6 +37,50 @@ def _row_count(path):
         return sum(1 for _ in csv.reader(handle)) - 1
 
 
+def test_grouped_tips_match_sql_with_decimal_parquet_and_invalid_fares(tmp_path):
+    import duckdb
+
+    from benchbox.core.nyctaxi.dataframe_queries import get_nyctaxi_query
+    from benchbox.core.nyctaxi.queries import QUERIES
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    path = tmp_path / "trips.parquet"
+    money = pa.decimal128(10, 2)
+    trips = pa.table(
+        {
+            "pickup_datetime": [datetime(2019, 1, 2, hour) for hour in (9, 9, 9, 9, 10, 10, 11)],
+            "payment_type": [1, 1, 1, 1, 1, 1, 2],
+            "fare_amount": pa.array([10, 5, 0, -5, None, 0, 1], type=money),
+            "total_amount": pa.array([Decimal("11.01"), 6, 2, -4, 4, 6, 2], type=money),
+            "tip_amount": pa.array([Decimal("1.01"), 1, 2, 1, 4, None, 1], type=money),
+        }
+    )
+    pq.write_table(trips, path)
+    ctx = PandasDataFrameAdapter().create_context()
+    ctx.register_table("trips", pd.read_parquet(path, dtype_backend="pyarrow"))
+    revenue = get_nyctaxi_query("Q9").pandas_impl(ctx)
+    tips = get_nyctaxi_query("Q11").pandas_impl(ctx)
+    with duckdb.connect() as db:
+        db.read_parquet(str(path)).create_view("trips")
+        params = {"start_date": "2019-01-01", "end_date": "2019-01-31"}
+        payments = db.execute(QUERIES["revenue-by-payment-type"]["sql"].format(**params)).fetchall()
+        hours = db.execute(QUERIES["tip-analysis"]["sql"].format(**params)).fetchall()
+    for row, expected in zip(revenue.itertuples(index=False), payments, strict=True):
+        assert row[:4] == expected[:4]
+        assert isinstance(row.total_revenue, Decimal) and isinstance(row.total_tips, Decimal)
+        percentage = Decimal("15.05") if row.payment_type == 1 else Decimal("100")
+        assert row.avg_tip_percentage == percentage
+        assert expected[4] == pytest.approx(float(percentage), abs=1e-13)
+    for row, expected in zip(tips.itertuples(index=False), hours, strict=True):
+        assert row[:2] == expected[:2]
+        assert row.avg_tip == Decimal(str(expected[2]))
+        if expected[3] is None:
+            assert pd.isna(row.avg_tip_pct)
+        else:
+            assert row.avg_tip_pct == Decimal("15.05")
+            assert expected[3] == pytest.approx(15.05, abs=1e-13)
+
+
 @pytest.mark.parametrize("in_window", [True, False])
 def test_taxi_daily_summary_keeps_fractional_cents_from_parquet(tmp_path, in_window):
     import duckdb

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from csv import reader
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import mean, select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import is_decimal, mean, select as pandas_select, where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -212,14 +213,11 @@ def _pandas_derive(frame: Any, names: str) -> Any:
             frame["month"] = frame["pickup_datetime"].dt.to_period("M").dt.to_timestamp()
         elif name == "day_of_week":
             frame["day_of_week"] = (frame["pickup_datetime"].dt.dayofweek + 1) % 7
-        elif name == "tip_pct_nonzero":
-            frame["tip_pct"] = pandas_where(
-                frame["fare_amount"] != 0, frame["tip_amount"] / frame["fare_amount"] * 100, np.nan
-            )
-        elif name == "tip_pct_positive":
-            frame["tip_pct"] = pandas_where(
-                frame["fare_amount"] > 0, frame["tip_amount"] / frame["fare_amount"] * 100, np.nan
-            )
+        elif name in {"tip_pct_nonzero", "tip_pct_positive"}:
+            fare = frame["fare_amount"]
+            valid = fare.gt(0) if name == "tip_pct_positive" else fare.ne(0)
+            ratio = frame["tip_amount"] / fare.where(valid)
+            frame["tip_pct"] = ratio * (Decimal("100") if is_decimal(ratio) else 100)
         elif name == "fare_bucket":
             frame["fare_bucket"] = np.floor(frame["fare_amount"] / 5) * 5
         elif name == "distance_miles":
@@ -283,6 +281,21 @@ def _sort_pandas(frame: Any, sort: str, desc: str) -> Any:
     )
 
 
+def _pandas_group(frame: Any, group: str, aggs: str) -> Any:
+    spec = _parse_aggs(aggs)
+    counts = {}
+    for name, (column, operation) in list(spec.items()):
+        if operation == "mean" and column in {"tip_amount", "total_amount"} and is_decimal(frame[column]):
+            spec[name] = (column, "sum")
+            counts[name] = f"__count_{name}"
+            spec[counts[name]] = (column, "count")
+    result = frame.groupby(_items(group), as_index=False, dropna=False).agg(**spec)
+    for name, count in counts.items():
+        n = result.pop(count)
+        result[name] = result[name] / n.where(n.gt(0))
+    return result
+
+
 def _make_group_query(row: list[str]) -> tuple[Any, Any]:
     qid, start, end, extra, derives, group, aggs, sort, desc, limit = row
 
@@ -294,9 +307,7 @@ def _make_group_query(row: list[str]) -> tuple[Any, Any]:
 
     def pandas_impl(ctx: DataFrameContext) -> Any:
         frame = _pandas_window(ctx, qid, start, end, copy=True, extra=_pandas_extra(extra) if extra else None)
-        frame = (
-            _pandas_derive(frame, derives).groupby(_items(group), as_index=False, dropna=False).agg(**_parse_aggs(aggs))
-        )
+        frame = _pandas_group(_pandas_derive(frame, derives), group, aggs)
         frame = _sort_pandas(frame, sort, desc)
         return frame.head(int(limit)) if limit else frame
 
