@@ -1138,13 +1138,12 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     from benchbox.utils import organized_publication
 
     directory = tmp_path / "customer"
-    hashes: Counter[tuple[Path, str]] = Counter()
+    hashes: Counter[int] = Counter()
     digest = organized_publication.file_sha256
 
     def counted(path: Path) -> str:
-        value = digest(path)
-        hashes[path, value] += 1
-        return value
+        hashes[path.stat().st_ino] += 1
+        return digest(path)
 
     def publish(partition: str, content: bytes) -> None:
         with organized_publication.converting_table(directory, table_format) as (work, _):
@@ -1160,16 +1159,94 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     monkeypatch.setattr(organized_publication, "file_sha256", counted)
     publish("key=old", b"changed")
     member = directory / "key=old" / "part.parquet"
-    assert sorted(count for (path, _), count in hashes.items() if path == member) == [1, 1]
-    staged = [count for (path, _), count in hashes.items() if path.name == "part.parquet" and "output" in path.parts]
-    assert staged == [1]
+    if os.name != "nt":
+        assert hashes[member.stat().st_ino] == 1
     hashes.clear()
     foreign = directory / "keep"
     foreign.mkdir()
     publish("key=new", b"after")
     assert foreign.is_dir()
     assert set(directory.rglob("*.parquet")) == {directory / "key=new" / "part.parquet"}
-    assert [count for (path, _), count in hashes.items() if path == member] == [1]
+    if os.name != "nt":
+        assert hashes[(directory / "key=new" / "part.parquet").stat().st_ino] == 1
+
+
+@pytest.mark.parametrize("receipt", [True, False])
+def test_deferred_cleanup_recovers_its_own_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "delta")
+    reader = _benchmark(config, tmp_path)
+    publication.hold_generations(reader, tmp_path, _manifest(tmp_path), "delta")
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    reader._generation_leases.close()
+    folder = tmp_path / "customer"
+    member = folder / ".benchbox-delta.json" if receipt else next(folder.rglob("*.parquet"))
+    original = publication._stamp(member)
+    check = publication._matches_moved
+
+    def stop(path: Path, stamp: Any) -> bool:
+        if tuple(stamp) == original:
+            raise KeyboardInterrupt
+        return check(path, stamp)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_matches_moved", stop)
+        with pytest.raises(KeyboardInterrupt):
+            publication.remove_superseded_tables(tmp_path)
+    assert list(folder.glob(".benchbox-retiring-*/member"))
+    publication.remove_superseded_tables(tmp_path)
+    assert not folder.exists()
+
+
+def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_path: Path) -> None:
+    from contextlib import ExitStack
+
+    from benchbox.utils import organized_publication as publication
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "iceberg")
+    folder = tmp_path / "customer"
+    member = next(folder.rglob("*.parquet"))
+    (member.parent / "_delta_log").mkdir()
+    reader = _benchmark(config, tmp_path / "other")
+    publication.hold_external_generations(reader, {"customer": member})
+    with ExitStack() as locks:
+        assert not publication._lock_generation(locks, folder, exclusive=True)
+    reader._generation_leases.close()
+    with ExitStack() as locks:
+        assert publication._lock_generation(locks, folder, exclusive=True)
+
+
+def test_late_substitution_does_not_retire_the_prior_members(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "orders"
+    with publication.converting_table(folder, "parquet") as (work, _):
+        (work / "old").write_bytes(b"keep")
+    install = publication._install_member
+    installed = []
+
+    def substitute(source: Path, target: Path, **kwargs: Any) -> None:
+        install(source, target, **kwargs)
+        if target.suffix == ".parquet":
+            if installed:
+                alternate = tmp_path / "alternate"
+                alternate.write_bytes(b"alt")
+                alternate.replace(installed[0])
+            installed.append(target)
+
+    monkeypatch.setattr(publication, "_install_member", substitute)
+    with pytest.raises(DatagenBackendError), publication.converting_table(folder, "parquet") as (work, _):
+        for part in ("jan", "feb"):
+            (work / f"{part}.parquet").write_bytes(b"new")
+    assert installed[0].read_bytes() == b"alt"
+    assert (folder / "old").read_bytes() == b"keep"
 
 
 def test_deferred_delta_with_external_commit_is_preserved(tmp_path: Path) -> None:
