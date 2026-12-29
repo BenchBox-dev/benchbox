@@ -38,6 +38,30 @@ def _row_count(path):
 
 def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):
     partitions = {"trips": "vendor_id", "green_trips": "vendor_id", "hvfhv_trips": "shared_request_flag"}
+    metered = (
+        "fare_amount",
+        "extra",
+        "mta_tax",
+        "tip_amount",
+        "tolls_amount",
+        "improvement_surcharge",
+        "congestion_surcharge",
+        "total_amount",
+    )
+    amounts = {
+        "trips": (*metered, "airport_fee"),
+        "green_trips": (*metered, "ehail_fee"),
+        "hvfhv_trips": (
+            "base_passenger_fare",
+            "tolls",
+            "bcf",
+            "sales_tax",
+            "congestion_surcharge",
+            "airport_fee",
+            "tips",
+            "driver_pay",
+        ),
+    }
     text = tmp_path / "text"
     benchbox_datagen.write_tables("nyctaxi", 1e-7, str(text), format="tbl", seed=42, threads=1)
     references = {}
@@ -58,17 +82,14 @@ def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):
     ):
         files = benchbox_datagen.write_tables("nyctaxi", 1e-7, str(tmp_path / label), layout=layout, seed=42, threads=1)
         seen = {table: set() for table in partitions}
-        columns = set()
         for file in files:
             table = file.table
             if table not in references:
                 continue
             parquet = pq.ParquetFile(file.path)
-            money = [field.name for field in parquet.schema_arrow if pa.types.is_decimal(field.type)]
-            assert len(money) == (8 if table == "hvfhv_trips" else 9)
+            money = amounts[table]
             for name in money:
                 assert parquet.schema_arrow.field(name).type == pa.decimal128(10, 2)
-                columns.add((table, name))
             rows = parquet.read(columns=["trip_id", *money]).to_pylist()
             if label == "sorted":
                 keys = [row["trip_id"] for row in rows]
@@ -83,7 +104,6 @@ def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):
                     assert f"{column}={original[column]}/" in str(file.path).replace("\\", "/")
                 for name in money:
                     assert row[name] == (Decimal(original[name]) if original[name] else None)
-        assert len(columns) == 26
         assert seen == {table: set(rows) for table, rows in references.items()}
 
 

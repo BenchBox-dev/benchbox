@@ -61,10 +61,12 @@ UNCHANGED_SOURCE_EVIDENCE: Mapping[tuple[str, str], Mapping[float | None, str]] 
             }
         ),
         ("tpcds_obt", "0.5.0"): MappingProxyType(
-            {
-                1.0: "The TPC-DS OBT generator is unchanged between v0.4.11 and v0.5.0. The full and minimal output digests match despite the shared writer changes.",
-                10.0: "The TPC-DS OBT generator is unchanged between v0.4.11 and v0.5.0. The full and minimal output digests match despite the shared writer changes.",
-            }
+            dict.fromkeys(
+                (1.0, 10.0),
+                "git diff v0.4.11 v0.5.0 -- crates/benchbox-datagen-core/src/tpcds_obt is empty; "
+                "the released full and minimal digests match despite shared writer changes, "
+                "and the 0.5.0 publish guard passed in run 52322722155",
+            )
         ),
         ("vector_search", "0.4.5"): MappingProxyType(
             {
