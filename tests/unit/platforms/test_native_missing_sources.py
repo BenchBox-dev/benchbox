@@ -349,6 +349,9 @@ def _no_cloud_clients(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "id")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
     monkeypatch.setitem(sys.modules, "databricks.sdk", SimpleNamespace(WorkspaceClient=MagicMock()))
+    monkeypatch.setitem(
+        sys.modules, "databricks.sdk.errors", SimpleNamespace(NotFound=type("NotFound", (Exception,), {}))
+    )
 
 
 @ALL_LOADERS

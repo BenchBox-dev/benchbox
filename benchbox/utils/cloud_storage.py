@@ -8,7 +8,7 @@ import logging
 import os
 import re
 from pathlib import Path, PurePath
-from typing import Any, Iterator, List, NamedTuple, Protocol, Union, runtime_checkable
+from typing import Any, Iterator, NamedTuple, Protocol, Union, runtime_checkable
 from urllib.parse import urlparse
 
 from benchbox.utils.dependencies import get_install_command, get_package_install_message
@@ -202,6 +202,8 @@ class CloudStagingPath:
 class RemoteFileSystemAdapter(Protocol):
     def file_exists(self, remote_path: str) -> bool: ...
 
+    def get_file_size(self, remote_path: str) -> int: ...
+
     def read_file(self, remote_path: str) -> bytes: ...
 
     def write_file(self, remote_path: str, content: bytes) -> None: ...
@@ -228,21 +230,22 @@ class DatabricksVolumeAdapter:
         return remote_path.replace("dbfs:", "")
 
     def file_exists(self, remote_path: str) -> bool:
-        path = self._to_ws_path(remote_path)
         try:
-            info = self._ws.files.get(path)
-            return bool(info)
+            self._ws.files.get_metadata(self._to_ws_path(remote_path))
+            return True
         except Exception:
             return False
+
+    def get_file_size(self, remote_path: str) -> int:
+        metadata = self._ws.files.get_metadata(self._to_ws_path(remote_path))
+        if metadata.content_length is None:
+            raise RuntimeError(f"Remote file reports no size: {remote_path}")
+        return int(metadata.content_length)
 
     def read_file(self, remote_path: str) -> bytes:
         path = self._to_ws_path(remote_path)
         try:
-            data = self._ws.files.download(path)
-
-            if hasattr(data, "read"):
-                return data.read()
-            return bytes(data)
+            return self._ws.files.download(path).contents.read()
         except Exception as e:
             raise RuntimeError(f"Failed to read remote file: {remote_path}: {e}") from e
 
@@ -258,11 +261,7 @@ class DatabricksVolumeAdapter:
     def list_files(self, remote_path: str, pattern: str = "*") -> list[str]:
         path = self._to_ws_path(remote_path)
         try:
-            items = self._ws.files.list(path)
-            names: List[str] = []
-            for it in items or []:
-                p = getattr(it, "path", None) or getattr(it, "file_path", None) or str(it)
-                names.append(p)
+            names = [entry.path for entry in self._ws.files.list_directory_contents(path)]
 
             import fnmatch
 
