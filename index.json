@@ -50403,17 +50403,12 @@
       "title": "Reuse local datasets without hashing, and make --verify-digests work on every dataset"
     },
     "native-open-table-atomic-publication-20261226": {
-      "claim": {
-        "expires_at": "2026-12-30T00:47:35Z",
-        "generation": "a495ece19777447da497210c455ac690",
-        "renewals": 2,
-        "worker": "parq-folder-owner-20261228"
-      },
+      "claim": null,
       "needs": [
         "file-safety-plain-writes-20261227"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Remove unused Delta and Iceberg table folders safely"
     },
     "native-option-explicit-errors": {
