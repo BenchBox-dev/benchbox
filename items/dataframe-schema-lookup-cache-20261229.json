@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A query with several averages on one frame makes one schema lookup (test that counts calls).",
+    "Results for the affected queries are unchanged against DuckDB.",
+    "Before and after query times on one Spark Connect or LakeSail run are recorded here."
+  ],
+  "description": "## Problem\nThe exact-money code looks up the frame's schema for every average. On Spark Connect and LakeSail each lookup is a remote call, and that time counts in the query.\n\n## Limits\n- Keep decimal256 in pandas: decimal128(38, s) fails on price * (1 - discount).\n- Keep the text step when converting cents to float: a direct cast changed 27,866 of 200,000 values.\n- Keep pandas' own grouping for exact money, as the owner decided.",
+  "links": [
+    "benchbox/platforms/dataframe/unified_frame.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T16:30:04Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6e6962feaf8794bb81454418c97143fe",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
