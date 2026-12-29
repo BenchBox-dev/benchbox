@@ -42538,6 +42538,13 @@
       "status": "done",
       "title": "Extend capability-based power-harness dispatch to throughput, maintenance, and combined tests"
     },
+    "execution-phase-result-fidelity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix phase partitioning, cost deduplication, phase metadata retention, and CSV/HTML duration precision"
+    },
     "execution-power-stream-instrumentation-20261228": {
       "claim": null,
       "needs": [],
