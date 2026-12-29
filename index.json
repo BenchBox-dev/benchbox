@@ -55375,10 +55375,10 @@
     },
     "primitives-bulk-decimal-prices-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:41Z",
-        "generation": "e54f1a9db64546828105ae14bca30ebd",
-        "renewals": 1,
-        "worker": "native-datagen-bulk-prices"
+        "expires_at": "2026-12-30T01:19:17Z",
+        "generation": "e761ead8fedc41ec97ab2d235b60a34f",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [],
       "priority": "high",

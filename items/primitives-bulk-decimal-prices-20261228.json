@@ -50,6 +50,17 @@
       "op": "update",
       "op_id": "d65cf0e5596a405394fc201f57e66258",
       "session_id": "66645f201b4a4a0eb2339c0a8b1036b8"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:19:17Z",
+      "client": "omp-coding-agent",
+      "displaced": "native-datagen-bulk-prices",
+      "generation": "e761ead8fedc41ec97ab2d235b60a34f",
+      "op": "takeover",
+      "op_id": "b9da376a133640c1ba14d0299a505327",
+      "reason": "The previous native generation session ended after a requested handoff. Its worker is no longer running. The owner directed this successor to complete the existing work.",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
