@@ -1,12 +1,11 @@
 {
   "acceptance": [
-    "Decision gate: wait for a real outage in any of the four repositories. Do not exhaust quota or change chains to cause one.",
-    "Verify: record the pull request, head, run, the quota failure of the Claude model, and the answering model read from the capture (gpt-6.3 astra), with a valid verdict.",
-    "Verify: record how long the review waited and whether it needed a person.",
-    "Verify: compare that review's findings with a Claude review of the same or a similar change, and tell the owner if Astra missed a real defect.",
-    "Guardrail: if a review stalls or an unexpected model answers during an outage, stop and ask the owner; do not edit the chains."
+    "Injected failures only: do not exhaust real quota, change the chains, or touch the live gateway.",
+    "With the pinned omp 19.8.9 and hosted settings, record the answering model from the captured stream for: Claude refused for quota (Astra answers); Claude and Astra refused (Sol answers); every provider refused (no verdict, never a pass); Claude available again (Claude answers).",
+    "A quota block that ends while the backup is reviewing does not discard the backup verdict. Show the same case failing on 0.3.14.",
+    "Compare Claude and Astra on known defects and clean changes: defects found and missed, false findings, completion, retries, time and cost. Tell the owner if Astra missed a real defect.",
+    "Record what this does not prove about hosted runs."
   ],
-  "blocked_reason": "Waits for a real Claude quota outage during a hosted review. Unblock when a review in any of the four repositories is answered by gpt-6.3 Astra, or stalls for lack of quota.",
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
   "decisions": [
     {
@@ -47,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d5b1ddc33c1746049f441ab1a6a8e0eb",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:37:51Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "dece11e3d3034142bca665ca0dc0328c",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
