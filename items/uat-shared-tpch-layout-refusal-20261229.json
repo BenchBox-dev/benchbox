@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing."
   ],
-  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.",
+  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -62,6 +62,14 @@
       "generation": "9046f6da88be4337bc0bd586ae569934",
       "op": "take",
       "op_id": "b1cea586e5da44bc9fca3e4a6e025805",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:12:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "51e29c4aa9c640f49868b976b393a493",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
