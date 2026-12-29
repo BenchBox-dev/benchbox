@@ -7,7 +7,7 @@
     "Do not change PR #340, main, Explorer, releases or deployment. Verify only the guide PR targets next.",
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
-  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.\n\nHanded to the PARQ session on 2026-12-28, together with its multipart and native-manifest work. The exact-money sentences for criterion 2 come from the exact-money session after its pull request merges.\n\nReconcile money exceptions 4, 5 and 6 with the exact-money owner after merge. Include verified part support, single-host limits and operational guidance. Leave site #340 untouched: this task is not permission to change its state.\n\nThe short ordinary parts=N generate,load example ships with #5510 and source-specific help with native-part-source-integration-20261228. The site mirror follows merged support on next and is not a prerequisite. Leave unrelated worker and money guidance gated on their own evidence.",
+  "context": "Origin: 2026-12-26 native datagen adversarial review (D13), Owner Decisions A1/A2/A5, and agent://18680 Step 3a/6 review feedback. Targets repository BenchBox-dev/benchbox-site (next branch).\n\n2026-12-27, pages that may still claim money benchmarks on SQLite or cuDF (benchbox-site next 6b6439f, under docs/): guides/platform-comparison.md; guides/tpc/maintenance-phase-guide.md and tpc-h-official-guide.md; platforms/sqlite.md, cudf.md, index.md, platform-selection-guide.md; reference/mcp.md; reference/python-api/platforms/sqlite.md; testing/e2e-testing.md; tutorials/comparing-platforms.md and understanding-results.md; usage/examples.md and faq.md; benchmarks/transaction-primitives.md. Also check development/tuning-introspection-receipts.md and usage/cli-quick-start.md. Examples that only translate SQL can stay. Target next only; no site promotion.\n\nHanded to the PARQ session on 2026-12-28, together with its multipart and native-manifest work. The exact-money sentences for criterion 2 come from the exact-money session after its pull request merges.\n\nReconcile money exceptions 4, 5 and 6 with the exact-money owner after merge. Include verified part support, single-host limits and operational guidance. Leave site #340 untouched: this task is not permission to change its state.\n\nThe short ordinary parts=N generate,load example ships with #5510 and source-specific help with native-part-source-integration-20261228. The site mirror follows merged support on next and is not a prerequisite. Leave unrelated worker and money guidance gated on their own evidence.\n\nSite draft docs/native-generation-061 in progress against next. Updated plain split and independent-worker limits, removed outdated sort requirement and aligned the size page with both measured primitives workloads. DuckDB split comparison passed. Awaiting locked site build.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -108,6 +108,14 @@
       "generation": "89c3f14019d848f0907eeebc643e3b02",
       "op": "take",
       "op_id": "7d49510c878449df8c886f1315105dc0",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T02:07:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1253ccbad3e3454db643e9be5c6cf45b",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
