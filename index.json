@@ -53593,7 +53593,7 @@
         "recorded-spark-clickhouse-plan-semantics-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Capture and store query plans consistently on every platform"
     },
     "plan-legacy-polars-public-export-20261228": {
