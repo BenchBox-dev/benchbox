@@ -1,10 +1,10 @@
 {
   "acceptance": [
-    "Shared result finalization and lifecycle policy are centralized inside base/sql_execution.py (execute_sql_query) once so its 14 existing SQL adapter consumers gain uniform behavior without gratuitous per-adapter rewrites.",
-    "Embedded SQL engines (DuckDB, DuckLake, MotherDuck, and ClickHouse local/server/cloud) are migrated onto the shared SQL lifecycle in independently reviewable PRs while preserving Arrow fetch, profiling, and ClickHouse settings semantics.",
-    "MySQL-wire module-level helper injection, PgMooncake retry and 4-request accounting, and PostgreSQL vector-search Q5 scoring pass all behavioral characterization tests unchanged."
+    "Shared canonical result finalization and lifecycle policy are centralized inside base/sql_execution.py (execute_sql_query) once so its 14 existing SQL adapter consumers gain uniform behavior without gratuitous per-adapter rewrites.",
+    "Embedded SQL engines (DuckDB, DuckLake, MotherDuck including validation, dry-run, and Arrow behavior, and ClickHouse local/server/cloud) are migrated onto the shared SQL lifecycle in independently reviewable PRs while preserving Arrow fetch, profiling, and ClickHouse settings semantics.",
+    "Every migrated family passes behavioral characterization before and after cutover, preserves approved typed instrumentation, redacted export/reload contracts, and deferred timing resolution before normalization or closure (MySQL-wire module injection, PgMooncake retry and 4-request accounting, PostgreSQL vector Q5 scoring unchanged), and does not redefine monetary arithmetic, digest identity, or TPC measurement policy."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Covers 14 existing execute_sql_query adapters (PostgreSQL, TimescaleDB, Citus, ParadeDB, CedarDB, PgDuckDB, PgMooncake, QuestDB, Doris, SingleStore, StarRocks, GizmoSQL, Hardcharger, InfluxDB) plus DuckDB, DuckLake, MotherDuck (fixing skipped validation/dry-run/Arrow), and ClickHouse variants. Keep each adapter-family PR independently reviewable.",
+  "context": "Parent umbrella: execution-architecture-20261228. Covers 14 existing execute_sql_query adapters (PostgreSQL, TimescaleDB, Citus, ParadeDB, CedarDB, PgDuckDB, PgMooncake, QuestDB, Doris, SingleStore, StarRocks, GizmoSQL, Hardcharger, InfluxDB) plus DuckDB, DuckLake, MotherDuck (fixing skipped validation/dry-run/Arrow), and ClickHouse variants. Keep each adapter-family PR independently reviewable.\n\nCoordinate ClickHouse cutover safety and timing exclusions with execution-adapter-safety-20261228 and execution-tpc-measurement-boundaries-20261228 rather than blocking unrelated helper consumers.",
   "description": "Centralize lifecycle finalization inside execute_sql_query for its 14 existing consumers and migrate DuckDB, DuckLake, MotherDuck, and ClickHouse onto the shared SQL execution lifecycle.",
   "sessions": [
     {
@@ -13,6 +13,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000018",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:53Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000116",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
