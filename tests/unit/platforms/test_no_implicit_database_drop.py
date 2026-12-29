@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -15,6 +16,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 BENCHMARK = SimpleNamespace(get_schema=lambda: {"orders": {}, "lineitem": {}}, scale_factor=1.0)
 
 
+class _AbortedTransaction(RuntimeError):
+    sqlstate = "25P02"
+
+
 class _Server:
     autocommit = True
 
@@ -24,6 +29,7 @@ class _Server:
         self.external_schemas = list(external_schemas)
         self.deny = deny
         self.aborted = False
+        self.rollbacks = 0
         self.statements = []
         self.params = None
 
@@ -35,7 +41,7 @@ class _Server:
         self.statements.append(sql)
         self.params = params
         if self.aborted:
-            raise RuntimeError("current transaction is aborted")
+            raise _AbortedTransaction("current transaction is aborted")
         if self.deny and self.deny in sql:
             raise PermissionError("denied")
 
@@ -56,6 +62,7 @@ class _Server:
         return []
 
     def rollback(self):
+        self.rollbacks += 1
         self.aborted = False
 
     def close(self):
@@ -156,14 +163,20 @@ def test_postgresql_inspects_extension_members_and_cedardb_does_not_ask():
     from benchbox.platforms.cedardb import CedarDBAdapter
     from benchbox.platforms.postgresql import PostgreSQLAdapter
 
-    for adapter_class, asks in ((PostgreSQLAdapter, True), (CedarDBAdapter, False)):
+    for (adapter_class, asks), aborted in product(((PostgreSQLAdapter, True), (CedarDBAdapter, False)), (False, True)):
         server = _Server(other=["sales.invoices"])
-        server.aborted = True
+        server.aborted = aborted
         adapter = adapter_class.__new__(adapter_class)
         adapter.schema = "public"
         assert adapter.unlisted_objects_in_database(server) == ["sales.invoices"]
+        assert not server.aborted
         assert any("pg_depend" in statement for statement in server.statements) is asks
         assert any("pg_proc" in statement for statement in server.statements) is asks
+        assert server.rollbacks == int(aborted)
+        server.deny = "pg_class"
+        with pytest.raises(PermissionError):
+            adapter.unlisted_objects_in_database(server)
+        assert server.rollbacks == int(aborted)
 
 
 def test_a_table_the_role_cannot_access_is_reported_in_the_runs_own_schema():

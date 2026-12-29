@@ -543,24 +543,34 @@ class TestFootprint:
         assert is_schema_tuning_statement(statement)
 
 
+def _record_spark_schema(driver):
+    from benchbox.platforms.spark import SparkAdapter
+
+    proxy, ledger = _ddl_proxy(driver, SparkAdapter.ledger_execute_verbs)
+    adapter = SimpleNamespace(
+        _create_schema_with_tuning=lambda *a, **k: (
+            "CREATE TABLE orders (o_id INT, o_date DATE) USING parquet PARTITIONED BY (o_date);\n"
+            "CREATE TABLE lineitem (l_id INT, l_key INT) USING delta CLUSTER BY (l_key);\n"
+            "CREATE TABLE plain (p_id INT);"
+        ),
+        table_format="parquet",
+        logger=logging.getLogger("test"),
+        _remove_orphaned_table_location=lambda *a, **k: None,
+        claim_database_for_schema=lambda *a, **k: None,
+        _staging_ownership_claim=lambda *a, **k: None,
+        _record_primitive_ddl=lambda *a, **k: None,
+        may_replace_schema_tables=lambda _: False,
+        schema_statements=SparkAdapter.schema_statements,
+        require_ownership_to_drop=lambda *a, **k: None,
+    )
+    SparkAdapter.create_schema(adapter, SimpleNamespace(), proxy)
+    return ledger
+
+
 class TestAdapterCreateSchema:
     def test_spark_tuned_schema_ddl_with_lazy_frames_reaches_the_ledger(self) -> None:
-        from benchbox.platforms.spark import SparkAdapter
-
         driver = _LazySqlDriver()
-        proxy, ledger = _ddl_proxy(driver, SparkAdapter.ledger_execute_verbs)
-        fake_self = SimpleNamespace(
-            _create_schema_with_tuning=lambda *a, **k: (
-                "CREATE TABLE orders (o_id INT, o_date DATE) USING parquet PARTITIONED BY (o_date);\n"
-                "CREATE TABLE lineitem (l_id INT, l_key INT) USING delta CLUSTER BY (l_key);\n"
-                "CREATE TABLE plain (p_id INT);"
-            ),
-            table_format="parquet",
-            logger=logging.getLogger("test"),
-            _remove_orphaned_table_location=lambda *a, **k: None,
-        )
-
-        SparkAdapter.create_schema(fake_self, SimpleNamespace(), proxy)
+        ledger = _record_spark_schema(driver)
 
         assert len(driver.calls) == 3
         assert all(frame.actions for frame in driver.frames)
@@ -583,6 +593,12 @@ class TestAdapterCreateSchema:
             _ddl_options=dict,
             _create_schema_with_tuning=lambda *a, **k: "unused",
             _create_database_container=lambda connection: None,
+            claim_database_for_schema=lambda *a, **k: None,
+            _staging_ownership_claim=lambda *a, **k: None,
+            remember_created_table=lambda *a, **k: None,
+            _scope_created_tables=lambda *a, **k: None,
+            may_replace_schema_tables=lambda *a, **k: True,
+            schema_statements=BigQueryAdapter.schema_statements,
             logger=logging.getLogger("test"),
         )
 

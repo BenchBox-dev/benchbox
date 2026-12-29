@@ -30,6 +30,18 @@ def test_decimal_arithmetic_refuses_unsupported_dialects(dialect, tmp_path):
     assert "count_star" in queries
 
 
+@pytest.mark.parametrize("platform_name", ["Firebolt (Core)", "Firebolt (Cloud)"])
+def test_firebolt_platform_gate_refuses_unsupported_queries(platform_name):
+    benchmark = ReadPrimitives(scale_factor=0.01)
+    queries = benchmark.get_queries(dialect="postgres")
+    tablesample = {query_id for query_id, sql in queries.items() if "TABLESAMPLE" in sql.upper()}
+
+    assert tablesample
+    skipped = set(benchmark.get_platform_skip_queries(platform_name))
+    assert tablesample <= skipped
+    assert "decimal_arithmetic" in skipped
+
+
 @pytest.mark.parametrize("platform", ["CedarDB", "pg_duckdb", "pg_mooncake"])
 def test_postgres_dialect_does_not_bypass_exact_decimal_platform_gate(platform, tmp_path):
     benchmark = ReadPrimitives(output_dir=tmp_path)

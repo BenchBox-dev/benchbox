@@ -9,7 +9,7 @@ import pytest
 from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpecError, resolve_paths
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources import input_layout, staging
@@ -77,18 +77,43 @@ def test_source_parts_are_requested_and_reused_without_a_second_split(tmp_path, 
         layout.remove()
 
 
-def test_interrupted_native_split_is_not_deleted_or_reused(tmp_path, monkeypatch, writer):
+def test_interrupted_native_split_leaves_nothing_behind(tmp_path, monkeypatch, writer):
     def interrupt(benchmark, scale_factor, output_dir, threads=None, *, parts):
         (Path(output_dir) / "partial.txt").write_bytes(b"partial\n")
         raise RuntimeError("interrupted")
 
     monkeypatch.setattr(writer, "write_source_files", interrupt)
     root = tmp_path / "staging"
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="interrupted"):
+            staging.generate(3, root, parts=2)
+        assert not list(root.rglob("partial.txt"))
+        assert not [entry for entry in root.iterdir() if entry.is_dir()]
+
+
+def test_native_split_failure_keeps_user_files(tmp_path, monkeypatch, writer):
+    def interrupt(benchmark, scale_factor, output_dir, threads=None, *, parts):
+        (Path(output_dir).parent / "notes.txt").write_bytes(b"mine\n")
+        raise RuntimeError("interrupted")
+
+    monkeypatch.setattr(writer, "write_source_files", interrupt)
+    root = tmp_path / "staging"
     with pytest.raises(RuntimeError, match="interrupted"):
         staging.generate(3, root, parts=2)
+    assert (root / "notes.txt").read_bytes() == b"mine\n"
     with pytest.raises(staging.StagingOutputError, match="refusing to write"):
         staging.generate(3, root, parts=2)
-    assert [path.read_bytes() for path in root.glob("*/partial.txt")] == [b"partial\n"]
+    assert (root / "notes.txt").read_bytes() == b"mine\n"
+
+
+@pytest.mark.parametrize("second", ["Trade_01.parquet", "Trade_01.txt.zst"])
+def test_source_parts_that_mix_formats_are_refused(tmp_path, second):
+    batch = tmp_path / "Batch1"
+    batch.mkdir()
+    for name in ("Trade_00.txt", second):
+        (batch / name).write_bytes(b"1\n")
+    with pytest.raises(IngestSpecError, match="Source parts of Trade mix file formats"):
+        resolve_paths(str(batch / "Trade.txt"))
 
 
 def test_old_writer_keeps_unpartitioned_source_for_python_layout(tmp_path, writer):
