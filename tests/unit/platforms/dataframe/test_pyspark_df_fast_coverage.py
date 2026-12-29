@@ -104,7 +104,7 @@ class TestPySparkCoverageMocked:
             execution=ExecutionConfiguration(streaming_mode=True),
         )
         adapter = _mod.PySparkDataFrameAdapter(tuning_config=tuning)
-        assert adapter._master == "local[6]"
+        assert adapter._master == "local[6,4]"
         assert adapter._shuffle_partitions == 6
         assert adapter._driver_memory == "8GB"
 

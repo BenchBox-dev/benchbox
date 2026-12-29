@@ -1798,8 +1798,9 @@ def _data_or_load_handle_result(
         "datagen: regenerates the local data files and deletes the existing target database before the run, "
         "the same as --platform-option force_recreate=true: a local database file or directory is deleted; on a "
         "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
-        "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
-        "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
+        "platforms that cannot drop a database refuse. Visible unrelated tables stop a drop unless "
+        "--platform-option drop_unrelated_tables=true is set. A restricted login can miss hidden tables. "
+        "Use a dedicated target containing only disposable data. "
         "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )

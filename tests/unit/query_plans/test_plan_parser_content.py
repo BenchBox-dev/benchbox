@@ -273,6 +273,203 @@ def test_unparsed_nested_plan_is_not_an_identical_plan(embedded, capsys):
     assert "nested execution" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "embedded",
+    [
+        "unstructured plan",
+        [],
+        [{"name": "MOONCAKE_SCAN", "extra_info": {"Filters": "v > 1"}}],
+        [{"name": "SEQ_SCAN", "extra_info": {"Table": "a"}}, {"name": "SEQ_SCAN", "extra_info": {"Table": "b"}}],
+        {
+            "name": "HASH_JOIN",
+            "extra_info": {"Conditions": "k = k"},
+            "children": [{"name": "SEQ_SCAN", "extra_info": {"Table": table}} for table in ("a", "b")],
+        },
+    ],
+)
+def test_incomplete_duckdbscan_cannot_establish_equality(embedded):
+    scan = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": embedded}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": scan}]))
+    if plan.logical_root.children:
+        assert not plan.logical_root.children[0].join_type
+    assert not compare_query_plans(plan, plan).comparable
+
+
+@pytest.mark.parametrize(
+    "extra_info",
+    [
+        "items",
+        "items\n[INFOSEPARATOR]\nFilters: v>1",
+        json.dumps({"Table": "items", "Filters": "v>1"}),
+        {"Table": "items", "Filters": {"v": ">1"}},
+        {"Table": "items", "Projections": 1},
+        {"Table": "items", "Filters": ["v>1", {"column": "k"}]},
+        {"Table": "items", "Projections": ["v", None]},
+        {"Table": "items", "Expression": "v>1"},
+        {"Table": "items", "File Filters": "v>1"},
+        json.dumps({"Table": "items"}),
+    ],
+)
+def test_embedded_scan_with_unread_details_keeps_its_table_but_is_incomparable(extra_info):
+    nested = [{"name": "SEQ_SCAN", "extra_info": extra_info}]
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    (scan,) = plan.logical_root.children
+    assert scan.table_name == "items"
+    assert not compare_query_plans(plan, plan).comparable
+
+
+@pytest.mark.parametrize("name", ["SEQ_SCAN", "MOONCAKE_SCAN "])
+@pytest.mark.parametrize("details", [{}, {"Filters": "v>1", "Projections": ["v", "k"]}])
+def test_embedded_scan_with_structured_details_is_comparable(name, details):
+    nested = [{"name": name, "extra_info": {"Table": "items", **details}}]
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    (scan,) = plan.logical_root.children
+    assert scan.table_name == "items"
+    assert compare_query_plans(plan, plan).plans_identical
+
+
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("HASH_JOIN", {"Join Type": "INNER"}),
+        ("FILTER", {"Expression": []}),
+        ("FILTER", {"Estimated Cardinality": "2"}),
+        ("UNGROUPED_AGGREGATE", {"Aggregates": []}),
+        ("ORDER_BY", {"Order By": []}),
+        ("TOP_N", {"Order By": "k DESC"}),
+        ("TOP_N", {"Order By": "k DESC", "Top": False}),
+        ("TOP_N", {"Top": 10}),
+    ],
+)
+def test_missing_embedded_fields_cannot_be_filled_from_unrelated_metadata(name, fields):
+    tables = ("a", "b") if name == "HASH_JOIN" else ("a",)
+    children = [{"name": "SEQ_SCAN", "extra_info": {"Table": table}} for table in tables]
+    nested = {"name": name, "extra_info": fields, "children": children}
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": [nested]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    assert not compare_query_plans(plan, plan).comparable
+    (operator,) = plan.logical_root.children
+    assert not (operator.join_conditions or operator.filter_expressions or operator.aggregation_functions)
+
+
+@pytest.mark.parametrize(
+    ("name", "fields"),
+    [
+        ("HASH_JOIN", {"Join Type": "INNER", "Conditions": ["k = v", None]}),
+        ("FILTER", {"Expression": ["k > 1", {}]}),
+        ("HASH_GROUP_BY", {"Aggregates": ["sum(k)"], "Groups": 1}),
+        ("HASH_GROUP_BY", {"Aggregates": ["sum(k)", {}], "Groups": ["v"]}),
+        ("ORDER_BY", {"Order By": ["k ASC", None]}),
+        ("TOP_N", {"Order By": "k DESC", "Top": 1, "Offset": True}),
+        ("PROJECTION", {"Projections": ["k", 1]}),
+        ("PROJECTION", {"Projections": ["k"], "Filters": "v>0"}),
+        ("HASH_JOIN", {"Join Type": "INNER", "Conditions": "k = v", "Residual": "w>0"}),
+        ("TOP_N", {"Order By": "k DESC", "Top": 10, "Limit": 1}),
+        ("HASH_GROUP_BY", {"Aggregates": "sum(k)", "Groups": "k", "Grouping Sets": ["k", "v"]}),
+    ],
+)
+def test_partly_decoded_embedded_fields_cannot_establish_equality(name, fields):
+    tables = ("a", "b") if name == "HASH_JOIN" else ("a",)
+    children = [{"name": "SEQ_SCAN", "extra_info": {"Table": table}} for table in tables]
+    nested = {"name": name, "extra_info": fields, "children": children}
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": [nested]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    assert plan.logical_root.children[0].children[0].table_name == "a"
+    assert not compare_query_plans(plan, plan).comparable
+
+
+@pytest.mark.parametrize("children", [None, [None], [{}], "truncated"])
+def test_invalid_embedded_child_does_not_erase_the_native_plan(children):
+    nested = {"name": "FILTER", "extra_info": {"Expression": "k > 1"}, "children": children}
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": [nested]}
+    native = {"Node Type": "Append", "Plans": [wrapper, {"Node Type": "Seq Scan", "Relation Name": "survives"}]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": native}]))
+    assert plan.logical_root.children[1].table_name == "survives"
+    assert not compare_query_plans(plan, plan).comparable
+
+
+def test_embedded_root_variants_preserve_grouping_and_qualified_tables():
+    def capture(table, typed):
+        scan = {"operator_type": "SEQ_SCAN", "extra_info": {"Table": table}}
+        agg = {"type": "HASH_GROUP_BY", "extra_info": {"Groups": "key", "Aggregates": "sum(v)"}, "children": [scan]}
+        if typed:
+            explain = {"type": "EXPLAIN_ANALYZE", "children": [agg]}
+            nested = {"operator": [{"type": "RESULT_COLLECTOR", "children": [explain]}]}
+        else:
+            nested = {"children": [{"name": "QUERY_PLAN", "children": [agg]}]}
+        wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+        return _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+
+    first = capture("north.items", True)
+    assert compare_query_plans(first, capture("north.items", False)).plans_identical
+    assert first.plan_fingerprint != capture("south.items", True).plan_fingerprint
+    assert not compare_query_plans(capture(None, False), first).comparable
+
+
+@pytest.mark.parametrize("invalid", [{"Plans": [None]}, {"Plans": None}, {"Node Type": "Sort", "Sort Key": [42]}])
+def test_invalid_citus_worker_does_not_erase_native_or_sibling_scans(invalid):
+    remote = [[{"Plan": invalid}, {"Plan": {"Node Type": "Seq Scan", "Relation Name": "shard_2"}}]]
+    job = {"Task Count": 2, "Tasks": [{"Remote Plan": remote}]}
+    citus = {
+        "Node Type": "Custom Scan",
+        "Custom Plan Provider": "Citus Adaptive",
+        "Distributed Query": {"Job": job},
+    }
+    native = {"Node Type": "Append", "Plans": [citus, {"Node Type": "Seq Scan", "Relation Name": "local"}]}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": native}]))
+    distributed, local = plan.logical_root.children
+    assert local.table_name == "local"
+    assert distributed.children[0].table_name == "shard_2"
+    assert not compare_query_plans(plan, plan).comparable
+
+
+def test_partial_citus_job_preserves_visible_tasks_but_cannot_establish_equality():
+    subplan = {"Plan": {"Node Type": "Result", "Output": ["k"]}}
+    worker = {"Plan": {"Node Type": "Seq Scan", "Relation Name": "lineitem_360000", "Filter": "k > 1"}}
+    task = {"Node": "host=private-host dbname=private-database", "Remote Plan": [[worker]]}
+    job = {"Task Count": 2, "Tasks Shown": "One of 2", "Tasks": [task]}
+    partial = {"Node Type": "Custom Scan", "Custom Plan Provider": "Citus Adaptive"}
+    partial["Distributed Query"] = {"Subplans": None, "Job": job}
+    partial_plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": partial}]))
+    assert partial_plan.logical_root.children[0].table_name == "lineitem_360000"
+    assert not compare_query_plans(partial_plan, partial_plan).comparable
+    custom = {
+        "Node Type": "Custom Scan",
+        "Custom Plan Provider": "Citus Adaptive",
+        "Distributed Query": {"Subplans": [{"PlannedStmt": [subplan]}], "Job": job},
+    }
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": custom}]))
+    saved = plan.to_dict()
+    saved.pop("raw_explain_output")
+    assert "private-" not in json.dumps(saved)
+    restored = QueryPlanDAG.from_dict(saved)
+    root = restored.logical_root
+    assert root.physical_operator.properties["task_count"] == 2
+    assert root.physical_operator.properties["tasks_shown"] == 1
+    projected, scan = root.children
+    assert projected.projection_expressions == ["k"]
+    assert scan.table_name == "lineitem_360000"
+    assert scan.filter_expressions == ["k > 1"]
+    assert not compare_query_plans(restored, restored).comparable
+
+
+def test_nested_duckdbscans_share_one_operator_id_space():
+    scans = [
+        {
+            "Node Type": "Custom Scan",
+            "Custom Plan Provider": "DuckDBScan",
+            "DuckDB Execution Plan": [{"name": "SEQ_SCAN", "extra_info": {"Table": table}}],
+        }
+        for table in ("a", "b")
+    ]
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": {"Node Type": "Append", "Plans": scans}}]))
+    nodes = _collect(plan.logical_root)
+    assert [node.table_name for node in nodes if node.table_name] == ["a", "b"]
+    assert len({node.operator_id for node in nodes}) == len(nodes)
+
+
 def test_legacy_custom_scan_is_unknown_but_visible_native_children_remain_comparable():
     raw = json.dumps([{"Plan": {"Node Type": "Custom Scan", "Plans": [{"Node Type": "Seq Scan"}]}}])
     plan = _parse(PostgreSQLQueryPlanParser(), raw)

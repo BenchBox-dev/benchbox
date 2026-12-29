@@ -554,7 +554,7 @@ class TestMeasuredValues:
         scan = {"Node Type": "Custom Scan", "Actual Rows": 0, "Actual Loops": 1, "Actual Total Time": 0.001}
         plan = _postgres_plan({"Node Type": "Limit", "Plans": [scan], "Actual Rows": 0, "Actual Loops": 1})
         tree = render_plan(plan, VisualizationOptions(source_platform=platform))
-        assert tree.count("embedded execution not shown") == 2
+        assert tree.count("wrapper measurements withheld") == 2
         assert "rows=0" not in tree and "time=" not in tree
 
     @pytest.mark.parametrize("platform", ["pg-duckdb", "pg_mooncake"])
@@ -567,7 +567,23 @@ class TestMeasuredValues:
         expected = "rows=9 per loop, time=0.500 ms per loop (incl. child steps), loops=2"
         assert expected in render_plan(_postgres_plan(native), options)
         assert expected in tree
-        assert tree.count("embedded execution not shown") == 2
+        assert tree.count("wrapper measurements withheld") == 2
+
+    @pytest.mark.parametrize("platform", ["pg-duckdb", "pg_mooncake"])
+    def test_visible_embedded_step_keeps_its_own_measurements(self, platform):
+        child = {"name": "SEQ_SCAN", "extra_info": {"Table": "orders"}, "operator_cardinality": 14}
+        scan = {
+            "Node Type": "Custom Scan",
+            "Custom Plan Provider": "DuckDBScan",
+            "Actual Rows": 0,
+            "Actual Loops": 1,
+            "DuckDB Execution Plan": [child],
+        }
+        plan = _postgres_plan({"Node Type": "Limit", "Plans": [scan], "Actual Rows": 0})
+        tree = render_plan(plan, VisualizationOptions(source_platform=platform))
+        assert tree.count("wrapper measurements withheld") == 2
+        assert "orders" in tree and "rows=14" in tree
+        assert "rows=0" not in tree and "embedded execution not shown" not in tree
 
     def test_postgres_steps_show_per_loop_values_including_children(self):
         captured = POSTGRES_ANALYZE_FIXTURE.read_text(encoding="utf-8")
