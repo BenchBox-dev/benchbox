@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Framework-owned SQL execution lifecycle and shared canonical QueryExecution result finalization are in place across all 49 active SQL adapters and DataFrame families without forcing incompatible workloads into one universal execution class.",
+    "Supported instrumentation fields (fetch_mode, execution_engine, request_count, result_bytes, platform_timing, result_digest where supported, row_count_validation, resource_usage, and redacted query_plan companions) survive without silent loss through result assembly, phase reconstruction, export, and reload.",
+    "TPC-DS generation-stream policy (power_stream_policy.py) and TPC outer specification measurement windows (docs/internal/tpc-measured-intervals.md) are preserved, DeferredPlatformTiming resolves without premature dict copying, and combined runs deduplicate cost accounting.",
+    "Local production-adapter parity fixtures verify typed monetary values and ordering through PlatformAdapter.execute_query() with materialized_result_validation and an adapter-only fault-injection test, while manifest-wide behavioral conformance and the repaired platform SQL-rewrite scanner guard against regressions.",
+    "All 21 linked child correctness and architectural consolidation items are closed with verified evidence; existing exact-money, digest-identity, and TPC-DI work remains with its existing owners without duplication."
+  ],
+  "context": "Verified baseline: origin/develop e03d26d4c9e8a722ffe76f93ab13427a14271013 (benchbox-sqlglot 30.41.0.11, fork a8caea819628). Linked related items (do not duplicate or wholesale block on them): exact-money-everywhere-20261227, exact-division-clickhouse-cedardb-20261228, datafusion-preserve-decimal-quotients-in-aggregates-20261228, tpcds-exact-money-thresholds-20261228, tpcdi-datafusion-audit-proof-20261228, result-digest-decimal-identity-20261228, tpcdi-review-b-evidence-20261226, tpcdi-review-c-simplify-20261226, tpcdi-review-d-performance-20261226, platform-format-profiles-and-slow-test-ci-20261226, nightly-cross-engine-execution-20261227. Coordinate compare.py and exporter.py edits with open held PR #5517 without lifting its hold. Custom-catalog DataFusion TPC-DI publish() fix stays linked to tpcdi-review-c-simplify-20261226. Binding architectural conditions: (1) framework-owned SQL lifecycle, not universal execution machinery; (2) shared canonical result finalization across execution families; (3) zero silent loss of supported instrumentation through export and reload; (4) no change to TPC-DS generation-stream policy; (5) TPC drivers retain specification-defined measurement ownership; (6) deferred timing resolution survives without premature copying; (7) behavioral conformance precedes adapter migration; (8) no new exact-money or digest policy outside existing owner decisions; (9) measure actual duplication removed and extension cost during the SQLite + DataFusion pilot rather than asserting unverified size targets.",
+  "description": "Umbrella for BenchBox query execution correctness and architectural consolidation: guarantee consistent instrumentation, validation, measurement integrity, and result evidence across all 49 active SQL adapters, DataFrame families, and 24 benchmarks via a framework-owned SQL lifecycle and shared canonical result finalization, while shipping immediate correctness fixes independently.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T03:00:40Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000022",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}

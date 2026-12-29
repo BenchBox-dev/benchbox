@@ -42519,6 +42519,35 @@
       "status": "open",
       "title": "Fix ClickHouse direct dry-run, Athena Spark error swallowing, and adapter SQL literal corruption"
     },
+    "execution-architecture-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-preserve-fetch-and-engine-20261228",
+        "execution-tpc-clock-cleanup-20261228",
+        "execution-adapter-result-contract-20261228",
+        "execution-dataframe-skip-evidence-20261228",
+        "execution-power-stream-instrumentation-20261228",
+        "execution-phase-result-fidelity-20261228",
+        "execution-comparison-integrity-20261228",
+        "execution-adapter-safety-20261228",
+        "execution-query-identity-20261228",
+        "execution-production-value-parity-20261228",
+        "execution-tpc-measurement-boundaries-20261228",
+        "execution-public-entrypoints-20261228",
+        "execution-datafusion-fetch-representation-20261228",
+        "execution-canonical-result-boundaries-20261228",
+        "execution-lifecycle-conformance-20261228",
+        "execution-sql-lifecycle-pilot-20261228",
+        "execution-shared-sql-helper-migration-20261228",
+        "execution-warehouse-family-migration-20261228",
+        "execution-spark-cloud-family-migration-20261228",
+        "execution-specialized-result-contracts-20261228",
+        "execution-manifest-conformance-20261228"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Umbrella: guarantee consistent query execution, instrumentation, and result fidelity across platforms and benchmarks"
+    },
     "execution-canonical-result-boundaries-20261228": {
       "claim": null,
       "needs": [
