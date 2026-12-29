@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "When a marked database fails validation and is rebuilt, normal (non-verbose) output says so, names the table that did not match, and says that rows not made by BenchBox are lost (test on DuckDB).",
+    "The same notice appears for a server database that is reset or dropped and rebuilt (test).",
+    "A run that reuses a valid database, or creates a new one, does not print the notice (test).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Whether 0.6.0 also loses the added row is not tested: the run was refused because the disk was nearly full. On 0.6.0 a normal run did replace an unmarked user DuckDB file at the generated path (3 of 3 runs that got that far); develop c23d58decd refused all 16 such runs.",
+  "description": "When a database that carries the BenchBox marker fails validation, a normal run deletes and rebuilds it and exits 0. Any rows the user added are lost. Normal output shows only \"Table orders: expected ~15,000-15,000 rows, found 15,001\"; it never says the database was rebuilt. Seen on develop c23d58decd with benchbox run, DuckDB, TPC-H SF 0.01, for the default, load, generate+load and power phases. For after 0.6.1.",
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T23:12:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6a77e4a444ad4c61b8d357d9ca5af924",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    }
+  ]
+}

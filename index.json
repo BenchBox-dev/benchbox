@@ -62069,6 +62069,13 @@
       "status": "done",
       "title": "Bring the sampling guide and post 11 up to date with merged analysis changes"
     },
+    "say-when-a-database-is-rebuilt-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Tell the user when a BenchBox database is rebuilt and why"
+    },
     "scaffold-results-explorer-frontend": {
       "claim": null,
       "needs": [
