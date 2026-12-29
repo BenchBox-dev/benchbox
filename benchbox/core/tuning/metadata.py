@@ -1284,6 +1284,28 @@ class TuningMetadataManager:
         if version > self._METADATA_SCHEMA_VERSION or not required.issubset(markers):
             raise ValueError("Incomplete tuning metadata section markers; database reuse is unsafe")
 
+    def _require_legacy_ownership(self, rows: list[tuple]) -> None:
+        names: set[str] = set()
+        columns: set[str] = set()
+        fingerprints: set[str] = set()
+        has_legacy = False
+        for table, kind, name, order, value, *_ in rows:
+            if table != self._SECTION_MARKER_TABLE:
+                if not value.startswith("g:"):
+                    columns.add(table.lower())
+                continue
+            if order < 0 or (order > 0 and kind in (self._TUNING_TYPE_RUN_KIND, self._TUNING_TYPE_TUNED_TABLE)):
+                continue
+            has_legacy = True
+            if kind == self._TUNING_TYPE_TUNED_TABLE:
+                incomplete = value in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE)
+                if name in names or name == self._UNSCOPED_TUNED_RUN or incomplete:
+                    raise ValueError("Ambiguous legacy tunings; database reuse is unsafe")
+                names.add(name)
+                fingerprints.add(value)
+        if not columns.issubset(names) or (has_legacy and len(fingerprints) != 1):
+            raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
+
     def _snapshot_records(self) -> list[tuple]:
         query_sql = f"""
         SELECT table_name, tuning_type, column_name, column_order,
@@ -1328,8 +1350,7 @@ class TuningMetadataManager:
             scope = self._benchmark_tables()
             disjoint = scope and self._UNSCOPED_TUNED_RUN not in active and scope.isdisjoint(active)
             if states and (not active or disjoint):
-                if self._has_unattributed_tunings():
-                    raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
+                self._require_legacy_ownership(results)
                 return None
             if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):
                 raise ValueError("Incomplete tuning generation; database reuse is unsafe")

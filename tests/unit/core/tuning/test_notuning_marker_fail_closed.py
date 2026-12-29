@@ -249,8 +249,9 @@ def test_external_tuned_path_marker_failure_blocks_run(tmp_path):
     assert created == []
 
 
+@pytest.mark.parametrize("ownership", ["absent", "verified", "wrong_table", "duplicate"])
 @pytest.mark.parametrize("retire", [False, True])
-def test_disjoint_save_cannot_hide_legacy_orders_from_a_notuning_run(tmp_path, retire):
+def test_disjoint_save_respects_legacy_orders_ownership(tmp_path, retire, ownership):
     db = _db_path(tmp_path)
     adapter = _notuning_adapter(db)
     connection = adapter.create_connection()
@@ -260,6 +261,14 @@ def test_disjoint_save_cannot_hide_legacy_orders_from_a_notuning_run(tmp_path, r
         settings = _column_tuned_config()
         metadata._save_column_tunings(metadata._as_benchmark_tunings(settings), "legacy")
         metadata._batch_insert_records(metadata._build_section_marker_records(settings, "sqlite", datetime.now()))
+        if ownership != "absent":
+            name = "products" if ownership == "wrong_table" else "orders"
+            adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {name: {}})
+            metadata._batch_insert_records(metadata._build_tuned_run_records("tuned", datetime.now(), 0)[:1])
+            records = metadata._build_tuned_run_records(metadata._settings_fingerprint(settings), datetime.now(), 0)
+            metadata._batch_insert_records(records)
+            if ownership == "duplicate":
+                metadata._batch_insert_records(records)
         adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
         assert metadata.save_unified_tunings(UnifiedTuningConfiguration())
         if retire:
@@ -272,7 +281,12 @@ def test_disjoint_save_cannot_hide_legacy_orders_from_a_notuning_run(tmp_path, r
     plain.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}})
     result = plain._validate_database_tunings(database_path=db)
     assert not result.is_valid
-    assert any("legacy tunings" in error for error in result.errors)
+    if retire:
+        plain.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
+        result = plain._validate_database_tunings(database_path=db)
+        assert result.is_valid is (ownership == "verified")
+    elif ownership in ("absent", "wrong_table"):
+        assert any("legacy tunings" in error for error in result.errors)
 
 
 def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path, monkeypatch):
