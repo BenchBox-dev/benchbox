@@ -155,6 +155,22 @@ def tpcds(tmp_path_factory: pytest.TempPathFactory) -> tuple[Any, Path]:
     return benchmark, data_dir
 
 
+@pytest.mark.parametrize("benchmark_fixture", ["tpch", "tpcds"])
+def test_parquet_load_matches_delimited(
+    server: Any, request: pytest.FixtureRequest, benchmark_fixture: str, tmp_path: Path
+) -> None:
+    from .open_table_parity import assert_parquet_matches_delimited
+
+    benchmark, _ = request.getfixturevalue(benchmark_fixture)
+    adapter = make_adapter(server, schema=f"parquet_{benchmark_fixture}")
+    adapter.benchmark = benchmark
+    connection = adapter.create_connection()
+    try:
+        assert_parquet_matches_delimited(adapter, connection, benchmark, tmp_path)
+    finally:
+        adapter.close_connection(connection)
+
+
 class TestTpchLive:
     def test_load_twice_counts_and_result_parity(self, server, tpch):
         benchmark, data_dir = tpch

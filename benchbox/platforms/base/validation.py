@@ -458,6 +458,9 @@ class DatabaseValidator:
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
 
+                check_layout = getattr(self.adapter, "require_loaded_file_layout", None)
+                if not database_empty and callable(check_layout):
+                    check_layout(connection, allow_unrecorded=not tables_valid)
                 if tables_valid:
                     expected_tables = self.schema_validator._get_expected_tables()
                     row_count_result = self.row_count_validator.validate(connection, expected_tables)

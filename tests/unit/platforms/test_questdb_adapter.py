@@ -60,6 +60,16 @@ class TestQuestDBAdapter:
         assert adapter.password == "quest"
         assert adapter.skip_database_management is True
 
+    def test_requested_layout_requires_manual_reset_without_metadata_storage(self, questdb_stubs):
+        adapter = QuestDBAdapter()
+        adapter.load_file_layout = "two-parts"
+        adapter.load_layout_requested = True
+        connection = Mock()
+        adapter.record_loaded_file_layout(connection)
+        with pytest.raises(RuntimeError, match="reset the benchmark tables yourself"):
+            adapter.require_loaded_file_layout(connection)
+        assert not connection.mock_calls
+
     def test_initialization_with_config(self, questdb_stubs):
         adapter = QuestDBAdapter(
             host="questdb.example.com",

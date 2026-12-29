@@ -298,6 +298,15 @@ def test_manifest_records_the_layout_and_the_run_reuses_it_only_for_the_same_lay
     config = BenchmarkConfig(name=case.benchmark, display_name=case.benchmark, scale_factor=case.scale)
     assert _validate_manifest_if_present(benchmark, config)[0]
     assert _manifest_identity_matches(benchmark, manifest)
+
+    legacy_payload = layout.to_dict()
+    assert "output_format" not in legacy_payload
+    explicit_payload = dataclasses.replace(layout, output_format="parquet").to_dict()
+    assert explicit_payload["output_format"] == "parquet"
+    for payload in (legacy_payload, explicit_payload):
+        replay = _bound(case.create(tmp_path, payload))
+        assert _manifest_identity_matches(replay, manifest)
+
     if case.benchmark == "tpch_skew":
         previous = {**manifest, "data_organization": {k: v for k, v in recorded.items() if k != "declared_nullability"}}
         assert not _manifest_identity_matches(benchmark, previous)

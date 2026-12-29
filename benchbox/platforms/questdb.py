@@ -277,6 +277,7 @@ def _http_post(url: str, **kwargs: Any) -> Any:
 
 class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
     marks_server_database = True
+    stores_load_layout = False
     resets_tables_in_place = True
     plan_capture_phase_eligible = True
     default_service_port = 8812
