@@ -107,6 +107,15 @@
       "op": "update",
       "op_id": "c7ec4dc0b2a81a81081d493dc62cf452",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:37:55Z",
+      "client": "omp-coding-agent",
+      "generation": "b7af4b029ee045d0a4125369870f9a60",
+      "op": "release",
+      "op_id": "58c11ecb5d4870b97d86e13e1d5ce9e1",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
 }
