@@ -1142,8 +1142,6 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     total_rows_loaded = 0
 
                     for file_path in valid_files:
-                        file_path = Path(file_path)
-
                         dialect = resolve_csv_dialect(data_source, table_name, file_path, benchmark)
                         delimiter = dialect.delimiter
 
