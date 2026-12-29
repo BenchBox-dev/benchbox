@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Verify all sizes, codecs, legacy cache handling and upsert prices with a boundary value and exact values read from files."
   ],
-  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nPR #5533 updated to 73cdaadd68. Automatic bulk generation now warns on missing or conflicting ownership and still publishes the base manifest. Explicit generation refuses without touching old files. Local 60 passed on the final patch, Windows ratchet lowered; hosted review and slow tests pending.\n\nUpdated #5533 d9f8dd79f5: 579 focused passed, then all four slow scale/receipt checks passed under the host lock. All sizes, codecs and upserts, redirected destinations, corrupt later shards, foreign sidecars, partial moves and hard interruption are covered. Independent re-review SHIP. Replied to and resolved D4, D11 and D12; hosted review and required checks still apply.\n\n#5533 e9c0cf28cf includes de3ea21a78. 499 passed, four skipped plus five guarded scale cases including owned regeneration and forced refusal of unlisted orders_stage.tbl. D21–26 answered. Recheck CI and review.",
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nPR #5533 updated to 73cdaadd68. Automatic bulk generation now warns on missing or conflicting ownership and still publishes the base manifest. Explicit generation refuses without touching old files. Local 60 passed on the final patch, Windows ratchet lowered; hosted review and slow tests pending.\n\nUpdated #5533 d9f8dd79f5: 579 focused passed, then all four slow scale/receipt checks passed under the host lock. All sizes, codecs and upserts, redirected destinations, corrupt later shards, foreign sidecars, partial moves and hard interruption are covered. Independent re-review SHIP. Replied to and resolved D4, D11 and D12; hosted review and required checks still apply.\n\n#5533 e9c0cf28cf addressed D21–26; local 9af82b4c3a fixes D28/29, 513 passes. Await generator-volume 162180103805 for D27, then update both SF1 baselines and companion page before pushing.",
   "description": "Bulk Parquet stores o_totalprice as DOUBLE. Use the declared decimal price through every codec. Do not adopt unrelated files or a stale float cache.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
   "sessions": [
     {
@@ -112,6 +112,14 @@
       "generation": "f4dcddb513734f23bbc6daa1b0ae6fc2",
       "op": "take",
       "op_id": "ad459d638925438eb4664e48ddefa90a",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T02:04:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a41560f1191d4fac9896fb2cde78b16c",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
