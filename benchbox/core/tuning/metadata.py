@@ -230,7 +230,7 @@ class TuningMetadataManager:
     _TUNING_TYPE_RUN_KIND = "run_kind"
     _TUNED_RUN_VALUE = "tuned"
     _TUNING_TYPE_TUNED_TABLE = "tuned_table"
-    _TUNING_TYPE_RETIRED_TABLE = "retired_table"
+    _RETIRED_VALUE = "retired"
     _UNSCOPED_TUNED_RUN = "*"
     _REFRESH_STATE_TABLE = "__benchbox_refresh_state__"
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
@@ -535,6 +535,9 @@ class TuningMetadataManager:
                 latest[name][1].append(settings)
         states = {}
         for table, (generation, settings) in latest.items():
+            if all(value == self._RETIRED_VALUE for value in settings):
+                states[table] = (generation, self._RETIRED_VALUE)
+                continue
             if generation:
                 if len(settings) != 2 or self._TUNED_RUN_VALUE not in settings:
                     states[table] = (generation, self._TUNED_RUN_VALUE)
@@ -545,6 +548,13 @@ class TuningMetadataManager:
 
     def _tuned_tables(self) -> dict[str, str]:
         return {table: settings for table, (_, settings) in self._tuned_table_states().items()}
+
+    def _active_states(self, states: dict[str, tuple[int, str]]) -> dict[str, tuple[int, str]]:
+        return {
+            name: state
+            for name, state in states.items()
+            if name == self._UNSCOPED_TUNED_RUN or state[1] != self._RETIRED_VALUE
+        }
 
     def _applicable_tuned_state(self, states: dict[str, tuple[int, str]]) -> tuple[int, str]:
         tables = self._benchmark_tables()
@@ -561,13 +571,12 @@ class TuningMetadataManager:
         return generation, self._TUNED_RUN_VALUE
 
     def tuned_records_apply_to_this_benchmark(self) -> bool:
-        tuned_tables, tables = self._tuned_tables(), self._benchmark_tables()
-        return (
-            not tuned_tables
-            or not tables
-            or self._UNSCOPED_TUNED_RUN in tuned_tables
-            or not tables.isdisjoint(tuned_tables)
-        )
+        states = self._tuned_table_states()
+        if not states:
+            return True
+        active = self._active_states(states)
+        tables = self._benchmark_tables()
+        return bool(active) and (not tables or self._UNSCOPED_TUNED_RUN in active or not tables.isdisjoint(active))
 
     def has_tuned_run_marker(self) -> bool:
         try:
@@ -577,7 +586,9 @@ class TuningMetadataManager:
                 "SELECT 1 FROM "
                 f"{self._metadata_table_name} "
                 f"WHERE table_name = '{self._SECTION_MARKER_TABLE}' "
-                f"AND tuning_type IN ('{self._TUNING_TYPE_RUN_KIND}', '{self._TUNING_TYPE_TUNED_TABLE}')"
+                f"AND ((tuning_type = '{self._TUNING_TYPE_RUN_KIND}' AND column_order = 0) "
+                f"OR (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND "
+                f"(configuration_hash <> '{self._RETIRED_VALUE}' OR column_name = '{self._UNSCOPED_TUNED_RUN}')))"
             )
             with self._managed_connection() as conn:
                 return self._fetch_one(conn, query_sql) is not None
@@ -689,56 +700,28 @@ class TuningMetadataManager:
             f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
         )
         reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
-        unscoped = f"tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_name = '{self._UNSCOPED_TUNED_RUN}'"
-        refuse_unscoped = (
-            f"UPDATE {qualified_name} SET column_order = 0, configuration_hash = '{self._TUNED_RUN_VALUE}' "
-            f"WHERE {unscoped} AND EXISTS (SELECT 1 FROM {qualified_name} WHERE {unscoped} AND ("
-            f"column_order = 0 OR 'g:' || column_order NOT IN (SELECT configuration_hash FROM {qualified_name} "
-            f"WHERE table_name NOT IN ('{self._SECTION_MARKER_TABLE}', '{self._REFRESH_STATE_TABLE}')) OR "
-            f"'g:' || column_order IN (SELECT configuration_hash FROM {qualified_name} "
-            f"WHERE LOWER(table_name) IN ({reset}))))"
-        )
         retire = (
             f"UPDATE {qualified_name} SET table_name = '{self._REFRESH_STATE_TABLE}', tuning_type = 'discarded'"
             if self._platform_key() == "questdb"
             else f"DELETE FROM {qualified_name}"
         )
         forget = (
-            f"{retire} WHERE NOT ("
-            f"(tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}', "
-            f"'{self._TUNING_TYPE_LOAD_LAYOUT}') "
-            f"AND column_name NOT IN ({reset})) OR "
-            f"{self._retained_generation_sql(qualified_name, reset)} OR "
-            f"(table_name <> '{self._REFRESH_STATE_TABLE}' AND tuning_type NOT IN "
-            f"('{self._TUNING_TYPE_TUNED_TABLE}', '{self._TUNING_TYPE_RETIRED_TABLE}') "
-            f"AND ((table_name = '{self._SECTION_MARKER_TABLE}' AND column_order >= 0 "
-            f"AND (tuning_type <> '{self._TUNING_TYPE_RUN_KIND}' OR column_order = 0)) OR "
-            f"(table_name <> '{self._SECTION_MARKER_TABLE}' AND configuration_hash NOT LIKE 'g:%')) "
-            f"AND EXISTS (SELECT 1 FROM {qualified_name} WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' "
-            f"AND column_order = 0 AND column_name NOT IN ({reset}))))"
+            f"{retire} WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_LOAD_LAYOUT}') "
+            f"AND column_name IN ({reset})"
         )
         return [
             name_the_refreshed_tables,
             self._name_tuned_tables_sql(qualified_name, kept),
-            refuse_unscoped,
             self._retire_tables_sql(qualified_name, reset),
             forget,
         ]
 
     def _retire_tables_sql(self, qualified_name: str, reset: str) -> str:
         return (
-            f"UPDATE {qualified_name} SET tuning_type = '{self._TUNING_TYPE_RETIRED_TABLE}' "
-            f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 AND column_name IN ({reset})"
-        )
-
-    def _retained_generation_sql(self, qualified_name: str, reset: str) -> str:
-        return (
-            f"CASE WHEN table_name = '{self._SECTION_MARKER_TABLE}' "
-            f"AND (column_order < 0 OR tuning_type IN ('{self._TUNING_TYPE_RUN_KIND}', "
-            f"'{self._TUNING_TYPE_RETIRED_TABLE}')) THEN 'g:' || ABS(column_order) "
-            f"ELSE configuration_hash END IN (SELECT 'g:' || column_order FROM {qualified_name} "
-            f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 "
-            f"AND column_name NOT IN ({reset}))"
+            f"UPDATE {qualified_name} SET configuration_hash = '{self._RETIRED_VALUE}' "
+            f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' "
+            f"AND column_name IN ({reset}, '{self._UNSCOPED_TUNED_RUN}')"
         )
 
     def has_refresh_marker(self) -> bool:
@@ -822,7 +805,7 @@ class TuningMetadataManager:
         if not self._table_exists_check():
             return {}
 
-        generation, settings = self._applicable_tuned_state(self._tuned_table_states())
+        generation, settings = self._applicable_tuned_state(self._active_states(self._tuned_table_states()))
         section_order = (
             f"(column_order = {-generation} OR "
             f"(column_order = {generation} AND tuning_type = '{self._TUNING_TYPE_RUN_KIND}'))"
@@ -833,7 +816,7 @@ class TuningMetadataManager:
         SELECT tuning_type, configuration_hash, column_order, column_name
         FROM {self._metadata_table_name}
         WHERE table_name = '{self._SECTION_MARKER_TABLE}' AND {section_order}
-        AND tuning_type NOT IN ('{self._TUNING_TYPE_TUNED_TABLE}', '{self._TUNING_TYPE_RETIRED_TABLE}')
+        AND tuning_type <> '{self._TUNING_TYPE_TUNED_TABLE}'
         """
         with self._managed_connection() as conn:
             rows = self._fetch_all(
@@ -863,7 +846,7 @@ class TuningMetadataManager:
 
     def _saved_settings_cover_this_benchmark(self, unified_config: UnifiedTuningConfiguration) -> bool:
         if states := self._tuned_table_states():
-            _, settings = self._applicable_tuned_state(states)
+            _, settings = self._applicable_tuned_state(self._active_states(states))
             return settings == self._settings_fingerprint(unified_config)
         if not self._uses_shared_tuning_inventory():
             return True
@@ -1207,7 +1190,7 @@ class TuningMetadataManager:
             if table != self._SECTION_MARKER_TABLE:
                 if value.startswith("g:"):
                     snapshots.add(int(value[2:]))
-            elif kind in (self._TUNING_TYPE_TUNED_TABLE, self._TUNING_TYPE_RETIRED_TABLE):
+            elif kind == self._TUNING_TYPE_TUNED_TABLE:
                 if order > 0:
                     tables.setdefault(order, set()).add(name)
                 else:
@@ -1251,34 +1234,36 @@ class TuningMetadataManager:
         if version > self._METADATA_SCHEMA_VERSION or not required.issubset(markers):
             raise ValueError("Incomplete tuning metadata section markers; database reuse is unsafe")
 
+    def _snapshot_records(self) -> list[tuple]:
+        query_sql = f"""
+        SELECT table_name, tuning_type, column_name, column_order,
+               configuration_hash, created_at, platform
+        FROM {self._metadata_table_name}
+        WHERE table_name <> '{self._REFRESH_STATE_TABLE}'
+        ORDER BY table_name, tuning_type, column_order
+        """
+        with self._managed_connection() as conn:
+            return self._fetch_all(
+                conn,
+                query_sql,
+                (
+                    "table_name",
+                    "tuning_type",
+                    "column_name",
+                    "column_order",
+                    "configuration_hash",
+                    "created_at",
+                    "platform",
+                ),
+            )
+
     def load_tunings(self, benchmark_name: Optional[str] = None) -> Optional[BenchmarkTunings]:
         try:
             self.last_load_error = None
             if not self._table_exists_check():
                 return None
 
-            query_sql = f"""
-            SELECT table_name, tuning_type, column_name, column_order,
-                   configuration_hash, created_at, platform
-            FROM {self._metadata_table_name}
-            WHERE table_name <> '{self._REFRESH_STATE_TABLE}'
-            ORDER BY table_name, tuning_type, column_order
-            """
-
-            with self._managed_connection() as conn:
-                results = self._fetch_all(
-                    conn,
-                    query_sql,
-                    (
-                        "table_name",
-                        "tuning_type",
-                        "column_name",
-                        "column_order",
-                        "configuration_hash",
-                        "created_at",
-                        "platform",
-                    ),
-                )
+            results = self._snapshot_records()
             if not results:
                 return None
 
@@ -1287,11 +1272,14 @@ class TuningMetadataManager:
                 for row in results
                 if row[0] == self._SECTION_MARKER_TABLE and row[1] == self._TUNING_TYPE_TUNED_TABLE
             )
-            generation, settings = self._applicable_tuned_state(states)
+            active = self._active_states(states)
+            generation, settings = self._applicable_tuned_state(active)
             columns_hash = self._check_snapshot_evidence(results, generation)
-            if states and settings == self._TUNED_RUN_VALUE:
+            if states and not active:
+                return None
+            if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):
                 scope = self._benchmark_tables()
-                if scope and self._UNSCOPED_TUNED_RUN not in states and scope.isdisjoint(states):
+                if scope and self._UNSCOPED_TUNED_RUN not in active and scope.isdisjoint(active):
                     return None
                 raise ValueError("Incomplete tuning generation; database reuse is unsafe")
             if generation:
@@ -1485,8 +1473,7 @@ class TuningMetadataManager:
             f"AND ((table_name <> '{self._SECTION_MARKER_TABLE}' AND configuration_hash NOT LIKE 'g:%') "
             f"OR (table_name = '{self._SECTION_MARKER_TABLE}' AND column_order >= 0 "
             f"AND (column_order = 0 OR tuning_type NOT IN "
-            f"('{self._TUNING_TYPE_RUN_KIND}', '{self._TUNING_TYPE_TUNED_TABLE}', "
-            f"'{self._TUNING_TYPE_RETIRED_TABLE}'))))"
+            f"('{self._TUNING_TYPE_RUN_KIND}', '{self._TUNING_TYPE_TUNED_TABLE}'))))"
         )
         with self._managed_connection() as conn:
             row = self._fetch_one(conn, sql)
@@ -1499,28 +1486,21 @@ class TuningMetadataManager:
                 return self.last_load_error is None
 
             delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}'"
-            retire_sql = None
             tables = self._benchmark_tables()
             truncate = self._platform_key() in _TRUNCATE_ONLY_PLATFORMS
             if tables:
-                states = self._tuned_table_states()
-                retained = states.keys() - tables
                 if self._has_unattributed_tunings():
                     self.logger.error("Cannot clear tuning records without table ownership")
                     return False
+                self._check_snapshot_evidence(self._snapshot_records(), 0)
+                retained = self._tuned_table_states().keys() - tables
                 if retained and (truncate or self._UNSCOPED_TUNED_RUN in retained):
                     self.logger.error("Cannot clear tuning records shared with another benchmark")
                     return False
                 if retained:
                     names = ", ".join(self._format_literal(table) for table in sorted(tables))
-                    retire_sql = self._retire_tables_sql(self._metadata_table_name, names)
-                    delete_sql += (
-                        f" AND NOT ((tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_name NOT IN ({names})) "
-                        f"OR {self._retained_generation_sql(self._metadata_table_name, names)})"
-                    )
+                    delete_sql = self._retire_tables_sql(self._metadata_table_name, names)
             with self._managed_connection() as conn:
-                if retire_sql:
-                    self._execute_sql(conn, retire_sql)
                 if truncate:
                     if self._refreshed_tables() or self._load_layout_records():
                         self.logger.error("Cannot truncate a table containing refresh or layout records")
