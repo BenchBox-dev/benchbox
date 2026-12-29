@@ -34,6 +34,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-29, exception for QuestDB decimal arrays",
       "text": "skip-four — Supersedes the no-skip choice for exactly QuestDB Read Primitives array_slice, array_min_max, list_transform, list_reduce. Native decimal arrays unsupported. Report unsupported, never pass or downgrade to floats or ordinary scalar aggregates. Retain all other required queries."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:55:25Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-29, cleanup scope",
+      "text": "shared-four — Restore actual pre-write values by key outside timed SQL and verify, failing on loss. Scope is update_single_row_pk, update_set_multiple_columns, update_computed_column and update_conditional_multi_column in their shared lifecycle wherever supported, with engine-specific coverage. No unrelated update cleanup changes."
     }
   ],
   "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Classify Q8 and Q14 DOUBLE times DECIMAL(19,18), precision overflow, percentile, update and other SQL failures. Separate #5506, #5538 and SQLGlot upstream. No broad cast, skip, SQL text substitution, custom dialect forks or weaker validation.",
@@ -96,6 +105,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "40d5c33634ee4eb7ba78d2a1873d23d7",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:55:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f299fd873aa6415ea9f2abffce760aab",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
