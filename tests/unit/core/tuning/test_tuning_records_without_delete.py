@@ -246,6 +246,24 @@ def test_scoped_removal_cannot_revive_an_older_generation(manager, connection, o
     assert not manager.validate_tunings(manager._as_benchmark_tunings(sales)).is_valid
 
 
+def test_scoped_reset_does_not_retire_table_named_like_refresh_marker(manager, connection):
+    connection.set_authorizer(None)
+    adapter = manager.platform_adapter
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"refresh_state": {}})
+    settings = _sorted_settings("refresh_state", "id")
+    assert manager.save_unified_tunings(settings)
+    assert manager.write_load_layout("parts=3")
+    for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"refresh_state", "sales"}):
+        connection.execute(sql)
+    fresh = TuningMetadataManager(adapter, connection=connection)
+    assert fresh.has_tuned_run_marker()
+    assert fresh.tuned_records_apply_to_this_benchmark()
+    assert fresh.validate_unified_tunings(settings).is_valid
+    assert fresh.loaded_layouts() == {"parts=3"}
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert fresh.loaded_layouts() == {fresh.UNRECORDED_LOAD_LAYOUT}
+
+
 @pytest.mark.parametrize("operation", ["loss", "reset", "clear"])
 def test_shared_snapshot_distinguishes_lost_tables_from_retired_tables(manager, connection, operation):
     connection.set_authorizer(None)
@@ -269,6 +287,9 @@ def test_shared_snapshot_distinguishes_lost_tables_from_retired_tables(manager, 
         assert manager.clear_tunings()
     assert not manager.validate_unified_tunings(previous).is_valid
     assert not manager.validate_tunings(manager._as_benchmark_tunings(previous)).is_valid
+    adapter.benchmark_instance = None
+    assert not manager.validate_unified_tunings(current).is_valid
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(current)).is_valid
     adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
     assert manager.validate_unified_tunings(current).is_valid is (operation != "loss")
 

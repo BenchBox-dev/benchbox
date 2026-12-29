@@ -550,6 +550,8 @@ class TuningMetadataManager:
         return {table: settings for table, (_, settings) in self._tuned_table_states().items()}
 
     def _active_states(self, states: dict[str, tuple[int, str]]) -> dict[str, tuple[int, str]]:
+        if not self._benchmark_tables():
+            return states
         return {
             name: state
             for name, state in states.items()
@@ -697,9 +699,10 @@ class TuningMetadataManager:
             "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
             f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
             f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND state.tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
             f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
         )
-        reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
+        reset = ", ".join(self._format_literal(table) for table in sorted(reset_tables))
         retire = (
             f"UPDATE {qualified_name} SET table_name = '{self._REFRESH_STATE_TABLE}', tuning_type = 'discarded'"
             if self._platform_key() == "questdb"
@@ -707,8 +710,10 @@ class TuningMetadataManager:
         )
         forget = (
             f"{retire} WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_LOAD_LAYOUT}') "
-            f"AND column_name IN ({reset})"
+            f"AND ((tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
+            f"AND column_name IN ({reset}, '{self._ANY_TABLE_REFRESHED}')) OR "
+            f"(tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}' "
+            f"AND column_name IN ({reset}, '{self._ALL_TABLES_LOADED}')))"
         )
         return [
             name_the_refreshed_tables,
