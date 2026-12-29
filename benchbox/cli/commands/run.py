@@ -468,8 +468,8 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    if s.benchmark and normalize_benchmark_name(s.benchmark) == "tpcds_obt":
-        if s.table_format is None and (getattr(s, "file_layout", None) or s.compression is not None):
+    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
+        if s.table_format is None and s.compression is not None:
             s.table_format = TableFormatConfig()
         if s.table_format is not None and s.table_format.format == "parquet":
             s.compression = None
@@ -962,9 +962,9 @@ def _resolve_run_request(
         _apply_benchmark_default_scale(s)
         s.requested_compression = s.compression
         _resolve_table_format_compression(s)
-    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
+    _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
     _parse_queries_list(s)

@@ -73,6 +73,26 @@ def test_obt_parts_load_the_unsplit_table(tmp_path: Path) -> None:
     _assert_same_tables(plain, split, (table,))
 
 
+@pytest.mark.parametrize("codec", [(), ("--compression", "none")])
+def test_explicit_obt_dat_parts_remain_delimited(tmp_path: Path, codec: tuple[str, ...]) -> None:
+    if not native_datagen.supports_source_parts(native_datagen.load_benchbox_datagen()):
+        pytest.skip("This benchbox-datagen build does not split source files")
+
+    result = _invoke(
+        tmp_path,
+        "tpcds_obt",
+        "--benchmark-option",
+        "output_format=dat",
+        "--file-layout",
+        "parts=2",
+        *codec,
+    )
+    assert result.exit_code == 0, result.output
+    files = sorted(tmp_path.rglob("tpcds_sales_returns_obt.*.dat"))
+    assert [file.name for file in files] == [f"tpcds_sales_returns_obt.{index}.dat" for index in (1, 2)]
+    assert not list(tmp_path.rglob("tpcds_sales_returns_obt*.parquet"))
+
+
 @pytest.mark.parametrize("codec", ["none", "snappy", "gzip", "zstd"])
 @pytest.mark.parametrize("options", [(), ("--table-format", "parquet")])
 def test_obt_parts_use_the_requested_parquet_codec(tmp_path: Path, options: tuple[str, ...], codec: str) -> None:
