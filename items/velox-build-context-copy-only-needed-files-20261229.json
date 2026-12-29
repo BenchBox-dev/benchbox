@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "The Velox and LakeSail images build from the reduced copy and answer one query each through make uat-bring-up. docker/velox/Dockerfile runs COPY . /opt/benchbox, so it changes too; the Docker build on Linux still passes.",
+    "Record the file count and size of the copy before and after.",
+    "A copy left by a killed build is removed by the next build, and a copy in use by a running build is kept. Both cases have tests.",
+    "Fail: a file the image needs at run time is missing, or the copy moves to /tmp or /var/folders."
+  ],
+  "context": "Follow-up to finding F18 of the external Vector Search review and to mocker-upgrade-retire-local-workarounds-20261225.",
+  "description": "Problem: tests/uat/mocker_launch.py builds local images from a copy of the whole checkout under ~/.benchbox/build-contexts (18,072 files, 271 MiB on 2026-12-26). After a hard kill, the copy is removed by age (24 hours), not by checking whether its owner still runs.\nThe copy is still needed on mocker 0.9.10 with Apple container 1.1.0: a build under /tmp or /var/folders gets an empty context. The earlier \"invalid tar header\" fault did not recur in 12 full builds, but 0.7.2 also passed 3 of 3, so it is not proven fixed.\nOutcome: the staged copy holds only what docker/velox/Dockerfile and docker/lakesail/Dockerfile use, and an abandoned copy is removed when its owner is gone.",
+  "sessions": [
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T20:52:54Z",
+      "client": "reconcile",
+      "op": "create",
+      "op_id": "61acecc0b3fd45529b88fe49935e5d76",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    }
+  ]
+}
