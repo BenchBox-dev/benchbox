@@ -36,6 +36,7 @@ pytestmark = [
     pytest.mark.slow,
     pytest.mark.resource_heavy,
     pytest.mark.tpcdi,
+    pytest.mark.usefixtures("local_spark_gateway", "spark_runtime_environment"),
 ]
 
 SCALE = 0.01
@@ -85,11 +86,6 @@ MESSAGES = "SELECT count(*), max(CASE WHEN messagetype = 'PCR' THEN batchid END)
 WORKING_TABLE = re.compile(r"__(shadow|typed|declared|previous)\b", re.I)
 State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
-
-
-@pytest.fixture(autouse=True)
-def own_spark_environment(spark_runtime_environment):
-    return None
 
 
 def read_state(query: Query) -> State:

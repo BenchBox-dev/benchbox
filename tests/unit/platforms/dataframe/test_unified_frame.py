@@ -1076,6 +1076,7 @@ class TestFrameAggFacadeDataFusion:
 
 
 @pytest.mark.slow
+@pytest.mark.usefixtures("local_spark_gateway")
 class TestFrameAggIdiomsPySpark:
     @pytest.fixture(scope="class")
     def sframe(self, pyspark_test_environment):
