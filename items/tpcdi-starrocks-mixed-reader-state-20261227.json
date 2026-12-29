@@ -26,6 +26,16 @@
       "recorded_at": "2026-12-29T01:57:28Z",
       "session": "16ae8c5232d5444f966e498c2fbde915",
       "text": "With StarRocks #88425 still open and no verified fix, what disposition governs the existing 4.1.8 ranking, new publication and final TPC-DI sign-off?"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "answers": 2,
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:05:30Z",
+      "session": "16ae8c5232d5444f966e498c2fbde915",
+      "source": "Owner, TPC-DI workstream takeover decision form, 2026-12-28",
+      "text": "Retain existing StarRocks support and ranking with disclosure as a final exception for this closeout. Keep new publication barred until a verified fix."
     }
   ],
   "description": "The concurrent reader saw a state for one table that matches neither endpoint. Determine whether the count and max were read against different versions, or partial publication was visible. Establish the actual cause before changing SQL, adapter or contract. Preserve the old-or-new invariant, including during publication. Do not weaken the test or change accepted digests to hide the discrepancy.",
@@ -155,6 +165,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "30006bae40b5409f83d3f38a83f5598a",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T02:05:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "82be3bdfb86149c4b0f23d7c73523ab0",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
