@@ -50130,7 +50130,9 @@
     },
     "mocker-compose-up-wait-ignores-healthcheck-20261205": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "mocker-upgrade-retire-local-workarounds-20261225"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Local mocker compose bring-up reports OK before the stack is healthy"
