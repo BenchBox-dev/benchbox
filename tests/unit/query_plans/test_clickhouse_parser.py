@@ -112,6 +112,15 @@ class TestClickHouseProjections:
         rerun = text.replace(":: 1 ->", ":: 7 ->").replace("Parts: 1", "Parts: 4").replace("filter_12", "filter_98")
         assert compare_query_plans(original, parser.parse_explain_output("q", rerun)).plans_identical
 
+    def test_only_a_literal_change_keeps_the_literal_tolerant_signature(self, parser):
+        def signature(text):
+            root = parser.parse_explain_output("q", text).logical_root
+            return root.get_structural_signature(normalize_literals=True)
+
+        wider = CAPTURED_PROJECTION.replace("2_UInt8", "300_UInt16").replace("UInt8", "UInt16")
+        assert signature(wider) == signature(CAPTURED_PROJECTION)
+        assert signature(CAPTURED_PROJECTION.replace("multiply", "divide")) != signature(CAPTURED_PROJECTION)
+
 
 class TestClickHouseOperatorNormalization:
     def test_map_operator_type(self):

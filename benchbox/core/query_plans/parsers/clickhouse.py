@@ -76,6 +76,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")
     _COMPUTED_ACTION = re.compile(r"^(?:COLUMN|FUNCTION|ALIAS|ARRAY JOIN)\b")
     _ACTION_SLOT = re.compile(r" ::? \d+(?=[,)\s]|$)")
+    _ACTION_TYPE = re.compile(r"Const\(.*?\) -> | [A-Z]\w*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?$")
 
     def __init__(self):
         super().__init__("clickhouse")
@@ -203,7 +204,9 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
             kwargs["filter_expressions"] = filters
         if logical_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.FILTER):
             computed = [
-                cls._RUNTIME_FILTER_ID.sub("_runtime_filter", cls._ACTION_SLOT.sub("", action))
+                cls._RUNTIME_FILTER_ID.sub(
+                    "_runtime_filter", cls._ACTION_TYPE.sub("", cls._ACTION_SLOT.sub("", action))
+                )
                 for action in node["actions"]
                 if cls._COMPUTED_ACTION.match(action)
             ]
