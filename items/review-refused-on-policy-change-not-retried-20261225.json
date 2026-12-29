@@ -1,16 +1,16 @@
 {
   "acceptance": [
     "Recorded evidence of whether and when the sweep retries a head refused for a policy change.",
-    "A refused head gets exactly one new review with no manual dispatch (test in the repository that owns the sweep, plus one live run ID), or the documented delay is shown to cover it.",
+    "Controlled exercise in a disposable GitHub repository with the released workflow and wheel: a queued review is refused after a policy change without starting a model attempt; the sweep starts exactly one replacement for the same head with no manual action; the replacement uses the new policy; a second refusal starts no third run. Record run IDs, and list every difference from the released workflow.",
     "The original refusal still happens when the policy differs, and never counts as a pass (test).",
-    "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
+    "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed.",
+    "No production credential is copied to the disposable repository, and BenchBox policy is not changed for the exercise."
   ],
   "acceptance_met": [
     "Recorded evidence of whether and when the sweep retries a head refused for a policy change.",
     "The original refusal still happens when the policy differs, and never counts as a pass (test).",
     "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed."
   ],
-  "blocked_reason": "Waiting for the first naturally queued BenchBox policy-change refusal on 0.3.15 or later. Record the held run, the sweep and exactly one same-head automatic replacement without a manual request. Do not manufacture a policy change.",
   "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.\n\n26 Dec 2026: the sweep does not cover this refusal (cli.py _stateless_retry needs a failed or cancelled run, and a held run ends as success). Two holds on PR 5255 were on different heads, so one retry per head would have covered both.\n\n27 Dec: Theseus #214 shipped the one-replacement rule, refusal tests and same-head sweep tests (including sqlglot #282). BenchBox #5463 adopted it and updated docs/agent/merge-authority.md. A confirmed policy change leaves the gate pending and fails the job at Stop for a policy change; the next sweep retries once, unless a manual or active replacement already exists or the head changes. A second hold requires /review. No failed review-verdict runs since adoption at 16:00:38 UTC through 16:28 UTC, so no live proof yet.\n\n27 Dec 17:02 UTC: zero failed BenchBox review-verdict workflows since adoption at 16:00:38 UTC. A genuine confirmed refusal now fails the job. The release is installed and tested, but live proof of the next sweep dispatching a single replacement remains outstanding.",
   "decisions": [
     {
@@ -95,6 +95,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "80a502ad346b45b09c2d8bae448d8339",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:37:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b79cffc6a09946a09b20b94060426c27",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
