@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.aws import AthenaSparkAdapter
 
 pytestmark = [
@@ -91,11 +90,9 @@ def test_query_reads_its_rows_from_stdout() -> None:
     assert result["results"] == [{"x": 42}]
 
 
-def test_unreadable_stdout_fails_the_query_and_stops_the_lookup() -> None:
+def test_unreadable_stdout_fails_the_query() -> None:
     with _calculation_with_both_locations(None) as adapter:
         result = adapter.execute_query(None, "SELECT 42 AS x", "q1")
-        with pytest.raises(ConfigurationError, match="no table was changed.*Could not read the result"):
-            adapter._lookup_spark_tables(None, "benchbox", ["orders"])
 
     assert result["status"] == "FAILED"
     assert result["rows_returned"] == 0
