@@ -27458,6 +27458,15 @@
       "status": "open",
       "title": "Release benchbox-datagen 0.5.0 with decimal NYC Taxi money and adopt it in 0.6.1"
     },
+    "adopt-datagen-source-file-parts-20261229": {
+      "claim": null,
+      "needs": [
+        "adopt-benchbox-datagen-0-4-12-20261228"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Release benchbox-datagen with source file parts (#125) and adopt it in BenchBox"
+    },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
       "claim": null,
       "needs": [],

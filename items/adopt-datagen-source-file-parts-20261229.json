@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A benchbox-datagen version newer than 0.5.0 that contains 8e66dd0e0c is on PyPI; its version and wheel hash are recorded here.",
+    "The BenchBox dependency range and both locks require that version, and output contracts pass with unsplit hashes unchanged.",
+    "With the PyPI wheel, TPC-DS OBT with parts above 1 generates and loads in DuckDB with the same schema and rows, duplicates included, as unsplit output.",
+    "With the PyPI wheel, TPC-DI at scale factor 3 with parts above 1 matches unsplit output in ordered bytes, schemas, counts and loaded rows for all six split files. This also repeats the SF3 comparison that was not rerun after the last #5550 discovery changes.",
+    "The adoption pull request is merged with required CI, hosted review and a changelog fragment naming the required generator version."
+  ],
+  "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.",
+  "description": "## Problem\nBenchBox #5550 (a4b757e728) lets `--file-layout parts=N` split TPC-DS OBT output and the large TPC-DI Batch1 files while they are generated. It needs `write_source_files(parts=...)` from benchbox-datagen #125 (8e66dd0e0c). That commit is one after the v0.5.0 tag, so the published 0.5.0 wheel does not have it. The generator's main branch still calls itself 0.5.0, so a local build and the published wheel report the same version.\n\nWith the published wheel today, TPC-DS OBT refuses parts above 1 with an error, and TPC-DI does not ask the generator to split its files. No released wheel gives users the feature.\n\n## Outcome\nA published benchbox-datagen version newer than 0.5.0 contains #125, and BenchBox requires and locks it.\n\n## Change\n- Library: raise the version and release with that repository's own release process.\n- BenchBox: update the dependency range, both locks and the output contracts, following the 0.5.0 adoption (#5548).\n\n## Decision gate\nPublishing the package and choosing the BenchBox release that adopts it need the release owner's approval.\n\n## Guardrails\nDo not move or republish the v0.5.0 tag. Keep the default unsplit output and its hashes unchanged. No tolerance, limit or skip changes to pass.\n\n## Verification rubric\nPass: the checks run on the wheel installed from PyPI. Fail: they run on a local build that also reports 0.5.0.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-datagen/pull/125",
+    "https://github.com/BenchBox-dev/benchbox/pull/5550",
+    "https://github.com/BenchBox-dev/benchbox/pull/5550#issuecomment-8181424339"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T13:08:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "ff12d092d0a346909b684d90c66fbf7f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
