@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "An upstream issue with a minimal reproduction (two Parquet files with different shredding of one Variant column) is filed after owner approval, or an existing one is linked here.",
-    "When a datafusion-variant release reads mixed shredding: the pin is bumped, the gap ValueError is removed, DataFusion validates all 20 queries on the mixed layout against the oracle, and the README, site page and a changelog fragment say so.",
+    "When a datafusion-variant release reads mixed shredding: the pin is bumped, the gap ValueError is removed, DataFusion validates all 20 queries on the mixed layout against the oracle, and the site guide (docs/benchmarks/semi-structured.md in benchbox-site) and a changelog fragment say so.",
     "Until then, a test pins the named ValueError on the mixed layout."
   ],
   "context": "Related: benchbox-site tracker item parquet-variant-post-measurements-v061 (blog post 28) must keep any DataFusion mixed-layout claim consistent with this item.",
@@ -40,6 +40,14 @@
       "op": "update",
       "op_id": "55ea49a4577f4b5f84aa97b4a4f1dd71",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T23:26:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "124054fc702adac89a60c024cf125f3c",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
