@@ -54,10 +54,9 @@ class StarRocksAdapter(
         if config.get("database"):
             adapter_config["database"] = config["database"]
         elif config.get("benchmark") and config.get("scale_factor") is not None:
-            from benchbox.utils.scale_factor import format_benchmark_name
+            from benchbox.utils.database_naming import server_database_name
 
-            benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-            adapter_config["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+            adapter_config["database"] = server_database_name(config)
 
         for key in [
             "tuning_config",

@@ -6,9 +6,15 @@ import hashlib
 import re
 from typing import Any, Optional
 
-from benchbox.utils.scale_factor import format_scale_factor
+from benchbox.utils.scale_factor import format_benchmark_name, format_scale_factor
 
 QUALIFICATION_DATABASE_SUFFIX = "_qualification"
+
+
+def server_database_name(config: dict[str, Any]) -> str:
+    benchmark = config.get("run_benchmark_name") or config["benchmark"]
+    name = format_benchmark_name(benchmark, config["scale_factor"])
+    return f"benchbox_{name}".lower().replace("-", "_")
 
 
 def _tuning_config_to_dict(tuning_config: Optional[Any]) -> Optional[dict[str, Any]]:
