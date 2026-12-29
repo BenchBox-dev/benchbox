@@ -743,7 +743,7 @@ def resolve_table_source(source_dir: Path, table_name: str) -> tuple[str, list[P
 
 
 def resolve_table_source_with_entries(
-    source_dir: Path, table_name: str
+    source_dir: Path, table_name: str, *, expected_scale: float | None = None
 ) -> tuple[str, list[Path], list[dict[str, Any]]] | None:
     source_root = source_dir.resolve()
     manifest_path = source_root / MANIFEST_FILENAME
@@ -755,6 +755,10 @@ def resolve_table_source_with_entries(
         return _discover_table_source(source_root, table_name)
     if not isinstance(manifest, dict) or not isinstance(manifest.get("tables"), dict):
         raise ValueError(f"Invalid table inventory in {manifest_path}")
+    if expected_scale is not None:
+        scale = manifest.get("scale_factor")
+        if isinstance(scale, bool) or scale != expected_scale:
+            raise ValueError(f"Expected {table_name} scale factor {expected_scale}, found {scale!r} in {manifest_path}")
     formats = _recorded_table_formats(manifest, table_name)
     if formats:
         for fmt in ("tbl", "parquet", "delta", "iceberg"):

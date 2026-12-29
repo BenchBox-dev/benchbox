@@ -339,7 +339,7 @@ def test_malformed_orders_manifest_disables_bulk_read_and_preparation(tmp_path, 
     source = tmp_path / "orders.tbl"
     source.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
     gen.generate_bulk_load_files()
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps({"tables": tables}))
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps({"scale_factor": 0.01, "tables": tables}))
     dependency = ["csv_small_1k.csv"]
     assert gen.unverified_bulk_load_dependencies(dependency) == dependency
     gen.ensure_bulk_load_files()

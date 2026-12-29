@@ -32,10 +32,10 @@ def test_broken_manifest_never_authorizes_discovered_orders(tmp_path, monkeypatc
         generator.generate_bulk_load_files()
 
 
-def _write_manifest(root, entries, *, legacy):
+def _write_manifest(root, entries, *, legacy, scale=0.01):
     table = entries if legacy else {"formats": {"tbl": entries}}
     (root / MANIFEST_FILENAME).write_text(
-        json.dumps({"benchmark": "tpch", "scale_factor": 0.01, "tables": {"orders": table}}), encoding="utf-8"
+        json.dumps({"benchmark": "tpch", "scale_factor": scale, "tables": {"orders": table}}), encoding="utf-8"
     )
 
 
@@ -74,6 +74,45 @@ def test_bulk_orders_refuse_same_size_substitution(tmp_path: Path, legacy: bool,
     with pytest.raises(ValueError, match="Orders source changed since generation"):
         generator.generate_bulk_load_files()
     assert hashed_orders == 2
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_capped_orders_cannot_be_relabelled_as_a_larger_scale(tmp_path: Path, legacy: bool):
+    generator = WritePrimitivesDataGenerator(scale_factor=10, output_dir=tmp_path, quiet=True)
+    orders = tmp_path / "orders.tbl"
+    orders.write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n")
+    entry = {
+        "path": orders.name,
+        "size_bytes": orders.stat().st_size,
+        "sha256": hashlib.sha256(orders.read_bytes()).hexdigest(),
+    }
+    _write_manifest(tmp_path, [entry], legacy=legacy, scale=1)
+    with pytest.raises(ValueError, match="Expected orders scale factor 10"):
+        generator.generate_bulk_load_files()
+    assert not generator.check_bulk_load_files_exist()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_recorded_scale_and_size_must_match_for_reuse_and_regeneration(tmp_path: Path, legacy: bool):
+    generator = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    orders = tmp_path / "orders.tbl"
+    original = b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000
+    orders.write_bytes(original)
+    entry = {"path": orders.name, "row_count": 15_000, "size_bytes": len(original)}
+    _write_manifest(tmp_path, [entry], legacy=legacy)
+    generator.generate_bulk_load_files()
+    assert generator.check_bulk_load_files_exist()
+
+    _write_manifest(tmp_path, [entry], legacy=legacy, scale=1)
+    assert not generator.check_bulk_load_files_exist()
+    with pytest.raises(ValueError, match="Expected orders scale factor"):
+        generator.generate_bulk_load_files()
+
+    _write_manifest(tmp_path, [entry], legacy=legacy)
+    orders.write_bytes(original.replace(b"comment", b"longer comment"))
+    assert not generator.check_bulk_load_files_exist()
+    with pytest.raises(ValueError, match="Orders source size changed"):
+        generator.generate_bulk_load_files()
 
 
 def test_legacy_orders_without_digest_select_recorded_shards(tmp_path: Path):

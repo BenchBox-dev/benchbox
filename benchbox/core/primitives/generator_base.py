@@ -38,6 +38,7 @@ from benchbox.utils.datagen_manifest import (
     ManifestTableEntry,
     _tree_digest,
     _tree_files,
+    compute_entry_size,
     file_sha256,
     get_table_files,
     read_source_generator,
@@ -859,7 +860,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
     def _orders_input(self) -> tuple[tuple[str, list[Path]], str]:
         root = Path(str(self.source_dir)).resolve()
-        resolved = resolve_table_source_with_entries(root, "orders")
+        resolved = resolve_table_source_with_entries(root, "orders", expected_scale=self.scale_factor)
         if resolved is None:
             raise ValueError("No TPC-H orders data files found for bulk generation")
         fmt, paths, entries = resolved
@@ -868,11 +869,14 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if fmt in {"delta", "iceberg"}
             else paths
         )
-        expected = {
-            path: recorded
-            for path, entry in zip(paths, entries, strict=False)
-            if (recorded := recorded_sha256(entry)) is not None
-        }
+        expected = {}
+        for path, entry in zip(paths, entries, strict=False):
+            if recorded := recorded_sha256(entry):
+                expected[path] = recorded
+            elif "size_bytes" in entry:
+                size = entry["size_bytes"]
+                if type(size) is not int or size != compute_entry_size(path):
+                    raise ValueError(f"Orders source size changed since generation: {path}")
         trees = {path: _tree_files(path) for path in expected} if fmt in {"delta", "iceberg"} else {}
         self._fingerprint_orders(root, fmt, members, trees)
         digests = self._orders_member_digests
