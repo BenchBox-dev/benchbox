@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -218,11 +219,21 @@ class TestExecuteQuery:
         }
 
         mock_s3 = MagicMock()
-        json_lines = "\n".join(json.dumps(r) for r in results)
-        mock_body = MagicMock()
-        mock_body.read.return_value = json_lines.encode("utf-8")
-        mock_s3.list_objects_v2.return_value = {"Contents": [{"Key": "benchbox-data/results/jr-abc123/part-0.json"}]}
-        mock_s3.get_object.return_value = {"Body": mock_body}
+        prefix = "benchbox-data/results/jr-abc123/"
+        rows = "\n".join(json.dumps(r) for r in results).encode()
+        mock_s3.list_objects_v2.return_value = {
+            "Contents": [
+                {"Key": prefix + "_BENCHBOX_COMPLETE"},
+                {"Key": prefix + "part-0.json", "Size": len(rows)},
+            ],
+        }
+        objects = {
+            prefix + "part-0.json": rows,
+            prefix + "_BENCHBOX_COMPLETE": json.dumps(
+                {"columns": list(results[0]), "parts": {"part-0.json": len(rows)}}
+            ).encode(),
+        }
+        mock_s3.get_object.side_effect = lambda Bucket, Key: {"Body": BytesIO(objects[Key])}
 
         return mock_glue, mock_s3
 
@@ -277,21 +288,29 @@ class TestEnsureJobExists:
         result = adapter._ensure_job_exists()
         assert result == "existing-job"
 
-    def test_creates_job_when_not_set(self) -> None:
+    def test_create_job_request_matches_glue_service_model(self) -> None:
+        session = pytest.importorskip("botocore.session")
+        from botocore.validate import validate_parameters
+
         adapter = _adapter()
-        adapter._job_name = None
+        adapter.max_concurrent_runs = 3
+        model = session.get_session().get_service_model("glue").operation_model("CreateJob")
+        s3 = MagicMock()
 
-        mock_glue = MagicMock()
+        def create_job(**request):
+            validate_parameters(request, model.input_shape)
+            assert request["ExecutionProperty"] == {"MaxConcurrentRuns": 3}
+            upload = s3.put_object.call_args.kwargs
+            assert request["Command"]["ScriptLocation"] == f"s3://{upload['Bucket']}/{upload['Key']}"
 
+        glue = SimpleNamespace(create_job=MagicMock(side_effect=create_job))
         with (
-            patch.object(adapter, "_get_glue_client", return_value=mock_glue),
+            patch.object(adapter, "_get_glue_client", return_value=glue),
+            patch.object(adapter, "_get_s3_client", return_value=s3),
         ):
             job_name = adapter._ensure_job_exists()
 
-        assert job_name is not None
-        assert "benchbox" in job_name
-        mock_glue.create_job.assert_called_once()
-        assert adapter._job_name == job_name
+        assert glue.create_job.call_args.kwargs["Name"] == job_name
 
     def test_handles_already_exists_exception(self) -> None:
         adapter = _adapter()
@@ -440,34 +459,72 @@ class TestRetrieveResults:
         adapter = _adapter()
         mock_s3 = MagicMock()
 
-        rows = [{"a": 1}, {"a": 2}]
-        content = "\n".join(json.dumps(r) for r in rows)
-        mock_body = MagicMock()
-        mock_body.read.return_value = content.encode("utf-8")
-
-        mock_s3.list_objects_v2.return_value = {
-            "Contents": [
-                {"Key": "benchbox-data/results/jr-001/part-0.json"},
-                {"Key": "benchbox-data/results/jr-001/_SUCCESS"},
-            ]
-        }
-        mock_s3.get_object.return_value = {"Body": mock_body}
+        prefix = "benchbox-data/results/jr-001/"
+        mock_s3.list_objects_v2.side_effect = [
+            {
+                "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}],
+                "IsTruncated": True,
+                "NextContinuationToken": "next",
+            },
+            {"Contents": [{"Key": prefix + "part-0.json", "Size": 16}, {"Key": prefix + "_SUCCESS"}]},
+        ]
+        mock_s3.get_object.side_effect = [
+            {"Body": BytesIO(b'{"columns":["a"],"parts":{"part-0.json":16}}')},
+            {"Body": BytesIO(b'{"a":1}\n{"a":2}\n')},
+        ]
 
         with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
             results = adapter._retrieve_results("jr-001")
 
-        assert results == rows
-        assert mock_s3.get_object.call_count == 1
+        assert results == [{"a": 1}, {"a": 2}]
+        assert mock_s3.list_objects_v2.call_args.kwargs["ContinuationToken"] == "next"
 
-    def test_returns_empty_list_when_no_contents(self) -> None:
+    def test_returns_empty_list_for_completed_command_or_empty_rows(self) -> None:
         adapter = _adapter()
         mock_s3 = MagicMock()
-        mock_s3.list_objects_v2.return_value = {}
+        mock_s3.list_objects_v2.return_value = {
+            "Contents": [{"Key": "benchbox-data/results/jr-empty/_BENCHBOX_COMPLETE"}],
+        }
+        mock_s3.get_object.return_value = {"Body": BytesIO(b'{"columns":[],"parts":{}}')}
 
         with patch.object(adapter, "_get_s3_client", return_value=mock_s3):
             results = adapter._retrieve_results("jr-empty")
 
         assert results == []
+
+    @pytest.mark.parametrize("case", ["missing", "list-denied", "short-read"])
+    def test_rejects_incomplete_results(self, case) -> None:
+        adapter = _adapter()
+        mock_s3 = MagicMock()
+        prefix = "benchbox-data/results/jr-001/"
+        if case == "list-denied":
+            mock_s3.list_objects_v2.side_effect = [
+                {
+                    "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}],
+                    "IsTruncated": True,
+                    "NextContinuationToken": "next",
+                },
+                PermissionError("listing denied"),
+            ]
+            error = (PermissionError, "listing denied")
+        elif case == "short-read":
+            mock_s3.list_objects_v2.return_value = {
+                "Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}, {"Key": prefix + "part.json", "Size": 16}],
+            }
+            mock_s3.get_object.side_effect = [
+                {"Body": BytesIO(b'{"columns":["a"],"parts":{"part.json":16}}')},
+                {"Body": BytesIO(b'{"a":1}\n')},
+            ]
+            error = (RuntimeError, "Incomplete Spark result file ")
+        else:
+            mock_s3.list_objects_v2.return_value = {}
+            error = (RuntimeError, "Missing Spark result completion receipt")
+
+        with (
+            patch.object(adapter, "_get_s3_client", return_value=mock_s3),
+            pytest.raises(error[0], match=error[1]),
+        ):
+            adapter._retrieve_results("jr-001")
 
 
 class TestApplyTuning:
@@ -524,18 +581,33 @@ class TestGlueJobStatusExtra:
 
 
 class TestS3PrefixFallback:
-    def test_s3_staging_dir_without_path_uses_default_prefix(self) -> None:
+    @pytest.mark.parametrize("root", ["s3://my-bucket", "s3://my-bucket/", "s3://my-bucket///"])
+    def test_s3_staging_dir_without_path_uses_default_prefix(self, root: str) -> None:
         from benchbox.platforms.aws import AWSGlueAdapter
 
         with patch("benchbox.platforms.aws.glue_adapter.CloudSparkStaging") as mock_staging:
             mock_staging.from_uri.return_value = MagicMock()
             adapter = AWSGlueAdapter(
-                s3_staging_dir="s3://my-bucket",
+                s3_staging_dir=root,
                 job_role="arn:aws:iam::123456789012:role/GlueRole",
             )
 
-        assert adapter.s3_bucket == "my-bucket"
-        assert adapter.s3_prefix == "benchbox-data"
+        s3 = MagicMock()
+        glue = MagicMock()
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=glue),
+            patch.object(adapter, "_get_s3_client", return_value=s3),
+        ):
+            adapter._ensure_job_exists()
+            prefix = "benchbox-data/results/run/"
+            s3.list_objects_v2.return_value = {"Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}]}
+            s3.get_object.return_value = {"Body": BytesIO(b'{"columns":[],"parts":{}}')}
+            assert adapter._retrieve_results("run") == []
+        request = glue.create_job.call_args.kwargs
+        assert request["Command"]["ScriptLocation"] == "s3://my-bucket/benchbox-data/scripts/benchbox_query_runner.py"
+        assert request["DefaultArguments"]["--output_path"] == "s3://my-bucket/benchbox-data/results/"
+        assert request["DefaultArguments"]["--TempDir"] == "s3://my-bucket/benchbox-data/temp/"
+        assert s3.list_objects_v2.call_args.kwargs["Prefix"] == prefix
 
 
 class TestRegionAlias:
