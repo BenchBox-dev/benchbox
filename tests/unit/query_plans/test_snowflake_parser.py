@@ -106,9 +106,8 @@ def _single_node(operation: str, expressions: list[str]) -> str:
 
 
 class TestSnowflakeParserOperatorExpressions:
-    @pytest.mark.parametrize(
-        ("operation", "expressions", "changes"),
-        [
+    def test_each_printed_change_alters_the_fingerprint(self, parser):
+        for operation, expressions, changes in (
             (
                 "Aggregate",
                 ["aggExprs: [SUM(T.A), COUNT(T.B)]", "groupKeys: [T.K, T.L]"],
@@ -131,19 +130,16 @@ class TestSnowflakeParserOperatorExpressions:
                 ["SUM(T.A) OVER (PARTITION BY T.K ORDER BY T.B ASC NULLS LAST)"],
                 [("SUM", "AVG"), ("T.K", "T.L"), ("ASC", "DESC")],
             ),
-        ],
-    )
-    def test_each_printed_change_alters_the_fingerprint(self, parser, operation, expressions, changes):
-        payload = _single_node(operation, expressions)
-        first = parser.parse_explain_output("q", payload).plan_fingerprint
-        assert parser.parse_explain_output("q", payload).plan_fingerprint == first
-        for old, new in changes:
-            changed = parser.parse_explain_output("q", payload.replace(old, new, 1))
-            assert changed.plan_fingerprint != first, (old, new)
+        ):
+            payload = _single_node(operation, expressions)
+            first = parser.parse_explain_output("q", payload).plan_fingerprint
+            assert parser.parse_explain_output("q", payload).plan_fingerprint == first, operation
+            for old, new in changes:
+                changed = parser.parse_explain_output("q", payload.replace(old, new, 1))
+                assert changed.plan_fingerprint != first, (operation, old, new)
 
-    @pytest.mark.parametrize(
-        ("operation", "expressions"),
-        [
+    def test_insufficient_expressions_are_refused(self, parser):
+        for operation, expressions in (
             ("Aggregate", []),
             ("Aggregate", ["T.A"]),
             ("Sort", ["sortKey: [T.A]"]),
@@ -155,10 +151,9 @@ class TestSnowflakeParserOperatorExpressions:
             ("Limit", []),
             ("Limit", ["10 rows"]),
             ("WindowFunction", ["T.A"]),
-        ],
-    )
-    def test_insufficient_expressions_are_refused(self, parser, operation, expressions):
-        assert parser.parse_explain_output("q", _single_node(operation, expressions)) is None
+        ):
+            plan = parser.parse_explain_output("q", _single_node(operation, expressions))
+            assert plan is None, (operation, expressions)
 
 
 class TestSnowflakeParserMultipleRoots:

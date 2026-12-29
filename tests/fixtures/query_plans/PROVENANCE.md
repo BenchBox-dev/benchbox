@@ -32,9 +32,10 @@ fixture, not the engine's current release or every field it can print.
 | SQL | `lakesail` | Recorded TPC-H SQL plans Q1–22. Q8 needed retained operator details to interpret truncated text. |
 | SQL | `velox` | Recorded Spark Connect probe and partial native plans. The complete probe did not show a native operator. |
 | SQL | `pg-mooncake` | Local PostgreSQL 18 and pg_mooncake 0.2.0 produced 14 `DuckDBScan` plans from three mirrored tables. This does not qualify standalone pg_duckdb. |
-| SQL | `citus`, `pg-duckdb` | Citus and historical pg_duckdb wrapper replays below check refusal. No live worker or standalone pg_duckdb verification. |
+| SQL | `pg-duckdb` | Local PostgreSQL 18.1 with pg_duckdb 1.1.0 on 2026-12-29. Filter, grouping, `HAVING`, join and limit queries, with and without `ANALYZE`: all 10 repeats matched and all 10 changed queries differed. The historical wrapper replay below checks refusal. |
+| SQL | `citus` | Local single node, PostgreSQL 17.6 with Citus 13.2-1 under amd64 emulation, on 2026-12-29. The same 10 cases were captured and refused as not comparable, because Citus prints one worker task by default. No multi-node verification; `citus.explain_all_tasks` is untested. |
 | SQL | `athena`, `clickhouse-cloud`, `firebolt`, `redshift`, `snowflake`, `synapse` | Published examples replayed offline. Current driver coverage and independent one-change pairs remain unverified. |
-| SQL | `fabric_dw` | Constructed text case only. Warehouse XML output does not verify the adapter's text command. |
+| SQL | `fabric_dw` | Constructed text cases only. Warehouse XML output does not verify the adapter's text command. |
 | SQL | `paradedb`, `timescaledb` | Offline replays below. A custom scan without visible child steps cannot establish equality. No current live adapter verification. |
 | SQL | `motherduck`, `starburst`, `clickhouse` (deprecated), `databricks`, `databricks-df` | Unverified routes. Neither parser reuse nor a different execution mode establishes support. |
 | SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |

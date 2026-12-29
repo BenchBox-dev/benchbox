@@ -134,11 +134,9 @@ class TestBigQueryParserLimitSteps:
             changed = parser.parse_explain_output("q", _limit_stage(substeps))
             assert changed.plan_fingerprint != base.plan_fingerprint
 
-    @pytest.mark.parametrize(
-        "substeps", [[], ["$1"], ["LIMIT @n"], ["LIMIT 10", "WITH TIES"], ["10", "11"], ["OFFSET 5"]]
-    )
-    def test_insufficient_step_text_is_refused(self, parser, substeps):
-        assert parser.parse_explain_output("q", _limit_stage(substeps)) is None
+    def test_insufficient_step_text_is_refused(self, parser):
+        for substeps in ([], ["$1"], ["LIMIT @n"], ["LIMIT 10", "WITH TIES"], ["10", "11"], ["OFFSET 5"]):
+            assert parser.parse_explain_output("q", _limit_stage(substeps)) is None, substeps
 
 
 class TestBigQueryParserErrorHandling:
