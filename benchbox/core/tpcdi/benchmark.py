@@ -322,13 +322,19 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def skip_dataframe_data_loading(self) -> bool:
         return True
 
-    def _refuse_an_older_server(self) -> None:
-        from packaging.version import Version
+    def _check_server_version(self, profile: TPCDIPlatformProfile) -> None:
+        from packaging.version import InvalidVersion, Version
 
         from benchbox.core.run_service import RunRefusedError
 
-        profile, found = self._profile, self._server_version
-        if profile is None or found is None or Version(found) >= Version(profile.qualified_version):
+        found = self._server_version
+        try:
+            actual = Version(found or "")
+        except InvalidVersion as error:
+            raise RunRefusedError(
+                f"Cannot verify the TPC-DI server version for {profile.platform}: {found!r}"
+            ) from error
+        if actual >= Version(profile.qualified_version):
             return
         raise RunRefusedError(
             f"TPC-DI on {profile.platform} needs server version {profile.qualified_version} or newer; found {found}. "
@@ -350,7 +356,6 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         _ = (benchmark_config, query_filter, monitor, run_options)
         server_version = getattr(adapter, "server_version", None)
         self._server_version = server_version() if server_version else None
-        self._refuse_an_older_server()
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
@@ -380,6 +385,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        if profile.server_engine:
+            self._check_server_version(profile)
         self._profile = profile
         self._measured_phases = None
         self._power_evidence = None
