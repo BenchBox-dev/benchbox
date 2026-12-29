@@ -19,6 +19,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Joe Harris, native data generation session, choice dialogs (forms 1 and 2), 2026-12-28",
       "text": "Deliver this item as part of the native data generation work, after the 0.6.1 items. It may merge when it is ready."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:17:38Z",
+      "session": "624ffc2b23294aeaaae6413a0aea32cc",
+      "source": "Joe Harris, 2026-12-29, answer to a question asked by session 82420, relayed by that session",
+      "text": "New tests while the fast tier is over its ceiling: \"Put new tests in medium for both (recommended)\", with the note \"very short tests should still live in fast, move the longest others to medium\". \"Both\" means #5556 and the UAT naming fix."
     }
   ],
   "description": "Found in the platform sweep of 2026-12-26 and left out of the main fix because each is narrow.\n1. A refresh or maintenance run on a user's own complete database creates benchbox_tuning_metadata there (record_refresh_applied, base/tuning_config.py:192), which then counts as the BenchBox marker. On Snowflake a later run of another benchmark without --force dropped the user's customer table. Develop loses it too.\n2. Trino and Presto on memory and hive catalogs reject NOT NULL, so the marker cannot be written and an interrupted load needs --force. BenchBox already strips NOT NULL from benchmark tables there (presto_trino_adapter_base.py:493).\n3. ClickHouse Cloud and Firebolt Cloud drop the database but never create it again, so the rerun cannot connect.\n\n## Decision gates\n- Each remaining point is reproduced first. A point already fixed on develop is closed with the PR that fixed it.\n- Any point that could delete user data ships on its own, first.\n\n## Verification rubric\nPass: each point has a test that failed before its fix, or a link proving it was already fixed. Fail: several unrelated points land in one pull request, or a point is closed without evidence.",
@@ -542,6 +551,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c76815b24c0d4e4f8e946a1193d15c6d",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T16:17:38Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "639fcb1779b74b51b1662bd8e7b9ecb6",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
