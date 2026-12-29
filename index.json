@@ -58229,7 +58229,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Restore release canary after #5488 without losing coverage"
     },
     "release-canary-green-after-0-5-0": {
