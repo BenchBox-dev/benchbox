@@ -34,7 +34,11 @@ from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import decimal_text_pattern, dialect_preserves_empty_strings
+from benchbox.platforms.dataframe.shared_loading import (
+    decimal_arrow_types,
+    decimal_text_pattern,
+    dialect_preserves_empty_strings,
+)
 from benchbox.platforms.polars_compat import (
     ENGINE_AFFINITY_KEY,
     active_runtime,
@@ -315,9 +319,9 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
-        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> PolarsLazyDF:
-        decimal_columns = decimal_columns or {}
+        decimal_columns = decimal_arrow_types(column_types or {})
         scan_kwargs: dict[str, Any] = {
             "separator": delimiter,
             "has_header": has_header,
