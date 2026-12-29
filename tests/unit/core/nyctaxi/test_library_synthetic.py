@@ -81,6 +81,41 @@ def test_grouped_tips_match_sql_with_decimal_parquet_and_invalid_fares(tmp_path)
             assert expected[3] == pytest.approx(15.05, abs=1e-13)
 
 
+def test_grouped_trip_summaries_retain_fractional_cents(tmp_path, subtests):
+    from benchbox.core.nyctaxi.dataframe_queries import get_nyctaxi_query
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    path = tmp_path / "trips.parquet"
+    money = pa.decimal128(10, 2)
+    trips = pa.table(
+        {
+            "pickup_datetime": [datetime(2019, 1, 3)] * 3,
+            "pickup_location_id": [132] * 3,
+            "dropoff_location_id": [2] * 3,
+            "vendor_id": [1] * 3,
+            "rate_code_id": [2] * 3,
+            "trip_distance": [1.5, 2.5, 3.5],
+            "total_amount": pa.array([Decimal("10.00"), Decimal("10.01"), None], type=money),
+            "tip_amount": pa.array([Decimal("0.01"), None, Decimal("0.02")], type=money),
+        }
+    )
+    pq.write_table(trips, path)
+    ctx = PandasDataFrameAdapter().create_context()
+    ctx.register_table("trips", pd.read_parquet(path, dtype_backend="pyarrow"))
+    zones = pd.DataFrame({"location_id": [132, 2], "zone": ["JFK", "Bay"], "borough": ["Queens", "Queens"]})
+    ctx.register_table("taxi_zones", zones)
+    for query in ("Q7", "Q8", "Q16", "Q17", "Q18", "Q24"):
+        with subtests.test(query=query):
+            row = get_nyctaxi_query(query).pandas_impl(ctx).iloc[0]
+            assert row["pickup_count" if query == "Q24" else "trip_count"] == 3
+            if query != "Q8":
+                assert row.avg_fare == Decimal("10.005")
+            if query in {"Q8", "Q17", "Q18"}:
+                assert row.avg_tip == Decimal("0.015")
+            if query in {"Q8", "Q16", "Q18", "Q24"}:
+                assert row.total_revenue == Decimal("20.01")
+
+
 @pytest.mark.parametrize("in_window", [True, False])
 def test_taxi_daily_summary_keeps_fractional_cents_from_parquet(tmp_path, in_window):
     import duckdb

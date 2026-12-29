@@ -93,12 +93,8 @@ def _pandas_trip_summary(ctx: DataFrameContext, query_id: str, end: str, group_c
     if tip:
         aggs["avg_tip"] = ("tip_amount", "mean")
     aggs["total_revenue"] = ("total_amount", "sum")
-    return (
-        _pandas_window(ctx, query_id, "2019-01-01", end)
-        .groupby([group_col], as_index=False, dropna=False)
-        .agg(**aggs)
-        .sort_values("trip_count", ascending=False)
-    )
+    trips = _pandas_window(ctx, query_id, "2019-01-01", end)
+    return _pandas_group(trips, [group_col], **aggs).sort_values("trip_count", ascending=False)
 
 
 def _expr_extra(name: str) -> Any:
@@ -281,18 +277,21 @@ def _sort_pandas(frame: Any, sort: str, desc: str) -> Any:
     )
 
 
-def _pandas_group(frame: Any, group: str, aggs: str) -> Any:
-    spec = _parse_aggs(aggs)
-    counts = {}
-    for name, (column, operation) in list(spec.items()):
+def _pandas_group(frame: Any, group: list[str], **spec: tuple[str, str]) -> Any:
+    means = {}
+    for name, (column, operation) in spec.items():
         if operation == "mean" and column in {"tip_amount", "total_amount"} and is_decimal(frame[column]):
-            spec[name] = (column, "sum")
-            counts[name] = f"__count_{name}"
-            spec[counts[name]] = (column, "count")
-    result = frame.groupby(_items(group), as_index=False, dropna=False).agg(**spec)
-    for name, count in counts.items():
-        n = result.pop(count)
-        result[name] = result[name] / n.where(n.gt(0))
+            total = next((key for key, agg in spec.items() if agg == (column, "sum")), None)
+            means[name] = (column, total or f"__sum_{name}")
+            spec[name] = (column, "count")
+    for column, total in means.values():
+        spec.setdefault(total, (column, "sum"))
+    result = frame.groupby(group, as_index=False, dropna=False).agg(**spec)
+    for name, (_, total) in means.items():
+        count = result[name]
+        result[name] = result[total] / count.where(count.gt(0))
+        if total == f"__sum_{name}":
+            result = result.drop(columns=[total])
     return result
 
 
@@ -307,7 +306,7 @@ def _make_group_query(row: list[str]) -> tuple[Any, Any]:
 
     def pandas_impl(ctx: DataFrameContext) -> Any:
         frame = _pandas_window(ctx, qid, start, end, copy=True, extra=_pandas_extra(extra) if extra else None)
-        frame = _pandas_group(_pandas_derive(frame, derives), group, aggs)
+        frame = _pandas_group(_pandas_derive(frame, derives), _items(group), **_parse_aggs(aggs))
         frame = _sort_pandas(frame, sort, desc)
         return frame.head(int(limit)) if limit else frame
 
@@ -398,20 +397,14 @@ def q7_pandas_impl(ctx: DataFrameContext) -> Any:
         how="left",
         suffixes=("", "_dz"),
     )
-    return (
-        merged.groupby(
-            ["pickup_location_id", "pickup_zone", "dropoff_location_id", "dropoff_zone"],
-            as_index=False,
-            dropna=False,
-        )
-        .agg(
-            trip_count=("pickup_location_id", "count"),
-            avg_distance=("trip_distance", "mean"),
-            avg_fare=("total_amount", "mean"),
-        )
-        .sort_values("trip_count", ascending=False)
-        .head(50)
+    routes = _pandas_group(
+        merged,
+        ["pickup_location_id", "pickup_zone", "dropoff_location_id", "dropoff_zone"],
+        trip_count=("pickup_location_id", "count"),
+        avg_distance=("trip_distance", "mean"),
+        avg_fare=("total_amount", "mean"),
     )
+    return routes.sort_values("trip_count", ascending=False).head(50)
 
 
 def q8_expression_impl(ctx: DataFrameContext) -> Any:
@@ -435,16 +428,14 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
         ctx.get_table("taxi_zones"), left_on="pickup_location_id", right_on="location_id", how="left"
     )
     merged = merged[merged["borough"].notnull()]
-    return (
-        merged.groupby(["borough"], as_index=False, dropna=False)
-        .agg(
-            trip_count=("borough", "count"),
-            total_revenue=("total_amount", "sum"),
-            avg_distance=("trip_distance", "mean"),
-            avg_tip=("tip_amount", "mean"),
-        )
-        .sort_values("trip_count", ascending=False)
-    )
+    return _pandas_group(
+        merged,
+        ["borough"],
+        trip_count=("borough", "count"),
+        total_revenue=("total_amount", "sum"),
+        avg_distance=("trip_distance", "mean"),
+        avg_tip=("tip_amount", "mean"),
+    ).sort_values("trip_count", ascending=False)
 
 
 def q16_expression_impl(ctx: DataFrameContext) -> Any:
@@ -475,17 +466,15 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
     merged = _pandas_window(ctx, "Q17", "2019-01-01", "2019-03-31", extra=_pandas_extra("airport_rate")).merge(
         ctx.get_table("taxi_zones"), left_on="pickup_location_id", right_on="location_id", how="left"
     )
-    return (
-        merged.groupby(["rate_code_id", "zone"], as_index=False, dropna=False)
-        .agg(
-            trip_count=("rate_code_id", "count"),
-            avg_distance=("trip_distance", "mean"),
-            avg_fare=("total_amount", "mean"),
-            avg_tip=("tip_amount", "mean"),
-        )
-        .sort_values("trip_count", ascending=False)
-        .head(20)
+    airports = _pandas_group(
+        merged,
+        ["rate_code_id", "zone"],
+        trip_count=("rate_code_id", "count"),
+        avg_distance=("trip_distance", "mean"),
+        avg_fare=("total_amount", "mean"),
+        avg_tip=("tip_amount", "mean"),
     )
+    return airports.sort_values("trip_count", ascending=False).head(20)
 
 
 def q18_expression_impl(ctx: DataFrameContext) -> Any:
@@ -549,15 +538,14 @@ def q24_pandas_impl(ctx: DataFrameContext) -> Any:
     trips = _pandas_window(
         ctx, "Q24", "2019-01-01", "2019-01-31", extra=lambda trips: trips["pickup_location_id"] == zone_id
     )
-    return (
-        trips.merge(ctx.get_table("taxi_zones"), left_on="pickup_location_id", right_on="location_id")
-        .groupby(["zone", "borough"], as_index=False, dropna=False)
-        .agg(
-            pickup_count=("zone", "count"),
-            avg_distance=("trip_distance", "mean"),
-            avg_fare=("total_amount", "mean"),
-            total_revenue=("total_amount", "sum"),
-        )
+    merged = trips.merge(ctx.get_table("taxi_zones"), left_on="pickup_location_id", right_on="location_id")
+    return _pandas_group(
+        merged,
+        ["zone", "borough"],
+        pickup_count=("zone", "count"),
+        avg_distance=("trip_distance", "mean"),
+        avg_fare=("total_amount", "mean"),
+        total_revenue=("total_amount", "sum"),
     )
 
 
