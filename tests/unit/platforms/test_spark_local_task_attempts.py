@@ -14,8 +14,8 @@ from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.schema import build_result_payload
+from benchbox.core.spark_local import failed_task_attempts, local_master
 from benchbox.platforms.spark import SparkAdapter
-from benchbox.utils.spark_local import failed_task_attempts, local_master
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
 
@@ -30,7 +30,7 @@ FAILS_ONCE = """
 from pyspark import TaskContext
 from pyspark.sql import SparkSession
 from benchbox.platforms.pyspark.sql_adapter import PySparkSQLAdapter
-from benchbox.utils.spark_local import local_master
+from benchbox.core.spark_local import local_master
 
 spark = SparkSession.builder.master(local_master(2)).getOrCreate()
 adapter = PySparkSQLAdapter()

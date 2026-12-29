@@ -562,9 +562,10 @@ class PlatformAdapter(
         self.connection = connection
         self.begin_task_attempt_count(connection)
 
-    def _record_session_facts(self, result: Any, connection: Any) -> None:
+    def _record_session_facts(self, result: Any, connection: Any) -> Any:
         result.effective_session_config = self.effective_session_config_payload()
         result.failed_task_attempts = self.failed_task_attempts(connection)
+        return result
 
     def close_connection(self, connection: Any) -> None:
         if connection and hasattr(connection, "close"):
@@ -838,8 +839,7 @@ class PlatformAdapter(
                     per_table_timings=getattr(self, "_last_per_table_timings", None),
                 )
                 self._attach_applied_ledger_payload(failed_result, tuning_validation_status)
-                self._record_session_facts(failed_result, connection)
-                return failed_result
+                return self._record_session_facts(failed_result, connection)
 
             quiet_console.print("✅ Data validation passed")
 

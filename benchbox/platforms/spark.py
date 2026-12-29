@@ -11,10 +11,10 @@ from typing import Any
 
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.heavy_run_events import current_run_id
 from benchbox.utils.resource_limits import heavy_memory_budget_gib
-from benchbox.utils.spark_local import failed_task_attempts, failed_task_total, local_master
 
 from ..utils.dependencies import (
     check_platform_dependencies,

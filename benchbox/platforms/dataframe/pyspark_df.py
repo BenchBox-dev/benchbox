@@ -42,12 +42,12 @@ else:
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
 from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
-from benchbox.utils.spark_local import failed_task_attempts, failed_task_total, local_master
 
 if TYPE_CHECKING:
     from pyspark.sql.window import WindowSpec

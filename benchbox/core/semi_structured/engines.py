@@ -8,9 +8,9 @@ from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 
+from benchbox.core.spark_local import failed_task_attempts, local_master
 from benchbox.sql_compat.semi_structured import translate_variant_query
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.spark_local import failed_task_attempts, local_master
 
 from .queries import external_queries
 
