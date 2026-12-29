@@ -14,6 +14,14 @@
       "reason": "Rare: needs a rollback, a user table of the same name, and the same adapter and connection. A fix needs per-table identity.",
       "resolution": "open",
       "summary": "DuckDB: after a rolled-back create_schema the adapter still counts the table as its own, so a later direct load can add rows to a user table of that name."
+    },
+    {
+      "created_at": "2026-12-29T18:11:45Z",
+      "from_item": "direct-loads-add-rows-to-user-tables-20261228",
+      "id": 2,
+      "reason": "Rare and limited to the session. Found by reading the code; not reproduced.",
+      "resolution": "open",
+      "summary": "SingleStore: SHOW TABLES omits temporary tables, so a direct load can add rows to a temporary table that has a benchmark table name."
     }
   ],
   "description": "## Problem\nCalling load_data by hand on Fabric Warehouse adds benchmark rows to a table BenchBox did not make. From the code, other adapters do the same; that is untested.\n\n## Outcome\nA direct load_data call that cannot show who made a table stops and names it, as replacing calls do.\n\n## Decision gates\n- Use the ownership rule of direct-load-calls-replace-user-tables-20261226. No second rule.\n- If one shared call site covers every adapter in that item's pull request, close this item with it.\n- A normal benchmark run and a repeated load of a BenchBox database must keep working.\n\n## Verification rubric\nPass: row counts of a user's table are unchanged on every adapter with a real or fake connection. Fail: an adapter is assumed safe without a test.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
@@ -74,6 +82,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "18fdb3fa1fa04eb69b11927fb16846be",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T18:11:45Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "3c582163aa454f27b623938b905a4b78",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
