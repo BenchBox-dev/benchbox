@@ -97,6 +97,11 @@ def test_explorer_rejects_private_plans_nested_in_primary_rows(tmp_path: Path, e
     "entry",
     [
         {"plan": {"raw_explain_output": "private synthetic diagnostic"}},
+        {"plan": {"query_id": "Authorization: Bearer synthetic", "logical_root": {"operator_type": "Scan"}}},
+        {"plan": {"query_id": "Q6", "logical_root": {"operator_type": "Scan"}}},
+        {"plan": {"logical_root": {"properties": {"query_plan_raw": "private synthetic diagnostic"}}}},
+        {"plan": {"logical_root": {"children": [{"properties": {"plan_text": "private synthetic SQL"}}]}}},
+        {"plan": {"logical_root": {"properties": {"plan_data": {"raw": "private synthetic SQL"}}}}},
         "private synthetic diagnostic",
         ["private synthetic diagnostic"],
         {"plan": ["private synthetic diagnostic"]},

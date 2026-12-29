@@ -81,6 +81,24 @@ def _load_json(path: Path) -> tuple[Any, bytes]:
     return json.loads(raw), raw
 
 
+def _failed_queries(errors: Any) -> int | None:
+    if errors is None:
+        return 0
+    if isinstance(errors, dict):
+        return len({normalize_query_id(key) for key in errors})
+    if isinstance(errors, str):
+        return int(bool(errors))
+    if not isinstance(errors, list):
+        return None
+    ids: set[str] = set()
+    for error in errors:
+        query_id = error.get("query_id") if isinstance(error, dict) else None
+        if type(query_id) not in (int, str) or not str(query_id).strip():
+            return 1 if len(errors) == 1 else None
+        ids.add(normalize_query_id(query_id))
+    return len(ids)
+
+
 def _check_plan_projection(path: Path, original: Any, public: Any) -> None:
     if not isinstance(original, dict):
         return
@@ -90,6 +108,10 @@ def _check_plan_projection(path: Path, original: Any, public: Any) -> None:
             projected = public.get(field) if isinstance(public, dict) else None
             if not isinstance(projected, dict) or projected.keys() != source.keys():
                 raise ValueError(f"unsafe query ID in plan {field} map: {path.name}")
+    if "capture_failures" in original:
+        failures = original["capture_failures"]
+        if type(failures) is not int or any(failures != _failed_queries(p.get("errors")) for p in (original, public)):
+            raise ValueError(f"inconsistent or ambiguous plan failure count: {path.name}")
     if "plans_captured" in original:
         queries = original.get("queries", {})
         count = original["plans_captured"]

@@ -4287,7 +4287,9 @@ def _private_capture_field(name: str, value: Any) -> bool:
     return False
 
 
-def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False, primary_row: bool = False) -> bool:
+def _has_private_plan_diagnostics(
+    value: Any, *, envelope: bool = False, primary_row: bool = False, legacy_plan: Any = None
+) -> bool:
     if isinstance(value, list):
         return any(_has_private_plan_diagnostics(item, primary_row=primary_row) for item in value)
     if not isinstance(value, dict):
@@ -4298,15 +4300,16 @@ def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False, primary
         name = key.casefold()
         if _private_capture_field(name, field):
             return True
-        if primary_row:
-            if (
-                name in {"plan", "plans", "query_plan", "query_plan_raw", "plan_text", "plan_data"}
-                and field is not None
-            ):
+        if field is not None:
+            if name in {"query_plan", "query_plan_raw"} or (primary_row and name in {"plan", "plans"}):
                 return True
-        elif name in _PLAN_DIAGNOSTIC_KEYS and field:
+            if name in {"plan_text", "plan_data"} and (value is not legacy_plan or key != name):
+                return True
+        if not primary_row and name in _PLAN_DIAGNOSTIC_KEYS and field:
             return True
-        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(field, primary_row=primary_row):
+        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(
+            field, primary_row=primary_row, legacy_plan=legacy_plan
+        ):
             return True
     return False
 
@@ -4500,9 +4503,14 @@ def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
     plan = entry.get("plan")
     if isinstance(plan, dict) and plan.get("raw_explain_output") is not None:
         return [f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output"]
-    if _has_private_plan_diagnostics(entry):
-        return ["plans.queries contains private engine diagnostics"]
+    for container in (entry, plan):
+        if isinstance(container, dict) and "query_id" in container:
+            embedded = _plan_identity(container["query_id"])
+            if not embedded or embedded != _plan_identity(query_id.partition("#")[0]):
+                return ["plans.queries contains no matching logical plan for its query ID"]
     findings = _unsafe_plan_text_findings(query_id, entry, plan)
+    if _has_private_plan_diagnostics(entry, legacy_plan=plan if entry.get("plan_format") == "text" else None):
+        findings.append("plans.queries contains private engine diagnostics")
     if isinstance(plan, dict):
         findings.extend(
             _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")

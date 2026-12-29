@@ -8,7 +8,7 @@ import pytest
 
 from benchbox.core.results import exporter as exporter_module
 from benchbox.core.results.anonymization import anonymize_plans_payload, find_public_path_leaks
-from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.exporter import ResultExporter, ResultExportError
 from benchbox.validation.bundle import unanonymized_plans_findings
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
@@ -134,6 +134,38 @@ def test_public_plan_errors_keep_verified_legacy_and_normalized_selectors(row, q
     assert public["plans"]["errors"] == {query_id: PUBLIC_PLAN_ERROR}
     assert public["queries"][query_id] == {"plan_capture_error": PUBLIC_PLAN_ERROR}
     assert not unanonymized_plans_findings(public, primary=primary)
+
+
+@pytest.mark.parametrize(
+    ("query_id", "properties"),
+    [
+        ("Q1", {"error_message": "synthetic private error"}),
+        ("Q1", {"plan_data": "synthetic private SQL"}),
+        ("Q2", {}),
+        ("Authorization: Bearer synthetic", {}),
+    ],
+)
+def test_structured_export_rejects_residual_diagnostics_before_writing(tmp_path, query_id, properties):
+    plan = {
+        "query_id": query_id,
+        "platform": "duckdb",
+        "logical_root": {"operator_id": "1", "operator_type": "Scan", "properties": properties},
+    }
+    result = make_benchmark_results(
+        benchmark_id="tpch",
+        benchmark_name="tpch",
+        platform="duckdb",
+        execution_id="r",
+        duration_seconds=1.0,
+        total_queries=1,
+        successful_queries=1,
+        query_plans_captured=1,
+        query_results=[{"query_id": "Q1", "execution_time": 1.0, "status": "SUCCESS", "query_plan": plan}],
+    )
+    with pytest.raises(ResultExportError, match="public plan diagnostic check") as caught:
+        ResultExporter(output_dir=tmp_path, anonymize=True).export_result(result, formats=["json"])
+    assert "synthetic" not in str(caught.value)
+    assert not list(tmp_path.glob("*.json"))
 
 
 def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_path):

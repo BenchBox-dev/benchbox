@@ -308,6 +308,35 @@ def test_plan_rewrite_requires_submission_manifest(tmp_path: Path, write: bool) 
     assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
+@pytest.mark.parametrize("inline", [False, True])
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"queries": {"q1": {"plan": {"query_id": "Q2"}}}},
+        {"queries": {"q1": {"plan": {"query_id": "Authorization: Bearer synthetic"}}}},
+        {"queries": {"q1": {"plan": {"logical_root": {"properties": {"plan_text": "synthetic"}}}}}},
+        {"capture_failures": -1, "errors": []},
+        {"capture_failures": True, "errors": {"q1": "private"}},
+        {"capture_failures": 0, "errors": [{"query_id": "Q1", "error": "private"}]},
+        {"capture_failures": 2, "errors": [{"query_id": "Q1"}, {"query_id": "1"}]},
+        {"capture_failures": 2, "errors": ["private", "private"]},
+    ],
+)
+def test_unverifiable_plan_evidence_stops_migration(tmp_path: Path, inline: bool, write: bool, payload: dict) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    if inline:
+        bundle.write_bytes(canonical_json_bytes(json.loads(bundle.read_bytes()) | {"plans": payload}))
+    else:
+        bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(payload))
+    _bind_source(bundle, manifest)
+    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    with pytest.raises(ValueError, match="diagnostic check|failure count") as error:
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert "synthetic" not in str(error.value)
+    assert {p: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
 def test_unknown_capture_reason_is_not_a_public_diagnostic(tmp_path: Path) -> None:
     from benchbox.validation.bundle import unanonymized_plans_findings
 
