@@ -682,6 +682,7 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     _write_valid_submission_bundle(src)
     fake = _fake_result()
     fake.platform = platform
+    fake.execution_metadata = {"benchbox_build": "release"}
     monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {}))
     monkeypatch.setattr(sub, "_submission_timestamp", lambda: "2026-11-18T00:00:00+00:00")
 

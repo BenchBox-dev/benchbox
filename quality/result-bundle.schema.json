@@ -1437,6 +1437,12 @@
     "execution": {
       "type": "object",
       "properties": {
+        "benchbox_build": {
+          "enum": [
+            "release",
+            "development"
+          ]
+        },
         "config_capture": {
           "type": "integer",
           "minimum": 1

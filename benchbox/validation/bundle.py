@@ -898,6 +898,7 @@ VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
 VENDOR_STATUS_INCOMPLETE = "incomplete"
 VENDOR_STATUS_NOT_APPLICABLE = "not_applicable"
 BUNDLE_RUN_TIMESTAMP_KEY = "bundle_run_timestamp"
+BUNDLE_BENCHBOX_BUILD_KEY = "bundle_benchbox_build"
 
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -981,6 +982,11 @@ def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
     return max(parsed) if parsed else None
 
 
+def _before_vendor_cutoff(manifest: Mapping[str, Any]) -> bool:
+    manifest_date = _vendor_manifest_date(manifest)
+    return manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM)
+
+
 def _notice_mandatory(platform: str) -> bool:
     return platform in MANDATORY_VENDOR_PLATFORMS and platform in VENDOR_NOTICE_PLATFORMS
 
@@ -999,8 +1005,7 @@ def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
         return VENDOR_STATUS_NOT_APPLICABLE
     if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
-    manifest_date = _vendor_manifest_date(manifest)
-    if manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM):
+    if _before_vendor_cutoff(manifest):
         return VENDOR_STATUS_PRE_POLICY
     return VENDOR_STATUS_INCOMPLETE
 
@@ -1087,6 +1092,15 @@ def evaluate_vendor_conditions(
         errors.append(
             f"Results for {platform} cannot be published yet: the project settles a vendor's publication terms "
             "when its first result is submitted, and this vendor's terms are not settled; open an issue to request it"
+        )
+    if (
+        status in (VENDOR_STATUS_INCOMPLETE, VENDOR_STATUS_EVIDENCE_BACKED)
+        and not _before_vendor_cutoff(manifest)
+        and manifest.get(BUNDLE_BENCHBOX_BUILD_KEY) != "release"
+    ):
+        errors.append(
+            f"Results for {platform} must come from a released BenchBox version installed from the package index, "
+            "so that others can repeat them; this result was run with a development build or does not record its build"
         )
     if status == VENDOR_STATUS_INCOMPLETE:
         errors.extend(_mandatory_field_messages(manifest, platform))
@@ -4478,7 +4492,8 @@ def _validate_manifest_translator_version(manifest: dict[str, Any], primary_path
 
 
 def _manifest_with_bundle_identity(manifest: dict[str, Any], primary_path: Path) -> dict[str, Any]:
-    merged = {key: value for key, value in manifest.items() if key != BUNDLE_RUN_TIMESTAMP_KEY}
+    from_bundle_only = (BUNDLE_RUN_TIMESTAMP_KEY, BUNDLE_BENCHBOX_BUILD_KEY)
+    merged = {key: value for key, value in manifest.items() if key not in from_bundle_only}
     try:
         bundle = json.loads(primary_path.read_text(encoding="utf-8")) if primary_path.is_file() else {}
     except (OSError, ValueError):
@@ -4499,6 +4514,9 @@ def _manifest_with_bundle_identity(manifest: dict[str, Any], primary_path: Path)
     run_timestamp = run.get("timestamp") if isinstance(run, dict) else None
     if run_timestamp is not None:
         merged[BUNDLE_RUN_TIMESTAMP_KEY] = run_timestamp
+    execution = bundle.get("execution")
+    if isinstance(execution, dict) and execution.get("benchbox_build") is not None:
+        merged[BUNDLE_BENCHBOX_BUILD_KEY] = execution["benchbox_build"]
     return merged
 
 

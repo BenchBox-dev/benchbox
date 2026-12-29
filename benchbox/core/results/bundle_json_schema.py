@@ -345,6 +345,7 @@ def _execution_schema() -> dict[str, Any]:
     return _object(
         (),
         {
+            "benchbox_build": {"enum": ["release", "development"]},
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
             "paired_diagnostics": {"type": "object", "minProperties": 1},

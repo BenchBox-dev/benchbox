@@ -235,4 +235,10 @@ benchmark clauses were read again on that day.
   settled, and the owner accepts that ambiguity.
 - **Managed services without a review.** Still unchecked, except the vendors
   that D5 refuses.
+- **Released versions only.** New BigQuery, Snowflake and Databricks results
+  must come from a released BenchBox version. A development build carries the
+  same version number as a release, so the version alone does not say which
+  code ran: for three private BigQuery results, release 0.6.0 regenerates 214
+  of 219 queries and the commit actually used regenerates all 219. Putting the
+  query text in each bundle was rejected.
 - **Earlier results.** No new decision. The answer to question 3 above stands.

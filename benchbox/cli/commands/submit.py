@@ -65,6 +65,7 @@ from benchbox.core.results.submit_classification import (
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
 from benchbox.validation.bundle import (
+    BUNDLE_BENCHBOX_BUILD_KEY,
     COMPANION_SUFFIXES,
     PLAN_TIERS,
     SUBMISSION_NOTES_MAX_LEN,
@@ -239,6 +240,7 @@ def _enforce_vendor_conditions(ctx: click.Context, result, vendor_conditions: di
         "platform": result.platform,
         "funding": resolved_funding,
         "result_source": "community",
+        BUNDLE_BENCHBOX_BUILD_KEY: (result.execution_metadata or {}).get("benchbox_build"),
         **vendor_conditions,
     }
     recorded = {

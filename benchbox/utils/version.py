@@ -16,6 +16,9 @@ _PYPROJECT_CACHE: Optional[dict] = None
 
 _PACKAGE_INIT_PATH = Path(__file__).parent.parent / "__init__.py"
 
+BUILD_RELEASE = "release"
+BUILD_DEVELOPMENT = "development"
+
 _INIT_VERSION_PATTERN = re.compile(r'__version__\s*=\s*["\']([^"\']+)["\']')
 
 
@@ -194,6 +197,18 @@ def get_installed_dist_version() -> Optional[str]:
         return importlib_metadata.version("benchbox")
     except importlib_metadata.PackageNotFoundError:
         return None
+
+
+def get_build_origin() -> str:
+    try:
+        dist = importlib_metadata.distribution("benchbox")
+    except importlib_metadata.PackageNotFoundError:
+        return BUILD_DEVELOPMENT
+    installed_init = Path(str(dist.locate_file("benchbox/__init__.py")))
+    from_index = dist.read_text("WHEEL") is not None and dist.read_text("direct_url.json") is None
+    if from_index and installed_init.resolve() == _PACKAGE_INIT_PATH.resolve():
+        return BUILD_RELEASE
+    return BUILD_DEVELOPMENT
 
 
 def get_package_version() -> str:

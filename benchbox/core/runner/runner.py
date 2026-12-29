@@ -119,6 +119,7 @@ from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
 from benchbox.utils.toggles import is_probe_requested
 from benchbox.utils.verbosity import VerbosityMixin, VerbositySettings
+from benchbox.utils.version import get_build_origin
 
 logger = logging.getLogger(__name__)
 
@@ -857,6 +858,9 @@ def _attach_run_metadata(
     translation_outcomes: Any,
     strict_translation: bool,
 ) -> BenchmarkResults:
+    if not isinstance(result.execution_metadata, dict):
+        result.execution_metadata = {}
+    result.execution_metadata["benchbox_build"] = get_build_origin()
     result = _attach_translation_metadata(result, translation_outcomes, strict_mode=strict_translation)
     result = _attach_variant_comparability_metadata(result, benchmark)
     result = _attach_power_stream_policy(result, official=benchmark_config.official)
