@@ -58944,6 +58944,7 @@
         "direct-load-calls-replace-user-tables-20261226",
         "exact-money-everywhere-20261227",
         "manifest-and-file-ownership-evidence-20261228",
+        "plan-differences-reported-as-identical-20261229",
         "platform-format-profiles-and-slow-test-ci-20261226",
         "release-canary-spark-jdk-20261227",
         "tpcdi-accept-dataframe-digests-20261229",
