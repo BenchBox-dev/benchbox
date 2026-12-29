@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import re
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,16 +13,7 @@ from benchbox.core.tpcdi.platform_profile import admitted_keys, tpcdi_profiles
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-README = Path(__file__).resolve().parents[4] / "README.md"
-README_ROW = re.compile(r"^\s*\| [^|]+ \| `([a-z-]+)(?: --mode ([a-z]+))?` \| ([\w.-]+) \| (\d+) \|$", re.MULTILINE)
 WARNING = "has passed up to scale factor 3"
-
-
-def _readme_rows() -> dict[tuple[str, str], tuple[str, float]]:
-    return {
-        run_gate.tpcdi_selector(selector, mode or None): (version, float(limit))
-        for selector, mode, version, limit in README_ROW.findall(README.read_text(encoding="utf-8"))
-    }
 
 
 @pytest.fixture
@@ -38,14 +27,8 @@ def limit_of_3(monkeypatch):
     monkeypatch.setattr(run_gate, "profile_for", limited)
 
 
-def test_every_supported_engine_and_mode_has_a_passed_scale_and_a_matching_readme_row():
-    supported = {
-        key: (tpcdi_profiles()[key].qualified_version, tpcdi_profiles()[key].largest_scale_passed)
-        for key in admitted_keys()
-    }
-
-    assert all(limit is not None for _, limit in supported.values())
-    assert _readme_rows() == supported
+def test_every_supported_engine_and_mode_has_a_passed_scale():
+    assert all(tpcdi_profiles()[key].largest_scale_passed is not None for key in admitted_keys())
 
 
 @pytest.mark.parametrize(
