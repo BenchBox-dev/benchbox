@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -2162,3 +2163,61 @@ def test_repeating_iceberg_conversion_discards_previous_snapshot_files(tmp_path:
     assert len(current) == len(old)
     assert current.isdisjoint(old)
     assert _read(table, "iceberg").num_rows == 300
+
+
+@pytest.mark.skipif(os.name == "nt", reason="counts the POSIX folder descriptor")
+def test_failed_lock_attempt_keeps_no_descriptor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    opened: list[int] = []
+    real_open = os.open
+
+    def record(*args: Any, **kwargs: Any) -> int:
+        opened.append(real_open(*args, **kwargs))
+        return opened[-1]
+
+    with ExitStack() as holder, ExitStack() as contender:
+        assert publication._lock_generation(holder, tmp_path, exclusive=True)
+        monkeypatch.setattr(os, "open", record)
+        assert not publication._lock_generation(contender, tmp_path, exclusive=False)
+        monkeypatch.undo()
+        with pytest.raises(OSError):
+            os.fstat(opened[-1])
+
+
+def test_unreadable_recovery_journal_warns_and_deletes_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    retired = tmp_path / ".benchbox-retiring-broken"
+    retired.mkdir()
+    journal = retired / "replacement.json"
+    journal.write_text("{")
+    (retired / "member").write_bytes(b"old")
+
+    with publication.staged_output(tmp_path):
+        pass
+
+    assert str(retired / "member") in caplog.text
+    assert journal.read_text(encoding="utf-8") == "{"
+    assert (retired / "member").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_recovered_receipt_keeps_its_deferred_conversion(tmp_path: Path, edited: bool) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    table = tmp_path / "customer"
+    table.mkdir()
+    (table / "part.parquet").write_bytes(b"rows")
+    receipt = table / ".benchbox-delta.json"
+    receipt.write_text(json.dumps({"files": {"part.parquet": "0" * 64}}))
+    stamp = list(publication._stamp(receipt))
+    stamp[4] -= 1
+    if edited:
+        stamp[5] = "0" * 64
+    state = {"customer/.benchbox-delta.json": {"delta": stamp}}
+    (tmp_path / SUPERSEDED_TABLES_FILENAME).write_text(json.dumps(state))
+
+    assert publication.deferred_converted_table(table) is not edited
