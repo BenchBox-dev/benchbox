@@ -30,6 +30,8 @@ def staging_key_columns(table: dict) -> list[str]:
 
 
 def staging_table_suffix(dialect: str, table: dict) -> str:
+    if dialect.lower() == "spark":
+        return " USING PARQUET"
     if dialect.lower() != "clickhouse":
         return ""
     keys = staging_key_columns(table)

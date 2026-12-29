@@ -31,7 +31,9 @@ class _FabricCursor:
         tables = self.database.tables
         self.database.statements.append(sql)
         self.rows = []
-        if "SELECT TABLE_NAME" in sql:
+        if sql == "SELECT DB_NAME()":
+            self.rows = [("wh",)]
+        elif "SELECT TABLE_NAME" in sql:
             self.rows = [(name,) for schema, name in tables if schema == params[0]]
         elif "EXEC('CREATE TABLE" in sql:
             schema, name = re.search(r"CREATE TABLE (\w+)\.(\w+)", sql).groups()
@@ -40,6 +42,9 @@ class _FabricCursor:
             tables.pop(match.groups(), None)
         elif match := re.match(r"\s*CREATE TABLE \[?(\w+)\]?\.\[?(\w+)", sql):
             tables[match.groups()] = []
+
+    def fetchone(self) -> tuple | None:
+        return self.rows[0] if self.rows else None
 
     def fetchall(self) -> list[tuple]:
         return self.rows
