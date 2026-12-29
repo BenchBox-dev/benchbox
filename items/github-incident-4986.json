@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The child pytest run is confined to its own temporary directory. A focused test or recorded probe shows that a sibling directory vanishing during collection no longer fails it, and that the unconfined form does fail. Both memory pool assertions still run.",
+    "Other tests that start a child pytest on a path under the system temporary directory are checked for the same exposure, with the result recorded per file. test_pytest_timeout_kills_hanging_test is already confined by the pytest.ini in its own directory.",
+    "After the reviewed merge, a scheduled nightly T3 Windows run executes this test and passes, and #4986 records recovery for that commit."
+  ],
+  "context": "Job 162233952907: child exit code 2, WinError 2 on a tmp directory under AppData/Local/Temp, raised from pathlib lstat. The mechanism is read from the traceback and the installed pytest source; it has not been reproduced. The scheduled runs on 26, 27 and 28 December passed, so the failure is intermittent and one green night does not prove a fix. Failures on 17, 18 and 22 December were not checked for this cause.",
+  "description": "Owner: joeharris76. Nightly T3 Windows run 52444065456 (262e1fd4547e) failed one test: tests/unit/platforms/dataframe/test_pandas_df.py::TestPandasDataFrameAdapter::test_arrow_memory_pool_is_restored_after_a_test_builds_the_adapter. It starts a child pytest on tmp_path from the repository directory without --rootdir or --confcutdir. The child then collects parent directories, including the shared Windows Temp folder. On Windows, pytest 9.1.1 compares each sibling entry with lstat (samefile_nofollow), so a temporary directory deleted by another worker during collection raises FileNotFoundError. Expected outcome: the child collects only its own directory. Keep the Arrow memory pool assertions. No retry, skip, Windows exclusion or worker reduction.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/4986",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52444065456"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:35:06Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "21d1fdd719504d78a4f6ad4c6ac099cc",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}

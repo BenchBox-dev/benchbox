@@ -45732,6 +45732,13 @@
       "status": "done",
       "title": "Resolve soundness gap #4764 with commit-specific evidence"
     },
+    "github-incident-4986": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop the nested pytest run that fails nightly T3 Windows #4986"
+    },
     "github-incident-5008": {
       "claim": null,
       "needs": [],
