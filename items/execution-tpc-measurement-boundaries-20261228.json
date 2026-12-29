@@ -1,12 +1,15 @@
 {
   "acceptance": [
-    "Adapter-side SQL preparation, rewriting, cursor creation, and post-query stats lookups on timing_method 2 adapters (including ClickHouse workload preparation and DuckDB query text rewrites) run inside outside_query_timer() while preserving TPC-H 5.3.7.2 and TPC-DS 7.4.5.1/7.4.7 receipt and commit intervals documented in docs/internal/tpc-measured-intervals.md.",
+    "Adapter-side SQL preparation, rewriting, cursor creation, and post-query stats lookups on timing_method 2 adapters (including ClickHouse workload preparation and DuckDB query text rewrites) run inside outside_query_timer() while preserving workload-owned outer measurement windows, native connection support, receipt/commit order, and TPC-H 5.3.7.2 / TPC-DS 7.4.5.1 and 7.4.7 score calculation documented in docs/internal/tpc-measured-intervals.md.",
     "Official TPC-DS Throughput Test 2 includes the interval from DM1 completion to stream startup per TPC-DS 7.4.7 and docs/internal/tpc-measured-intervals.md is updated with the verified boundary.",
     "TPCHThroughputTest passes stream_id to connection.set_query_context, and TPCDSPowerTest closes its stream cursor in a finally block on exceptions.",
-    "Deterministic timing regression tests verify preparation exclusion, receipt/commit inclusion, and DM1-to-TT2 interval capture."
+    "Deterministic timing regression tests verify preparation exclusion, workload-owned outer receipt/commit inclusion, native-connection compatibility, unchanged score calculation, and DM1-to-TT2 interval capture."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:793-805,876-882 (99% SQLGlot prep, ~1.88 ms/q TPC-H and ~5.30 ms/q TPC-DS on .11), duckdb.py:988-998, athena.py:1135, redshift.py:2190, presto_trino_adapter_base.py:809, and databricks/adapter.py:2673 run outside outside_query_timer(); base/execution.py:1115-1136 and tpcds/throughput_test.py:172,410-413 omit DM1-to-stream-start interval for TT2; tpch/throughput_test.py:664 omits stream_id; tpcds/power_test.py:180,198 omits finally cursor close. Do not remove commit from TPC intervals or alter published timing comparability without documenting in docs/internal/tpc-measured-intervals.md.",
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:793-805,876-882 (SQLGlot preparation observed leaking outside outside_query_timer(); treat earlier timing measurements as diagnostic observations, not performance budgets), duckdb.py:988-998, athena.py:1135, redshift.py:2190, presto_trino_adapter_base.py:809, and databricks/adapter.py:2673 run outside outside_query_timer(); base/execution.py:1115-1136 and tpcds/throughput_test.py:172,410-413 omit DM1-to-stream-start interval for TT2; tpch/throughput_test.py:664 omits stream_id; tpcds/power_test.py:180,198 omits finally cursor close. Do not remove commit from TPC intervals, transfer outer measurement ownership out of TPC drivers, or alter published timing comparability without updating docs/internal/tpc-measured-intervals.md.",
   "description": "Exclude adapter SQL preparation from measured TPC intervals via outside_query_timer(), capture the TPC-DS TT2 DM1-to-stream-start interval, pass throughput stream_id, and close TPC-DS stream cursors in finally.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/tpc-measured-intervals.md"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
@@ -14,6 +17,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000011",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:12Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000110",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
