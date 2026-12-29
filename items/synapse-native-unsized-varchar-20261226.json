@@ -3,6 +3,7 @@
     "No benchmark creates an unsized text column on native Synapse.",
     "make compat-inventory-check passes, and other platforms are unchanged or named."
   ],
+  "context": "2026-12-29: PR 5431 updated with develop (1137011447) and may merge now.",
   "description": "## Problem\nFlightData native tables on Azure Synapse are created with 10 bare VARCHAR columns (found by generating the DDL offline on 2026-12-26). In a column definition, VARCHAR without a length means one character, so loads would fail or lose text. The external-table path has its own fix.\n\n## Change\nEmit an explicit length for bare VARCHAR and CHAR in the DDL generated for Synapse, through the registered DDL phase, not by editing SQL text.\n\n## Decision gates\n- First check which other platforms with the T-SQL dialect (Fabric Warehouse) get the same DDL. If they do, fix them in the same place.\n- Choose the same length as the external path unless a distribution or index rule forbids it; record why if it differs.\n\n## Verification rubric\nPass: generated native DDL for every benchmark has no unsized text column on Synapse, and sized columns do not change.\nFail: any other platform changes its DDL without being named in the pull request.\n\n## Guardrails\n- Linked worktree; named paths; pinned human identity; no agent attribution.\n- No live cloud call or spend. Never skip, xfail or loosen a check. Arm only after CI and hosted review pass, and not before the 0.6.1 merge pause has ended.\n- Say that it is not verified on a live pool.",
   "sessions": [
     {
@@ -38,6 +39,14 @@
       "generation": "2ddb0fc94dfc4883a01fcd0daa58d42c",
       "op": "take",
       "op_id": "fd0bd62d97f64948b6285c41c16967e1",
+      "session_id": "26d6d8d2d3df4987a34958196faa556c"
+    },
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-29T13:55:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "038dbe71bdfb4a6a873d85f42afbccf0",
       "session_id": "26d6d8d2d3df4987a34958196faa556c"
     }
   ]
