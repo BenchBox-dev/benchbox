@@ -36,7 +36,7 @@ from benchbox.core.contracts import (
 )
 from benchbox.core.generation_estimate import DATA_GENERATION, QUERY_GENERATION, announce_generation_estimate
 from benchbox.core.library_synthetic import holds_synthetic_fallback, settle_source_binding
-from benchbox.core.loaded_tables import require_loaded_tables
+from benchbox.core.loaded_tables import loaded_row_total, require_loaded_tables
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.corpus_rule import row_count_reference_exists
 from benchbox.core.results.driver_metadata import apply_driver_metadata
@@ -589,8 +589,8 @@ def _collect_reused_table_stats(adapter: Any, benchmark: Any, connection: Any) -
         try:
             table_stats[table_name] = int(get_row_count(connection, table_name))
         except Exception as exc:
-            logger.debug("row count for reused table %s unavailable: %s", table_name, exc)
-            table_stats[table_name] = 0
+            logger.warning("Could not get row count for reused table %s: %s", table_name, exc)
+            table_stats[table_name] = None
     return table_stats
 
 
@@ -1209,7 +1209,7 @@ def _execute_load_only_mode(
                     phases["statistics"]["per_table_ms"] = statistics_phase.per_table_ms
                 statistics_time_seconds = (statistics_phase.duration_ms or 0) / 1000.0
 
-        total_rows = sum(table_stats.values()) if table_stats else 0
+        total_rows = loaded_row_total(table_stats)
         data_size_mb = 0.0
         if hasattr(adapter, "_calculate_data_size"):
             try:

@@ -1325,7 +1325,8 @@ class TestClickHouseWorkloadCoverage:
 
         conn3 = Mock()
         conn3.execute.side_effect = RuntimeError("boom")
-        assert adapter.get_table_row_count(conn3, "orders") == 0
+        with pytest.raises(RuntimeError, match="boom"):
+            adapter.get_table_row_count(conn3, "orders")
 
     def test_get_constraint_configuration_uses_effective_config(self):
         adapter = self._adapter()

@@ -672,15 +672,10 @@ class ClickHouseWorkloadMixin:
         return [table for table in tables if table != DATABASE_MARKER and not table.startswith(".inner")]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            result = connection.execute(f"SELECT COUNT(*) FROM {table}")
-            if result:
-                row = result[0]
-                return int(row[0])
-            return 0
-        except Exception as e:
-            self.logger.debug(f"Failed to get row count for {table}: {e}")
-            return 0
+        result = connection.execute(f"SELECT COUNT(*) FROM {table}")
+        if not result:
+            raise RuntimeError(f"The row count query for table {table} returned no rows")
+        return int(result[0][0])
 
     def delta_native_registration(self, connection: Any) -> bool:
         from .delta_lake import delta_engine_probe_sql, delta_function_probe_sql, has_native_delta_registration

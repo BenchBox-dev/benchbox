@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BenchBox now stops and names the cause when it cannot inspect an existing database, instead of reusing or replacing it. A row count that cannot be read is left out of the saved result rather than recorded as 0, and a file layout mismatch is reported as one."
+    }
+  ]
+}

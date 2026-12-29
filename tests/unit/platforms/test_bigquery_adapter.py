@@ -1141,8 +1141,8 @@ class TestBigQueryAdapter:
 
         adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
-        row_count = adapter.get_table_row_count(mock_client, "nonexistent_table")
-        assert row_count == 0
+        with pytest.raises(Exception, match="Table not found"):
+            adapter.get_table_row_count(mock_client, "nonexistent_table")
 
     def test_storage_client_not_created_in_connection(self, dependencies_available):
         from unittest.mock import Mock, patch

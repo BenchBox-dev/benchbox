@@ -583,10 +583,8 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             return "FAILED", validation_details
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            safe_name = table.replace("`", "``")
-            result = connection.sql(f"SELECT COUNT(*) FROM `{safe_name}`").collect()
-            return result[0][0] if result else 0
-        except Exception as e:
-            self.log_verbose(f"Could not get row count for {table}: {e}")
-            return 0
+        safe_name = table.replace("`", "``")
+        result = connection.sql(f"SELECT COUNT(*) FROM `{safe_name}`").collect()
+        if not result:
+            raise RuntimeError(f"The row count query for table {table} returned no rows")
+        return result[0][0]

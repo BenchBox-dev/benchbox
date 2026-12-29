@@ -44,6 +44,12 @@ NEVER_REPLACES_NATIVE_TABLES = {
 }
 
 
+TUNING_RECORDS_DDL = (
+    "CREATE TABLE benchbox_tuning_metadata (table_name TEXT, tuning_type TEXT, column_name TEXT, "
+    "column_order INTEGER, configuration_hash TEXT, created_at TEXT, platform TEXT)"
+)
+
+
 class _ServerAdapter(_TrackingAdapter):
     marks_server_database = True
 
@@ -280,7 +286,7 @@ def test_opening_a_database_without_a_benchmark_never_replaces_it(
 ) -> None:
     storage = tmp_path / "server"
     benchmark = _interrupted_load(storage, monkeypatch).benchmark_instance
-    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (id INTEGER)")
+    _sql(storage, TUNING_RECORDS_DDL)
     adapter = _ServerAdapter(storage)
     adapter.benchmark = adapter.benchmark_instance = None
 
@@ -547,7 +553,7 @@ def test_force_replaces_a_database_without_a_marker(tmp_path: Path) -> None:
 def test_a_tuning_table_does_not_make_a_users_database_replaceable(tmp_path: Path) -> None:
     storage = tmp_path / "server"
     _user_tables(storage)
-    _sql(storage, "CREATE TABLE benchbox_tuning_metadata (table_name TEXT)")
+    _sql(storage, TUNING_RECORDS_DDL)
     adapter = _ServerAdapter(storage)
 
     with pytest.raises(RuntimeError, match="benchbox_database_marker; benchbox_tuning_metadata does not count"):

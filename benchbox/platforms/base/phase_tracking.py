@@ -4,6 +4,7 @@ import logging
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.loaded_tables import loaded_row_total
 from benchbox.core.results.result_factory import total_ms_or_zero
 from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
@@ -193,7 +194,7 @@ class PhaseTrackingMixin:
 
         timings = per_table_timings if isinstance(per_table_timings, dict) else {}
         reused = reused_tables(timings)
-        total_rows = sum(rows for name, rows in table_stats.items() if name not in reused)
+        total_rows = loaded_row_total(table_stats, reused)
         if timings:
             for table_name, row_count in table_stats.items():
                 actual_time_ms = total_ms_or_zero(timings.get(table_name, {}))
@@ -203,9 +204,9 @@ class PhaseTrackingMixin:
                     status="REUSED" if table_name in reused else "SUCCESS",
                 )
         else:
-            time_per_row = duration_ms / max(1, total_rows)
+            time_per_row = duration_ms / max(1, sum(rows or 0 for rows in table_stats.values()))
             for table_name, row_count in table_stats.items():
-                proportional_time = int(row_count * time_per_row)
+                proportional_time = int((row_count or 0) * time_per_row)
                 per_table_loading[table_name] = TableLoadingStats(
                     rows=row_count, load_time_ms=proportional_time, status="SUCCESS"
                 )
@@ -260,8 +261,12 @@ class PhaseTrackingMixin:
 
         failed_tables = []
         empty_tables = []
+        uncounted_tables = []
 
         for table_name, actual_rows in table_stats.items():
+            if actual_rows is None:
+                uncounted_tables.append(table_name)
+                continue
             if actual_rows == 0:
                 empty_tables.append(table_name)
                 continue
@@ -281,9 +286,12 @@ class PhaseTrackingMixin:
                         }
                     )
 
-        if empty_tables:
+        if empty_tables or uncounted_tables:
             status = "FAILED"
-            validation_details["empty_tables"] = empty_tables
+            if empty_tables:
+                validation_details["empty_tables"] = empty_tables
+            if uncounted_tables:
+                validation_details["uncounted_tables"] = uncounted_tables
             validation_details["row_count_matches"] = False
         elif failed_tables:
             status = "PARTIAL"
@@ -294,7 +302,7 @@ class PhaseTrackingMixin:
             validation_details["row_count_matches"] = True
 
         validation_details["total_tables_validated"] = len(table_stats)
-        validation_details["tables_with_data"] = len([t for t in table_stats.values() if t > 0])
+        validation_details["tables_with_data"] = len([t for t in table_stats.values() if t])
 
         return status, validation_details
 
@@ -364,13 +372,12 @@ class PhaseTrackingMixin:
         return None
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            cursor = connection.cursor()
-            cursor.execute(f"SELECT COUNT(*) FROM {table}")
-            result = cursor.fetchone()
-            return result[0] if result else 0
-        except Exception:
-            return 0
+        cursor = connection.cursor()
+        cursor.execute(f"SELECT COUNT(*) FROM {table}")
+        result = cursor.fetchone()
+        if not result:
+            raise RuntimeError(f"The row count query for table {table} returned no rows")
+        return result[0]
 
     def _get_expected_tables(self, benchmark) -> list[str] | None:
         return expected_table_names(benchmark)
@@ -389,9 +396,7 @@ class PhaseTrackingMixin:
             cursor.close()
             return [row[0].lower() for row in rows]
         except Exception:
-            pass
-        try:
-            result = connection.execute(query).fetchall()
-            return [row[0].lower() for row in result]
-        except Exception:
-            return []
+            if not hasattr(connection, "execute"):
+                raise
+        result = connection.execute(query).fetchall()
+        return [row[0].lower() for row in result]

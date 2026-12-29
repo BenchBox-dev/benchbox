@@ -13,7 +13,7 @@ from typing import Any
 
 from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.execution_engine import ExecutionEngineHook
-from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
+from benchbox.core.loaded_tables import is_data_loading_skipped, loaded_row_total, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.core.results.builder import normalize_benchmark_id
 from benchbox.core.results.fetch_mode import FETCH_MODE_ROWS, resolve_fetch_mode
@@ -978,9 +978,7 @@ class PlatformAdapter(
                 execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
-            total_rows_loaded = (
-                sum(rows for name, rows in table_stats.items() if name not in kept_tables) if table_stats else 0
-            )
+            total_rows_loaded = loaded_row_total(table_stats, kept_tables)
             data_size_mb = self._calculate_data_size(benchmark)
 
             resource_snapshot = self._collect_resource_utilization()

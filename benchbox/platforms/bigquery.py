@@ -744,16 +744,14 @@ class BigQueryAdapter(PlatformAdapter):
             return "FAILED", validation_details
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            resolved_name, _ = self._resolve_target_table(connection, table)
+        resolved_name, _ = self._resolve_target_table(connection, table)
 
-            query = f"SELECT COUNT(*) FROM `{self.project_id}.{self.dataset_id}.{resolved_name}`"
-            query_job = connection.query(query)
-            result = list(query_job.result())
-            return result[0][0] if result else 0
-        except Exception as e:
-            self.log_very_verbose(f"Could not get row count for {table}: {e}")
-            return 0
+        query = f"SELECT COUNT(*) FROM `{self.project_id}.{self.dataset_id}.{resolved_name}`"
+        query_job = connection.query(query)
+        result = list(query_job.result())
+        if not result:
+            raise RuntimeError(f"The row count query for table {table} returned no rows")
+        return result[0][0]
 
     def _create_database_container(self, connection: Any) -> None:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
