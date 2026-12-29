@@ -994,9 +994,13 @@ def _before_vendor_cutoff(manifest: Mapping[str, Any]) -> bool:
 def bundle_benchbox_build(bundle: Mapping[str, Any]) -> Any:
     execution = bundle.get("execution")
     recorded = execution.get("benchbox_build") if isinstance(execution, Mapping) else None
-    if recorded is None and supports_benchbox_build(result_schema_version_value(bundle)):
-        return "unrecorded"
-    return recorded
+    if recorded is not None:
+        return recorded
+    try:
+        could_record = supports_benchbox_build(result_schema_version_value(bundle))
+    except ValueError:
+        could_record = True
+    return "unrecorded" if could_record else None
 
 
 def _from_released_build(manifest: Mapping[str, Any]) -> bool:

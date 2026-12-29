@@ -103,6 +103,17 @@ class TestManifestProvenance:
         assert vr.ok == (build == "release")
         assert vr.warnings == []
 
+    def test_contradictory_schema_versions_are_refused_instead_of_raising(self, tmp_path):
+        bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(
+            json.dumps({"platform": {"name": "BigQuery"}, "result_schema_version": "2.14", "version": "2.17"}),
+            encoding="utf-8",
+        )
+        vr = ValidationResult("test")
+        _validate_manifest_provenance({"plan_tier": "paid", "self_run": True, "released_build": True}, bundle, vr)
+        assert any("released BenchBox version" in error for error in vr.errors)
+
     def test_mandatory_platform_without_fields_refused_after_cutoff(self):
         vr = self._run({"platform": "snowflake", "submitted_at": "2026-11-18T00:00:00+00:00"})
         assert not vr.ok
