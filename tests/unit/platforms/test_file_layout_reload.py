@@ -94,6 +94,11 @@ def test_legacy_global_layout_remains_distinct_from_a_table_named_all_tables():
         adapter.load_file_layout = "sharded"
         adapter.require_loaded_file_layout(connection)
         adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"__all_tables__": {}})
+        assert manager.loaded_layouts() == {"sharded"}
+        adapter.load_layout_requested = False
+        adapter.load_file_layout = "plain"
+        with pytest.raises(RuntimeError, match="current file layout"):
+            adapter.require_loaded_file_layout(connection)
         assert manager.write_load_layout("sorted")
         assert manager.loaded_layouts() == {"sorted"}
         adapter.benchmark_instance = None
@@ -102,6 +107,28 @@ def test_legacy_global_layout_remains_distinct_from_a_table_named_all_tables():
         assert manager.loaded_layouts() == {"plain"}
         adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"__all_tables__": {}})
         assert manager.loaded_layouts() == {"sorted"}
+
+
+def test_reset_keeps_ambiguous_legacy_layout_only_for_the_retained_table():
+    from types import SimpleNamespace
+
+    adapter = SQLiteAdapter(database_path=":memory:")
+    with closing(sqlite3.connect(":memory:")) as connection:
+        manager = TuningMetadataManager(adapter, connection=connection)
+        assert manager.create_metadata_table()
+        connection.execute(
+            "INSERT INTO benchbox_tuning_metadata VALUES "
+            "('__benchbox_refresh_state__', 'load_layout', '__all_tables__', 1, 'sorted', "
+            "'2026-11-17 00:00:00', 'sqlite')"
+        )
+        for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"__all_tables__"}):
+            connection.execute(sql)
+        assert manager.loaded_layouts() == {manager.UNRECORDED_LOAD_LAYOUT}
+        adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"__all_tables__": {}})
+        assert manager.loaded_layouts() == {"sorted"}
+        adapter.load_file_layout = "plain"
+        with pytest.raises(RuntimeError, match="current file layout"):
+            adapter.require_loaded_file_layout(connection)
 
 
 def test_firebolt_uses_its_metadata_table_without_postgres_catalog_functions():

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import types
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -246,6 +247,32 @@ def test_external_tuned_path_marker_failure_blocks_run(tmp_path):
     finally:
         tuned.close_connection(conn)
     assert created == []
+
+
+@pytest.mark.parametrize("retire", [False, True])
+def test_disjoint_save_cannot_hide_legacy_orders_from_a_notuning_run(tmp_path, retire):
+    db = _db_path(tmp_path)
+    adapter = _notuning_adapter(db)
+    connection = adapter.create_connection()
+    try:
+        metadata = TuningMetadataManager(adapter, connection=connection)
+        assert metadata.create_metadata_table()
+        settings = _column_tuned_config()
+        metadata._save_column_tunings(metadata._as_benchmark_tunings(settings), "legacy")
+        metadata._batch_insert_records(metadata._build_section_marker_records(settings, "sqlite", datetime.now()))
+        adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
+        assert metadata.save_unified_tunings(UnifiedTuningConfiguration())
+        if retire:
+            for sql in metadata.forget_tunings_statements("benchbox_tuning_metadata", {"sales"}, {"orders"}):
+                connection.execute(sql)
+        connection.commit()
+    finally:
+        adapter.close_connection(connection)
+    plain = _notuning_adapter(db)
+    plain.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}})
+    result = plain._validate_database_tunings(database_path=db)
+    assert not result.is_valid
+    assert any("legacy tunings" in error for error in result.errors)
 
 
 def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path, monkeypatch):

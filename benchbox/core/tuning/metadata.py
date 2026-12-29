@@ -727,12 +727,19 @@ class TuningMetadataManager:
             f"tuning_type = '{self._TUNING_TYPE_GLOBAL_LAYOUT}' OR "
             f"(tuning_type = '{self._LEGACY_LAYOUT}' AND column_name IN ({reset}, '{self._ALL_TABLES_LOADED}')))"
         )
-        return [
+        statements = [
             name_the_refreshed_tables,
             self._name_tuned_tables_sql(qualified_name, kept),
             self._retire_tables_sql(qualified_name, reset),
-            forget,
         ]
+        if self._ALL_TABLES_LOADED in kept_tables:
+            statements.append(
+                f"UPDATE {qualified_name} SET tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}' "
+                f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' AND tuning_type = '{self._LEGACY_LAYOUT}' "
+                f"AND column_name = '{self._ALL_TABLES_LOADED}'"
+            )
+        statements.append(forget)
+        return statements
 
     def _retire_tables_sql(self, qualified_name: str, reset: str) -> str:
         return (
@@ -796,14 +803,15 @@ class TuningMetadataManager:
         with self._managed_connection() as conn:
             for row in self._fetch_all(conn, query_sql, (*_TABLE_STATE_COLUMNS, "tuning_type")):
                 name, sequence, layout, kind = str(row[0]).lower(), int(row[1]), str(row[2]), row[3]
-                unscoped = kind == self._TUNING_TYPE_GLOBAL_LAYOUT or (
-                    kind == self._LEGACY_LAYOUT and name == self._ALL_TABLES_LOADED
-                )
-                table = None if unscoped else name
-                if table not in records or sequence > records[table][0]:
-                    records[table] = (sequence, layout)
-                elif sequence == records[table][0] and layout != records[table][1]:
-                    raise ValueError("Conflicting file layouts; database reuse is unsafe")
+                if kind == self._LEGACY_LAYOUT and name == self._ALL_TABLES_LOADED:
+                    keys = (name, None)
+                else:
+                    keys = (None if kind == self._TUNING_TYPE_GLOBAL_LAYOUT else name,)
+                for table in keys:
+                    if table not in records or sequence > records[table][0]:
+                        records[table] = (sequence, layout)
+                    elif sequence == records[table][0] and layout != records[table][1]:
+                        raise ValueError("Conflicting file layouts; database reuse is unsafe")
         return records
 
     def _refreshed_tables(self) -> set[str | None]:
@@ -1317,12 +1325,13 @@ class TuningMetadataManager:
             active = self._active_states(states)
             generation, settings = self._applicable_tuned_state(active)
             columns_hash = self._check_snapshot_evidence(results, generation, settings)
-            if states and not active:
+            scope = self._benchmark_tables()
+            disjoint = scope and self._UNSCOPED_TUNED_RUN not in active and scope.isdisjoint(active)
+            if states and (not active or disjoint):
+                if self._has_unattributed_tunings():
+                    raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
                 return None
             if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):
-                scope = self._benchmark_tables()
-                if scope and self._UNSCOPED_TUNED_RUN not in active and scope.isdisjoint(active):
-                    return None
                 raise ValueError("Incomplete tuning generation; database reuse is unsafe")
             if generation:
                 active = f"g:{generation}"
