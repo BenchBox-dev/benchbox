@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Reproduced on a SingleStore server, or closed with evidence that it cannot happen.",
+    "If it happens, load_data stops, names the table and leaves its rows unchanged; the test fails on the old code.",
+    "The changelog no longer lists SingleStore temporary tables as an exception."
+  ],
+  "context": "Check the other MySQL-wire adapters (Doris, StarRocks) for the same gap at the same time.",
+  "description": "SingleStore SHOW TABLES omits temporary tables. A direct load_data can therefore miss a session temporary table with a benchmark table name and add rows to it. Found by reading the code; not reproduced.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:06:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "dc037713762a4f408e4bb19258e2fd34",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

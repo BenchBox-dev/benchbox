@@ -63247,6 +63247,13 @@
       "status": "done",
       "title": "SingleStore setup saves the plaintext password to credentials.yaml even when validation fails"
     },
+    "singlestore-temporary-table-load-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stop SingleStore direct loads into a temporary table BenchBox did not make"
+    },
     "singlestore-tpcds-power-oom-24a-20261108": {
       "claim": null,
       "needs": [],
