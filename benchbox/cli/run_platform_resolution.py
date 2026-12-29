@@ -36,7 +36,9 @@ from benchbox.platforms.adapter_factory import _reject_removed_platform
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
-from benchbox.utils.native_datagen import native_output_request
+from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS, native_output_request
+
+SUITES_WITHOUT_OPEN_TABLE_GENERATION = frozenset({"semi_structured", "transaction_primitives", "write_primitives"})
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -696,6 +698,17 @@ def _organized_codec(table_format: Any, compression: Any) -> str | None:
     if compression is not None and compression.level is not None:
         raise _compression_level_refusal()
     return codec
+
+
+def refuse_unwritable_table_format(s: types.SimpleNamespace) -> None:
+    if s.table_format is None or s.phases_to_run != ["generate"]:
+        return
+    table_format = s.table_format.format
+    if s.benchmark in SUITES_WITHOUT_OPEN_TABLE_GENERATION and table_format in OPEN_TABLE_FORMATS:
+        raise click.BadParameter(
+            f"{s.benchmark} cannot generate {table_format} tables; choose parquet or omit the format",
+            param_hint="table format",
+        )
 
 
 def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:

@@ -222,6 +222,13 @@ request creates no files.
 | Delta Lake, Iceberg | Yes | Yes |
 | CSV, JSON | No | No |
 
+`semi_structured`, `transaction_primitives` and `write_primitives` cannot generate Delta Lake or Iceberg tables.
+Choose Parquet for them or omit the format.
+
+With `--format delta` or `iceberg`, `benchbox datagen --compression` always sets the codec inside the tables. Data
+Vault converts its tables from text files, so there `benchbox run --compression` compresses the text files; use
+`--table-format delta:gzip` to set the table codec.
+
 If you omit the format, you get the benchmark's native text: `.tbl`, `.dat` or `.csv`, depending on the benchmark.
 
 Supported benchmarks for `--datagen-part` are `tpch`, `tpcds`, `ssb`, `tpch_skew`, `h2odb`, `vector_search`,

@@ -9,7 +9,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "`benchbox datagen --format delta` and `--format iceberg` now work without `--datagen-part`."
+      "text": "`benchbox datagen --format delta` and `--format iceberg` now work without `--datagen-part`. Generating Delta Lake or Iceberg tables for Semi-Structured, Transaction Primitives or Write Primitives is refused before any file is written, because those benchmarks cannot produce them."
     },
     {
       "category": "before-you-upgrade",

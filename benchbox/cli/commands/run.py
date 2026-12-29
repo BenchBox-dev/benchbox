@@ -68,6 +68,7 @@ from benchbox.cli.run_platform_resolution import (
     _table_format_option_entries,
     env_disables_compression,
     normalize_benchmark_name,
+    refuse_unwritable_table_format,
 )
 from benchbox.cli.run_resolution import (
     ResolvedRunPlan,
@@ -952,6 +953,7 @@ def _resolve_run_request(
     _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
+    refuse_unwritable_table_format(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
     validate_paired_request(s)

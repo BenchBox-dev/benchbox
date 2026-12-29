@@ -328,6 +328,31 @@ def test_both_routes_write_ordinary_tables_without_a_worker_selection(
     assert written["datagen"] == written["run"]
 
 
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("suite", ["semi_structured", "transaction_primitives", "write_primitives"])
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_both_routes_refuse_tables_a_suite_cannot_generate(
+    tmp_path: Path, route: str, suite: str, table_format: str
+) -> None:
+    out = tmp_path / "out"
+    result = _route(route, out, table_format, benchmark=suite)
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert f"{suite} cannot generate {table_format} tables" in _flat(result)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(("codec", "written"), [("gzip", "GZIP"), ("snappy", "SNAPPY"), ("none", "UNCOMPRESSED")])
+def test_datagen_codec_reaches_tables_converted_from_text(tmp_path: Path, codec: str, written: str) -> None:
+    import pyarrow.parquet as pq
+
+    pytest.importorskip("deltalake")
+    result = _route("datagen", tmp_path, "delta", "--compression", codec, benchmark="datavault")
+    assert result.exit_code == 0, result.output
+    files = list(tmp_path.rglob("hub_*/*.parquet"))
+    assert files
+    assert {pq.read_metadata(path).row_group(0).column(0).compression for path in files} == {written}
+
+
 @pytest.mark.parametrize("part", [[], ["--datagen-part", "1/2"]], ids=["ordinary", "part"])
 @pytest.mark.parametrize("route", ROUTES)
 @pytest.mark.parametrize(

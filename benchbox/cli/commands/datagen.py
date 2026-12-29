@@ -11,12 +11,13 @@ from benchbox.cli.composite_params import COMPRESSION, TableFormatConfig
 from benchbox.cli.datagen_parts import refuse_unsupported_options
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
-from benchbox.cli.run_platform_resolution import normalize_benchmark_name
+from benchbox.cli.run_platform_resolution import _organized_codec, normalize_benchmark_name
 from benchbox.cli.shared import console
 from benchbox.core.native_parts import require_verified_part_set, verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
 from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
+from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS
 from benchbox.utils.organized_publication import verify_dataset_digests
 
 
@@ -206,6 +207,12 @@ def datagen(
                 "Pass it to 'benchbox run', whose load phase converts the files."
             )
 
+    table_format = TableFormatConfig(format=data_format) if data_format is not None else None
+    if data_format in OPEN_TABLE_FORMATS and compression is not None:
+        codec = _organized_codec(table_format, compression)
+        table_format = TableFormatConfig(format=data_format, compression=codec, compression_explicit=True)
+        compression = None
+
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")
 
@@ -242,7 +249,7 @@ def datagen(
         stats_reset=None,
         stats_per_table_timing=False,
         compression=compression,
-        table_format=TableFormatConfig(format=data_format) if data_format is not None else None,
+        table_format=table_format,
         presort=None,
         file_layout=None,
         validation=None,
