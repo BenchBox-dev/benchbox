@@ -1468,6 +1468,57 @@ def test_writer_lease_allows_pinned_replacement_and_removal(tmp_path: Path) -> N
     assert not (directory / "part.parquet").exists()
 
 
+@pytest.mark.parametrize("remaining", [None, b"wrong", b"new"])
+def test_incomplete_replacement_needs_proof_of_installation(tmp_path: Path, remaining: bytes | None) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    retired = tmp_path / ".benchbox-retiring-test"
+    retired.mkdir()
+    member = tmp_path / "part"
+    member.write_bytes(b"old")
+    original = publication._stamp(member)
+    member.unlink()
+    staged = tmp_path / "staged"
+    staged.write_bytes(b"new")
+    move = {"name": "part", "original": original, "replacement": publication.file_sha256(staged)}
+    journal = retired / "replacement.json"
+    journal.write_text(json.dumps(move), encoding="utf-8")
+    if remaining is not None:
+        member.write_bytes(remaining)
+    if remaining == b"new":
+        publication._restore_moves(tmp_path)
+        assert not journal.exists()
+    else:
+        with pytest.raises(DatagenBackendError):
+            publication._restore_moves(tmp_path)
+        assert journal.is_file()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows blocks relocation of a pinned directory")
+def test_cleanup_never_unlinks_through_a_redirected_quarantine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    retired = tmp_path / ".benchbox-retiring-test"
+    retired.mkdir()
+    saved = retired / "member"
+    saved.write_bytes(b"old")
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "member").write_bytes(b"mine")
+    matches = publication._matches_moved
+
+    def redirect(path: Path, expected: Any) -> bool:
+        verified = matches(path, expected)
+        retired.rename(tmp_path / "original")
+        retired.symlink_to(external, target_is_directory=True)
+        return verified
+
+    monkeypatch.setattr(publication, "_matches_moved", redirect)
+    with pytest.raises(DatagenBackendError):
+        publication._discard_saved(saved, publication._path_key(retired), list(publication._stamp(saved)))
+    assert (external / "member").read_bytes() == b"mine"
+
+
 def test_retirement_cannot_repin_a_substituted_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from benchbox.utils import organized_publication as publication
 

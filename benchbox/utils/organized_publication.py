@@ -339,12 +339,36 @@ def _restore_moves(
             elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
                 raise _unowned_file_error(target)
             _require_directory(directory, directory_key)
-            _require_directory(retired, quarantine_key)
-            saved.unlink()
+            _discard_saved(saved, quarantine_key, move["original"])
+        elif not _completed_move(target, move):
+            raise _unowned_file_error(target)
         if recovered is not None:
             recovered.append(journal)
         else:
             _finish_move(journal)
+
+
+def _completed_move(target: Path, move: dict[str, Any]) -> bool:
+    if target.is_file():
+        return _matches_moved(target, move["original"]) or file_sha256(target) == move.get("replacement")
+    return move.get("deleted") is True and move.get("replacement") is None and not target.exists()
+
+
+def _verify_moved_identity(path: Path, fd: int | None, original: tuple[Any, ...] | list[Any]) -> os.stat_result:
+    info = os.stat(path, dir_fd=fd, follow_symlinks=False)
+    expected = original[0], int(original[1]), original[2], original[3]
+    if (info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns) != expected:
+        raise _unowned_file_error(path)
+    return info
+
+
+def _discard_saved(saved: Path, quarantine_key: tuple[int, int] | Path, original: list[Any]) -> None:
+    with _pin_parents(saved.parent, Path(saved.name), {Path(): quarantine_key}) as fd:
+        if saved.is_symlink() or not _matches_moved(saved, original):
+            raise _unowned_file_error(saved)
+        leaf = saved if fd is None else Path(saved.name)
+        _verify_moved_identity(leaf, fd, original)
+        os.unlink(leaf, dir_fd=fd)
 
 
 def _finish_move(journal: Path) -> None:
@@ -898,13 +922,34 @@ def _place_staged_file(
     source: Path, target: Path, *, parent_fd: int | None, previous: tuple[int, int | str, int, int, int] | None
 ) -> None:
     leaf = target if parent_fd is None else Path(target.name)
-    if previous is not None and _identity(target) != previous:
-        raise _unowned_file_error(target)
     if previous is None:
         if not _move_exclusive(source, leaf, target_fd=parent_fd):
             raise _unowned_file_error(target, unlisted=True)
-    else:
-        os.replace(source, leaf, dst_dir_fd=parent_fd)
+        return
+    if _identity(target) != previous:
+        raise _unowned_file_error(target)
+    retired = Path(mkdtemp(prefix=".benchbox-retiring-", dir=target.parent))
+    saved = retired / "member"
+    try:
+        with _pin_parents(retired, Path(saved.name), {Path(): _path_key(retired)}) as fd:
+            parked = saved if fd is None else Path(saved.name)
+            if not _move_exclusive(leaf, parked, source_fd=parent_fd, target_fd=fd):
+                raise _unowned_file_error(target)
+            installed = False
+            try:
+                info = _verify_moved_identity(parked, fd, previous)
+                installed = _move_exclusive(source, leaf, target_fd=parent_fd)
+                if not installed:
+                    raise _unowned_file_error(target, unlisted=True)
+            finally:
+                if not installed and not _move_exclusive(parked, leaf, source_fd=fd, target_fd=parent_fd):
+                    logger.warning("Keeping displaced file in %s: cannot safely restore %s", saved, target)
+            if not os.path.samestat(info, os.stat(parked, dir_fd=fd, follow_symlinks=False)):
+                raise _unowned_file_error(saved)
+            os.unlink(parked, dir_fd=fd)
+    finally:
+        if not any(retired.iterdir()):
+            retired.rmdir()
 
 
 def publish_staged_tables(
@@ -1384,10 +1429,8 @@ def _finish_retirement(
         if journal.is_symlink() or _read_json(journal) != move or saved.is_symlink():
             raise _unowned_file_error(journal)
         if saved.exists():
-            if not _matches_moved(saved, move["original"]):
-                raise _unowned_file_error(saved)
             _require_directory(directory, identity)
-            saved.unlink()
+            _discard_saved(saved, _path_key(quarantine), move["original"])
         _finish_move(journal)
     _require_directory(directory, identity)
     _remove_empty_directories(directory, parents)
@@ -1606,10 +1649,13 @@ def _retire_members(
             if before_unlink is not None:
                 before_unlink(directory / name)
             _require_directory(directory, identity)
-            if not _remove_inventory(directory, {name: original}, discard, replacement, retain=retirement is not None):
+            if not _remove_inventory(directory, {name: original}, discard, replacement, retain=replacement is None):
                 raise _unowned_file_error(directory / name)
             if retirement is None:
                 _require_directory(directory, identity)
+                if replacement is None:
+                    publish_json(journal, {**move, "deleted": True})
+                    _discard_saved(discard, _path_key(quarantine), list(original))
                 journal.unlink()
             else:
                 pending[quarantine.name] = move

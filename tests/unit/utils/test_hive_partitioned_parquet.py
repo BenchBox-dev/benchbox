@@ -418,6 +418,36 @@ def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_pare
     assert member.read_bytes() == b"mine"
 
 
+@pytest.mark.parametrize("after_isolation", [False, True])
+def test_existing_partition_refuses_a_late_file_swap(tmp_path, monkeypatch, after_isolation):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders.parquet"
+    member.write_bytes(b"old")
+    other = tmp_path / "unrelated"
+    other.write_bytes(b"new")
+    move = publication._move_exclusive
+
+    def replace(source, target, **kwargs):
+        if source.name == member.name and target.name == "member":
+            if not after_isolation:
+                other.replace(member)
+            result = move(source, target, **kwargs)
+            if after_isolation:
+                other.replace(member)
+            return result
+        return move(source, target, **kwargs)
+
+    monkeypatch.setattr(publication, "_move_exclusive", replace)
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, {"orders": [member.name]}) as work:
+        (work / member.name).write_bytes(b"generated")
+    assert member.read_bytes() == b"new"
+    if after_isolation:
+        assert next(root.glob(".benchbox-retiring-*/member")).read_bytes() == b"old"
+
+
 def test_partition_parent_cannot_redirect_an_inflight_replacement(tmp_path, monkeypatch):
     import os
 
