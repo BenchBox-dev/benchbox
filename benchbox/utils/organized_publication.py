@@ -207,6 +207,15 @@ def _placed_files(output_dir: Path) -> dict[str, set[str]]:
         if moves.is_symlink() or moves.parent.is_symlink():
             continue
         for name, source in _read_json(moves).items():
+            for relative in (name, source):
+                if (
+                    not isinstance(relative, str)
+                    or not Path(relative).parts
+                    or Path(relative).anchor
+                    or ".." in Path(relative).parts
+                    or "\0" in relative
+                ):
+                    raise DatagenBackendError(f"Invalid file path in publication record {moves}")
             if not (moves.parent / source).exists():
                 placed.setdefault(re.split(r"[./]", name, maxsplit=1)[0], set()).add(name)
     return placed

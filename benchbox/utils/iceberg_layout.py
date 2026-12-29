@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -104,7 +105,9 @@ class IcebergCurrentFiles:
         return [*graph, *(relative for relative, _, _ in self.manifests), *self.data_files]
 
 
-def _contained_file(table_path: Path, location: str, recorded: str, kind: str = "file") -> str:
+def _contained_file(
+    table_path: Path, location: str, recorded: str, kind: str = "file", *, scan_path: Callable[[str], str] | None = None
+) -> str:
     relative = recorded[len(location) + 1 :]
     member = Path(relative)
     if (
@@ -114,38 +117,81 @@ def _contained_file(table_path: Path, location: str, recorded: str, kind: str = 
         or not (table_path / member).is_file()
     ):
         raise ValueError(f"Iceberg table {table_path} refers to a {kind} it does not contain: {recorded}")
+    if scan_path is not None:
+        local = (table_path / member).resolve()
+        if not local.is_relative_to(table_path) or Path(scan_path(recorded)).resolve() != local:
+            raise ValueError(f"Iceberg table {table_path} scans a {kind} outside its verified graph: {recorded}")
     return relative
 
 
-def read_iceberg_current_files(table_dir: str | Path) -> IcebergCurrentFiles:
+def _local_scan_path(io: Any) -> Callable[[str], str]:
+    from pyiceberg.io.pyarrow import PyArrowFileIO
+
+    if type(io) is PyArrowFileIO:
+
+        def parse(location: str) -> str:
+            scheme, authority, path = io.parse_location(location, io.properties)
+            if scheme != "file" or authority:
+                raise ValueError(f"Iceberg scan location is not local: {location}")
+            return path
+
+        return parse
+
+    from pyiceberg.io.fsspec import FsspecFileIO
+
+    if type(io) is FsspecFileIO:
+        from fsspec.implementations.local import LocalFileSystem
+
+        def parse_fsspec(location: str) -> str:
+            if not Path(location).is_absolute() and not location.startswith("file:///"):
+                raise ValueError(f"Iceberg scan location is not local: {location}")
+            return LocalFileSystem._strip_protocol(location)
+
+        return parse_fsspec
+    raise ValueError("Cannot verify local Iceberg scan paths for this FileIO")
+
+
+def read_iceberg_current_files(table_dir: str | Path, *, require_local_scan: bool = False) -> IcebergCurrentFiles:
     from pyiceberg.io.pyarrow import PyArrowFileIO
     from pyiceberg.manifest import DataFileContent, read_manifest_list
     from pyiceberg.table.metadata import TableMetadataUtil
 
     table_path = Path(table_dir)
+    if require_local_scan:
+        table_path = table_path.resolve()
     metadata_file = resolve_iceberg_metadata_file(table_path)
     if metadata_file is None:
         raise ValueError(f"Not an Iceberg table directory: {table_path}")
 
-    metadata = TableMetadataUtil.parse_obj(json.loads(metadata_file.read_text(encoding="utf-8")))
+    if require_local_scan:
+        table = open_static_iceberg_table(metadata_file)
+        metadata, io = table.metadata, table.io
+        scan_path = _local_scan_path(io)
+    else:
+        metadata = TableMetadataUtil.parse_obj(json.loads(metadata_file.read_text(encoding="utf-8")))
+        io = PyArrowFileIO()
+        scan_path = None
     location = metadata.location.rstrip("/")
     snapshot = next((s for s in metadata.snapshots if s.snapshot_id == metadata.current_snapshot_id), None)
     manifest_list = None
     manifests: list[tuple[str, Any, list[Any]]] = []
     data_files: set[str] = set()
     if snapshot is not None:
-        io = PyArrowFileIO()
-        manifest_list = _contained_file(table_path, location, snapshot.manifest_list)
-        for manifest in read_manifest_list(io.new_input(str(table_path / manifest_list))):
-            relative = _contained_file(table_path, location, manifest.manifest_path)
-            manifest[0] = str(table_path / relative)
+        manifest_list = _contained_file(table_path, location, snapshot.manifest_list, scan_path=scan_path)
+        list_location = snapshot.manifest_list if require_local_scan else str(table_path / manifest_list)
+        for manifest in read_manifest_list(io.new_input(list_location)):
+            relative = _contained_file(table_path, location, manifest.manifest_path, scan_path=scan_path)
+            if not require_local_scan:
+                manifest[0] = str(table_path / relative)
             entries = manifest.fetch_manifest_entry(io, discard_deleted=True)
-            if not entries:
+            if not entries and not require_local_scan:
                 continue
             for entry in entries:
                 if entry.data_file.content != DataFileContent.DATA:
                     raise ValueError(f"Iceberg table {table_path} has delete files, which cannot be moved")
-                data_files.add(_contained_file(table_path, location, entry.data_file.file_path, "data file"))
+                data_files.add(
+                    _contained_file(table_path, location, entry.data_file.file_path, "data file", scan_path=scan_path)
+                )
             manifests.append((relative, manifest, entries))
 
     return IcebergCurrentFiles(
