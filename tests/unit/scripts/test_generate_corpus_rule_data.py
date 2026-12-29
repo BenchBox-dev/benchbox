@@ -53,6 +53,31 @@ def test_a_changed_data_file_fails_with_the_regenerate_command(tmp_path) -> None
     assert script.REGENERATE_COMMAND in problem
 
 
+@pytest.mark.parametrize(
+    "difference",
+    [
+        {"dialect": "other"},
+        {"appendix_modifications": ("other",)},
+        {"reporting_modifications": ("other",)},
+        {"visibility_modifications": ("other",)},
+        {"validation_rewrites": (("other", {"scale": 2}),)},
+        {"split_audit": True},
+    ],
+    ids=lambda difference: next(iter(difference)),
+)
+def test_profiles_that_render_differently_never_share_a_receipt(
+    difference: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base = dataclasses.replace(script.tpcdi_profiles()["duckdb", "sql"], split_audit=False)
+    profiles = {("duckdb", "sql"): base, ("other", "sql"): dataclasses.replace(base, platform="other", **difference)}
+    monkeypatch.setattr(script, "admitted_keys", lambda: tuple(profiles))
+    monkeypatch.setattr(script, "tpcdi_profiles", lambda: profiles)
+    monkeypatch.setattr(script, "audit_statements", lambda profile: ())
+    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: profile.platform)
+
+    assert script._audit_receipts(None)["other:sql"][-1]["sql_sha256"] == "other"
+
+
 def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

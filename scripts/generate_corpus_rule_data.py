@@ -64,6 +64,7 @@ def _audit_receipts(history: Any) -> dict[str, list[Any]]:
             profile.appendix_modifications,
             profile.reporting_modifications,
             profile.visibility_modifications,
+            repr(profile.validation_rewrites),
             profile.split_audit,
         )
         if render not in digests:
