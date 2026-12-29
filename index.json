@@ -70391,10 +70391,15 @@
       "title": "TPC-DI: publish SF3 results for the newly supported engines and republish StarRocks and Doris"
     },
     "tpcdi-pyspark-reader-lost-cached-block-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T02:28:13Z",
+        "generation": "8d7ebfa3dded4e1ea70a5234dc3614b9",
+        "renewals": 0,
+        "worker": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "TPC-DI on PySpark SQL: a reader failed with \"Block rdd does not exist\" during a publication"
     },
     "tpcdi-pyspark-remote-master-ntz-20261225": {
