@@ -75817,12 +75817,17 @@
       "title": "Qualify the approved publication rules end to end without disclosing results"
     },
     "vendor-publication-replication-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T17:45:21Z",
+        "generation": "032814128d53425faaa0b538891ca71c",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4"
+      },
       "needs": [
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Accept managed benchmark results only from released BenchBox versions"
     },
     "vendor-publication-scope-20261227": {
