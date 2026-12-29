@@ -17,7 +17,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def committed_audit_receipts(monkeypatch: pytest.MonkeyPatch) -> None:
     committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
     receipts = committed["tpcdi_audit"]["accepted_audit_receipts"]
-    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: (f"{platform}:{mode}",))
+    monkeypatch.setattr(script, "audit_statements", lambda p: (f"{p.platform}:{p.execution_mode}",))
     monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: receipts[statements[0]][-1]["sql_sha256"])
 
 
@@ -61,7 +61,7 @@ def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
     receipts["datafusion:sql"].insert(0, {"sql_sha256": "0" * 64, "modifications": []})
     previous = tmp_path / "corpus_rule_data.json"
     previous.write_text(script.render(committed), encoding="utf-8")
-    monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: ())
+    monkeypatch.setattr(script, "audit_statements", lambda profile: ())
     monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: "f" * 64)
 
     regenerated = script.build_data(previous)["tpcdi_audit"]["accepted_audit_receipts"]
