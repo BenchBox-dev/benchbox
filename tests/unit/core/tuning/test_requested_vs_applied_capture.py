@@ -82,6 +82,9 @@ class _PartiallyApplyingStubAdapter(PlatformAdapter):
         recording = recording_connection(connection, getattr(self, "_applied_tuning_ledger", None), PHASE_DDL)
         recording.execute("APPLY CONSTRAINTS")
 
+    def ensure_tuned_run_marker(self, connection: Any) -> bool:
+        return True
+
     def save_tuning_metadata(self, connection: Any) -> bool:
         return True
 

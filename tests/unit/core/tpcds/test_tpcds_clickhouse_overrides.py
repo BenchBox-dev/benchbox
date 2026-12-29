@@ -128,7 +128,7 @@ def test_clickhouse_q66_qualifies_alias_shadowed_columns_across_seeds():
         assert "SUM(jan_sales)" in base
         assert "SUM(jan_sales)" not in clickhouse
         assert "SUM(x.jan_sales)" in clickhouse
-        assert "SUM(x.jan_sales / w_warehouse_sq_ft)" in clickhouse
+        assert "sum(x.jan_sales) / nullif(w_warehouse_sq_ft, 0)" in clickhouse.lower()
         assert _extract_order_limit(base) == _extract_order_limit(clickhouse)
         for carrier_filter in base_carriers:
             assert carrier_filter in clickhouse

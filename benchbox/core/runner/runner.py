@@ -104,9 +104,12 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import recorded_parquet_output, validate_generation_layout
 from benchbox.utils.organized_publication import (
+    GenerationLeases,
+    deferred_converted_table,
+    hold_external_generations,
+    hold_generations,
     owned_table_paths,
     record_replaceable_files,
-    record_superseded_tables,
     refuse_unowned_files,
     remove_replaced_tables,
     remove_superseded_tables,
@@ -993,17 +996,34 @@ def _run_load_only_table_phase(
     if callable(require_layout) and _adapter_reused_database(adapter):
         require_layout(connection)
     if table_mode == "external":
-        table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
-            benchmark, connection, data_dir
+        if full_lifecycle:
+            if _adapter_reused_database(adapter):
+                phases = adapter._setup_reused_database_phases(benchmark, connection)
+            else:
+                phases = adapter._setup_fresh_database_phases(benchmark, connection, effective_tuning_config)
+            schema_time, schema, load_time, table_stats, _, tuning_metadata_saved = phases
+            schema_phase = {"status": schema.status, "duration_ms": schema.duration_ms}
+            per_table_timings = getattr(adapter, "_last_per_table_timings", None)
+        else:
+            table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
+                benchmark, connection, data_dir
+            )
+            require_loaded_tables(benchmark, table_stats)
+            if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
+                record_layout(connection)
+            schema_phase = {"status": "SKIPPED", "duration_ms": 0}
+        if schema_phase["status"] == "SKIPPED":
+            schema_phase["reason"] = "External table mode bypasses native schema+load materialization"
+        return (
+            table_stats,
+            load_time,
+            per_table_timings,
+            schema_time,
+            schema_phase,
+            "COMPLETED",
+            None,
+            tuning_metadata_saved,
         )
-        if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
-            record_layout(connection)
-        schema_phase = {
-            "status": "SKIPPED",
-            "duration_ms": 0,
-            "reason": "External table mode bypasses native schema+load materialization",
-        }
-        return table_stats, load_time, per_table_timings, schema_time, schema_phase, "COMPLETED", None, False
     if _adapter_reused_database(adapter):
         logger.info("Database being reused - skipping schema creation and data loading (load-only mode)")
         table_stats = _collect_reused_table_stats(adapter, benchmark, connection)
@@ -1053,6 +1073,21 @@ def _run_load_only_table_phase(
     )
 
 
+def _load_only_data_dir(benchmark: Any, adapter: object, config: BenchmarkConfig) -> Any:
+    data_dir = getattr(benchmark, "output_dir", None)
+    if data_dir is None:
+        data_dir = _resolve_output_dir_handler(benchmark, None)
+    if data_dir is None:
+        raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
+    options = getattr(config, "options", None) or {}
+    if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
+        hold_external_generations(benchmark, benchmark.tables)
+    elif isinstance(data_dir, Path) and getattr(benchmark, "_generation_leases", None) is None:
+        requested = _requested_table_format(adapter, options)
+        hold_generations(benchmark, data_dir, read_source_manifest(data_dir), requested)
+    return data_dir
+
+
 def _execute_load_only_mode(
     *,
     benchmark: Any,
@@ -1087,11 +1122,7 @@ def _execute_load_only_mode(
             if callable(validate_external):
                 validate_external()
 
-        data_dir = getattr(benchmark, "output_dir", None)
-        if data_dir is None:
-            data_dir = _resolve_output_dir_handler(benchmark, None)
-        if data_dir is None:
-            raise RuntimeError("Benchmark output directory not configured; cannot perform load-only operations")
+        data_dir = _load_only_data_dir(benchmark, adapter, benchmark_config)
 
         (
             table_stats,
@@ -1636,10 +1667,20 @@ def _run_data_generation_phase(
         manifest_result = _run_manifest_validation(benchmark, benchmark_config)
         validation_records.append(("post_generation_manifest", manifest_result))
 
+    options = getattr(benchmark_config, "options", None) or {}
+    table_format = options.get("table_format")
+    if not freshly_generated and not manifest_reused and str(options.get("table_mode")).lower() == "external":
+        return time.monotonic() - datagen_start, freshly_generated, manifest_reused
+    leases = getattr(benchmark, "_generation_leases", None)
+    released = False
+    if phases.generate and str(table_format).lower() in {"delta", "iceberg"} and isinstance(leases, GenerationLeases):
+        released = leases.release_converted()
     converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
-    table_format = (getattr(benchmark_config, "options", None) or {}).get("table_format")
-    if table_format and (converted or freshly_generated or manifest_reused):
-        _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
+    if table_format and (converted or released):
+        snapshot = _validate_load_snapshot(benchmark, benchmark_config, platform_name, platform_config)
+        _populate_tables_from_manifest(
+            benchmark, snapshot, table_format=str(table_format).lower(), acquire_leases=False
+        )
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2534,7 +2575,7 @@ def evaluate_dataset_reuse(
     summary = None
     if valid:
         requested_format = str(options.get("table_format") or "").lower() or None
-        summary = _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
+        summary = _populate_tables_from_manifest(probe, manifest, table_format=requested_format, acquire_leases=False)
     if tables and (not valid or _normalize_table_mapping(tables) != _normalize_table_mapping(probe.tables)):
         if external:
             return ReuseDecision(True, "caller supplied external tables", presence)
@@ -2543,6 +2584,36 @@ def evaluate_dataset_reuse(
         reason = "manifest is missing" if presence == "missing" else "manifest is invalid or stale"
         return ReuseDecision(False, reason, presence)
     return ReuseDecision(True, "current manifest", presence, manifest, probe.tables, summary)
+
+
+def _validate_load_snapshot(
+    benchmark: Any,
+    config: BenchmarkConfig,
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+    snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    output_dir = benchmark.output_dir
+    owner = SimpleNamespace(_impl=getattr(benchmark, "_impl", benchmark))
+    if isinstance(output_dir, Path):
+        selected = snapshot if snapshot is not None else read_source_manifest(output_dir)
+        if not selected:
+            raise RuntimeError("The dataset changed before loading. Retry with a current manifest.")
+        hold_generations(owner, output_dir, selected, _requested_table_format(None, config.options or {}))
+        if snapshot is not None and not hasattr(owner, "_generation_leases"):
+            return snapshot
+        snapshot = selected
+    leases = getattr(owner, "_generation_leases", None)
+    valid, validated, _ = _validate_manifest_if_present(
+        benchmark, config, manifest=snapshot, platform_name=platform_name, platform_config=platform_config
+    )
+    if not valid or not validated or (leases is not None and read_source_manifest(output_dir) != snapshot):
+        if leases is not None:
+            leases.close()
+        raise RuntimeError("The dataset changed before loading. Retry with a current manifest.")
+    if leases is not None:
+        benchmark._generation_leases = leases
+    return validated
 
 
 def _ensure_data_generated(
@@ -2563,6 +2634,8 @@ def _ensure_data_generated(
     validate_generation_layout(benchmark)
     recorded = (read_source_manifest(output_dir) or None) if isinstance(output_dir, Path) else None
     part_set = _guard_part_set(output_dir, force_regenerate_flag, recorded)
+    if str(options.get("table_mode")).lower() == "external" and getattr(benchmark, "tables", None):
+        hold_external_generations(benchmark, benchmark.tables)
     if isinstance(output_dir, Path):
         remove_superseded_tables(output_dir)
 
@@ -2575,7 +2648,10 @@ def _ensure_data_generated(
         platform_config=platform_config,
     )
     populated = bool(getattr(benchmark, "tables", None))
+    requested_format = _requested_table_format(None, options)
     if decision.valid:
+        if isinstance(output_dir, Path) and decision.manifest:
+            _validate_load_snapshot(benchmark, config, platform_name, platform_config, decision.manifest)
         if not populated and decision.resolved_tables:
             target = getattr(benchmark, "__dict__", {}).get("_impl", benchmark)
             target.tables = decision.resolved_tables
@@ -2593,8 +2669,6 @@ def _ensure_data_generated(
     if before_generate is not None:
         before_generate()
     replaced = _replaceable_tables(output_dir)
-    if isinstance(output_dir, Path):
-        record_superseded_tables(output_dir)
     announce_generation_estimate(DATA_GENERATION, config.name, config.scale_factor)
     emit("Generating benchmark data...")
     _gen_start = time.monotonic()
@@ -2609,19 +2683,27 @@ def _ensure_data_generated(
     with _temporary_force_regenerate(benchmark, should_force_regen):
         benchmark.generate_data()
     if replaced:
-        remove_replaced_tables(output_dir, replaced, load_manifest(output_dir / MANIFEST_FILENAME))
-    if isinstance(output_dir, Path):
-        remove_superseded_tables(output_dir)
+        remove_replaced_tables(
+            output_dir,
+            replaced,
+            load_manifest(output_dir / MANIFEST_FILENAME),
+            before_unlink=getattr(getattr(benchmark, "_impl", benchmark), "verify_replaced_file", None),
+        )
+    generated = read_source_manifest(output_dir) if isinstance(output_dir, Path) else None
+    if generated:
+        hold_generations(benchmark, output_dir, generated, requested_format)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
         check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
-        generated_valid, _, _ = _validate_manifest_if_present(
-            benchmark, config, platform_name=platform_name, platform_config=platform_config
+        generated_valid, generated, _ = _validate_manifest_if_present(
+            benchmark, config, manifest=generated, platform_name=platform_name, platform_config=platform_config
         )
         if not generated_valid:
             raise RuntimeError("Native data generation produced a missing or stale manifest")
+    if requested_format and generated:
+        _populate_tables_from_manifest(benchmark, generated, table_format=requested_format, acquire_leases=False)
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 
@@ -2686,7 +2768,7 @@ def _normalize_table_mapping(value: Any) -> Any:
 
 
 def _populate_tables_from_manifest(
-    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None
+    benchmark: Any, manifest: dict | None = None, *, table_format: str | None = None, acquire_leases: bool = True
 ) -> dict[str, Any] | None:
     try:
         from benchbox.utils.datagen_manifest import get_table_files
@@ -2697,6 +2779,11 @@ def _populate_tables_from_manifest(
         manifest_data = _load_manifest_data(output_dir, manifest)
         if manifest_data is None:
             return None
+    except Exception:
+        return None
+    if acquire_leases and isinstance(output_dir, Path):
+        hold_generations(benchmark, output_dir, manifest_data, table_format)
+    try:
         tbl_map: dict[str, Any] = {}
         total_files = 0
         for table in (manifest_data.get("tables") or {}).keys():
@@ -2761,7 +2848,7 @@ def _emit_manifest_reuse_message(benchmark: Any, summary: dict[str, Any]) -> Non
 def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> bool:
     from pathlib import Path
 
-    from benchbox.utils.datagen_manifest import compute_entry_size
+    from benchbox.utils.datagen_manifest import recorded_size
 
     rel = entry.get("path")
     size = int(entry.get("size_bytes", -1))
@@ -2779,7 +2866,7 @@ def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> b
                 rel,
             )
             return False
-        return compute_entry_size(fp) == size
+        return recorded_size(fp, entry) == size
     if hasattr(fp, "is_dir") and fp.is_dir():
         logger.warning("Cloud path %s is a directory; size check may be inaccurate", rel)
     if not hasattr(fp, "stat") or fp.stat().st_size != size:
@@ -2818,7 +2905,7 @@ def _check_table_directory_collisions(output_dir: Any, tables: dict) -> bool:
         if not any(
             str(e.get("path", "")).rstrip("/") == table_name or str(e.get("path", "")).startswith(recorded_prefix)
             for e in all_entries
-        ):
+        ) and not deferred_converted_table(table_dir):
             logger.warning(
                 "Datagen cache rejected: directory '%s/' collides with table "
                 "name but is not recorded in manifest. Regenerating.",
@@ -2925,7 +3012,8 @@ def _validate_manifest_if_present(
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
             return False, None, "present"
-        manifest = manifest or load_manifest(manifest_path)
+        if manifest is None:
+            manifest = load_manifest(manifest_path)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
@@ -2951,7 +3039,7 @@ def _validate_manifest_if_present(
         cached_fallback = not config_options.get("datagen_backend_explicit") and holds_synthetic_fallback(manifest)
         probe = SimpleNamespace(output_dir=output_dir, tables=None)
         requested_format = str(config_options.get("table_format") or "").lower() or None
-        _populate_tables_from_manifest(probe, manifest, table_format=requested_format)
+        _populate_tables_from_manifest(probe, manifest, table_format=requested_format, acquire_leases=False)
         source = _resolve_loader_source(probe, output_dir, config_options, platform_name, platform_config, manifest)
         expected_table_format = _resolve_effective_table_format(config_options, source)
         reason = describe_datagen_staleness(

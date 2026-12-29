@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DuckDB native loads now read gzip and Zstandard text shards whose number follows the compression suffix, such as orders.tbl.gz.1."
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "With a compatible benchbox-datagen build, --file-layout parts=N now splits TPC-DS OBT output and large TPC-DI historical text files during generation. BenchBox loads the requested parts without a separate verification command."
+    }
+  ]
+}

@@ -22,6 +22,9 @@ CSV_BYTES = b"a,b\r\n1,x\r\n2,y\r\n"
 def fast_bench(tmp_path):
     with patch("benchbox.core.write_primitives.benchmark.WritePrimitivesDataGenerator"):
         bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    bench.data_generator.files_dir = tmp_path / "write_primitives_auxiliary"
+    bench.data_generator.files_dir.mkdir()
+    bench.data_generator.unverified_bulk_load_dependencies.return_value = []
     return bench
 
 
@@ -112,9 +115,6 @@ def test_upsert_loads_stage_then_updates_and_inserts(fast_bench):
 
 @pytest.fixture()
 def ready_bench(fast_bench, tmp_path, monkeypatch):
-    files_dir = tmp_path / "write_primitives_auxiliary"
-    files_dir.mkdir()
-    fast_bench.data_generator.files_dir = files_dir
     monkeypatch.setattr(fast_bench, "is_setup", lambda conn: True)
     return fast_bench
 

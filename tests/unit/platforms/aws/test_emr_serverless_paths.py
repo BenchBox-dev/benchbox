@@ -117,6 +117,60 @@ class TestConnectionBranches:
 
 
 class TestSchemaAndLoadPaths:
+    @pytest.mark.parametrize("table_mode", ["native", "external"])
+    @pytest.mark.parametrize("failure", [None, "provision", "marker"])
+    def test_tuned_load_provisions_before_marker_and_load(self, adapter, table_mode, failure):
+        client = MagicMock()
+        client.get_database.side_effect = _client_error("EntityNotFoundException")
+        adapter._glue_client = client
+        adapter.tuning_enabled = True
+        adapter.table_mode = table_mode
+        benchmark = _benchmark()
+        events = []
+
+        def create_database(**kwargs):
+            events.append("provision")
+            if failure == "provision":
+                raise RuntimeError("provision failed")
+
+        def write_marker(connection):
+            assert events == ["provision"]
+            events.append("marker")
+            return failure != "marker"
+
+        def load_data(*args):
+            events.append("load")
+            return {"lineitem": 1, "orders": 1}, 0.0, None
+
+        def create_external_tables(benchmark, connection, data_dir, *, namespace_ready):
+            assert namespace_ready
+            return load_data()
+
+        client.create_database.side_effect = create_database
+        with (
+            patch.object(adapter, "_check_load_source"),
+            patch.object(adapter, "ensure_tuned_run_marker", side_effect=write_marker),
+            patch.object(adapter, "_create_enhanced_schema_creation_phase"),
+            patch.object(adapter, "_create_enhanced_data_loading_phase"),
+            patch.object(adapter, "apply_unified_tuning"),
+            patch.object(adapter, "save_tuning_metadata", return_value=True),
+            patch.object(adapter, "load_data", side_effect=load_data),
+            patch.object(adapter, "create_external_tables", side_effect=create_external_tables),
+        ):
+            if failure:
+                with pytest.raises(RuntimeError, match="provision failed|Failed to write the tuned-run marker"):
+                    adapter._setup_fresh_database_phases(benchmark, None, object())
+            else:
+                adapter._setup_fresh_database_phases(benchmark, None, object())
+
+        expected = ["provision"]
+        if failure != "provision":
+            expected.append("marker")
+        if failure is None:
+            expected.append("load")
+        assert events == expected
+        client.get_database.assert_called_once_with(Name=adapter.database)
+
     def test_create_schema_missing_database(self, adapter):
         client = MagicMock()
         client.get_database.side_effect = _client_error("EntityNotFoundException")

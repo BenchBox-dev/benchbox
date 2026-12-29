@@ -28,9 +28,10 @@ def test_a_reset_keeps_the_tuning_records_of_other_tables(adapter):
         adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC")
 
     assert not any(statement.startswith("TRUNCATE") for statement in connection.statements)
-    assert connection.statements[-3:] == TuningMetadataManager(adapter).forget_tunings_statements(
+    retirement = TuningMetadataManager(adapter).forget_tunings_statements(
         f"{DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA", adapter._tables_to_reset(), {"hits"}
     )
+    assert connection.statements[-len(retirement) :] == retirement
 
 
 def test_a_marker_in_another_schema_does_not_allow_a_reset(adapter):
