@@ -287,7 +287,7 @@ class TestSchemaValidator:
 
     def test_validate_filters_system_tables(self):
 
-        mock_adapter = Mock()
+        mock_adapter = Mock(platform_name="SQLite")
         mock_adapter.relation_kinds.return_value = {}
         mock_benchmark = Mock()
         mock_benchmark.get_schema = Mock(return_value={"table1": {}})
