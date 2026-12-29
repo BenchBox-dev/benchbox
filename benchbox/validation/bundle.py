@@ -4287,9 +4287,9 @@ def _private_capture_field(name: str, value: Any) -> bool:
     return False
 
 
-def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False) -> bool:
+def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False, primary_row: bool = False) -> bool:
     if isinstance(value, list):
-        return any(_has_private_plan_diagnostics(item) for item in value)
+        return any(_has_private_plan_diagnostics(item, primary_row=primary_row) for item in value)
     if not isinstance(value, dict):
         return False
     for key, field in value.items():
@@ -4298,9 +4298,15 @@ def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False) -> bool
         name = key.casefold()
         if _private_capture_field(name, field):
             return True
-        if name in _PLAN_DIAGNOSTIC_KEYS and field:
+        if primary_row:
+            if (
+                name in {"plan", "plans", "query_plan", "query_plan_raw", "plan_text", "plan_data"}
+                and field is not None
+            ):
+                return True
+        elif name in _PLAN_DIAGNOSTIC_KEYS and field:
             return True
-        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(field):
+        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(field, primary_row=primary_row):
             return True
     return False
 
@@ -4309,11 +4315,11 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     if node is None:
         return []
     if not isinstance(node, dict):
-        return [f"{where} contains an invalid plan operator"]
+        return [f"{where} contains an invalid logical operator object"]
     findings: list[str] = []
     physical = node.get("physical_operator")
     if physical is not None and not isinstance(physical, dict):
-        findings.append(f"{where} contains an invalid physical operator")
+        findings.append(f"{where} contains an invalid physical operator object")
     elif isinstance(physical, dict):
         if physical.get("platform_metadata"):
             findings.append(f"{where} exposes unanonymized operator platform_metadata")
@@ -4419,13 +4425,12 @@ def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) ->
 
 def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:
     queries = payload.get("queries")
-    if isinstance(queries, (list, dict)):
-        for row in queries.values() if isinstance(queries, dict) else queries:
-            if not isinstance(row, dict):
-                continue
-            if any(_private_capture_field(key.casefold(), value) for key, value in row.items()):
-                return [f"{prefix}queries contains private plan capture diagnostics"]
-    if payload is not primary:
+    if payload is primary:
+        if queries is not None and not isinstance(queries, list):
+            return [f"{prefix}primary queries must be a list"]
+        if _has_private_plan_diagnostics(queries, primary_row=True):
+            return [f"{prefix}queries contains private plan capture diagnostics"]
+    else:
         if _has_private_plan_diagnostics(payload, envelope=True):
             return [f"{prefix}plan contains private diagnostics"]
         if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
@@ -4468,10 +4473,22 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
             findings.append("unsupported nested plans envelope")
         findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
+    primary_ids = None
     for queries in query_sources:
-        if not isinstance(queries, dict):
+        if not isinstance(queries, dict) or not queries:
             continue
+        if primary is not None and primary_ids is None:
+            primary_ids = _plan_query_ids(primary)
         for query_id, entry in queries.items():
+            base, separator, suffix = query_id.partition("#")
+            identity = _plan_identity(base)
+            if (
+                not identity
+                or (primary_ids is not None and identity not in primary_ids)
+                or (separator and not re.fullmatch(r"[0-9]+(?::(?:(?:power|throughput|maintenance)(?::2)?)?)?", suffix))
+            ):
+                findings.append("plans.queries key is unsafe or does not identify a primary result query")
+                query_id = REDACTED_PLACEHOLDER
             if not isinstance(entry, dict):
                 findings.append("plans.queries contains a non-object plan entry")
                 continue

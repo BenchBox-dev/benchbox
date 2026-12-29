@@ -33,7 +33,14 @@ def _plans_payload() -> dict:
                 },
                 "plan_fingerprint": "f" * 16,
             },
-            "Q2": {"plan": {"raw_explain_output": LEAK_RAW, "logical_root": {"operator_type": "Scan"}}},
+            "Q2": {
+                "plan": {
+                    "query_id": "Q2",
+                    "platform": "duckdb",
+                    "raw_explain_output": LEAK_RAW,
+                    "logical_root": {"operator_id": "1", "operator_type": "Scan", "table_name": "orders"},
+                }
+            },
         },
         "errors": {"Q3": SAFE_ERROR},
     }
@@ -48,17 +55,18 @@ def _source(tmp_path: Path, plans: dict | None, test_type: str | None = None) ->
         execution_id="boundary-exec",
         timestamp=datetime(2026, 10, 9, 12, 0, 0),
         duration_seconds=3.0,
-        total_queries=1,
-        successful_queries=1,
+        total_queries=2,
+        successful_queries=2,
         query_results=[
             {
-                "query_id": "Q1",
+                "query_id": query_id,
                 "execution_time": 1.0,
                 "run_type": "measurement",
                 "status": "SUCCESS",
                 "rows_returned": 4,
                 **({"test_type": test_type, "stream_id": 0} if test_type else {}),
             }
+            for query_id in ("Q1", "Q2")
         ],
         validation_status="PASSED",
         validation_details={},

@@ -75,6 +75,23 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
     ]
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"query_plan": {"raw_explain_output": "synthetic"}},
+        {"query_plan_raw": "synthetic"},
+        {"metadata": [{"Plan_Capture_Error": "synthetic"}]},
+        {"metadata": {"plan_capture_reason": "synthetic"}},
+    ],
+)
+def test_explorer_rejects_private_plans_nested_in_primary_rows(tmp_path: Path, extra) -> None:
+    bundle = _write_bundle(tmp_path, "clean.json")
+    primary = json.loads(bundle.read_bytes())
+    primary["queries"][0].update(extra)
+    with pytest.raises(PrivacyRejectionError, match="diagnostic check"):
+        _public_bundle_data(bundle, primary, AnonymizationManager.for_public_only_bundles())
+
+
 @pytest.mark.parametrize("inline", [False, True])
 @pytest.mark.parametrize(
     "entry",
@@ -112,6 +129,9 @@ def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool
 @pytest.mark.parametrize(
     "plans",
     [
+        {"queries": {"Authorization: Bearer private synthetic": {"plan": {"logical_root": {}}}}},
+        {"queries": {"Q1#0:power:private": {"plan": {"logical_root": {}}}}},
+        {"queries": {"unmatched": {"plan": {"logical_root": {}}}}},
         {"queries": "private synthetic diagnostic"},
         {"queries": {}, "Error": "private synthetic diagnostic"},
         {"plans": {"plans": {"errors": {"Q1": "private synthetic diagnostic"}}}},

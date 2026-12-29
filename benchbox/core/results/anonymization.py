@@ -702,6 +702,8 @@ class AnonymizationManager:
         self, value: Any, key_path: tuple[str, ...], *, exact_path: bool = True, audit_substitution: bool = False
     ) -> Any:
         if isinstance(value, dict):
+            if exact_path and key_path in (("queries",), ("plans", "queries")):
+                return {key: self._anonymize_public_value(entry, (*key_path, str(key))) for key, entry in value.items()}
             token = None
             if audit_substitution:
                 from benchbox.core.tpcdi.appendix import DUMMY_TABLE_PLACEHOLDER

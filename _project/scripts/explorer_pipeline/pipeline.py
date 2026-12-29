@@ -695,6 +695,26 @@ class BuildStats:
     output_dir: Path
 
 
+def _publish_companions(
+    bundle_path: Path, destination: Path, result_id: str, anonymizer: AnonymizationManager, primary: dict[str, Any]
+) -> bool:
+    plans_published = False
+    for suffix in PUBLISHED_COMPANION_SUFFIXES:
+        try:
+            public = _public_companion_bytes(bundle_path, suffix, anonymizer, primary)
+        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
+            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
+        if public is None:
+            continue
+        companion = (destination / f"{result_id}{suffix}").resolve()
+        if not companion.is_relative_to(destination.resolve()):
+            raise PrivacyRejectionError(f"published companion path escapes bundles directory: {companion.name}")
+        companion.write_bytes(public)
+        if suffix == ".plans.json":
+            plans_published = True
+    return plans_published
+
+
 class ExplorerPipeline:
     def __init__(
         self,
@@ -818,25 +838,9 @@ class ExplorerPipeline:
 
                     dest_bundle.write_bytes(public_raw)
 
-                    detail.plans_published = False
-                    for suffix in PUBLISHED_COMPANION_SUFFIXES:
-                        try:
-                            public_companion = _public_companion_bytes(
-                                bundle_path, suffix, public_anonymizer, public_bundle
-                            )
-                        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
-                            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
-                        if public_companion is None:
-                            continue
-
-                        companion_dest = (out_bundles_dir / f"{result_id}{suffix}").resolve()
-                        if not companion_dest.is_relative_to(out_bundles_dir.resolve()):
-                            raise PrivacyRejectionError(
-                                f"published companion path escapes bundles directory: {companion_dest.name}"
-                            )
-                        companion_dest.write_bytes(public_companion)
-                        if suffix == ".plans.json":
-                            detail.plans_published = True
+                    detail.plans_published = _publish_companions(
+                        bundle_path, out_bundles_dir, result_id, public_anonymizer, public_bundle
+                    )
 
                     manifest_entries.append(entry)
 

@@ -25,6 +25,7 @@ from benchbox.core.results.anonymization import (
     resolve_public_pseudonym_salt,
 )
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
+from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.validation.bundle import (
     _find_manifest_path,
     find_public_path_leaks,
@@ -83,11 +84,21 @@ def _load_json(path: Path) -> tuple[Any, bytes]:
 def _check_plan_projection(path: Path, original: Any, public: Any) -> None:
     if not isinstance(original, dict):
         return
-    errors = original.get("errors")
-    if isinstance(errors, dict):
-        projected = public.get("errors") if isinstance(public, dict) else None
-        if not isinstance(projected, dict) or projected.keys() != errors.keys():
-            raise ValueError(f"unsafe query ID in plan error map: {path.name}")
+    for field in ("errors", "queries"):
+        source = original.get(field)
+        if isinstance(source, dict):
+            projected = public.get(field) if isinstance(public, dict) else None
+            if not isinstance(projected, dict) or projected.keys() != source.keys():
+                raise ValueError(f"unsafe query ID in plan {field} map: {path.name}")
+    if "plans_captured" in original:
+        queries = original.get("queries", {})
+        count = original["plans_captured"]
+        if (
+            not isinstance(queries, dict)
+            or type(count) is not int
+            or count != len({normalize_query_id(key.partition("#")[0]) for key in queries})
+        ):
+            raise ValueError(f"inconsistent captured plan count: {path.name}")
 
 
 def _check_public_result(path: Path, original: dict[str, Any], public: dict[str, Any], primary: dict[str, Any]) -> None:
@@ -271,6 +282,22 @@ def _semantic_signature(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _write_audit_manifest(path: Path, manifest: dict[str, Any]) -> None:
+    if not path.exists():
+        _atomic_write(path, canonical_json_bytes(manifest))
+        return
+    existing = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(existing, dict) or existing.get("migration") != manifest["migration"]:
+        raise FileExistsError(f"refusing to overwrite an existing migration manifest: {path}")
+    summary = manifest["summary"]
+    counts = ("changed_bundles", "companion_changes", "manifest_changes")
+    detail = ", ".join(f"{name}={summary[name]}" for name in counts if summary[name])
+    if detail:
+        raise FileExistsError(
+            f"existing migration manifest requires a new --manifest path for changed input ({detail}): {path}"
+        )
+
+
 def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str, Any]:
     manager = AnonymizationManager(AnonymizationConfig.from_public_environ(require_salt=True))
     if resolve_public_pseudonym_salt() is None:
@@ -369,22 +396,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         },
     }
     if write:
-        if manifest_path.exists():
-            existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict) or existing.get("migration") != manifest["migration"]:
-                raise FileExistsError(f"refusing to overwrite an existing migration manifest: {manifest_path}")
-            summary = manifest["summary"]
-            changed_counts = {
-                name: summary[name] for name in ("changed_bundles", "companion_changes", "manifest_changes")
-            }
-            if any(changed_counts.values()):
-                detail = ", ".join(f"{name}={count}" for name, count in changed_counts.items() if count)
-                raise FileExistsError(
-                    f"existing migration manifest requires a new --manifest path for changed input "
-                    f"({detail}): {manifest_path}"
-                )
-        else:
-            _atomic_write(manifest_path, canonical_json_bytes(manifest))
+        _write_audit_manifest(manifest_path, manifest)
         for path, payload in pending_writes:
             _atomic_write(path, payload)
     return manifest

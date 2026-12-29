@@ -235,6 +235,10 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"errors": {"synthetic-private-column": "failure"}}, "unsafe query ID"),
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
         ({"errors": {"192.0.2.1": "failure"}}, "unsafe query ID"),
+        ({"queries": {"Authorization: Bearer synthetic-example": {"plan": {}}}}, "public diagnostic check"),
+        ({"queries": {"q2": {"plan": {}}}}, "public diagnostic check"),
+        ({"queries": {"q1#0:power:synthetic": {"plan": {}}}}, "public diagnostic check"),
+        ({"queries": {}, "plans_captured": 1}, "inconsistent captured plan count"),
         ({"queries": {"q1": {"plan": {"raw_explain_output": "synthetic diagnostic"}}}}, "public diagnostic check"),
         ({"queries": {"q1": "private diagnostic"}}, "public diagnostic check"),
         ({"queries": {"q1": ["private diagnostic"]}}, "public diagnostic check"),
@@ -269,6 +273,11 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
     ("extra", "reason"),
     [
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
+        ({"queries": [{"id": "q1", "query_plan": {"raw_explain_output": "synthetic"}}]}, "public diagnostic check"),
+        ({"queries": [{"id": "q1", "extra": [{"plan_capture_error": "synthetic"}]}]}, "public diagnostic check"),
+        ({"queries": [{"id": "q1", "extra": {"plan_capture_reason": "synthetic"}}]}, "public diagnostic check"),
+        ({"plans": {"queries": {"q2": {"plan": {}}}}}, "public diagnostic check"),
+        ({"plans": {"queries": {}, "plans_captured": 1}}, "inconsistent captured plan count"),
         ({"plans": {"queries": "private diagnostic"}}, "public diagnostic check"),
         ({"plans": {"queries": {"q1": {"error": "private diagnostic"}}}}, "public diagnostic check"),
         ({"plans": {"Error": "private diagnostic"}}, "public diagnostic check"),
@@ -477,6 +486,30 @@ def test_migration_does_not_restore_private_diagnostic_scope(tmp_path: Path) -> 
     assert public["errors"] == [
         {"error": "Plan capture failed; details withheld.", "iteration": 2, "reason": "timeout"}
     ]
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_migration_preserves_captured_query_ids_and_distinct_counts(tmp_path: Path, inline: bool) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    primary = json.loads(bundle.read_bytes())
+    primary["queries"] = [{**primary["queries"][0], "id": key} for key in ("path", "machine_id", "Q14a")]
+    primary["summary"]["queries"] = 3
+    keys = ("path", "machine_id", "14a#0:", "Q14a#1:throughput:2", "Q14a#2")
+    entry = {"plan": {"logical_root": {"operator_type": "Scan"}}}
+    plans = {"plans_captured": 3, "queries": dict.fromkeys(keys, entry)}
+    if inline:
+        primary["plans"] = plans
+    else:
+        bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(plans))
+    bundle.write_bytes(canonical_json_bytes(primary))
+    _bind_source(bundle, manifest)
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    public = (
+        json.loads(bundle.read_bytes())["plans"]
+        if inline
+        else json.loads(bundle.with_suffix(".plans.json").read_bytes())
+    )
+    assert public == plans
 
 
 def test_legacy_plan_error_map_keeps_valid_query_ids(tmp_path: Path) -> None:
