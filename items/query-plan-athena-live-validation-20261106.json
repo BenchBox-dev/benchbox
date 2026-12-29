@@ -4,6 +4,7 @@
     "Add captured fixtures with .meta.json sidecars (provenance: captured, validated_against_live: true) and semantic tests like tests/unit/query_plans/test_captured_plan_semantics.py.",
     "Fix any parser defect the real output exposes; update PROVENANCE.md."
   ],
+  "blocked_reason": "The published Athena logical JSON replay does not establish the adapter output or default mode. Need an approved isolated AWS workgroup, output location and bounded live probes; only BigQuery was authorized.",
   "context": "Blocked on owner approval for live cloud and credentials (AGENTS.md). Use status blocked until approved. Verification rubric: real captured output, semantic tests, comment-policy and ruff, PR merged with green CI.",
   "description": "Athena shares the Presto/Trino plan parser. Presto and Trino were validated live; Athena is the one route still checked only against synthetic output, recorded as not live-validated in the query-plan PROVENANCE.md. It needs AWS credentials and costs a few cents per query.",
   "links": [
@@ -27,6 +28,14 @@
       "op": "update",
       "op_id": "fa2657c9b2274302a4d6cb20f4653579",
       "session_id": "dc59872de7f0484eafa9032416c81607"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:30:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "859f1722d33570058f9786bb64e4fd39",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
 }
