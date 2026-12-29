@@ -308,7 +308,7 @@ def test_bigquery_stage_inputs_keep_the_order_they_are_read_in():
         ),
     )
 
-    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", ("Project", "b")))
+    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", ("Project", ("Project", "b"))))
     assert plan.logical_root.children[1].children[0].projection_expressions == ["$1"]
 
 
@@ -324,9 +324,41 @@ def test_bigquery_intermediate_read_keeps_predicate_and_column_order(write):
     assert _shape(base.logical_root) == ("Project", "orders")
     assert base.logical_root.filter_expressions == ["equal($1, 10)"]
     assert base.logical_root.projection_expressions == ["$1, $2"]
-    assert read_stage("$1, $2", 11).plan_fingerprint != base.plan_fingerprint
+    changed = read_stage("$1, $2", 11)
+    assert changed.plan_fingerprint != base.plan_fingerprint
+    assert QueryPlanComparator().compare_plans(base, changed).similarity.overall_similarity < 1.0
     assert read_stage("$2, $1", 10).plan_fingerprint != base.plan_fingerprint
     assert read_stage("$1, $2", 10).plan_fingerprint == base.plan_fingerprint
+
+
+def test_bigquery_window_and_ordered_output_are_not_stage_routing_metadata():
+    def capture(analytic, output, target):
+        return _bigquery(
+            _stage(
+                0,
+                "Output",
+                [
+                    ("READ", ["$1:k, $2:v", "FROM orders"]),
+                    ("ANALYTIC_FUNCTION", [analytic]),
+                    ("WRITE", [*output, f"TO {target}", "BY HASH($1)"]),
+                ],
+            )
+        )
+
+    expression = "$3 := RANK() OVER (PARTITION BY $1 ORDER BY $2)"
+    base = capture(expression, ["$1", "$3"], "__output")
+    assert base.logical_root.projection_expressions == ["$1", "$3"]
+    window = base.logical_root.children[0]
+    assert window.operator_type == LogicalOperatorType.WINDOW
+    assert window.projection_expressions == [expression]
+    assert base.plan_fingerprint == capture(expression, ["$1", "$3"], "__stage02_output").plan_fingerprint
+    for other in (
+        capture(expression, ["$3", "$1"], "__output"),
+        capture(expression.replace("RANK", "DENSE_RANK"), ["$1", "$3"], "__output"),
+        capture(expression.replace("BY $1", "BY $2"), ["$1", "$3"], "__output"),
+    ):
+        assert base.plan_fingerprint != other.plan_fingerprint
+        assert QueryPlanComparator().compare_plans(base, other).similarity.overall_similarity < 1.0
 
 
 def test_bigquery_reading_a_stage_output_is_not_a_table_scan():

@@ -42,6 +42,7 @@ class TestBigQueryParserBasics:
     def test_output_stage_is_root_over_two_inputs(self, parser):
         dag = parser.parse_explain_output("q1", _load("bigquery_query_plan_sample.json"))
         assert dag.logical_root.operator_type == LogicalOperatorType.PROJECT
+        assert dag.logical_root.projection_expressions == ["$1", "$20"]
         nodes = _collect(dag.logical_root)
         types = [n.operator_type for n in nodes]
         assert types.count(LogicalOperatorType.SCAN) == 2

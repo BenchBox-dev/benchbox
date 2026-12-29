@@ -145,6 +145,25 @@ class TestPlanHistory:
             assert "q1" in data["plan_fingerprints"]
             assert data["plan_fingerprints"]["q1"]["fingerprint"] == "a" * 64
 
+    @pytest.mark.parametrize("platform", ["Azure Synapse", "synapse", "azure_synapse", "azure-synapse"])
+    def test_saved_synapse_summaries_do_not_participate_in_history(self, tmp_path, platform):
+        entry = {
+            "platform": platform,
+            "timestamp": "2024-03-10T02:30:00Z",
+            "run_id": "saved",
+            "plan_fingerprints": {"q1": {"fingerprint": "a" * 64}},
+        }
+        saved = tmp_path / "saved.json"
+        raw = json.dumps(entry)
+        saved.write_text(raw, encoding="utf-8")
+        history = PlanHistory(tmp_path)
+        assert history.get_all_query_ids() == set()
+        assert history.query_plan_history("q1", platform=platform) == []
+        assert history.count_unique_plans("q1") == 0
+        assert history.get_plan_version_history("q1") == []
+        assert not history.detect_plan_flapping("q1")
+        assert saved.read_text(encoding="utf-8") == raw
+
     def test_truncated_filters_do_not_create_a_false_stable_history(self, tmp_path, caplog):
         parser = SparkQueryPlanParser()
         history = PlanHistory(tmp_path)

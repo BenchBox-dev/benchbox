@@ -601,6 +601,26 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
     assert companion["fields_not_printed"] == expected
 
 
+def test_plan_safety_uses_the_public_root_and_structured_credential_checks(monkeypatch):
+    from benchbox.core.results.anonymization import public_plans_payload
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("/srv/example-home")))
+    source = {
+        "queries": {
+            query_id: {"plan": {"logical_root": {"projection_expressions": [field]}}}
+            for query_id, field in [("1", "/srv/other-service/run"), ("2", "Bearer synthetic-test"), ("3", "k")]
+        },
+        "plans_captured": 3,
+    }
+    assert any("credential" in message for message in unanonymized_plans_findings(source))
+    public = public_plans_payload(source, roots=["/srv"])
+    assert list(public["queries"]) == ["3"]
+    assert public["capture_failures"] == 2
+    assert [error["reason"] for error in public["errors"]] == ["private_path_withheld", "credential_withheld"]
+    assert not unanonymized_plans_findings(public)
+
+
 @pytest.mark.parametrize(
     ("platform", "payload"),
     [
@@ -608,10 +628,19 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
         ("snowflake", {"Operations": [[{"id": 0, "operation": "Result", "expressions": ["'PATH'"]}]]}),
     ],
 )
-def test_public_export_withholds_private_expressions_without_rewriting_fingerprints(platform, payload, tmp_path):
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("/Users/synthetic-user/private/file.csv", "private_path_withheld"),
+        ("Bearer synthetic-credential", "credential_withheld"),
+        ("https://fake:password@example.invalid/plan", "credential_withheld"),
+    ],
+)
+def test_public_export_withholds_private_expressions_without_rewriting_fingerprints(
+    platform, payload, tmp_path, path, reason
+):
     parser = get_parser_for_platform(platform)
     text = json.dumps(payload)
-    path = "/Users/synthetic-user/private/file.csv"
     private = parser.parse_explain_output("1", text.replace("PATH", path))
     public = parser.parse_explain_output("2", text.replace("PATH", "safe"))
     rows = [_row(p.query_id, query_plan=p, plan_fingerprint=p.plan_fingerprint) for p in (private, public)]
@@ -623,7 +652,7 @@ def test_public_export_withholds_private_expressions_without_rewriting_fingerpri
     assert path in private.logical_root.get_structural_signature()
     assert (companion["plans_captured"], companion["capture_failures"]) == (1, 1)
     (failure,) = loaded.plan_capture_errors
-    assert (failure["query_id"], failure["reason"]) == ("1", "private_path_withheld")
+    assert (failure["query_id"], failure["reason"]) == ("1", reason)
     first, second = loaded.query_results
     assert not first.get("query_plan")
     assert second["query_plan"].plan_fingerprint == public.plan_fingerprint

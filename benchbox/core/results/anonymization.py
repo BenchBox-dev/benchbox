@@ -30,8 +30,10 @@ from benchbox.validation.bundle import (
     PUBLIC_PLAN_ERROR,
     REDACTED_PLACEHOLDER,
     LocalPathDetector,
+    contains_public_credential,
     find_public_path_leaks,
     local_path_detector,
+    public_path_detector,
     public_plan_errors,
 )
 
@@ -999,7 +1001,7 @@ def is_unstructured_plan(entry: dict[str, Any]) -> bool:
 def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
     roots = tuple(roots)
     sanitized = anonymize_plans_payload(plans_payload, roots)
-    _withhold_private_plans(sanitized, local_path_detector(roots))
+    _withhold_private_plans(sanitized, public_path_detector(roots))
     return sanitized
 
 
@@ -1017,7 +1019,9 @@ def _withhold_private_plans(payload: dict[str, Any], detector: LocalPathDetector
         for container in (entry, entry["plan"]):
             container.pop("plan_text", None)
             container.pop("plan_data", None)
-        if detector.find_leaks(entry["plan"]["logical_root"]):
+        if contains_public_credential(entry):
+            withheld[key] = "credential_withheld"
+        elif detector.find_leaks(entry):
             withheld[key] = "private_path_withheld"
     if not withheld:
         return

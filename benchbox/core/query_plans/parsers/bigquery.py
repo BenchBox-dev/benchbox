@@ -274,9 +274,13 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 continue
             kind = str(step.get("kind", "")).strip()
             logical_type = self._keyword_type(kind)
-            if kind.upper() == "WRITE" or logical_type not in _STAGE_OPERATIONS:
+            if logical_type not in _STAGE_OPERATIONS:
                 continue
             substeps = self._step_lines(step)
+            if kind.upper() == "WRITE":
+                substeps = [line for line in substeps if not line.upper().startswith(("TO ", "BY "))]
+                if not substeps:
+                    continue
             fields = self._step_fields(logical_type, substeps)
             if fields is not None:
                 variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
@@ -311,7 +315,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                     fields.setdefault("sort_keys", []).append(sort_key(line))
         elif kind == LogicalOperatorType.FILTER and lines:
             fields["filter_expressions"] = lines
-        elif kind == LogicalOperatorType.PROJECT and lines:
+        elif kind in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and lines:
             fields["projection_expressions"] = lines
         return fields
 

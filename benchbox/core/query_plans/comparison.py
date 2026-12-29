@@ -67,7 +67,6 @@ class PlanComparison:
 def _compare_scan(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
     if left.table_name != right.table_name:
         diffs["table_name"] = {"left": left.table_name, "right": right.table_name}
-    _compare_set_diff(left, right, diffs, "filter_expressions")
     _compare_project(left, right, diffs)
 
 
@@ -110,6 +109,7 @@ def _compare_limit(left: LogicalOperator, right: LogicalOperator, diffs: dict[st
 
 
 def _compare_project(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
+    _compare_set_diff(left, right, diffs, "filter_expressions")
     if (left.projection_expressions or []) != (right.projection_expressions or []):
         diffs["projection_expressions"] = {
             "left": left.projection_expressions,
@@ -124,6 +124,7 @@ _OPERATOR_COMPARATORS: dict[str, Callable[[LogicalOperator, LogicalOperator, dic
     "Aggregate": _compare_aggregate,
     "Sort": _compare_sort,
     "Project": _compare_project,
+    "Window": _compare_project,
 }
 
 
@@ -188,6 +189,10 @@ def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
     return needs_actions
 
 
+def is_synapse_summary(platform: str) -> bool:
+    return platform.lower().replace("-", "_").replace(" ", "_") in {"synapse", "azure_synapse"}
+
+
 def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
     if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
         return None
@@ -196,7 +201,7 @@ def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
     if plan.logical_root.properties.get("spark_fields_truncated"):
         return "Plans are not comparable: Spark truncated a field list; increase spark.sql.debug.maxToStringFields"
     platform = plan.platform.lower().replace("-", "_")
-    if platform in {"synapse", "azure_synapse"}:
+    if is_synapse_summary(platform):
         return "Plans are not comparable: Synapse distributed operations omit local query steps and expressions"
     if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
         return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"

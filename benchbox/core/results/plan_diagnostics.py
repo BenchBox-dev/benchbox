@@ -19,6 +19,7 @@ _FAILURE_MESSAGES = {
     "serialization_error": "the captured plan could not be saved",
     "raw_plan_withheld": "raw engine text was withheld from public export; inspect the original local result",
     "private_path_withheld": "the plan contained a private path and was withheld; inspect the original local result",
+    "credential_withheld": "a possible credential was withheld; inspect the original local result",
 }
 _UNKNOWN_FAILURE = "capture_failed"
 _UNKNOWN_FAILURE_MESSAGE = "plan capture failed; check the run log"
