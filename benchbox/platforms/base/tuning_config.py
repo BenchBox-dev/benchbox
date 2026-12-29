@@ -98,7 +98,7 @@ class TuningConfigMixin:
                     result = MetadataValidationResult()
                     if metadata_manager.last_load_error:
                         result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
-                    elif (
+                    if (
                         existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
                     ) and metadata_manager.tuned_records_apply_to_this_benchmark():
                         result.add_warning("Database contains tuning metadata but no tunings expected")

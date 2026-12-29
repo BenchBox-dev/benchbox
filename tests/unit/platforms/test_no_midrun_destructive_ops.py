@@ -15,7 +15,8 @@ import tempfile
 import threading
 import time
 import types
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterator
@@ -29,6 +30,7 @@ from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
@@ -977,6 +979,7 @@ SPECS: dict[str, Spec] = {
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
         scripted={
             r"GIZMOSQL_VERSION\(\)": [("v1.39.0", "Core")],
+            r"FROM benchbox_tuning_metadata\b": [],
             r"^\s*SELECT\s+version\(\)": [("v1.5.5",)],
             r"FROM duckdb_settings\(\) WHERE name IN": [("access_mode", "automatic")],
             r"readonly FROM duckdb_databases": [(False,)],
@@ -1344,6 +1347,20 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     ledger.scripted[:0] = [(re.compile(pattern, re.IGNORECASE), rows) for pattern, rows in case.spec.scripted.items()]
     ledger.adapter = case.key
     adapter = PlatformRegistry.get_adapter_class(case.key)(**config)
+    if case.key == "gizmosql":
+        markers = TuningMetadataManager(adapter)._build_section_marker_records(
+            config["unified_tuning_configuration"], case.key, datetime(2026, 1, 1)
+        )
+        ledger.scripted[:0] = [
+            (
+                re.compile(r"SELECT table_name, tuning_type, column_name, column_order,", re.I),
+                [astuple(marker) for marker in markers],
+            ),
+            (
+                re.compile(r"SELECT tuning_type, configuration_hash, column_order, column_name", re.I),
+                [(m.tuning_type, m.configuration_hash, m.column_order, m.column_name) for m in markers],
+            ),
+        ]
     for attribute, replacement in case.spec.patches.items():
         setattr(adapter, attribute, replacement)
     if case.spec.prepare:

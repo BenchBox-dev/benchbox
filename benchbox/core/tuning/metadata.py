@@ -1094,7 +1094,9 @@ class TuningMetadataManager:
 
         with self._managed_connection() as conn:
             if not hasattr(conn, "cursor"):
-                timestamp = "TIMESTAMP " if self._is_spark_session(conn) else ""
+                dialect = getattr(self.platform_adapter, "get_target_dialect", None)
+                spark = self._is_spark_session(conn) or (callable(dialect) and dialect() == "spark")
+                timestamp = "TIMESTAMP " if spark else ""
                 rows = ", ".join(
                     f"({self._format_literal(record.table_name)}, {self._format_literal(record.tuning_type)}, "
                     f"{self._format_literal(record.column_name)}, {self._format_literal(record.column_order)}, "
@@ -1178,15 +1180,26 @@ class TuningMetadataManager:
             )
             generation, settings = self._applicable_tuned_state(states)
             if generation:
-                active = f"g:{generation}" if settings != self._TUNED_RUN_VALUE else None
+                if settings == self._TUNED_RUN_VALUE:
+                    raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+                active = f"g:{generation}"
                 results = [row for row in results if row[4] == active]
             else:
+                if not states and any(
+                    row[4].startswith("g:")
+                    or (
+                        row[0] == self._SECTION_MARKER_TABLE
+                        and (row[3] < 0 or (row[1] == self._TUNING_TYPE_RUN_KIND and row[3] > 0))
+                    )
+                    for row in results
+                ):
+                    raise ValueError("Missing table records for a tuned generation; database reuse is unsafe")
                 results = [row for row in results if not row[4].startswith("g:")]
             return self._rebuild_tunings_from_records(results, benchmark_name or "loaded")
 
         except Exception as e:
-            self.last_load_error = str(e)
-            self.logger.error(f"Failed to load tunings: {e}")
+            self.last_load_error = str(e) or type(e).__name__
+            self.logger.error(f"Failed to load tunings: {self.last_load_error}")
             return None
 
     def _table_exists_check(self) -> bool:
@@ -1215,14 +1228,14 @@ class TuningMetadataManager:
                         with self._managed_connection() as conn:
                             absent = self._metadata_table_name not in self._legacy_tuning_inventory(conn)
                     except Exception as inventory_error:
-                        self.last_load_error = str(inventory_error)
+                        self.last_load_error = str(inventory_error) or type(inventory_error).__name__
                         return False
                     if not absent:
                         self.last_load_error = str(exc)
                         return False
                 self._table_exists = False
             else:
-                self.last_load_error = str(exc)
+                self.last_load_error = str(exc) or type(exc).__name__
             return False
 
     def _rebuild_tunings_from_records(self, records: list[tuple], benchmark_name: str) -> BenchmarkTunings:

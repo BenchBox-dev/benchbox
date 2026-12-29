@@ -158,7 +158,10 @@ class TestEMRServerlessCoverage:
         fs.listStatus.side_effect = list_status
         fs.create.side_effect = create
 
-        def write_rows(uri, *, compression, ignoreNullFields):
+        frame.write.option.return_value = frame.write
+
+        def write_rows(uri, *, compression, ignoreNullFields, timestampFormat):
+            assert timestampFormat == "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX"
             assert compression == "none"
             assert ignoreNullFields is False
             assert uri.startswith(f"{adapter.s3_staging_dir}/results/")

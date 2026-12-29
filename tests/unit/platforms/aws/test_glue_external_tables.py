@@ -269,6 +269,7 @@ class TestJobScript:
         frame = spark.sql.return_value
         frame.columns = {"ddl": [], "duplicate-columns": ["value", "value"]}.get(case, ["value"])
         frame.write.mode.return_value = frame.write
+        frame.write.option.return_value = frame.write
         if case == "denied":
             frame.write.json.side_effect = PermissionError("write denied")
         query = "INSERT INTO t VALUES (7)" if case == "ddl" else "SELECT 7 AS value"
@@ -329,8 +330,12 @@ class TestJobScript:
         if case in {"ddl", "duplicate-columns"}:
             frame.write.mode.assert_not_called()
         else:
+            frame.write.option.assert_called_once_with("timestampNTZFormat", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
             frame.write.json.assert_called_once_with(
-                "s3://bucket/results/run/", compression="none", ignoreNullFields=False
+                "s3://bucket/results/run/",
+                compression="none",
+                ignoreNullFields=False,
+                timestampFormat="yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
             )
 
 

@@ -47,7 +47,9 @@ def write_spark_results(spark, result, uri, files_factory=HadoopResultFiles) -> 
     files = files_factory(spark, uri)
     parts = {}
     if columns:
-        result.write.mode("overwrite").json(uri, compression="none", ignoreNullFields=False)
+        result.write.mode("overwrite").option("timestampNTZFormat", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS").json(
+            uri, compression="none", ignoreNullFields=False, timestampFormat="yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX"
+        )
         parts = files.part_sizes()
         if not parts:
             raise ValueError(f"Missing Spark result parts at {uri}")

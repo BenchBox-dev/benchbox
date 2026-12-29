@@ -633,6 +633,24 @@ def test_create_index_sql_skips_platforms_without_indexes():
     assert "CREATE INDEX" in TuningMetadataManager(_Adapter("duckdb"))._get_create_index_sql()
 
 
+@pytest.mark.parametrize("probe", ["existence", "inventory", "records"])
+def test_inventory_timeout_cannot_look_like_an_untuned_database(probe):
+    class UnreadableConnection:
+        def execute(self, sql):
+            if probe == "inventory" and "COUNT(*)" in sql:
+                raise RuntimeError("no such table: benchbox_tuning_metadata")
+            raise TimeoutError()
+
+    adapter = _Adapter()
+    adapter._tuning_inventory_in_current_schema = True
+    manager = TuningMetadataManager(adapter, connection=UnreadableConnection())
+    if probe == "records":
+        manager._table_exists = True
+    result = manager.validate_tunings(BenchmarkTunings("tpch"))
+    assert not result.is_valid
+    assert any("TimeoutError" in error for error in result.errors)
+
+
 def test_table_exists_check_caches_true_result(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     calls = {"n": 0}
@@ -1481,8 +1499,10 @@ def test_format_literal_datetime_uses_space_separator():
     assert manager._format_literal("o'clock") == "'o''clock'"
 
 
-def test_batch_insert_inline_datetime_has_no_iso_t_separator():
-    adapter = _ExecuteQueryAdapter(platform_name="clickhouse-server")
+@pytest.mark.parametrize("dialect", ["clickhouse", "spark"])
+def test_batch_insert_inline_datetime_uses_target_dialect(dialect):
+    adapter = _ExecuteQueryAdapter(platform_name="glue" if dialect == "spark" else "clickhouse-server")
+    adapter.get_target_dialect = lambda: dialect
     connection = _NoCursorConn()
     manager = TuningMetadataManager(adapter, connection=connection)
 
@@ -1491,4 +1511,4 @@ def test_batch_insert_inline_datetime_has_no_iso_t_separator():
 
     assert len(connection.executed) == 1
     assert "'2026-10-06 20:56:51'" in connection.executed[0]
-    assert "2026-10-06T20:56" not in connection.executed[0]
+    assert ("TIMESTAMP '2026-10-06 20:56:51'" in connection.executed[0]) is (dialect == "spark")

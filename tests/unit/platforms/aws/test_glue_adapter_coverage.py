@@ -581,18 +581,33 @@ class TestGlueJobStatusExtra:
 
 
 class TestS3PrefixFallback:
-    def test_s3_staging_dir_without_path_uses_default_prefix(self) -> None:
+    @pytest.mark.parametrize("root", ["s3://my-bucket", "s3://my-bucket/", "s3://my-bucket///"])
+    def test_s3_staging_dir_without_path_uses_default_prefix(self, root: str) -> None:
         from benchbox.platforms.aws import AWSGlueAdapter
 
         with patch("benchbox.platforms.aws.glue_adapter.CloudSparkStaging") as mock_staging:
             mock_staging.from_uri.return_value = MagicMock()
             adapter = AWSGlueAdapter(
-                s3_staging_dir="s3://my-bucket",
+                s3_staging_dir=root,
                 job_role="arn:aws:iam::123456789012:role/GlueRole",
             )
 
-        assert adapter.s3_bucket == "my-bucket"
-        assert adapter.s3_prefix == "benchbox-data"
+        s3 = MagicMock()
+        glue = MagicMock()
+        with (
+            patch.object(adapter, "_get_glue_client", return_value=glue),
+            patch.object(adapter, "_get_s3_client", return_value=s3),
+        ):
+            adapter._ensure_job_exists()
+            prefix = "benchbox-data/results/run/"
+            s3.list_objects_v2.return_value = {"Contents": [{"Key": prefix + "_BENCHBOX_COMPLETE"}]}
+            s3.get_object.return_value = {"Body": BytesIO(b'{"columns":[],"parts":{}}')}
+            assert adapter._retrieve_results("run") == []
+        request = glue.create_job.call_args.kwargs
+        assert request["Command"]["ScriptLocation"] == "s3://my-bucket/benchbox-data/scripts/benchbox_query_runner.py"
+        assert request["DefaultArguments"]["--output_path"] == "s3://my-bucket/benchbox-data/results/"
+        assert request["DefaultArguments"]["--TempDir"] == "s3://my-bucket/benchbox-data/temp/"
+        assert s3.list_objects_v2.call_args.kwargs["Prefix"] == prefix
 
 
 class TestRegionAlias:

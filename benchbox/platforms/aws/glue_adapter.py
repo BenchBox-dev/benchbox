@@ -153,9 +153,8 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             )
 
         if self.s3_staging_dir.startswith("s3://"):
-            parts = self.s3_staging_dir[5:].split("/", 1)
-            self.s3_bucket = parts[0]
-            self.s3_prefix = parts[1].rstrip("/") if len(parts) > 1 else "benchbox-data"
+            self.s3_bucket, _, prefix = self.s3_staging_dir[5:].partition("/")
+            self.s3_prefix = prefix.strip("/") or "benchbox-data"
         else:
             raise ConfigurationError(
                 f"Invalid S3 staging path: {self.s3_staging_dir}\nMust start with s3:// (e.g., s3://my-bucket/path)"

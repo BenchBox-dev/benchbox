@@ -93,7 +93,12 @@ class LocalDataproc:
         assert mode == "overwrite"
         return self
 
-    def json(self, uri, *, compression, ignoreNullFields):
+    def option(self, key, value):
+        assert (key, value) == ("timestampNTZFormat", "yyyy-MM-dd'T'HH:mm:ss.SSSSSS")
+        return self
+
+    def json(self, uri, *, compression, ignoreNullFields, timestampFormat):
+        assert timestampFormat == "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX"
         assert uri == self.result_uri
         assert compression == "none"
         assert ignoreNullFields is False

@@ -83,6 +83,23 @@ def _sorted_settings(table: str, column: str, *, keys: bool = False) -> UnifiedT
     return settings
 
 
+@pytest.mark.parametrize("missing", ["completion", "table_records", "all_markers"])
+def test_empty_expectations_cannot_hide_an_incomplete_generation(manager, connection, missing):
+    connection.set_authorizer(None)
+    assert manager.save_unified_tunings(_sorted_settings("orders", "price"))
+    if missing == "completion":
+        connection.execute(
+            "DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table' AND configuration_hash <> 'tuned'"
+        )
+    elif missing == "table_records":
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
+    else:
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE table_name = '__benchbox_tuning_sections__'")
+    expected = UnifiedTuningConfiguration()
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(expected)).is_valid
+    assert not manager.validate_unified_tunings(expected).is_valid
+
+
 @pytest.mark.parametrize("same_generation", [False, True])
 def test_an_interrupted_writer_cannot_borrow_another_completion(
     manager: TuningMetadataManager,
