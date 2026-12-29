@@ -31,8 +31,9 @@ def test_cloud_adapter_respects_explicit_send_receive_timeout() -> None:
 
 
 class _StubAdminClient:
-    def __init__(self, databases: list[str]) -> None:
+    def __init__(self, databases: list[str], tables: list[str] | None = None) -> None:
         self._databases = databases
+        self._tables = tables or []
         self.executed: list[str] = []
 
     def command(self, statement: str) -> None:
@@ -45,6 +46,8 @@ class _StubAdminClient:
         self.executed.append(statement)
         if statement == "SHOW DATABASES":
             return [(name,) for name in self._databases]
+        if "FROM system.tables" in statement:
+            return [(name,) for name in self._tables]
         return []
 
 

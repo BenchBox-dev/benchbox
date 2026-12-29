@@ -26,6 +26,23 @@ def test_cloud_reset_preserves_a_user_table_named_sqlite_sequence() -> None:
     assert not any(sql.startswith(("DROP", "CREATE")) for sql in admin.executed)
 
 
+def test_an_unforced_cloud_run_never_drops_a_database_it_cannot_reuse() -> None:
+    adapter = _make_adapter(database="benchdb")
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    admin = _StubAdminClient(["default", "benchdb"], tables=["orders", "benchbox_database_marker"])
+    with (
+        patch.object(adapter, "_cloud_client", return_value=admin),
+        patch.object(adapter, "_validate_database_compatibility") as validate,
+    ):
+        validate.return_value = SimpleNamespace(
+            is_valid=False, can_reuse=False, issues=["wrong row count"], warnings=[], foreign_tables=()
+        )
+        with pytest.raises(RuntimeError, match="Refusing to recreate ClickHouse database 'benchdb'"):
+            adapter.create_connection()
+
+    assert not any(sql.startswith(("DROP", "CREATE")) for sql in admin.executed)
+
+
 def test_cloud_reset_creates_the_overridden_database_before_opening_it() -> None:
     adapter = _make_adapter(database="own", oauth_token="token", force_recreate=True, drop_unrelated_tables=True)
     admin = _StubAdminClient(["default", "requested"])

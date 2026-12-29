@@ -179,7 +179,7 @@ class ClickHouseSetupMixin:
     def _remove_database(
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
-        if self.deployment_mode == "server" and not self.force_recreate and not self.tuning_enabled:
+        if self.deployment_mode in ("server", "cloud") and not self.force_recreate and not self.tuning_enabled:
             database = connection_config.get("database", self.database)
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             if self._server_database_table_count(database, **admin_kwargs):
