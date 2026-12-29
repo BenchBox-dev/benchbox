@@ -3609,12 +3609,139 @@
               ],
               "properties": {
                 "query_revisions": {
+                  "type": "object",
                   "required": [
                     "Q5"
                   ],
                   "properties": {
                     "Q5": {
                       "const": "postgresql-pgvector-hnsw"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "required": [
+              "result_schema_version"
+            ],
+            "properties": {
+              "result_schema_version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10",
+                  "2.11",
+                  "2.12",
+                  "2.13",
+                  "2.14",
+                  "2.15"
+                ]
+              }
+            }
+          },
+          {
+            "not": {
+              "required": [
+                "result_schema_version"
+              ]
+            },
+            "required": [
+              "version"
+            ],
+            "properties": {
+              "version": {
+                "enum": [
+                  "2.0",
+                  "2.1",
+                  "2.2",
+                  "2.3",
+                  "2.4",
+                  "2.5",
+                  "2.6",
+                  "2.7",
+                  "2.8",
+                  "2.9",
+                  "2.10",
+                  "2.11",
+                  "2.12",
+                  "2.13",
+                  "2.14",
+                  "2.15"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "then": {
+        "if": {
+          "allOf": [
+            {
+              "properties": {
+                "benchmark": {
+                  "required": [
+                    "vector_search"
+                  ]
+                }
+              },
+              "required": [
+                "benchmark"
+              ]
+            },
+            {
+              "not": {
+                "properties": {
+                  "benchmark": {
+                    "required": [
+                      "vector_search"
+                    ],
+                    "properties": {
+                      "vector_search": {
+                        "required": [
+                          "backend"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "benchmark"
+                ]
+              }
+            }
+          ]
+        },
+        "then": {
+          "required": [
+            "benchmark"
+          ],
+          "properties": {
+            "benchmark": {
+              "properties": {
+                "query_revisions": {
+                  "type": "object",
+                  "required": [
+                    "Q5"
+                  ],
+                  "properties": {
+                    "Q5": {
+                      "const": "duckdb-hnsw"
                     }
                   }
                 }
@@ -3657,13 +3784,14 @@
                 ],
                 "properties": {
                   "query_revisions": {
+                    "type": "object",
                     "required": [
                       "Q5"
                     ],
                     "properties": {
                       "Q5": {
                         "type": "string",
-                        "pattern": "^postgresql-pgvector-hnsw(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?$"
+                        "pattern": "^postgresql-pgvector-hnsw(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?(?![\\s\\S])"
                       }
                     }
                   }
@@ -3672,11 +3800,18 @@
             }
           },
           {
+            "required": [
+              "platform"
+            ],
             "properties": {
               "platform": {
+                "required": [
+                  "name"
+                ],
                 "properties": {
                   "name": {
-                    "pattern": "^[Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss][Qq][Ll]$"
+                    "type": "string",
+                    "pattern": "^\\s*[Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss][Qq][Ll]\\s*$"
                   }
                 }
               }
@@ -3724,46 +3859,49 @@
         ]
       },
       "then": {
-        "not": {
-          "anyOf": [
-            {
-              "required": [
-                "benchmark"
-              ],
-              "properties": {
-                "benchmark": {
-                  "required": [
-                    "query_revisions"
-                  ],
-                  "properties": {
-                    "query_revisions": {
-                      "required": [
-                        "Q5"
-                      ],
-                      "properties": {
-                        "Q5": {
-                          "type": "string",
-                          "pattern": "^postgresql-pgvector-hnsw(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?$"
-                        }
+        "allOf": [
+          {
+            "required": [
+              "benchmark"
+            ],
+            "properties": {
+              "benchmark": {
+                "properties": {
+                  "query_revisions": {
+                    "type": "object",
+                    "required": [
+                      "Q5"
+                    ],
+                    "properties": {
+                      "Q5": {
+                        "type": "string",
+                        "pattern": "^duckdb-hnsw(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?(?![\\s\\S])"
                       }
                     }
                   }
                 }
               }
-            },
-            {
-              "properties": {
-                "platform": {
-                  "properties": {
-                    "name": {
-                      "pattern": "^[Pp][Oo][Ss][Tt][Gg][Rr][Ee][Ss][Qq][Ll]$"
-                    }
+            }
+          },
+          {
+            "required": [
+              "platform"
+            ],
+            "properties": {
+              "platform": {
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^\\s*[Dd][Uu][Cc][Kk][Dd][Bb]\\s*$"
                   }
                 }
               }
             }
-          ]
-        }
+          }
+        ]
       }
     },
     {

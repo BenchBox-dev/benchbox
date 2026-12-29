@@ -13,6 +13,7 @@ from benchbox.core.expected_results.loader import load_tpch_value_digest_seed, l
 from benchbox.core.expected_results.models import ValidationMode
 from benchbox.core.expected_results.registry import get_registry
 from benchbox.core.results.loader import find_latest_result
+from benchbox.core.run_service import decimal_refusal
 from benchbox.core.validation.query_validation import QueryValidator
 from tests.e2e.utils import is_dataframe_available, is_gpu_available, is_platform_available
 from tests.integration._cli_e2e_utils import run_cli_command
@@ -21,7 +22,7 @@ from tests.required_local_cases import (
     SQLITE_CASE_QUERY_IDS,
     SQLITE_CASE_SCALE_FACTOR,
     SQLITE_CASE_SEED,
-    TPCH_TABLE_NAMES,
+    SSB_TABLE_NAMES,
     RequiredCaseError,
     check_measurement_multiset,
     check_rows_match,
@@ -107,6 +108,10 @@ def _service_matrix_enabled() -> bool:
 
 def _maintenance_matrix_enabled() -> bool:
     return os.environ.get("BENCHBOX_ENABLE_MAINTENANCE_MATRIX", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _supported_cases(benchmarks: tuple[str, ...], platforms: tuple[str, ...]) -> list[tuple[str, str]]:
+    return [(key, platform) for key in benchmarks for platform in platforms if not decimal_refusal(platform, key)]
 
 
 def _local_sql_case_enabled(platform_name: str, benchmark_name: str) -> bool:
@@ -393,8 +398,9 @@ def _validate_against_expected_results(
 
 @pytest.mark.integration
 @pytest.mark.stress
-@pytest.mark.parametrize("platform_name", LOCAL_SQL_PLATFORMS)
-@pytest.mark.parametrize("benchmark_name", LOCAL_SQL_BENCHMARKS)
+@pytest.mark.parametrize(
+    ("benchmark_name", "platform_name"), _supported_cases(LOCAL_SQL_BENCHMARKS, LOCAL_SQL_PLATFORMS)
+)
 def test_local_platform_benchmark_matrix(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -505,34 +511,38 @@ def _load_duckdb_from_generated_files(datagen_dir: Path):
     import duckdb
     import zstandard
 
-    from benchbox.core.tpch.schema import TABLES
+    from benchbox.core.ssb.schema import TABLES, get_create_table_sql
     from benchbox.platforms.base.data_loading import escape_sql_string_literal
 
     con = duckdb.connect(":memory:")
     scratch = datagen_dir.parent / "duckdb_reference_input"
     scratch.mkdir(exist_ok=True)
     for table in TABLES:
-        con.execute(table.get_create_table_sql(enable_primary_keys=False, enable_foreign_keys=False))
-        chunks = sorted(datagen_dir.glob(f"{table.name}.tbl*"))
-        assert chunks, f"no generated data files for {table.name} in {datagen_dir}"
+        con.execute(get_create_table_sql(table, enable_primary_keys=False, enable_foreign_keys=False))
+        parquet = sorted(datagen_dir.glob(f"{table}*.parquet"))
+        if parquet:
+            con.execute(f"INSERT INTO {table} SELECT * FROM read_parquet(?)", [[str(path) for path in parquet]])
+            continue
+        chunks = sorted(datagen_dir.glob(f"{table}.tbl*"))
+        assert chunks, f"no generated data files for {table} in {datagen_dir}"
         for index, chunk in enumerate(chunks):
             raw = chunk.read_bytes()
             if chunk.suffix == ".zst":
                 raw = zstandard.ZstdDecompressor().stream_reader(__import__("io").BytesIO(raw)).read()
             lines = [line[:-1] if line.endswith(b"|") else line for line in raw.splitlines() if line]
-            staged = scratch / f"{table.name}.{index}.csv"
+            staged = scratch / f"{table}.{index}.csv"
             staged.write_bytes(b"\n".join(lines) + b"\n")
             escaped_path = escape_sql_string_literal(str(staged))
-            con.execute(f"COPY {table.name} FROM '{escaped_path}' (DELIMITER '|', HEADER false)")
+            con.execute(f"COPY {table} FROM '{escaped_path}' (DELIMITER '|', HEADER false)")
     return con
 
 
 @pytest.mark.integration
 @pytest.mark.stress
-def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
+def test_sqlite_ssb_fixed_seed_value_parity(tmp_path: Path) -> None:
     import sqlite3
 
-    from benchbox.core.tpch.benchmark import TPCHBenchmark
+    from benchbox.core.ssb.benchmark import SSBBenchmark
     from benchbox.platforms.sqlite import SQLiteAdapter
 
     if not is_platform_available("sqlite"):
@@ -542,10 +552,10 @@ def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
     assert not tmp_path.resolve().is_relative_to(checkout), (
         "SQLite case outputs must be outside the checkout; use an external --basetemp"
     )
-    case_dir = tmp_path / "sqlite_tpch_value_parity"
+    case_dir = tmp_path / "sqlite_ssb_value_parity"
     case_dir.mkdir()
     output_dir = case_dir / "benchmark_runs"
-    db_path = output_dir / "databases" / "tpch_sf001" / "tpch_sf001_notuning_noconstraints.sqlite"
+    db_path = output_dir / "databases" / "ssb_sf001" / "ssb_sf001_notuning_noconstraints.sqlite"
     assert not output_dir.exists(), "case requires fresh output"
 
     result = run_cli_command(
@@ -554,13 +564,13 @@ def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
             "--platform",
             "sqlite",
             "--benchmark",
-            "tpch",
+            "ssb",
             "--scale",
             str(SQLITE_CASE_SCALE_FACTOR),
             "--phases",
             "generate,load,power",
             "--queries",
-            ",".join(SQLITE_CASE_QUERY_IDS),
+            ",".join(f"Q{qid}" for qid in SQLITE_CASE_QUERY_IDS),
             "--seed",
             str(SQLITE_CASE_SEED),
             "--iterations",
@@ -573,31 +583,29 @@ def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
     )
     assert result.returncode == 0, f"CLI failed\nstdout:\n{result.stdout}\n\nstderr:\n{result.stderr}"
 
-    _, payload = _load_result_payload(case_dir, "tpch")
+    _, payload = _load_result_payload(case_dir, "ssb")
     _validate_phase_coverage(payload, ["generate", "load", "power"])
     check_measurement_multiset(payload.get("queries", []), expected_measurement_multiset())
 
     assert db_path.is_file(), "SQLite database was not created at the fresh path"
     raw = sqlite3.connect(str(db_path))
     try:
-        row_counts = {name: raw.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in TPCH_TABLE_NAMES}
+        row_counts = {name: raw.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0] for name in SSB_TABLE_NAMES}
     finally:
         raw.close()
     check_tables_populated(row_counts)
 
-    datagen_dir = output_dir / "datagen" / "tpch_sf001"
-    reference = _load_duckdb_from_generated_files(datagen_dir)
+    (manifest,) = (output_dir / "datagen").glob("ssb_sf001*/_datagen_manifest.json")
+    reference = _load_duckdb_from_generated_files(manifest.parent)
     adapter = SQLiteAdapter(database_path=str(db_path))
-    benchmark = TPCHBenchmark(scale_factor=SQLITE_CASE_SCALE_FACTOR)
+    benchmark = SSBBenchmark(scale_factor=SQLITE_CASE_SCALE_FACTOR)
     connection = adapter.create_connection()
     try:
+        sqlite_queries = benchmark.get_queries("sqlite")
+        duckdb_queries = benchmark.get_queries("duckdb")
         for query_id in SQLITE_CASE_QUERY_IDS:
-            sqlite_sql = benchmark.get_query(
-                int(query_id), seed=SQLITE_CASE_SEED, scale_factor=SQLITE_CASE_SCALE_FACTOR, dialect="sqlite"
-            )
-            duckdb_sql = benchmark.get_query(
-                int(query_id), seed=SQLITE_CASE_SEED, scale_factor=SQLITE_CASE_SCALE_FACTOR, dialect="duckdb"
-            )
+            sqlite_sql = sqlite_queries[f"Q{query_id}"]
+            duckdb_sql = duckdb_queries[f"Q{query_id}"]
             executed = adapter.execute_query(connection, sqlite_sql, query_id, validate_row_count=False)
             assert executed["status"] == "SUCCESS", f"Q{query_id} failed on SQLite: {executed}"
             sqlite_rows = [tuple(row) for row in executed["results"]]
@@ -620,8 +628,7 @@ def test_sqlite_tpch_fixed_seed_value_parity(tmp_path: Path) -> None:
 
 @pytest.mark.integration
 @pytest.mark.stress
-@pytest.mark.parametrize("platform_name", LOCAL_SQL_PLATFORMS)
-@pytest.mark.parametrize("benchmark_name", ("tpch", "tpcds"))
+@pytest.mark.parametrize(("benchmark_name", "platform_name"), _supported_cases(("tpch", "tpcds"), LOCAL_SQL_PLATFORMS))
 def test_local_platform_maintenance_phase_matrix(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -672,8 +679,9 @@ def test_local_platform_maintenance_phase_matrix(
 
 @pytest.mark.integration
 @pytest.mark.stress
-@pytest.mark.parametrize("platform_name", LOCAL_DATAFRAME_PLATFORMS)
-@pytest.mark.parametrize("benchmark_name", DATAFRAME_BENCHMARKS)
+@pytest.mark.parametrize(
+    ("benchmark_name", "platform_name"), _supported_cases(DATAFRAME_BENCHMARKS, LOCAL_DATAFRAME_PLATFORMS)
+)
 def test_local_dataframe_platform_benchmark_matrix(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

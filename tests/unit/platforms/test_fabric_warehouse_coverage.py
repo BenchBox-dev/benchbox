@@ -176,14 +176,6 @@ class TestLoadData:
         with pytest.raises(ValueError, match="No data files found"):
             adapter.load_data(benchmark, mock_conn, tmp_path)
 
-    def test_no_data_files_skips_table(self, adapter, tmp_path):
-        mock_conn = MagicMock()
-        benchmark = SimpleNamespace(tables={"lineitem": [tmp_path / "missing.tbl"]})
-
-        stats, elapsed, _ = adapter.load_data(benchmark, mock_conn, tmp_path)
-
-        assert stats["lineitem"] == 0
-
     def test_directory_inputs_are_not_treated_as_loadable_files(self, adapter, tmp_path):
         mock_conn = MagicMock()
         table_dir = tmp_path / "lineitem"
@@ -329,7 +321,7 @@ class TestCreateSchemaDdl:
         ):
             adapter.create_schema(MagicMock(), mock_conn)
 
-        mock_cursor.execute.assert_not_called()
+        assert not [c for c in mock_cursor.execute.call_args_list if "CREATE INDEX" in c.args[0]]
 
 
 class TestFromConfig:

@@ -4,7 +4,7 @@ import glob
 from collections.abc import Sequence
 from pathlib import Path
 
-_CSV_CODECS = {".gz": "gzip", ".zst": "zstd"}
+from benchbox.utils.file_format import shard_compression
 
 
 def duckdb_path(path: str | Path) -> str:
@@ -20,13 +20,19 @@ def duckdb_path_list(paths: Sequence[str | Path]) -> str:
 
 
 def duckdb_hidden_compression(paths: Sequence[str | Path]) -> str | None:
-    hidden = [path for path in paths if "?" in str(path) and Path(path).suffix.lower() in _CSV_CODECS]
-    if not hidden:
-        return None
-    codecs = {_CSV_CODECS.get(Path(path).suffix.lower(), "none") for path in paths}
-    if len(codecs) > 1:
-        raise ValueError(f"DuckDB cannot read {hidden[0]} with files of another compression: rename the folder or file")
-    return codecs.pop()
+    for path in paths:
+        file = Path(path)
+        if "?" not in str(path) and not file.suffix[1:].isdecimal():
+            continue
+        codec = shard_compression(file)
+        if not codec:
+            continue
+        if codec not in {"gzip", "zstd"}:
+            raise ValueError(f"DuckDB cannot read {path} with {codec} compression. Use gzip or zstd.")
+        if any(shard_compression(Path(other)) != codec for other in paths):
+            raise ValueError(f"DuckDB cannot read {path} with files of another compression: rename the folder or file")
+        return codec
+    return None
 
 
 def duckdb_csv_source(paths: Sequence[str | Path]) -> str:

@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.core.execution_engine import unmeasured_statements
 from benchbox.core.query_plans.parsers.azure_synapse import AzureSynapseQueryPlanParser
 from benchbox.core.query_plans.parsers.bigquery import BigQueryQueryPlanParser
 from benchbox.core.query_plans.parsers.fabric_warehouse import FabricWarehouseQueryPlanParser
@@ -316,6 +317,15 @@ class TestBigQueryCapture:
         assert plan.platform == "bigquery"
         assert plan.plan_fingerprint is not None
         assert capture_ms >= 0
+
+    @pytest.mark.parametrize("stages", [[], [{"name": "Stage 1"}]])
+    def test_unmeasured_job_skips_capture_and_strict_failure(self, monkeypatch, stages):
+        adapter = _make_bigquery(monkeypatch)
+        adapter.strict_plan_capture = True
+        with unmeasured_statements():
+            assert adapter._capture_bq_plan(_FakeQueryJob(stages), "q1") == (None, 0.0)
+        assert adapter.plan_capture_failures == 0
+        assert not adapter.plan_capture_errors
 
     def test_capture_bq_plan_disabled_is_noop(self, monkeypatch):
         adapter = _make_bigquery(monkeypatch)

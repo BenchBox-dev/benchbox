@@ -38,7 +38,12 @@ from benchbox.core.tpcdi.schema import (
     get_all_create_table_sql,
 )
 from benchbox.core.tpcdi.sources import downsample, input_layout
-from benchbox.core.tpcdi.sources.staging import StagingResult, generate as generate_staging, source_generator
+from benchbox.core.tpcdi.sources.staging import (
+    StagingOutputError,
+    StagingResult,
+    generate as generate_staging,
+    source_generator,
+)
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -139,6 +144,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         return self._input_layout.directory if self._input_layout else self.source_staging_dir
 
     def _prepare_input_layout(self) -> None:
+        assert self._staging_manifest is not None
+        recorded = self._staging_manifest.get("source", {}).get("requested_parts")
+        requested = self._native_source_parts()
+        if recorded is not None and recorded != requested:
+            raise StagingOutputError(
+                f"TPC-DI staging was generated with parts={recorded}, not parts={requested}; "
+                "regenerate staging with the requested input layout"
+            )
         if self._layout_request is not None:
             assert self._profile is not None
             input_layout.refuse_untested_platform(self._profile.platform)
@@ -426,6 +439,11 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             return datagen_base / name
         return self.config.source_dir / name
 
+    def _native_source_parts(self) -> int:
+        if self._layout_request is None or self.scale_factor < downsample.SOURCE_SCALE:
+            return 1
+        return self._layout_request.native_parts
+
     def generate_source_data(self, timeout_seconds: Optional[int] = None) -> StagingResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
@@ -433,5 +451,5 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             reject_legacy_backend_request("tpcdi", backend)
             staging = self.config.source_dir / SOURCE_STAGING_DIRECTORY
             if self.scale_factor >= downsample.SOURCE_SCALE:
-                return generate_staging(self.scale_factor, staging)
+                return generate_staging(self.scale_factor, staging, parts=self._native_source_parts())
             return downsample.generate(self.scale_factor, staging, self.shared_native_source_dir())

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Union
 
 from benchbox.base import BaseBenchmark
+from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.tpcds.compliance import validate_tpcds_scale
 from benchbox.core.tpcds_obt.queries import TPCDSOBTQueryManager
 from benchbox.core.tpcds_obt.schema import (
@@ -38,7 +39,6 @@ from benchbox.utils.native_datagen import (
     NativeObtGeneration,
     bind_default_datagen_backend,
     binding_plain_output,
-    data_organization_in_effect,
     inherit_datagen_binding,
     manifest_matches_plain_output,
     moved_file,
@@ -48,6 +48,7 @@ from benchbox.utils.native_datagen import (
 from benchbox.utils.organized_publication import (
     owned_table_paths,
     publishing_files,
+    refuse_unlisted_files,
     remove_replaced_files,
     retire_manifest,
 )
@@ -71,7 +72,20 @@ _CLICKHOUSE_OBT_REWRITES = {
 }
 
 
-_ALTERNATE_FORMAT: dict[str, str] = {"parquet": "dat", "dat": "parquet"}
+def _matches_output_member(entry: dict[str, Any], native: dict[str, Any], path: Path) -> bool:
+    size, rows = native["bytes"], native["rows"]
+    return (
+        native["file"] == entry["path"] == path.name
+        and not entry.get("is_directory")
+        and type(rows) is int
+        and rows >= 0
+        and entry["row_count"] == rows
+        and type(size) is int
+        and entry["size_bytes"] == size
+        and not path.is_symlink()
+        and path.is_file()
+        and path.stat().st_size == size
+    )
 
 
 class OBTCoverageError(RuntimeError):
@@ -121,7 +135,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         self.dimension_mode = dimension_mode
         self.channels = channels or list(SUPPORTED_CHANNELS)
         self.output_format = output_format
-        self._data_organization_config = kwargs.get("data_organization")
+        try:
+            self._data_organization_config = pop_data_organization_config(kwargs, __name__)
+        except ValueError as error:
+            raise DatagenBackendError(f"{error}. Remove the data organization settings other than parts.") from error
 
         self._query_manager: TPCDSOBTQueryManager | None = None
         self.tables: dict[str, list[Path]] = {}
@@ -130,14 +147,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
         if kwargs.get("compress_data"):
             raise DatagenBackendError(
-                "Benchmark 'tpcds_obt' does not support delimited compression: it writes a single OBT output "
-                "without TPC-DS source files. Remove the compression setting."
+                "Benchmark 'tpcds_obt' does not support delimited compression. Remove the compression setting."
             )
-        require_native_only_backend(
-            "tpcds_obt",
-            scale_factor=scale_factor,
-            data_organization=data_organization_in_effect(self),
-        )
+        self._validate_source_layout()
+        require_native_only_backend("tpcds_obt", scale_factor=scale_factor)
         bind_default_datagen_backend(self, "tpcds_obt")
         self._resolve_default_output_dir()
 
@@ -170,13 +183,23 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def get_data_source_benchmark(self) -> str:
         return "tpcds"
 
+    def _validate_source_layout(self) -> int:
+        config = self._data_organization_config
+        if config is None:
+            return 1
+        if config != type(config)(parts=config.parts, compression=config.compression):
+            raise DatagenBackendError(
+                "Benchmark 'tpcds_obt' supports only parts for data organization. "
+                "Remove the data organization settings other than parts."
+            )
+        return config.parts
+
     def _require_native_backend(self) -> None:
         bound = resolve_bound_backend(self)
         require_native_only_backend(
             "tpcds_obt",
             requested="legacy" if bound.name is not None and not bound.is_native else None,
             scale_factor=self.scale_factor,
-            data_organization=data_organization_in_effect(self),
         )
 
     def generate_data(
@@ -187,13 +210,14 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         if tables is not None:
             logger.warning("TPC-DS-OBT ignores table selection and always emits a single OBT table.")
 
+        parts = self._validate_source_layout()
         self._require_native_backend()
         self._resolve_default_output_dir()
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
-        obt_output_format = output_format or self.output_format
+        obt_output_format = (output_format or self.output_format).lower()
 
-        if not self.force_regenerate and self._existing_obt(obt_output_format):
+        if not self.force_regenerate and self._existing_obt(obt_output_format, parts):
             self._effective_output_format = obt_output_format
             logger.info("Reusing existing OBT output in %s", self.output_dir)
             return self._generation_result()
@@ -209,16 +233,18 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         companion = f"{OBT_TABLE_NAME}_manifest.json"
         previous = owned.get(OBT_TABLE_NAME, set())
         listed = {OBT_TABLE_NAME: {*previous, companion} if previous else set()}
-        expected = [f"{OBT_TABLE_NAME}.{obt_output_format.lower()}"]
+        expected = [f"{OBT_TABLE_NAME}.{obt_output_format}"] if parts == 1 else []
         with publishing_files(output_dir, listed, expected, companions=[companion]) as work:
             generation = write_native_obt(
                 self.scale_factor,
                 work,
                 dimension_mode=self.dimension_mode.lower(),
                 channels=[str(channel).lower() for channel in self.channels],
-                table_format=obt_output_format.lower(),
+                table_format=obt_output_format,
                 compression=self._parquet_codec(),
+                parts=parts,
             )
+            refuse_unlisted_files(output_dir, (file.path.name for file in generation.files), previous)
             retire_manifest(output_dir, owned)
         generation = replace(
             generation,
@@ -228,7 +254,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         remove_replaced_files(output_dir, OBT_TABLE_NAME, previous, [file.path for file in generation.files])
         self.manifest = generation.manifest
         self._enforce_coverage(generation.manifest)
-        self._write_datagen_manifest(generation, obt_output_format)
+        self._write_datagen_manifest(generation, obt_output_format, parts)
         self.tables[OBT_TABLE_NAME] = [file.path for file in generation.files]
         bound = resolve_bound_backend(self)
         self.datagen_binding = BoundDatagenBackend(
@@ -260,7 +286,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             output_stamp=output_stamp,
         )
 
-    def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str) -> None:
+    def _write_datagen_manifest(self, generation: NativeObtGeneration, output_format: str, parts: int) -> None:
         from benchbox.utils.datagen_manifest import DataGenerationManifest
 
         is_parquet = output_format.lower() == "parquet"
@@ -280,6 +306,9 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             "obt_schema_version": get_schema_version(),
             "data_generation_identity_hash": identity_hash,
         }
+        if parts > 1:
+            extra_metadata["native_parts"] = parts
+            extra_metadata["native_part_layout"] = {"requested": parts, "written": len(generation.files)}
         if is_parquet:
             extra_metadata["parquet_data_generation_identity_hash"] = identity_hash
 
@@ -306,12 +335,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         manifest.write()
 
     def _parquet_codec(self) -> str:
+        config = self._data_organization_config
+        if config is not None and config.compression is not None:
+            return config.compression
         return binding_plain_output(getattr(self, "datagen_binding", None))[1]
-
-    def _codec_matches(self, manifest: Mapping[str, Any], output_format: str) -> bool:
-        return output_format.lower() != "parquet" or manifest_matches_plain_output(
-            manifest, "parquet", self._parquet_codec()
-        )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
@@ -326,27 +353,15 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         expected_format = self._effective_output_format or self.output_format
         if str(manifest.get("output_format", "")).lower() != expected_format.lower():
             return False
-        if not self._codec_matches(manifest, expected_format):
-            return False
-        obt_manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
-        return obt_manifest_path.exists() and self._manifest_matches_model(obt_manifest_path)
+        return (
+            self._matching_output_files(manifest, expected_format.lower(), self._validate_source_layout()) is not None
+        )
 
-    def _datagen_manifest_is_valid(self, output_format: str) -> bool:
-        datagen_manifest_path = self.output_dir / "_datagen_manifest.json"
-        if not datagen_manifest_path.exists():
-            return False
-        try:
-            manifest = json.loads(datagen_manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
-        if not isinstance(manifest, dict):
-            return False
+    def _datagen_manifest_is_valid(self, manifest: dict[str, Any], output_format: str) -> bool:
         if str(manifest.get("benchmark", "")).lower() != "tpcds_obt":
             return False
         recorded_format = manifest.get("output_format")
         if isinstance(recorded_format, str) and recorded_format.lower() != output_format.lower():
-            return False
-        if not self._codec_matches(manifest, output_format):
             return False
         try:
             if float(manifest.get("scale_factor", -1)) != float(self.scale_factor):
@@ -375,23 +390,22 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             expected_table_format=output_format,
         )
 
-    def _manifest_matches_model(self, manifest_path: Path) -> bool:
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return False
-        if not isinstance(manifest, dict):
-            return False
+    def _manifest_matches_model(self, manifest: dict[str, Any]) -> bool:
+        channels = manifest.get("channels")
         return (
             manifest.get("column_count") == len(get_obt_columns(self.dimension_mode))
             and str(manifest.get("mode", "")).lower() == self.dimension_mode.lower()
-            and sorted(manifest.get("channels") or []) == sorted(channel.lower() for channel in self.channels)
+            and isinstance(channels, list)
+            and sorted(str(channel) for channel in channels) == sorted(channel.lower() for channel in self.channels)
             and "coverage" in manifest
         )
 
     def _enforce_coverage(self, manifest_path: Path) -> None:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self._check_coverage(manifest_path, manifest.get("coverage"))
+
+    def _check_coverage(self, manifest_path: Path, recorded: Any) -> None:
         coverage_spec = get_coverage()
-        recorded = json.loads(manifest_path.read_text(encoding="utf-8")).get("coverage")
         if not isinstance(recorded, dict):
             raise OBTCoverageError(f"{manifest_path} has no coverage record")
         enforced = (
@@ -413,72 +427,65 @@ class TPCDSOBTBenchmark(BaseBenchmark):
                 f"{missing_items} items never appear"
             )
 
-    def _recorded_output_files(self, manifest_path: Path) -> list[Path] | None:
+    def _matching_output_files(
+        self, datagen_manifest: dict[str, Any], output_format: str, parts: int
+    ) -> list[Path] | None:
+        requested = datagen_manifest.get("native_parts", 1)
+        if type(requested) is not int or requested != parts:
+            return None
+        companion = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
         try:
-            listed = json.loads(manifest_path.read_text(encoding="utf-8")).get("output_files")
-        except (OSError, ValueError, AttributeError):
-            return None
-        if not isinstance(listed, list) or not listed:
-            return None
-        files: list[Path] = []
-        for entry in listed:
-            path = self.output_dir / str(entry.get("file", ""))
-            if not path.is_file() or path.stat().st_size != entry.get("bytes"):
+            manifest = json.loads(companion.read_text(encoding="utf-8"))
+            if not isinstance(manifest, dict) or not self._manifest_matches_model(manifest):
+                logger.info("Existing OBT output at %s does not match the current OBT model.", self.output_dir)
                 return None
-            files.append(path)
+            listed = manifest.get("output_files")
+            tables = datagen_manifest["tables"]
+            formats = tables[OBT_TABLE_NAME]["formats"]
+            entries = formats[output_format]
+            if not listed or not isinstance(listed, list) or not isinstance(entries, list):
+                return None
+            if parts > 1 and datagen_manifest.get("native_part_layout") != {"requested": parts, "written": len(listed)}:
+                return None
+            if parts == 1 and "native_part_layout" in datagen_manifest:
+                return None
+            if output_format == "parquet" and not manifest_matches_plain_output(
+                datagen_manifest, output_format, self._parquet_codec()
+            ):
+                return None
+            files = []
+            plain = f"{OBT_TABLE_NAME}.{output_format}"
+            total_rows = 0
+            for index, (entry, native) in enumerate(zip(entries, listed, strict=True), 1):
+                numbered = f"{OBT_TABLE_NAME}.{index}.{output_format}" if parts > 1 else f"{plain}.{index}"
+                path = self.output_dir / (plain if len(listed) == 1 else numbered)
+                if not _matches_output_member(entry, native, path):
+                    return None
+                files.append(path)
+                total_rows += native["rows"]
+            if manifest.get("rows_total") != total_rows:
+                return None
+            self._check_coverage(companion, manifest.get("coverage"))
+        except (AttributeError, KeyError, OSError, TypeError, ValueError, OBTCoverageError):
+            return None
         return files
 
-    def _existing_obt(self, output_format: str) -> bool:
+    def _existing_obt(self, output_format: str, parts: int = 1) -> bool:
         if generation_in_progress(self.output_dir):
             return False
-        existing_path = self.output_dir / f"{OBT_TABLE_NAME}.{output_format}"
-        manifest_path = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
-        if existing_path.exists() and manifest_path.exists():
-            if not self._manifest_matches_model(manifest_path):
-                logger.info(
-                    "Existing OBT output at %s does not match the current OBT model (columns, mode, channels or "
-                    "coverage record). Regenerating.",
-                    existing_path,
-                )
-                return False
-            if not self._datagen_manifest_is_valid(output_format):
-                logger.info(
-                    "Existing OBT output at %s is missing a current _datagen_manifest.json. Regenerating.",
-                    existing_path,
-                )
-                return False
-            files = self._recorded_output_files(manifest_path)
-            if files is None:
-                logger.info("Existing OBT output at %s is incomplete. Regenerating.", existing_path)
-                return False
-            try:
-                self._enforce_coverage(manifest_path)
-            except OBTCoverageError as error:
-                logger.info(
-                    "Existing OBT output at %s fails the coverage check (%s). Regenerating.", existing_path, error
-                )
-                return False
-            self.tables[OBT_TABLE_NAME] = files
-            self.manifest = manifest_path
-            return True
-        other_format = _ALTERNATE_FORMAT.get(output_format)
-        if other_format is None:
+        manifest = read_source_manifest(self.output_dir)
+        if not self._datagen_manifest_is_valid(manifest, output_format):
+            if output_format == "parquet" and (self.output_dir / f"{OBT_TABLE_NAME}.dat").exists():
+                logger.info("Found stale .dat output. Regenerating as parquet.")
+            elif output_format == "dat" and (self.output_dir / f"{OBT_TABLE_NAME}.parquet").exists():
+                logger.info("Found existing .parquet output. Regenerating as dat.")
             return False
-        other_path = self.output_dir / f"{OBT_TABLE_NAME}.{other_format}"
-        if other_path.exists():
-            if output_format == "parquet":
-                logger.info(
-                    "Found stale .dat output at %s. Regenerating as parquet. "
-                    "Delete the .dat manually to reclaim disk space.",
-                    other_path,
-                )
-            else:
-                logger.info(
-                    "Found existing .parquet output at %s. Regenerating as dat "
-                    "because --benchmark-option output_format=dat was specified.",
-                    other_path,
-                )
-        return False
+        files = self._matching_output_files(manifest, output_format, parts)
+        if files is None:
+            return False
+        self.tables[OBT_TABLE_NAME] = files
+        self.manifest = self.output_dir / f"{OBT_TABLE_NAME}_manifest.json"
+        return True
 
     def get_query(
         self,

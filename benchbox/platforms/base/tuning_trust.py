@@ -7,9 +7,10 @@ from benchbox.core.tuning.applied_ledger import (
     APPLIED_VERIFIED,
     EXECUTED,
     PHASE_POST_LOAD,
+    PHASE_SESSION,
     STATEMENT_FAILED,
 )
-from benchbox.core.tuning.introspection import corroborate
+from benchbox.core.tuning.introspection import IntrospectedState, corroborate
 from benchbox.core.tuning.reconciliation import (
     RECONCILIATION_FAILED_INTENT,
     declared_constraint_types,
@@ -30,13 +31,24 @@ def corroborate_applied_ledger(
         introspector = adapter.get_tuning_introspector()
     except Exception as exc:
         adapter.logger.debug("tuning introspector lookup degraded: %s", exc)
-    if introspector is None:
-        return status, None
+    ledger = adapter._applied_tuning_ledger
     try:
-        state = introspector.introspect(connection, adapter._applied_tuning_ledger)
-        receipt = corroborate(adapter._applied_tuning_ledger, state)
+        if introspector is None:
+            statements = ledger.tuning_statements
+            if not any(stmt.live_readback for stmt in statements):
+                return status, None
+            state = IntrospectedState(platform=adapter.canonical_platform_type)
+            if any(stmt.phase != PHASE_SESSION and not stmt.live_readback for stmt in statements):
+                state.error = "catalog introspection unavailable"
+        else:
+            state = introspector.introspect(connection, ledger)
+        receipt = corroborate(ledger, state)
         if receipt.corroborated:
-            status = APPLIED_VERIFIED
+            if adapter.database_was_reused and any(stmt.live_readback for stmt in ledger.statements):
+                receipt.corroborated = False
+                receipt.error = "Temporary settings were verified, not the reused database layout"
+            else:
+                status = APPLIED_VERIFIED
         return status, receipt.to_payload()
     except Exception as exc:
         adapter.logger.debug("applied-ledger corroboration degraded: %s", exc)

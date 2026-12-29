@@ -327,57 +327,6 @@ class TestCheckBulkLoadFilesExist:
         gen = _make_gen(tmp_path)
         assert gen.check_bulk_load_files_exist() is False
 
-    def test_returns_false_when_scale_factor_mismatch(self, tmp_path: Path):
-        gen = _make_gen(tmp_path)
-        gen.files_dir.mkdir(parents=True, exist_ok=True)
-
-        expected_files = [
-            "csv_small_1k.csv",
-            "csv_medium_100k.csv",
-            "csv_large_1m.csv",
-            "parquet_small_1k.parquet",
-            "parquet_medium_100k.parquet",
-            "parquet_large_1m.parquet",
-            "csv_with_errors.csv",
-            "csv_with_nulls.csv",
-            "csv_parallel_part1.csv",
-            "csv_parallel_part2.csv",
-            "csv_parallel_part3.csv",
-            "csv_parallel_part4.csv",
-        ]
-        for f in expected_files:
-            (gen.files_dir / f).write_text("data")
-
-        metadata = {"scale_factor": 999.0}
-        with open(gen.files_dir / ".bulk_load_metadata.json", "w", encoding="utf-8") as f:
-            json.dump(metadata, f)
-        assert gen.check_bulk_load_files_exist() is False
-
-    def test_returns_true_when_all_present(self, tmp_path: Path):
-        gen = _make_gen(tmp_path)
-        gen.files_dir.mkdir(parents=True, exist_ok=True)
-        expected_files = [
-            "csv_small_1k.csv",
-            "csv_medium_100k.csv",
-            "csv_large_1m.csv",
-            "parquet_small_1k.parquet",
-            "parquet_medium_100k.parquet",
-            "parquet_large_1m.parquet",
-            "csv_with_errors.csv",
-            "csv_with_nulls.csv",
-            "csv_parallel_part1.csv",
-            "csv_parallel_part2.csv",
-            "csv_parallel_part3.csv",
-            "csv_parallel_part4.csv",
-        ]
-        for f in expected_files:
-            (gen.files_dir / f).write_text("data")
-
-        metadata = {"scale_factor": 0.01}
-        with open(gen.files_dir / ".bulk_load_metadata.json", "w", encoding="utf-8") as f:
-            json.dump(metadata, f)
-        assert gen.check_bulk_load_files_exist() is True
-
 
 class TestLockMechanism:
     def test_acquire_and_release_lock(self, tmp_path: Path):
@@ -471,12 +420,13 @@ class TestStagingTableFileGeneration:
 
 
 class TestBulkLoadMetadata:
-    def test_writes_metadata_json(self, tmp_path: Path):
+    def test_incomplete_bulk_load_does_not_replace_metadata(self, tmp_path: Path):
         gen = _make_gen(tmp_path)
-        gen.files_dir.mkdir(parents=True, exist_ok=True)
-        gen._write_bulk_load_metadata()
+        gen.files_dir.mkdir()
         metadata_file = gen.files_dir / ".bulk_load_metadata.json"
-        assert metadata_file.exists()
-        data = json.loads(metadata_file.read_text())
-        assert data["scale_factor"] == 0.01
-        assert "generated_at" in data
+        previous = json.dumps({"scale_factor": 0.01})
+        metadata_file.write_text(previous, encoding="utf-8")
+
+        with pytest.raises(ValueError, match="did not produce every expected file"):
+            gen._write_bulk_load_metadata({}, "source")
+        assert metadata_file.read_text() == previous

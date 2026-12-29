@@ -1,5 +1,6 @@
 import pytest
 
+from benchbox._vendor import sqlglot
 from benchbox.utils.dialect_utils import apply_rewrite
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -30,6 +31,16 @@ def test_add_query_settings_appends_a_settings_clause():
         "add_query_settings", "SELECT 1", "clickhouse", settings={"joined_subquery_requires_alias": 0}
     )
     assert result == "SELECT 1 SETTINGS joined_subquery_requires_alias = 0"
+
+
+def test_add_query_settings_leaves_a_supplied_set_operation_unchanged():
+    sql = "SELECT a FROM t UNION ALL SELECT b FROM u SETTINGS max_threads = 1"
+    tree = sqlglot.parse_one(sql, read="clickhouse")
+
+    result = apply_rewrite("add_query_settings", tree, "clickhouse", settings={"join_use_nulls": 1})
+
+    assert result.sql(dialect="clickhouse") == f"{sql}, join_use_nulls = 1"
+    assert tree.sql(dialect="clickhouse") == sql
 
 
 def test_correlated_exists_to_in_rewrites_the_exists_predicate():

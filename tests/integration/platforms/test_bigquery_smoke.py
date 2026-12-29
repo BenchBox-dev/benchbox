@@ -35,6 +35,7 @@ def test_bigquery_smoke_run(monkeypatch, tmp_path):
     assert stub_state.loads, "Expected load jobs to be recorded"
     assert stub_state.uploads, "Expected uploads to cloud storage"
     assert metadata["platform_name"] == "BigQuery"
+    assert metadata["compute_configuration"]["pricing_model"] is None
 
 
 @pytest.mark.integration

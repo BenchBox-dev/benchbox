@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -39,14 +40,11 @@ from tests.unit.core.tpcdi.test_phases_and_audit import measured_records, outcom
 
 benchbox_datagen = pytest.importorskip("benchbox_datagen")
 
-pytestmark = [
-    pytest.mark.unit,
-    pytest.mark.fast,
-    pytest.mark.skipif(
-        get_default_datagen_backend("tpcdi", scale_factor=3) != "native",
-        reason="the native backend is not the default on this platform",
-    ),
-]
+requires_native = pytest.mark.skipif(
+    get_default_datagen_backend("tpcdi", scale_factor=3) != "native",
+    reason="the native backend is not the default on this platform",
+)
+pytestmark = [pytest.mark.unit, pytest.mark.fast, requires_native]
 
 NATIVE_REPORT = """TPC-DI Data Generation Report
 =============================
@@ -216,10 +214,14 @@ def test_a_native_generation_timeout_leaves_no_reusable_staging(
     assert not (out / staging.MANIFEST_FILENAME).exists()
     assert not writer.calls
 
+    with pytest.raises(staging.StagingOutputError, match="clear it manually"):
+        staging.generate(3, out)
+    assert partial.is_file()
+
+    shutil.rmtree(out)
     retry = staging.generate(3, out)
 
     assert not retry.reused
-    assert not partial.exists()
     assert staging.verify_staging(out)["manifest_hash"] == retry.manifest_hash
 
 
@@ -253,6 +255,7 @@ def test_the_native_manifest_names_the_library_and_omits_retired_tool_fields(
         "row_counts": {"historical": 1000, "incremental_1": 20, "incremental_2": 30},
         "report_checksum_basis": "normalised",
         "library_version": benchbox_datagen.__version__,
+        "requested_parts": 1,
         **registry_output_stamp("tpcdi", 3, benchbox_datagen.__version__),
     }
     assert set(result.as_record()) & {"java_major", "pdgf_version", "tools_sha256", "digen_version"} == set()
@@ -414,7 +417,8 @@ def test_verification_checks_the_run_deadline_per_file(tmp_path: Path, writer: N
 def test_tampered_staging_is_regenerated_instead_of_reused(tmp_path: Path, writer: NativeWriter) -> None:
     out = tmp_path / "out"
     staging.generate(3, out)
-    (out / "Batch1" / "DailyMarket.txt").write_text("tampered\n")
+    daily = out / "Batch1" / "DailyMarket.txt"
+    daily.write_text("x" * daily.stat().st_size)
     result = staging.generate(3, out)
     assert result.reused is False
     assert len(writer.calls) == 2
@@ -468,7 +472,7 @@ def test_staging_written_by_the_retired_generator_is_refused_and_never_reused(
 
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         staging.verify_staging(out)
-    assert staging._reusable_staging(out.resolve(), 3) is None
+    assert staging._reusable_staging(out.resolve(), 3, parts=1) is None
     with pytest.raises(staging.StagingOutputError, match="no longer supports"):
         phases.check_staging(out, scale_factor=3)
 
@@ -600,18 +604,114 @@ def test_a_directory_that_is_not_the_generators_is_never_cleared(tmp_path: Path,
     assert writer.calls == []
 
 
+def directory_contents(root: Path) -> dict[str, bytes | str | None]:
+    return {
+        path.relative_to(root).as_posix(): os.readlink(path)
+        if path.is_symlink()
+        else path.read_bytes()
+        if path.is_file()
+        else None
+        for path in root.rglob("*")
+        if path.name != GENERATION_IN_PROGRESS_MARKER
+    }
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "unlisted-file",
+        "unlisted-directory",
+        "changed-size",
+        "file-symlink",
+        "directory-symlink",
+        "manifest-symlink",
+        "marker-symlink",
+        "staging-symlink",
+        "duplicate-record",
+        "escaping-path",
+        "foreign-benchmark",
+        "invalid-manifest",
+        "missing-manifest",
+    ],
+)
+def test_regeneration_deletes_nothing_unless_every_entry_is_proven(
+    tmp_path: Path, writer: NativeWriter, change: str
+) -> None:
+    out = tmp_path / "out"
+    result = staging.generate(3, out)
+    manifest = read_manifest(result)
+    daily = out / "Batch1" / "DailyMarket.txt"
+    outside = tmp_path / "outside"
+    if change == "unlisted-file":
+        (out / "Batch1" / "keep.txt").write_text("keep\n")
+    elif change == "unlisted-directory":
+        (out / "Batch1" / "keep").mkdir()
+    elif change == "changed-size":
+        daily.write_text("mine\n")
+    elif change == "file-symlink":
+        daily.rename(outside)
+        daily.symlink_to(outside)
+    elif change == "directory-symlink":
+        (out / "Batch2").rename(outside)
+        (out / "Batch2").symlink_to(outside, target_is_directory=True)
+    elif change == "manifest-symlink":
+        result.manifest_path.rename(outside)
+        result.manifest_path.symlink_to(outside)
+    elif change == "marker-symlink":
+        (out / GENERATION_IN_PROGRESS_MARKER).symlink_to(outside)
+    elif change == "staging-symlink":
+        out.rename(outside)
+        out.symlink_to(outside, target_is_directory=True)
+    elif change == "duplicate-record":
+        entries = next(iter(next(iter(manifest["tables"].values()))["formats"].values()))
+        entries.append(entries[0])
+        result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    elif change == "escaping-path":
+        outside.write_text("keep\n")
+        entry = next(iter(manifest["tables"].values()))["formats"]
+        next(iter(entry.values()))[0]["path"] = "../outside"
+        result.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    elif change == "foreign-benchmark":
+        result.manifest_path.write_text(json.dumps({**manifest, "benchmark": "tpch"}), encoding="utf-8")
+    elif change == "invalid-manifest":
+        result.manifest_path.write_text("{", encoding="utf-8")
+    else:
+        result.manifest_path.unlink()
+    before = directory_contents(tmp_path)
+
+    with pytest.raises(staging.StagingOutputError, match="Nothing was deleted"):
+        staging.generate(5, out)
+
+    assert directory_contents(tmp_path) == before
+    assert len(writer.calls) == 1
+
+
+def test_an_interrupted_removal_of_proven_output_can_be_resumed(tmp_path: Path, writer: NativeWriter) -> None:
+    out = tmp_path / "out"
+    staging.generate(3, out)
+    shutil.rmtree(out / "Batch2")
+    (out / "Batch1" / "DailyMarket.txt").unlink()
+    (out / GENERATION_IN_PROGRESS_MARKER).touch()
+
+    staging.prepare_output_dir(out)
+
+    assert [path.name for path in out.iterdir()] == [GENERATION_IN_PROGRESS_MARKER]
+
+
 def test_the_benchmark_generate_phase_runs_the_library_into_its_source_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from benchbox.core.tpcdi import benchmark as benchmark_module
 
-    calls: list[tuple[Any, Path]] = []
+    calls: list[tuple[Any, Path, int]] = []
     monkeypatch.setattr(
-        benchmark_module, "generate_staging", lambda scale, target: calls.append((scale, target)) or "result"
+        benchmark_module,
+        "generate_staging",
+        lambda scale, target, *, parts: calls.append((scale, target, parts)) or "result",
     )
     bench = TPCDIBenchmark(scale_factor=5, output_dir=tmp_path / "bench")
     assert bench.generate_source_data() == "result"
-    assert calls == [(5, bench.config.source_dir / "digen")]
+    assert calls == [(5, bench.config.source_dir / "digen", 1)]
 
 
 def test_the_benchmark_generate_phase_honours_the_run_time_limit(
@@ -621,7 +721,9 @@ def test_the_benchmark_generate_phase_honours_the_run_time_limit(
     from benchbox.utils.run_deadline import current_run_deadline
 
     seen: list[Any] = []
-    monkeypatch.setattr(benchmark_module, "generate_staging", lambda scale, target: seen.append(current_run_deadline()))
+    monkeypatch.setattr(
+        benchmark_module, "generate_staging", lambda scale, target, *, parts: seen.append(current_run_deadline())
+    )
     bench = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path / "bench")
     bench.generate_source_data(timeout_seconds=120)
     assert seen[0] is not None

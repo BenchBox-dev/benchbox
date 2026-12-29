@@ -461,7 +461,7 @@ class TestEnhancedBenchmarkIntegration:
         self.mock_benchmark._name = "TestBenchmark"
         self.mock_benchmark.scale_factor = 0.1
         self.mock_benchmark.output_dir = "/tmp/test"
-        self.mock_benchmark.tables = {"test_table": [{"id": 1, "name": "test1"}, {"id": 2, "name": "test2"}]}
+        self.mock_benchmark.tables = {"test_table": [__file__]}
 
         self.mock_benchmark.get_queries.return_value = {
             "Q1": "SELECT COUNT(*) FROM test_table",

@@ -61,6 +61,7 @@ from benchbox.cli.run_platform_resolution import (
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
     _requested_table_codec,
+    _resolve_file_compression,
     _resolve_input_layout,
     _resolve_platform_mode,
     _resolve_table_format_compression,
@@ -468,14 +469,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    if s.compression is not None and s.compression.type == "snappy":
-        s.compression = None
-    comp_config = s.compression or CompressionConfig()
-    s.comp_config = comp_config
-    s.compression_cli_set = s.compression is not None
-    s.no_compression = not comp_config.enabled
-    s.compression_type = comp_config.type
-    s.compression_level = comp_config.level
+    _resolve_file_compression(s)
 
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
@@ -922,11 +916,15 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 
 
 def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    layout = s.data_organization_payload
+    splits_only = (
+        layout is not None and "parts" in layout and layout.keys() <= {"parts", "output_format", "compression"}
+    )
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
+        data_organization=layout is not None and not splits_only,
         benchmark_options=getattr(s, "parsed_benchmark_options", None),
     )
 
@@ -953,9 +951,9 @@ def _resolve_run_request(
         _apply_benchmark_default_scale(s)
         s.requested_compression = s.compression
         _resolve_table_format_compression(s)
-    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
+    _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
     _parse_queries_list(s)
@@ -1837,7 +1835,7 @@ def _data_or_load_handle_result(
         "With --capture-plans, control capture detail: --no-analyze-plans (the default "
         "when omitted) captures the static (estimated) plan with no re-execution; "
         "--analyze-plans opts into post-measurement EXPLAIN ANALYZE for actual "
-        "timing/cardinality on platforms that support it (DuckDB, MotherDuck, PostgreSQL, "
+        "timing or row counts where supported (DuckDB, MotherDuck, PostgreSQL, CedarDB, "
         "GizmoSQL, Hardcharger). Write statements are never re-executed: DML stays on a non-ANALYZE EXPLAIN."
     ),
 )
@@ -1915,7 +1913,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "parts=N (split eligible delimited or Parquet tables, including TPC-DS OBT), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
@@ -2157,9 +2155,9 @@ def run(
     datagen_backend: str | None = None,
     datagen_part: str | None = None,
 ) -> None:
-    from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
+    from benchbox.cli.run_refusal import exit_if_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
-    from benchbox.core.run_service import RunRefusedError, begin_run
+    from benchbox.core.run_service import begin_run
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
@@ -2167,7 +2165,13 @@ def run(
         return run_requested_part(ctx)
     platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
-        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+        benchmark,
+        platform=platform,
+        phases=phases,
+        iterations=iterations,
+        official=official,
+        mode=mode,
+        table_mode=table_mode,
     )
 
     if publish:
@@ -2232,6 +2236,13 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
+    _execute_run(s)
+
+
+def _execute_run(s: types.SimpleNamespace) -> None:
+    from benchbox.cli.run_refusal import exit_run_refused
+    from benchbox.core.run_service import RunRefusedError
+
     with (
         run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
         run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),

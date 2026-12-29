@@ -16,6 +16,7 @@ from benchbox.platforms.base import DriverIsolationCapability
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.utils.dialect_utils import unqualified_table_names
 from benchbox.utils.iceberg_layout import local_iceberg_location
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -586,9 +587,7 @@ class TestBigQueryAdapter:
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            iceberg_dir = Path(tmpdir) / "lineitem"
-            (iceberg_dir / "metadata").mkdir(parents=True)
-            (iceberg_dir / "metadata" / "v1.metadata.json").write_text("{}")
+            iceberg_dir, _ = write_open_table(Path(tmpdir) / "lineitem", "iceberg")
 
             with pytest.raises(ValueError, match="biglake_connection"):
                 adapter._external_table_sources("lineitem", [iceberg_dir])
@@ -1620,8 +1619,7 @@ class TestBigQuerySqlGenerationHelpers:
             adapter._external_table_sources("orders", paths)
 
     def test_a_local_delta_folder_beside_cloud_files_is_refused(self, dependencies_available, tmp_path):
-        (tmp_path / "orders" / "_delta_log").mkdir(parents=True)
-        (tmp_path / "orders" / "_delta_log" / "0.json").write_text("{}")
+        write_open_table(tmp_path / "orders", "delta")
         adapter = BigQueryAdapter(
             project_id="test-project",
             dataset_id="test_dataset",
@@ -1652,10 +1650,8 @@ class TestBigQuerySqlGenerationHelpers:
 
     def test_external_table_sources_requires_biglake_for_delta(self, dependencies_available):
         with tempfile.TemporaryDirectory() as tmpdir:
-            delta_dir = Path(tmpdir) / "orders_delta"
-            (delta_dir / "_delta_log").mkdir(parents=True)
-            (delta_dir / "_delta_log" / "00000000000000000000.json").write_text("{}")
-            (delta_dir / "part-000.parquet").write_text("parquet")
+            delta_dir, data_file = write_open_table(Path(tmpdir) / "orders_delta", "delta")
+            data_name = data_file.relative_to(delta_dir).as_posix()
 
             adapter = BigQueryAdapter(
                 project_id="test-project",
@@ -1674,7 +1670,7 @@ class TestBigQuerySqlGenerationHelpers:
         assert uris == []
         assert sorted(relative for _, relative in files) == [
             "_delta_log/00000000000000000000.json",
-            "part-000.parquet",
+            data_name,
         ]
 
     @patch("benchbox.platforms.bigquery.bigquery")
@@ -2842,6 +2838,98 @@ class TestGetPlatformInfo:
         assert info["configuration"]["job_priority"] == "BATCH"
         assert info["configuration"]["query_cache_enabled"] is True
         assert info["platform_version"] is None
+
+    @patch("benchbox.platforms.bigquery.bigquery")
+    def test_capacity_metadata_uses_regional_view_schemas(self, mock_bigquery):
+        from types import SimpleNamespace
+
+        import duckdb
+
+        from benchbox._vendor import sqlglot
+        from benchbox._vendor.sqlglot import exp
+
+        adapter = BigQueryAdapter(project_id="default", dataset_id="ds", location="US")
+        connection = Mock(project="proj", location="EU")
+        connection.get_dataset.return_value = SimpleNamespace(
+            location="EU",
+            created=None,
+            modified=None,
+            default_table_expiration_ms=None,
+            default_partition_expiration_ms=None,
+        )
+        mock_bigquery.ScalarQueryParameter.side_effect = lambda name, kind, value: value
+        mock_bigquery.QueryJobConfig.side_effect = SimpleNamespace
+
+        with duckdb.connect(":memory:") as db:
+            db.execute("""
+                CREATE TABLE reservations(project_id VARCHAR, reservation_name VARCHAR, slot_capacity INT,
+                    ignore_idle_slots BOOLEAN, edition VARCHAR, autoscale STRUCT(max_slots INT), max_slots INT);
+                INSERT INTO reservations VALUES
+                    ('proj', 'other', 42, true, 'STANDARD', NULL, 50),
+                    ('proj', 'assigned', 0, false, 'ENTERPRISE', {'max_slots': 12}, 30);
+                CREATE TABLE assignments_by_project(project_id VARCHAR, assignment_id VARCHAR, assignee_id VARCHAR,
+                    assignee_type VARCHAR, job_type VARCHAR, reservation_name VARCHAR, principal VARCHAR);
+                INSERT INTO assignments_by_project VALUES
+                    ('proj', 'a1', 'proj', 'project', 'QUERY', 'assigned', NULL),
+                    ('proj', 'a2', 'proj', 'project', 'PIPELINE', 'other', NULL),
+                    ('proj', 'a3', 'elsewhere', 'project', 'QUERY', 'other', NULL),
+                    ('proj', 'a4', 'proj', 'project', 'QUERY', 'other', 'specific-user');
+                CREATE TABLE capacity_commitments(project_id VARCHAR, capacity_commitment_id VARCHAR,
+                    slot_count INT, commitment_plan VARCHAR, state VARCHAR, renewal_plan VARCHAR);
+                INSERT INTO capacity_commitments VALUES
+                    ('proj', 'c1', 1000, 'ANNUAL', 'ACTIVE', NULL),
+                    ('proj', 'c2', 200, 'MONTHLY', 'PENDING', NULL),
+                    ('other', 'c3', 100, 'FLEX', 'ACTIVE', NULL);
+            """)
+
+            def query(sql, *, job_config, location):
+                assert location == "EU"
+                tree = sqlglot.parse_one(sql, read="bigquery")
+                for table in tree.find_all(exp.Table):
+                    path = ".".join(part.name for part in table.parts)
+                    assert path.startswith("region-eu.INFORMATION_SCHEMA.")
+                    table.set("catalog", None)
+                    table.set("db", None)
+                    table.set("this", exp.to_identifier(path.split(".")[-1]))
+                for parameter in tree.find_all(exp.Parameter):
+                    parameter.replace(exp.Literal.string(job_config.query_parameters[0]))
+                cursor = db.execute(tree.sql("duckdb"))
+                columns = [column[0] for column in cursor.description]
+                rows = [SimpleNamespace(**dict(zip(columns, row, strict=True))) for row in cursor.fetchall()]
+                return SimpleNamespace(result=lambda: rows)
+
+            connection.query.side_effect = query
+            info = adapter.get_platform_info(connection)
+            compute = info["compute_configuration"]
+            assert compute["reservation_details"]["creation_time"] is None
+            assert compute["reservation_details"]["update_time"] is None
+            assert compute["capacity_commitment"]["commitment_start_time"] is None
+            assert compute["capacity_commitment"]["commitment_end_time"] is None
+            assert compute["capacity_commitment"]["renewal_plan"] is None
+            connection.get_dataset.assert_called_once_with("proj.ds")
+            metadata = adapter.get_normalized_result_metadata(platform_info=info)
+            assert metadata["platform_cloud"]["project"] == "proj"
+            assert metadata["platform_cloud"]["location"] == "EU"
+            assert metadata["platform_storage"]["collection_status"] == "unavailable"
+            assert "prefix" not in metadata["platform_storage"]
+            normalized = metadata["platform_compute"]
+            assert normalized["reservation"] == normalized["reservation_assignment"] == "assigned"
+            assert normalized["reservation_assignment_id"] == "a1"
+            assert normalized["reservation_assignment_job_type"] == "QUERY"
+            assert normalized["reservation_slot_capacity"] == normalized["serverless_slots"] == 0
+            assert normalized["reservation_ignore_idle_slots"] is False
+            assert normalized["autoscale_max_slots"] == 12
+            assert normalized["edition"] == "ENTERPRISE"
+            assert normalized["capacity_commitment_id"] == "c1"
+            assert normalized["capacity_commitment_plan"] == "ANNUAL"
+            assert normalized["capacity_commitment_slots"] == 1000
+            assert "pricing_model" not in normalized
+
+            db.execute("DELETE FROM assignments_by_project WHERE assignment_id = 'a1'")
+            unassigned = adapter.get_normalized_result_metadata(connection=connection)["platform_compute"]
+            assert "reservation" not in unassigned
+            assert "edition" not in unassigned
+            assert "pricing_model" not in unassigned
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_info_with_connection_metadata_error(self, mock_bigquery):

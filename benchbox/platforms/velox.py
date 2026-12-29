@@ -28,7 +28,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -546,15 +545,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
-    def _create_database_container(self, connection: Any) -> None:
-        purge_orphaned_warehouse_directory(connection, logger=self.logger)
-
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         spark = connection
 
         try:
-            self._create_database_container(spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(

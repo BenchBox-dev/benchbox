@@ -45,6 +45,16 @@ daemon_alive() {
   esac
 }
 
+proxy_alive() {
+  port=$(sed -n 's|^gateway_proxy=http://127\.0\.0\.1:\([0-9][0-9]*\)$|\1|p' "$status_file")
+  python3 - "$port" 2>/dev/null <<'PY'
+import socket
+import sys
+
+socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1).close()
+PY
+}
+
 stop_daemon() {
   if daemon_alive; then
     pid=$(cat "$pid_file")
@@ -274,7 +284,17 @@ case "${1:-up}" in
     say "stopped"
     ;;
   status)
-    if [ -f "$status_file" ]; then cat "$status_file"; else say "no status recorded"; fi
+    if [ ! -f "$status_file" ]; then
+      say "no status recorded"
+      exit 0
+    fi
+    if grep -qx 'gateway=reachable' "$status_file"; then
+      if ! daemon_alive || ! proxy_alive; then
+        omp_state=$(sed -n 's/^omp=//p' "$status_file")
+        record unreachable "local daemon or proxy is not responding"
+      fi
+    fi
+    cat "$status_file"
     ;;
   *)
     printf 'usage: cloud_gateway.sh [up|stop|status]\n' >&2

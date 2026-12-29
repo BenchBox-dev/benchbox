@@ -8,6 +8,7 @@ import pytest
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -116,19 +117,19 @@ def test_files_left_by_an_earlier_upload_are_not_read(tmp_path):
     assert (staging_root / "part" / "partsupp.parquet").is_file()
 
 
-def test_table_directories_are_uploaded_whole(tmp_path):
+def test_table_directories_stage_only_live_delta_files_and_keep_plain_parquet(tmp_path):
     source = tmp_path / "source"
-    (source / "part" / "_delta_log").mkdir(parents=True)
-    (source / "part" / "_delta_log" / "0.json").write_text("{}")
-    _write_parquet(source / "part" / "data.parquet", 2)
+    table, active = write_open_table(source / "part", "delta", rows=((1, 2),))
+    _write_parquet(table / "unused.parquet", 3)
     (source / "partsupp").mkdir()
     _write_parquet(source / "partsupp" / "data.parquet", 8)
     staging_root = tmp_path / "staging"
 
     folders = _stage(staging_root, ["part", "partsupp"], source, "delta")
 
-    assert (folders["part"] / "_delta_log" / "0.json").exists()
-    assert pq.read_table(folders["part"] / "data.parquet").num_rows == 2
+    assert (folders["part"] / "_delta_log" / "00000000000000000000.json").is_file()
+    assert pq.read_table(folders["part"] / active.name).num_rows == 2
+    assert not (folders["part"] / "unused.parquet").exists()
     assert pq.read_table(folders["partsupp"] / "data.parquet").num_rows == 8
     assert not list(folders["partsupp"].rglob("_delta_log"))
 
@@ -197,15 +198,17 @@ def test_recorded_files_are_staged_instead_of_files_with_matching_names(tmp_path
 
 
 def test_partitioned_delta_is_staged_but_hive_parquet_is_refused(tmp_path):
+    from deltalake import write_deltalake
+
     source = tmp_path / "source"
-    for path in ("sales/year=2024/part-0.parquet", "events/year=2024/part-0.parquet"):
-        (source / path).parent.mkdir(parents=True)
-        _write_parquet(source / path, 1)
-    (source / "sales/_delta_log").mkdir()
-    (source / "sales/_delta_log/00000000000000000000.json").write_text("{}", encoding="utf-8")
+    write_deltalake(str(source / "sales"), pa.table({"k": [1], "year": [2024]}), partition_by=["year"])
+    events = source / "events/year=2024/part-0.parquet"
+    events.parent.mkdir(parents=True)
+    _write_parquet(events, 1)
 
     folder = _stage(tmp_path / "staging", ["sales"], source, "delta")["sales"]
 
-    assert (folder / "year=2024/part-0.parquet").is_file()
+    (part,) = (folder / "year=2024").glob("*.parquet")
+    assert pq.read_table(part).column("k").to_pylist() == [1]
     with pytest.raises(ValueError, match="Hive-partitioned"):
         _stage(tmp_path / "staging", ["events"], source, "parquet")

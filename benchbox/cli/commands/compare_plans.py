@@ -13,6 +13,12 @@ from benchbox.core.query_plans.comparison import (
 )
 from benchbox.core.query_plans.visualization import render_comparison
 from benchbox.core.results.loader import find_plan_execution, iter_query_results, load_result_file
+from benchbox.core.results.plan_diagnostics import (
+    VERSION_CAUSE,
+    not_comparable_causes,
+    plan_failure_warnings,
+    run_plan_failures,
+)
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 
 
@@ -43,18 +49,25 @@ def compare_plans(
             raise ValueError(LEGACY_TPCDI_REFUSAL)
         for load_error in _plans_load_errors(results1, results2):
             click.echo(f"Warning: plans file exists but failed to load: {load_error}", err=True)
+        runs = {"run 1": results1, "run 2": results2}
         if show_summary:
+            for warning in plan_failure_warnings(runs):
+                click.echo(warning, err=True)
             _run_summary_mode(results1, results2, output_format, output_file, regression_threshold)
             return
 
         query_ids = _resolve_query_ids(query_id, results1, results2, ctx)
+        failure_warnings = plan_failure_warnings(runs, query_ids)
+        for warning in failure_warnings:
+            click.echo(warning, err=True)
         comparisons = _build_comparisons(query_ids, results1, results2, threshold, query_id)
         if not comparisons:
-            console.print(
-                f"[green]Success:[/green] All queries have similarity >= {threshold:.1%}"
-                if threshold > 0.0 and any(_has_plan_pair(results1, results2, qid) for qid in query_ids)
-                else "[yellow]No plans available for comparison[/yellow]"
-            )
+            if threshold > 0.0 and any(_has_plan_pair(results1, results2, qid) for qid in query_ids):
+                console.print(f"[green]Success:[/green] All queries have similarity >= {threshold:.1%}")
+            elif failure_warnings and output_format == "json":
+                click.echo("No plans available for comparison", err=True)
+            else:
+                console.print("[yellow]No plans available for comparison[/yellow]")
             return
         _emit_comparisons(comparisons, output_format, output_file, query_id, results1, results2)
     except FileNotFoundError as e:
@@ -121,7 +134,8 @@ def _build_comparisons(
         plan1 = exec1.get("query_plan")
         plan2 = exec2.get("query_plan")
         if not plan1 or not plan2:
-            _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
+            if not (run_plan_failures(results1, qid) or run_plan_failures(results2, qid)):
+                _warn_if_explicit(explicit_query_id, f"Query '{qid}' missing plan in one or both runs")
             continue
         comparison = compare_query_plans(plan1, plan2)
         if (
@@ -242,7 +256,7 @@ def _output_summary_text(summary, return_string: bool = False, load_errors: list
         lines.append(nothing_compared)
     elif summary.plans_not_comparable or not summary.engines_differ:
         regressions = [corr for corr in summary.performance_correlations if corr.is_regression]
-        lines.extend(_summary_regression_lines(regressions, summary.plans_not_comparable, _untimed_note(summary)))
+        lines.extend(_summary_regression_lines(regressions, summary, _untimed_note(summary)))
     if note := _untimed_note(summary):
         lines.append(note)
     text = "\n".join(lines)
@@ -256,8 +270,9 @@ def _format_similarity(similarity: float | None) -> str:
     return "n/a" if similarity is None else f"{similarity:.1%}"
 
 
-def _not_checked_note(count: int) -> str:
-    return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
+def _not_checked_note(summary) -> str:
+    causes = "; ".join(not_comparable_causes(summary.structural_differences)) or VERSION_CAUSE
+    return f"Plan regressions not checked for {summary.plans_not_comparable} queries: {causes}"
 
 
 def _untimed_note(summary) -> str | None:
@@ -267,10 +282,10 @@ def _untimed_note(summary) -> str | None:
     return f"Plan regressions not checked, timing unavailable: {', '.join(untimed)}" if untimed else None
 
 
-def _summary_regression_lines(regressions: list, not_comparable: int, untimed: str | None = None) -> list[str]:
+def _summary_regression_lines(regressions: list, summary, untimed: str | None = None) -> list[str]:
     if not regressions:
-        if not_comparable:
-            return [_not_checked_note(not_comparable)]
+        if summary.plans_not_comparable:
+            return [_not_checked_note(summary)]
         return [] if untimed else ["No regressions detected"]
     return [f"REGRESSIONS DETECTED: {len(regressions)}"] + [
         f"  {reg.query_id}: {reg.baseline_time_ms:.2f}ms -> {reg.current_time_ms:.2f}ms (+{reg.perf_change_pct:.1f}%)"
@@ -304,7 +319,7 @@ def _output_summary_html(summary, load_errors: list[str] | None = None) -> str:
     if summary.engines_differ:
         body += f"<p>{ENGINES_DIFFER_WARNING}</p>"
     if summary.plans_not_comparable:
-        body += f"<p><strong>{_not_checked_note(summary.plans_not_comparable)}</strong></p>"
+        body += f"<p><strong>{escape(_not_checked_note(summary))}</strong></p>"
     if note := _untimed_note(summary):
         body += f"<p><strong>{escape(note)}</strong></p>"
     if regressions := [corr for corr in summary.performance_correlations if corr.is_regression]:

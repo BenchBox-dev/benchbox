@@ -96,7 +96,8 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
     )
     benchmark = get_benchmark_instance(config, None)
     benchmark.output_dir = tmp_path
-    bind_datagen_backend(benchmark, "legacy", None)
+    if benchmark_id != "tpcds_obt":
+        bind_datagen_backend(benchmark, "legacy", None)
 
     manifest: dict[str, Any] = {
         "benchmark": benchmark_id,
@@ -140,26 +141,13 @@ def test_attach_datagen_version_matches_canonical_benchmark_id(
             (tmp_path / table.file).write_bytes(stub_bytes)
             object.__setattr__(table, "sha256", stub_sha)
             manifest["tables"][table.name] = {"formats": {"parquet": [{"path": table.file}]}}
-    elif benchmark_id == "tpcds_obt":
-        from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME, get_obt_columns
 
-        manifest["dimension_mode"] = benchmark.dimension_mode
-        manifest["channels"] = list(benchmark.channels)
-        manifest["output_format"] = benchmark.output_format
-        (tmp_path / f"{OBT_TABLE_NAME}_manifest.json").write_text(
-            json.dumps(
-                {
-                    "table": OBT_TABLE_NAME,
-                    "mode": benchmark.dimension_mode,
-                    "channels": list(benchmark.channels),
-                    "column_count": len(get_obt_columns(benchmark.dimension_mode)),
-                    "coverage": {"enforced": False},
-                }
-            ),
-            encoding="utf-8",
-        )
-
-    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    manifest_path = tmp_path / "_datagen_manifest.json"
+    if benchmark_id == "tpcds_obt":
+        benchmark.generate_data()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    else:
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     result = benchmark.create_enhanced_benchmark_result(platform="DuckDB", query_results=[])
     attached = _attach_datagen_version(result, benchmark, config=config)

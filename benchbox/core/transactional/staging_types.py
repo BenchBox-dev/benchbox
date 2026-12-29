@@ -12,7 +12,7 @@ def translate_staging_column_type(type_str: str, dialect: str) -> str:
         if _QUESTDB_PARAMETERIZED_STRING.match(stripped):
             return "VARCHAR"
         if _QUESTDB_DECIMAL.match(stripped):
-            return "DOUBLE"
+            return re.sub(r"^(?:NUMERIC|DECIMAL)", "DECIMAL", stripped, flags=re.IGNORECASE)
     return type_str
 
 

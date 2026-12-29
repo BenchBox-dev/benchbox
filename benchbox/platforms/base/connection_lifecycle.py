@@ -31,6 +31,7 @@ class ConnectionLifecycleMixin:
     logger: logging.Logger
     connection_pool: Any
     platform_config: dict[str, Any]
+    _load_source: Any = None
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
     marks_server_database = False
@@ -167,6 +168,19 @@ class ConnectionLifecycleMixin:
                 vars(self).setdefault("_configured_target", {}).setdefault(key, getattr(self, key))
                 setattr(self, key, override)
 
+    def _check_managed_database(self, **connection_config: Any) -> None:
+        tables_exist = self.check_benchmark_tables_exist(**connection_config)
+        if tables_exist is False:
+            self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
+            self._check_pending_load()
+            self._clear_stale_refresh_marker(**connection_config)
+            self.database_was_reused = False
+            return
+        if tables_exist is True:
+            self.log_verbose("Managed database has required benchmark tables")
+            self._require_unrefreshed_managed_database(**connection_config)
+        self.database_was_reused = True
+
     def handle_existing_database(self, **connection_config) -> None:
         self._adopt_connection_target(connection_config)
         self.log_operation_start("Database validation", "Checking existing database compatibility")
@@ -177,16 +191,7 @@ class ConnectionLifecycleMixin:
 
         if getattr(self, "skip_database_management", False):
             self.log_verbose("Database management skipped (managed cloud database)")
-            tables_exist = self.check_benchmark_tables_exist(**connection_config)
-            if tables_exist is False:
-                self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
-                self._clear_stale_refresh_marker(**connection_config)
-                self.database_was_reused = False
-                return
-            if tables_exist is True:
-                self.log_verbose("Managed database has required benchmark tables")
-                self._require_unrefreshed_managed_database(**connection_config)
-            self.database_was_reused = True
+            self._check_managed_database(**connection_config)
             return
 
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
@@ -204,6 +209,7 @@ class ConnectionLifecycleMixin:
         self.log_very_verbose("Checking if database exists...")
         if not self.check_database_exists(**connection_config):
             self.log_very_verbose("Database does not exist. Returning.")
+            self._check_pending_load()
             return
         self.log_verbose("Existing database found")
 
@@ -218,6 +224,7 @@ class ConnectionLifecycleMixin:
             db_info = f"'{self._server_database_name(**connection_config)}'"
 
         if self.force_recreate:
+            self._check_pending_load()
             self.log_verbose(f"Force recreate enabled - removing existing database: {db_info}")
             self._refuse_forced_recreate_over_unrelated_tables(is_file_based, db_path, db_info, **connection_config)
             self._remove_database(is_file_based, db_path, **connection_config)
@@ -259,6 +266,7 @@ class ConnectionLifecycleMixin:
 
             if getattr(validation_result, "refreshed", False) is True:
                 self._require_recreatable_refreshed_database(is_file_based, db_path, db_info)
+            self._check_pending_load()
             self.log_verbose("Recreating database...")
             self.database_was_reused = False
             self._remove_database(
@@ -268,6 +276,11 @@ class ConnectionLifecycleMixin:
                 **connection_config,
             )
             self.log_operation_complete("Database validation", details="Database recreated due to incompatibility")
+
+    def _check_pending_load(self) -> None:
+        benchmark = self._current_benchmark()
+        if benchmark is not None:
+            self._check_load_source(benchmark)
 
     def _existence_check_failed(self, error: Exception) -> bool:
         if not self.force_recreate:
@@ -332,6 +345,7 @@ class ConnectionLifecycleMixin:
             return True
         else:
             reason = "it holds no tables to replace"
+        self._check_pending_load()
         self.database_was_reused = False
         self.log_verbose(f"Loading into existing database {db_info}: {reason}")
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
@@ -477,7 +491,9 @@ class ConnectionLifecycleMixin:
                 and not self._unrelated_tables(existing)
                 and not self.unlisted_objects_in_database(connection)
             ):
-                TuningMetadataManager(self, connection=connection).create_marker_table(DATABASE_MARKER)
+                TuningMetadataManager(self, connection=connection).create_marker_table(
+                    DATABASE_MARKER, schema=self._marker_table_schema()
+                )
                 self._commit_if_supported(connection)
                 marked = True
         except Exception as e:
@@ -566,6 +582,9 @@ class ConnectionLifecycleMixin:
         return False
 
     def _create_database_container(self, connection: Any) -> None:
+        return None
+
+    def _marker_table_schema(self) -> str | None:
         return None
 
     def _current_benchmark(self) -> Any:

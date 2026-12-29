@@ -84,6 +84,20 @@ def test_recorded_container_class_gets_its_own_identity_in_validator_and_explore
     assert validator_ids == explorer_ids == {"clickhouse-local", "clickhouse-local^container"}
 
 
+def test_external_tables_get_their_own_identity_in_validator_and_explorer(tmp_path: Path) -> None:
+    payload = scored_minimal_bundle()
+    payload["phases"] = {"power_test": {"status": "COMPLETED"}}
+    payload["platform"] = {"name": "DuckDB", "version": "2.0.1"}
+    _write(tmp_path, "native.json", payload)
+    payload["config"] = {**payload.get("config", {}), "table_mode": "external", "external_format": "parquet"}
+    external = _write(tmp_path, "external.json", payload)
+
+    validator_ids, explorer_ids = _identities(tmp_path)
+
+    assert validator_ids == explorer_ids == {"duckdb", "duckdb!external-parquet"}
+    assert BundleTransformer().to_manifest_entry(external).variant_label == "DuckDB (external Parquet)"
+
+
 def test_manifest_sidecar_attestation_separates_an_unrecorded_container_bundle(tmp_path: Path) -> None:
     _write(tmp_path, "native.json", _bundle(NATIVE_ENVIRONMENT))
     container = _write(tmp_path, "container.json", _bundle(CONTAINER_ENVIRONMENT), SIDECAR)

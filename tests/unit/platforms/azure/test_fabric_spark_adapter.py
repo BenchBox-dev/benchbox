@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_livy_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -336,7 +337,10 @@ class TestFabricSparkAdapterDataLoading:
 
             adapter = FabricSparkAdapter(workspace_id="workspace-abc", lakehouse_id="lakehouse-xyz")
             benchmark = MagicMock(tables={"orders": None})
-            with patch.object(adapter, "stage_and_register_tables", return_value=({}, {})) as register:
+            with (
+                patch.object(adapter, "stage_and_register_tables", return_value=({}, {})) as register,
+                patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts({"orders": 15000})),
+            ):
                 adapter.load_data(benchmark, None, tmp_path)
 
         assert register.call_args.args[5] == expected
@@ -384,12 +388,14 @@ class TestFabricSparkAdapterDataLoading:
                 mock_benchmark = MagicMock()
                 mock_benchmark.tables = {"lineitem": None, "orders": None}
 
+                counts = {"lineitem": 60175, "orders": 15000}
                 with tempfile.TemporaryDirectory() as tmpdir:
                     from pathlib import Path
 
-                    with patch.object(adapter, "_execute_statement", return_value={}):
-                        adapter.load_data(mock_benchmark, None, Path(tmpdir))
+                    with patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts(counts)):
+                        stats, _, _ = adapter.load_data(mock_benchmark, None, Path(tmpdir))
 
+                    assert stats == counts
                     mock_staging_instance.upload_tables.assert_not_called()
 
     def test_load_data_falls_back_to_table_discovery_for_placeholder_tables(self):
@@ -434,10 +440,11 @@ class TestFabricSparkAdapterDataLoading:
                 mock_benchmark = MagicMock()
                 mock_benchmark.tables = {"lineitem": None, "orders": None}
 
+                counts = {"lineitem": 60175, "orders": 15000}
                 with tempfile.TemporaryDirectory() as tmpdir:
                     from pathlib import Path
 
-                    with patch.object(adapter, "_execute_statement", return_value={}):
+                    with patch.object(adapter, "_execute_statement", side_effect=answer_livy_row_counts(counts)):
                         adapter.load_data(mock_benchmark, None, Path(tmpdir))
 
                     call = mock_staging_instance.stage_dataset.call_args
