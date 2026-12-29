@@ -34,6 +34,15 @@
       "session": "e3956af4be2e420181ae7c1d66345726",
       "source": "Owner answer form in the loading-safety delivery session, 2026-12-29",
       "text": "Test tier for new tests while the fast tier is over its ceiling: \"Put new tests in medium for both (recommended)\", with the note \"very short tests should still live in fast, move the longest others to medium\"."
+    },
+    {
+      "actor": "load-safety-20261229",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T17:44:41Z",
+      "session": "e3956af4be2e420181ae7c1d66345726",
+      "source": "Owner answer form in the loading-safety delivery session, 2026-12-29",
+      "text": "Scope of per-run database names: \"The whole PostgreSQL family, plus Doris, SingleStore and StarRocks (recommended).\" That is PostgreSQL, pg_duckdb, TimescaleDB, CedarDB, Citus, ParadeDB, pg_mooncake, Doris, SingleStore and StarRocks. Not chosen: only the six approved earlier; every server platform."
     }
   ],
   "description": "Natural run 52420010292 tested 5a37ef1a2397. Artifacts 18105695576 and 18105066877: 10 PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore write_primitives and tpchavoc cells refused benchbox_tpch_sf001 reuse before queries. Artifact 18109246076: StarRocks write_primitives SF0.01/0.1 and tpchavoc SF0.01/0.1/1 refused the shared database at each scale. Apply run-specific generated names only. Coordinate with #5537 and direct-load owners. Do not bypass layout or ownership refusal.",
@@ -163,6 +172,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "287e5652e43b4ea894ff19effb96f4e1",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T17:44:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0832f03a5e274248a4514a483f080ecf",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
