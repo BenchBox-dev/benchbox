@@ -8,6 +8,7 @@
     "Reconcile the public reference against the platform/mode inventory, parser matrix, primary adapter code and source provenance. State the evidence level for each route or explicit group, including supported-but-unverified derivatives and unsupported modes.",
     "Correct Fabric SHOWPLAN_TEXT and avoid implying general live Redshift, MotherDuck or other derivative validation. Preserve version-specific behavior. Verify examples, rendered page, links and project docs gates."
   ],
+  "closing_note": "https://github.com/BenchBox-dev/benchbox-site/pull/562 merged into next as 1077f409c737b403456df0f2562a3d37fb1b4423. Reviewed guide at c1845c342c against #5520 and local PySpark SQL/DataFrame and DuckLake probes. All 11 hosted checks passed including visual, Explorer and site browser acceptance. Desktop/mobile, CLI links, example load/compare, unsupported vs unverified and privacy checked. Historical blog untouched; no manual deployment. Evidence is pinned to that revision, not later BigQuery changes.",
   "context": "Site #562 opened against next at 4700b2f2e05783724700d1408db25a9f6d8813bb. Guide and CLI docs separate live, recorded, constructed, derivative and unsupported evidence. Corrected Fabric SHOWPLAN_TEXT, Redshift/MotherDuck and analyze semantics. Source pinned 7008ec8521, live plan job at 8ad17e63b9. Site lint:docs, docs:check, linked paths, lint:guard, build and check:llms passed. Rendered browser verification including 390px without overflow. PR checks clean and ready for review. No blog edit, deploy or engine run. Await owner merge; v0.6.0 Fabric also uses SHOWPLAN_TEXT, so ensure released docs pick up the correction via the normal promotion path.\n\nSite #562 at 4700b2f2e0 has 11 successful checks. The table is pinned to the tested source revision. For the next evidence refresh distinguish later local PySpark 4.2.0 in both modes, DuckLake local, and recorded LakeSail SQL from all-engine coverage. #5520 refuses clipped Spark metadata and bare ClickHouse plan comparisons. No deployment authorized.\n\nRevised #562 to c1845c342c on next against cd8b32b386. Local DuckLake and both PySpark modes, recorded LakeSail SQL and Photon DataFrame only, partial Velox, comparison refusal and privacy. Verified 50 unique SQL and 18 DataFrame rows, CLI link, browser at 1100/390 px, changed Q1 and missing Q2 Python example, lint:docs, docs:check, core link inventory, lint:guard, website build and check:llms. No blog change or deployment. Await exact-head CI and normal merge.",
   "decisions": [
     {
@@ -99,6 +100,15 @@
       "generation": "2b918532675448099734797caa6a6917",
       "op": "take",
       "op_id": "aa4718cf18f44eb20c18b61c222eba6f",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:04:07Z",
+      "client": "omp-coding-agent",
+      "generation": "2b918532675448099734797caa6a6917",
+      "op": "finish",
+      "op_id": "69a98ff7cf8c8c79725c22ff956b1907",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]

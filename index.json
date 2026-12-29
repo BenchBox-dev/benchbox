@@ -57327,15 +57327,10 @@
       "title": "Query Plan Platform Adapter Integration"
     },
     "query-plan-public-evidence-guide-20261228": {
-      "claim": {
-        "expires_at": "2026-12-30T02:04:03Z",
-        "generation": "2b918532675448099734797caa6a6917",
-        "renewals": 0,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Distinguish evidence and supported query-plan behavior in the public reference"
     },
     "query-plan-sqlite-branching-fidelity": {
