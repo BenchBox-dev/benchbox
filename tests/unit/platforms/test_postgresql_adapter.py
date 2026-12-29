@@ -12,6 +12,10 @@ import pytest
 
 import benchbox.platforms.postgresql as postgresql_module
 from benchbox.platforms.base.data_loading import DataSource
+from benchbox.platforms.cedardb import CedarDBAdapter
+from benchbox.platforms.citus import CitusAdapter
+from benchbox.platforms.paradedb import ParadeDBAdapter
+from benchbox.platforms.pg_mooncake import PgMooncakeAdapter
 from benchbox.platforms.postgresql import POSTGRES_DIALECT, PostgreSQLAdapter
 
 pytestmark = [
@@ -454,6 +458,13 @@ class TestPostgreSQLAdapter:
         ]
         explicit = dict(config, run_benchmark_name="write_primitives", database="selected")
         assert PostgreSQLAdapter.from_config(explicit).database == "selected"
+
+    @pytest.mark.parametrize("adapter_class", [CedarDBAdapter, CitusAdapter, ParadeDBAdapter, PgMooncakeAdapter])
+    def test_postgresql_family_database_names_follow_the_run(self, postgres_stubs, adapter_class):
+        config = {"benchmark": "tpch", "run_benchmark_name": "write_primitives", "scale_factor": 0.01}
+
+        assert adapter_class.from_config(config).database == "benchbox_write_primitives_sf001"
+        assert adapter_class.from_config(dict(config, database="selected")).database == "selected"
 
     def test_from_config_generates_database_name(self, postgres_stubs):
         config = {
