@@ -42715,6 +42715,16 @@
       "status": "done",
       "title": "Execution-variant test gaps: the parity test passes with an empty registry, the async MCP engine path is untested, and one test checks function identity"
     },
+    "execution-warehouse-family-migration-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-sql-lifecycle-pilot-20261228",
+        "execution-adapter-result-contract-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Migrate warehouse and distributed SQL adapter families onto the shared SQL lifecycle"
+    },
     "expand-mcp-tool-surface": {
       "claim": null,
       "needs": [],

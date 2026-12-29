@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Remaining warehouse and distributed DB-API SQL adapters (Snowflake, Databricks SQL, Presto, Trino, Starburst, Athena, Redshift, Azure Synapse, Fabric Warehouse, Fabric Lakehouse, Firebolt) are migrated onto the shared SQL execution lifecycle in independently reviewable family PRs.",
+    "Each migrated adapter preserves statement-ID probing, remote work cancellation (_started_work), pre-query session setup, multi-statement semantics, deferred server timing, explicit caller-owned transaction recovery on Redshift, and error redaction.",
+    "All migrated adapters pass behavioral conformance tests and eliminate duplicated timing, validation, and result-builder boilerplate."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Covers 11 warehouse and distributed SQL adapters (plus Firebolt) verified at origin/develop e03d26d4c9e8. Migrate using proven mechanisms from the pilot; split into independently reviewable family PRs rather than one monolith.",
+  "description": "Migrate warehouse and distributed SQL adapters onto the shared SQL execution lifecycle while preserving statement probing, cancellation ownership, server timing, and cursor/transaction semantics.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:59:56Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000019",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
