@@ -4,6 +4,7 @@
     "If recurrent, use supported verified acquisition and ensure interrupted downloads cannot leave a usable partial cache. Preserve failure on wrong versions and invalid payloads. Include targeted checks and a merged PR if modified.",
     "Link a successful cold start plus TPC-DI scale 3 audit and all twenty table comparisons on the relevant version. Do not infer a pass from unrelated plan tests."
   ],
+  "closing_note": "Original https://github.com/BenchBox-dev/BenchBox/actions/runs/52202552732/job/161428019788 failed during the GizmoSQL 1.42.5 Linux ZIP SSL read (BrokenPipeError), before startup, ETL or comparison. Fresh GitHub VM https://github.com/BenchBox-dev/BenchBox/actions/runs/52207596086/job/161444389918 (f8fa8c0ad9; only unrelated Doris changes from the failing tree) started the same server and passed SF3: 258/258 audits each, 20 tables compared, zero unaccepted differences, exports identical. Confirmed again in run 52207602706 job 161444145536. No GizmoSQL binary cache restored; clean start established, transfer details not logged by the successful launcher. No recurrent acquisition failure or code change indicated.",
   "description": "TPC-DI SF3 run 52202552732 job 161428019788 stopped in Start the engine’s server. scripts/tpcdi/local_server.py:30 invoked GizmoSQL 1.42.5 ensure_binary; BrokenPipeError during the upstream release archive download. No comparison ran. Check later evidence for the same relevant code and engine before changing anything. If transient, close on an independently successful cold start and SF3 run; only change acquisition if reproducible. No test weakening, lock bypass, digest change, unpinned download, or acceptance of an incomplete binary.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/actions/runs/52202552732/job/161428019788"
@@ -24,6 +25,15 @@
       "generation": "aaec4024541e4e01a99f1a86a14e882f",
       "op": "take",
       "op_id": "51034095a996eabea300afc976ce08d7",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T01:49:59Z",
+      "client": "omp-coding-agent",
+      "generation": "aaec4024541e4e01a99f1a86a14e882f",
+      "op": "finish",
+      "op_id": "468eaa11a1cbe5155cfe060b8ff9329f",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
