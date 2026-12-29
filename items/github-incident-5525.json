@@ -3,7 +3,10 @@
     "Record the attributable growth and top paths using the current CPU-normalized baseline; isolate measurement error before modifying tests.",
     "Verify targeted optimizations against focused cases and a new normalized baseline below the unchanged ceiling, or document a separately approved policy change. Link evidence before closure."
   ],
-  "context": "Refresh #5527 over 20 source PRs: 2372.9 vs 2221s. Largest increases corpus rule generation 19.8 to 63.4 and handoff 5.5 to 15.2. #5534 on 0d3339cd6, CI 52438964227 attempt 1 artifact 18111826773: computed tier before additions 2224.43, net new 1.456, no ratio rule. JUnit 18111253105: corpus 43.1 (one drift call 33.2), handoff 11.0 with real PTY timeout cases, owner tests 0.8. Distinguish from the refreshed baseline. Compare anchor evidence after optimization; do not move markers or change budgets.",
+  "acceptance_met": [
+    "Record the attributable growth and top paths using the current CPU-normalized baseline; isolate measurement error before modifying tests."
+  ],
+  "context": "Refresh #5527 over 20 source PRs: 2372.9 vs 2221s. Largest increases corpus rule generation 19.8 to 63.4 and handoff 5.5 to 15.2. #5534 on 0d3339cd6, CI 52438964227 attempt 1 artifact 18111826773: computed tier before additions 2224.43, net new 1.456, no ratio rule. JUnit 18111253105: corpus 43.1 (one drift call 33.2), handoff 11.0 with real PTY timeout cases, owner tests 0.8. Distinguish from the refreshed baseline. Compare anchor evidence after optimization; do not move markers or change budgets.\n\nSecond measurement CI 52438964227 attempt 2, artifact 18113597745: 2417.59 seconds measured normalized with 1.28 net new against 2221. Attempts differ by 193s, both above ceiling; no repeat to hunt green. Reuse identical translations per generator invocation, hash common ETL inputs once, reuse static workflow YAML and avoid needless idle waits while preserving live tests.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -52,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5bac386af33b4b698553714659baabb8",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T04:31:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34455123b0a64b9887c45f98a77b144f",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
