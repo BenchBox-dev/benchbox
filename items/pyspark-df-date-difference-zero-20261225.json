@@ -4,6 +4,7 @@
     "The read-primitives days_to_ship query on PySpark equals DuckDB. A recorded search shows whether any other benchmark reaches total_days or total_seconds on PySpark, and each one found is compared too.",
     "Changelog fragment names the affected query; completed hosted review and required CI; the Polars, DataFusion and pandas TPC-DI SF3 jobs still pass."
   ],
+  "context": "29 December 2026: the LakeSail half of PR 5343 does not work on a real Sail engine. Through LakeSailDataFrameAdapter on pysail 0.7.3 and 0.8.0, 2000-03-01 minus 2000-02-28 gives 0 days and 2 seconds (correct: 2 and 172800), and asof_join_basic still reports 0 days for every row. The new tests give both adapters a local Apache Spark session, which hides it. Code on develop: benchbox/platforms/dataframe/unified_frame.py, _pyspark_interval_seconds casts interval to long. Found by an independent check of review findings; not yet fixed.",
   "description": "UnifiedExpr.dt.total_days (benchbox/platforms/dataframe/unified_frame.py) returns 0 on PySpark for the difference of two dates. Found by the TPC-DI PySpark work (runs 51738029347, 51743029458). benchbox/core/read_primitives/dataframe_queries.py uses it for days_to_ship, so that query is wrong on PySpark in released versions that contain it. Published PySpark DataFrame bundles are TPC-H only and do not use it. Merge after the TPC-DI publishing run is dispatched, because the change alters the Polars and DataFusion ETL digests.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "30eb2e16e1d648c3bbc6d5fdf5d4ca60",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:59:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9822ae9e6532415eb02f8ad09e79ac8b",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
 }
