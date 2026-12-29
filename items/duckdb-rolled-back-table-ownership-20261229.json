@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "After create_schema, rollback and a user CREATE TABLE of the same name on the same connection, load_data stops, names the table and leaves its rows unchanged; the test fails on the old code.",
+    "create_schema followed by load_data still works, inside a transaction and outside one.",
+    "Pull request merged with required CI, hosted review and a changelog fragment that removes the exception now listed for DuckDB."
+  ],
+  "context": "Needs a rollback, a user table of the same name, and the same adapter and connection. The fix probably needs table identity (for example table_oid) instead of the name.",
+  "description": "After a create_schema is rolled back, the DuckDB adapter still remembers the table as its own. If the user then makes a table with that name on the same connection, a later direct load_data with the same adapter can add rows to it.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:06:37Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5196c6dc1c374f55bf4a085e4e717935",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

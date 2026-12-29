@@ -41762,6 +41762,13 @@
       "status": "done",
       "title": "Assess whether DuckDB results published since 13 November include the relation-building cost"
     },
+    "duckdb-rolled-back-table-ownership-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Forget DuckDB tables whose create_schema was rolled back"
+    },
     "duckdb-set-statement-interpolation-hardening": {
       "claim": null,
       "needs": [],
