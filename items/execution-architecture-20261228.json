@@ -16,6 +16,15 @@
       "session": "00ab558a97aa4c23b515db02da5c182d",
       "source": "Owner choice dialog in Antigravity execution-architecture review session, 2026-12-28 (Delivery sequencing)",
       "text": "Approve the independent correctness track starting immediately with fetch_mode/execution_engine preservation, TPC ConversionClock cleanup, Athena/Snowpark/Fabric result contracts, and DataFrame skip evidence, alongside execution-lifecycle-conformance-20261228 behavioral characterization. Do not gate immediate correctness fixes on canonical boundary or SQL lifecycle pilot work."
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T03:01:08Z",
+      "session": "00ab558a97aa4c23b515db02da5c182d",
+      "source": "Owner choice dialog in Antigravity execution-architecture review session, 2026-12-28 (Tracker registration and implementation authorization)",
+      "text": "Approve umbrella execution-architecture-20261228 and all 21 bounded tracker items linked to existing ownership and dependencies, stopping after tracker registration before beginning implementation."
     }
   ],
   "description": "Umbrella for BenchBox query execution correctness and architectural consolidation: guarantee consistent instrumentation, validation, measurement integrity, and result evidence across all 49 active SQL adapters, DataFrame families, and 24 benchmarks via a framework-owned SQL lifecycle and shared canonical result finalization, while shipping immediate correctness fixes independently.",
@@ -34,6 +43,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "ea202612280000000000000000000023",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T03:01:08Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "ea202612280000000000000000000024",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
