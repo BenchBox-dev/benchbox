@@ -133,6 +133,42 @@ def test_write_preserves_semantics_and_updates_manifest_hashes(tmp_path: Path) -
     assert public_manifest["companion_hashes"][companion.name] == hashlib.sha256(companion.read_bytes()).hexdigest()
 
 
+def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: Path) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    plans = bundle.with_suffix(".plans.json")
+    audit = tmp_path / "migration.manifest.json"
+    message = "private engine diagnostic: synthetic-column"
+    scope = {"query_id": "q1", "iteration": 2, "stream_id": 1, "test_type": "throughput", "reason": "parse_error"}
+    primary = json.loads(bundle.read_bytes())
+    primary["export"] = {"anonymized": True}
+    primary["queries"][0].update(plan_capture_error=message, plan_capture_reason="parse_error", iter=2, stream=1)
+    bundle.write_bytes(canonical_json_bytes(primary))
+    errors = [{**scope, "error": message, "detail": message}]
+    plans.write_bytes(canonical_json_bytes({"queries": {}, "capture_failures": 1, "errors": errors}))
+    sidecar = json.loads(manifest.read_bytes())
+    sidecar["companion_hashes"][plans.name] = hashlib.sha256(plans.read_bytes()).hexdigest()
+    manifest.write_bytes(canonical_json_bytes(sidecar))
+
+    before = {path: path.read_bytes() for path in tmp_path.iterdir()}
+    preview = migrate(bundles_dir=tmp_path, write=False, manifest_path=audit)
+    assert {path: path.read_bytes() for path in tmp_path.iterdir()} == before
+    changes = {change["file"]: change["new_sha256"] for change in preview["bundles"][0]["companion_changes"]}
+
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=audit)
+    row = json.loads(bundle.read_bytes())["queries"][0]
+    public = json.loads(plans.read_bytes())
+    assert row["plan_capture_error"] == "Plan capture failed; details withheld."
+    assert row["plan_capture_reason"] == scope["reason"]
+    assert public["errors"] == [{**scope, "error": row["plan_capture_error"]}]
+    assert public["capture_failures"] == 1
+    digest = hashlib.sha256(plans.read_bytes()).hexdigest()
+    assert changes[plans.name] == digest == json.loads(manifest.read_bytes())["companion_hashes"][plans.name]
+    after = {path: path.read_bytes() for path in tmp_path.iterdir()}
+    assert all(message.encode() not in data for data in after.values())
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=audit)
+    assert {path: path.read_bytes() for path in tmp_path.iterdir()} == after
+
+
 def test_second_dry_run_is_a_noop_after_write(tmp_path: Path) -> None:
     _write_fixture(tmp_path)
     migration_manifest = tmp_path / "migration.manifest.json"

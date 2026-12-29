@@ -57,6 +57,13 @@ unsafe remains. Keep `OUT` outside the repository. Copying staged files into
 `results-data/bundles/` needs the owner's approval. Published bundle JSON is
 never modified.
 
+Public results withhold engine diagnostics in both query rows and plan
+companions. They keep failure counts, execution scope and recognized reasons.
+Re-stage older bundles from the original local run into a fresh `OUT` even if
+they are marked anonymized. Validate the new manifest before submission.
+The offline privacy migration also withholds these diagnostics; it does not
+authorize rewriting published files.
+
 `--trust-internal-source` is what admits a subscale internal bundle. Without it
 the validator answers `only compliance_class=official may be submitted`.
 `benchbox publish run` is not needed for the corpus path.
