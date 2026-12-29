@@ -783,10 +783,12 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - BenchBox keeps no join-based OBT build. The DuckDB build in
      `benchbox/core/tpcds_obt/etl/transformer.py` and its scratch and spill
      handling are deleted, `tpcds_obt` generates no TPC-DS tables, and an
-     explicit `tpcds_source_dir` is rejected with a migration error. A run
-     that cannot use the library (no wheel for the platform, delimited
-     compression, data organization, TPC-DS scale below 0.01, or an explicit
-     `legacy` backend) fails with an actionable error instead of falling back.
+     explicit `tpcds_source_dir` is rejected with a migration error. The
+     generator can split the output into multiple files in generation order.
+     A run that cannot use the library (no compatible wheel, delimited
+     compression, sorting, partitioning, clustering, a scale below the
+     TPC-DS minimum or an explicit `legacy` backend) fails with an actionable
+     error instead of falling back.
      Historical OBT results stay reproducible by installing the last BenchBox
      release that has the build.
    - The specification is `crates/benchbox-datagen-core/src/tpcds_obt/spec.json`
