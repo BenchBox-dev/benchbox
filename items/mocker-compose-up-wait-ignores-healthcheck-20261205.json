@@ -50,6 +50,15 @@
       "op": "update",
       "op_id": "faf2fbe9f35d42f5a03db98d4a1334bf",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-550d9e4a9f4e4397a64da31ffa494a4b",
+      "at": "2026-12-29T21:02:16Z",
+      "client": "reconcile",
+      "generation": "80b320f859a743e588837ae2d235dbb1",
+      "op": "take",
+      "op_id": "c98d44b346e848e3941ede893435984a",
+      "session_id": "88fe1a6f97534474a16ce1cca63d6d6a"
     }
   ]
 }
