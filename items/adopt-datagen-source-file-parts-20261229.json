@@ -16,6 +16,15 @@
       "session": "624ffc2b23294aeaaae6413a0aea32cc",
       "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
       "text": "Publish the next benchbox-datagen version, containing #125 (8e66dd0e0c), before BenchBox 0.6.1 and adopt it. This is timing only: the owner must approve the PyPI publication separately when it is ready."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T20:58:27Z",
+      "session": "624ffc2b23294aeaaae6413a0aea32cc",
+      "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
+      "text": "Publish benchbox-datagen 0.5.1 to PyPI now: merge #127, push the v0.5.1 tag, check the published files, then adopt it in BenchBox."
     }
   ],
   "description": "## Problem\nBenchBox #5550 (a4b757e728) lets `--file-layout parts=N` split TPC-DS OBT output and the large TPC-DI Batch1 files while they are generated. It needs `write_source_files(parts=...)` from benchbox-datagen #125 (8e66dd0e0c). That commit is one after the v0.5.0 tag, so the published 0.5.0 wheel does not have it. The generator's main branch still calls itself 0.5.0, so a local build and the published wheel report the same version.\n\nWith the published wheel today, TPC-DS OBT refuses parts above 1 with an error, and TPC-DI does not ask the generator to split its files. No released wheel gives users the feature.\n\n## Outcome\nA published benchbox-datagen version newer than 0.5.0 contains #125, and BenchBox requires and locks it.\n\n## Change\n- Library: raise the version and release with that repository's own release process.\n- BenchBox: update the dependency range, both locks and the output contracts, following the 0.5.0 adoption (#5548).\n\n## Decision gate\nPublishing the package and choosing the BenchBox release that adopts it need the release owner's approval.\n\n## Guardrails\nDo not move or republish the v0.5.0 tag. Keep the default unsplit output and its hashes unchanged. No tolerance, limit or skip changes to pass.\n\n## Verification rubric\nPass: the checks run on the wheel installed from PyPI. Fail: they run on a local build that also reports 0.5.0.",
@@ -56,6 +65,14 @@
       "op": "update",
       "op_id": "667485741efbe6e23e75071519fda752",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T20:58:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a3cc92f90bac40b991e961dab532f88c",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
 }
