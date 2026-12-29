@@ -96,6 +96,19 @@ def test_many_pages_are_folded_without_retaining_each_statement(settled):
     assert (etl.native_scans, audit.spark_scans) == (401, 1)
 
 
+def test_a_statement_counts_only_once_its_adaptive_plan_is_final(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(execution(2, "Scan parquet default.trade", plan="AdaptiveSparkPlan isFinalPlan=false"))
+    marked(ui, log, 3, "audit")
+    ui.add(execution(2, "DeltaScanTransformer", plan="AdaptiveSparkPlan isFinalPlan=true"))
+    ui.add(execution(4, "DeltaScanTransformer"))
+    marked(ui, log, 5, "end")
+    etl, _ = log.phases()
+    assert (etl.native_scans, etl.spark_scans) == (1, 0)
+
+
 def test_execution_deadline_fails_closed(settled, monkeypatch):
     ui = SparkUI()
     log = share.ExecutionLog(ui, interval=60)

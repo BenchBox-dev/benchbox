@@ -22,6 +22,7 @@ _WRAPPER = re.compile(
 )
 _NATIVE_SCAN = re.compile(r"^DeltaScanTransformer\b")
 _SPARK_SCAN = re.compile(r"^Scan parquet\b")
+UNFINALIZED_ADAPTIVE_PLAN = "isFinalPlan=false"
 _PAGE = 200
 _MAX_PENDING = 1000
 _REQUEST_SECONDS = 5
@@ -205,6 +206,8 @@ class ExecutionLog:
             if number - self._through > _MAX_PENDING:
                 raise ValueError("Spark UI execution gap exceeds the retained window")
             execution = self._read(number, deadline)
+            if UNFINALIZED_ADAPTIVE_PLAN in execution.get("planDescription", ""):
+                continue
             for token, phase in self._expected.items():
                 if token in execution.get("planDescription", ""):
                     self.marks.setdefault(phase, number)
