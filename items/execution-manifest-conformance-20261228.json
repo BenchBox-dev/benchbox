@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Remaining bespoke transports (BigQuery with native dry-run estimation and client-config reset, Databend) and alternate execution modes (Databricks callable DataFrame execution) are migrated and verified separately against behavioral conformance tests.",
+    "Manifest-wide behavioral conformance covers all 49 active SQL adapter keys, both DataFrame family bases (7 adapters + Databricks callable mode), and direct benchmark APIs without relying solely on inheritance or shrinking allowlists.",
+    "The SQL text-rewrite scanner (tests/unit/sql_compat/test_core_sql_text_rewrite.py) is repaired so it detects the reproduced BigQuery, ClickHouse, and Databend literal-corrupting patterns and is then expanded to guard benchbox/platforms/."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: test_core_sql_text_rewrite.py:294-307 currently returns 0 findings when pointed directly at bigquery.py, databend/adapter.py, and clickhouse/statements.py; repair scanner heuristics before expanding directory coverage. Also ensure Databricks callable execution (databricks/dataframe_adapter.py:284-313) is explicitly tested separately from Databricks SQL.",
+  "description": "Complete remaining bespoke transport and alternate-mode migrations, repair and expand the platform SQL-rewrite scanner, and lock in substantive manifest-wide behavioral conformance across all 49 active SQL adapters and DataFrame families.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T03:00:15Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000021",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}

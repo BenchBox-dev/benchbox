@@ -42576,6 +42576,19 @@
       "status": "open",
       "title": "Build behavioral execution-lifecycle characterization and conformance tests across platform seams"
     },
+    "execution-manifest-conformance-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-shared-sql-helper-migration-20261228",
+        "execution-warehouse-family-migration-20261228",
+        "execution-spark-cloud-family-migration-20261228",
+        "execution-specialized-result-contracts-20261228",
+        "execution-public-entrypoints-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Complete bespoke transport coverage, platform SQL-rewrite scanner, and manifest-wide behavioral conformance"
+    },
     "execution-phase-result-fidelity-20261228": {
       "claim": null,
       "needs": [],
