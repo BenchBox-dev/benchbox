@@ -21,7 +21,12 @@ logger = logging.getLogger(__name__)
 def _complete_duckdb_subtree(node: LogicalOperator) -> bool:
     kind = node.operator_type
     if kind == LogicalOperatorType.SCAN:
-        return bool(node.table_name) and not node.children
+        return bool(
+            node.table_name
+            and not node.children
+            and node.physical_operator
+            and not node.physical_operator.platform_metadata.get("incomplete_scan")
+        )
     if kind == LogicalOperatorType.JOIN:
         if len(node.children) != 2 or not node.join_type or not (node.join_conditions or node.join_type == "cross"):
             return False

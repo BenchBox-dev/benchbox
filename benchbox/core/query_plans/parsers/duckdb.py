@@ -206,6 +206,12 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             },
             platform_metadata={"extra_info": extra_info} if extra_info else {},
         )
+        if (
+            owner is not self
+            and operator_type == LogicalOperatorType.SCAN
+            and not self._complete_scan_fields(raw_extra)
+        ):
+            physical_op.platform_metadata["incomplete_scan"] = True
 
         return owner._create_logical_operator(
             operator_type=operator_type,
@@ -213,6 +219,21 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    @staticmethod
+    def _complete_scan_fields(raw_extra: Any) -> bool:
+        if not isinstance(raw_extra, dict):
+            return False
+        for key in ("Filters", "Projections"):
+            if key not in raw_extra:
+                continue
+            value = raw_extra[key]
+            if isinstance(value, str):
+                if not value.strip():
+                    return False
+            elif not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+                return False
+        return True
 
     def _scan_fields(self, raw_extra: Any, extra_info: str, *, embedded: bool) -> dict[str, Any]:
         fields: dict[str, Any] = {}

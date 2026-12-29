@@ -296,6 +296,39 @@ def test_incomplete_duckdbscan_cannot_establish_equality(embedded):
 
 
 @pytest.mark.parametrize(
+    "extra_info",
+    [
+        "items",
+        "items\n[INFOSEPARATOR]\nFilters: v>1",
+        json.dumps({"Table": "items", "Filters": "v>1"}),
+        {"Table": "items", "Filters": {"v": ">1"}},
+        {"Table": "items", "Projections": 1},
+        {"Table": "items", "Filters": ["v>1", {"column": "k"}]},
+        {"Table": "items", "Projections": ["v", None]},
+        json.dumps({"Table": "items"}),
+    ],
+)
+def test_embedded_scan_with_unread_details_keeps_its_table_but_is_incomparable(extra_info):
+    nested = [{"name": "SEQ_SCAN", "extra_info": extra_info}]
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    (scan,) = plan.logical_root.children
+    assert scan.table_name == "items"
+    assert not compare_query_plans(plan, plan).comparable
+
+
+@pytest.mark.parametrize("name", ["SEQ_SCAN", "MOONCAKE_SCAN "])
+@pytest.mark.parametrize("details", [{}, {"Filters": "v>1", "Projections": ["v", "k"]}])
+def test_embedded_scan_with_structured_details_is_comparable(name, details):
+    nested = [{"name": name, "extra_info": {"Table": "items", **details}}]
+    wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": wrapper}]))
+    (scan,) = plan.logical_root.children
+    assert scan.table_name == "items"
+    assert compare_query_plans(plan, plan).plans_identical
+
+
+@pytest.mark.parametrize(
     ("name", "fields"),
     [
         ("HASH_JOIN", {"Join Type": "INNER"}),
