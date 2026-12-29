@@ -651,20 +651,25 @@ def _write_open_table(
     record_generation(dataset_dir, root, staged_files)
     committed = json.loads(module.commit_table(root, [receipt], expected_version=-1, replace=None))
     journal = f".benchbox-commits/{committed['version']}"
-    state = json.loads((root / journal / "state.json").read_bytes())
+    state_path = f"{journal}/state.json"
+    state_bytes = (root / state_path).read_bytes()
+    state_digest = hashlib.sha256(state_bytes).hexdigest()
+    state = json.loads(state_bytes)
+    if (
+        state["files"] != committed["files"]
+        or state["request"] != committed["transaction"]
+        or state["contract"] != committed["contract"]
+        or (root / journal / "sha256").read_bytes() != state_digest.encode()
+    ):
+        raise DatagenBackendError(f"Cannot verify the native commit journal for {root}")
     metadata = Path(committed["metadata_path"]).parent.relative_to(root)
-    record_generation(
-        dataset_dir,
-        root,
-        [
-            *staged_files,
-            ".benchbox-commits/lock",
-            f"{journal}/state.json",
-            f"{journal}/sha256",
-            *(f"{journal}/{name}" for name in state["hashes"]),
-            *((metadata / name).as_posix() for name in state["hashes"]),
-        ],
-    )
+    hashes = {
+        state_path: state_digest,
+        f"{journal}/sha256": hashlib.sha256(state_digest.encode()).hexdigest(),
+        **{f"{journal}/{name}": digest for name, digest in state["hashes"].items()},
+        **{(metadata / name).as_posix(): digest for name, digest in state["hashes"].items()},
+    }
+    record_generation(dataset_dir, root, [*staged_files, ".benchbox-commits/lock", *hashes], hashes=hashes)
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),

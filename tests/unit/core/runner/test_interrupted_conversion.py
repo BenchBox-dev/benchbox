@@ -149,7 +149,7 @@ def test_repeated_iceberg_conversion_keeps_only_snapshots_another_reader_needs(t
     assert "while in use" in str(exc.value.__cause__)
     assert metadata and all(path.read_bytes() == prior for path, prior in metadata.items())
     assert live == set(tmp_path.rglob("*.parquet"))
-    del reader
+    reader._generation_leases.close()
     _run(config, tmp_path)
     assert len(list(tmp_path.rglob("*.parquet"))) == len(original)
 

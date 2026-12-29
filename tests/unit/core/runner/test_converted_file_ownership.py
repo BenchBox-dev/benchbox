@@ -49,15 +49,15 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     note = directory / "mine.txt"
     note.write_bytes(b"keep")
     source.write_bytes(b"3|west|\n")
-    replace = os.replace
+    link = os.link
 
-    def interrupt(src, dst):
+    def interrupt(src, dst, **kwargs):
+        link(src, dst, **kwargs)
         if Path(dst).suffix == ".parquet":
             raise KeyboardInterrupt
-        replace(src, dst)
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", interrupt)
+        patch.setattr(os, "link", interrupt)
         with pytest.raises(KeyboardInterrupt):
             converter.convert([source], "orders", schema, options)
     result = converter.convert([source], "orders", schema, options)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +44,7 @@ from benchbox.utils.native_datagen import (
     vector_table_layouts,
 )
 from benchbox.utils.organized_publication import (
+    GenerationLeases,
     owned_table_paths,
     publishing_files,
     refuse_unlisted_files,
@@ -143,7 +144,19 @@ class FormatConversionOrchestrator:
                 and snapshot.tables
                 and all(table.formats.keys() == {target_key} for table in snapshot.tables.values())
             ):
-                return self._convert_tables(manifest_path, output_dir, target_key, schemas, options, direct=snapshot)
+                with closing(GenerationLeases()) as leases:
+                    for table in snapshot.tables.values():
+                        for entry in table.formats[target_key]:
+                            if entry.is_directory:
+                                leases.hold(output_dir, output_dir / entry.path)
+                    if load_manifest(manifest_path) != snapshot:
+                        raise DatagenBackendError("The manifest changed before validation. Retry the conversion.")
+                    result = self._convert_tables(
+                        manifest_path, output_dir, target_key, schemas, options, direct=snapshot
+                    )
+                    if load_manifest(manifest_path) != snapshot:
+                        raise DatagenBackendError("The manifest changed during validation. Retry the conversion.")
+                    return result
 
         target_dir = (options.output_dir if options else None) or output_dir
         with ExitStack() as locks:
@@ -202,6 +215,10 @@ class FormatConversionOrchestrator:
             )
             source_files = [output_dir / f.path for f in source_entries]
 
+            if not source_files and direct is None:
+                logger.warning(f"No source files found for table: {table_name}")
+                continue
+
             if source_format == target_key:
                 if source_files and not base_options.partition_cols and all(f.exists() for f in source_files):
                     self._keep_target_files(table_name, target_key, source_files, source_entries, base_options)
@@ -210,10 +227,6 @@ class FormatConversionOrchestrator:
                 raise RuntimeError(
                     f"Cannot convert {table_name} from {source_format} to {target_format} without delimited source files"
                 )
-
-            if not source_files:
-                logger.warning(f"No source files found for table: {table_name}")
-                continue
 
             missing_files = [f for f in source_files if not f.exists()]
             if missing_files:

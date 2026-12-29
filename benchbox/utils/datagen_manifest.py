@@ -42,6 +42,25 @@ def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
     if not isinstance(names, list) or not names:
         return -1
     root = path.resolve()
+    for fmt, control in (("delta", "_delta_log"), ("iceberg", "metadata")):
+        receipt = f".benchbox-{fmt}.json"
+        if receipt not in names:
+            continue
+        record = path / receipt
+        if record.is_symlink() or not record.is_file() or (path / control).is_symlink():
+            return -1
+        try:
+            document = json.loads(record.read_bytes())
+        except (OSError, ValueError):
+            return -1
+        files = document.get("files") if isinstance(document, dict) else None
+        if not isinstance(files, dict) or set(names) != files.keys() | {receipt}:
+            return -1
+        for item in (path / control).rglob("*"):
+            if item.is_symlink():
+                return -1
+            if item.is_file() and files.get(item.relative_to(path).as_posix()) != file_sha256(item):
+                return -1
     total = 0
     for name in names:
         if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:

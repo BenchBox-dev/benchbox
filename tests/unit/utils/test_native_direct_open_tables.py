@@ -764,6 +764,127 @@ def test_cleanup_refuses_null_stamp_before_moving_any_member(tmp_path: Path) -> 
     assert not list(tmp_path.glob(".benchbox-retiring-*"))
 
 
+def test_append_outside_conversion_invalidates_the_delta_snapshot(tmp_path: Path) -> None:
+    from deltalake import write_deltalake
+
+    from benchbox.core.runner.runner import _validate_manifest_entry
+    from benchbox.utils.data_validation import BenchmarkDataValidator
+
+    _generate(_config("ssb"), tmp_path)
+    _convert("ssb", tmp_path, "delta")
+    entry = _manifest(tmp_path)["tables"]["customer"]["formats"]["delta"][0]
+    folder = tmp_path / entry["path"]
+    assert _validate_manifest_entry(entry, tmp_path, "customer")
+    write_deltalake(folder, _read(folder, "delta").slice(0, 1), mode="append")
+    assert _read(folder, "delta").num_rows == 301
+    assert not _validate_manifest_entry(entry, tmp_path, "customer")
+    assert not BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
+
+
+@pytest.mark.parametrize("item", ["data", "metadata"])
+def test_substituted_commit_members_never_become_owned(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, item: str
+) -> None:
+    from benchbox.utils import native_datagen
+
+    module = native_datagen.load_benchbox_datagen()
+    commit = module.commit_table
+    swapped = []
+
+    def substitute(root: Path, *args: Any, **kwargs: Any) -> str:
+        result = commit(root, *args, **kwargs)
+        committed = json.loads(result)
+        target = root / committed["files"][0]["path"] if item == "data" else Path(committed["metadata_path"])
+        other = tmp_path / "replacement"
+        other.write_bytes(b"x" * target.stat().st_size)
+        other.replace(target)
+        swapped.append(target)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "commit_table", substitute)
+        with pytest.raises(DatagenBackendError, match="ownership"):
+            _generate(_config("ssb", "delta"), tmp_path)
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert swapped[0].read_bytes().startswith(b"x")
+
+
+def test_direct_validation_holds_its_snapshot_and_rejects_manifest_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from contextlib import ExitStack
+
+    from benchbox.utils.organized_publication import _lock_generation
+
+    _generate(_config("ssb", "delta"), tmp_path)
+    table = next(iter(_current(tmp_path, "delta")))
+    validate = FormatConversionOrchestrator._keep_target_files
+
+    def publish(self: Any, *args: Any) -> None:
+        with ExitStack() as locks:
+            assert not _lock_generation(locks, table, exclusive=True)
+        manifest = _manifest(tmp_path)
+        manifest["scale_factor"] = 1
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+        validate(self, *args)
+
+    monkeypatch.setattr(FormatConversionOrchestrator, "_keep_target_files", publish)
+    with pytest.raises(DatagenBackendError, match="changed during validation"):
+        _convert("ssb", tmp_path, "delta")
+    with ExitStack() as locks:
+        assert _lock_generation(locks, table, exclusive=True)
+
+
+def test_reuse_keeps_the_validated_generation_when_the_manifest_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.runner import runner
+
+    config = _config("ssb", "delta")
+    _generate(config, tmp_path)
+    reader = _benchmark(config, tmp_path)
+    expected = _current(tmp_path, "delta")
+    ensure = runner._ensure_data_generated
+
+    def replace(*args: Any, **kwargs: Any) -> tuple[bool, bool]:
+        result = ensure(*args, **kwargs)
+        assert result == (False, True)
+        _generate(_config("ssb", "delta", "zstd"), tmp_path)
+        assert expected.isdisjoint(_current(tmp_path, "delta"))
+        return result
+
+    monkeypatch.setattr(runner, "_ensure_data_generated", replace)
+    runner._run_data_generation_phase(
+        reader, config, runner.LifecyclePhases(generate=False, load=True), runner.ValidationOptions(), None, None, []
+    )
+    assert set(reader.tables.values()) == expected
+    assert all(path.is_dir() for path in expected)
+
+
+def test_deferred_conversion_retains_a_directory_listed_under_an_alias(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import (
+        hold_generations,
+        owned_table_paths,
+        remove_replaced_files,
+        remove_superseded_tables,
+    )
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "delta")
+    manifest = _manifest(tmp_path)
+    reader = _benchmark(config, tmp_path)
+    hold_generations(reader, tmp_path, manifest, "delta")
+    paths = owned_table_paths(tmp_path, manifest)["customer"]
+    members = {name for name in paths if name.startswith("customer/")}
+    remove_replaced_files(tmp_path, "customer", members, [])
+    manifest["tables"]["alias"] = manifest["tables"].pop("customer")
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    del reader
+    remove_superseded_tables(tmp_path)
+    assert _read(tmp_path / "customer", "delta").num_rows == 300
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
 def test_exclusive_lease_excludes_another_writer(tmp_path: Path) -> None:
     from contextlib import ExitStack
@@ -874,9 +995,9 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert hashes[directory / "key=old" / "part.parquet"] == 1
 
 
-@pytest.mark.parametrize("deferred", [False, True])
+@pytest.mark.parametrize("operation", ["stale", "deferred", "replace"])
 def test_converted_member_substituted_after_verification_is_preserved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deferred: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
 ) -> None:
     from benchbox.utils import organized_publication as publication
 
@@ -895,7 +1016,7 @@ def test_converted_member_substituted_after_verification_is_preserved(
         return valid
 
     monkeypatch.setattr(publication, "_unchanged", swap_after_check)
-    if deferred:
+    if operation == "deferred":
         reader = _benchmark(_config("ssb"), tmp_path)
         publication.hold_external_generations(reader, {"customer": member})
         names = {f"customer/{path.name}" for path in folder.iterdir()}
@@ -906,7 +1027,8 @@ def test_converted_member_substituted_after_verification_is_preserved(
         publication.remove_superseded_tables(tmp_path)
     else:
         with pytest.raises(DatagenBackendError), publication.converting_table(folder, "iceberg") as (work, _):
-            (work / "current.parquet").write_bytes(b"current")
+            name = member.name if operation == "replace" else "current.parquet"
+            (work / name).write_bytes(b"current")
     assert member.read_bytes() == b"new"
 
 
@@ -922,7 +1044,8 @@ def test_interrupted_iceberg_publication_never_exposes_an_empty_member(
 
     def interrupt(source: Path, target: Path) -> None:
         install(source, target)
-        raise KeyboardInterrupt
+        if target.name == "part.parquet":
+            raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
         patch.setattr(organized_publication, "_install_member", interrupt)

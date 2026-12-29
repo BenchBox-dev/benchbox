@@ -1654,13 +1654,18 @@ def _run_data_generation_phase(
     table_format = options.get("table_format")
     if not freshly_generated and not manifest_reused and str(options.get("table_mode")).lower() == "external":
         return time.monotonic() - datagen_start, freshly_generated, manifest_reused
-    if phases.generate and str(table_format).lower() in {"delta", "iceberg"}:
-        leases = getattr(benchmark, "_generation_leases", None)
-        if isinstance(leases, GenerationLeases):
-            leases.release_converted()
+    leases = getattr(benchmark, "_generation_leases", None)
+    released = False
+    if phases.generate and str(table_format).lower() in {"delta", "iceberg"} and isinstance(leases, GenerationLeases):
+        released = leases.release_converted()
     converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
-    if table_format and (converted or freshly_generated or manifest_reused):
-        _populate_tables_from_manifest(benchmark, table_format=str(table_format).lower())
+    if table_format and (converted or released):
+        valid, snapshot, _ = _validate_manifest_if_present(
+            benchmark, benchmark_config, platform_name=platform_name, platform_config=platform_config
+        )
+        if not valid or not snapshot:
+            raise RuntimeError("The converted dataset is missing or stale. Regenerate the data before loading it.")
+        _populate_tables_from_manifest(benchmark, snapshot, table_format=str(table_format).lower())
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2639,18 +2644,21 @@ def _ensure_data_generated(
             load_manifest(output_dir / MANIFEST_FILENAME),
             before_unlink=getattr(getattr(benchmark, "_impl", benchmark), "verify_replaced_file", None),
         )
-    if isinstance(output_dir, Path):
-        hold_generations(benchmark, output_dir, read_source_manifest(output_dir), requested_format)
+    generated = read_source_manifest(output_dir) if isinstance(output_dir, Path) else None
+    if generated:
+        hold_generations(benchmark, output_dir, generated, requested_format)
     if native_backend and config.name == "tpcdi":
         from benchbox.core.tpcdi.phases import check_staging
 
         check_staging(benchmark.source_staging_dir, scale_factor=config.scale_factor)
     elif native_backend:
-        generated_valid, _, _ = _validate_manifest_if_present(
-            benchmark, config, platform_name=platform_name, platform_config=platform_config
+        generated_valid, generated, _ = _validate_manifest_if_present(
+            benchmark, config, manifest=generated, platform_name=platform_name, platform_config=platform_config
         )
         if not generated_valid:
             raise RuntimeError("Native data generation produced a missing or stale manifest")
+    if requested_format and generated:
+        _populate_tables_from_manifest(benchmark, generated, table_format=requested_format, acquire_leases=False)
     emit(f"✅ Data generation completed in {time.monotonic() - _gen_start:.2f}s")
     return True, False
 

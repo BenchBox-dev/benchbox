@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -8,7 +9,7 @@ import shutil
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory, mkdtemp
+from tempfile import TemporaryDirectory, gettempdir, mkdtemp
 from typing import Any
 from weakref import finalize
 
@@ -172,7 +173,7 @@ def _conversion_files(
             raise _unowned_file_error(path)
         if not path.exists():
             if missing is not None:
-                missing.add(Path(name))
+                missing.update(parent for parent in Path(name).parents if parent.parts)
             continue
         if not path.is_file():
             raise _unowned_file_error(path)
@@ -199,7 +200,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
                     )
             stamps = {path.relative_to(directory).as_posix(): _stamp(path) for path in directory.rglob("*")}
             files = _conversion_files(directory, table_format)
-            receipt = file_sha256(record) if record.exists() else None
+            receipt = stamps.get(record.name)
             for path in directory.rglob("*"):
                 name = path.relative_to(directory).as_posix()
                 if path.is_symlink():
@@ -215,9 +216,9 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
                     shutil.copyfile(path, work / name)
             written: set[str] = set()
             yield work, written
-            if record.is_symlink() or (file_sha256(record) if record.is_file() else None) != receipt:
+            if record.is_symlink() or (_stamp(record) if record.is_file() else None) != receipt:
                 raise _unowned_file_error(record)
-            _publish_conversion(directory, table_format, work, files, stamps, written)
+            _publish_conversion(directory, table_format, work, files, stamps, written, receipt)
 
 
 def _stamp(path: Path) -> _Stamp:
@@ -236,6 +237,7 @@ def _publish_conversion(
     files: dict[str, str],
     stamps: Mapping[str, _Stamp],
     written: set[str],
+    receipt: _Stamp | None,
 ) -> None:
     pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
     record = directory / _CONVERSION_RECORDS[table_format]
@@ -257,25 +259,33 @@ def _publish_conversion(
         written.add(record.name)
         return
     previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
-    publish_json(record, {**document, "previous": previous} if previous else document)
+
+    def publish_receipt(name: str, payload: dict[str, Any]) -> None:
+        nonlocal receipt
+        source = publish_json(work.parent / name, payload)
+        if receipt is None:
+            _install_member(source, record)
+        else:
+            _retire_members(directory, {record.name: receipt}, replacement=source)
+        receipt = _stamp(source)
+
+    publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
         target = directory / name
         if files.get(name) == incoming[name]:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if name in files:
-            if not _unchanged(target, stamps.get(name)):
-                raise _unowned_file_error(target)
-            os.replace(outputs[name], target)
+            _retire_members(directory, {name: stamps[name]}, replacement=outputs[name])
         else:
             _install_member(outputs[name], target)
     if table_format == "delta":
         if previous:
-            publish_json(record, document)
+            publish_receipt("complete.json", document)
         written.update(files)
     else:
         _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
-        publish_json(record, {"table": directory.name, "files": incoming})
+        publish_receipt("complete.json", {"table": directory.name, "files": incoming})
     written.update(incoming)
     written.add(record.name)
 
@@ -515,7 +525,9 @@ def _remove_stale(
                 path.unlink()
         _retire_members(directory, verified, before_unlink)
         if (stale or verified) and directory.is_dir():
-            _remove_empty_parents(directory, missing)
+            if "ducklake" in formats:
+                missing.update((Path("data"), Path("data/main"), Path("data/main") / table))
+            _remove_empty_directories(directory, missing)
             if not any(directory.iterdir()):
                 directory.rmdir()
 
@@ -601,20 +613,22 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
     if os.name == "nt":
         from _winapi import CloseHandle, CreateFile
 
-        list_directory = 1
-        delete_access = 0x10000
-        share_read_write = 3
+        info = folder.stat()
+        key = hashlib.sha256(f"{info.st_dev}:{info.st_ino}".encode()).hexdigest()
+        lease = Path(gettempdir()) / f"benchbox-generation-{key}.lock"
+        generic_read = 0x80000000
+        share_read = 1
         share_delete = 4
-        open_existing = 3
-        backup_semantics = 0x02000000
+        open_always = 4
+        delete_on_close = 0x04000000
         try:
             handle = CreateFile(
-                str(folder),
-                delete_access if exclusive else list_directory,
-                share_read_write | share_delete if exclusive else share_read_write,
+                str(lease),
+                generic_read,
+                share_delete if exclusive else share_read | share_delete,
                 0,
-                open_existing,
-                backup_semantics,
+                open_always,
+                delete_on_close,
                 0,
             )
         except OSError as exc:
@@ -622,7 +636,7 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
                 raise
             return False
         locks.callback(CloseHandle, handle)
-        return True
+        return folder.exists() and os.path.samestat(info, folder.stat())
 
     import fcntl
 
@@ -640,10 +654,17 @@ class GenerationLeases:
     def __init__(self) -> None:
         self._locks = ExitStack()
         self._converted = self._locks.enter_context(ExitStack())
+        self._holds_converted = False
         finalize(self, self._locks.close)
 
-    def release_converted(self) -> None:
+    def close(self) -> None:
+        self._locks.close()
+
+    def release_converted(self) -> bool:
         self._converted.close()
+        released = self._holds_converted
+        self._holds_converted = False
+        return released
 
     def hold(self, output_dir: Path, folder: Path) -> None:
         relative = folder.relative_to(output_dir)
@@ -652,6 +673,8 @@ class GenerationLeases:
         locks = self._locks if _is_generation_name(relative.as_posix()) else self._converted
         try:
             if _lock_generation(locks, folder, exclusive=False):
+                if locks is self._converted:
+                    self._holds_converted = True
                 return
         except FileNotFoundError:
             pass
@@ -748,7 +771,9 @@ def _is_generation_name(name: str) -> bool:
     )
 
 
-def record_generation(output_dir: Path, folder: Path, files: Iterable[str] = ()) -> None:
+def record_generation(
+    output_dir: Path, folder: Path, files: Iterable[str] = (), *, hashes: Mapping[str, str] | None = None
+) -> None:
     name = _folder_name(output_dir, folder)
     if not _is_generation_name(name):
         raise ValueError(f"Not an organized table folder: {folder}")
@@ -767,10 +792,15 @@ def record_generation(output_dir: Path, folder: Path, files: Iterable[str] = ())
         ):
             raise DatagenBackendError(f"Cannot record ownership of generated file: {path}")
         members[relative] = _stamp(path)
+        if hashes is not None and relative in hashes and file_sha256(path) != hashes[relative]:
+            raise DatagenBackendError(f"Committed file changed before ownership was recorded: {path}")
     entry = {"files": members} if members else None
     with _publication(output_dir):
         record = _read_generations(output_dir)
         if record is not None:
+            prior = (record.get(name) or {}).get("files", {})
+            if any(list(members.get(key, ())) != stamp for key, stamp in prior.items()):
+                raise DatagenBackendError(f"Staged files changed before ownership was recorded: {folder}")
             publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**record, name: entry})
 
 
@@ -804,8 +834,12 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             continue
         directory = output_dir / marker.parent
         receipt = output_dir / marker
-        active = get_table_files(manifest, marker.parent.name, fmt)
-        current = any(_listed_path(output_dir.resolve(), item["path"]) == marker.parent for item in active)
+        root = output_dir.resolve()
+        current = any(
+            _listed_path(root, item["path"]) == marker.parent
+            for table in manifest["tables"]
+            for item in get_table_files(manifest, table, fmt)
+        )
         if not receipt.exists() or list(_stamp(receipt)) != entry.get(fmt) or current:
             del record[name]
             continue
@@ -817,9 +851,9 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             _conversion_files(directory, fmt, stamps=stamps, missing=missing)
             if marker.name not in stamps or list(stamps[marker.name]) != entry[fmt]:
                 continue
-            if listed.isdisjoint(marker.parent / member for member in stamps):
+            if not any(path in marker.parent.parents or marker.parent in path.parents for path in listed):
                 _retire_members(directory, stamps)
-                _remove_empty_parents(directory, missing)
+                _remove_empty_directories(directory, missing)
                 if not any(directory.iterdir()):
                     directory.rmdir()
                 del record[name]
@@ -967,6 +1001,7 @@ def _retire_members(
     before_unlink: Callable[[Path], None] | None = None,
     *,
     remove_empty_folders: bool = True,
+    replacement: Path | None = None,
 ) -> None:
     if not stamps:
         return
@@ -977,18 +1012,18 @@ def _retire_members(
             raise _unowned_file_error(directory / name)
     quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
     try:
-        if not _remove_inventory(directory, stamps, quarantine / "member", before_unlink):
+        if not _remove_inventory(directory, stamps, quarantine / "member", before_unlink, replacement):
             raise _unowned_file_error(directory)
     finally:
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
     if remove_empty_folders:
-        _remove_empty_parents(directory, map(Path, stamps))
+        parents = {parent for name in stamps for parent in Path(name).parents if parent.parts}
+        _remove_empty_directories(directory, parents)
 
 
-def _remove_empty_parents(directory: Path, names: Iterable[Path]) -> None:
+def _remove_empty_directories(directory: Path, parents: set[Path]) -> None:
     root = directory.resolve()
-    parents = {parent for name in names for parent in name.parents if parent.parts}
     for parent in sorted(parents, reverse=True):
         folder = directory / parent
         if folder.resolve() == root / parent and folder.is_dir() and not any(folder.iterdir()):
@@ -996,7 +1031,11 @@ def _remove_empty_parents(directory: Path, names: Iterable[Path]) -> None:
 
 
 def _remove_inventory(
-    folder: Path, files: dict[str, Any], discard: Path, before_unlink: Callable[[Path], None] | None = None
+    folder: Path,
+    files: dict[str, Any],
+    discard: Path,
+    before_unlink: Callable[[Path], None] | None = None,
+    replacement: Path | None = None,
 ) -> bool:
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
@@ -1016,7 +1055,12 @@ def _remove_inventory(
                     handles.callback(os.close, fd)
             source = member if fd is None else member.name
             os.rename(source, discard, src_dir_fd=fd)
-            if not discard.is_file() or discard.is_symlink() or _stamp(discard)[:4] != tuple(stamp[:4]):
+            try:
+                if not discard.is_file() or discard.is_symlink() or _stamp(discard)[:4] != tuple(stamp[:4]):
+                    raise _unowned_file_error(member)
+                if replacement is not None:
+                    os.link(replacement, source, dst_dir_fd=fd, follow_symlinks=False)
+            except (DatagenBackendError, OSError):
                 try:
                     os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)
                 except OSError:
