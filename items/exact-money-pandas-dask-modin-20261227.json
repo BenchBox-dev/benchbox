@@ -28,6 +28,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, native data generation session, 2026-12-27, choice dialog",
       "text": "Averages and ratios of money: \"Add up exactly, then divide once, as DuckDB does\"."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:15:34Z",
+      "session": "624ffc2b23294aeaaae6413a0aea32cc",
+      "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
+      "text": "DataFrame unit prices (Read Primitives decimal_arithmetic): keep the decimal rule. Terminating prices stay exact; recurring prices are truncated toward zero at 23 decimal places. Give this one query a named exception in the SQL/DataFrame result-type test, because DuckDB returns DOUBLE for this division."
     }
   ],
   "deferrals": [
@@ -128,6 +137,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9a62be737f704a11864eebdf4cf76334",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T16:15:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f07f181e9e2f4b119bd425527faaeb38",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
