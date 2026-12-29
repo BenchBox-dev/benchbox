@@ -3,6 +3,17 @@
     "Record the attributable growth and top paths using the current CPU-normalized baseline; isolate measurement error before modifying tests.",
     "Verify targeted optimizations against focused cases and a new normalized baseline below the unchanged ceiling, or document a separately approved policy change. Link evidence before closure."
   ],
+  "decisions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T04:24:14Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog 2026-12-29, fast test tier",
+      "text": "optimize — Own #5525 and remove repeated work and unnecessary real waits. Keep every assertion, test tier and threshold. Verify on original workloads and require fresh normalized evidence before closure. No ceiling or baseline edits."
+    }
+  ],
   "description": "Response owner: joeharris76. Scheduled fast-duration-baseline-refresh run 52341025805 created this issue with its owner token during the verified alarm step. Determine file growth versus runner or baseline changes. Do not lift the ceiling, remove tests or dilute assertions to silence it.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5525",
@@ -24,6 +35,14 @@
       "generation": "d4f6408d6a3f46d0a1647f7f0ed398e0",
       "op": "take",
       "op_id": "5ae8eea586c54208a6a060e602c73fe9",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T04:24:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "4816a1484c164ecab333902419449ba7",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
