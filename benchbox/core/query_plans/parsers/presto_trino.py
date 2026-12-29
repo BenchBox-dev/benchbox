@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import bracket_content, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -165,6 +165,8 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                 keys = name_keys.group(1) if name_keys else None
             if keys:
                 kwargs["group_by_keys"] = split_top_level(bracketed(keys))
+        elif logical_type == LogicalOperatorType.WINDOW:
+            kwargs = self._window_fields(node)
 
         if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
@@ -197,12 +199,32 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         fields: dict[str, Any] = {}
         if count and count.isdigit():
             fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
-        sort_keys = []
-        for entry in split_top_level(bracketed(order or "")):
-            sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
-        if sort_keys:
+        if sort_keys := self._sort_keys(order):
             fields["sort_keys"] = sort_keys
         return fields
+
+    @staticmethod
+    def _sort_keys(order: str | None) -> list[dict[str, str]]:
+        return [
+            sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry))
+            for entry in split_top_level(bracketed(order or ""))
+        ]
+
+    def _window_fields(self, node: dict[str, Any]) -> dict[str, Any]:
+        fields = {
+            "aggregation_functions": self._extract_aggregate_functions(node),
+            "group_by_keys": split_top_level(bracketed(self._window_clause(node, "partitionBy", "partition by") or "")),
+            "sort_keys": self._sort_keys(self._window_clause(node, "orderBy", "order by")),
+        }
+        return {key: value for key, value in fields.items() if value}
+
+    @classmethod
+    def _window_clause(cls, node: dict[str, Any], field: str, label: str) -> str | None:
+        if declared := cls._extract_descriptor_field(node, (field,)):
+            return declared
+        identifier = node.get("identifier")
+        start = identifier.find(f"{label} (") if isinstance(identifier, str) else -1
+        return bracket_content(identifier, start + len(label)) if start >= 0 else None
 
     @staticmethod
     def _is_remote_source(name: str) -> bool:

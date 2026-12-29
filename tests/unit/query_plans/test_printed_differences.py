@@ -1,0 +1,145 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from benchbox.core.query_plans.comparison import QueryPlanComparator, compare_query_plans, format_similarity
+from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
+from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType, QueryPlanDAG
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "query_plans"
+FABRIC = (FIXTURES / "fabric_warehouse_showplan_sample.txt").read_text(encoding="utf-8")
+REDSHIFT = """XN Merge  (cost=100.00..101.00 rows=10 width=8)
+  Merge Key: o_totalprice
+  ->  XN Sort  (cost=100.00..101.00 rows=10 width=8)
+        Sort Key: o_totalprice, substring(o_comment, 1, 5) DESC
+        ->  XN Seq Scan on orders  (cost=0.00..15.00 rows=10 width=8)
+"""
+
+
+def _postgres(node):
+    return json.dumps([{"Plan": {"Total Cost": 12.5, "Actual Total Time": 3.25, **node}}])
+
+
+SEQ_SCAN = {"Node Type": "Seq Scan", "Relation Name": "t"}
+PG_RUN_CONDITION = _postgres(
+    {"Node Type": "WindowAgg", "Run Condition": "(row_number() OVER (?) <= 5)", "Plans": [SEQ_SCAN]}
+)
+PG_SAMPLE = _postgres(
+    {
+        "Node Type": "Sample Scan",
+        "Relation Name": "t",
+        "Sampling Method": "system",
+        "Sampling Parameters": ["'1'::real"],
+        "Repeatable Seed": "'7'::double precision",
+    }
+)
+PG_DISTANCE = _postgres(
+    {"Node Type": "Index Scan", "Relation Name": "t", "Index Name": "i", "Order By": "(v <=> '[1]'::vector)"}
+)
+PG_HAVING = _postgres({"Node Type": "Aggregate", "Group Key": ["g"], "Filter": "(sum(v) > 300)", "Plans": [SEQ_SCAN]})
+TRINO_WINDOW = json.dumps(
+    {
+        "id": "1",
+        "name": "Window",
+        "descriptor": {"partitionBy": "[a]", "orderBy": "[b ASC NULLS LAST]"},
+        "details": ["r := rank() RANGE UNBOUNDED_PRECEDING CURRENT_ROW"],
+        "children": [{"id": "2", "name": "TableScan", "descriptor": {"table": "memory:default.t"}, "children": []}],
+    }
+)
+PRESTO_WINDOW = json.dumps(
+    {
+        "id": "1",
+        "name": "Window",
+        "identifier": "[partition by (a), order by (b ASC_NULLS_LAST)]",
+        "details": "r := rank() RANGE UNBOUNDED_PRECEDING CURRENT_ROW (1:20)\n",
+        "children": [{"id": "2", "name": "TableScan", "identifier": "[table = memory:default.t]", "children": []}],
+    }
+)
+DUCKDB_SCAN = {"name": "SEQ_SCAN", "extra_info": {"Table": "memory.main.t"}, "children": []}
+DUCKDB_SCAN_SAMPLE = json.dumps(
+    [{**DUCKDB_SCAN, "extra_info": {"Table": "memory.main.t", "Sample Method": "System: 10.0%"}}]
+)
+DUCKDB_RESERVOIR = json.dumps(
+    [{"name": "RESERVOIR_SAMPLE", "extra_info": {"Sample Size": "20.0%"}, "children": [DUCKDB_SCAN]}]
+)
+
+
+@pytest.mark.parametrize(
+    ("platform", "text", "old", "new"),
+    [
+        ("fabric_warehouse", FABRIC, "[revenue] DESC", "[revenue] ASC"),
+        ("fabric_warehouse", FABRIC, "SUM([l]", "MIN([l]"),
+        ("fabric_warehouse", FABRIC, "SEEK:([l].[l_orderkey]", "SEEK:([l].[l_partkey]"),
+        ("fabric_warehouse", FABRIC, "HASH:([o].[o_orderkey])", "HASH:([o].[o_custkey])"),
+        ("redshift", REDSHIFT, "Sort Key: o_totalprice", "Sort Key: o_orderdate"),
+        ("redshift", REDSHIFT, "5) DESC", "5)"),
+        ("redshift", REDSHIFT, "Merge Key: o_totalprice", "Merge Key: o_orderdate"),
+        ("trino", TRINO_WINDOW, "rank()", "row_number()"),
+        ("trino", TRINO_WINDOW, "[a]", "[c]"),
+        ("trino", TRINO_WINDOW, "b ASC", "b DESC"),
+        ("presto", PRESTO_WINDOW, "rank()", "row_number()"),
+        ("presto", PRESTO_WINDOW, "partition by (a)", "partition by (c)"),
+        ("presto", PRESTO_WINDOW, "b ASC", "b DESC"),
+        ("postgresql", PG_RUN_CONDITION, "<= 5", "<= 10"),
+        ("postgresql", PG_SAMPLE, "'1'", "'10'"),
+        ("postgresql", PG_SAMPLE, "'7'", "'8'"),
+        ("postgresql", PG_DISTANCE, "<=>", "<->"),
+        ("postgresql", PG_HAVING, "> 300", "> 1"),
+        ("duckdb", DUCKDB_SCAN_SAMPLE, "10.0%", "20.0%"),
+        ("duckdb", DUCKDB_RESERVOIR, "20.0%", "5 rows"),
+    ],
+)
+def test_changed_printed_detail_is_a_reported_difference(platform, text, old, new):
+    def parse(output):
+        return get_parser_for_platform(platform).parse_explain_output("q1", output)
+
+    assert text.count(old) == 1
+    original = parse(text)
+    repeat = compare_query_plans(original, parse(text))
+    assert repeat.plans_identical
+
+    changed = compare_query_plans(original, parse(text.replace(old, new)))
+    assert changed.comparable
+    assert not changed.plans_identical
+    assert changed.similarity.property_mismatches == 1
+    assert changed.similarity.overall_similarity < 1.0
+    assert "100" not in changed.summary
+
+
+def test_cost_and_timing_changes_leave_postgresql_plans_identical():
+    parser = get_parser_for_platform("postgresql")
+    original = parser.parse_explain_output("q1", PG_HAVING)
+    rerun = parser.parse_explain_output("q1", PG_HAVING.replace("3.25", "99.5").replace("12.5", "40.0"))
+    assert compare_query_plans(original, rerun).plans_identical
+
+
+def _plan(**fields):
+    root = LogicalOperator(operator_type=LogicalOperatorType.WINDOW, operator_id="1", **fields)
+    plan = QueryPlanDAG(query_id="q1", platform="duckdb", logical_root=root)
+    return plan
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        ({"filter_expressions": ["a", "a"]}, {"filter_expressions": ["a"]}),
+        ({"aggregation_functions": ["rank()"]}, {"aggregation_functions": ["row_number()"]}),
+        ({"join_conditions": ["a = b"]}, {}),
+        ({"table_name": "t"}, {"table_name": "u"}),
+        ({"sort_keys": [{"expr": "a", "direction": "ASC"}]}, {"sort_keys": []}),
+    ],
+)
+def test_every_fingerprinted_field_is_compared_whatever_the_operator(left, right):
+    result = QueryPlanComparator()._compare_operator_trees(_plan(**left).logical_root, _plan(**right).logical_root)
+    assert [diff.diff_type for diff in result] == ["property_mismatch"]
+
+
+@pytest.mark.parametrize(
+    ("similarity", "places", "expected"),
+    [(1.0, 1, "100.0%"), (0.9999, 1, "99.9%"), (0.996, 0, "99%"), (1.0, 0, "100%"), (0.873, 1, "87.3%")],
+)
+def test_only_equal_plans_display_as_fully_similar(similarity, places, expected):
+    assert format_similarity(similarity, places) == expected
