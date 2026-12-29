@@ -13,6 +13,11 @@ from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
 from benchbox.utils.printing import emit
 
 
+class _ConnectReader(HookSession):
+    def close(self) -> None:
+        self.connection.stop()
+
+
 class VeloxTPCDIHooks(PySparkTPCDIHooks):
     platform = "velox"
 
@@ -45,8 +50,12 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         for key, value in self._adapter._get_spark_conf().items():
             builder = builder.config(key, value)
         session = builder.create()
-        session.catalog.setCurrentDatabase(unwrap(connection).catalog.currentDatabase())
-        return HookSession(session, hooks=self)
+        try:
+            session.catalog.setCurrentDatabase(unwrap(connection).catalog.currentDatabase())
+        except BaseException:
+            session.stop()
+            raise
+        return _ConnectReader(session, hooks=self)
 
     def observed_engine(self, engine: Mapping[str, Any]) -> dict[str, Any]:
         measured = self._measured
@@ -69,16 +78,21 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         if not {"etl", "audit", "end"} <= set(self._log.marks):
             raise ValueError("the run did not reach the audit")
         etl, audit = self._log.phases()
-        shares = {"etl": etl.share(), "audit": audit.share()}
-        if None in shares.values():
-            raise ValueError("Spark reported no operators for a phase")
-        etl.add(audit)
-        if etl.other:
-            listed = ", ".join(f"{name} {count}" for name, count in etl.other.most_common())
-            emit(f"Operators that Velox did not run: {listed}")
+        shares: dict[str, Any] = {}
+        for phase, operators in (("etl", etl), ("audit", audit)):
+            if (fraction := operators.share()) is None:
+                raise ValueError(f"Spark reported no operators for {phase}")
+            shares[phase] = fraction
+            shares[f"{phase}_native_delta_scans"] = operators.native_scans
+            shares[f"{phase}_spark_scans"] = operators.spark_scans
+            if operators.other:
+                listed = ", ".join(f"{name} {count}" for name, count in operators.other.most_common())
+                emit(f"Operators that Velox did not run ({phase}): {listed}")
         observed = {(1.0, 1.0): "velox", (0.0, 0.0): "standard"}.get((shares["etl"], shares["audit"]), MIXED)
-        if (scans := etl.scan_share()) is not None:
-            shares["table_scans"] = scans
+        native = etl.native_scans + audit.native_scans
+        total = native + etl.spark_scans + audit.spark_scans
+        if total:
+            shares["table_scans"] = round(native / total, 4)
         return {
             "observed": observed,
             "observed_source": "runtime_state",
@@ -94,3 +108,4 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
             self._log.confirm(token)
         except share.UNREADABLE as error:
             self._unreadable = str(error)
+            self.close()

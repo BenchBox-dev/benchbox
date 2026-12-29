@@ -64,7 +64,9 @@ def test_evidence_is_accepted_only_for_the_cell_that_ran(
         assert check_sf3_evidence.main(root, 3.0) == 0
 
 
-@pytest.mark.parametrize(("stated", "qualified"), [("1.8.0", True), ("1.6.0", False), (None, False)])
+@pytest.mark.parametrize(
+    ("stated", "qualified"), [("1.8.0", True), ("1.8.0-rc1", False), ("1.6.0", False), (None, False)]
+)
 def test_velox_evidence_needs_the_gluten_version_the_running_server_states(monkeypatch, stated, qualified):
     pytest.importorskip("pyspark")
     from benchbox.platforms import velox

@@ -1386,14 +1386,6 @@ def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None
         return
     for problem in _corpus_rule.tpcdi_evidence_problems(data):
         vr.error(problem)
-    platform = data.get("platform") or {}
-    engine = platform.get("execution_engine") or {}
-    share = engine.get("observed_native_share") or {}
-    measured = engine.get("observed_source") == "runtime_state" and engine.get("observed") != "standard"
-    if platform.get("name") == "Velox" and not (
-        measured and all(isinstance(share.get(phase), float) for phase in ("etl", "audit"))
-    ):
-        vr.error("A published Velox TPC-DI result must record the share of operators that Velox ran.")
     if not _corpus_rule.tpcdi_open():
         vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
 

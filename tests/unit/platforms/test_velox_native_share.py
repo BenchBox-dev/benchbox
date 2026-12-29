@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.platforms import velox_native_share as share
 from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
@@ -71,8 +72,63 @@ def test_the_share_counts_unrecognised_operators_and_leaves_out_wrappers_and_del
         ["Exchange", "Scan csv", "Scan parquet db.table", "SomethingNew"],
     )
     assert counted.share() == round(3 / 7, 4)
-    assert counted.scan_share() == 0.5
+    assert (counted.native_scans, counted.spark_scans) == (1, 1)
     assert share.count_operators(execution(2, "Filter", plan="Location: /t/_delta_log")).share() is None
+
+
+def test_metadata_in_a_mixed_plan_does_not_hide_table_fallback():
+    counted = share.count_operators(
+        execution(2, "Scan parquet _delta_log", "Scan parquet default.trade", plan="Location: /t/_delta_log")
+    )
+    assert counted.spark_scans == 1
+    assert counted.other == {"Scan parquet default.trade": 1}
+
+
+def test_many_pages_are_folded_without_retaining_each_statement(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 403)))
+    marked(ui, log, 403, "audit")
+    assert not log._pending
+    ui.add(execution(404, "Scan parquet default.trade"))
+    marked(ui, log, 405, "end")
+    etl, audit = log.phases()
+    assert (etl.native_scans, audit.spark_scans) == (401, 1)
+
+
+def test_execution_deadline_fails_closed(settled, monkeypatch):
+    ui = SparkUI()
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    monkeypatch.setattr(share, "_COLLECT_SECONDS", 0)
+    try:
+        with pytest.raises(TimeoutError, match="deadline"):
+            marked(ui, log, 3, "audit")
+    finally:
+        log.close()
+
+
+@pytest.mark.parametrize("fail_setup", [False, True])
+def test_remote_reader_stops_only_its_own_connect_session(monkeypatch, fail_setup):
+    from unittest.mock import MagicMock
+
+    pytest.importorskip("pyspark.sql.connect.session")
+    from benchbox.platforms import velox_tpcdi
+
+    spark = MagicMock()
+    reader = spark.builder.remote.return_value.create.return_value
+    monkeypatch.setattr(velox_tpcdi, "SparkSession", spark)
+    hooks = velox_tpcdi.VeloxTPCDIHooks(SimpleNamespace(endpoint="sc://test", spark_ui_url="ui", _get_spark_conf=dict))
+    writer = MagicMock()
+    if fail_setup:
+        reader.catalog.setCurrentDatabase.side_effect = ValueError("catalog unavailable")
+        with pytest.raises(ValueError, match="catalog unavailable"):
+            hooks.visibility_session(writer)
+    else:
+        hooks.visibility_session(writer).close()
+    reader.stop.assert_called_once_with()
+    writer.stop.assert_not_called()
 
 
 def test_each_execution_is_downloaded_once_and_counted_in_its_phase(settled):
@@ -121,7 +177,7 @@ def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monke
     ui, numbers = SparkUI(), count(1)
 
     def execute(hooks, connection, sql, parameters=None):
-        node = "Scan csv" if sql == "failed run" else "ProjectExecTransformer"
+        node = "Scan csv" if sql == "failed run" else "DeltaScanTransformer"
         ui.add(execution(next(numbers), node, plan=sql))
 
     monkeypatch.setattr(share, "http_fetch", lambda url: ui)
@@ -136,7 +192,17 @@ def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monke
     hooks.execute(None, "check")
     hooks.audit_finished(None)
 
-    assert hooks.observed_engine({})["observed_native_share"] == {"etl": 1.0, "audit": 1.0}
+    engine = hooks.observed_engine({})
+    assert engine["observed_native_share"] == {
+        "etl": 1.0,
+        "audit": 1.0,
+        "etl_native_delta_scans": 1,
+        "etl_spark_scans": 0,
+        "audit_native_delta_scans": 1,
+        "audit_spark_scans": 0,
+        "table_scans": 1.0,
+    }
+    assert not corpus_rule.tpcdi_velox_problems({"name": "velox", "execution_engine": engine})
 
 
 def test_two_results_that_differ_only_in_the_native_share_are_the_same_configuration():
@@ -155,10 +221,39 @@ def test_two_results_that_differ_only_in_the_native_share_are_the_same_configura
     assert read_requested_variant(bundle(0.77)) == read_requested_variant(bundle(0.97))
 
 
+_MEASURED = {
+    "etl": 0.9,
+    "audit": 0.9,
+    "etl_native_delta_scans": 9,
+    "etl_spark_scans": 1,
+    "audit_native_delta_scans": 90,
+    "audit_spark_scans": 0,
+    "table_scans": 0.99,
+}
+
+
 @pytest.mark.parametrize(
     ("engine", "refused"),
     [
-        ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": 0.9}}, False),
+        ({"observed": "mixed", "observed_native_share": _MEASURED}, False),
+        ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": 0.9}}, True),
+        (
+            {
+                "observed": "mixed",
+                "observed_native_share": {**_MEASURED, "etl_native_delta_scans": 0, "table_scans": 0.989},
+            },
+            True,
+        ),
+        (
+            {
+                "observed": "mixed",
+                "observed_native_share": {**_MEASURED, "etl_native_delta_scans": 8, "table_scans": 0.9899},
+            },
+            True,
+        ),
+        ({"observed": "mixed", "observed_native_share": {**_MEASURED, "table_scans": 1}}, True),
+        ({"observed": "mixed", "observed_native_share": {**_MEASURED, "audit": 1.1}}, True),
+        ({"observed": "mixed", "observed_native_share": {**_MEASURED, "etl": float("nan")}}, True),
         ({"observed": "not_captured"}, True),
         ({"observed": "mixed", "observed_native_share": {"etl": 0.9, "audit": None}}, True),
         (

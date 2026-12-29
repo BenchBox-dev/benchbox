@@ -16,10 +16,9 @@ def audited_result(output_dir: str) -> tuple[dict, dict]:
     audit = block["audit"]
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"], (path, audit)
     assert block["validity"]["valid"] is True, (path, block["validity"])
-    if data["platform"]["name"] == "Velox":
+    if corpus_rule._platform_key(data["platform"]["name"]) == "velox":
         engine = data["platform"]["execution_engine"]
-        assert engine["observed_source"] == "runtime_state" and engine["observed"] != "standard", (path, engine)
-        assert engine["observed_native_share"].get("table_scans", 0) >= 0.9, (path, engine)
+        assert not corpus_rule.tpcdi_velox_problems(data["platform"]), (path, engine)
     return data, block
 
 

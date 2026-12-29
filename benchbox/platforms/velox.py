@@ -504,6 +504,8 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             raise
 
     def close_connection(self, connection: Any) -> None:
+        if self._tpcdi_hooks is not None:
+            self._tpcdi_hooks.close()
         try:
             if connection and hasattr(connection, "stop"):
                 connection.stop()
