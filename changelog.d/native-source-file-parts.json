@@ -4,7 +4,7 @@
     {
       "category": "added",
       "breaking": false,
-      "text": "--file-layout parts=N now splits TPC-DS OBT output and large TPC-DI historical text files during generation. This needs benchbox-datagen 0.5.1, which BenchBox now requires for native generation. Output without parts is unchanged. BenchBox loads the requested parts without a separate verification command."
+      "text": "--file-layout parts=N now splits TPC-DS OBT output and large TPC-DI historical text files during generation. BenchBox loads the requested parts without a separate verification command."
     }
   ]
 }
