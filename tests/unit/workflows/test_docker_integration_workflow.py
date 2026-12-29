@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -196,6 +197,7 @@ def test_plan_capture_step_fails_unless_a_live_test_passes(
         (8, [], 0, 0),
         (8, ["PASSED"], 0, 0),
         (8, ["SKIPPED"], 0, 1),
+        (8, ["SKIPPED PASSED flag"], 0, 1),
         (8, ["XFAIL"], 0, 1),
         (8, [], 1, 1),
         (4, ["SKIPPED"] * 4, 0, 1),
@@ -205,14 +207,15 @@ def test_plan_capture_step_fails_unless_a_live_test_passes(
     ],
 )
 def test_embedded_capture_requires_both_modes_and_all_shapes(tmp_path, required, additional, exit_code, expected):
-    prefix = "file.py::TestLiveChdbQueryPlanCapture::test_live_"
     cases = [
-        f"{prefix}{mode}_semantics[{shape}] PASSED"
+        f'<testcase name="test_live_{mode}_semantics[{shape}]"/>'
         for mode in ("plan", "pipeline")
         for shape in ("scan_filter", "join", "aggregate", "union")
     ][:required]
-    cases.extend(f"{prefix}plan_semantics[extra{i}] {status}" for i, status in enumerate(additional))
-    output = "\n".join([f"collecting ... collected {len(cases)} items", *cases])
+    for i, status in enumerate(additional):
+        outcome = {"PASSED": "", "XFAIL": '<skipped type="pytest.xfail"/>'}.get(status, "<skipped/>")
+        cases.append(f'<testcase name="test_live_plan_semantics[extra{i} {status}]">{outcome}</testcase>')
+    output = "<testsuites><testsuite>" + "".join(cases) + "</testsuite></testsuites>"
     _run_plan_capture_step(tmp_path, "chdb", output, exit_code, expected)
 
 
@@ -220,7 +223,8 @@ def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exi
     skip_without_posix_shell()
     shim = tmp_path / "bin" / "uv"
     shim.parent.mkdir()
-    shim.write_text(f"#!/bin/sh\necho '{output}'\nexit {pytest_exit}\n", encoding="utf-8")
+    redirect = 'for arg; do case "$arg" in --junitxml=*) exec > "${arg#--junitxml=}" ;; esac; done'
+    shim.write_text(f"#!/bin/sh\n{redirect}\necho '{output}'\nexit {pytest_exit}\n", encoding="utf-8")
     shim.chmod(0o755)
     step_script = re.sub(
         r"/tmp/\w+_plan_capture_output\.txt",
@@ -231,7 +235,7 @@ def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exi
 
     result = run_posix_shell(
         script,
-        env={"PATH": f"{shim.parent}:/usr/bin:/bin"},
+        env={"PATH": f"{shim.parent}:{Path(sys.executable).parent}:/usr/bin:/bin"},
         capture_output=True,
         text=True,
         encoding="utf-8",

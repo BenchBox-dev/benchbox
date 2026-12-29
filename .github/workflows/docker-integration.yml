@@ -476,27 +476,27 @@ jobs:
         env:
           CHDB_LIVE: "1"
         run: |
-          set -o pipefail
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
           uv run --locked -- python -m pytest \
             tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture \
-            -n 0 --tb=short -v --color=no -p no:cacheprovider \
-            | tee /tmp/chdb_plan_capture_output.txt
-          output=/tmp/chdb_plan_capture_output.txt
-          collected=$(sed -nE 's/^.*collected ([0-9]+) items?.*/\1/p' "$output")
-          passed=$(awk '/::TestLiveChdbQueryPlanCapture::.* PASSED( |$)/ { n++ } END { print n+0 }' "$output")
-          if [ "$passed" = 0 ] || [ "$collected" != "$passed" ]; then
-            echo "::error::Expected every collected chDB case to pass; collected=${collected:-unknown}, passed=$passed"
-            exit 1
-          fi
-          for mode in plan pipeline; do
-            for shape in scan_filter join aggregate union; do
-              case_id="TestLiveChdbQueryPlanCapture::test_live_${mode}_semantics[$shape]"
-              if ! grep -Fq "::$case_id PASSED" "$output"; then
-                echo "::error::Missing successful live capture: $case_id"
-                exit 1
-              fi
-            done
-          done
+            -n 0 --tb=short -v -p no:cacheprovider --junitxml="$report"
+          python3 - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          if any(case.find(tag) is not None for case in cases for tag in ("skipped", "failure", "error")):
+              sys.exit("Every collected chDB plan capture case must pass")
+          required = {
+              f"test_live_{mode}_semantics[{shape}]"
+              for mode in ("plan", "pipeline")
+              for shape in ("scan_filter", "join", "aggregate", "union")
+          }
+          missing = required.difference(case.attrib["name"] for case in cases)
+          if missing:
+              sys.exit(f"Missing successful chDB captures: {sorted(missing)}")
+          PY
 
       - name: Bring up ClickHouse compose stack
         run: docker compose -f docker/clickhouse/docker-compose.yml up -d --wait
