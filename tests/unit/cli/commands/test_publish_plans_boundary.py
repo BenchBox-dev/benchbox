@@ -189,6 +189,15 @@ def test_publish_withholds_missing_root_and_private_diagnostics(tmp_path: Path, 
             scratch.cleanup()
 
 
+def test_companion_errors_cannot_hide_behind_primary_query_rows() -> None:
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    payload = {"queries": [], "errors": {"Q1": "private diagnostic"}}
+    assert unanonymized_plans_findings(payload) == ["errors contains private plan capture diagnostics"]
+    assert unanonymized_plans_findings(payload, primary_result=True) == []
+    assert unanonymized_plans_findings({"errors": {"192.0.2.1": "Plan capture failed; details withheld."}})
+
+
 def test_publication_withholds_unsafe_error_keys_without_losing_failures(tmp_path: Path) -> None:
     from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
 

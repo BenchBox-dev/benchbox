@@ -353,7 +353,7 @@ def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool 
         not isinstance(export_data, dict)
         or export_data.get("anonymized") is not True
         or unanonymized_tuning_findings(payload)
-        or unanonymized_plans_findings(payload)
+        or unanonymized_plans_findings(payload, primary_result=True)
         or find_public_path_leaks(payload, roots=_local_roots(source))
     ):
         return False
@@ -549,7 +549,9 @@ def _redacted_output_is_clean(
     if leaks:
         _report_path_leaks(path, leaks)
         return False
-    return not unanonymized_tuning_findings(payload) and not unanonymized_plans_findings(payload)
+    return not unanonymized_tuning_findings(payload) and not unanonymized_plans_findings(
+        payload, primary_result=require_anonymized_marker
+    )
 
 
 def _count_companions(source: Path) -> int:

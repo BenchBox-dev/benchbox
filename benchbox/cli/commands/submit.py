@@ -300,7 +300,7 @@ def _anonymize_bundle_payload(payload: dict[str, object], manager: Anonymization
     if errors:
         raise click.ClickException(f"Bundle anonymization failed: {'; '.join(errors)}")
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(anonymized)))]
-    findings += unanonymized_plans_findings(anonymized) + unanonymized_tuning_findings(anonymized)
+    findings += unanonymized_plans_findings(anonymized, primary_result=True) + unanonymized_tuning_findings(anonymized)
     if findings:
         raise click.ClickException(f"Bundle anonymization failed: {'; '.join(findings)}")
     return anonymized

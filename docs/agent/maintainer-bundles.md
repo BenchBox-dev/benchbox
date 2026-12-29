@@ -63,7 +63,9 @@ Re-stage older bundles from the original local run into a fresh `OUT` even if
 they are marked anonymized. Validate the new manifest before submission.
 The offline privacy migration also withholds these diagnostics. Migration
 stops before writing any files if a plan companion is not a JSON object,
-an error map has unsafe query IDs or a private path remains.
+a legacy error map names queries missing from the primary result, or a
+private path or diagnostic remains. The submission manifest records the
+hash of every companion the migration processes.
 Re-stage from the original instead of editing a fingerprinted plan.
 Do not rewrite published files.
 

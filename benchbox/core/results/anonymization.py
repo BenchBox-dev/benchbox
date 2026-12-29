@@ -26,6 +26,7 @@ from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLES
 from benchbox.validation.bundle import (
     BEARER_TOKEN_RE,
+    DEFAULT_PII_PATTERNS,
     PRIVATE_LOCAL_PATH_RE,
     PUBLIC_PLAN_ERROR,
     REDACTED_PLACEHOLDER,
@@ -343,13 +344,7 @@ class AnonymizationConfig:
     machine_id_salt: Optional[str] = field(default=None, repr=False)
     public_only: bool = False
 
-    pii_patterns: list[str] = field(
-        default_factory=lambda: [
-            r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
-            r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
-            r"\b\d{3}-\d{2}-\d{4}\b",
-        ]
-    )
+    pii_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_PII_PATTERNS))
 
     custom_sanitizers: dict[str, str] = field(default_factory=dict)
 

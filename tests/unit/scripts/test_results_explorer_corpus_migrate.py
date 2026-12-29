@@ -186,6 +186,10 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
     [
         ({"errors": {"/Users/synthetic-user/private/data.csv": "failure"}}, "unsafe query ID"),
         ({"errors": {"Authorization: Bearer synthetic-example": "failure"}}, "unsafe query ID"),
+        ({"errors": {"synthetic-private-column": "failure"}}, "unsafe query ID"),
+        ({"errors": {"192.0.2.1": "failure"}}, "unsafe query ID"),
+        ({"queries": {"q1": {"plan": {"raw_explain_output": "synthetic diagnostic"}}}}, "public diagnostic check"),
+        ({"queries": [], "errors": {"q1": "synthetic diagnostic"}}, "public diagnostic check"),
         ([{"error": "unknown column synthetic-example"}], "expected a plan companion object"),
         ({"timings": {"/Users/synthetic-user/private/data.csv": 1}}, "public path check"),
     ],
@@ -201,13 +205,33 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
     assert {path: path.read_bytes() for path in tmp_path.iterdir()} == before
 
 
-def test_legacy_plan_error_map_keeps_valid_query_ids(tmp_path: Path) -> None:
+def test_migration_does_not_restore_private_diagnostic_scope(tmp_path: Path) -> None:
     bundle, _, _ = _write_fixture(tmp_path)
+    plans = bundle.with_suffix(".plans.json")
+    errors = [{"query_id": "192.0.2.1", "error": "private", "iteration": 2, "reason": "timeout"}]
+    plans.write_bytes(canonical_json_bytes({"errors": errors, "capture_failures": 1}))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    public = json.loads(plans.read_bytes())
+    assert public["capture_failures"] == 1
+    assert public["errors"] == [
+        {"error": "Plan capture failed; details withheld.", "iteration": 2, "reason": "timeout"}
+    ]
+
+
+def test_legacy_plan_error_map_keeps_valid_query_ids(tmp_path: Path) -> None:
+    bundle, tuning, manifest = _write_fixture(tmp_path)
+    primary = json.loads(bundle.read_bytes())
+    primary["queries"] = [{**primary["queries"][0], "id": key} for key in ("Q14a", "Q1.2")]
+    primary["summary"]["queries"] = 2
+    bundle.write_bytes(canonical_json_bytes(primary))
     plans = bundle.with_suffix(".plans.json")
     plans.write_bytes(canonical_json_bytes({"errors": {"Q14a": "private", "Q1.2": "private"}}))
     migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
     expected = dict.fromkeys(["Q14a", "Q1.2"], "Plan capture failed; details withheld.")
     assert json.loads(plans.read_bytes())["errors"] == expected
+    assert json.loads(manifest.read_bytes())["companion_hashes"] == {
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in (plans, tuning)
+    }
 
 
 def test_second_dry_run_is_a_noop_after_write(tmp_path: Path) -> None:

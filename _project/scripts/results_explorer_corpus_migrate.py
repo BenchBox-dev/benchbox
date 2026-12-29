@@ -24,7 +24,12 @@ from benchbox.core.results.anonymization import (
     resolve_public_pseudonym_salt,
 )
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
-from benchbox.validation.bundle import discover_bundles, find_public_path_leaks, public_plan_errors
+from benchbox.validation.bundle import (
+    discover_bundles,
+    find_public_path_leaks,
+    public_plan_errors,
+    unanonymized_plans_findings,
+)
 
 BUNDLES_DIR = Path("results-data/bundles")
 DEFAULT_MANIFEST = BUNDLES_DIR / "path-privacy-migration.manifest.json"
@@ -73,21 +78,29 @@ def _load_json(path: Path) -> tuple[Any, bytes]:
     return json.loads(raw), raw
 
 
-def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager) -> Any:
+def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager, primary: dict[str, Any]) -> Any:
     if path.name.endswith(".tuning.json") and isinstance(payload, dict):
         return manager.anonymize_tuning_payload(payload)
     if not path.name.endswith(".plans.json"):
         return manager.anonymize_result_payload(payload)
     if not isinstance(payload, dict):
         raise ValueError(f"expected a plan companion object: {path.name}")
-    public = manager.anonymize_result_payload(payload)
-    if "errors" in payload:
-        errors = public_plan_errors(payload["errors"])
-        if isinstance(payload["errors"], dict) and not isinstance(errors, dict):
+    errors = payload.get("errors")
+    if isinstance(errors, dict) and errors:
+        query_ids = {str(row["id"]) for row in primary.get("queries") or [] if isinstance(row, dict) and "id" in row}
+        if not errors.keys() <= query_ids:
             raise ValueError(f"unsafe query ID in plan error map: {path.name}")
-        public["errors"] = errors
+    public = manager.anonymize_result_payload(payload)
+    if "errors" in public:
+        public["errors"] = public_plan_errors(public["errors"])
+        if isinstance(errors, dict) and (
+            not isinstance(public["errors"], dict) or public["errors"].keys() != errors.keys()
+        ):
+            raise ValueError(f"unsafe query ID in plan error map: {path.name}")
     if find_public_path_leaks(public):
         raise ValueError(f"plan companion failed the public path check: {path.name}")
+    if unanonymized_plans_findings(public):
+        raise ValueError(f"plan companion failed the public diagnostic check: {path.name}")
     return public
 
 
@@ -99,7 +112,9 @@ def _manifest_path(bundle_path: Path) -> Path | None:
     return legacy if legacy.is_file() else None
 
 
-def _sanitize_manifest(payload: dict[str, Any], manager: AnonymizationManager) -> dict[str, Any]:
+def _sanitize_manifest(
+    payload: dict[str, Any], manager: AnonymizationManager, companion_hashes: dict[str, str]
+) -> dict[str, Any]:
     sanitized: dict[str, Any] = {}
     for key, value in payload.items():
         if key in STRUCTURAL_MANIFEST_KEYS:
@@ -108,6 +123,11 @@ def _sanitize_manifest(payload: dict[str, Any], manager: AnonymizationManager) -
         walked = manager.anonymize_result_payload({key: value})
         if key in walked:
             sanitized[key] = walked[key]
+    if companion_hashes:
+        hashes = sanitized.get("companion_hashes", {})
+        if not isinstance(hashes, dict):
+            raise ValueError("expected a companion hash map in the submission manifest")
+        sanitized["companion_hashes"] = hashes | companion_hashes
     return sanitized
 
 
@@ -151,6 +171,8 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         public_data = manager.anonymize_result_payload(data)
         if _semantic_signature(data) != _semantic_signature(public_data):
             raise ValueError(f"semantic fields changed during privacy migration: {bundle_path}")
+        if unanonymized_plans_findings(public_data, primary_result=True):
+            raise ValueError(f"primary bundle failed the public diagnostic check: {bundle_path.name}")
         public_raw = canonical_json_bytes(public_data)
         old_result_id = transformer.result_id_from_bundle(bundle_path, data=data, raw=raw)
         new_result_id = transformer.result_id_from_bundle(bundle_path, data=public_data, raw=public_raw)
@@ -162,7 +184,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
             if not companion.is_file():
                 continue
             companion_data, companion_raw = _load_json(companion)
-            public_companion = _public_companion_payload(companion, companion_data, manager)
+            public_companion = _public_companion_payload(companion, companion_data, manager, public_data)
             public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
             companion_new_hashes[companion.name] = _sha256(public_companion_raw)
             if companion_raw != public_companion_raw:
@@ -181,13 +203,8 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
             manifest_data, manifest_raw = _load_json(manifest)
             if not isinstance(manifest_data, dict):
                 raise ValueError(f"submission manifest must be an object: {manifest}")
-            public_manifest = _sanitize_manifest(manifest_data, manager)
+            public_manifest = _sanitize_manifest(manifest_data, manager, companion_new_hashes)
             public_manifest["bundle_hash"] = _sha256(public_raw)
-            hashes = public_manifest.get("companion_hashes")
-            if isinstance(hashes, dict):
-                public_manifest["companion_hashes"] = {
-                    name: companion_new_hashes.get(name, value) for name, value in hashes.items()
-                }
             public_manifest_raw = canonical_json_bytes(public_manifest)
             if manifest_raw != public_manifest_raw:
                 manifest_change = {

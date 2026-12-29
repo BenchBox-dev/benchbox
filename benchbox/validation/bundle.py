@@ -179,6 +179,11 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+DEFAULT_PII_PATTERNS = (
+    r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+    r"\b\d{3}-\d{2}-\d{4}\b",
+)
 
 
 BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
@@ -4299,7 +4304,11 @@ _PLAN_FAILURE_REASONS = frozenset(
 
 
 def _public_plan_query_id(value: Any) -> bool:
-    return type(value) is int or (isinstance(value, str) and re.fullmatch(r"[\w.:-]+", value) is not None)
+    if type(value) is int:
+        return True
+    if not isinstance(value, str) or not re.fullmatch(r"[\w.:-]+", value):
+        return False
+    return not any(re.search(pattern, value, re.IGNORECASE) for pattern in DEFAULT_PII_PATTERNS)
 
 
 def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
@@ -4329,16 +4338,17 @@ def public_plan_errors(errors: Any) -> Any:
     return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
 
 
-def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]:
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, *, primary_result: bool = False) -> list[str]:
     queries = payload.get("queries")
-    if isinstance(queries, list):
-        if any(
-            isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR)
-            for row in queries
-        ):
-            return [f"{prefix}queries contains private plan capture diagnostics"]
-    elif (errors := payload.get("errors")) and errors != public_plan_errors(errors):
-        return [f"{prefix}errors contains private plan capture diagnostics"]
+    if isinstance(queries, list) and any(
+        isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR) for row in queries
+    ):
+        return [f"{prefix}queries contains private plan capture diagnostics"]
+    if not primary_result:
+        if (errors := payload.get("errors")) and errors != public_plan_errors(errors):
+            return [f"{prefix}errors contains private plan capture diagnostics"]
+        if isinstance(queries, list):
+            return [f"{prefix}plan queries must be an object"]
     return []
 
 
@@ -4362,10 +4372,10 @@ def contains_raw_plan_text(data: dict[str, Any]) -> bool:
     return False
 
 
-def unanonymized_plans_findings(data: Any) -> list[str]:
+def unanonymized_plans_findings(data: Any, *, primary_result: bool = False) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings = _plan_diagnostic_findings(data, "")
+    findings = _plan_diagnostic_findings(data, "", primary_result=primary_result)
     query_sources = [data.get("queries")]
     plans = data.get("plans")
     if isinstance(plans, dict):
@@ -4442,7 +4452,7 @@ def export_anonymized_errors(payload: Any) -> list[str]:
     findings: list[str] = []
     for leak in sorted(set(find_public_path_leaks(payload))):
         findings.append(f"Corpus bundle contains unanonymized private path leak at {leak}")
-    for finding in unanonymized_plans_findings(payload):
+    for finding in unanonymized_plans_findings(payload, primary_result=True):
         findings.append(f"Corpus bundle contains unanonymized plans diagnostics: {finding}")
     for finding in unanonymized_tuning_findings(payload):
         findings.append(f"Corpus bundle contains unanonymized tuning diagnostics: {finding}")
