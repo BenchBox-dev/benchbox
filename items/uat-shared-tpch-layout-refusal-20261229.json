@@ -3,8 +3,10 @@
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing.",
     "Require tests for matching, mismatched, missing and interrupted layout evidence. No implicit destructive reload. Verify a reviewed correction and fresh scheduled evidence on all ten cells."
   ],
-  "blocked_reason": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.",
-  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.",
+  "acceptance_met": [
+    "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing."
+  ],
+  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -43,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5eb8fb2ff274458f96635bce28717f2b",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:04:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "18ffd5b538354b12beccccae7d7a4519",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
