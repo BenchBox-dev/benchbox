@@ -2209,7 +2209,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             cursor.execute(query)
             if implicit_begin:
                 ledger.add_request(REQUEST_KIND_BEGIN)
-            result = cursor.fetchall()
+            result = [] if getattr(cursor, "description", ()) is None else cursor.fetchall()
             execution_time = elapsed_seconds(start_time)
             actual_row_count = len(result) if result else 0
 

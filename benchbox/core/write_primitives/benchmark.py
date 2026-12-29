@@ -180,7 +180,9 @@ def _resolve_validation_sql(
     return override, None
 
 
-_SINGLE_STATEMENT_SETUP_DIALECTS = frozenset({"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse"})
+_SINGLE_STATEMENT_SETUP_DIALECTS = frozenset(
+    {"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse", "redshift"}
+)
 _COUNT_PROBE_DIALECTS = frozenset({"clickhouse"})
 _SUMMED_ROWCOUNT_DIALECTS = frozenset({"sqlite"})
 
