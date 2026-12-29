@@ -7,7 +7,7 @@
     "Pull request merged with required CI and hosted review.",
     "The added details below also make plans compare as different (tests; fail on develop), or are recorded here as left out with the reason."
   ],
-  "context": "Scope widened 2026-12-29, final for 0.6.1, after local checks on DuckDB 2.0.1, PostgreSQL 18.1, Trino 484 and Presto 0.297. Added: DuckDB window function, order and frame; PostgreSQL window frame and function arguments; Trino top-N-per-group partition, literal VALUES rows and computed columns; Presto sample rate and literal VALUES rows. Same defect and same parser files, so fingerprints change once. Later finds become separate items.",
+  "context": "Scope widened 2026-12-29, final for 0.6.1, after local checks on DuckDB 2.0.1, PostgreSQL 18.1, Trino 484 and Presto 0.297. Added: DuckDB window function, order and frame; PostgreSQL window frame and function arguments; Trino top-N-per-group partition, literal VALUES rows and computed columns; Presto sample rate and literal VALUES rows. Same defect and same parser files, so fingerprints change once. Later finds become separate items.\n\nPull request #5571. Also in scope: Trino limits printed on separate lines when a filter is pushed into a scan, Redshift window Partition and Order lines, and PostgreSQL grouping sets. After this, only findings the review rates High or Critical are added; others become separate items and are listed as limits in the release notes.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -55,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1cbbc8d99b1991f2dfecad243af66d05",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T20:38:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "009f20b9543d6d012d8f3a6239ca59fa",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
