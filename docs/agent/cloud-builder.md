@@ -21,7 +21,7 @@ Configure each cloud environment once:
 | `BENCHBOX_EPHEMERAL_CLONE` | `1` |
 | `BENCHBOX_GIT_NAME` | The human commit author's name |
 | `BENCHBOX_GIT_EMAIL` | The human commit author's email |
-| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. For the review gateway, also install `tailscale` and `tailscaled`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
+| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Install `tailscale` and `tailscaled` only for the userspace gateway. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
 | Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier. A setup script that downloads the `uv` or Tailscale installer also needs the root domains `astral.sh` and `tailscale.com`; list them separately, because a wildcard entry may not cover its root |
 | `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:review-ci` nodes (reusable, ephemeral, pre-approved, tagged) |
 | `REVIEW_GATEWAY_URL` | Optional. The gateway's tailnet URL |
@@ -33,16 +33,11 @@ visible to every command and Git hook in the session. `TS_AUTHKEY`,
 `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are credentials: never
 print, log, commit or paste their values anywhere.
 
-Check `command -v tailscale` and `command -v tailscaled` in a new task in the
-published environment. If the image has no `sudo`, use the
-[official static Linux binaries](https://pkgs.tailscale.com/stable/) for the
-machine's architecture. Verify the archive's SHA-256 before extraction and put
-both binaries in a user-owned directory on the task's `PATH`. An `export`
-in the install script alone need not persist into new tasks.
-
-In Codex Cloud, leave the environment's own Tailscale VPN setting off.
-`scripts/cloud_gateway.sh` starts its own `tailscaled` from `TS_AUTHKEY`, so
-the setting would add a second tailnet connection that the script does not use.
+In a private Codex Cloud environment, select **Advanced → VPN → Set up
+Tailscale**. Put the tagged key there instead of in `TS_AUTHKEY`, set
+`BENCHBOX_CODEX_VPN=1`, and republish. Keep the scoped gateway URL, client
+token and classifier key. Restrict the VPN identity to the gateway on TCP
+4000. This route needs neither Tailscale binary in the task image.
 
 The `node` range comes from a dependency of the markdownlint pre-commit hook;
 an older `node` makes that hook fail to install. `make cloud-bootstrap` refuses
@@ -74,8 +69,14 @@ environments, the host's free disk) are test bugs to fix, not sandbox limits.
 
 ## Review gateway access
 
-When `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are
-all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
+With `BENCHBOX_CODEX_VPN=1`, the gateway script skips steps 2 and 3 below.
+A loopback listener forwards the reviewer's HTTPS tunnels to the
+[Codex VPN proxy](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
+at `proxy:8088`. Check `make cloud-gateway` for two HTTP 200 responses and
+a verified OMP installation before starting a review.
+
+Otherwise, when `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN`
+are all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 
 1. downloads the OMP build that CI reviewers use, checks its SHA-256 and
    installs it into the versioned cache `~/.cache/benchbox/omp/<version>/<platform>/omp`.
@@ -100,8 +101,8 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 4. checks `/healthz` and an authenticated `/v1/models` call through that
    proxy, printing only the status codes.
 
-Tailscale (`tailscale` and `tailscaled`) must already be installed in the
-environment image or setup script. The marker file records `gateway=reachable`
+The userspace route requires `tailscale` and `tailscaled` in the image
+or setup script. The marker file records `gateway=reachable`
 with `gateway_proxy=...`, or `gateway=unavailable` with the reason, and
 `omp=installed` or `omp=not-installed`. When `tailscaled` fails to start, the
 script prints the last 20 lines of its log with key material, tailnet host

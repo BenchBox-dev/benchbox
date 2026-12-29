@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import http.server
 import os
 import shlex
@@ -733,6 +734,67 @@ def test_gateway_joins_userspace_verifies_and_installs_omp_without_printing_secr
         _assert_no_secrets(result.stdout, result.stderr)
         assert FAKE_TOKEN not in "\n".join(_stub_lines(tmp_path, "downloads.log"))
         _assert_no_secrets(_status(repo), "\n".join(tailscale_log))
+    finally:
+        _stop(repo, env)
+
+
+def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    from scripts import cloud_codex_proxy
+
+    connect = asyncio.open_connection
+    request = b"CONNECT example.invalid:4000 HTTP/1.1\r\n\r\n"
+    response = b"HTTP/1.1 200 OK\r\n\r\n\x00\xff"
+
+    async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if await reader.readexactly(len(request)) == request:
+            writer.write(response)
+            await writer.drain()
+        writer.close()
+
+    async def exercise() -> None:
+        async with await asyncio.start_server(upstream, "127.0.0.1", 0) as remote:
+
+            async def route(host: str, port: int):
+                assert (host, port) == ("proxy", 8088)
+                return await connect(*remote.sockets[0].getsockname())
+
+            monkeypatch.setattr(asyncio, "open_connection", route)
+            async with await asyncio.start_server(cloud_codex_proxy._forward, "127.0.0.1", 0) as local:
+                reader, writer = await connect(*local.sockets[0].getsockname())
+                try:
+                    writer.write(request)
+                    await writer.drain()
+                    assert await asyncio.wait_for(reader.read(), timeout=5) == response
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("models", ["200", "401"])
+def test_codex_vpn_requires_authenticated_gateway_without_joining(tmp_path: Path, models: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    bridge = GATEWAY.with_name("cloud_codex_proxy.py")
+    (repo / "scripts" / bridge.name).write_bytes(bridge.read_bytes())
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = str(listener.getsockname()[1])
+    env = _gateway_env(
+        tmp_path, BENCHBOX_CODEX_VPN="1", TS_AUTHKEY=None, BENCHBOX_GATEWAY_PROXY_PORT=port, STUB_MODELS=models
+    )
+    try:
+        result = _run(GATEWAY, cwd=repo, env=env)
+        assert result.returncode == int(models != "200"), result.stderr
+        status = _run(GATEWAY, "status", cwd=repo, env=env).stdout
+        if models == "200":
+            assert f"gateway_proxy=http://127.0.0.1:{port}" in status
+            assert "gateway=reachable" in status
+        else:
+            assert "gateway=unavailable" in status
+            assert "gateway_proxy=" not in status
+        assert not (tmp_path / "stubs" / "tailscaled.log").exists()
+        _assert_no_secrets(result.stdout, result.stderr, status)
     finally:
         _stop(repo, env)
 

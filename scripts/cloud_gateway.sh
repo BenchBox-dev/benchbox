@@ -7,6 +7,9 @@ state_dir="$git_dir/benchbox-cloud-gateway"
 status_file="$git_dir/theseus-cloud-gateway.status"
 proxy_port=${BENCHBOX_GATEWAY_PROXY_PORT:-1055}
 pid_file="$state_dir/tailscaled.pid"
+managed=${BENCHBOX_CODEX_VPN:-0}
+bridge="$top/scripts/cloud_codex_proxy.py"
+ready="$state_dir/proxy.ready"
 
 say() {
   printf 'cloud-gateway: %s\n' "$1"
@@ -41,6 +44,7 @@ daemon_alive() {
   args=$(proc_args "$pid") || return 1
   case "$args" in
     *"--socket=$socket"*) return 0 ;;
+    *"$bridge $ready "*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -141,6 +145,22 @@ secure_socket_dir() {
   chmod 700 "$socket_dir"
 }
 
+start_bridge() {
+  stop_daemon
+  mkdir -p "$state_dir"
+  chmod 700 "$state_dir"
+  nohup env -i PATH="$PATH" python3 -I -- "$bridge" "$ready" "$proxy_port" \
+    </dev/null >"$state_dir/proxy.log" 2>&1 &
+  echo "$!" >"$pid_file"
+  waited=0
+  while [ ! -f "$ready" ] && [ "$waited" -lt 100 ]; do
+    kill -0 "$(cat "$pid_file")" 2>/dev/null || return 1
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  [ -f "$ready" ] && daemon_alive
+}
+
 bring_up() {
   mkdir -p "$state_dir"
   chmod 700 "$state_dir"
@@ -228,7 +248,12 @@ redacted_daemon_log() {
 
 up() {
   omp_state=not-installed
-  if [ -z "${TS_AUTHKEY:-}" ] || [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; then
+  if [ "$managed" = 1 ] && [ -n "${TS_AUTHKEY:-}" ]; then
+    finish_failed "remove TS_AUTHKEY when using the Codex VPN"
+    return 1
+  fi
+  if { [ "$managed" != 1 ] && [ -z "${TS_AUTHKEY:-}" ]; } ||
+    [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; then
     stop_daemon
     rm -f "$state_dir/omp-binary" "$state_dir/omp-install.log"
     record unavailable "TS_AUTHKEY, REVIEW_GATEWAY_URL and REVIEW_CLOUD_GATEWAY_TOKEN are not all set"
@@ -239,6 +264,20 @@ up() {
   omp_rc=0
   install_omp || omp_rc=$?
 
+  if [ "$managed" = 1 ]; then
+    unset NO_PROXY no_proxy
+    if ! command -v curl >/dev/null 2>&1 || ! start_bridge; then
+      finish_failed "Codex VPN proxy did not start"
+      return 1
+    fi
+    if ! verify_gateway; then
+      finish_failed "Codex VPN healthz or authenticated models did not answer 200"
+      return 1
+    fi
+    record reachable "healthz and authenticated models answered 200"
+    say "gateway reachable through http://127.0.0.1:$proxy_port"
+    return "$omp_rc"
+  fi
   if ! command -v tailscaled >/dev/null 2>&1 || ! command -v tailscale >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
     finish_failed "tailscale, tailscaled or curl is not installed"
     return "$omp_rc"
