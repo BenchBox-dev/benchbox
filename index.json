@@ -51312,12 +51312,17 @@
       "title": "Verify NYC Taxi H4 and X3 percentile queries on platforms that needed an H2O Q9 percentile variant"
     },
     "observe-hosted-astra-fallback-20261224": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T14:20:21Z",
+        "generation": "f55c2ac016a044c0971ce26a1d3cb872",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f"
+      },
       "needs": [
         "adopt-theseus-0-3-14-20261224"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Record a hosted review answered by GPT-6.3 Astra when Claude is out of quota"
     },
     "obt-evidence-ranking-followup": {
