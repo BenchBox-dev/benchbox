@@ -6,6 +6,16 @@
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
   "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"Direct loads that add rows to a user's table\"). Not a 0.6.1 gate.\n\nInventory on b2859fb092; these are static classifications until each has a passing direct-call test. Fabric Warehouse, BigQuery, Snowflake and Databend share empty, filled and trusted reload coverage in test_direct_load_ownership.py. Fabric Lakehouse is read-only. Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton register external locations; Polars SQL and DataFusion use session registrations. Verify Snowpark's physical target set and Athena text location separately. Outstanding: DuckDB/DuckLake/SQLite/Hardcharger/StarRocks and ClickHouse variants through the shared loader including cloud staging, PostgreSQL/CedarDB/Citus/ParadeDB/PgDuckDB/PgMooncake/TimescaleDB COPY, Spark/PySpark/LakeSail/Velox insertInto, Doris/SingleStore, Presto/Trino/Starburst, Synapse SQL/Redshift, Databricks/Firebolt/MotherDuck, QuestDB, InfluxDB and writable GizmoSQL. Check before first write, outside catches, preserve auto-creation and manual trusted load, never infer ownership from a name, empty table or matching counts. No new marker hierarchy.\n\nFabric direct-insert reproducer (medium, SQLite DB-API physical writes) on develop 40f5153c58: [(8,)] became [(8,),(4,)] and [] became [(4,)] (2 failures). On the pending direct-load replacement worktree both refused, named orders and preserved every original row. tests/unit/platforms/test_direct_load_ownership.py covers BigQuery, Snowflake, Databend and Fabric using the single guard. Separate append work is needed. Audit map: shared DataLoader (DuckDB, SQLite, ClickHouse, StarRocks, Hardcharger), PostgreSQL COPY with pg_mooncake/TimescaleDB, MySQL wire and SingleStore, Spark insertInto and Velox, InfluxDB write_table, Redshift, QuestDB, GizmoSQL, Azure Synapse, Firebolt, Databricks, MotherDuck, Athena, ClickHouse Cloud, Presto/Trino. Check Snowpark overwrite and cloud Spark staging (AWS Athena Spark, Glue, EMR, Fabric Spark, Synapse Spark, Dataproc/Serverless, Quanton) separately; Fabric Lakehouse read-only; DataFusion/Polars register local tables; base abstract. Use the same ownership proof, not separate authorization. No live cloud execution.\n\nOn direct-load recovery c94c1c0a23, real in-memory DuckDB and SQLite direct load_data both append into unmarked orders: existing [8] → [4,8], empty [] → [4]. Schema-created positive controls both loaded [4]. Each reported one loaded row. Replacement guards alone do not cover INSERT/COPY.",
+  "deferrals": [
+    {
+      "created_at": "2026-12-29T18:11:41Z",
+      "from_item": "direct-loads-add-rows-to-user-tables-20261228",
+      "id": 1,
+      "reason": "Rare: needs a rollback, a user table of the same name, and the same adapter and connection. A fix needs per-table identity.",
+      "resolution": "open",
+      "summary": "DuckDB: after a rolled-back create_schema the adapter still counts the table as its own, so a later direct load can add rows to a user table of that name."
+    }
+  ],
   "description": "## Problem\nCalling load_data by hand on Fabric Warehouse adds benchmark rows to a table BenchBox did not make. From the code, other adapters do the same; that is untested.\n\n## Outcome\nA direct load_data call that cannot show who made a table stops and names it, as replacing calls do.\n\n## Decision gates\n- Use the ownership rule of direct-load-calls-replace-user-tables-20261226. No second rule.\n- If one shared call site covers every adapter in that item's pull request, close this item with it.\n- A normal benchmark run and a repeated load of a BenchBox database must keep working.\n\n## Verification rubric\nPass: row counts of a user's table are unchanged on every adapter with a real or fake connection. Fail: an adapter is assumed safe without a test.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier.\n- Never raise a limit or tolerance, and never skip, xfail or loosen a test to pass. Never bypass the heavy-work lock or a memory or disk floor. No live cloud spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- Arm only when required CI and the hosted review pass on the exact head.",
   "sessions": [
     {
@@ -57,6 +67,14 @@
       "op": "update",
       "op_id": "05ae91d338334b88aebe66cebd85e147",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T18:11:41Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "18fdb3fa1fa04eb69b11927fb16846be",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
