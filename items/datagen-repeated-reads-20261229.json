@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Removing a superseded native table and a stale converted table each reads a file's content at most twice (test that counts reads).",
+    "An edited file with a restored modification time is still kept (existing test passes).",
+    "Bulk files hold the same rows as before for every codec, and before and after compression times are recorded here."
+  ],
+  "description": "## Problem\n- Removing a superseded or stale organized table hashes each file three times. Reading 10 GB three times to delete it is wasteful. Cached runs are not affected.\n- Bulk-load generation compresses gzip and bzip2 files line by line. On 150,000 rows, block copies took gzip from 1.41 s to 0.94 s and bzip2 from 2.19 s to 1.42 s.\n\n## Limits\n- Keep one hash after a file is moved. Without it, an edit that restores the modification time would be deleted.\n- Keep the hash used for crash recovery.\n- Do not cache digests by file times.",
+  "links": [
+    "benchbox/utils/organized_publication.py",
+    "benchbox/core/primitives/generator_base.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T16:30:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b4da2e21cc77322ef656db969d9331bc",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
