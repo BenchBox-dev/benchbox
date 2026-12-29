@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Record the attributable growth and top paths using the current CPU-normalized baseline; isolate measurement error before modifying tests."
   ],
-  "context": "Refresh #5527 over 20 source PRs: 2372.9 vs 2221s. Largest increases corpus rule generation 19.8 to 63.4 and handoff 5.5 to 15.2. #5534 on 0d3339cd6, CI 52438964227 attempt 1 artifact 18111826773: computed tier before additions 2224.43, net new 1.456, no ratio rule. JUnit 18111253105: corpus 43.1 (one drift call 33.2), handoff 11.0 with real PTY timeout cases, owner tests 0.8. Distinguish from the refreshed baseline. Compare anchor evidence after optimization; do not move markers or change budgets.\n\nSecond measurement CI 52438964227 attempt 2, artifact 18113597745: 2417.59 seconds measured normalized with 1.28 net new against 2221. Attempts differ by 193s, both above ceiling; no repeat to hunt green. Reuse identical translations per generator invocation, hash common ETL inputs once, reuse static workflow YAML and avoid needless idle waits while preserving live tests.\n\n782b62abe24be8b253acef364395d90537237305: test and evidence reuse changes, 355 focused tests passed in 42.06s on this machine (not a normalized baseline). Ruff, format, ty with scripts on path, and comment policy passed. Needs PR preflight and fresh comparable normalized evidence.",
+  "context": "Refresh #5527 over 20 source PRs: 2372.9 vs 2221s. Largest increases corpus rule generation 19.8 to 63.4 and handoff 5.5 to 15.2. #5534 on 0d3339cd6, CI 52438964227 attempt 1 artifact 18111826773: computed tier before additions 2224.43, net new 1.456, no ratio rule. JUnit 18111253105: corpus 43.1 (one drift call 33.2), handoff 11.0 with real PTY timeout cases, owner tests 0.8. Distinguish from the refreshed baseline. Compare anchor evidence after optimization; do not move markers or change budgets.\n\nSecond measurement CI 52438964227 attempt 2, artifact 18113597745: 2417.59 seconds measured normalized with 1.28 net new against 2221. Attempts differ by 193s, both above ceiling; no repeat to hunt green. Reuse identical translations per generator invocation, hash common ETL inputs once, reuse static workflow YAML and avoid needless idle waits while preserving live tests.\n\n782b62abe24be8b253acef364395d90537237305: test and evidence reuse changes, 355 focused tests passed in 42.06s on this machine (not a normalized baseline). Ruff, format, ty with scripts on path, and comment policy passed. Needs PR preflight and fresh comparable normalized evidence.\n\nThe alarm now blocks unrelated pull requests. #5534: tier 2238.6s, net +1.429s. #5548: reported 2222.0s, net +0.012s. Both exceed 2221s only because the tier is already over. 782b62abe24b is committed on the local branch perf/fast-tier-repeated-work and has no pull request. Its effect on the normalized tier is unmeasured.\n\nRefresh pull requests: #5527 (8a01eb5eb2) failed on the two ClickHouse Local converted-input timeouts later fixed by #5539. #5524 (ccc62eaae1) failed the ratio rule, 1.451 against 1.30, while within the ceiling at 2218.9s and with no net test time; runner speed is the likely cause but is not proven. Do not merge a refresh to clear this alarm before the optimized tier is measured.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -81,6 +81,14 @@
       "op": "release",
       "op_id": "a2056ef3c05b4f679cf621be05dc36de",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:35:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "968c62fa3c43411b92386ab25e1645b4",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
