@@ -66,6 +66,14 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
             work.cleanup()
 
 
+def recover_staged_moves(output_dir: Path, restored: Callable[[str, list[Any]], None]) -> None:
+    with _publication(output_dir):
+        root = output_dir.resolve()
+        if _interrupted(root):
+            _require_unlisted_quarantines(root)
+            _restore_moves(root, staged=True, restored=restored)
+
+
 def _remove_abandoned_staging(output_dir: Path) -> None:
     from benchbox.utils.host_lock import try_lock, unlock
 
@@ -301,6 +309,7 @@ def _restore_moves(
     authorized: Mapping[str, str] | None = None,
     recovered: list[Path] | None = None,
     staged: bool = False,
+    restored: Callable[[str, list[Any]], None] | None = None,
 ) -> None:
     directory_key = _path_key(directory)
     _require_directory(directory, directory_key)
@@ -315,6 +324,10 @@ def _restore_moves(
         move = _read_json(journal)
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
+            if staged and journal.exists():
+                logger.warning(
+                    "Cannot read recovery journal %s; leaving the parked file at %s", journal, retired / "member"
+                )
             continue
         if move.get("staged", False) != staged or move.get("retirement") != retirement:
             continue
@@ -331,6 +344,7 @@ def _restore_moves(
         saved = retired / "member"
         if target.resolve() != directory.resolve() / name or target.is_symlink() or saved.is_symlink():
             raise _unowned_file_error(retired)
+        parked = saved.exists() and (not target.exists() or saved.samefile(target))
         if saved.exists():
             if not saved.is_file() or not _matches_moved(saved, move["original"]):
                 raise _unowned_file_error(saved)
@@ -354,12 +368,20 @@ def _restore_moves(
                 raise _unowned_file_error(target)
             _require_directory(directory, directory_key)
             _discard_saved(saved, quarantine_key, move["original"])
-        elif not _completed_move(target, move):
+        elif "restored" not in move and not _completed_move(target, move):
             raise _unowned_file_error(target)
+        _report_restored(restored, target, move, parked=parked)
         if recovered is not None:
             recovered.append(journal)
         else:
             _finish_move(journal)
+
+
+def _report_restored(
+    restored: Callable[[str, list[Any]], None] | None, target: Path, move: dict[str, Any], *, parked: bool
+) -> None:
+    if restored is not None and (parked or (target.is_file() and move.get("restored") == list(_identity(target)))):
+        restored(move["name"], move["original"])
 
 
 def _completed_move(target: Path, move: dict[str, Any]) -> bool:
@@ -976,8 +998,11 @@ def _place_staged_file(
                 raise _unowned_file_error(saved)
             os.unlink(parked, dir_fd=fd)
     finally:
-        if not saved.exists() and not saved.is_symlink() and (installed or _completed_move(target, move)):
-            _finish_move(journal)
+        if not saved.exists() and not saved.is_symlink():
+            if installed:
+                _finish_move(journal)
+            elif _completed_move(target, move):
+                publish_json(journal, {**move, "restored": _identity(target)})
 
 
 def publish_staged_tables(
@@ -1069,14 +1094,18 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool, creatin
 
     import fcntl
 
-    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    locks.callback(os.close, fd)
-    mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
-    try:
-        fcntl.flock(fd, mode | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return folder.exists() and os.path.samestat(os.fstat(fd), folder.stat())
+    with ExitStack() as acquired:
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        acquired.callback(os.close, fd)
+        mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+        try:
+            fcntl.flock(fd, mode | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        if not folder.exists() or not os.path.samestat(os.fstat(fd), folder.stat()):
+            return False
+        locks.enter_context(acquired.pop_all())
+        return True
 
 
 class GenerationLeases:
@@ -1313,7 +1342,8 @@ def deferred_converted_table(directory: Path) -> bool:
         receipt = directory / name
         if not isinstance(entry, dict) or receipt.is_symlink() or not receipt.is_file():
             continue
-        if list(_stamp(receipt)) != entry.get(fmt):
+        recorded = entry.get(fmt)
+        if not _valid_member(name, recorded) or not _matches_moved(receipt, recorded):
             continue
         files = _read_json(receipt).get("files")
         if isinstance(files, dict) and files:
@@ -1824,6 +1854,7 @@ __all__ = [
     "owned_table_paths",
     "publish_staged_tables",
     "publishing_files",
+    "recover_staged_moves",
     "record_replaceable_files",
     "record_generation",
     "refuse_unlisted_files",
