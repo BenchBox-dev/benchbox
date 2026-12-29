@@ -30,7 +30,7 @@ from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import (
@@ -398,7 +398,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
-        if profile.server_engine:
+        if profile.server_engine and profile.execution_mode == EXECUTION_DATAFRAME:
             self._check_server_version(profile)
         self._profile = profile
         self._measured_phases = None
