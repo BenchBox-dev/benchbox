@@ -118,6 +118,7 @@ class DataOrganizationConfig:
     def __post_init__(self) -> None:
         self.output_format_chosen = self.output_format is not None
         self.output_format = self.output_format or "parquet"
+        self.compression_chosen = self.compression is not None
         if self.compression is None:
             self.compression = "none" if self.output_format == "text" else "zstd"
         if type(self.row_group_size) is not int or self.row_group_size <= 0:
