@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The merged PR admits only this engine's DataFrame mode, on the shared family transforms with no per-engine transform code, with completed hosted review and required CI.",
+    "The engine did the work: a run passes with its SQL entry points set to raise, and no other engine is used as a fallback.",
+    "Hosted SF0.01 cell on the merged head equals DuckDB: 0 unaccepted differences, comparison exit status 0.",
+    "Hosted SF3 evidence on the merged head: the unmodified audit over the exported Delta tables is 258 of 258, all 20 tables equal DuckDB, and the reader tests pass.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
+    "Record the merged revision, tested base, actual Sail server version and source identities. Check the image and version guard agree, the reader is independent where required and the audit hash/sequence pair survives catalog generation. No digest acceptance from an intermediate tree."
+  ],
+  "description": "Use #5411, not the blocked LakeSail SQL path. The unpublished admission must suffice for Group C to start without waiting for Group D publication. Preserve all test and scale requirements from the engine item. A setting specific to TPC-DI requires owner approval. On a documented block, follow the engine item’s stop and dependency rules; never count a failed admission as passed.\n\nAdmission only, per tpcdi-review-c-simplify-20261226 decision 1. Reuse matching retained artifacts; do not launch extra benchmarks for this split. Preserve the release pause, original engine decision gates and attempt counts. If proof is missing, record the precise gap rather than closing. No publication, scoring or release authorization. Recheck changed execution paths on the final tree before publishing once after D; the StarRocks hold remains. Full support and publication remain on tpcdi-dataframe-lakesail-20261220.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5411"
+  ],
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-29T01:36:16Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fea13aded90d4c72909d50caf158f437",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    }
+  ]
+}
