@@ -396,7 +396,8 @@ def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
 
 
 @pytest.mark.parametrize("before_parents", [True, False])
-def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_parents):
+@pytest.mark.parametrize("listed", [False, True])
+def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_parents, listed):
     from benchbox.utils import organized_publication as publication
 
     root = tmp_path / "dataset"
@@ -409,7 +410,8 @@ def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_pare
         member.parent.mkdir(parents=True, exist_ok=True)
         member.write_bytes(b"mine")
 
-    with pytest.raises(DatagenBackendError), publication.publishing_files(root, {}, before_publish=collide) as work:
+    owned = {"orders": [member.relative_to(root).as_posix()]} if listed else {}
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, owned, before_publish=collide) as work:
         source = work / member.relative_to(root)
         source.parent.mkdir(parents=True)
         source.write_bytes(b"new")

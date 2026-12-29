@@ -1455,6 +1455,74 @@ def test_move_recovery_leaves_redirected_quarantine_intact(
     assert {file.name: file.read_bytes() for file in external.iterdir()} == original
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
+def test_writer_lease_allows_pinned_replacement_and_removal(tmp_path: Path) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    directory = tmp_path / "orders"
+    for payload in (b"old", b"new"):
+        with publication.converting_table(directory, "iceberg") as (work, _):
+            (work / "part.parquet").write_bytes(payload)
+    assert (directory / "part.parquet").read_bytes() == b"new"
+    publication.remove_replaced_files(tmp_path, "orders", ["orders/part.parquet", "orders/.benchbox-iceberg.json"], [])
+    assert not (directory / "part.parquet").exists()
+
+
+def test_retirement_cannot_repin_a_substituted_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder, external = tmp_path / "orders", tmp_path / "external"
+    folder.mkdir()
+    external.mkdir()
+    member = folder / "data"
+    member.write_bytes(b"old")
+    (external / "data").write_bytes(b"new")
+    snapshot = publication._publication_parents
+
+    def replace(root: Path, names: Any, **kwargs: Any) -> Any:
+        if root == folder:
+            if os.name == "nt":
+                _junction(folder, tmp_path / "original")
+            else:
+                root.rename(tmp_path / "original")
+                root.symlink_to(external, target_is_directory=True)
+        return snapshot(root, names, **kwargs)
+
+    monkeypatch.setattr(publication, "_publication_parents", replace)
+    with pytest.raises((DatagenBackendError, FileNotFoundError)):
+        publication._retire_members(folder, {"data": publication._stamp(member)})
+    assert (external / "data").read_bytes() == b"new"
+    assert (tmp_path / "original/data").read_bytes() == b"old"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows pins the recovery source against rename")
+def test_recovery_cannot_install_from_a_redirected_quarantine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder, external = tmp_path / "orders", tmp_path / "external"
+    quarantine = folder / ".benchbox-retiring-test"
+    quarantine.mkdir(parents=True)
+    external.mkdir()
+    (external / "member").write_bytes(b"foreign")
+    saved = quarantine / "member"
+    saved.write_bytes(b"old")
+    document = {"name": "data", "original": publication._stamp(saved), "replacement": None}
+    (quarantine / "replacement.json").write_text(json.dumps(document), encoding="utf-8")
+    install = publication._install_member
+
+    def redirect(source: Path, target: Path, **kwargs: Any) -> None:
+        quarantine.rename(tmp_path / "original")
+        quarantine.symlink_to(external, target_is_directory=True)
+        install(source, target, **kwargs)
+
+    monkeypatch.setattr(publication, "_install_member", redirect)
+    with pytest.raises(DatagenBackendError):
+        publication._restore_moves(folder)
+    assert (external / "member").read_bytes() == b"foreign"
+    assert (folder / "data").read_bytes() == b"old"
+    assert (tmp_path / "original/member").read_bytes() == b"old"
+
+
 @pytest.mark.parametrize("recover", [False, True])
 def test_nested_parent_swap_cannot_redirect_a_conversion_link(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recover: bool

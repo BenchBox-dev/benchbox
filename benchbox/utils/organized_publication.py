@@ -96,10 +96,11 @@ def publishing_files(
         moves = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
         with _publication(output_dir):
             parents = _publication_parents(output_dir, moves)
+            prior = _existing_targets(output_dir, moves, listed)
             if before_publish is not None:
                 refuse_unlisted_files(output_dir, moves, listed)
                 before_publish(moves)
-            _place_files(staging, output_dir, moves, listed, parents, companions)
+            _place_files(staging, output_dir, moves, listed, parents, prior, companions)
 
 
 def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collection[str]) -> None:
@@ -109,8 +110,16 @@ def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collec
             raise _unowned_file_error(target, unlisted=True)
 
 
-def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, tuple[int, int] | Path]:
-    parents = {Path(): _path_key(output_dir.resolve())}
+def _existing_targets(
+    root: Path, names: Iterable[str], listed: Collection[str]
+) -> dict[str, tuple[int, int | str, int, int, int]]:
+    return {name: _identity(root / name) for name in names if name in listed and (root / name).is_file()}
+
+
+def _publication_parents(
+    output_dir: Path, names: Iterable[str], *, root_key: tuple[int, int] | Path | None = None
+) -> dict[Path, tuple[int, int] | Path]:
+    parents = {Path(): root_key or _path_key(output_dir.resolve())}
     for name in names:
         relative = Path(name)
         if relative.anchor or ".." in relative.parts:
@@ -127,7 +136,6 @@ def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, t
 
 @contextmanager
 def _pin_parents(root: Path, relative: Path, parents: dict[Path, tuple[int, int] | Path]) -> Iterator[int | None]:
-    root = root.resolve()
     with ExitStack() as handles:
         fd = None
         for parent in reversed(relative.parents):
@@ -165,9 +173,11 @@ def _place_files(
     moves: Mapping[str, Path],
     listed: Collection[str],
     parents: dict[Path, tuple[int, int] | Path],
+    prior: Mapping[str, tuple[int, int | str, int, int, int]],
     companions: Collection[str] = (),
 ) -> None:
     refuse_unlisted_files(output_dir, moves, listed)
+    root = output_dir.resolve()
     added = {name: path.relative_to(staging).as_posix() for name, path in moves.items()}
     publish_json(
         staging / _STAGING_MOVES,
@@ -176,8 +186,8 @@ def _place_files(
     try:
         for name in sorted(moves, key=lambda name: (name in companions, name)):
             relative = Path(name)
-            with _pin_parents(output_dir, relative, parents) as fd:
-                _place_staged_file(moves[name], output_dir / relative, parent_fd=fd, overwrite=name in listed)
+            with _pin_parents(root, relative, parents) as fd:
+                _place_staged_file(moves[name], root / relative, parent_fd=fd, previous=prior.get(name))
     finally:
         _record_placed_files(output_dir)
 
@@ -313,10 +323,18 @@ def _restore_moves(
             _require_directory(directory, directory_key)
             _require_directory(retired, quarantine_key)
             if not target.exists():
-                parents = _publication_parents(directory, [name])
-                with _pin_parents(directory, Path(name), parents) as fd:
-                    _install_member(saved, target if fd is None else Path(target.name), directory_fd=fd)
-                if not saved.samefile(target) or target.is_symlink():
+                parents = _publication_parents(directory, [name], root_key=directory_key)
+                with (
+                    _pin_parents(directory, Path(name), parents) as fd,
+                    _pin_parents(retired, Path("member"), {Path(): quarantine_key}) as saved_fd,
+                ):
+                    _install_member(
+                        saved if saved_fd is None else Path("member"),
+                        target if fd is None else Path(target.name),
+                        directory_fd=fd,
+                        source_fd=saved_fd,
+                    )
+                if not _matches_moved(target, move["original"]):
                     raise _unowned_file_error(target)
             elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
                 raise _unowned_file_error(target)
@@ -580,8 +598,10 @@ def _link_verified(source: Path, target: Path, staged: _Stamp, *, directory_fd: 
     return (*linked, staged[-1])
 
 
-def _install_member(source: Path, target: Path, *, directory_fd: int | None = None) -> None:
-    os.link(source, target, dst_dir_fd=directory_fd, follow_symlinks=False)
+def _install_member(
+    source: Path, target: Path, *, directory_fd: int | None = None, source_fd: int | None = None
+) -> None:
+    os.link(source, target, src_dir_fd=source_fd, dst_dir_fd=directory_fd, follow_symlinks=False)
 
 
 def _remove_stale_conversion_files(
@@ -874,12 +894,17 @@ def remove_replaced_tables(
     forget_replaced_files(output_dir, manifest)
 
 
-def _place_staged_file(source: Path, target: Path, *, parent_fd: int | None, overwrite: bool) -> None:
+def _place_staged_file(
+    source: Path, target: Path, *, parent_fd: int | None, previous: tuple[int, int | str, int, int, int] | None
+) -> None:
     leaf = target if parent_fd is None else Path(target.name)
-    if overwrite:
+    if previous is not None and _identity(target) != previous:
+        raise _unowned_file_error(target)
+    if previous is None:
+        if not _move_exclusive(source, leaf, target_fd=parent_fd):
+            raise _unowned_file_error(target, unlisted=True)
+    else:
         os.replace(source, leaf, dst_dir_fd=parent_fd)
-    elif not _move_exclusive(source, leaf, target_fd=parent_fd):
-        raise _unowned_file_error(target, unlisted=True)
 
 
 def publish_staged_tables(
@@ -911,11 +936,12 @@ def publish_staged_tables(
                     moves[name] = part.path
         listed = {name for names in owned.values() for name in names}
         refuse_unlisted_files(output_dir, moves, listed)
+        prior = _existing_targets(output_dir, moves, listed)
         root = output_dir.resolve()
         for parent, key in parents.items():
             _require_directory(root / parent, key)
         retire_manifest(output_dir, owned)
-        _place_files(staging, output_dir, moves, listed, parents)
+        _place_files(staging, output_dir, moves, listed, parents, prior)
         for table, targets in plan.items():
             _remove_stale(
                 output_dir,
@@ -933,7 +959,9 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
 
         info = folder.stat()
         list_directory = 1
+        add_file = 2
         delete_access = 0x10000
+        share_read = 1
         share_read_write = 3
         share_delete = 4
         create_new = 1
@@ -948,8 +976,8 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
                     acquired.callback(CloseHandle, writer)
                 handle = CreateFile(
                     str(folder),
-                    delete_access if exclusive else list_directory,
-                    share_read_write | share_delete if exclusive else share_read_write,
+                    add_file if exclusive else list_directory,
+                    share_read_write | share_delete if exclusive else share_read,
                     0,
                     open_existing,
                     backup_semantics,
@@ -1624,29 +1652,30 @@ def _remove_inventory(
         member = folder / name
         if member.resolve() != root / name:
             return False
-        with _pin_parents(folder, Path(name), _publication_parents(folder, [name])) as fd:
+        parents = _publication_parents(folder, [name], root_key=folder_key)
+        with (
+            _pin_parents(folder, Path(name), parents) as fd,
+            _pin_parents(discard.parent, Path(discard.name), {Path(): quarantine_key}) as dest_fd,
+        ):
             source = member if fd is None else Path(member.name)
-            if not _move_exclusive(source, discard, source_fd=fd):
+            saved = discard if dest_fd is None else Path(discard.name)
+            if not _move_exclusive(source, saved, source_fd=fd, target_fd=dest_fd):
                 return False
-            _require_directory(folder, folder_key)
-            _require_directory(discard.parent, quarantine_key)
             try:
+                _require_directory(folder, folder_key)
+                _require_directory(discard.parent, quarantine_key)
                 if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
                 if replacement is not None:
                     replacement[1](fd)
             except (DatagenBackendError, OSError):
-                try:
-                    os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)
-                except OSError:
+                if not _move_exclusive(saved, source, source_fd=dest_fd, target_fd=fd):
                     logger.warning("Keeping unexpected member in %s: cannot safely restore %s", discard, member)
-                else:
-                    discard.unlink()
                 return False
             if not retain:
                 _require_directory(folder, folder_key)
                 _require_directory(discard.parent, quarantine_key)
-                discard.unlink()
+                os.unlink(saved, dir_fd=dest_fd)
     return True
 
 
