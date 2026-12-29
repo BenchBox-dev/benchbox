@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A written recommendation compares the current design with versioned directories on user-visible paths, disk use, active readers, recovery and code removed.",
+    "The owner's decision is recorded here. If the answer is yes, an implementation item exists; if no, this item is closed with the reason."
+  ],
+  "description": "## Question\nConverted open tables are replaced in place, which needs recovery and locking code and refuses to convert while a reader is active. Would writing each Iceberg conversion to a new directory be simpler and safer?\n\n## Known limits\n- Delta is out of scope: conversion appends to the existing _delta_log, so new directories would lose or have to copy its history.\n- Iceberg metadata holds the final table path, so each version must be written for its own path.\n- 0.6.0 folders must still be recognised.\n- Conversion-only code is 383 lines. The other helpers also serve native Parquet and NYC Taxi files, so expect a small saving.",
+  "links": [
+    "benchbox/utils/organized_publication.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T16:30:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8c987d62edb8db8d4ee3d81673338ef7",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

@@ -46725,6 +46725,15 @@
       "status": "done",
       "title": "Dispose the Iceberg SqlCatalog engine in the remaining test helpers"
     },
+    "iceberg-versioned-conversion-design-20261229": {
+      "claim": null,
+      "needs": [
+        "release-v0-6-1-decision-20261220"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Decide whether Iceberg conversions should write versioned directories"
+    },
     "identify-container-volume-mcp-local-state-20261201": {
       "claim": null,
       "needs": [],
