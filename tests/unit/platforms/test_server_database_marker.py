@@ -624,6 +624,75 @@ def test_a_tuned_load_that_stopped_before_its_first_table_loads_again(tmp_path: 
     assert reused(marked=True) is True
 
 
+def _orders_adapter(storage: Path, *, tuned: bool) -> _ServerAdapter:
+    adapter = _ServerAdapter(storage, tuning_enabled=tuned)
+    adapter.unified_tuning_configuration = UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
+    adapter.benchmark_instance = SimpleNamespace(
+        name="orders", _name="orders", scale_factor=1.0, get_schema=lambda: {"orders": {}}
+    )
+    return adapter
+
+
+def _is_reused(storage: Path, *, tuned: bool) -> bool:
+    adapter = _orders_adapter(storage, tuned=tuned)
+    adapter.create_connection().close()
+    return adapter.database_was_reused
+
+
+def _open_loaded(storage: Path, *, tuned: bool, stop: bool = False, unlisted: tuple[str, ...] = ()) -> None:
+    adapter = _orders_adapter(storage, tuned=tuned)
+    adapter.unlisted_objects_in_database = lambda connection: list(unlisted)
+
+    def create_schema(benchmark: Any, connection: sqlite3.Connection) -> float:
+        if stop:
+            raise KeyboardInterrupt
+        connection.execute("CREATE TABLE orders (id INTEGER)")
+        return 0.0
+
+    def load_data(benchmark: Any, connection: sqlite3.Connection, data_dir: Path) -> tuple[Any, ...]:
+        connection.execute("INSERT INTO orders VALUES (1)")
+        connection.commit()
+        return {"orders": 1}, 0.0, None
+
+    adapter.create_schema = create_schema
+    adapter.load_data = load_data
+    adapter.open_loaded_database(adapter.benchmark_instance).close()
+
+
+def test_a_tuned_load_stopped_before_its_first_table_can_be_retried(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    with pytest.raises(KeyboardInterrupt):
+        _open_loaded(storage, tuned=True, stop=True)
+    assert _tables(storage) == {"benchbox_tuning_metadata"}
+
+    _open_loaded(storage, tuned=True)
+
+    assert _is_reused(storage, tuned=True)
+
+
+def test_records_of_removed_tuned_tables_do_not_describe_an_untuned_reload(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=True)
+    _sql(storage, "DROP TABLE orders")
+    _sql(storage, "DROP TABLE benchbox_database_marker")
+
+    _open_loaded(storage, tuned=False)
+
+    assert _is_reused(storage, tuned=False)
+    assert not _is_reused(storage, tuned=True)
+
+
+def test_leftover_records_stay_when_the_database_holds_unlisted_objects(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    with pytest.raises(KeyboardInterrupt):
+        _open_loaded(storage, tuned=True, stop=True)
+
+    with pytest.raises(RuntimeError, match="tuned-run marker"):
+        _open_loaded(storage, tuned=True, unlisted=("private.orders",))
+
+    assert _tables(storage) == {"benchbox_tuning_metadata"}
+
+
 def test_doris_gets_a_table_definition_it_accepts() -> None:
     statement = TuningMetadataManager(SimpleNamespace(platform_name="Apache Doris"))._get_create_table_sql()
 

@@ -529,6 +529,32 @@ class ConnectionLifecycleMixin:
         if not marked:
             self._warn_unmarked_database()
 
+    def _drop_leftover_records(self, connection: Any) -> None:
+        if (
+            self.is_dry_run
+            or not (self.marks_server_database or self.guards_unmarked_tables)
+            or self.resets_tables_in_place
+            or getattr(self, "table_mode", "native") == "external"
+            or getattr(self, "skip_database_management", False)
+        ):
+            return
+        existing = {name.lower() for name in self._get_existing_tables(connection)}
+        if (
+            not existing
+            or not existing <= BOOKKEEPING_TABLES - {DATABASE_MARKER}
+            or self.unlisted_objects_in_database(connection)
+        ):
+            return
+        for name in sorted(existing):
+            self._drop_bookkeeping_table(connection, name)
+
+    def _drop_bookkeeping_table(self, connection: Any, name: str) -> None:
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        if schema := self._marker_table_schema():
+            name = f"{schema}.{name}"
+        TuningMetadataManager(self, connection=connection)._create_table(f"DROP TABLE IF EXISTS {name}")
+
     def _warn_unmarked_database(self) -> None:
         self.logger.warning(
             "Could not mark this database as made by BenchBox. If this load is interrupted, the next run "
@@ -720,12 +746,7 @@ class ConnectionLifecycleMixin:
         if self._deferred_marker:
             self._new_marker_connection = None
             return
-        from benchbox.core.tuning.metadata import TuningMetadataManager
-
-        marker = DATABASE_MARKER
-        if schema := self._marker_table_schema():
-            marker = f"{schema}.{marker}"
-        TuningMetadataManager(self, connection=connection)._create_table(f"DROP TABLE IF EXISTS {marker}")
+        self._drop_bookkeeping_table(connection, DATABASE_MARKER)
         self._new_marker_connection = None
 
     def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:

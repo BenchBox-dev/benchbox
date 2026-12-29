@@ -1340,6 +1340,7 @@ class PlatformAdapter(
         data_dir = self._load_directory(benchmark)
 
         self.write_database_marker(connection, defer=True)
+        self._drop_leftover_records(connection)
         tuned = self.tuning_enabled and effective_tuning_config
         schema_time = self._prepare_tuned_schema(benchmark, connection) if tuned else None
 
