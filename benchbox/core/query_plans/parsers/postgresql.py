@@ -273,12 +273,14 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             LogicalOperatorType.AGGREGATE: self._extract_aggregate_info,
             LogicalOperatorType.SORT: self._extract_sort_info,
             LogicalOperatorType.CTE: self._extract_scan_info,
+            LogicalOperatorType.WINDOW: self._extract_window_info,
         }
 
         extractor = _extractors.get(logical_type)
         kwargs = extractor(node) if extractor else {}
 
         filters = [value for key in self._FILTER_KEYS if (value := node.get(key))]
+        filters.extend(f"{key}: {node[key]}" for key in ("Function Call", "Table Function Call") if node.get(key))
         if method := node.get("Sampling Method"):
             parameters = ", ".join(node.get("Sampling Parameters") or [])
             seed = node.get("Repeatable Seed")
@@ -303,6 +305,13 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         if order := node.get("Order By"):
             fields["sort_keys"] = [sort_key(order)]
         return fields
+
+    @staticmethod
+    def _extract_window_info(node: dict[str, Any]) -> dict[str, Any]:
+        functions = [item for item in node.get("Output") or [] if " OVER " in item]
+        if window := node.get("Window"):
+            functions.append(window)
+        return {"aggregation_functions": functions} if functions else {}
 
     def _extract_join_info(self, node: dict[str, Any]) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}

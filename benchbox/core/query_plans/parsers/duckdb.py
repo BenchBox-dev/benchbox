@@ -201,10 +201,11 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             kwargs = self._sort_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.LIMIT:
             kwargs = self._limit_fields(raw_extra, "Limit")
-        elif operator_type == LogicalOperatorType.PROJECT and isinstance(raw_extra, dict):
+        elif operator_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and isinstance(raw_extra, dict):
             projections = self._declared_list(raw_extra.get("Projections"))
             if projections:
-                kwargs = {"projection_expressions": projections}
+                is_window = operator_type == LogicalOperatorType.WINDOW
+                kwargs = {"aggregation_functions" if is_window else "projection_expressions": projections}
         elif sample := self._sample_clause(raw_extra):
             kwargs = {"filter_expressions": sample}
 

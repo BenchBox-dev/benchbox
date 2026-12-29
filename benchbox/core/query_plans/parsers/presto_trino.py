@@ -167,6 +167,12 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                 kwargs["group_by_keys"] = split_top_level(bracketed(keys))
         elif logical_type == LogicalOperatorType.WINDOW:
             kwargs = self._window_fields(node)
+        elif name.lower() == "sample" and isinstance(node.get("identifier"), str):
+            kwargs["filter_expressions"] = [f"Sample: {bracketed(node['identifier'])}"]
+        elif partition := self._extract_descriptor_field(node, ("partitionBy",)):
+            kwargs["group_by_keys"] = split_top_level(bracketed(partition))
+        if columns := self._printed_columns(node, name, logical_type):
+            kwargs["projection_expressions"] = columns
 
         if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
@@ -344,14 +350,25 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         return re.split(r"[.:]", without_scale)[-1].strip('"')
 
     @staticmethod
-    def _extract_aggregate_functions(node: dict[str, Any]) -> list[str]:
+    def _detail_lines(node: dict[str, Any]) -> list[str]:
         details = node.get("details")
         lines = details.splitlines() if isinstance(details, str) else details
         if not isinstance(lines, list):
             return []
-        assigned = (str(line).split(":=", 1) for line in lines)
-        expressions = (re.sub(r"\s*\(\d+:\d+\)\s*$", "", parts[1]).strip() for parts in assigned if len(parts) == 2)
+        return [re.sub(r"\s*\(\d+:\d+\)\s*$", "", str(line)).strip() for line in lines]
+
+    @classmethod
+    def _extract_aggregate_functions(cls, node: dict[str, Any]) -> list[str]:
+        assigned = (line.split(":=", 1) for line in cls._detail_lines(node))
+        expressions = (parts[1].strip() for parts in assigned if len(parts) == 2)
         return [expression for expression in expressions if "(" in expression]
+
+    @classmethod
+    def _printed_columns(cls, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> list[str]:
+        if logical_type not in (LogicalOperatorType.SCAN, LogicalOperatorType.FILTER, LogicalOperatorType.PROJECT):
+            return []
+        lines = [line for line in cls._detail_lines(node) if line]
+        return lines if name.lower() == "values" else [line for line in lines if ":=" in line]
 
     def _extract_join_condition(self, node: dict[str, Any], details: str) -> str | None:
         criteria = self._extract_descriptor_field(node, ("criteria", "on", "condition"))

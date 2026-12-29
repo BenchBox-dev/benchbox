@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Plan comparisons no longer call two plans identical when the engine printed a difference in window functions, sort or join keys, sampling, function arguments, computed columns or literal rows. A changed `HAVING` filter is now listed as a difference, and plans with any detected difference are never shown as 100% similar.",
+      "details": [
+        "Fingerprints change for some plans from DuckDB, MotherDuck, GizmoSQL, PostgreSQL and its extensions, Redshift, Trino, Presto, Starburst, Athena and Fabric Warehouse.",
+        "Plans saved by 0.6.0 use an older fingerprint format, so they cannot be compared with plans from this release on any engine. Capture both runs with this release to compare them. Plans saved by development builds after 0.6.0 for the engines above should also be captured again.",
+        "A detail the engine does not print still cannot be compared. Examples are `LIMIT` counts and `VALUES` rows on PostgreSQL, and `VALUES` rows and `generate_series` arguments on DuckDB."
+      ]
+    }
+  ]
+}
