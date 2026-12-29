@@ -138,6 +138,12 @@ PRESTO_CONSTRUCTED_PUSHDOWN = json.dumps(
         "children": [],
     }
 )
+TRINO_CONSTRUCTED_GROUPING_SETS = _constructed(
+    "GroupId", descriptor={"symbols": "[[k, g], [k], []]"}, details=["k$gid := k", "g$gid := g"]
+)
+PRESTO_CONSTRUCTED_GROUPING_SETS = _constructed(
+    "GroupId", identifier="[[k, g], [k], []]", details="k$gid := k (1:8)\ng$gid := g (1:11)\n"
+)
 TRINO_CONSTRUCTED_SAMPLE = _constructed("Sample", descriptor={"type": "BERNOULLI", "ratio": "0.1"}, details=[])
 PRESTO_CONSTRUCTED_ROW_NUMBER = _constructed(
     "RowNumberPartial", identifier="[partition by (k), limit = 5]", details="row_number := row_number() (1:9)\n"
@@ -258,6 +264,8 @@ CASES = (
     ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, "[k]", "[g]"),
     ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, '"5"', '"9"'),
     ("trino", TRINO_CONSTRUCTED_SAMPLE, "0.1", "0.2"),
+    ("trino", TRINO_CONSTRUCTED_GROUPING_SETS, "[k], []", "[g]"),
+    ("presto", PRESTO_CONSTRUCTED_GROUPING_SETS, "[k], []", "[g]"),
     ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
     ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
     ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
@@ -296,6 +304,21 @@ def test_cost_and_timing_changes_leave_postgresql_plans_identical():
     original = parser.parse_explain_output("q1", PG_HAVING)
     rerun = parser.parse_explain_output("q1", PG_HAVING.replace("3.25", "99.5").replace("12.5", "40.0"))
     assert compare_query_plans(original, rerun).plans_identical
+
+
+def test_renaming_the_database_leaves_fabric_plans_identical():
+    parser = get_parser_for_platform("fabric_warehouse")
+    text = (
+        "  |--Sort(ORDER BY:([tpch].[dbo].[orders].[o_orderkey] ASC))\n"
+        "       |--Table Scan(OBJECT:([tpch].[dbo].[orders]), WHERE:([tpch].[dbo].[orders].[o_orderkey]>(5)))"
+    )
+    original = parser.parse_explain_output("q1", text)
+    assert compare_query_plans(
+        original, parser.parse_explain_output("q1", text.replace("tpch", "other"))
+    ).plans_identical
+    for old, new in ((".[orders].", ".[lineitem]."), (".[dbo].[orders].", ".[sales].[orders]."), ("(5)", "(9)")):
+        changed = compare_query_plans(original, parser.parse_explain_output("q1", text.replace(old, new)))
+        assert not changed.plans_identical, new
 
 
 def test_moving_query_text_leaves_presto_plans_identical():

@@ -160,7 +160,9 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             functions = self._extract_aggregate_functions(node)
             if functions:
                 kwargs["aggregation_functions"] = functions
-            keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by"))
+            keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by", "symbols"))
+            if not keys and name.lower() == "groupid":
+                keys = node.get("identifier")
             if not keys:
                 name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
                 keys = name_keys.group(1) if name_keys else None

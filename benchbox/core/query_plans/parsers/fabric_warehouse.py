@@ -19,6 +19,7 @@ _CONNECTOR = "|--"
 _OBJECT_RE = re.compile(r"OBJECT:\(([^)]+)\)", re.IGNORECASE)
 _CLAUSE_RE = re.compile(r"\b([A-Z][A-Z -]*):(?=\()")
 _TOP_SORT_RE = re.compile(r"^TOP (\d+)\b")
+_DATABASE_PREFIX_RE = re.compile(r"(?<!\.)\[[^\]]+\]\.(?=\[[^\]]+\]\.\[[^\]]+\]\.\[)")
 
 
 class FabricWarehouseQueryPlanParser(QueryPlanParser):
@@ -125,7 +126,7 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
         fields: dict[str, Any] = {}
         if top := _TOP_SORT_RE.match(args):
             fields["limit_count"] = int(top.group(1))
-        for name, content in cls._clauses(args):
+        for name, content in cls._clauses(_DATABASE_PREFIX_RE.sub("", args)):
             count = content.strip("()")
             if name == "OBJECT":
                 continue
