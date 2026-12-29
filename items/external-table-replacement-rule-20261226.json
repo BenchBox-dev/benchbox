@@ -4,7 +4,7 @@
     "Identical tables are left alone.",
     "A table whose folder has no matching manifest is refused by name."
   ],
-  "context": "2026-12-27: ready on local branch fix/external-table-replacement-rule (c7aca292bd), stacked on PRs 5408 and 5409. Three independent review rounds; no blocker left. When the parents merge: rebase onto develop, make _select_external_sources use table_source_files, add the Databricks reuse and planning test (needs PR 5414), take PR 5407's version of the managed Spark test stubs, then open the pull request. Nothing verified live.\n\n2026-12-29: rebuild on fix/direct-load-replacement-ownership after it merges. Agreed with its owner: per-table evidence stays in external_objects.py, separate from the database marker, and a refusal from either check is final. PR 5408 has merged; PR 5409 has not. The branch conflicts with develop in many files.\n\n2026-12-29: fix/external-table-replacement-rule is up to date locally at b7287975a8 (not pushed). It contains develop at 0d8d65568a and PR 5409's branch. An independent review found no lost upstream check; its accepted findings are fixed, and each ordering test fails when its check is moved back. The reviewer's objection to the Glue mark was declined because of decision 2. Accepted limits: some Snowflake Delta and empty-Iceberg, Redshift visibility and row-count, and unreadable kept-table refusals can come after BenchBox's own earlier tables were recreated. Next: after fix/direct-load-replacement-ownership and PR 5409 merge, merge develop, check that a refused run leaves no database marker behind, add the Databricks reuse test once PR 5414 is in, then open the pull request. Nothing verified live.",
+  "context": "2026-12-27: ready on local branch fix/external-table-replacement-rule (c7aca292bd), stacked on PRs 5408 and 5409. Three independent review rounds; no blocker left. When the parents merge: rebase onto develop, make _select_external_sources use table_source_files, add the Databricks reuse and planning test (needs PR 5414), take PR 5407's version of the managed Spark test stubs, then open the pull request. Nothing verified live.\n\n2026-12-29: rebuild on fix/direct-load-replacement-ownership after it merges. Agreed with its owner: per-table evidence stays in external_objects.py, separate from the database marker, and a refusal from either check is final. PR 5408 has merged; PR 5409 has not. The branch conflicts with develop in many files.\n\n2026-12-29: fix/external-table-replacement-rule is up to date locally at b7287975a8 (not pushed). It contains develop at 0d8d65568a and PR 5409's branch. An independent review found no lost upstream check; its accepted findings are fixed, and each ordering test fails when its check is moved back. The reviewer's objection to the Glue mark was declined because of decision 2. Accepted limits: some Snowflake Delta and empty-Iceberg, Redshift visibility and row-count, and unreadable kept-table refusals can come after BenchBox's own earlier tables were recreated. Next: after fix/direct-load-replacement-ownership and PR 5409 merge, merge develop, check that a refused run leaves no database marker behind, add the Databricks reuse test once PR 5414 is in, then open the pull request. Nothing verified live.\n\n2026-12-29: PR 5537 (ea96a81ba5) rewrote Athena Spark result reading on develop. At the next merge, take develop's athena_spark_adapter.py and its tests, and keep only the test that an unreadable table lookup stops the run before any table changes.",
   "decisions": [
     {
       "actor": "external-tables-replacement",
@@ -108,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a1f26b3586204e6c9e487e49f05779c8",
+      "session_id": "85f37f59f97d4aab9bb28ae5d2b0accf"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-29T15:43:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d66d9076532e41f3b0cae7c84ff00f44",
       "session_id": "85f37f59f97d4aab9bb28ae5d2b0accf"
     }
   ]
