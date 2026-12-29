@@ -39,7 +39,7 @@ def _velox_adapter(monkeypatch: pytest.MonkeyPatch, tmp_path, **overrides):
 def test_velox_force_recreate_fails_closed(tmp_path, monkeypatch):
     adapter, _ = _velox_adapter(monkeypatch, tmp_path, force_recreate=True)
 
-    with pytest.raises(RuntimeError, match="Velox does not support --force-recreate") as excinfo:
+    with pytest.raises(RuntimeError, match="Velox does not support --force datagen") as excinfo:
         adapter.create_connection()
 
     assert_manual_drop_error(excinfo, "Velox")
@@ -71,7 +71,7 @@ def _firebolt_adapter(**overrides):
 def test_firebolt_core_force_recreate_fails_closed():
     adapter = _firebolt_adapter(force_recreate=True)
 
-    with pytest.raises(RuntimeError, match=re.escape("Firebolt (Core) does not support --force-recreate")) as excinfo:
+    with pytest.raises(RuntimeError, match=re.escape("Firebolt (Core) does not support --force datagen")) as excinfo:
         adapter.drop_database(database="benchdb")
 
     assert_manual_drop_error(excinfo, "Firebolt (Core)")
@@ -83,33 +83,17 @@ def test_firebolt_core_drop_without_force_recreate_stays_implicit():
     assert adapter.drop_database(database="benchdb") is None
 
 
-def test_firebolt_cloud_force_recreate_drops_database(monkeypatch):
+def test_firebolt_cloud_force_recreate_refuses_before_dropping(monkeypatch):
     import benchbox.platforms.firebolt as firebolt_module
 
-    executed: list[str] = []
-
-    class _FakeCursor:
-        def execute(self, sql):
-            executed.append(sql)
-
-        def close(self):
-            pass
-
-    class _FakeConnection:
-        def cursor(self):
-            return _FakeCursor()
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(firebolt_module, "firebolt_connect", lambda **kwargs: _FakeConnection())
+    connect = MagicMock()
+    monkeypatch.setattr(firebolt_module, "firebolt_connect", connect)
     adapter = _firebolt_adapter(deployment_mode="cloud", force_recreate=True)
-    adapter.check_server_database_exists = lambda **kwargs: True
-    adapter._get_connection_params = dict
 
-    adapter.drop_database(database="benchdb")
+    with pytest.raises(RuntimeError, match="create it again"):
+        adapter.drop_database(database="benchdb")
 
-    assert any("DROP DATABASE" in sql for sql in executed)
+    connect.assert_not_called()
 
 
 @pytest.fixture()
@@ -152,7 +136,7 @@ def _snowpark_adapter(**overrides):
 def test_snowpark_connect_force_recreate_fails_closed(snowpark_session):
     adapter = _snowpark_adapter(force_recreate=True)
 
-    with pytest.raises(RuntimeError, match="Snowpark Connect does not support --force-recreate") as excinfo:
+    with pytest.raises(RuntimeError, match="Snowpark Connect does not support --force datagen") as excinfo:
         adapter.create_connection()
 
     assert_manual_drop_error(excinfo, "Snowpark Connect")
@@ -169,7 +153,7 @@ def test_motherduck_force_recreate_fails_closed():
 
     adapter = MotherDuckAdapter(token="tok", database="benchdb", force_recreate=True)
 
-    with pytest.raises(RuntimeError, match="MotherDuck does not support --force-recreate") as excinfo:
+    with pytest.raises(RuntimeError, match="MotherDuck does not support --force datagen") as excinfo:
         adapter.create_connection()
 
     assert_manual_drop_error(excinfo, "MotherDuck")

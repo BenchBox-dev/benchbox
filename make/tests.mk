@@ -50,6 +50,13 @@ test-medium-selected:
 		--marker-expression "medium and not (slow or stress or resource_heavy or live_integration)" --cant-affect-list empty \
 		--product-code-only --run-selected --output "$$OUTPUT"
 
+.PHONY: test-changed-slow
+test-changed-slow: override BASE_REF := $(call shell_escape,$(value BASE_REF))
+test-changed-slow:
+	@set -eu; \
+	base=$$(git merge-base "$${BASE_REF:-origin/develop}" HEAD); \
+	BENCHBOX_TEST_TIER=t3 uv run --frozen -- python -m scripts.changed_slow_tests "$$base"
+
 .PHONY: test-slow
 test-slow:
 	BENCHBOX_TEST_TIER=t3 uv run -- python -m pytest -m "slow and not (stress or live_integration)" -n 0 --tb=short -v --timeout=1200

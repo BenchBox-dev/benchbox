@@ -7,9 +7,15 @@ from pathlib import Path
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, unwrap
+from benchbox.core.tpcdi.database_hooks import (
+    FILENAME_COLUMN,
+    DatabaseAPIHooks,
+    bind_named_parameters,
+    sql_literal,
+    unwrap,
+)
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE, profile_for
-from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks, bind_named_parameters, sql_literal
+from benchbox.platforms.mysql_wire_tpcdi import MySqlWireTPCDIHooks
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -87,7 +93,7 @@ class DatabendTPCDIHooks(DatabaseAPIHooks):
         return adapter.open_session()
 
     def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
-        bound = bind_named_parameters(sql, parameters) if parameters else sql
+        bound = bind_named_parameters(sql, parameters, backslash_escapes=True) if parameters else sql
         return _Rows(row.values() for row in raw.query_iter(bound))
 
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:

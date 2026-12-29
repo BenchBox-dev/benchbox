@@ -1372,7 +1372,7 @@ def run_broken_matrix(
         "disagreements": disagreements,
         "pieces": report,
         "unexercised": unexercised,
-        "complete": not disagreements,
+        "complete": not disagreements and not missing_targets,
         "skipped_cases": skipped,
         "missing_targets": missing_targets,
         "preexisting_failures": [

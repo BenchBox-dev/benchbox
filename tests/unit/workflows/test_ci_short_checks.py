@@ -130,4 +130,4 @@ def test_copy_guard_runs_on_every_pull_request_whatever_the_path_filter_decides(
     for forbidden in ("uv ", "pytest", "pip ", "pip3"):
         assert forbidden not in run
     assert "UV_PYTHON" not in steps["copy-guard"].get("env", {})
-    assert steps["copy-guard"]["env"]["BASE_REF"] == "${{ github.event.pull_request.base.sha }}"
+    assert steps["copy-guard"]["env"]["BASE_REF"] == "${{ steps.merge-base.outputs.sha }}"

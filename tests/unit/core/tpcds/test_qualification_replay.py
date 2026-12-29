@@ -260,11 +260,24 @@ def test_an_exact_pair_moves_when_a_tolerance_only_row_needs_it():
     assert not reference.matches([(1.0 - 9e-11,), (1.0 - 9e-11,)])
 
 
-def test_nearly_equal_sort_keys_do_not_chain_into_one_tie():
-    ranked = [("a", 1.0), ("b", 1.0 + 8e-11), ("c", 1.0 + 1.6e-10)]
-    reference = Reference([("a",)], ranked, 1)
-    assert reference.matches([("b",)])
-    assert not reference.matches([("c",)])
+@pytest.mark.parametrize(
+    ("boundary", "other", "tied"),
+    [
+        ("1.0::DOUBLE", "1.00000000005::DOUBLE", False),
+        ("-100000000000000.0::DOUBLE", "-99999999999999.984375::DOUBLE", False),
+        ("123456789012345678.01::DECIMAL(38,2)", "123456789012345678.02::DECIMAL(38,2)", False),
+        ("2.5::DOUBLE", "2.5::DOUBLE", True),
+        ("NULL::DOUBLE", "NULL::DOUBLE", True),
+    ],
+    ids=["near", "one_float_step", "large_decimal", "equal", "null"],
+)
+@pytest.mark.parametrize("term", ["k", "-k DESC"])
+def test_only_rows_the_database_ranks_equal_can_replace_each_other(boundary, other, tied, term):
+    values = f"(VALUES ({boundary}, 'a'), ({other}, 'b')) AS t(k, name)"
+    with duckdb.connect() as connection:
+        _, _, reference = _reference(connection, f"SELECT k, name FROM {values} ORDER BY {term} LIMIT 1")
+        rows = connection.execute(f"SELECT k, name FROM {values} ORDER BY name").fetchall()
+    assert [reference.matches([row]) for row in rows] == [True, tied]
 
 
 def test_order_terms_outside_the_output_fail_closed():

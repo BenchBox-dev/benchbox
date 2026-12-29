@@ -13,7 +13,6 @@ import shutil
 import sys
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -33,7 +32,7 @@ from benchbox.core.dataframe.tuning.write_config import (
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
 from benchbox.utils.compression import CompressionError, CompressionManager
-from benchbox.utils.datagen_manifest import file_sha256, read_source_manifest, recorded_sha256
+from benchbox.utils.datagen_manifest import read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
@@ -43,6 +42,7 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
+from benchbox.utils.source_files import refuse_repeated_sources
 
 if TYPE_CHECKING:
     from benchbox.core.tpch.schema import Table
@@ -585,48 +585,12 @@ class DataCache:
         cache_path = self.get_cache_path(benchmark, scale_factor, format)
         return cache_path / "_manifest.json"
 
-    def has_cached_data(
+    def get_cached_files(
         self,
         benchmark: str,
         scale_factor: float,
         format: DataFormat,
         source_hash: str | None = None,
-    ) -> bool:
-        manifest_path = self.get_manifest_path(benchmark, scale_factor, format)
-
-        if not manifest_path.exists():
-            return False
-
-        try:
-            with open(manifest_path, encoding="utf-8") as f:
-                manifest = CacheManifest.from_dict(json.load(f))
-
-            if source_hash and manifest.source_hash != source_hash:
-                logger.debug(f"Cache hash mismatch: {manifest.source_hash} != {source_hash}")
-                return False
-
-            cache_dir = manifest_path.parent
-            for _table_name, table_info in manifest.tables.items():
-                if "files" in table_info:
-                    for file_name in table_info["files"]:
-                        file_path = cache_dir / file_name
-                        if not file_path.exists():
-                            logger.debug(f"Cache file missing: {file_path}")
-                            return False
-                else:
-                    file_path = cache_dir / table_info["file"]
-                    if not file_path.exists():
-                        logger.debug(f"Cache file missing: {file_path}")
-                        return False
-
-            return True
-
-        except (json.JSONDecodeError, KeyError) as e:
-            logger.debug(f"Invalid cache manifest: {e}")
-            return False
-
-    def get_cached_files(
-        self, benchmark: str, scale_factor: float, format: DataFormat
     ) -> dict[str, Path | list[Path]] | None:
         manifest_path = self.get_manifest_path(benchmark, scale_factor, format)
 
@@ -637,16 +601,25 @@ class DataCache:
             with open(manifest_path, encoding="utf-8") as f:
                 manifest = CacheManifest.from_dict(json.load(f))
 
+            if source_hash and manifest.source_hash != source_hash:
+                logger.debug(f"Cache hash mismatch: {manifest.source_hash} != {source_hash}")
+                return None
+
             cache_dir = manifest_path.parent
             resolved: dict[str, Path | list[Path]] = {}
             for table_name, table_info in manifest.tables.items():
-                if "files" in table_info:
-                    resolved[table_name] = [cache_dir / file_name for file_name in table_info["files"]]
-                else:
-                    resolved[table_name] = cache_dir / table_info["file"]
+                sharded = "files" in table_info
+                names = table_info["files"] if sharded else [table_info["file"]]
+                paths = [cache_dir / file_name for file_name in names]
+                missing = next((path for path in paths if not path.exists()), None)
+                if missing is not None:
+                    logger.debug(f"Cache file missing: {missing}")
+                    return None
+                resolved[table_name] = paths if sharded else paths[0]
             return resolved
 
-        except (json.JSONDecodeError, KeyError):
+        except (json.JSONDecodeError, KeyError) as e:
+            logger.debug(f"Invalid cache manifest: {e}")
             return None
 
     def save_manifest(
@@ -715,40 +688,42 @@ class DataCache:
         return removed
 
 
-def _recorded_digests(manifest: dict[str, Any]) -> dict[str, str]:
-    recorded: dict[str, str] = {}
+def _recorded_entries(manifest: dict[str, Any]) -> dict[str, tuple[str, int | None]]:
+    recorded: dict[str, tuple[str, int | None]] = {}
     for table in (manifest.get("tables") or {}).values():
         groups = [table] if isinstance(table, list) else (table.get("formats") or {}).values()
         for entries in groups:
             for entry in entries:
                 digest = recorded_sha256(entry) if isinstance(entry, dict) else None
                 if digest is not None:
-                    recorded[str(entry.get("path"))] = digest
+                    recorded[str(entry.get("path"))] = (digest, entry.get("size_bytes"))
     return recorded
 
 
-def _compute_source_hash(source_dir: Path, tables: dict[str, Path | list[Path]]) -> str | None:
-    recorded = _recorded_digests(read_source_manifest(source_dir))
+def _compute_source_fingerprint(
+    source_dir: Path, tables: dict[str, Path | list[Path]], manifest: dict[str, Any] | None = None
+) -> str | None:
+    recorded = _recorded_entries(read_source_manifest(source_dir) if manifest is None else manifest)
     root = source_dir.resolve()
-    entries: list[tuple[str, str, Path, str]] = []
+    fingerprint = hashlib.sha256()
+    changed: list[str] = []
     for table_name in sorted(tables):
         paths = tables[table_name]
         for file_path in paths if isinstance(paths, list) else [paths]:
             try:
-                relative = file_path.resolve().relative_to(root).as_posix()
-            except ValueError:
+                stat = file_path.stat()
+            except FileNotFoundError:
                 return None
-            digest = recorded.get(relative)
-            if digest is None or not file_path.is_file():
-                return None
-            entries.append((table_name, relative, file_path, digest))
-    with ThreadPoolExecutor(max_workers=min(8, len(entries) or 1)) as pool:
-        actual = list(pool.map(file_sha256, (entry[2] for entry in entries)))
-    changed = [entry[1] for entry, digest in zip(entries, actual, strict=True) if digest != entry[3]]
+            resolved = file_path.resolve()
+            relative = resolved.relative_to(root).as_posix() if resolved.is_relative_to(root) else str(resolved)
+            digest, size = recorded.get(relative, ("", None))
+            if size is not None and size != stat.st_size:
+                changed.append(relative)
+            fields = (table_name, str(file_path.absolute()), str(resolved), stat.st_size, stat.st_mtime_ns, digest)
+            fingerprint.update(json.dumps(fields).encode())
     if changed:
         raise ValueError(f"Source files changed since generation: {changed}")
-    parts = [f"{table}:{relative}:{digest}" for table, relative, _, digest in entries]
-    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:12]
+    return fingerprint.hexdigest()[:12]
 
 
 def _prepared_file_name(table_name: str, base_name: str, source: Path) -> str:
@@ -760,7 +735,7 @@ def _parquet_source_entry(source: Path) -> dict[str, Any]:
     import pyarrow.dataset as ds
 
     rows = ds.dataset(source, format="parquet").count_rows()
-    return {"file": source.name, "row_count": rows, "source": source.name}
+    return {"file": str(source.absolute()), "row_count": rows, "source": source.name}
 
 
 def _supported_write_layout(write_config: DataFrameWriteConfiguration | None) -> DataFrameWriteConfiguration | None:
@@ -850,6 +825,7 @@ class DataFrameDataLoader:
         source_files = self._filter_source_files_for_benchmark(benchmark, source_files)
         if not source_files:
             raise ValueError("No source data files found")
+        refuse_repeated_sources(source_files)
 
         effective_write_config = _supported_write_layout(write_config or self.write_config)
         self.applied_write_layout = None
@@ -871,32 +847,25 @@ class DataFrameDataLoader:
 
         first_entry = next(iter(source_files.values()))
         first_path = first_entry[0] if isinstance(first_entry, list) else first_entry
-        source_digest_hash = _compute_source_hash(
-            data_dir or Path(first_path).parent,
-            source_files,
-        )
-        source_hash = source_digest_hash or f"undigested-{uuid.uuid4().hex[:12]}"
-        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
+        source_dir = data_dir or Path(first_path).parent
+        recorded = read_source_manifest(source_dir)
+        source_fingerprint = _compute_source_fingerprint(source_dir, source_files, recorded)
+        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files), recorded or None)
         dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
         dialect_key = "|".join(
             f"{table}:{dialects[table].delimiter}:{dialects[table].has_header}:"
             f"{dialects[table].null_marker}:{dialects[table].normalize_booleans}"
             for table in sorted(dialects)
         )
+        source_hash = source_fingerprint or f"unfingerprinted-{uuid.uuid4().hex[:12]}"
         source_hash = hashlib.md5(f"{source_hash}:{dialect_key}".encode()).hexdigest()[:12]
 
         if layout_requested:
-            import json
-
             config_str = json.dumps(effective_write_config.to_dict(), sort_keys=True)
             source_hash = hashlib.md5(f"{source_hash}:{config_str}".encode()).hexdigest()[:12]
 
-        if (
-            source_digest_hash
-            and not self.force_regenerate
-            and self.cache.has_cached_data(benchmark_name, scale_factor, target_format, source_hash)
-        ):
-            cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format)
+        if source_fingerprint and not self.force_regenerate:
+            cached = self.cache.get_cached_files(benchmark_name, scale_factor, target_format, source_hash)
             if cached:
                 logger.info(f"Using cached {target_format.value} data")
                 if layout_requested:
@@ -908,11 +877,11 @@ class DataFrameDataLoader:
             benchmark_name=benchmark_name,
             scale_factor=scale_factor,
             source_files=source_files,
-            source_format=source_format,
             target_format=target_format,
             source_hash=source_hash,
             write_config=effective_write_config,
-            data_dir=data_dir,
+            table_metadata_hints=table_metadata_hints,
+            dialects=dialects,
         )
         if layout_requested:
             self.applied_write_layout = effective_write_config
@@ -1030,18 +999,13 @@ class DataFrameDataLoader:
         return files
 
     def _detect_source_format(self, source_files: dict[str, Path | list[Path]]) -> DataFormat:
-        for path in source_files.values():
-            paths = path if isinstance(path, list) else [path]
-            for entry in paths:
-                format_type = detect_data_format(entry)
-                if format_type == "parquet":
-                    return DataFormat.PARQUET
-                if format_type == "tbl":
-                    return DataFormat.CSV
-                stripped_suffix = strip_compression_suffix(entry).suffix.lower()
-                if stripped_suffix == ".arrow":
-                    return DataFormat.ARROW
-
+        entries = [
+            entry for paths in source_files.values() for entry in (paths if isinstance(paths, list) else [paths])
+        ]
+        if entries and all(detect_data_format(entry) == "parquet" for entry in entries):
+            return DataFormat.PARQUET
+        if entries and all(strip_compression_suffix(entry).suffix.lower() == ".arrow" for entry in entries):
+            return DataFormat.ARROW
         return DataFormat.CSV
 
     def _convert_data(
@@ -1050,11 +1014,11 @@ class DataFrameDataLoader:
         benchmark_name: str,
         scale_factor: float,
         source_files: dict[str, Path | list[Path]],
-        source_format: DataFormat,
         target_format: DataFormat,
         source_hash: str,
+        table_metadata_hints: dict[str, dict[str, Any]],
+        dialects: dict[str, CsvDialect],
         write_config: DataFrameWriteConfiguration | None = None,
-        data_dir: Path | None = None,
     ) -> dict[str, Path | list[Path]]:
         if target_format != DataFormat.PARQUET:
             logger.warning(f"Conversion to {target_format.value} not supported, using source")
@@ -1077,8 +1041,6 @@ class DataFrameDataLoader:
         declared = {table.casefold(): columns for table, columns in get_benchmark_schema_columns(benchmark).items()}
         schema_info = self._get_schema_info(benchmark)
         pyarrow_types = self._get_pyarrow_types(benchmark)
-        table_metadata_hints = self._read_manifest_dialect_hints(data_dir, list(source_files))
-        dialects = self._resolve_table_dialects(benchmark, source_files, table_metadata_hints)
 
         converted_files: dict[str, Path | list[Path]] = {}
         table_metadata: dict[str, dict[str, Any]] = {}
@@ -1251,13 +1213,15 @@ class DataFrameDataLoader:
         )
 
     @staticmethod
-    def _read_manifest_dialect_hints(data_dir: Path | None, table_names: list[str]) -> dict[str, dict[str, Any]]:
+    def _read_manifest_dialect_hints(
+        data_dir: Path | None, table_names: list[str], manifest: dict[str, Any] | None = None
+    ) -> dict[str, dict[str, Any]]:
         if data_dir is None or not table_names:
             return {}
         from benchbox.platforms.base.data_loading import ManifestFileSource
 
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
-        return ManifestFileSource().read_table_metadata_hints(manifest_path, table_names)
+        return ManifestFileSource().read_table_metadata_hints(manifest_path, table_names, manifest)
 
     def _resolve_table_dialects(
         self,

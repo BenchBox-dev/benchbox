@@ -7,7 +7,6 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -462,8 +461,6 @@ class SQLiteAdapter(PlatformAdapter):
         db_path = self.get_database_path(**connection_config)
         self.log_very_verbose(f"SQLite database path: {db_path}")
 
-        sqlite3.register_adapter(Decimal, float)
-
         conn = self._open_connection(db_path)
 
         optimizations_applied = [
@@ -647,15 +644,22 @@ class SQLiteAdapter(PlatformAdapter):
     def _build_ctas_sort_sql(self, table_name: str, sort_columns: list[TuningColumn]) -> str | None:
         return None
 
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        from .base.validation import SchemaValidator
+
+        cursor = connection.cursor()
+        cursor.execute(
+            "SELECT type, name FROM sqlite_master "
+            "WHERE type IN ('view', 'trigger') AND name NOT LIKE 'sqlite!_%' ESCAPE '!'"
+        )
+        objects = cursor.fetchall()
+        views = SchemaValidator(self, {}).unrelated_tables({name.lower() for kind, name in objects if kind == "view"})
+        return [f"{kind} {name}" for kind, name in objects if kind == "trigger" or name.lower() in views]
+
     def _get_existing_tables(self, connection) -> list[str]:
-        try:
-            cursor = connection.cursor()
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            result = cursor.fetchall()
-            return [row[0].lower() for row in result]
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+        cursor = connection.cursor()
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite!_%' ESCAPE '!'")
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         if benchmark_type == "olap":

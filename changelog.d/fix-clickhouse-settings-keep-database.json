@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Changing only clickhouse_settings or clickhouse_query_settings in a tuning file no longer drops and reloads the ClickHouse database: BenchBox applies both after the data is loaded, so it now reuses the loaded tables. A database that an earlier version loaded with either setting is reloaded once."
+    }
+  ]
+}

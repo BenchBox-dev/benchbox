@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Public results now withhold engine error messages when query plan capture fails. Private results keep the original diagnostics."
+    }
+  ]
+}

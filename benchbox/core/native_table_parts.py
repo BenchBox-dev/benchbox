@@ -61,15 +61,15 @@ def check_staged_file(entry: Mapping[str, Any]) -> None:
         raise PartSetError(f"Invalid table, owner or boundary for {entry['file']}")
 
 
-def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any]) -> bool:
+def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any], *, hash_contents: bool = True) -> bool:
     path = output_dir / entry["file"]
     try:
         text = path.with_name("receipt.json").read_bytes()
         receipt = json.loads(text)
         (recorded,) = receipt["files"]
         fresh = (
-            recorded["modified_ns"] == path.stat().st_mtime_ns
-            and recorded["sha256"] == entry["sha256"]
+            recorded["sha256"] == entry["sha256"]
+            and (not hash_contents or recorded["modified_ns"] == path.stat().st_mtime_ns)
             and path.with_name(".receipt-sha256").read_text(encoding="ascii") == hashlib.sha256(text).hexdigest()
             and (output_dir / entry["table"] / ".benchbox-owner")
             .read_text(encoding="utf-8")
@@ -77,7 +77,7 @@ def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any]) -> bool:
         )
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    return fresh and matches_digest(path, entry["bytes"], entry["sha256"])
+    return fresh and (not hash_contents or matches_digest(path, entry["bytes"], entry["sha256"]))
 
 
 def stage_table_part(

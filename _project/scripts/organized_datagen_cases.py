@@ -3,12 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from benchbox.core.data_organization.config import DataOrganizationConfig, SortColumn
-from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, VECTOR_TABLES
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS, build_library_layout
+from scripts.datagen_wheel_limits import LINUX, MAC, ORGANIZED_BASE_LIMITS
 
 CODEC = "zstd"
 ORGANIZED_FACTOR = 2
 SCALES = (1.0, 10.0)
-HOSTS = ("macos-arm64", "linux-x86_64")
+HOSTS = (MAC, LINUX)
 
 
 @dataclass(frozen=True)
@@ -53,22 +54,14 @@ class Case:
         )
 
     def layout_spec(self) -> dict:
-        spec: dict = {"version": 1}
-        if self.table not in VECTOR_TABLES:
-            spec["parquet"] = {"row_group_rows": PARQUET_ROW_GROUP_ROWS}
+        layout = build_library_layout(self.config(), [self.table])[self.table]
         if self.partition:
-            spec["partition_by"] = [{"column": name, "transform": "identity"} for name in self.partition]
-            spec["hive_partitioning"] = True
-            spec["drop_partition_columns"] = True
-        if self.sort:
-            spec["sort"] = [{"column": name, "direction": "asc", "nulls": "last"} for name in self.sort]
+            del layout["max_partitions"]
+            layout["partition_by"] = [{"column": name, "transform": "identity"} for name in self.partition]
+            layout["drop_partition_columns"] = True
         if self.cluster:
-            spec["clustering"] = {
-                "method": "zorder" if self.mode == "z_order" else "hilbert",
-                "columns": list(self.cluster),
-                "bits_per_column": 64,
-            }
-        return spec
+            layout["clustering"]["bits_per_column"] = 64
+        return {"version": 1, **layout}
 
 
 CASES: dict[str, Case] = {
@@ -124,29 +117,7 @@ CASES: dict[str, Case] = {
     ),
 }
 
-_MAC, _LINUX = HOSTS
-_TPC_MAC = {1.0: (4.0, 1536), 10.0: (40.0, 2048)}
-_TPC_LINUX = {1.0: (5.0, 1536), 10.0: (40.0, 2048)}
-_DS_MAC = {1.0: (4.0, 1024), 10.0: (40.0, 2048)}
-_DS_LINUX = {1.0: (5.0, 1024), 10.0: (40.0, 2048)}
-_SMALL = {1.0: (6.0, 512), 10.0: (60.0, 1024)}
-_VECTOR_LINUX = {1.0: (8.0, 512), 10.0: (80.0, 1024)}
-_SKEW = {1.0: (10.0, 1536), 10.0: (100.0, 2048)}
-_GRAPH = {1.0: (10.0, 512), 10.0: (100.0, 1024)}
-
-PLAIN_BUDGETS: dict[str, dict[str, dict[float, tuple[float, int]]]] = {
-    "tpch": {_MAC: _TPC_MAC, _LINUX: _TPC_LINUX},
-    "tpcds": {_MAC: _DS_MAC, _LINUX: _DS_LINUX},
-    "ssb": {_MAC: _SMALL, _LINUX: _SMALL},
-    "tpch_skew": {_MAC: _SKEW, _LINUX: _SKEW},
-    "h2odb": {_MAC: _SMALL, _LINUX: _SMALL},
-    "vector_search": {_MAC: _SMALL, _LINUX: _VECTOR_LINUX},
-    "coffeeshop": {_MAC: _SMALL, _LINUX: _SMALL},
-    "clickbench": {_MAC: _SMALL, _LINUX: _SMALL},
-    "joinorder_synthetic": {_MAC: _GRAPH, _LINUX: _GRAPH},
-    "amplab": {_MAC: _GRAPH, _LINUX: _GRAPH},
-    "tsbs_devops": {_MAC: _SMALL, _LINUX: _SMALL},
-}
+PLAIN_BUDGETS = ORGANIZED_BASE_LIMITS
 
 
 def organized_budget(case: str, scale: float, host: str | None) -> tuple[float, int] | None:

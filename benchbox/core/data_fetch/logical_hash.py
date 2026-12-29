@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from benchbox.utils.duckdb_paths import duckdb_path_literal
+
 LOGICAL_CONTENT_VERSION = "joinorder-logical-content-v1"
 
 _INTEGER_POSTGRES_TYPES = frozenset({"smallint", "integer", "bigint", "int", "int2", "int4", "int8"})
@@ -37,10 +39,6 @@ def quote_ident(identifier: str) -> str:
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", identifier):
         raise ValueError(f"Unsafe SQL identifier: {identifier!r}")
     return '"' + identifier.replace('"', '""') + '"'
-
-
-def duckdb_literal(value: str | Path) -> str:
-    return "'" + str(value).replace("'", "''") + "'"
 
 
 def update_sized_hash_part(hasher: Any, tag: str, payload: bytes) -> None:
@@ -90,7 +88,7 @@ def logical_table_hash_from_parquet(
     update_sized_hash_part(hasher, "T", table.encode("utf-8"))
     select_list = ", ".join(quote_ident(column.name) for column in columns)
     cursor = con.execute(
-        f"SELECT {select_list} FROM read_parquet({duckdb_literal(parquet_path)}, hive_partitioning=false) ORDER BY {quote_ident('id')}"
+        f"SELECT {select_list} FROM read_parquet({duckdb_path_literal(parquet_path)}, hive_partitioning=false) ORDER BY {quote_ident('id')}"
     )
     row_count = 0
     while True:

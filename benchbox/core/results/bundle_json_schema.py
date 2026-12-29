@@ -29,8 +29,10 @@ from benchbox.core.results.query_status import (
 )
 from benchbox.core.results.query_workload_policy import (
     VECTOR_SEARCH_POSTGRESQL_BACKEND,
+    VECTOR_SEARCH_Q5_DUCKDB_PATTERN,
     VECTOR_SEARCH_Q5_PGVECTOR_PATTERN,
     VECTOR_SEARCH_Q5_QUERY_ID,
+    VECTOR_SEARCH_Q5_REVISION_HNSW,
     VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW,
 )
 from benchbox.core.results.schema import SchemaV2Validator
@@ -72,6 +74,7 @@ from benchbox.core.results.timing_fields import (
 )
 from benchbox.core.results.vector_search_evidence import (
     DUCKDB_OPERATOR,
+    DUCKDB_PLATFORM_NAME,
     POSTGRESQL_INDEX_METHOD,
     POSTGRESQL_INDEX_OPCLASS,
     POSTGRESQL_OPERATOR,
@@ -416,8 +419,16 @@ def _vector_search_version_gates() -> list[dict[str, Any]]:
     return _unsupported_gate(supports_vector_search_metrics, forbidden)
 
 
-def _q5_revision(rule: dict[str, Any]) -> dict[str, Any]:
-    return _requires("benchmark", _requires("query_revisions", _requires(VECTOR_SEARCH_Q5_QUERY_ID, rule)))
+def _q5_revision(rule: dict[str, Any], *, optional: bool = False) -> dict[str, Any]:
+    revisions = {"type": "object", **_requires(VECTOR_SEARCH_Q5_QUERY_ID, rule)}
+    if optional:
+        return _requires("benchmark", {"properties": {"query_revisions": revisions}})
+    return _requires("benchmark", _requires("query_revisions", revisions))
+
+
+def _vector_platform(name: str) -> dict[str, Any]:
+    pattern = "".join(f"[{c.upper()}{c}]" for c in name)
+    return _requires("platform", _requires("name", {"type": "string", "pattern": rf"^\s*{pattern}\s*$"}))
 
 
 def _vector_search_pair_gates() -> list[dict[str, Any]]:
@@ -444,8 +455,8 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
         "properties": {"benchmark": {"required": ["vector_search"]}},
         "required": ["benchmark"],
     }
-    postgresql_platform = "".join(f"[{c.upper()}{c}]" for c in POSTGRESQL_PLATFORM_NAME)
-    on_postgres = {"properties": {"platform": {"properties": {"name": {"pattern": f"^{postgresql_platform}$"}}}}}
+    duckdb_evidence = {"allOf": [has_vector_block, {"not": has_backend}]}
+    duckdb_revision = _q5_revision({"type": "string", "pattern": VECTOR_SEARCH_Q5_DUCKDB_PATTERN}, optional=True)
     return [
         *_unsupported_gate(supports_vector_recall_cohort, {"not": {"anyOf": [has_backend, has_cohort]}}),
         {
@@ -462,11 +473,12 @@ def _vector_search_pair_gates() -> list[dict[str, Any]]:
             supports_hnsw_settings_revision,
             {"if": has_backend, "then": _q5_revision({"const": VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW})},
         ),
-        {"if": has_backend, "then": {"allOf": [has_pgvector_revision, on_postgres]}},
-        {
-            "if": {"allOf": [has_vector_block, {"not": has_backend}]},
-            "then": {"not": {"anyOf": [has_pgvector_revision, on_postgres]}},
-        },
+        *_unsupported_gate(
+            supports_hnsw_settings_revision,
+            {"if": duckdb_evidence, "then": _q5_revision({"const": VECTOR_SEARCH_Q5_REVISION_HNSW}, optional=True)},
+        ),
+        {"if": has_backend, "then": {"allOf": [has_pgvector_revision, _vector_platform(POSTGRESQL_PLATFORM_NAME)]}},
+        {"if": duckdb_evidence, "then": {"allOf": [duckdb_revision, _vector_platform(DUCKDB_PLATFORM_NAME)]}},
     ]
 
 

@@ -13,9 +13,15 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from benchbox.core.query_plans.insights import compute_complexity_score
-from benchbox.core.query_plans.visualization import render_plan
+from benchbox.core.query_plans.visualization import VisualizationOptions, render_plan
 from benchbox.core.results import analytics as _core_analytics
-from benchbox.core.results.loader import _index_plan_entries, _parse_saved_polars_plan
+from benchbox.core.results.loader import (
+    _index_plan_entries,
+    _parse_saved_polars_plan,
+    load_plans_companion,
+    plan_entry_for_execution,
+)
+from benchbox.core.results.plan_diagnostics import describe_plan_failures, plan_failures
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import QueryPlanDAG
 from benchbox.mcp.errors import ErrorCode, make_error, make_not_found_error
@@ -219,13 +225,6 @@ def _find_query_execution(data: dict[str, Any], normalized_id: str) -> dict | No
     )
 
 
-def _resolve_plans_path(file_path: Path) -> Path | None:
-    plans_path = file_path.with_suffix("").with_suffix(".plans.json")
-    if not plans_path.exists():
-        plans_path = Path(str(file_path).replace(".json", ".plans.json"))
-    return plans_path if plans_path.exists() else None
-
-
 def _rehydrate_plan(query_plan: dict, query_id: str) -> QueryPlanDAG:
     parsed = _parse_saved_polars_plan(query_plan, query_id)
     return parsed if parsed is not None else QueryPlanDAG.from_dict(query_plan, verify_fingerprint=False)
@@ -249,7 +248,9 @@ def _summarize_plan(plan: QueryPlanDAG) -> dict[str, Any]:
     return summary
 
 
-def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: str, runtime_ms: Any) -> dict[str, Any]:
+def _format_plan_response(
+    query_plan: dict, format_lower: str, normalized_id: str, runtime_ms: Any, platform: str | None = None
+) -> dict[str, Any]:
     response: dict[str, Any] = {
         "status": "success",
         "query_id": normalized_id,
@@ -265,7 +266,7 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
         if format_lower == "summary":
             response["summary"] = _summarize_plan(plan)
         else:
-            tree = render_plan(plan)
+            tree = render_plan(plan, VisualizationOptions(source_platform=platform))
             if plan.truncated_at_depth is not None:
                 tree += (
                     f"\n\n[plan truncated at depth {plan.truncated_at_depth}: "
@@ -284,6 +285,32 @@ def _format_plan_response(query_plan: dict, format_lower: str, normalized_id: st
     return response
 
 
+def _requested_rows(
+    data: dict[str, Any], normalized_id: str, stream: str | None, test_type: str | None
+) -> list[dict[str, Any]]:
+    base_type, _, run = (test_type or "").lower().partition(":")
+    return [
+        row
+        for row in data.get("queries", [])
+        if normalize_query_id(row.get("id", "")) == normalized_id
+        and (stream is None or str(row.get("stream", 0)) == stream)
+        and (not base_type or str(row.get("test_type") or base_type).lower() == base_type)
+        and (not run or str(row.get("run") or 1) == run)
+    ]
+
+
+def _failed_plan_response(
+    normalized_id: str, query_info: dict[str, Any], failures: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "status": "no_plan",
+        "query_id": normalized_id,
+        "message": f"No query plan for this query: {describe_plan_failures(failures)}",
+        "capture_failures": failures,
+        "query_info": query_info,
+    }
+
+
 def _split_variant_key(key: str) -> tuple[str, str | None, int | None]:
     stream_id, sep, rest = key.partition(":")
     test_type, run_sep, _ = rest.partition(":")
@@ -298,18 +325,15 @@ def _variant_test_types(data: dict[str, Any], normalized_id: str, key_stream: st
     }
 
 
-def _find_variant_execution(
-    data: dict[str, Any], normalized_id: str, key_stream: str, key_test_type: str | None, key_run: int | None
-) -> dict | None:
-    rows = [
-        q
-        for q in data.get("queries", [])
-        if normalize_query_id(q.get("id", "")) == normalized_id
-        and str(q.get("stream", 0)) == key_stream
-        and (not key_test_type or str(q.get("test_type", "")).lower() == key_test_type.lower())
-        and (q.get("run") == 2) == (key_run == 2)
-    ]
-    return _prefer_measurement(rows)
+def _plan_runtime_ms(
+    data: dict[str, Any], plan_entries: dict[str, Any], plan_entry: dict[str, Any], default: Any
+) -> Any:
+    row = _prefer_measurement(
+        [q for q in data.get("queries", []) if plan_entry_for_execution(plan_entries, q) is plan_entry]
+    )
+    if row is not None:
+        return row.get("ms")
+    return default if plan_entry.get("iteration") is None else None
 
 
 def _select_plan_variant(
@@ -369,10 +393,16 @@ def _get_query_plan_impl(
             suggestion="Use get_query_details() with a query ID from `details.available`",
         )
 
-    plans_path = _resolve_plans_path(file_path)
+    plans_data, plans_error = load_plans_companion(file_path, data)
     query_info = {"runtime_ms": query_exec.get("ms"), "status": query_exec.get("status")}
 
-    if plans_path is None:
+    if plans_error:
+        return make_error(
+            ErrorCode.RESOURCE_INVALID_FORMAT,
+            f"Plans companion could not be loaded: {plans_error}",
+            details={"file": result_file, "plans_load_error": plans_error},
+        )
+    if plans_data is None:
         return {
             "status": "no_plan",
             "query_id": normalized_id,
@@ -381,20 +411,20 @@ def _get_query_plan_impl(
             "query_info": query_info,
         }
 
-    with open(plans_path, encoding="utf-8") as plans_handle:
-        plans_data = json.load(plans_handle)
-
     stream_filter = None if stream is None else str(stream)
-    runtime_ms = query_exec.get("ms")
-    query_plan_entry = _index_plan_entries(plans_data).get(normalized_id)
+    plan_entries = _index_plan_entries(plans_data)
+    rows = _requested_rows(data, normalized_id, stream_filter, test_type)
+    failures = plan_failures(
+        plans_data.get("errors") or [],
+        normalized_id,
+        [row for row in rows if plan_entry_for_execution(plan_entries, row) is None],
+    )
+    query_plan_entry = plan_entries.get(normalized_id)
     run_variants: list[str] = []
     if query_plan_entry is not None and "plan" not in query_plan_entry:
         bucket = query_plan_entry
         query_plan_entry, matches = _select_plan_variant(bucket, stream_filter, test_type, data, normalized_id)
         if query_plan_entry is not None:
-            variant_exec = _find_variant_execution(data, normalized_id, *_split_variant_key(matches[0]))
-            if variant_exec is not None:
-                runtime_ms = variant_exec.get("ms")
             run_variants = _later_run_variants(bucket, matches[0])
         if query_plan_entry is None and matches:
             return make_error(
@@ -404,12 +434,16 @@ def _get_query_plan_impl(
                 suggestion="Pass stream and/or test_type matching one of `details.available_variants` (format 'stream', 'stream:test_type' or, for a second run, 'stream:test_type:2')",
             )
         if query_plan_entry is None and (stream_filter is not None or test_type is not None):
+            if failures:
+                return _failed_plan_response(normalized_id, query_info, failures)
             return make_not_found_error(
                 "query plan variant",
                 f"{normalized_id} (stream={stream_filter}, test_type={test_type})",
                 available=sorted(bucket),
                 suggestion="Use a stream/test_type matching one of `details.available`",
             )
+    if failures and not any(plan_entry_for_execution(plan_entries, row) is query_plan_entry for row in rows):
+        return _failed_plan_response(normalized_id, query_info, failures)
     if not query_plan_entry or "plan" not in query_plan_entry:
         return {
             "status": "no_plan",
@@ -418,7 +452,15 @@ def _get_query_plan_impl(
             "query_info": query_info,
         }
 
-    response = _format_plan_response(query_plan_entry["plan"], format_lower, normalized_id, runtime_ms)
+    runtime_ms = _plan_runtime_ms(data, plan_entries, query_plan_entry, query_exec.get("ms"))
+    platform = data.get("platform")
+    response = _format_plan_response(
+        query_plan_entry["plan"],
+        format_lower,
+        normalized_id,
+        runtime_ms,
+        platform.get("name") if isinstance(platform, dict) else platform,
+    )
     if run_variants and response.get("status") == "success":
         response["available_variants"] = run_variants
     return response

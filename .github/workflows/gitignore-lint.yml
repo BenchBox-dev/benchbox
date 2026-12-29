@@ -20,6 +20,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
         with:
@@ -27,7 +31,7 @@ jobs:
 
       - name: Detect newly-ignored tracked paths
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           uv run --no-project --no-cache -- python - <<'PY'

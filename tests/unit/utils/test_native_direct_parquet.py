@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pyarrow.parquet as pq
@@ -17,7 +18,7 @@ from benchbox.core.runner.runner import _cached_format_unusable, _ensure_data_ge
 from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.platforms.duckdb import DuckDBAdapter
-from benchbox.utils import datagen_manifest, native_datagen
+from benchbox.utils import datagen_manifest, native_datagen, organized_publication
 from benchbox.utils.datagen_backend import BoundDatagenBackend, DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME
 from benchbox.utils.format_converters import ConversionOptions
@@ -96,7 +97,11 @@ class _LibraryCalls:
 
 
 def _data_files(directory: Path) -> set[Path]:
-    return {path for path in directory.rglob("*") if path.is_file() and path.name != MANIFEST_FILENAME}
+    return {
+        path
+        for path in directory.rglob("*")
+        if path.is_file() and path.name != MANIFEST_FILENAME and path.suffix != ".lock"
+    }
 
 
 @pytest.mark.parametrize("name, scale, options", BENCHMARKS, ids=[case[0] for case in BENCHMARKS])
@@ -188,6 +193,21 @@ def test_source_identity_is_the_same_for_parquet_and_delimited_output(tmp_path: 
 def _row_groups(path: Path) -> list[int]:
     metadata = pq.read_metadata(path)
     return [metadata.row_group(index).num_rows for index in range(metadata.num_row_groups)]
+
+
+def test_sorted_vector_part_layouts_match_their_own_footer(tmp_path: Path) -> None:
+    organization = DataOrganizationConfig(table_configs={"vectors": [SortColumn("category")]}, parts=2)
+    options = {"dimensions": 1536, "data_organization": organization.to_dict()}
+    _generate(_config("vector_search", 0.54, parquet=True, options=options), tmp_path)
+    manifest = _manifest(tmp_path)
+    entries = manifest["tables"]["vectors"]["formats"]["parquet"]
+    assert len(entries) == 2
+    groups = []
+    for entry in entries:
+        sizes = _row_groups(tmp_path / entry["path"])
+        assert entry["metadata"]["row_group_rows"] == sizes
+        groups.extend(sizes)
+    assert manifest["parquet_table_layouts"]["vectors"]["row_group_rows"] == groups
 
 
 def test_vector_search_records_the_physical_row_groups_without_reading_them(
@@ -462,9 +482,12 @@ def test_a_direct_generator_call_replaces_converted_tables(tmp_path: Path) -> No
     assert not _generate(other, tmp_path)[0]
 
 
-@pytest.mark.parametrize("stop_at", ["write_native_tables", "remove_replaced_files"])
+@pytest.mark.parametrize(
+    ("module", "stop_at", "old_table_remains"),
+    [(organized_publication, "remove_replaced_files", True), (native_datagen, "write_native_tables", False)],
+)
 def test_an_interrupted_switch_away_from_converted_tables_recovers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop_at: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, module: ModuleType, stop_at: str, old_table_remains: bool
 ) -> None:
     pytest.importorskip("deltalake")
     parquet = _config("tpch", 0.01, parquet=True)
@@ -475,10 +498,10 @@ def test_an_interrupted_switch_away_from_converted_tables_recovers(
         raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(native_datagen, stop_at, stop)
+        patch.setattr(module, stop_at, stop)
         with pytest.raises(KeyboardInterrupt):
             _generate(parquet, tmp_path)
-    assert (tmp_path / "orders" / "_delta_log").is_dir()
+    assert (tmp_path / "orders" / "_delta_log").is_dir() is old_table_remains
     assert _generate(parquet, tmp_path)[0]
     assert not (tmp_path / "orders").exists()
     assert not (tmp_path / REPLACED_FILES_FILENAME).exists()
@@ -521,18 +544,26 @@ def _convert_without_file_lists(root: Path, table_format: str) -> None:
     for table in manifest["tables"].values():
         for entry in table["formats"][table_format]:
             del entry["metadata"]["directory_files"]
+            (root / entry["path"] / f".benchbox-{table_format}.json").unlink(missing_ok=True)
     (root / MANIFEST_FILENAME).write_text(json.dumps(manifest))
 
 
 @pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
-def test_an_unchanged_conversion_without_a_recorded_file_list_is_replaced(
+def test_an_unverifiable_legacy_conversion_can_be_moved_aside_once(
     tmp_path: Path, table_format: str, module: str
 ) -> None:
     pytest.importorskip(module)
     _convert_without_file_lists(tmp_path, table_format)
-    assert _generate(_config("tpch", 0.01, parquet=True), tmp_path)[0]
+    config = _config("tpch", 0.01, parquet=True)
+    with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+        _generate(config, tmp_path)
+    backup = tmp_path / "saved"
+    backup.mkdir()
+    for table in _manifest(tmp_path)["tables"]:
+        (tmp_path / table).rename(backup / table)
+    assert _generate(config, tmp_path)[0]
     assert (tmp_path / "lineitem.parquet").is_file()
-    assert not (tmp_path / "lineitem").exists()
+    assert (backup / "lineitem").is_dir()
 
 
 @pytest.mark.parametrize("link", [False, True])
@@ -618,6 +649,53 @@ def test_converting_into_another_directory_writes_the_files_there(tmp_path: Path
     assert _convert(source, "parquet", "zstd", output_dir=target)
     assert {path.name for path in target.glob("*.parquet")} == {path.name for path in source.glob("*.parquet")}
     assert (source / MANIFEST_FILENAME).read_bytes() == before
+
+
+def test_repeated_plain_exports_replace_only_prior_parquet_members(tmp_path: Path) -> None:
+    target = tmp_path / "export"
+    source = tmp_path / "source"
+    for parts in (1, 4, 2, 1):
+        options = {"data_organization": {"parts": parts}} if parts > 1 else {}
+        _generate(_config("tpch", 0.01, parquet=False, options=options), source)
+        assert _convert(source, "parquet", output_dir=target)
+        expected = {f"orders.{n}.parquet" for n in range(1, parts + 1)} if parts > 1 else {"orders.parquet"}
+        assert {path.name for path in target.glob("orders*.parquet")} == expected
+        assert sum(pq.read_metadata(target / name).num_rows for name in expected) == 15_000
+        assert list(source.glob("orders.tbl*"))
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders.3.parquet"])
+def test_split_export_refuses_an_unlisted_overlapping_file(tmp_path: Path, name: str) -> None:
+    source, target = tmp_path / "source", tmp_path / "target"
+    target.mkdir()
+    foreign = target / name
+    foreign.write_bytes(b"mine")
+    _generate(_config("tpch", 0.01, parquet=False, options={"data_organization": {"parts": 2}}), source)
+    with pytest.raises(DatagenBackendError, match="manifest does not list"):
+        _convert(source, "parquet", output_dir=target)
+    assert foreign.read_bytes() == b"mine"
+    assert list(target.glob("*.parquet")) == [foreign]
+
+
+def test_changing_codec_preserves_plain_parts_and_their_file_metadata(tmp_path: Path) -> None:
+    options = {"data_organization": {"parts": 2}}
+    _generate(_config("tpch", 0.01, parquet=True, options=options), tmp_path)
+    original = set(tmp_path.glob("*.parquet"))
+    assert tmp_path / "orders.2.parquet" in original
+    assert _convert(tmp_path, "parquet", "snappy")
+    assert set(tmp_path.glob("*.parquet")) == original
+    manifest = _manifest(tmp_path)
+    assert manifest["native_parts"] == 2
+    for entry in manifest["tables"]["orders"]["formats"]["parquet"]:
+        path = tmp_path / entry["path"]
+        footer = pq.read_metadata(path)
+        assert entry["size_bytes"] == path.stat().st_size
+        assert entry["row_count"] == footer.num_rows
+        assert entry["sha256"] == _sha256(path)
+        assert entry["metadata"]["row_groups"] == footer.num_row_groups
+        assert footer.row_group(0).column(0).compression == "SNAPPY"
+    config = _config("tpch", 0.01, parquet=True, codec="snappy", options=options)
+    assert _generate(config, tmp_path) == (False, True)
 
 
 def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:

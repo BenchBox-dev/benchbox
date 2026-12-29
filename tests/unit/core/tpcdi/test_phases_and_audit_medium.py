@@ -61,7 +61,7 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     assert (
         outcome.executed_sql_sha256
         == digest.hexdigest()
-        == pins["executed_sql_sha256_by_platform"][f"{platform}:sql"][-1]
+        == pins["accepted_audit_receipts"][f"{platform}:sql"][-1]["sql_sha256"]
     )
     assert outcome.appendix_sha256 == pins["sql_sha256"] != digest.hexdigest()
     assert outcome.modifications == profile.approved_modifications

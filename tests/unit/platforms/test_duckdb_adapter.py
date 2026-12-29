@@ -10,6 +10,7 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import DataLoadingError
 from benchbox.platforms.duckdb import DuckDBAdapter
 
@@ -85,7 +86,7 @@ class TestDuckDBAdapter:
             adapter = DuckDBAdapter()
 
         parquet_path = tmp_path / "lineitem.parquet"
-        parquet_path.touch()
+        parquet_path.write_bytes(b"data")
         benchmark = Mock()
         benchmark.tables = {"lineitem": parquet_path}
         benchmark.get_table_loading_order.return_value = ["lineitem"]
@@ -96,6 +97,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (17,)
             else:
@@ -123,12 +125,12 @@ class TestDuckDBAdapter:
             (root / marker).mkdir()
         (root / "obsolete.parquet").touch()
         other = tmp_path / "other.parquet"
-        other.touch()
+        other.write_bytes(b"data")
         benchmark = Mock(tables={"orders": [root, other] if root_first else [other, root]})
         benchmark.get_table_loading_order.return_value = ["orders"]
         connection = Mock()
 
-        with pytest.raises(ValueError, match="orders.*single table root"):
+        with pytest.raises(ConfigurationError, match="'orders' mixes data sources"):
             DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
         connection.execute.assert_not_called()
 
@@ -141,7 +143,7 @@ class TestDuckDBAdapter:
         benchmark.get_table_loading_order.return_value = ["orders"]
         connection = Mock()
 
-        with pytest.raises(ValueError, match="orders.*DuckLake"):
+        with pytest.raises(ConfigurationError, match="ducklake source .*orders"):
             DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
         connection.execute.assert_not_called()
 
@@ -154,7 +156,7 @@ class TestDuckDBAdapter:
         with duckdb.connect() as connection:
             connection.execute("COPY (SELECT 1 AS id) TO ? (FORMAT PARQUET)", [str(part)])
             connection.execute("CREATE OR REPLACE VIEW orders AS SELECT 99 AS id")
-            with pytest.raises(FileNotFoundError, match="orders.*missing.parquet"):
+            with pytest.raises(ConfigurationError, match="orders.*missing.parquet"):
                 DuckDBAdapter().create_external_tables(benchmark, connection, tmp_path)
             assert connection.execute("SELECT * FROM orders").fetchall() == [(99,)]
 
@@ -175,6 +177,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (9,)
             else:
@@ -208,6 +211,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (5,)
             else:
@@ -227,7 +231,7 @@ class TestDuckDBAdapter:
             adapter = DuckDBAdapter()
 
         vortex_path = tmp_path / "customer.vortex"
-        vortex_path.touch()
+        vortex_path.write_bytes(b"data")
         benchmark = Mock()
         benchmark.tables = {"customer": vortex_path}
         benchmark.get_table_loading_order.return_value = ["customer"]
@@ -238,6 +242,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (11,)
             else:
@@ -259,7 +264,7 @@ class TestDuckDBAdapter:
             adapter = DuckDBAdapter()
 
         vortex_path = tmp_path / "customer.vortex"
-        vortex_path.touch()
+        vortex_path.write_bytes(b"data")
         benchmark = Mock()
         benchmark.tables = {"customer": vortex_path}
         benchmark.get_table_loading_order.return_value = ["customer"]
@@ -271,6 +276,7 @@ class TestDuckDBAdapter:
             if sql_text == "INSTALL vortex":
                 raise RuntimeError("extension install failed")
             result = Mock()
+            result.fetchall.return_value = []
             result.fetchone.return_value = None
             return result
 
@@ -284,7 +290,7 @@ class TestDuckDBAdapter:
             adapter = DuckDBAdapter()
 
         vortex_path = tmp_path / "customer.vortex"
-        vortex_path.touch()
+        vortex_path.write_bytes(b"data")
         benchmark = Mock()
         benchmark.tables = {"customer": vortex_path}
         benchmark.get_table_loading_order.return_value = ["customer"]
@@ -296,6 +302,7 @@ class TestDuckDBAdapter:
             if sql_text.startswith("SELECT * FROM read_vortex(") and "LIMIT 1" in sql_text:
                 raise RuntimeError("Invalid Input Error: Expected 2 buffers, got 3")
             result = Mock()
+            result.fetchall.return_value = []
             result.fetchone.return_value = None
             return result
 
@@ -760,32 +767,6 @@ class TestDuckDBAdapter:
             for file_path in parallel_files:
                 with contextlib.suppress(FileNotFoundError):
                     file_path.unlink()
-
-    @patch("benchbox.platforms.duckdb.duckdb")
-    def test_load_data_empty_files(self, mock_duckdb):
-        mock_connection = Mock()
-        mock_connection.execute.return_value.fetchall.return_value = [("id",)]
-        mock_connection.execute.return_value.fetchone.return_value = [0]
-        mock_duckdb.connect.return_value = mock_connection
-
-        mock_benchmark = Mock()
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".tbl", delete=False, encoding="utf-8") as f:
-            pass
-        temp_path = Path(f.name)
-
-        try:
-            mock_benchmark.tables = {"empty_table": str(temp_path)}
-            mock_benchmark.get_table_loading_order.return_value = ["empty_table"]
-
-            adapter = DuckDBAdapter()
-
-            table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-            assert table_stats["empty_table"] == 0
-
-        finally:
-            temp_path.unlink()
 
     @patch("benchbox.platforms.duckdb.duckdb")
     def test_load_data_with_sharded_zstd_files(self, mock_duckdb):
@@ -1525,6 +1506,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (42,)
             else:
@@ -1563,6 +1545,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (1,)
             else:
@@ -1594,6 +1577,7 @@ class TestDuckDBAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (1,)
             else:

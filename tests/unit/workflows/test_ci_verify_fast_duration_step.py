@@ -86,7 +86,7 @@ def test_the_collect_job_collects_the_base_tree_once_and_uploads_one_short_lived
     assert upload["if-no-files-found"] == "error"
     run = steps[base_collect]["run"]
     assert "git worktree add --detach" in run
-    assert "HEAD^1" in run
+    assert steps[base_collect]["env"]["BASE_SHA"] == "${{ steps.merge-base.outputs.sha }}"
     assert "git checkout" not in run
     assert run.count("uv sync") == 1
     assert run.count("pytest") == 1

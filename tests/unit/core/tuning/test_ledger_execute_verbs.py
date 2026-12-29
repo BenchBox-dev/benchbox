@@ -106,7 +106,7 @@ class _QueryClient:
         self.jobs.append(job)
         return job
 
-    def dataset(self, dataset_id):
+    def dataset(self, dataset_id, project=None):
         return f"ref::{dataset_id}"
 
     def get_dataset(self, ref):
@@ -582,6 +582,7 @@ class TestAdapterCreateSchema:
             get_target_dialect=lambda: "bigquery",
             _ddl_options=dict,
             _create_schema_with_tuning=lambda *a, **k: "unused",
+            _create_database_container=lambda connection: None,
             logger=logging.getLogger("test"),
         )
 

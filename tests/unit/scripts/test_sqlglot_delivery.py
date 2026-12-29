@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.benchmark_registry import list_benchmark_ids
 from scripts import sqlglot_delivery as delivery
 from scripts.sqlglot_delivery import DeliveryError
 from scripts.sync_sqlglot_runtime import adopt_wheel
@@ -95,9 +96,15 @@ class FakeGitHub:
             return self.page(self.filtered(params), params)
         if match := re.fullmatch(rf"repos/{CONSUMER}/pulls/(\d+)/files", path):
             head = self.pull(int(match[1]))["head"]["sha"]
-            return [{"filename": delivery.PIN}] if head in self.pin_changes else []
+            if head not in self.pin_changes:
+                return []
+            status = "removed" if self.pin_changes[head] is None else "modified"
+            return [{"filename": delivery.PIN, "status": status}]
         if re.fullmatch(rf"repos/[^/]+/[^/]+/contents/{delivery.PIN}", path):
-            data = json.dumps(self.pin_changes[params["ref"]]).encode()
+            pin = self.pin_changes[params["ref"]]
+            if pin is None:
+                raise DeliveryError(f"GET {path} failed: HTTP 404")
+            data = pin if isinstance(pin, bytes) else json.dumps(pin).encode()
             return {"content": base64.b64encode(data).decode()}
         if path == f"repos/{CONSUMER}/pulls" and method == "POST":
             return self.create(body or {})
@@ -112,9 +119,16 @@ class FakeGitHub:
             return {"total_count": len(runs), "check_runs": self.page(runs, params)}
         if match := re.fullmatch(rf"repos/{CONSUMER}/issues/(\d+)/timeline", path):
             return self.page(self.timeline.get(int(match[1]), []), params)
-        if re.fullmatch(rf"repos/{CONSUMER}/issues/\d+/comments", path):
-            return {}
+        if match := re.fullmatch(rf"repos/{CONSUMER}/issues/(\d+)/(?:comments|labels)", path):
+            return self.annotate(int(match[1]), (body or {}).get("labels", []))
         raise AssertionError(f"unexpected request {method} {path}")
+
+    def annotate(self, number: int, labels: Sequence[str]) -> dict[str, Any]:
+        for name in labels:
+            self.pull(number)["labels"].append({"name": name})
+            event = {"event": "labeled", "label": {"name": name}, "actor": {"login": APP}}
+            self.timeline.setdefault(number, []).append(event)
+        return {}
 
     def pull_request(self, number: int, method: str, body: Mapping[str, Any]) -> dict[str, Any]:
         pull = self.pull(number)
@@ -720,6 +734,7 @@ def test_prepare_emits_a_bundle_and_a_marked_pull_request_limited_to_the_adoptio
         "runAttempt": 1,
         "headSha": prepared["head"],
         "baseSha": prepared["base"],
+        "unexecuted": 0,
     }
     pin = json.loads(sh(world.clone, "git", "show", f"{prepared['head']}:benchbox/_vendor/sqlglot.json"))
     assert pin["sha256"] == delivered["sha256"]
@@ -1255,6 +1270,7 @@ def reconcile(world: World, dry_run: bool = False) -> list[dict[str, Any]]:
 @pytest.fixture
 def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     monkeypatch.setattr(delivery, "live_pin", lambda *args: {"version": OLD, "sha256": "1" * 64})
+    monkeypatch.setattr(delivery, "git", lambda *args, **kwargs: BASE_SHA)
     return FakeGitHub(tmp_path)
 
 
@@ -1293,6 +1309,71 @@ def test_reconcile_rechecks_ownership_and_protection_before_closing(api: FakeGit
     action = {"number": 41, "head": "1" * 40, "do": "close-pull-request"}
     assert not delivery.close_superseded(api, delivery.load_config(REAL_CONFIG), CONSUMER, APP, action, "Superseded")
     assert not api.mutations and api.pull(41)["state"] == "open"
+
+
+def obsolete_pull(api: FakeGitHub, protection: str, *, version: str = OLD) -> dict[str, Any]:
+    api.add_pull(41, f"chore/sqlglot-{version}", "1" * 40, digest="1" * 64, auto_merge=protection == "armed")
+    if protection == "green":
+        api.checks["1" * 40] = [{"status": "completed", "conclusion": "success"}]
+    return api.pull(41)
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+def test_reconcile_closes_a_green_or_armed_proposal_the_live_pin_covers(api: FakeGitHub, protection: str) -> None:
+    pull = obsolete_pull(api, protection)
+    actions = reconcile_pulls(api)
+    assert [(action["do"], action["number"]) for action in actions] == [("close-pull-request", 41)]
+    assert pull["state"] == "closed"
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+def test_reconcile_leaves_a_green_or_armed_proposal_that_can_still_land(api: FakeGitHub, protection: str) -> None:
+    pull = obsolete_pull(api, protection, version=NEWER)
+    assert not reconcile_pulls(api)
+    assert not api.mutations and pull["state"] == "open"
+
+
+@pytest.mark.parametrize("protection", ["armed", "green"])
+@pytest.mark.parametrize("change", ["held", "moved", "uncovered"])
+def test_reconcile_rechecks_an_obsolete_proposal_before_closing(
+    api: FakeGitHub, monkeypatch: pytest.MonkeyPatch, protection: str, change: str
+) -> None:
+    pull = obsolete_pull(api, protection)
+    if change == "held":
+        api.on_read[41] = [lambda live: live["labels"].append({"name": delivery.HOLD_LABEL})]
+    elif change == "moved":
+        api.on_read[41] = [lambda live: api.forge_push(41)]
+    else:
+        pins = iter([{"version": OLD, "sha256": "1" * 64}, {"version": "30.23.0.1", "sha256": "1" * 64}])
+        monkeypatch.setattr(delivery, "live_pin", lambda *args: next(pins))
+    assert not reconcile_pulls(api)
+    assert not api.mutations and pull["state"] == "open"
+
+
+def test_the_open_pull_scan_skips_a_pull_request_that_removes_the_pin(api: FakeGitHub) -> None:
+    api.add_pull(41, "release/update", "1" * 40, author="human", title="Drop the pin", body="")
+    api.pin_changes["1" * 40] = None
+    assert obstacle(api) is None
+
+
+@pytest.mark.parametrize(
+    "pin",
+    [
+        b"not json",
+        b"\xff",
+        [],
+        {"version": NEW},
+        {"version": 30, "sha256": "2" * 64},
+        {"version": "latest", "sha256": "2" * 64},
+        {"version": NEW, "sha256": "short"},
+    ],
+)
+def test_the_open_pull_scan_names_a_malformed_pin(api: FakeGitHub, pin: object) -> None:
+    api.add_pull(41, "release/update", "1" * 40, author="human", title="Refresh", body="")
+    api.pin_changes["1" * 40] = pin
+    with pytest.raises(DeliveryError, match="pull request #41 is malformed"):
+        obstacle(api)
+    assert not api.mutations
 
 
 def test_reconciliation_refuses_a_different_hash_at_the_same_version(api: FakeGitHub) -> None:
@@ -1659,6 +1740,57 @@ def test_a_human_disarm_or_hold_is_never_rearmed(published: World, history: list
     runner = FakeRunner()
     assert arm(published, runner)[0]["outcome"] == "not-armed"
     assert not runner.calls
+
+
+def adoption_translating(world: World, *changes: delivery.TranslationChange) -> dict[str, Any]:
+    world.deliver(NEW, 2)
+    world.reporter = lambda root, base, head: list(changes)
+    world.prepare()
+    world.publish()
+    return world.api.pulls[0]
+
+
+def test_a_changed_translation_ci_never_executes_is_held_and_named_until_the_owner_clears_it(world: World) -> None:
+    pull = adoption_translating(
+        world,
+        translation_change("bigquery", "tpchavoc", "18_v10"),
+        translation_change("duckdb", "clickbench", "2"),
+        translation_change("duckdb", "tpch", "1"),
+    )
+    section = pull["body"].split(delivery.EVIDENCE_HEADING)[1].split(delivery.TRANSLATION_HEADING)[0]
+    assert "- `tpchavoc` on `bigquery`: `18_v10`" in section and "- `clickbench` on `duckdb`: `2`" in section
+    assert "tpch` on" not in section
+    world.api.mutations.clear()
+    runner = FakeRunner()
+    assert arm(world, runner, dry_run=True)[0]["outcome"] == "not-armed" and not world.api.mutations
+    assert arm(world, runner)[0]["outcome"] == "not-armed"
+    assert world.api.mutations == [
+        ("POST", f"repos/{CONSUMER}/issues/{pull['number']}/labels", {"labels": [delivery.HOLD_LABEL]})
+    ]
+
+    pull["labels"] = []
+    world.api.timeline[pull["number"]].append(
+        {"event": "unlabeled", "label": {"name": delivery.HOLD_LABEL}, "actor": {"login": "owner"}}
+    )
+    world.api.mutations.clear()
+    assert arm(world, runner)[0]["outcome"] == "not-armed"
+    assert not world.api.mutations and not pull["labels"] and not runner.calls
+
+
+@pytest.mark.parametrize(
+    "platforms",
+    [(), ("sqlite", "duckdb", "datafusion", "postgresql,timescaledb")],
+)
+def test_an_adoption_changing_only_sql_ci_executes_still_arms(world: World, platforms: tuple[str, ...]) -> None:
+    pull = adoption_translating(world, *(translation_change(platform, "tpch", "1") for platform in platforms))
+    world.api.mutations.clear()
+    assert delivery.EVIDENCE_HEADING not in pull["body"]
+    assert arm(world, FakeRunner())[0]["outcome"] == "armed"
+    assert not world.api.mutations
+
+
+def test_every_benchmark_the_execution_gate_runs_is_named_as_the_translation_report_names_it() -> None:
+    assert set(delivery.DEFAULT_BENCHMARKS) <= set(list_benchmark_ids())
 
 
 def test_the_hold_label_blocks_arming(published: World) -> None:

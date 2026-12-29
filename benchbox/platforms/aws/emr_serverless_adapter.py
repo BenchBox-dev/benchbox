@@ -255,6 +255,11 @@ class EMRServerlessAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExterna
             raise ConfigurationError(f"Application is in unexpected state: {state}")
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="EMR Serverless",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         client = self._get_emr_serverless_client()
 
         try:

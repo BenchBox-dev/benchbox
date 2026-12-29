@@ -63,6 +63,9 @@ class _SchemaHost(ClickHouseWorkloadMixin):
         self.tuning_enabled = True
         self._config = config
 
+    def _get_existing_tables(self, connection):
+        return []
+
     def get_effective_tuning_configuration(self):
         return self._config
 

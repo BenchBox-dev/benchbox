@@ -237,9 +237,9 @@ touches the `benchbox-datagen` lines). It also refuses when no record exists for
 the head. The CI flag and the arm gate use one classifier,
 `scripts/pr_combined_tree.py`, so the job runs exactly when the gate requires a
 record, and a classifier failure fails the path-flag step. The refusal names the
-paths and the refresh step: `make pr-refresh` on `develop`, merging `origin/<base>`
-and pushing on a release line, either of which starts CI on a new head; `make pr-rerun` does not
-help, because it re-runs failed jobs only.
+paths and the refresh step: `make pr-refresh`, `make pr-preflight` and `make pr-open`
+on `develop`, merging `origin/<base>` and pushing on a release line, either of which
+starts CI on a new head; `make pr-rerun` does not help, because it re-runs failed jobs only.
 
 **Relaxing one required context to repair a broken base.**
 
@@ -1045,9 +1045,9 @@ Long-running UAT is hosted release UAT in `release-v2.yml`; for the optional loc
 campaign, see `docs/internal/release-guide.md` "UAT matrix campaign evidence".
 
 The release PR gate that consumed the canary summary (`validate-base`, in the
-retired `validate-release-pr.yml`) no longer exists, and `release-v2.yml` does
-not read the canary. A stale or red canary therefore does not block a tag by
-itself; the maintainer checks the latest `release-canary.yml` run before tagging
+retired `validate-release-pr.yml`) no longer exists. `release-v2.yml` admission
+instead runs `scripts/release_canary_freshness.py`, which requires a fresh green
+canary on an ancestor of the tagged commit, so a canary that stays red blocks a tag
 (see `release-guide.md`). Scheduled canary runs start from the default branch,
 then check out `develop` before running release evidence and recording
 `commit_sha` in `release-canary-summary.json`.

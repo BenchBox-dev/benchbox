@@ -428,7 +428,12 @@ result; not comparable to TPC Benchmark Results."
   on CedarDB v2026-12-02 only. For StarRocks, use `--platform starrocks` with
   `--platform-option port=19030 --platform-option http_port=18040` for the
   bundled `docker/starrocks/docker-compose.yml`; TPC-DI has run on StarRocks
-  4.1.8 only. For Apache Doris, use `--platform doris` with, for the bundled
+  4.1.8 only. **StarRocks reader limitation:** During an append to
+  `FactMarketHistory`, one query returned the new row count but the old maximum
+  batch ID. We reproduced this [inconsistent read](https://github.com/StarRocks/starrocks/issues/88425)
+  outside BenchBox. The existing score remains ranked, but a correct final
+  warehouse does not guarantee consistent reads during updates.
+  For Apache Doris, use `--platform doris` with, for the bundled
   `docker/doris/docker-compose.yml`, `--platform-option port=19031
   --platform-option http_port=18030 --platform-option be_http_port=18040`; TPC-DI
   has run on Doris 4.0.3 only. For a Databend server you run yourself, use
@@ -487,6 +492,10 @@ BenchBox uses adapters to run workloads across three broad groups:
   Databricks, Redshift, ClickHouse, Spark, Trino, and PrestoDB; and
 - native DataFrame runtimes, such as Polars, Pandas, PySpark, DataFusion,
   Dask, and cuDF.
+
+For TPC-H, TPC-DS and other benchmarks with DECIMAL columns, use DuckDB
+instead of SQLite or cuDF. Both refuse these runs before generating data.
+QuestDB stores money as DECIMAL; reload older tables and start a new baseline.
 
 Support status and published evidence answer different questions. A supported
 adapter can be available before the public results corpus contains a run for
@@ -594,7 +603,7 @@ BenchBox saves the file again. `benchbox run` reads Snowflake settings only from
 > **BenchBox is BETA software.** The CLI and core workflows are usable, but
 > public APIs may change before 1.0.
 
-Current release: v0.6.0.
+Current release: v0.6.1.
 
 Support labels describe the stability of each public surface. The
 `benchbox.experimental` namespace has no compatibility guarantee and can change

@@ -33,6 +33,7 @@ GATEWAY_LABEL=dev.omp.auth-gateway
 MONITOR_LABEL=dev.omp.review-gateway-monitor
 MONITOR_INTERVAL=900
 MONITOR_STATE=
+AGENT_KEPT=no
 HEALTH_LABEL=review-gateway-health
 PROVIDER_REASON_NO_LOGIN="no logged-in broker account"
 
@@ -242,6 +243,7 @@ install_agent() {
   plutil -lint "$staged" >/dev/null
   if [ "$changed" = no ] && agent_loaded "$label" && cmp -s "$staged" "$plist" && ! agent_predates_binary "$label"; then
     rm -f "$staged"
+    AGENT_KEPT=yes
     echo "$label: unchanged, left running"
     return 0
   fi
@@ -413,6 +415,15 @@ check_gateway_scope() {
   done < <(client_token_files)
 }
 
+grants_served() {
+  local added=$1 name token_file signature
+  while read -r name token_file; do
+    signature=$(fetch_model_signature "$token_file" "http://127.0.0.1:$GATEWAY_PORT") || return 1
+    jq -e --arg name "$name" --argjson served "$signature" --argjson added "$added" \
+      '($served - .[$name].models) == [] and ($added - $served) == []' "$CLIENTS_FILE" >/dev/null || return 1
+  done < <(client_token_files)
+}
+
 export_develop() {
   local destination=$1 commit scratch
   git -C "$REPO_ROOT" fetch --quiet origin +refs/heads/develop:refs/remotes/origin/develop \
@@ -492,7 +503,10 @@ cmd_gateway() {
     openssl rand -base64 36 | tr -d '\n' > "$CLIENT_TOKEN_FILE"
   fi
   chmod 600 "$CLIENT_TOKEN_FILE"
+  local previous added
+  previous=$(jq -c '."review-ci".models // []' "$CLIENTS_FILE" 2>/dev/null) || previous=
   write_clients "$CLIENTS_FILE" "$SCRATCH/clients-report.json"
+  added=$(jq -c --argjson previous "${previous:-[]}" '."review-ci".models - $previous' "$CLIENTS_FILE")
   echo "gateway: granted $(jq -r '.granted | join(" ")' "$SCRATCH/clients-report.json")"
   local staged changed=no config pending=$GATEWAY_DIR/.gateway-install-pending
   [ ! -e "$pending" ] || changed=yes
@@ -518,6 +532,10 @@ cmd_gateway() {
   fi
   install_agent "$GATEWAY_LABEL" "$LOG_DIR/auth-gateway.log" "$changed" /bin/sh "$RUN_FILE"
   wait_for gateway_healthy || fail "the gateway did not answer /healthz; see $LOG_DIR/auth-gateway.log"
+  if [ "$AGENT_KEPT" = yes ]; then
+    wait_for grants_served "$added" \
+      || fail "the running gateway did not serve the new grants; see $LOG_DIR/auth-gateway.log"
+  fi
   check_gateway_scope "http://127.0.0.1:$GATEWAY_PORT"
   rm -f "$pending"
   [ "$DEGRADED_COUNT" -eq 0 ] || echo "gateway: degraded; '$(basename "$0") check' names each provider"

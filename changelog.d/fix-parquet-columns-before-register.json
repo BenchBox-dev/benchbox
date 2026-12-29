@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Snowflake external mode now refuses a table whose staged Parquet files do not all have its columns, and names the files; extra columns are still accepted and Delta tables are not checked. AWS Glue now refuses a Parquet file that lacks a benchmark column before creating any table (not for benchmarks whose schema has no per-table column list, such as ClickBench and Join Order). Not verified against live Snowflake or Glue."
+    }
+  ]
+}

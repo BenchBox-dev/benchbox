@@ -5,15 +5,18 @@ import os
 import subprocess
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from deltalake import write_deltalake
 from pyiceberg.catalog.sql import SqlCatalog
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms import presto_trino_utils
 from benchbox.platforms.presto import PrestoAdapter
 from benchbox.platforms.trino import TrinoAdapter
@@ -42,6 +45,49 @@ class RecordingCursor:
 
     def close(self) -> None:
         pass
+
+
+def test_delimited_insert_keeps_char_spaces_and_respects_the_null_marker(tmp_path: Path) -> None:
+    path = tmp_path / "orders.tbl"
+    path.write_text("1|  x|\n2| |\n3|x  |\n4|null|\n5||\n")
+    cursor = RecordingCursor([("id", "bigint"), ("value", "char(4)")])
+    presto_trino_utils.load_file_batches(cursor, path, "s.orders")
+    assert cursor.rows == [["1", "  x"], ["2", " "], ["3", "x  "], ["4", "null"], ["5", None]]
+    assert presto_trino_utils.json_cell("", "char(4)", None) == ""
+
+
+def test_parquet_insert_matches_reordered_names_without_rounding_decimals(tmp_path: Path) -> None:
+    path = tmp_path / "orders.parquet"
+    table = pa.table(
+        {"Tax": [Decimal("0.02")], "flag": ["  r "], "PRICE": [Decimal("1234567890123.45")], "status": ["o"]}
+    )
+    pq.write_table(table, path)
+    cursor = RecordingCursor(
+        [("price", "decimal(15,2)"), ("tax", "decimal(15,2)"), ("status", "char(4)"), ("flag", "char(4)")]
+    )
+    presto_trino_utils.load_file_batches(cursor, path, "s.orders")
+    assert cursor.rows == [["1234567890123.45", "0.02", "o", "  r "]]
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        (["id", "other"], "is missing columns: name"),
+        (["id"], "has 1 columns; target table has 2"),
+        (["id", "name", "extra"], "has 3 columns; target table has 2"),
+        (["id", "ID"], "has ambiguous columns: id"),
+    ],
+)
+@pytest.mark.parametrize("values", [[1], []])
+def test_parquet_insert_rejects_a_mismatched_schema(
+    tmp_path: Path, names: list[str], message: str, values: list[int]
+) -> None:
+    path = tmp_path / "orders.parquet"
+    pq.write_table(pa.table([pa.array(values, type=pa.int64())] * len(names), names=names), path)
+    cursor = RecordingCursor([("id", "bigint"), ("name", "bigint")])
+    with pytest.raises(ValueError, match=message):
+        presto_trino_utils.load_file_batches(cursor, path, "s.orders")
+    assert cursor.rows == []
 
 
 def _delta_table(root: Path, stale: pa.Table = STALE, *live: pa.Table) -> Path:
@@ -163,7 +209,7 @@ def test_table_folder_values_are_not_reread_as_delimited_text(tmp_path, build):
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
 def test_missing_table_folder_fails_the_load(tmp_path, table_format):
-    with pytest.raises(RuntimeError, match="orders"):
+    with pytest.raises(ConfigurationError, match="'orders'.*missing or empty"):
         _load(TrinoAdapter, tmp_path / "orders", requested_format=table_format)
 
 

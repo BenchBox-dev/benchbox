@@ -513,6 +513,19 @@ class TestDisplayInteractivePreview:
         result = re.sub(r"\x1b\[[0-9;]*m", "", output.getvalue())
         assert "--table-format parquet" in result
 
+    def test_preview_shows_no_codec_for_a_format_without_one(self):
+        output = StringIO()
+        display_interactive_preview(
+            database_config=self._create_mock_database_config(),
+            benchmark_config=self._create_mock_benchmark_config(options={"table_format": "vortex"}),
+            phases=["power"],
+            console_obj=Console(file=output, width=200),
+        )
+        preview = output.getvalue()
+        format_row = next(line for line in preview.splitlines() if "Table Format:" in line)
+        assert "zstd" not in format_row
+        assert "--table-format vortex:" not in preview
+
     def test_preview_omits_format_when_not_set(self):
         import re
 
