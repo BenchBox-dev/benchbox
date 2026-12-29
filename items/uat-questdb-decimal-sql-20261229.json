@@ -1,7 +1,10 @@
 {
   "acceptance": [
     "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners.",
-    "Fix through supported translator or adapter contracts with focused regression cases and reviewed changes. Escalate external fork or release dependencies. Confirm real QuestDB and fresh scheduled results on all nine workloads."
+    "On QuestDB only report array_slice, array_min_max, list_transform and list_reduce as unsupported, not passes. Match the DECIMAL(15,2) ARRAY_AGG error on 10.4.0. Assert the complete inventory and unaffected controls. Revisit on engine support.",
+    "Verify all four approved update operations against actual before-images by key outside the timed write. Two cycles on representative real engines, changed priority and price, NULLs, cents, overflow, unchanged neighbors, restoration failures. Reconcile #5506; no competing implementation or success on cleanup loss.",
+    "Verify exact decimal predicates, ratios and wide averages, statistical overloads and percentiles, NULL and NOT IN, ARG_MAX and correlated projections with fork and adapter tests and real QuestDB. Merge reviewed PRs. Do not pin until a maintainer release.",
+    "Require fresh scheduled evidence for all nine workloads, with positive execution, no new failures or cleanup warnings and four explicit unsupported outcomes. Do not conclude from a deferred or empty run."
   ],
   "acceptance_met": [
     "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners."
@@ -45,7 +48,7 @@
       "text": "shared-four — Restore actual pre-write values by key outside timed SQL and verify, failing on loss. Scope is update_single_row_pk, update_set_multiple_columns, update_computed_column and update_conditional_multi_column in their shared lifecycle wherever supported, with engine-specific coverage. No unrelated update cleanup changes."
     }
   ],
-  "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Classify Q8 and Q14 DOUBLE times DECIMAL(19,18), precision overflow, percentile, update and other SQL failures. Separate #5506, #5538 and SQLGlot upstream. No broad cast, skip, SQL text substitution, custom dialect forks or weaker validation.",
+  "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Restore the nine affected workloads. Use named SQLGlot fork rewrites and wait for a maintainer release before pinning. No SQL text substitutions, blanket casts, weaker validation or skips beyond the four explicit unsupported decimal-array operations. Coordinate with #5506 and write-primitives-cleanup-leaves-changed-prices-20261228 before changing shared cleanup.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52420010292"
   ],
@@ -113,6 +116,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f299fd873aa6415ea9f2abffce760aab",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:56:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b6831b80d43a416b84520f51e9acdc47",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
