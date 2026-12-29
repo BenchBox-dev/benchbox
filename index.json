@@ -36811,15 +36811,10 @@
       "title": "Correct the 'Platform parameter ignored' message on generate-only runs"
     },
     "data-organization-config-loses-chosen-parquet-20261226": {
-      "claim": {
-        "expires_at": "2026-12-30T02:58:35Z",
-        "generation": "ebb6d2c6c89b4b9eb49a6d497770cd5d",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Keep a chosen Parquet output format through DataOrganizationConfig.to_dict"
     },
     "data-pr-metadata-only-review-all-producers-20261210": {
