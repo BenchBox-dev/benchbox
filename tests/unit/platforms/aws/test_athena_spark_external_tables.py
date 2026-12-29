@@ -69,6 +69,7 @@ class TestCreateExternalTables:
 
         with (
             patch.object(adapter, "_submit_calculation", return_value=("calc-1", "COMPLETED")) as submit,
+            patch.object(adapter, "_get_calculation_result", return_value=[]),
             patch.object(adapter, "create_schema", return_value=0.0) as schema,
             patch.object(adapter, "execute_query", side_effect=_execute),
         ):

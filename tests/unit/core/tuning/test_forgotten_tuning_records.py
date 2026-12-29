@@ -32,9 +32,9 @@ def test_a_notuning_run_refuses_a_tuned_database_whose_records_were_forgotten(tm
         ):
             conn.execute(statement)
         conn.commit()
-        assert conn.execute("SELECT DISTINCT tuning_type FROM benchbox_tuning_metadata").fetchall() == [
-            ("tuned_table",)
-        ]
+        metadata = TuningMetadataManager(tuned, connection=conn)
+        assert metadata.has_tuned_run_marker()
+        assert metadata.load_tunings() is None
     finally:
         tuned.close_connection(conn)
 

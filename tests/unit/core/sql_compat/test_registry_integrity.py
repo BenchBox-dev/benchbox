@@ -92,6 +92,7 @@ def test_registry_idempotent_on_module_reimport():
         ("trino", "ddl_optimize.trino.all."),
         ("velox", "ddl_optimize.velox.all."),
         ("synapse", "ddl_optimize.azure_synapse.all."),
+        ("fabric_dw", "ddl_optimize.fabric_dw.all."),
     ],
 )
 def test_ddl_optimize_rule_payload_is_populated(platform: str, rule_id_prefix: str):

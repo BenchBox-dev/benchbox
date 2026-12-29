@@ -102,6 +102,33 @@ def test_the_adapter_drops_a_stale_marker_when_a_managed_database_has_no_benchma
         after_connection.close()
 
 
+def test_fresh_managed_load_keeps_another_tables_refresh_and_layout(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    path = tmp_path / "shared.sqlite"
+    manager, connection = _manager(path)
+    try:
+        manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"refresh_state": {}})
+        assert manager.write_load_layout("parts=3")
+        assert manager.write_refresh_marker()
+    finally:
+        connection.close()
+
+    adapter = SQLiteAdapter(database_path=str(path))
+    adapter.skip_database_management = True
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    adapter.check_benchmark_tables_exist = lambda **_: False
+    adapter.handle_existing_database()
+
+    after, connection = _manager(path)
+    try:
+        after.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"refresh_state": {}})
+        assert after.loaded_layouts() == {"parts=3"}
+        assert after.has_refresh_marker()
+    finally:
+        connection.close()
+
+
 def test_the_adapter_refuses_to_reuse_a_managed_database_a_refresh_run_modified(tmp_path: Path) -> None:
     path = tmp_path / "managed.sqlite"
     manager, connection = _manager(path)

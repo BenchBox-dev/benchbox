@@ -73,7 +73,7 @@ def test_tuning_records_survive_a_round_trip_on_a_real_connection(tuned_run: tup
     settings = adapter.unified_tuning_configuration
     manager = TuningMetadataManager(adapter, connection=connection)
 
-    assert manager.write_tuned_run_marker() is True
+    assert adapter.ensure_tuned_run_marker(connection) is True
     assert manager.validate_unified_tunings(settings).is_valid is False
 
     assert adapter.save_tuning_metadata(connection) is True
@@ -89,7 +89,13 @@ def test_a_managed_spark_connection_that_returns_no_rows_can_still_be_marked() -
     statements: list[str] = []
 
     def execute_query(_connection: Any, sql: str, _query_id: str) -> dict[str, Any]:
-        statements.append(sql)
+        if sql.lstrip().upper().startswith("SELECT COLUMN_NAME FROM"):
+            writer = statements[0].split("'run_kind', '")[1].split("'")[0]
+            return {"status": "SUCCESS", "results": [(writer,)]}
+        if sql.lstrip().upper().startswith("SELECT"):
+            return {"status": "SUCCESS", "results": [("orders", 1, "tuned")] if statements else []}
+        if sql.lstrip().upper().startswith("INSERT"):
+            statements.append(sql)
         return {"status": "SUCCESS"}
 
     adapter = SimpleNamespace(
@@ -102,4 +108,7 @@ def test_a_managed_spark_connection_that_returns_no_rows_can_still_be_marked() -
 
     assert manager.write_tuned_run_marker() is True
     assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is True
-    assert sum("INSERT INTO" in statement and "'orders'" in statement for statement in statements) == 2
+    markers = [statement for statement in statements if "'orders'" in statement]
+    assert "'orders', 1, 'tuned'" in markers[0]
+    assert "'orders', 1, 'tuned'" not in markers[-1]
+    assert "'orders', 1," in markers[-1]
