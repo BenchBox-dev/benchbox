@@ -50928,7 +50928,10 @@
         "release-canary-5488-recovery-20261228",
         "release-canary-spark-jdk-20261227",
         "scheduled-evidence-producer-verification-20261216",
-        "nightly-cleanup-post-merge-verification-20261209"
+        "nightly-cleanup-post-merge-verification-20261209",
+        "github-incident-4986",
+        "github-incident-5525",
+        "github-incident-5531"
       ],
       "priority": "high",
       "status": "open",

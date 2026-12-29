@@ -3,7 +3,7 @@
     "Live inventory reconciles to one current owner and actionable task per open incident; reports and user issues untouched. Any unknown producer surfaced; no unresolved current incident hidden by a success or a duplicate.",
     "Verify natural post-merge T3 inventories, canary shards with twelve named real passes and executed or properly verified unchanged UAT, then check incident status, recurrence and remaining risks. Distinguish scheduled receipts from candidate release approval."
   ],
-  "context": "TODO review: 14 items read, including live decision and readiness checks. Independent work: historical evidence, canary repair, scheduled UAT, and one ownership/response feature PR. Comparison held for #5506 merged on develop (not prototype). Added explicit edges from historical disposition to all five cases, Spark evidence to canary repair and nightly sign-off to UAT. Recovery of an auto-created task is not acceptance of the parent delivery. New incidents or unknown formats must remain visible.",
+  "context": "TODO review: 14 items read, including live decision and readiness checks. Independent work: historical evidence, canary repair, scheduled UAT, and one ownership/response feature PR. Comparison held for #5506 merged on develop (not prototype). Added explicit edges from historical disposition to all five cases, Spark evidence to canary repair and nightly sign-off to UAT. Recovery of an auto-created task is not acceptance of the parent delivery. New incidents or unknown formats must remain visible.\n\nAdded the open scheduled-check incidents #4986, #5525 and #5531 as prerequisites. Closure previously could have become ready while they were unresolved.",
   "description": "Close the nightly overload effort only after the independent comparison, recovery, ownership and historical review branches converge. Measure unattended actionable incidents, not raw ticket count. No release approval or waiver implied.",
   "sessions": [
     {
@@ -21,6 +21,14 @@
       "op": "update",
       "op_id": "9e816b2d8d624530b44ceda84f3a48a6",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:36:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "de136b28eb5c465789f6b3b8fb1a49d1",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
