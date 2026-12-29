@@ -6,7 +6,10 @@
     "With the PyPI wheel, TPC-DI at scale factor 3 with parts above 1 matches unsplit output in ordered bytes, schemas, counts and loaded rows for all six split files. This also repeats the SF3 comparison that was not rerun after the last #5550 discovery changes.",
     "The adoption pull request is merged with required CI, hosted review and a changelog fragment naming the required generator version."
   ],
-  "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.\n\n2026-12-29: release prepared as draft benchbox-datagen #127, release/0.5.1 at 810ee8546f. It changes only the version, lockfile and licence notice; #125 is the only change since v0.5.0. Lockfile, licence and output-contract checks passed locally; wheel CI pending. Nothing is published. Next: CI and review, then ask the owner to approve the v0.5.1 tag. After publication: record its manifests, dispatch datagen-contract.yml, add scale evidence, then adopt it here.\n\n2026-12-29: datagen-file-parts-handling-20261229 must land first. It fixes faults that become reachable only when an adopted version supports parts.",
+  "acceptance_met": [
+    "A benchbox-datagen version newer than 0.5.0 that contains 8e66dd0e0c is on PyPI; its version and wheel hash are recorded here."
+  ],
+  "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.\n\n2026-12-29: release prepared as draft benchbox-datagen #127, release/0.5.1 at 810ee8546f. It changes only the version, lockfile and licence notice; #125 is the only change since v0.5.0. Lockfile, licence and output-contract checks passed locally; wheel CI pending. Nothing is published. Next: CI and review, then ask the owner to approve the v0.5.1 tag. After publication: record its manifests, dispatch datagen-contract.yml, add scale evidence, then adopt it here.\n\n2026-12-29: datagen-file-parts-handling-20261229 must land first. It fixes faults that become reachable only when an adopted version supports parts.\n\nbenchbox-datagen 0.5.1 is on PyPI (2026-12-29): #127 merged as 569fd0cbef, tag v0.5.1, publish run 52610630581, eight wheels and an sdist. It contains #125 (8e66dd0e0c). manylinux x86_64 wheel sha256 a076b8d9ac28f293894a5aa9661feb5a76095204c85449cafd1a7654952b24d5; macOS arm64 cd474dd0b2128482fe512719c0c26e3fe9ecc0e0b2fadebafbc116e142332f7e.\n\nAdoption branch feat/adopt-datagen-051-source-parts (local, no PR): floor and both locks raised to 0.5.1. The contract registry gains nothing, so no recorded output changed. With the PyPI wheel, 221 split and contract tests pass, including those skipped on 0.5.0. At SF 0.01, unsplit OBT is byte-identical to 0.5.0, and three parts load the same 50,335 rows in DuckDB. Running: hosted parity 52615883765 (TPC-H, TPC-DS); queued locally: OBT SF 1 and 10, TPC-DI SF 3.",
   "decisions": [
     {
       "actor": "native061-recovery-01a2b34b",
@@ -72,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a3cc92f90bac40b991e961dab532f88c",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T21:20:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e3d8455410784edb8e9cd0201388de85",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
