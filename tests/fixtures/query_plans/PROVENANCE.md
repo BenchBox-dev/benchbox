@@ -31,7 +31,8 @@ fixture, not the engine's current release or every field it can print.
 | SQL | `bigquery` | Live completed-job stages for a grouped scan, plus offline job statistics below. Not a dry-run estimate. |
 | SQL | `lakesail` | Recorded TPC-H SQL plans Q1–22. Q8 needed retained operator details to interpret truncated text. |
 | SQL | `velox` | Recorded Spark Connect probe and partial native plans. The complete probe did not show a native operator. |
-| SQL | `citus`, `pg-duckdb`, `pg-mooncake` | Nested execution unverified. Citus and historical pg_duckdb wrapper replays below check refusal, not remote or embedded execution. |
+| SQL | `pg-mooncake` | Local PostgreSQL 18 and pg_mooncake 0.2.0 produced 14 `DuckDBScan` plans from three mirrored tables. This does not qualify standalone pg_duckdb. |
+| SQL | `citus`, `pg-duckdb` | Citus and historical pg_duckdb wrapper replays below check refusal. No live worker or standalone pg_duckdb verification. |
 | SQL | `athena`, `clickhouse-cloud`, `firebolt`, `redshift`, `snowflake`, `synapse` | Published examples replayed offline. Current driver coverage and independent one-change pairs remain unverified. |
 | SQL | `fabric_dw` | Constructed text case only. Warehouse XML output does not verify the adapter's text command. |
 | SQL | `paradedb`, `timescaledb` | Offline replays below. A custom scan without visible child steps cannot establish equality. No current live adapter verification. |
@@ -68,6 +69,14 @@ no attributable live capture; treat them as illustrative only.
 
 Local Spark and DuckLake probes and the private LakeSail and Photon replays
 are described in [the recorded-plan corrections](https://github.com/BenchBox-dev/BenchBox/pull/5520).
+The Mooncake probe used the pinned `mooncakelabs/pg_mooncake` image
+`sha256:230731437d5fb1f091c4b1f1ddb27bad419088f44119a8e2d1937ea6cf11c9aa`.
+`EXPLAIN (FORMAT JSON, VERBOSE, COSTS)` printed a DuckDB operator array.
+Adding `ANALYZE, BUFFERS` produced a profile with an `EXPLAIN_ANALYZE`
+wrapper. Each mode included a repeated grouped scan, a changed predicate,
+a changed table, a repeated inner join and a left join. The raw profile
+includes the statement text and is not a public fixture.
+
 Separate offline checks used published output, not the sample files:
 
 - [Citus regression output](https://github.com/citusdata/citus/blob/bcb8b96c033573d41bef56034bf23e31e80ef48f/src/test/regress/expected/multi_explain.out#L107-L177)
