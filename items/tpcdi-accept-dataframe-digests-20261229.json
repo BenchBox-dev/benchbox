@@ -5,6 +5,17 @@
     "Hosted scale factor 3 evidence for every added digest passes: 258 of 258 audit checks and all 20 tables equal to DuckDB.",
     "check_tpcdi_digest_acceptance.py --release passes on the merge commit, and the release coordinator has the SHA."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T19:13:32Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-29, answer to a blocking question form",
+      "text": "0.6.1 waits for both #5433 and #5411. Accept the TPC-DI DataFrame digests once, after #5506, #5433 and #5411 have merged."
+    }
+  ],
   "description": "The DataFrame ETL digest covers the DataFrame source files, so #5506, #5433, #5417 and #5411 each change it. #5506 therefore accepts none. Accept every current digest once, in one pull request, after those four merge and before the release commit is chosen. Until then check_tpcdi_digest_acceptance.py --release fails on develop. On 1ec7341605 it names dask 7f15b9f9, datafusion 25687bfb, pandas 3365a816, polars 48c5099f and pyspark 69bc2d39; the values will move again. Do not accept a digest from an intermediate tree.",
   "sessions": [
     {
@@ -14,6 +25,14 @@
       "op": "create",
       "op_id": "71acb00ec3bb4fda8f6b54b78938cf0f",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T19:13:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "ab494a9167b1cbff7f8ef73ae80e0de8",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
