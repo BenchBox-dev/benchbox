@@ -52,3 +52,21 @@ def to_datetime(series: Any) -> Any:
     import pandas as pd
 
     return pd.to_datetime(series)
+
+
+def is_decimal(values: Any) -> bool:
+    arrow_type = getattr(getattr(values, "dtype", None), "pyarrow_dtype", None)
+    if arrow_type is None:
+        return False
+    import pyarrow as pa
+
+    return pa.types.is_decimal(arrow_type)
+
+
+def mean(values: Any, *, total: Any = None) -> Any:
+    if not is_decimal(values):
+        return values.mean()
+    import pandas as pd
+
+    total, count = materialize(values.sum() if total is None else total, values.count())
+    return total / int(count) if count else pd.NA
