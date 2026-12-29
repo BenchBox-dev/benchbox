@@ -139,6 +139,15 @@
       "op_id": "9d49aa412f23484cb3aff0bd06c4947e",
       "reason": "The previous native generation session ended after a requested handoff. Its worker is no longer running. The owner directed this successor to complete the existing work.",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:35:36Z",
+      "client": "omp-coding-agent",
+      "generation": "1c1618a4cf444c8d9be5c9307af50006",
+      "op": "release",
+      "op_id": "8c87ae29954c4050b47e70570ec1c7d3",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
