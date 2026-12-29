@@ -4,7 +4,8 @@
     "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
     "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
   ],
-  "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274.\n\nTrunk 52387603378 failed the pending remote replacement test at e03d26d4c9. The streak changes no Taxi paths; the previous identity logic is from #5522. Local preflight reached host admission, refused memory pressure before the tests; existing cloud handoff has no final receipt. Retry through the guarded entry point. After the PR opens, ask the owner for the outside-streak decision on the exact final head.",
+  "blocked_reason": "The host refused heavy work for sustained memory pressure. Normal admission or a verified existing cloud receipt is needed before opening the fix-forward PR.",
+  "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Four focused replacement and receipt recovery cases pass, including both force settings and missing or different change time. Local preflight hit Error 76 and a 12-minute guarded admission wait expired. The cloud handoff for this head has no final receipt. Can the owner free enough memory for guarded local preflight, or should publication remain paused until normal host admission returns?",
   "description": "A same-byte copy with a restored modification time must not inherit ownership from a previous NYC Taxi download after interruption. Extend the existing pending receipt check, retaining support for staging-file rename. First red trunk run 52387603378 surfaced the #5522 regression; the later live loader change did not change Taxi.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52387603378",
@@ -44,6 +45,14 @@
       "generation": "af9667b9b8d748059603379ad3094cac",
       "op": "release",
       "op_id": "3cc206d46b2642bd9b2362ea5a51770f",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T00:59:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fa0109e49dbe4cf7b8ee662e0dbd95da",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
