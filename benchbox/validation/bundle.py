@@ -4339,7 +4339,11 @@ def _plan_identity(value: Any) -> str | None:
     text = str(value)
     if "." in text and text.rpartition(".")[2].isalpha() and not text.lower().endswith(".sql"):
         return text
-    return _normalize_coverage_query_id(text)
+    normalized = _normalize_coverage_query_id(text)
+    variant = re.fullmatch(r"(\d+)v(\d+)", normalized or "")
+    if variant:
+        return f"{variant[1]}_v{variant[2]}"
+    return normalized
 
 
 def _plan_query_ids(primary: dict[str, Any] | None) -> set[str]:
@@ -4425,6 +4429,7 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
             continue
         for query_id, entry in queries.items():
             if not isinstance(entry, dict):
+                findings.append("plans.queries contains a non-object plan entry")
                 continue
             plan = entry.get("plan")
             findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))

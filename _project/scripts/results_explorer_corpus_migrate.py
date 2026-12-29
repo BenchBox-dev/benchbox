@@ -99,12 +99,32 @@ def _check_public_result(path: Path, original: dict[str, Any], public: dict[str,
         raise ValueError(f"result failed the public diagnostic check: {path.name}")
 
 
+def _require_applied_structure(applied: dict[str, Any]) -> None:
+    receipt = applied.get("receipt")
+    if receipt is not None and not isinstance(receipt, dict):
+        raise ValueError("expected an applied receipt object")
+    drift = applied.get("drift_check")
+    if drift is not None and not isinstance(drift, dict):
+        raise ValueError("expected a drift check object")
+    for section, keys in (
+        (applied, ("statements", "dropped", "satisfied")),
+        (receipt or {}, ("entries", "observed", "dropped")),
+    ):
+        for key in keys:
+            entries = section.get(key)
+            if entries is not None and (
+                not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries)
+            ):
+                raise ValueError(f"expected a list of applied objects in {key}")
+
+
 def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager, primary: dict[str, Any]) -> Any:
     name = path.name.lower()
     if not name.endswith(".plans.json"):
         if name.endswith(".tuning.json") and isinstance(payload, dict):
             public = manager.anonymize_tuning_payload(payload)
         elif name.endswith(".applied.json") and isinstance(payload, dict):
+            _require_applied_structure(payload)
             public = manager.anonymize_result_payload(anonymize_applied_tuning_payload(payload))
         else:
             raise ValueError(f"expected a JSON object in {path.name}")
@@ -127,6 +147,18 @@ def _bundle_files(directory: Path) -> dict[str, Path]:
             raise ValueError("ambiguous case-insensitive bundle filenames")
         files[name] = path
     return files
+
+
+def _companion_paths(bundle_path: Path, files: dict[str, Path]) -> list[Path]:
+    companions = []
+    for suffix in COMPANION_SUFFIXES:
+        expected = bundle_path.stem + suffix
+        path = files.get(expected.lower())
+        if path is not None:
+            if path.name != expected:
+                raise ValueError(f"expected canonical companion filename: {expected}")
+            companions.append(path)
+    return companions
 
 
 def _manifest_path(bundle_path: Path, *, plan_changed: bool = False) -> Path | None:
@@ -212,13 +244,10 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
 
         companion_changes: list[dict[str, str]] = []
         companion_new_hashes: dict[str, str] = {}
-        for suffix in COMPANION_SUFFIXES:
-            companion = files.get(bundle_path.stem.lower() + suffix)
-            if companion is None:
-                continue
+        for companion in _companion_paths(bundle_path, files):
             companion_data, companion_raw = _load_json(companion)
             public_companion = _public_companion_payload(companion, companion_data, manager, public_data)
-            public_companion_raw = canonical_companion_bytes(companion.name.lower(), public_companion)
+            public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
             companion_new_hashes[companion.name] = _sha256(public_companion_raw)
             if companion_raw != public_companion_raw:
                 companion_changes.append(

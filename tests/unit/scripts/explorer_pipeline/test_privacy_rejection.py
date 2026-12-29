@@ -76,10 +76,18 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
 
 
 @pytest.mark.parametrize("inline", [False, True])
-def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool) -> None:
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"plan": {"raw_explain_output": "private synthetic diagnostic"}},
+        "private synthetic diagnostic",
+        ["private synthetic diagnostic"],
+    ],
+)
+def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool, entry) -> None:
     data_dir = tmp_path / "data"
     bundle = _write_bundle(data_dir / "bundles", "clean.json")
-    plans = {"queries": {"Q1": {"plan": {"raw_explain_output": "private synthetic diagnostic"}}}}
+    plans = {"queries": {"Q1": entry}}
     if inline:
         bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
     else:

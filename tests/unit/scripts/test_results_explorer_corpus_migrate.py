@@ -190,6 +190,8 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
         ({"errors": {"192.0.2.1": "failure"}}, "unsafe query ID"),
         ({"queries": {"q1": {"plan": {"raw_explain_output": "synthetic diagnostic"}}}}, "public diagnostic check"),
+        ({"queries": {"q1": "private diagnostic"}}, "public diagnostic check"),
+        ({"queries": {"q1": ["private diagnostic"]}}, "public diagnostic check"),
         ({"queries": [], "errors": {"q1": "synthetic diagnostic"}}, "public diagnostic check"),
         ([{"error": "unknown column synthetic-example"}], "expected a plan companion object"),
         ({"timings": {"/Users/synthetic-user/private/data.csv": 1}}, "public path check"),
@@ -291,14 +293,37 @@ def test_plan_companion_is_bound_to_the_correct_primary(tmp_path: Path) -> None:
     assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
-def test_plan_companion_uses_its_actual_filename_and_hash(tmp_path: Path) -> None:
+@pytest.mark.parametrize("write", [False, True])
+def test_migration_refuses_companions_the_publisher_cannot_find(tmp_path: Path, write: bool) -> None:
     bundle, _, manifest = _write_fixture(tmp_path)
     companion = bundle.with_suffix(".PLANS.JSON")
     companion.write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
-    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
-    assert json.loads(companion.read_bytes())["errors"] == {"q1": "Plan capture failed; details withheld."}
-    hashes = json.loads(manifest.read_bytes())["companion_hashes"]
-    assert hashes[companion.name] == hashlib.sha256(companion.read_bytes()).hexdigest()
+    before = {path: path.read_bytes() for path in (bundle, manifest, companion)}
+    with pytest.raises(ValueError, match="expected canonical companion filename"):
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert all(path.read_bytes() == content for path, content in before.items())
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [
+        {"receipt": "private_customer_catalog"},
+        {"receipt": {"observed": ["private_customer_catalog"]}},
+        {"receipt": {"entries": {"error": "private_customer_catalog"}}},
+        {"receipt": {"dropped": [None]}},
+        {"statements": ["private_customer_catalog"]},
+        {"satisfied": "private_customer_catalog"},
+        {"drift_check": "private_customer_catalog"},
+    ],
+)
+def test_malformed_applied_records_never_reach_the_archive(tmp_path: Path, malformed) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    bundle.with_suffix(".applied.json").write_bytes(canonical_json_bytes(malformed))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="expected") as caught:
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert "private_customer_catalog" not in str(caught.value)
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
 def test_ambiguous_companions_are_not_migrated(tmp_path: Path) -> None:

@@ -106,7 +106,16 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     ("row", "query_id"),
-    [({"query_id": "Q1"}, "1"), ({"id": "14a"}, "Q14A"), ({"id": "Q14A"}, "14a"), ({"id": 0}, "Q0")],
+    [
+        ({"query_id": "Q1"}, "1"),
+        ({"id": "14a"}, "Q14A"),
+        ({"id": "Q14A"}, "14a"),
+        ({"id": 0}, "Q0"),
+        ({"id": "1_v1"}, "Q1v1"),
+        ({"id": "Q1v1"}, "1_v1"),
+        ({"id": "22_v10"}, "Q22v10"),
+        ({"id": "Q22v10"}, "22_v10"),
+    ],
 )
 def test_public_plan_errors_keep_verified_legacy_and_normalized_selectors(row, query_id):
     from benchbox.core.results.anonymization import anonymize_plans_payload
