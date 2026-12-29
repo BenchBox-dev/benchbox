@@ -51,6 +51,15 @@
       "session": "16ae8c5232d5444f966e498c2fbde915",
       "source": "Owner, TPC-DI takeover host capacity form, 2026-12-29",
       "text": "Remove only the three generated virtual environments in the new Sail version, Velox evidence and Doris docs worktrees. Retry Spark under normal admission if resources recover. Do not remove other environments, evidence or worktrees."
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:32:40Z",
+      "session": "774d5b8ac38f4bc8897ed395c2d3c8a6",
+      "source": "Owner, TPC-DI lead session, 2026-12-29: \"get these PRs merged ASAP. do not stop until no further progress is possible\"",
+      "text": "#5417 may merge before the v0.6.1 tag, once its Spark retry test, CI and review pass. Supersedes decision 3 on this item."
     }
   ],
   "description": "In CI job 160690641757 (PR #5390, whose changes cannot cause it), test_pyspark_sql_reader_sees_each_step_only_before_or_after_a_replacement failed with SparkException: Block rdd_2619_18 does not exist, raised under Delta Snapshot.filesForScan while another thread published with INSERT OVERWRITE. An earlier probe on the same publication code saw 0 failures in 6,766 overlapping reads (run 51957750215).",
@@ -210,6 +219,14 @@
       "generation": "4a850a3c39c846078bed3c01d0418a37",
       "op": "take",
       "op_id": "351ac1ec6b424e898b9e3c0390070eff",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T13:32:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d1c1b4c080b64112a5b1be1272a7076b",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
