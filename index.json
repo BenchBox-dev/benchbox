@@ -50222,9 +50222,9 @@
     },
     "native-open-table-atomic-publication-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:41:46Z",
-        "generation": "af9295d6e2054c43b83603456c575497",
-        "renewals": 1,
+        "expires_at": "2026-12-30T00:47:35Z",
+        "generation": "a495ece19777447da497210c455ac690",
+        "renewals": 2,
         "worker": "parq-folder-owner-20261228"
       },
       "needs": [
