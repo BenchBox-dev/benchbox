@@ -229,6 +229,25 @@ def test_lakesail_translation_carries_memory_tmpfs_data_mount_and_port(mocker_cl
     assert service.build[:2] == ("-f", "docker/lakesail/Dockerfile")
 
 
+@pytest.mark.parametrize(
+    ("platform", "volume", "command"),
+    [
+        ("pg-duckdb", "pg-duckdb18-data", []),
+        ("pg-mooncake", "pg-mooncake18-data", ["postgres", "-c", "wal_level=logical"]),
+    ],
+)
+def test_postgres_extension_starts_as_root_to_own_its_new_volume(platform, volume, command, mocker_cli):
+    spec = docker_assets.docker_platform_spec(platform)
+    assert mocker_launch.applies(spec)
+    (service,) = mocker_launch.build_services(spec, PROJECT, env={})
+    argv = mocker_launch.run_command(service, PROJECT)
+    assert _flag_values(argv, "--user") == ["root"]
+    assert _flag_values(argv, "--shm-size") == ["256mb"]
+    assert _flag_values(argv, "-v") == [f"{PROJECT}-{volume}:/var/lib/postgresql"]
+    assert argv[argv.index(service.image) + 1 :][:3] == command
+    assert "pg_isready -U postgres" in service.healthcheck[-1]
+
+
 def test_lakesail_memory_limit_is_overridable(mocker_cli):
     spec = docker_assets.docker_platform_spec("lakesail")
     env = {"BENCHBOX_DATA_DIR": "/runs", "LAKESAIL_MEMORY_LIMIT": "8g"}

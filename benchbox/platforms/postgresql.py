@@ -176,7 +176,7 @@ def _add_postgres_compatible_arguments(
 
 
 def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: int = 5432) -> dict[str, Any]:
-    from benchbox.utils.scale_factor import format_benchmark_name
+    from benchbox.utils.database_naming import server_database_name
 
     result: dict[str, Any] = {
         "host": config.get("host", "localhost"),
@@ -198,8 +198,7 @@ def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: i
     if config.get("database"):
         result["database"] = config["database"]
     elif config.get("benchmark") and config.get("scale_factor") is not None:
-        benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-        result["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+        result["database"] = server_database_name(config)
     else:
         result["database"] = "benchbox"
 
