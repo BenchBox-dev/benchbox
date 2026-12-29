@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Documented a rare TPC-DI reader failure on Apache Doris 4.0.3 during INSERT OVERWRITE. A query that returns error 1105 with an empty errCode 2 message still fails the run."
+    }
+  ]
+}
