@@ -1289,6 +1289,7 @@ class DatabricksAdapter(PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
             cursor = connection.cursor()
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
@@ -1301,12 +1302,15 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Benchmark has get_schema_sql: {hasattr(benchmark, 'get_schema_sql')}")
                 raise RuntimeError(f"No schema SQL generated for {benchmark.__class__.__name__}")
 
+            replace = self.may_replace_schema_tables(connection)
             statements = translate_ddl(
                 schema_sql,
                 self.get_target_dialect(),
                 schema_ddl_read_dialect(schema_sql, self.get_target_dialect()),
-                **self._schema_ddl_options(schema_sql),
+                **(self._schema_ddl_options(schema_sql) | {"or_replace": replace}),
             )
+            if not replace:
+                statements = self.schema_statements(statements)
 
             self.log_verbose(f"Parsed {len(statements)} CREATE TABLE statements from schema SQL")
             if not statements:
@@ -1314,7 +1318,12 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Raw schema SQL (first 500 chars): {schema_sql[:500]}")
                 raise RuntimeError("Schema SQL produced no executable statements")
 
-            tables_created, failed_tables = self._execute_schema_statements(statements, cursor)
+            def on_created(statement: str) -> None:
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
+
+            tables_created, failed_tables = self._execute_schema_statements(statements, cursor, on_created=on_created)
 
             duration = elapsed_seconds(start_time)
             self.log_operation_complete("Schema creation", duration, f"{tables_created} Delta Lake tables created")
@@ -2925,6 +2934,9 @@ class DatabricksAdapter(PlatformAdapter):
         except Exception as e:
             self.log_very_verbose(f"Output alias and division rewrites skipped (unparseable Databricks SQL): {e}")
             return query
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT current_catalog(), current_schema()")
 
     def _schema_ddl_options(self, schema_sql: str) -> dict[str, Any]:
         options: dict[str, Any] = {

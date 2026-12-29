@@ -11,7 +11,7 @@ from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.tpcds_obt.benchmark import TPCDSOBTBenchmark
 from benchbox.core.tpcds_obt.schema import OBT_TABLE_NAME
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, supports_source_parts
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, bind_datagen_backend, supports_source_parts
 
 pytestmark = [
     pytest.mark.unit,
@@ -96,6 +96,39 @@ def test_source_parts_match_default_parquet_rows_and_coverage(
 def test_source_parts_do_not_enable_layout_transforms(tmp_path: Path, layout: dict[str, Any]) -> None:
     with pytest.raises(DatagenBackendError, match="supports only parts for data organization"):
         TPCDSOBT(scale_factor=0.01, output_dir=tmp_path, data_organization={"parts": 2, **layout})
+
+
+@pytest.mark.parametrize(
+    ("organization", "codec"), [({"parts": 2}, "snappy"), ({"parts": 2, "compression": "gzip"}, "gzip")]
+)
+def test_parts_keep_a_separately_chosen_parquet_codec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, organization: dict[str, Any], codec: str
+) -> None:
+    import benchbox_datagen
+
+    from benchbox.core.tpcds_obt import benchmark as obt
+
+    requested = {}
+
+    def record(*args: Any, **options: Any) -> None:
+        requested.update(options)
+        raise RuntimeError("recorded")
+
+    monkeypatch.setattr(obt, "write_native_obt", record)
+    benchmark = TPCDSOBT(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        dimension_mode="minimal",
+        channels=["store"],
+        data_organization=organization,
+    )
+    bind_datagen_backend(
+        benchmark, "native", benchbox_datagen.__version__, table_format="parquet", parquet_codec="snappy"
+    )
+    with pytest.raises(RuntimeError, match="recorded"):
+        benchmark.generate_data()
+    assert requested["parts"] == 2
+    assert requested["compression"] == codec
 
 
 def test_split_request_on_an_older_native_wheel_is_actionable(tmp_path: Path) -> None:

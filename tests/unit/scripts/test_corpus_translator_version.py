@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -65,7 +66,11 @@ def _write(directory: Path, payload: dict, attestation: object = None, name: str
     path = directory / name
     path.write_text(json.dumps(payload), encoding="utf-8")
     if attestation is not None:
-        sidecar = {"bundle_file": name, "bundle_hash": "h", SQL_TRANSLATOR_VERSION_KEY: attestation}
+        sidecar = {
+            "bundle_file": name,
+            "bundle_hash": hashlib.sha256(path.read_bytes()).hexdigest(),
+            SQL_TRANSLATOR_VERSION_KEY: attestation,
+        }
         path.with_name(f"{path.stem}.manifest.json").write_text(json.dumps(sidecar), encoding="utf-8")
     return path
 

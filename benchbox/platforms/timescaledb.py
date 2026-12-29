@@ -288,6 +288,8 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
             except Exception as e:
                 connection.rollback()
                 self.logger.warning(f"Schema statement failed: {e}")
+            else:
+                self._record_primitive_ddl(benchmark, connection, stmt)
 
         connection.commit()
 

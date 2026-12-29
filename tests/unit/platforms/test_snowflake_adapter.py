@@ -497,6 +497,7 @@ benchbox-fixture-key-material
                 "CREATE TABLE table1 (id INTEGER, name VARCHAR(100));\nCREATE TABLE table2 (id INTEGER, data TEXT);"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -539,6 +540,7 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -584,6 +586,7 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert set(per_table_timings) == set(table_stats)
@@ -1621,12 +1624,14 @@ class TestSnowflakeSchemaDdl:
         with patch("benchbox.platforms.snowflake.snowflake"):
             adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
         cursor = Mock()
+        cursor.fetchone.return_value = ("Table DIMDATE successfully created.",)
         connection = Mock()
         connection.cursor.return_value = cursor
         with (
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value=ddl),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             adapter.create_schema(Mock(), connection)
         return [str(call.args[0]) for call in cursor.execute.call_args_list][-1]
 
@@ -2562,6 +2567,7 @@ class TestSnowflakeCreateSchemaSQL:
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             elapsed = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(elapsed, float)
@@ -2903,4 +2909,5 @@ class TestSnowflakeIdempotentLoad:
         adapter = self._adapter()
         with patch.object(adapter, "_load_table_from_stage", side_effect=RuntimeError("boom")):
             with pytest.raises(RuntimeError, match="boom"):
+                adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
                 adapter.load_data(mock_benchmark, mock_connection, tmp_path)

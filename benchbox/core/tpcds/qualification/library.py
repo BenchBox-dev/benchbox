@@ -514,27 +514,33 @@ def receipt_generator(identity: dict[str, Any]) -> dict[str, Any]:
 def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tuple[dict[str, str], dict[str, str]]:
     from benchbox.core.equivalence.cross_surface import output_projection_names
     from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
+    from benchbox.core.tpcds.queries import exact_arithmetic_rewrites
     from benchbox.tpcds import TPCDS
+    from benchbox.utils.dialect_utils import resolve_sql_dialect
 
     dsqgen = dsqgen_for_backend(backend)
     implementation = TPCDS(scale_factor=1.0)._impl
+    resolved = resolve_sql_dialect(dialect)
     sqls: dict[str, str] = {}
     specification_sqls: dict[str, str] = {}
     for query in STATEMENTS:
         number = statement_number(query)
         raw = dsqgen.generate_with_parameters(query, values[str(number)], scale_factor=1.0, seed=1)
-        translated = implementation.translate_query_text(raw, "netezza", dialect)
+        specification = implementation.translate_query_text(raw, "netezza", dialect)
+        translated = specification
+        if exact_arithmetic_rewrites(dialect.lower(), resolved, number):
+            translated = implementation.translate_query_text(raw, "netezza", dialect, query_id=number)
         executed = implementation._apply_target_dialect_overrides(
             number, translated, dialect, variant="b" if query.endswith("b") else None
         )
-        before = output_projection_names(translated, dialect)
+        before = output_projection_names(specification, dialect)
         after = output_projection_names(executed, dialect)
         if before is None or after is None:
             raise ValueError(f"Qualification cannot parse the output columns of statement {query}")
         if before != after:
             raise ValueError(f"Qualification dialect override changed the output columns of statement {query}")
         sqls[query] = executed
-        specification_sqls[query] = translated
+        specification_sqls[query] = specification
     return sqls, specification_sqls
 
 

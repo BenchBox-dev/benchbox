@@ -669,7 +669,7 @@ def test_submit_refuses_missing_mandatory_vendor_fields(
 
     assert result.exit_code == 1
     assert "plan_tier" in result.output
-    assert "vendor_notice" in result.output
+    assert ("vendor_notice" in result.output) == (platform == "snowflake")
     assert "self_run" in result.output
     assert not (out_dir / "tpch_duckdb.manifest.json").exists()
 
@@ -794,7 +794,7 @@ def test_submit_copies_companion_files(monkeypatch: pytest.MonkeyPatch, tmp_path
     _write_valid_submission_bundle(src)
 
     plans = tmp_path / "tpch_duckdb.plans.json"
-    plans.write_text('{"plans": []}', encoding="utf-8")
+    plans.write_text('{"queries":{"Q1":{"plan":{"logical_root":{"operator_type":"Scan"}}}}}', encoding="utf-8")
 
     tuning = tmp_path / "tpch_duckdb.tuning.json"
     tuning.write_text('{"tuning": {}}', encoding="utf-8")
@@ -808,7 +808,7 @@ def test_submit_copies_companion_files(monkeypatch: pytest.MonkeyPatch, tmp_path
     )
 
     assert result.exit_code == 0
-    assert (out_dir / "bundle" / "tpch_duckdb.plans.json").exists()
+    assert json.loads((out_dir / "bundle" / plans.name).read_bytes()) == json.loads(plans.read_bytes())
     assert (out_dir / "bundle" / "tpch_duckdb.tuning.json").exists()
 
 

@@ -213,7 +213,7 @@ class _ExistingTablesAdapter:
 
 def test_validation_reports_the_tables_that_belong_to_no_part_of_this_benchmark():
     benchmark_adapter = _ExistingTablesAdapter(
-        existing=[*TPCH_TABLES, *STAGING_TABLES, "benchbox_tuning_metadata", "sqlite_sequence"],
+        existing=[*TPCH_TABLES, *STAGING_TABLES, "benchbox_tuning_metadata"],
         expected=TPCH_TABLES,
     )
 
