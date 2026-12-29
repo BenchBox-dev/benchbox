@@ -194,6 +194,15 @@
       "op": "take",
       "op_id": "b5a8baecd70e4a27a01a9577c7cc2c10",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:42:17Z",
+      "client": "omp-coding-agent",
+      "generation": "af33d7ae2ca040498b01a3e4b50992e0",
+      "op": "release",
+      "op_id": "f475515ea5994c9f8b1a7acb1c0a9214",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
