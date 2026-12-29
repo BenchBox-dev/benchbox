@@ -208,6 +208,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 
 
 class HardchargerAdapter(PlatformAdapter):
+    _tuning_inventory_in_current_schema = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     reads_duckdb_path_patterns = True
@@ -424,10 +425,14 @@ class HardchargerAdapter(PlatformAdapter):
                 self._rows(connection=connection, sql=f"CREATE SCHEMA IF NOT EXISTS {_quoted(name=self.schema)}")
         if not self._existing_db_decided:
             self._existing_db_decided = True
-            self.handle_existing_database(**connection_config)
-            if self.force_recreate:
-                self._check_pending_load()
-                self._drop_benchmark_tables()
+            try:
+                self.handle_existing_database(**connection_config)
+                if self.force_recreate:
+                    self._check_pending_load()
+                    self._drop_benchmark_tables()
+            except Exception:
+                self._existing_db_decided = False
+                raise
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(
             operation="Hardcharger connection", details=f"Hardcharger {self.server_info['hardcharger_version']}"
@@ -435,11 +440,25 @@ class HardchargerAdapter(PlatformAdapter):
         return connection
 
     def _drop_benchmark_tables(self) -> None:
+        tables = [name.lower() for name in self._get_expected_tables(getattr(self, "benchmark", None)) or []]
+        if not tables:
+            return
         with closing(thing=self._connect(schema=self.schema)) as connection:
-            for table in reversed(self._get_expected_tables(getattr(self, "benchmark", None)) or []):
-                name = table.lower()
+            for name in reversed(tables):
                 kind = "VIEW" if self._relation_type(connection=connection, name=name) == "VIEW" else "TABLE"
                 self._rows(connection=connection, sql=f"DROP {kind} IF EXISTS {_quoted(name=name)}")
+            existing = {
+                name
+                for (name,) in self._rows(
+                    connection=connection,
+                    sql="SELECT lower(table_name) FROM information_schema.tables "
+                    "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+                )
+            }
+            metadata = "benchbox_tuning_metadata"
+            if metadata in existing:
+                for sql in self._clear_tuning_records_statements(metadata, existing, reset_tables=set(tables)):
+                    self._rows(connection=connection, sql=sql)
 
     def _relation_type(self, connection: Any, name: str) -> str | None:
         rows = self._rows(

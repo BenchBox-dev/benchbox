@@ -67,6 +67,8 @@ class FakeGizmoSQLServer:
             return [(1,)]
         if "from information_schema.tables" in normalized:
             return [(name,) for name in self.tables]
+        if "from benchbox_tuning_metadata" in normalized and "benchbox_tuning_metadata" not in self.tables:
+            raise RuntimeError("Catalog Error: Table with name benchbox_tuning_metadata does not exist!")
         count = re.match(r'select count\(\*\) from "?([a-z0-9_]+)"?$', normalized)
         if count:
             return [(self.tables.get(count.group(1), 0),)]

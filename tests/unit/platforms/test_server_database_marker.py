@@ -16,7 +16,7 @@ import benchbox.platforms
 from benchbox import TPCH, TransactionPrimitives
 from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.clickbench import ClickBench
-from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTuningConfiguration
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.joinorder import JoinOrder
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
@@ -321,8 +321,16 @@ def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
         assert adapter.save_tuning_metadata(connection) is True
         connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
         connection.commit()
-
-    assert adapter._validate_database_tunings().is_valid is reused
+        assert not adapter._validate_database_tunings().is_valid
+        connection.execute(
+            "UPDATE benchbox_tuning_metadata SET column_order = "
+            "CASE WHEN tuning_type = 'schema_version' THEN CAST(configuration_hash AS INTEGER) ELSE 0 END"
+        )
+        connection.commit()
+        assert adapter._validate_database_tunings().is_valid is reused
+        connection.execute("DELETE FROM benchbox_tuning_metadata WHERE tuning_type <> 'run_kind'")
+        connection.commit()
+        assert not adapter._validate_database_tunings().is_valid
 
 
 def _reused(
@@ -349,6 +357,23 @@ def _reused(
             if tuned:
                 assert adapter.save_tuning_metadata(connection) is True
     return adapter.database_was_reused
+
+
+def test_reset_keeps_the_other_benchmarks_column_settings(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    adapter = _SharedSchemaAdapter(storage, tuning_enabled=True)
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    _sql(storage, "CREATE TABLE orders (id INTEGER)", "CREATE TABLE store_sales (id INTEGER)")
+    config = UnifiedTuningConfiguration()
+    config.table_tunings["orders"] = TableTuning(table_name="orders", sorting=[TuningColumn("id", "INTEGER", 1)])
+    with closing(sqlite3.connect(storage)) as connection:
+        assert TuningMetadataManager(adapter, connection=connection).save_unified_tunings(config)
+        adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"store_sales": {}})
+        adapter.reset_database_in_place()
+        adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+        manager = TuningMetadataManager(adapter, connection=connection)
+        assert manager.validate_unified_tunings(config).is_valid
+        assert manager.load_tunings().table_tunings["orders"].sorting[0].name == "id"
 
 
 def test_two_benchmarks_in_one_schema_never_reuse_tables_tuned_another_way(tmp_path: Path) -> None:
@@ -380,7 +405,11 @@ def test_loading_beside_an_older_tuned_benchmark_keeps_that_one_from_untuned_reu
     storage = tmp_path / "server"
     _sql(storage, "CREATE TABLE ledger (id INTEGER)")
     assert _reused(storage, "orders", tuned=True, marked=False) is False
-    _sql(storage, "DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'")
+    _sql(
+        storage,
+        "DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table'",
+        "UPDATE benchbox_tuning_metadata SET column_order = CASE WHEN tuning_type = 'schema_version' THEN 3 ELSE 0 END",
+    )
 
     adapter = _SharedSchemaAdapter(storage, tuning_enabled=True)
     adapter.unified_tuning_configuration = UnifiedTuningConfiguration()
@@ -388,7 +417,7 @@ def test_loading_beside_an_older_tuned_benchmark_keeps_that_one_from_untuned_reu
     with closing(sqlite3.connect(storage)) as connection:
         connection.execute("CREATE TABLE hits (id INTEGER)")
         if marks_run_first:
-            assert TuningMetadataManager(adapter, connection=connection).write_tuned_run_marker() is True
+            assert adapter.ensure_tuned_run_marker(connection) is True
         assert adapter.save_tuning_metadata(connection) is True
         connection.commit()
 
