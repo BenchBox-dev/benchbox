@@ -74372,9 +74372,9 @@
     },
     "uat-questdb-decimal-sql-20261229": {
       "claim": {
-        "expires_at": "2026-12-30T04:32:43Z",
-        "generation": "f1f640df071742818847a8b2979b80f3",
-        "renewals": 0,
+        "expires_at": "2026-12-30T13:42:12Z",
+        "generation": "af33d7ae2ca040498b01a3e4b50992e0",
+        "renewals": 1,
         "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
       },
       "needs": [],
