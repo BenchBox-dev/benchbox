@@ -2,6 +2,7 @@
   "acceptance": [
     "Every finding C1 to C11 and R1 to R26 is listed as fixed, homed, rejected with evidence, or not planned with a reason."
   ],
+  "closing_note": "All 37 findings have a recorded outcome. Open work is tracked on the items named in the description.",
   "description": "Record of an external review of merged and open work up to develop 0d8d65568a. Findings are named by the review IDs.\n\n## Fixed\nC2, R1, R4: #5559. C7: #5548. R8, R9, R10: #5565. C10: #5544.\n\n## Has a home\n- C4, R6 and the part of R5 about control files hashed twice: datagen-repeated-reads-20261229.\n- C6 limit, C11: #5506. C8: owner keeps pandas grouping and the docs state the cost.\n- R12: share-path-and-plan-helpers-20261229. R15: failed-inspection-is-not-reuse-20261226.\n- R20, schema lookups: dataframe-schema-lookup-cache-20261229.\n- R22: #5521. R25: direct-loads-add-rows-to-user-tables-20261228. R26: release-canary-5488-recovery-20261228.\n\n## Rejected on evidence\n- C1: Windows CI ran real conversions. C3: scale factors below 0.01 are refused.\n- C5: the exact case was tested. CREATE TABLE ... USING parquet with no files, then SELECT *, had 0 partitions on PySpark 3.5.5 and 4.2.0. The writer still made one 0-byte part and _SUCCESS, and the receipt was accepted, with planned writes on and off. Glue, EMR and Dataproc builds were not tested.\n- C6 as a current failure: the decimal(10,2) limit applies to each group. Trips stop at 12,000,000 from scale factor 10. All fares then total about $268M, but the largest group in any query is about $67M, under the $99,999,999.99 limit (measured from 240,000 generated rows, scaled up).\n- C9: the owner keeps exact unit prices to 23 places.\n- R3, R7, R11, R13, R14, R18: no reachable fault, or the fix would remove a guard.\n\n## Correct in part, will not be done\n- R2: replacing a lease already releases it; cleanup is only delayed.\n- R5, the rest: 500 files cost about 0.5 s, and the flushes protect recovery.\n- R16: 1.4 s with 1,980 failed queries; the second read checks the bytes being copied.\n- R17: the proposed listing also returns temporary functions and would refuse safe replacements.\n- R19: an offline tool over 20 files; its repeated checks are deliberate.\n- R21: results are correct, and the job runs again every six hours.\n- R23, zero or negative scale: needs a malformed bundle.\n- R24: about 100 KB more in the wheel; a delta format would add code to an evidence file.\nReopen any of these if a user-visible effect is shown.",
   "sessions": [
     {
@@ -19,6 +20,15 @@
       "generation": "5bfd1e37237b4b608e2f8e56b9a8a10a",
       "op": "take",
       "op_id": "c6b5b0d96f28acb374fdb70edfc9d39a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:46:08Z",
+      "client": "omp-coding-agent",
+      "generation": "5bfd1e37237b4b608e2f8e56b9a8a10a",
+      "op": "finish",
+      "op_id": "13edd88b523487810d27a3acd364d606",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

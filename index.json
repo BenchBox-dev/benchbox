@@ -33455,15 +33455,10 @@
       "title": "Add proposal/spec-doc checks to the /code review checklist"
     },
     "code-review-dispositions-20261229": {
-      "claim": {
-        "expires_at": "2026-12-30T21:46:04Z",
-        "generation": "5bfd1e37237b4b608e2f8e56b9a8a10a",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "done",
       "title": "Record what was decided for each finding of the 29 December code review"
     },
     "codex-apply-patch-skips-pretooluse-hook-20261117": {
