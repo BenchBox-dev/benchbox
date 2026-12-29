@@ -61,8 +61,10 @@ Public results withhold engine diagnostics in both query rows and plan
 companions. They keep failure counts, execution scope and recognized reasons.
 Re-stage older bundles from the original local run into a fresh `OUT` even if
 they are marked anonymized. Validate the new manifest before submission.
-The offline privacy migration also withholds these diagnostics; it does not
-authorize rewriting published files.
+The offline privacy migration also withholds these diagnostics. If a plan
+still contains a private path, migration stops before writing any files.
+Re-stage from the original instead of editing a fingerprinted plan.
+Do not rewrite published files.
 
 `--trust-internal-source` is what admits a subscale internal bundle. Without it
 the validator answers `only compliance_class=official may be submitted`.

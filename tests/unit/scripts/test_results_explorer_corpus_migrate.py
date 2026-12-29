@@ -138,10 +138,20 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
     plans = bundle.with_suffix(".plans.json")
     audit = tmp_path / "migration.manifest.json"
     message = "private engine diagnostic: synthetic-column"
-    scope = {"query_id": "q1", "iteration": 2, "stream_id": 1, "test_type": "throughput", "reason": "parse_error"}
+    scope = {
+        "query_id": "q1",
+        "iteration": 2,
+        "stream_id": 1,
+        "run": 2,
+        "test_type": "throughput",
+        "reason": "parse_error",
+    }
     primary = json.loads(bundle.read_bytes())
     primary["export"] = {"anonymized": True}
-    primary["queries"][0].update(plan_capture_error=message, plan_capture_reason="parse_error", iter=2, stream=1)
+    primary["benchmark"]["test_type"] = "throughput"
+    primary["queries"][0].update(
+        plan_capture_error=message, plan_capture_reason="parse_error", iter=2, stream=1, test_type="throughput", run=2
+    )
     bundle.write_bytes(canonical_json_bytes(primary))
     errors = [{**scope, "error": message, "detail": message}]
     plans.write_bytes(canonical_json_bytes({"queries": {}, "capture_failures": 1, "errors": errors}))
@@ -159,6 +169,7 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
     public = json.loads(plans.read_bytes())
     assert row["plan_capture_error"] == "Plan capture failed; details withheld."
     assert row["plan_capture_reason"] == scope["reason"]
+    assert (row["test_type"], row["run"], row["stream"], row["iter"]) == ("throughput", 2, 1, 2)
     assert public["errors"] == [{**scope, "error": row["plan_capture_error"]}]
     assert public["capture_failures"] == 1
     digest = hashlib.sha256(plans.read_bytes()).hexdigest()
@@ -167,6 +178,19 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
     assert all(message.encode() not in data for data in after.values())
     migrate(bundles_dir=tmp_path, write=True, manifest_path=audit)
     assert {path: path.read_bytes() for path in tmp_path.iterdir()} == after
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_private_plan_error_key_refuses_migration_before_any_write(tmp_path: Path, write: bool) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    private = "/Users/synthetic-user/private/data.csv"
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes({"errors": {private: "engine failure"}}))
+    before = {path: path.read_bytes() for path in tmp_path.iterdir()}
+
+    with pytest.raises(ValueError, match="plan companion failed the public path check") as caught:
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert private not in str(caught.value)
+    assert {path: path.read_bytes() for path in tmp_path.iterdir()} == before
 
 
 def test_second_dry_run_is_a_noop_after_write(tmp_path: Path) -> None:

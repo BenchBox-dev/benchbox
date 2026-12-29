@@ -24,7 +24,7 @@ from benchbox.core.results.anonymization import (
     resolve_public_pseudonym_salt,
 )
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
-from benchbox.validation.bundle import discover_bundles, public_plan_errors
+from benchbox.validation.bundle import discover_bundles, find_public_path_leaks, public_plan_errors
 
 BUNDLES_DIR = Path("results-data/bundles")
 DEFAULT_MANIFEST = BUNDLES_DIR / "path-privacy-migration.manifest.json"
@@ -77,8 +77,11 @@ def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationMa
     if path.name.endswith(".tuning.json") and isinstance(payload, dict):
         return manager.anonymize_tuning_payload(payload)
     public = manager.anonymize_result_payload(payload)
-    if path.name.endswith(".plans.json") and isinstance(public, dict) and "errors" in public:
-        public["errors"] = public_plan_errors(public["errors"])
+    if path.name.endswith(".plans.json"):
+        if isinstance(public, dict) and "errors" in public:
+            public["errors"] = public_plan_errors(public["errors"])
+        if find_public_path_leaks(public):
+            raise ValueError(f"plan companion failed the public path check: {path.name}")
     return public
 
 
