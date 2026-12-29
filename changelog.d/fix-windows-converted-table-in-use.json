@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "On Windows, converting a Delta or Iceberg table that another BenchBox run is reading now reports that the table is in use and asks you to retry later, instead of showing a raw sharing-violation error. The existing table is left unchanged."
+    }
+  ]
+}
