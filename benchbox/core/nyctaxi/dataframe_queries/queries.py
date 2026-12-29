@@ -140,19 +140,20 @@ def _expr_derive(ctx: DataFrameContext, frame: Any, names: str) -> Any:
         elif name == "tip_pct_nonzero":
             frame = frame.with_columns(
                 ctx.when(col("fare_amount") != lit(0))
-                .then(col("tip_amount") / col("fare_amount") * lit(100))
+                .then(col("tip_amount").cast_float64() / col("fare_amount").cast_float64() * lit(100))
                 .otherwise(lit(None))
                 .alias("tip_pct")
             )
         elif name == "tip_pct_positive":
             frame = frame.with_columns(
                 ctx.when(col("fare_amount") > lit(0))
-                .then(col("tip_amount") / col("fare_amount") * lit(100))
+                .then(col("tip_amount").cast_float64() / col("fare_amount").cast_float64() * lit(100))
                 .otherwise(lit(None))
                 .alias("tip_pct")
             )
         elif name == "fare_bucket":
-            frame = frame.with_columns(((col("fare_amount") / lit(5)).floor() * lit(5)).alias("fare_bucket"))
+            cents = (col("fare_amount") * lit(100)).cast_int64()
+            frame = frame.with_columns((cents.floordiv(lit(500)) * lit(5)).alias("fare_bucket"))
         elif name == "distance_miles":
             frame = frame.with_columns(col("trip_distance").floor().alias("distance_miles"))
         elif name == "fare_per_mile":

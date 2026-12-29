@@ -151,6 +151,54 @@ def test_taxi_daily_summary_keeps_fractional_cents_from_parquet(tmp_path, in_win
         assert pd.isna(actual.total_revenue) and pd.isna(actual.avg_fare) and pd.isna(actual.avg_tip)
 
 
+@pytest.mark.parametrize("engine", ["polars", "pandas", "datafusion"])
+@pytest.mark.parametrize(
+    ("query", "sql_id"),
+    [("Q9", "revenue-by-payment-type"), ("Q10", "fare-distribution"), ("Q11", "tip-analysis")],
+)
+def test_taxi_ratios_and_buckets_on_decimal_fares_match_duckdb(tmp_path, engine, query, sql_id):
+    import duckdb
+    import polars as pl
+
+    from benchbox.core.nyctaxi.dataframe_queries import get_nyctaxi_query
+    from benchbox.core.nyctaxi.queries import QUERIES
+    from benchbox.platforms import get_dataframe_adapter
+
+    path = tmp_path / "trips.parquet"
+    money = pa.decimal128(10, 2)
+    fares = ["4.98", "4.99", "5.00", "9.99", "10.00", "30.00"]
+    tips = ["1.00", "0.01", "1.00", "1.00", "3.33", "10.00"]
+    trips = pa.table(
+        {
+            "pickup_datetime": [datetime(2019, 1, 3)] * 6,
+            "payment_type": [1] * 6,
+            "trip_distance": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "fare_amount": pa.array([Decimal(value) for value in fares], type=money),
+            "tip_amount": pa.array([Decimal(value) for value in tips], type=money),
+            "total_amount": pa.array([Decimal(value) for value in fares], type=money),
+        }
+    )
+    pq.write_table(trips, path)
+    adapter = get_dataframe_adapter(f"{engine}-df")
+    ctx = adapter.create_context()
+    ctx.register_table("trips", adapter.read_parquet(path))
+    implementation = get_nyctaxi_query(query)
+    if engine == "pandas":
+        rows = implementation.pandas_impl(ctx).to_dict("records")
+    else:
+        rows = pl.DataFrame(adapter.collect(implementation.expression_impl(ctx).native)).to_dicts()
+    sql = QUERIES[sql_id]["sql"].format(start_date="2019-01-01", end_date="2019-01-31")
+    with duckdb.connect() as db:
+        db.read_parquet(str(path)).create_view("trips")
+        expected = db.sql(sql).to_arrow_table().to_pylist()
+    assert len(rows) == len(expected)
+    for actual, wanted in zip(rows, expected, strict=True):
+        assert actual.keys() == wanted.keys()
+        for column, value in wanted.items():
+            tolerance = 1e-9 if column.startswith("avg_") else 0
+            assert float(actual[column]) == pytest.approx(float(value), abs=tolerance, rel=0), column
+
+
 def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):
     partitions = {"trips": "vendor_id", "green_trips": "vendor_id", "hvfhv_trips": "shared_request_flag"}
     metered = (
