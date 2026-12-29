@@ -51329,10 +51329,15 @@
       "title": "Stop the nyctaxi downloader unit tests from downloading real data from the network"
     },
     "nyctaxi-interrupted-redownload-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T19:53:40Z",
+        "generation": "b5ba3558962e4c3db45cb0a525c7e778",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Let an interrupted NYC Taxi re-download be retried"
     },
     "nyctaxi-native-synthetic-fallback-manifest-20261225": {
