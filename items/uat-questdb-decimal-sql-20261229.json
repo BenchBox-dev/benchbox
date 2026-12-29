@@ -9,7 +9,7 @@
   "acceptance_met": [
     "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners."
   ],
-  "context": "Evidence: Trunk UAT run 52420010292 at 5a37ef1a2397, artifact 18104589399, nine failed workloads. No bulk ingest failure. #5538 covers DataFusion only.\n\nCauses by group:\n- 30 DOUBLE * DECIMAL quotients, one DECIMAL / DOUBLE, four averages beyond 76 digits, ten decimal IN lists, decimal arguments to CORR, STDDEV_SAMP, VAR_SAMP and APPROX_PERCENTILE, and three assignments that drop decimals. Named rewrites merged in benchbox-sqlglot#306 as 9b9df6485adf after hosted review and hosted QuestDB tests. BenchBox still has to pin a release and call them in place of its own decimal division and average handling.\n- ARG_MAX by a decimal key (three max_by queries), DECIMAL minus DOUBLE in statistical_percentiles, and the correlated scaled average in tpchavoc 1_v1. Fixed in BenchBox at 3c5473b27b94 on fix/questdb-decimal-array-support. 2124 focused tests passed. Not yet run on a real QuestDB.\n- ARRAY_AGG over DECIMAL: exactly array_slice, array_min_max, list_transform and list_reduce are reported as unsupported, on the same branch.\n- Four conditional-update cleanup errors belong to the shared update restore, which waits for #5506.\n\nLimits: no blanket DOUBLE casts, no SQL text substitution, no further skips. Closure needs a scheduled UAT run in which all nine workloads pass.\n",
+  "context": "Evidence: Trunk UAT run 52420010292 at 5a37ef1a2397, artifact 18104589399, nine failed workloads. No bulk ingest failure. #5538 covers DataFusion only.\n\nCauses by group:\n- 30 DOUBLE * DECIMAL quotients, one DECIMAL / DOUBLE, four averages beyond 76 digits, ten decimal IN lists, decimal arguments to CORR, STDDEV_SAMP, VAR_SAMP and APPROX_PERCENTILE, and three assignments that drop decimals. Named rewrites merged in benchbox-sqlglot#306 as 9b9df6485adf after hosted review and hosted QuestDB tests. BenchBox still has to pin a release and call them in place of its own decimal division and average handling.\n- ARG_MAX by a decimal key (three max_by queries), DECIMAL minus DOUBLE in statistical_percentiles, and the correlated scaled average in tpchavoc 1_v1. Fixed in BenchBox at 3c5473b27b94 on fix/questdb-decimal-array-support. 2124 focused tests passed. Not yet run on a real QuestDB.\n- ARRAY_AGG over DECIMAL: exactly array_slice, array_min_max, list_transform and list_reduce are reported as unsupported, on the same branch.\n- Four conditional-update cleanup errors belong to the shared update restore, which waits for #5506.\n\nLimits: no blanket DOUBLE casts, no SQL text substitution, no further skips. Closure needs a scheduled UAT run in which all nine workloads pass.\n\n\nbenchbox-sqlglot 30.41.0.13 released by #308, merge 031a29bbbe9d. Rendering 2752 Read Primitives, TPC-H and TPC-DS outputs for eight dialects changed 32 QuestDB outputs, only in the DOUBLE spelling. Next: BenchBox adopts the pin, then calls the merged rewrites.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -259,6 +259,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "a064c9a4c04d4a1b90f32f443838d04f",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T17:44:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "fc12c6d69e86428ca2092ffcb8c2580a",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
