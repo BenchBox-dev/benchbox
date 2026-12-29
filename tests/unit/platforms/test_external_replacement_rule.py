@@ -1449,14 +1449,22 @@ def test_spark_compares_columns_and_read_options(tmp_path, reply, file_format, k
     assert platform.writes == []
 
 
-def test_clickhouse_reads_the_view_with_the_exact_name(tmp_path) -> None:
+@pytest.mark.parametrize("own_view_too", [False, True], ids=["lone other case", "beside a user view"])
+def test_clickhouse_reads_only_the_view_with_the_exact_name(tmp_path, own_view_too) -> None:
     platform = ClickHouse(ObjectStore(), tmp_path)
-    platform.load("first")
-    platform.tables["ORDERS"] = platform.tables["orders"]
-    platform.tables["orders"] = "SELECT id FROM finance.orders"
-    platform.writes = []
+    other = "SELECT id FROM finance.other"
+    platform.tables["ORDERS"] = other
+    if own_view_too:
+        platform.tables["orders"] = "SELECT id FROM finance.orders"
+    before = dict(platform.tables)
 
-    with pytest.raises(RuntimeError, match="will not replace.*orders"):
+    with pytest.raises(RuntimeError, match="will not replace.*orders") if own_view_too else contextlib.nullcontext():
         platform.load("first")
 
-    assert platform.writes == []
+    assert platform.tables["ORDERS"] == other
+    if own_view_too:
+        assert platform.writes == []
+        assert platform.tables == before
+    else:
+        [write] = platform.writes
+        assert write.startswith("CREATE VIEW orders ")
