@@ -100,6 +100,69 @@ def test_empty_expectations_cannot_hide_an_incomplete_generation(manager, connec
     assert not manager.validate_unified_tunings(expected).is_valid
 
 
+@pytest.mark.parametrize("kept", ["column", "section", "writer", "tables"])
+def test_later_orphans_cannot_fall_back_to_earlier_completion(manager, connection, kept):
+    connection.set_authorizer(None)
+    settings = _sorted_settings("orders", "price")
+    assert manager.save_unified_tunings(settings)
+    assert manager.save_unified_tunings(settings)
+    evidence = {
+        "column": "configuration_hash = 'g:2'",
+        "section": "column_order = -2",
+        "writer": "column_order = 2 AND tuning_type = 'run_kind'",
+        "tables": "column_order = 2 AND tuning_type = 'tuned_table'",
+    }
+    connection.execute(
+        "DELETE FROM benchbox_tuning_metadata WHERE (configuration_hash = 'g:2' OR ABS(column_order) = 2) "
+        f"AND NOT ({evidence[kept]})"
+    )
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
+    assert not manager.validate_unified_tunings(settings).is_valid
+
+
+@pytest.mark.parametrize("marker", ["run_kind", "constraints_hash", "schema_version"])
+def test_lone_legacy_markers_cannot_prove_empty_column_settings(manager, connection, marker):
+    assert manager.create_metadata_table()
+    connection.execute(
+        "INSERT INTO benchbox_tuning_metadata VALUES ('__benchbox_tuning_sections__', ?, ?, 0, ?, '2026-01-01', 'sqlite')",
+        (marker, marker, "2" if marker == "schema_version" else "tuned"),
+    )
+    settings = UnifiedTuningConfiguration()
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
+    assert not manager.validate_unified_tunings(settings).is_valid
+
+
+@pytest.mark.parametrize("kind", ["refresh", "layout"])
+def test_truncation_cannot_erase_load_evidence(manager, monkeypatch, kind):
+    if kind == "refresh":
+        assert manager.write_refresh_marker()
+    else:
+        assert manager.write_load_layout("parquet")
+    monkeypatch.setattr("benchbox.core.tuning.metadata._TRUNCATE_ONLY_PLATFORMS", frozenset({"sqlite"}))
+    assert not manager.clear_tunings()
+    if kind == "refresh":
+        assert manager.has_refresh_marker()
+    else:
+        assert manager.loaded_layouts() == {"parquet"}
+
+
+@pytest.mark.parametrize("truncate_only", [False, True])
+def test_scoped_clear_preserves_another_benchmarks_snapshot(manager, connection, monkeypatch, truncate_only):
+    connection.set_authorizer(None)
+    adapter = manager.platform_adapter
+    orders = _sorted_settings("orders", "price")
+    sales = _sorted_settings("sales", "sale_id")
+    assert manager.save_unified_tunings(orders)
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert manager.save_unified_tunings(sales)
+    if truncate_only:
+        monkeypatch.setattr("benchbox.core.tuning.metadata._TRUNCATE_ONLY_PLATFORMS", frozenset({"sqlite"}))
+    assert manager.clear_tunings() is not truncate_only
+    assert manager.validate_unified_tunings(sales).is_valid is truncate_only
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    assert manager.validate_unified_tunings(orders).is_valid
+
+
 @pytest.mark.parametrize("same_generation", [False, True])
 def test_an_interrupted_writer_cannot_borrow_another_completion(
     manager: TuningMetadataManager,
@@ -210,6 +273,7 @@ def test_lone_completed_fingerprint_is_not_settings_evidence(
         connection.execute("DELETE FROM benchbox_tuning_metadata WHERE configuration_hash = 'tuned'")
     if remaining == "legacy":
         connection.execute("UPDATE benchbox_tuning_metadata SET column_order = 0")
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
     assert not manager.validate_unified_tunings(settings).is_valid
 
 

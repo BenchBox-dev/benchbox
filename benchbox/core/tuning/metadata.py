@@ -672,11 +672,6 @@ class TuningMetadataManager:
             f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
         )
         reset = ", ".join(self._format_literal(table) for table in sorted({*reset_tables, self._ANY_TABLE_REFRESHED}))
-        retained = (
-            f"SELECT 'g:' || column_order FROM {qualified_name} "
-            f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 "
-            f"AND column_name NOT IN ({reset}, '{self._UNSCOPED_TUNED_RUN}')"
-        )
         retire = (
             f"UPDATE {qualified_name} SET table_name = '{self._REFRESH_STATE_TABLE}', tuning_type = 'discarded'"
             if self._platform_key() == "questdb"
@@ -687,11 +682,18 @@ class TuningMetadataManager:
             f"(tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}', "
             f"'{self._TUNING_TYPE_LOAD_LAYOUT}') "
             f"AND column_name NOT IN ({reset})) OR "
-            f"CASE WHEN table_name = '{self._SECTION_MARKER_TABLE}' "
-            f"AND (column_order < 0 OR tuning_type = '{self._TUNING_TYPE_RUN_KIND}') THEN 'g:' || ABS(column_order) "
-            f"ELSE configuration_hash END IN ({retained}))"
+            f"{self._retained_generation_sql(qualified_name, reset)})"
         )
         return [name_the_refreshed_tables, self._name_tuned_tables_sql(qualified_name, kept), forget]
+
+    def _retained_generation_sql(self, qualified_name: str, reset: str) -> str:
+        return (
+            f"CASE WHEN table_name = '{self._SECTION_MARKER_TABLE}' "
+            f"AND (column_order < 0 OR tuning_type = '{self._TUNING_TYPE_RUN_KIND}') THEN 'g:' || ABS(column_order) "
+            f"ELSE configuration_hash END IN (SELECT 'g:' || column_order FROM {qualified_name} "
+            f"WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_order > 0 "
+            f"AND column_name NOT IN ({reset}, '{self._UNSCOPED_TUNED_RUN}'))"
+        )
 
     def has_refresh_marker(self) -> bool:
         refreshed = self._refreshed_tables()
@@ -850,14 +852,7 @@ class TuningMetadataManager:
             )
             return
 
-        required_markers = {
-            self._TUNING_TYPE_SCHEMA_VERSION,
-            self._TUNING_TYPE_CONSTRAINTS_HASH,
-            self._TUNING_TYPE_PLATFORM_OPT_HASH,
-        }
-        if schema_version >= 3:
-            required_markers.add(self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH)
-        if missing_markers := sorted(required_markers - existing_markers.keys()):
+        if missing_markers := sorted(self._required_sections(schema_version) - existing_markers.keys()):
             result.add_error(
                 "Incomplete tuning metadata section markers; database reuse is unsafe "
                 f"(missing: {', '.join(missing_markers)})"
@@ -1142,6 +1137,62 @@ class TuningMetadataManager:
                         raise RuntimeError(f"Failed to insert tuning metadata: {err}")
             conn.commit()
 
+    def _required_sections(self, version: int) -> set[str]:
+        sections = {
+            self._TUNING_TYPE_SCHEMA_VERSION,
+            self._TUNING_TYPE_CONSTRAINTS_HASH,
+            self._TUNING_TYPE_PLATFORM_OPT_HASH,
+        }
+        if version >= 3:
+            sections.add(self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH)
+        return sections
+
+    def _check_snapshot_evidence(self, rows: list[tuple], generation: int) -> None:
+        tables = set()
+        writers = set()
+        snapshots = set()
+        legacy = {}
+        legacy_table = False
+        legacy_columns = False
+        sections = {}
+        writer = None
+        for table, kind, name, order, value, *_ in rows:
+            if table != self._SECTION_MARKER_TABLE:
+                if value.startswith("g:"):
+                    snapshots.add(int(value[2:]))
+                else:
+                    legacy_columns = True
+            elif kind == self._TUNING_TYPE_TUNED_TABLE:
+                if order > 0:
+                    tables.add(order)
+                else:
+                    legacy_table = True
+            elif kind == self._TUNING_TYPE_RUN_KIND and order > 0:
+                writers.add(order)
+                if order == generation:
+                    if writer is not None:
+                        raise ValueError("Ambiguous tuning generation; database reuse is unsafe")
+                    writer = name
+            elif order < 0:
+                snapshots.add(-order)
+                if order == -generation:
+                    if kind in sections:
+                        raise ValueError("Ambiguous tuning generation; database reuse is unsafe")
+                    sections[kind] = name
+            else:
+                legacy[kind] = value
+        if tables != writers or not snapshots.issubset(tables):
+            raise ValueError("Missing table or writer records for a tuned generation; database reuse is unsafe")
+        if generation and (
+            sections.get(self._TUNING_TYPE_SCHEMA_VERSION) != writer
+            or not self._required_sections(self._METADATA_SCHEMA_VERSION).issubset(sections)
+        ):
+            raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+        if not generation and (legacy or (legacy_table and not legacy_columns)):
+            version = int(legacy.get(self._TUNING_TYPE_SCHEMA_VERSION, "1"))
+            if version > self._METADATA_SCHEMA_VERSION or not self._required_sections(version).issubset(legacy):
+                raise ValueError("Incomplete tuning metadata section markers; database reuse is unsafe")
+
     def load_tunings(self, benchmark_name: Optional[str] = None) -> Optional[BenchmarkTunings]:
         try:
             self.last_load_error = None
@@ -1179,21 +1230,13 @@ class TuningMetadataManager:
                 if row[0] == self._SECTION_MARKER_TABLE and row[1] == self._TUNING_TYPE_TUNED_TABLE
             )
             generation, settings = self._applicable_tuned_state(states)
+            self._check_snapshot_evidence(results, generation)
             if generation:
                 if settings == self._TUNED_RUN_VALUE:
                     raise ValueError("Incomplete tuning generation; database reuse is unsafe")
                 active = f"g:{generation}"
                 results = [row for row in results if row[4] == active]
             else:
-                if not states and any(
-                    row[4].startswith("g:")
-                    or (
-                        row[0] == self._SECTION_MARKER_TABLE
-                        and (row[3] < 0 or (row[1] == self._TUNING_TYPE_RUN_KIND and row[3] > 0))
-                    )
-                    for row in results
-                ):
-                    raise ValueError("Missing table records for a tuned generation; database reuse is unsafe")
                 results = [row for row in results if not row[4].startswith("g:")]
             return self._rebuild_tunings_from_records(results, benchmark_name or "loaded")
 
@@ -1231,7 +1274,7 @@ class TuningMetadataManager:
                         self.last_load_error = str(inventory_error) or type(inventory_error).__name__
                         return False
                     if not absent:
-                        self.last_load_error = str(exc)
+                        self.last_load_error = str(exc) or type(exc).__name__
                         return False
                 self._table_exists = False
             else:
@@ -1375,17 +1418,29 @@ class TuningMetadataManager:
 
     def clear_tunings(self, benchmark_name: Optional[str] = None) -> bool:
         try:
+            self.last_load_error = None
             if not self._table_exists_check():
-                return True
+                return self.last_load_error is None
 
             delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name <> '{self._REFRESH_STATE_TABLE}'"
-            if tables := self._benchmark_tables():
-                names = ", ".join(self._format_literal(table) for table in sorted(tables))
-                delete_sql += (
-                    f" AND NOT (tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_name NOT IN ({names}))"
-                )
+            tables = self._benchmark_tables()
+            truncate = self._platform_key() in _TRUNCATE_ONLY_PLATFORMS
+            if tables:
+                retained = self._tuned_table_states().keys() - tables
+                if self._UNSCOPED_TUNED_RUN in retained or (truncate and retained):
+                    self.logger.error("Cannot clear tuning records shared with another benchmark")
+                    return False
+                if retained:
+                    names = ", ".join(self._format_literal(table) for table in sorted(tables))
+                    delete_sql += (
+                        f" AND NOT ((tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' AND column_name NOT IN ({names})) "
+                        f"OR {self._retained_generation_sql(self._metadata_table_name, names)})"
+                    )
             with self._managed_connection() as conn:
-                if self._platform_key() in _TRUNCATE_ONLY_PLATFORMS:
+                if truncate:
+                    if self._refreshed_tables() or self._load_layout_records():
+                        self.logger.error("Cannot truncate a table containing refresh or layout records")
+                        return False
                     delete_sql = f"TRUNCATE TABLE {self._metadata_table_name}"
                 self._execute_sql(conn, delete_sql)
 

@@ -186,7 +186,10 @@ def test_disjoint_scoped_load_keeps_legacy_refusal(managed, monkeypatch, unknown
     assert connection.execute("SELECT id FROM older").fetchall() == [(42,)]
 
 
-@pytest.mark.parametrize("discovery", ["available", "metadata hidden", "inventory unavailable", "genuinely absent"])
+@pytest.mark.parametrize(
+    "discovery",
+    ["available", "metadata hidden", "inventory unavailable", "inventory timeout", "wrapped error", "genuinely absent"],
+)
 def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch, discovery):
     duckdb = pytest.importorskip("duckdb")
     database = str(tmp_path / "managed.duckdb")
@@ -214,12 +217,21 @@ def test_gizmo_refuses_interrupted_incremental_load(tmp_path, monkeypatch, disco
 
             def hide_metadata(self, conn, sql, columns=()):
                 if "COUNT(*) FROM benchbox_tuning_metadata" in sql:
-                    raise RuntimeError("Access denied: benchbox_tuning_metadata not found")
+                    error = RuntimeError("Access denied: benchbox_tuning_metadata not found")
+                    if discovery == "wrapped error":
+                        raise RuntimeError() from error
+                    raise error
                 return fetch_one(self, conn, sql, columns)
 
             monkeypatch.setattr(TuningMetadataManager, "_fetch_one", hide_metadata)
         if discovery == "inventory unavailable":
             monkeypatch.setattr(TuningMetadataManager, "_legacy_tuning_inventory", inventory_unavailable)
+        if discovery == "inventory timeout":
+
+            def timeout(*_):
+                raise TimeoutError()
+
+            monkeypatch.setattr(TuningMetadataManager, "_legacy_tuning_inventory", timeout)
         if discovery == "genuinely absent":
             adapter._decide_database_reuse(connection)
             assert not adapter.database_was_reused
