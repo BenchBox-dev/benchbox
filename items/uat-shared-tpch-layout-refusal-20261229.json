@@ -6,7 +6,7 @@
   "acceptance_met": [
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing."
   ],
-  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.\n\nIndependently confirmed all five file layout refusals in 18109246076: benchbox_tpch_sf001, _sf01, _sf1. c875add0e9493d69f573d6ba15bbf8bcce967317 extends the same branch to StarRocks. All 550 tests passed including six adapters, SF 0.01/0.1/1 and prior guards. Not scheduled evidence.\n\nRebased to 136a442f05be. 390 tests in the changed test files passed. No pull request yet.",
+  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.\n\nIndependently confirmed all five file layout refusals in 18109246076: benchbox_tpch_sf001, _sf01, _sf1. c875add0e9493d69f573d6ba15bbf8bcce967317 extends the same branch to StarRocks. All 550 tests passed including six adapters, SF 0.01/0.1/1 and prior guards. Not scheduled evidence.\n\nRebased to 136a442f05be. 390 tests in the changed test files passed. No pull request yet.\n\n2026-12-29: work held by load-safety-20261229 (one claim slot, now on the direct-load item). fix/server-run-database-names at 754fd2ab09 includes current develop and StarRocks; focused tests pass; preflight running. After merge, a scheduled Trunk UAT run on all fifteen cells is still required.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -155,6 +155,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0e311d2caf21446b88722b8fcacdb984",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T17:10:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "287e5652e43b4ea894ff19effb96f4e1",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
