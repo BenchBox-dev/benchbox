@@ -18,6 +18,15 @@
       "session": "4fc88eba72d7441eb4682e57b6a6eca1",
       "source": "Joe Harris, form in the 0.6.1 release session, 2026-12-29, relayed by that session",
       "text": "Order: merge the QuestDB test change; close #5568 unmerged and dispatch the delivery App once with retry; adopt 30.41.0.13; then merge fork #307, release 30.41.0.14 and adopt it for 0.6.1. Leave every automatic hold on; the owner lifts holds by PR number."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T21:08:32Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-29, answer to a blocking question form",
+      "text": "Include SQLGlot 30.41.0.14 in 0.6.1, after 30.41.0.13 has been adopted. #5568 may be closed unmerged and replaced through one retry of the delivery workflow, once the test fix has merged."
     }
   ],
   "description": "In Presto 0.297, SELECT a FROM (VALUES (DECIMAL '1.1'), (DECIMAL '1.2'), (DECIMAL '1.1')) AS s(a) GROUP BY 1 produces two groups. SQLGlot renders CAST('1.1' AS DECIMAL) without scale, making only one. Both .9 and .10 render the literals this way even without the insert rule. Test the upstream behavior and fix at the correct parser/generator boundary. Do not change the default type of ordinary CAST AS DECIMAL, rewrite money as float, use text replacement, touch an owner hold, or silently change production outputs. No authority to publish another release.",
@@ -116,6 +125,14 @@
       "op": "update",
       "op_id": "8d01c1ea7ef7499fa42304f338d5a3b0",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:08:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c39fa73b208901389e6644e05265973e",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
