@@ -130,7 +130,22 @@ def test_scoped_reset_retains_complete_unscoped_generation(manager, connection):
     assert manager.tuned_records_apply_to_this_benchmark()
 
 
-def test_scoped_clear_refuses_to_discard_a_legacy_snapshot(manager, connection):
+def test_legacy_unscoped_attempt_cannot_borrow_an_earlier_completion(manager):
+    manager.platform_adapter.benchmark_instance = None
+    settings = _sorted_settings("orders", "price")
+    assert manager.create_metadata_table()
+    manager._save_column_tunings(manager._as_benchmark_tunings(settings), "legacy")
+    manager._batch_insert_records(manager._build_section_marker_records(settings, "sqlite", datetime.now()))
+    writer = manager._build_tuned_run_records("tuned", datetime.now(), 0)[0]
+    manager._batch_insert_records([writer])
+    assert manager.validate_unified_tunings(settings).is_valid
+    manager._batch_insert_records([writer])
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
+
+
+@pytest.mark.parametrize("operation", ["clear", "reset"])
+def test_scoped_removal_keeps_a_legacy_snapshot(manager, connection, operation):
     connection.set_authorizer(None)
     orders = _sorted_settings("orders", "price")
     assert manager.create_metadata_table()
@@ -141,8 +156,14 @@ def test_scoped_clear_refuses_to_discard_a_legacy_snapshot(manager, connection):
         manager._build_tuned_run_records(manager._settings_fingerprint(orders), datetime.now(), 0)
     )
     manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
-    assert manager.save_unified_tunings(_sorted_settings("sales", "id"))
-    assert not manager.clear_tunings()
+    sales = _sorted_settings("sales", "id")
+    assert manager.save_unified_tunings(sales)
+    if operation == "clear":
+        assert not manager.clear_tunings()
+    else:
+        for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"sales"}, {"orders"}):
+            connection.execute(sql)
+        assert not manager.validate_unified_tunings(sales).is_valid
     manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
     assert manager.validate_unified_tunings(orders).is_valid
 

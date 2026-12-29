@@ -697,7 +697,13 @@ class TuningMetadataManager:
             f"(tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_TUNED_TABLE}', "
             f"'{self._TUNING_TYPE_LOAD_LAYOUT}') "
             f"AND column_name NOT IN ({reset})) OR "
-            f"{self._retained_generation_sql(qualified_name, reset)})"
+            f"{self._retained_generation_sql(qualified_name, reset)} OR "
+            f"(table_name <> '{self._REFRESH_STATE_TABLE}' AND tuning_type <> '{self._TUNING_TYPE_TUNED_TABLE}' "
+            f"AND ((table_name = '{self._SECTION_MARKER_TABLE}' AND column_order >= 0 "
+            f"AND (tuning_type <> '{self._TUNING_TYPE_RUN_KIND}' OR column_order = 0)) OR "
+            f"(table_name <> '{self._SECTION_MARKER_TABLE}' AND configuration_hash NOT LIKE 'g:%')) "
+            f"AND EXISTS (SELECT 1 FROM {qualified_name} WHERE tuning_type = '{self._TUNING_TYPE_TUNED_TABLE}' "
+            f"AND column_order = 0 AND column_name NOT IN ({reset}))))"
         )
         return [name_the_refreshed_tables, self._name_tuned_tables_sql(qualified_name, kept), forget]
 
@@ -1196,8 +1202,9 @@ class TuningMetadataManager:
                     if kind == self._TUNING_TYPE_COLUMNS_HASH:
                         columns_hash = value
             else:
-                if legacy.setdefault(kind, value) != value:
-                    raise ValueError("Conflicting legacy tuning metadata; database reuse is unsafe")
+                if kind in legacy:
+                    raise ValueError("Ambiguous legacy tuning metadata; database reuse is unsafe")
+                legacy[kind] = value
         if tables != writers or not snapshots.issubset(tables):
             raise ValueError("Missing table or writer records for a tuned generation; database reuse is unsafe")
         if generation and (

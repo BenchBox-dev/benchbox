@@ -257,12 +257,16 @@ def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path
     try:
         assert tuned.ensure_tuned_run_marker(conn) is True
 
-        def _fail_section_markers(self, unified_config, generation):
+        attempted = []
+
+        def _fail_section_markers(self, unified_config, attempt, columns_hash):
+            attempted.append((attempt, columns_hash))
             self.marker_save_failed = True
             return False
 
         monkeypatch.setattr(TuningMetadataManager, "_save_section_markers", _fail_section_markers)
         assert tuned.save_tuning_metadata(conn) is False
+        assert attempted
     finally:
         tuned.close_connection(conn)
 
@@ -271,7 +275,8 @@ def test_constraints_only_config_refused_when_section_markers_swallowed(tmp_path
     assert any(REFUSAL in error for error in result.errors)
 
 
-def test_committed_clear_plus_failed_section_markers_rewrites_marker(tmp_path, monkeypatch):
+@pytest.mark.parametrize("resume_pending_writer", [False, True])
+def test_committed_clear_plus_failed_section_markers_rewrites_marker(tmp_path, monkeypatch, resume_pending_writer):
     db = _db_path(tmp_path)
     config = UnifiedTuningConfiguration()
     tuned = _tuned_adapter(db, config)
@@ -283,13 +288,19 @@ def test_committed_clear_plus_failed_section_markers_rewrites_marker(tmp_path, m
         assert manager.clear_tunings() is True
         conn.commit()
         assert manager.has_tuned_run_marker() is False
+        if not resume_pending_writer:
+            tuned = _tuned_adapter(db, config)
 
-        def _fail_section_markers(self, unified_config, generation):
+        attempted = []
+
+        def _fail_section_markers(self, unified_config, attempt, columns_hash):
+            attempted.append((attempt, columns_hash))
             self.marker_save_failed = True
             return False
 
         monkeypatch.setattr(TuningMetadataManager, "_save_section_markers", _fail_section_markers)
         assert tuned.save_tuning_metadata(conn) is False
+        assert bool(attempted) is not resume_pending_writer
         assert manager.has_tuned_run_marker() is True
     finally:
         tuned.close_connection(conn)
