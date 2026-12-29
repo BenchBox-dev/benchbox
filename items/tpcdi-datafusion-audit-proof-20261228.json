@@ -6,7 +6,7 @@
     "Both modes, vary basic/diluted/margin separately. Exact rational round half away then subtract stored cents. OK at 0/±39/±40 cents, Bad EPS at ±41. Include 100/10 vs 10.40 and 9.60, ±half cents, zero earnings, max earnings/0.01 minus minimum margin (Bad EPS; no overflow), zero divisors preserve unmodified false outcome. Permanent regressions.",
     "Explain each planted DuckDB discrepancy with actual arithmetic; stop unexplained. On A proof failure preserve repro, automatically use B. No global switch, DOUBLE workaround, tolerance change, skipped branches, masking retries or new tuning.",
     "B only: named fork decimal alignment, no setting. Repeat proof and isolation; new paired receipt, 28 broken targets including native negatives, SF3/SF5 equivalence. Stop for owner if B fails.",
-    "After last integration refresh provisional DF digests only. Keep history; catalog check, tested-parent --review and --release. Hosted SF0.01, visibility, SF3 258/258 within 2h + 20 tables equal, same source and engine/mode, SF5/limits reconciliation. Recheck drift; reuse matching evidence.",
+    "No DF digest is accepted here; tpcdi-accept-dataframe-digests-20261229 does that. Keep history; catalog check, tested-parent --review and --release. Hosted SF0.01, visibility, SF3 258/258 within 2h + 20 tables equal, same source and engine/mode, SF5/limits reconciliation. Recheck drift; reuse matching evidence.",
     "Report final-head proof before arming. D1–D5, lint/duplication, results, medium coverage, UAT diagnosis, mandatory CI and independent review on tested tree. Close after merge with SHA/checks. At version change, profile owner removes exception once unmodified engine passes."
   ],
   "acceptance_met": [
@@ -196,6 +196,14 @@
       "op": "update",
       "op_id": "10fb1e92772e46c5b08afb1b9c3474cc",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T17:09:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "09d5cb7380ba4b258b7ed3d747a5c104",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
 }
