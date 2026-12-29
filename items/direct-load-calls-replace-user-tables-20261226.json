@@ -52,7 +52,9 @@
       "from_item": "direct-load-calls-replace-user-tables-20261226",
       "id": 1,
       "reason": "Separate from table ownership; needs a change to how execute_query handles statements without rows. Shown with the real redshift_connector cursor code, not a live cluster.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-29T21:06:32Z",
+      "resolved_item": "redshift-statements-without-rows-20261229",
       "summary": "Primitives setup cannot run on Redshift: execute_query fetches rows after DDL, so the first CREATE TABLE is reported as failed. Same before #5564."
     }
   ],
@@ -293,6 +295,14 @@
       "op": "defer",
       "op_id": "970047f9be024e2ab95f581c9def63cb",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:06:33Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "92c4939cff1f4c61b36ccf2ed3563e78",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
