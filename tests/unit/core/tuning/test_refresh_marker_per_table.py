@@ -51,6 +51,43 @@ def test_rebuilding_one_benchmark_forgets_only_its_own_refresh(cleared_by: str) 
         assert other.has_refresh_marker() is True
 
 
+@pytest.mark.parametrize("table", ["refresh_state", "__all_tables__"])
+@pytest.mark.parametrize("clear", ["reset", "fresh"])
+def test_a_retained_table_keeps_its_own_refresh_and_layout(table: str, clear: str) -> None:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        retained = _manager_for(connection, table)
+        assert retained.write_refresh_marker()
+        assert retained.write_load_layout("parts=4")
+        orders = _manager_for(connection, "orders")
+        assert not orders.has_refresh_marker()
+        assert orders.write_refresh_marker()
+        if clear == "reset":
+            _forget(orders, connection, reset={"orders"}, kept={table, "sales"})
+        else:
+            orders.clear_refresh_marker()
+        assert not orders.has_refresh_marker()
+        assert retained.has_refresh_marker()
+        assert retained.loaded_layouts() == {"parts=4"}
+        sales = _manager_for(connection, "sales")
+        assert not sales.has_refresh_marker()
+        assert sales.loaded_layouts() == {sales.UNRECORDED_LOAD_LAYOUT}
+
+
+def test_legacy_unscoped_refresh_is_preserved_for_a_kept_table_named_refresh_state() -> None:
+    with closing(sqlite3.connect(":memory:")) as connection:
+        orders = _manager_for(connection, "orders")
+        assert orders.create_metadata_table()
+        connection.execute(
+            "INSERT INTO benchbox_tuning_metadata VALUES "
+            "('__benchbox_refresh_state__', 'refresh_state', 'refresh_state', 0, 'refreshed', "
+            "'2026-11-17 00:00:00', 'sqlite')"
+        )
+        _forget(orders, connection, reset={"orders"}, kept={"refresh_state", "sales"})
+        assert not orders.has_refresh_marker()
+        assert _manager_for(connection, "refresh_state").has_refresh_marker()
+        assert _manager_for(connection, "sales").has_refresh_marker()
+
+
 def test_saving_one_benchmarks_settings_keeps_another_benchmarks_refresh() -> None:
     with closing(sqlite3.connect(":memory:")) as connection:
         refreshed = _manager_for(connection, "orders")

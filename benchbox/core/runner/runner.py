@@ -290,6 +290,19 @@ def _run_postload_validation(
                 pass
 
 
+def _open_run_connection(adapter: Any, lifecycle: Any, platform_config: dict[str, Any] | None) -> Any:
+    connection = lifecycle.create_connection(**(platform_config or {}))
+    if begin := getattr(adapter, "begin_task_attempt_count", None):
+        begin(connection)
+    return connection
+
+
+def _with_session_facts(adapter: Any, connection: Any, result: BenchmarkResults) -> BenchmarkResults:
+    if count := getattr(adapter, "failed_task_attempts", None):
+        result.failed_task_attempts = count(connection)
+    return result
+
+
 def _row_count_reference_exists(result: BenchmarkResults) -> bool:
     name = result.benchmark_name
     return isinstance(name, str) and row_count_reference_exists(
@@ -996,17 +1009,34 @@ def _run_load_only_table_phase(
     if callable(require_layout) and _adapter_reused_database(adapter):
         require_layout(connection)
     if table_mode == "external":
-        table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
-            benchmark, connection, data_dir
+        if full_lifecycle:
+            if _adapter_reused_database(adapter):
+                phases = adapter._setup_reused_database_phases(benchmark, connection)
+            else:
+                phases = adapter._setup_fresh_database_phases(benchmark, connection, effective_tuning_config)
+            schema_time, schema, load_time, table_stats, _, tuning_metadata_saved = phases
+            schema_phase = {"status": schema.status, "duration_ms": schema.duration_ms}
+            per_table_timings = getattr(adapter, "_last_per_table_timings", None)
+        else:
+            table_stats, load_time, per_table_timings = as_external_table_loader(adapter).create_external_tables(
+                benchmark, connection, data_dir
+            )
+            require_loaded_tables(benchmark, table_stats)
+            if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
+                record_layout(connection)
+            schema_phase = {"status": "SKIPPED", "duration_ms": 0}
+        if schema_phase["status"] == "SKIPPED":
+            schema_phase["reason"] = "External table mode bypasses native schema+load materialization"
+        return (
+            table_stats,
+            load_time,
+            per_table_timings,
+            schema_time,
+            schema_phase,
+            "COMPLETED",
+            None,
+            tuning_metadata_saved,
         )
-        if callable(record_layout := getattr(adapter, "record_loaded_file_layout", None)):
-            record_layout(connection)
-        schema_phase = {
-            "status": "SKIPPED",
-            "duration_ms": 0,
-            "reason": "External table mode bypasses native schema+load materialization",
-        }
-        return table_stats, load_time, per_table_timings, schema_time, schema_phase, "COMPLETED", None, False
     if _adapter_reused_database(adapter):
         logger.info("Database being reused - skipping schema creation and data loading (load-only mode)")
         table_stats = _collect_reused_table_stats(adapter, benchmark, connection)
@@ -1093,7 +1123,7 @@ def _execute_load_only_mode(
     if full_lifecycle:
         adapter._start_applied_tuning_ledger()
     try:
-        connection = connection_lifecycle.create_connection(**(platform_config or {}))
+        connection = _open_run_connection(adapter, connection_lifecycle, platform_config)
 
         if table_mode == "external":
             if not getattr(adapter, "supports_external_tables", False):
@@ -1208,7 +1238,7 @@ def _execute_load_only_mode(
             tuning_source_file=getattr(adapter, "tuning_source_file", None),
             tuning_source=getattr(adapter, "tuning_source", None),
         )
-        return result_obj, postload_result
+        return _with_session_facts(adapter, connection, result_obj), postload_result
     finally:
         if connection is not None:
             connection_lifecycle.close_connection(connection)

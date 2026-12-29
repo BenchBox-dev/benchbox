@@ -8,6 +8,7 @@ from benchbox.core.constants import (
     TPCDS_POWER_DEFAULT_WARMUP_ITERATIONS,
 )
 from benchbox.core.execution_engine import unmeasured_statements
+from benchbox.core.tpcds.queries import tpcds_query_target
 from benchbox.core.tpch.platform_power import (
     PowerConnectionAdapterFactory,
     _power_query_result,
@@ -49,14 +50,14 @@ def execute_tpcds_power_test(
         validation_mode = run_config.get("validation_mode")
         stream_id = run_config.get("stream_id", 0)
         query_subset = run_config.get("query_subset")
-        dialect = getattr(adapter, "get_target_dialect", lambda: "standard")()
+        dialect = tpcds_query_target(adapter)
         verbose = run_config.get("verbose", False)
         timeout = run_config.get("timeout")
         iterations = run_config.get("iterations", TPCDS_POWER_DEFAULT_MEASUREMENT_ITERATIONS)
         warm_up_iterations = run_config.get("warm_up_iterations", TPCDS_POWER_DEFAULT_WARMUP_ITERATIONS)
         fail_fast = run_config.get("power_fail_fast", False)
         official_stream = (
-            _official_power_stream(benchmark, run_config, scale_factor, seed, adapter.get_target_dialect())
+            _official_power_stream(benchmark, run_config, scale_factor, seed, dialect)
             if run_config.get("official")
             else None
         )
@@ -86,7 +87,7 @@ def execute_tpcds_power_test(
                 stream_id=current_stream_id,
                 verbose=verbose,
                 timeout=timeout,
-                dialect=adapter.get_target_dialect(),
+                dialect=dialect,
                 query_subset=query_subset,
             )
             with unmeasured_statements():
@@ -114,7 +115,7 @@ def execute_tpcds_power_test(
                 stream_id=current_stream_id,
                 verbose=verbose,
                 timeout=timeout,
-                dialect=adapter.get_target_dialect(),
+                dialect=dialect,
                 query_subset=query_subset,
                 official_stream=official_stream,
             )

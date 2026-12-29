@@ -31,14 +31,23 @@ def test_cloud_adapter_respects_explicit_send_receive_timeout() -> None:
 
 
 class _StubAdminClient:
-    def __init__(self, databases: list[str]) -> None:
+    def __init__(self, databases: list[str], tables: list[str] | None = None) -> None:
         self._databases = databases
+        self._tables = tables or []
         self.executed: list[str] = []
+
+    def command(self, statement: str) -> None:
+        self.executed.append(statement)
+
+    def disconnect(self) -> None:
+        self.connected = False
 
     def execute(self, statement: str):
         self.executed.append(statement)
         if statement == "SHOW DATABASES":
             return [(name,) for name in self._databases]
+        if "FROM system.tables" in statement:
+            return [(name,) for name in self._tables]
         return []
 
 
@@ -76,7 +85,8 @@ def test_force_recreate_drops_existing_cloud_database_at_first_connection() -> N
         adapter.handle_existing_database()
 
     drops = [statement for statement in admin_client.executed if "DROP DATABASE" in statement]
-    assert drops == ["DROP DATABASE IF EXISTS benchdb"]
+    assert drops == ["DROP DATABASE IF EXISTS `benchdb`"]
+    assert admin_client.executed[-1] == "CREATE DATABASE `benchdb`"
     assert adapter._existing_db_decided is True
 
 

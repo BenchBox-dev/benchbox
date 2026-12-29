@@ -46,6 +46,20 @@ def questdb_stubs(monkeypatch):
     return mock_psycopg
 
 
+@pytest.fixture()
+def empty_schema(monkeypatch):
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda *_: [])
+
+
+@pytest.fixture()
+def empty_tuning_connection():
+    connection = Mock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = []
+    cursor.fetchone.side_effect = [(1,), (0,), None]
+    return connection
+
+
 class TestQuestDBAdapter:
     def test_initialization_defaults(self, questdb_stubs):
         adapter = QuestDBAdapter()
@@ -438,7 +452,7 @@ class TestQuestDBAdapter:
         assert adapter.tuning_source == "explicit_file"
         assert adapter.tuning_source_file == "examples/tunings/questdb/tpch_tuned.yaml"
 
-    def test_create_schema_skips_foreign_keys(self, questdb_stubs):
+    def test_create_schema_skips_foreign_keys(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -843,7 +857,7 @@ class TestQuestDBAdapter:
 
         mock_cursor.close.assert_called_once()
 
-    def test_cursor_closed_on_create_schema_failure(self, questdb_stubs):
+    def test_cursor_closed_on_create_schema_failure(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_cursor.execute.side_effect = [None, KeyboardInterrupt("interrupted")]
@@ -858,10 +872,10 @@ class TestQuestDBAdapter:
 
         mock_cursor.close.assert_called_once()
 
-    def test_create_schema_raises_on_create_table_failure(self, questdb_stubs):
+    def test_create_schema_raises_on_create_table_failure(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
-        mock_cursor.execute.side_effect = Exception("Syntax error")
+        mock_cursor.execute.side_effect = [None, Exception("Syntax error")]
         mock_conn.cursor.return_value = mock_cursor
 
         adapter = QuestDBAdapter()
@@ -873,7 +887,7 @@ class TestQuestDBAdapter:
             mock_schema.return_value = "CREATE TABLE lineitem (id INT)"
             adapter.create_schema(Mock(), mock_conn)
 
-    def test_create_schema_strips_fk_constraints(self, questdb_stubs):
+    def test_create_schema_strips_fk_constraints(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -890,7 +904,7 @@ class TestQuestDBAdapter:
         assert "CREATE TABLE" in executed_sql
         assert "FOREIGN KEY" not in executed_sql
 
-    def test_create_schema_pre_drops_schema_defined_tables(self, questdb_stubs):
+    def test_create_schema_pre_drops_schema_defined_tables(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -917,7 +931,7 @@ class TestQuestDBAdapter:
         first_create = next(i for i, sql in enumerate(executed) if sql.startswith("CREATE TABLE"))
         assert executed.index(drops[-1]) < first_create
 
-    def test_create_schema_maps_time_columns_to_varchar(self, questdb_stubs):
+    def test_create_schema_maps_time_columns_to_varchar(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -931,7 +945,7 @@ class TestQuestDBAdapter:
         executed_sql = mock_cursor.execute.call_args[0][0]
         assert executed_sql.upper() == "CREATE TABLE DIMTIME (ID BIGINT, TIMEVALUE VARCHAR, TM VARCHAR)"
 
-    def test_create_schema_preserves_decimal_precision(self, questdb_stubs):
+    def test_create_schema_preserves_decimal_precision(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -994,13 +1008,12 @@ class TestQuestDBAdapter:
         assert adapter.database_was_reused is False
         mock_conn.close.assert_called_once()
 
-    def test_handle_existing_database_full_tables_match(self, questdb_stubs):
+    def test_handle_existing_database_full_tables_match(self, questdb_stubs, empty_tuning_connection):
         mock_cursor = MagicMock()
         mock_cursor.__enter__.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [("region",), ("nation",), ("lineitem",)]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.return_value = mock_conn
 
         mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
@@ -1008,10 +1021,9 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        with patch.object(adapter, "check_benchmark_tables_exist", wraps=adapter.check_benchmark_tables_exist) as hook:
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
             adapter.handle_existing_database()
 
-        hook.assert_called_once()
         assert adapter.database_was_reused is True
         mock_conn.close.assert_called_once()
 
@@ -1026,13 +1038,14 @@ class TestQuestDBAdapter:
             ([], False),
         ],
     )
-    def test_handle_existing_database_checks_column_names(self, questdb_stubs, existing_columns, expected_reuse):
+    def test_handle_existing_database_checks_column_names(
+        self, questdb_stubs, existing_columns, expected_reuse, empty_tuning_connection
+    ):
         mock_cursor = MagicMock()
         mock_cursor.__enter__.return_value = mock_cursor
         mock_cursor.fetchall.side_effect = [[("customer",)], existing_columns]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.return_value = mock_conn
 
         mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.get_schema.return_value = {
@@ -1044,7 +1057,8 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        adapter.handle_existing_database()
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
+            adapter.handle_existing_database()
 
         assert adapter.database_was_reused is expected_reuse
 
