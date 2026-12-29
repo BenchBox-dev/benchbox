@@ -4,6 +4,11 @@
     "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
     "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
   ],
+  "acceptance_met": [
+    "The pending remote replacement test preserves a foreign copy with and without forced regeneration. Missing or different previous change time refuses reuse even when the other fields match.",
+    "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
+    "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
+  ],
   "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Opened #5543 as a draft after 89 focused tests and 532 preflight tests passed. Local review SHIP. Last green 52387056393; no changed Taxi paths in #5532 or #5536.\n\n#5543 ready on f4e0a8f941 after decision 6. Owner instruction 8170940679 and exact authorization 8170941022 posted separately. Arm only after required CI and review pass on that exact head. Verify resulting Trunk and notify release, PARQ and SQLGlot owners.\n\nTaxi #5543 merged at 0f99bc73428ccb1507a7a737b86a60bc43ce9546 after benchbox-review SHIP, no unresolved threads and passing required CI 52428326113. Verify Trunk 52433186487 before closing.",
   "decisions": [
     {
@@ -275,6 +280,14 @@
       "generation": "a36f88d22c294046a3a5a13ede7db2e6",
       "op": "take",
       "op_id": "a08a065db1594b99abeaa875a9654671",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T02:58:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d9aaf0e521e946d4a3233ed959f92177",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
