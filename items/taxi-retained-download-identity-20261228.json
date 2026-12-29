@@ -4,7 +4,7 @@
     "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
     "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
   ],
-  "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Opened #5543 as a draft after 89 focused tests and 532 preflight tests passed. Local review SHIP. Last green 52387056393; no changed Taxi paths in #5532 or #5536.\n\n#5543 ready on f4e0a8f941 after decision 6. Owner instruction 8170940679 and exact authorization 8170941022 posted separately. Arm only after required CI and review pass on that exact head. Verify resulting Trunk and notify release, PARQ and SQLGlot owners.",
+  "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Opened #5543 as a draft after 89 focused tests and 532 preflight tests passed. Local review SHIP. Last green 52387056393; no changed Taxi paths in #5532 or #5536.\n\n#5543 ready on f4e0a8f941 after decision 6. Owner instruction 8170940679 and exact authorization 8170941022 posted separately. Arm only after required CI and review pass on that exact head. Verify resulting Trunk and notify release, PARQ and SQLGlot owners.\n\nTaxi #5543 merged at 0f99bc73428ccb1507a7a737b86a60bc43ce9546 after benchbox-review SHIP, no unresolved threads and passing required CI 52428326113. Verify Trunk 52433186487 before closing.",
   "decisions": [
     {
       "actor": "native061-recovery-01a2b34b",
@@ -249,6 +249,14 @@
       "generation": "e87a107a60584bbca14396765200e46c",
       "op": "take",
       "op_id": "e9b7ea8904e94b88ae448ec097f8bf11",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T02:28:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "28fc9b17bcac4bb3967c21bd1f65fc7b",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
