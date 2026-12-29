@@ -53860,6 +53860,13 @@
       "status": "done",
       "title": "benchbox run --plan-config queries:<id> does not limit plan capture or analysis on SQL platforms"
     },
+    "plan-differences-reported-as-identical-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Stop reporting different query plans as identical"
+    },
     "plan-fields-missing-for-unpublished-engines-20261224": {
       "claim": null,
       "needs": [
