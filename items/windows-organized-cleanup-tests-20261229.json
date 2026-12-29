@@ -4,6 +4,11 @@
     "The Windows-only tests ran and were not skipped or deselected.",
     "Any product failure is fixed and merged, or recorded here with the owner's decision on 0.6.1."
   ],
+  "acceptance_met": [
+    "A windows-latest run of the whole file with -m medium is linked here, with the tested commit and the passed, skipped and failed counts.",
+    "The Windows-only tests ran and were not skipped or deselected."
+  ],
+  "context": "Run https://github.com/BenchBox-dev/BenchBox/actions/runs/52565055523 on windows-latest, Python 3.12, -m medium, whole file. Tested develop 50a356d471bb plus one temporary workflow file (commit 6f2619621413 on test/windows-organized-cleanup-once, not for merge). 177 tests: 163 passed, 8 skipped, 6 failed. All six Windows-only tests ran and passed (seven cases). Every skip is a POSIX-only case.\n\nFailures:\n1. Three test-helper failures: test_live_benchmark_keeps_previous_generation_until_it_exits and test_no_manifest_means_no_cleanup[None, not-json]. The helper globs organized/*/*/* and counts .benchbox-writer-*.lock files. These are intended Windows locks that are deleted when their handle closes.\n2. Two conversions refused: test_shared_converted_table_validates_before_and_after_cleanup[iceberg-delta, delta-iceberg]. While another live benchmark holds a reader lease on a converted table folder, converting that folder to the other format stops with WinError 32. The failure happens before the new receipt is linked.\n3. One external append refused: test_deferred_delta_with_external_commit_is_preserved. deltalake cannot rename into a folder held by a live reader lease (os error 32).\n\nCause of 2 and 3, read from the code and not separately reproduced: the Windows reader lease opens the folder with read sharing only, which blocks any new file. The cleanup lock relies on that same restriction, so allowing write sharing would also weaken the protection against deleting tables in use. POSIX locks are advisory and allow both operations. A normal single run releases its converted-table lease before it generates.",
   "description": "## Problem\ntests/unit/utils/test_native_direct_open_tables.py is marked medium, but the Windows CI jobs select only fast tests. Its Windows-only tests, which cover directory locks and junctions, have therefore never run on Windows. The code merged in #5523 is new in 0.6.1.\n\n## Outcome\nThe file runs on windows-latest with the medium marker against current develop, and any failure is fixed or reported before the tag.\n\n## Limits\n- One hosted run is enough. Do not add a permanent job or change markers, thresholds or time limits without a separate decision.\n- This is not a release, UAT or canary run.",
   "links": [
     "tests/unit/utils/test_native_direct_open_tables.py",
@@ -25,6 +30,14 @@
       "generation": "d6c52e44f48141c0b3f9afb999d49cf3",
       "op": "take",
       "op_id": "5bc3191f6ede40f1a5cabe554883157e",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T16:42:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "43d0f38524f5459885e4676488f06c56",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
