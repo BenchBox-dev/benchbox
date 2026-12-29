@@ -32,6 +32,7 @@ from benchbox.validation.bundle import (
     is_primary_bundle_file,
     unanonymized_plans_findings,
     unanonymized_tuning_findings,
+    verify_source_hashes,
 )
 
 BUNDLES_DIR = Path("results-data/bundles")
@@ -253,17 +254,6 @@ def _manifest_path(bundle_path: Path, *, plan_changed: bool = False) -> Path | N
     return None
 
 
-def _verify_source_hashes(manifest: dict[str, Any], primary_hash: str, companion_hashes: dict[str, str]) -> None:
-    if "bundle_hash" in manifest and manifest["bundle_hash"] != primary_hash:
-        raise ValueError("source bundle hash mismatch")
-    recorded = manifest.get("companion_hashes", {})
-    if not isinstance(recorded, dict):
-        raise ValueError("expected a companion hash map in the submission manifest")
-    for name, expected in recorded.items():
-        if name not in companion_hashes or companion_hashes[name] != expected:
-            raise ValueError("source companion hash mismatch")
-
-
 def _sanitize_manifest(
     payload: dict[str, Any], manager: AnonymizationManager, companion_hashes: dict[str, str]
 ) -> dict[str, Any]:
@@ -374,7 +364,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
             manifest_data, manifest_raw = _load_json(manifest)
             if not isinstance(manifest_data, dict) or manifest_data.get("bundle_file") != bundle_path.name:
                 raise ValueError(f"submission manifest does not cover {bundle_path.name}")
-            _verify_source_hashes(manifest_data, primary_hash, original_hashes)
+            verify_source_hashes(manifest_data, primary_hash, original_hashes)
             public_manifest = _sanitize_manifest(manifest_data, manager, companion_new_hashes)
             public_manifest["bundle_hash"] = public_hash
             public_manifest_raw = canonical_json_bytes(public_manifest)

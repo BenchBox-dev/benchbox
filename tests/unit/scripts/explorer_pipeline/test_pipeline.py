@@ -314,6 +314,43 @@ def _duckdb_results(output: Path) -> list[dict]:
 
 
 class TestExplorerPipelineRun:
+    @pytest.mark.parametrize("legacy", [False, True])
+    @pytest.mark.parametrize("change", ["primary", "plans", "tuning", "missing", "foreign", "malformed", "intact"])
+    def test_declared_sources_are_bound_before_publication(self, tmp_path: Path, legacy: bool, change: str) -> None:
+        bundles = tmp_path / "data" / "bundles"
+        bundles.mkdir(parents=True)
+        primary = bundles / "run.json"
+        primary.write_bytes(canonical_json_bytes(MINIMAL_BUNDLE))
+        plans = primary.with_suffix(".plans.json")
+        plans.write_bytes(b'{"plans_captured":0,"queries":{}}')
+        tuning = primary.with_suffix(".tuning.json")
+        tuning.write_bytes(b"{}")
+        manifest = {
+            "bundle_file": primary.name,
+            "bundle_hash": hashlib.sha256(primary.read_bytes()).hexdigest(),
+            "companion_hashes": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in (plans, tuning)},
+        }
+        if change in {"primary", "plans", "tuning"}:
+            source = {"primary": primary, "plans": plans, "tuning": tuning}[change]
+            source.write_bytes(source.read_bytes() + b" ")
+        elif change == "missing":
+            plans.unlink()
+        elif change == "foreign":
+            manifest["companion_hashes"] = {"../elsewhere.json": manifest["bundle_hash"]}
+        elif change == "malformed":
+            manifest["companion_hashes"] = []
+        (bundles / (SUBMISSION_MANIFEST_FILENAME if legacy else "run.manifest.json")).write_bytes(
+            canonical_json_bytes(manifest)
+        )
+        output = tmp_path / "out"
+        if change == "intact":
+            assert ExplorerPipeline().run(tmp_path / "data", output).processed == 1
+            assert next((output / "bundles").glob("*.plans.json")).is_file()
+            return
+        with pytest.raises(pipeline_module.PrivacyRejectionError, match="hash|missing"):
+            ExplorerPipeline().run(tmp_path / "data", output)
+        assert not output.exists()
+
     def test_does_not_emit_manifest_json(self, data_dir: Path, tmp_path: Path) -> None:
         output = tmp_path / "out"
         ExplorerPipeline().run(data_dir, output)
@@ -955,9 +992,11 @@ class TestExplorerPipelineRun:
         community_dir = data_dir / "tpch" / "sqlite" / "sf0.1"
         community_dir.mkdir(parents=True)
         community_bundle = {**MINIMAL_BUNDLE, "platform": {"name": "sqlite", "version": "3.45"}}
-        (community_dir / "community.json").write_text(json.dumps(community_bundle), encoding="utf-8")
+        primary = community_dir / "community.json"
+        primary.write_text(json.dumps(community_bundle), encoding="utf-8")
         (community_dir / SUBMISSION_MANIFEST_FILENAME).write_text(
-            json.dumps({"bundle_hash": "abc123"}), encoding="utf-8"
+            json.dumps({"bundle_hash": hashlib.sha256(primary.read_bytes()).hexdigest(), "bundle_file": primary.name}),
+            encoding="utf-8",
         )
 
         output = tmp_path / "out"
@@ -1034,7 +1073,8 @@ class TestExplorerPipelineRun:
         )
 
         pipeline_module = importlib.import_module("_project.scripts.explorer_pipeline.pipeline")
-        assert pipeline_module._manifest_trust_label(bundles_dir / "result.json", "maintainer-run") == expected
+        manifest = pipeline_module._load_submission_manifest(bundles_dir / "result.json")
+        assert pipeline_module._manifest_trust_label(manifest, "maintainer-run") == expected
 
     def test_no_sidecar_means_maintainer_committed(self, tmp_path: Path) -> None:
         bundles_dir = tmp_path / "data" / "bundles"
@@ -1042,7 +1082,8 @@ class TestExplorerPipelineRun:
         (bundles_dir / "result.json").write_text(json.dumps(MINIMAL_BUNDLE), encoding="utf-8")
 
         pipeline_module = importlib.import_module("_project.scripts.explorer_pipeline.pipeline")
-        assert pipeline_module._manifest_trust_label(bundles_dir / "result.json", "maintainer-run") == "maintainer-run"
+        manifest = pipeline_module._load_submission_manifest(bundles_dir / "result.json")
+        assert pipeline_module._manifest_trust_label(manifest, "maintainer-run") == "maintainer-run"
 
     def test_unreadable_sidecar_fails_safe_to_community(self, tmp_path: Path) -> None:
         bundles_dir = tmp_path / "data" / "bundles"
@@ -1052,7 +1093,9 @@ class TestExplorerPipelineRun:
 
         pipeline_module = importlib.import_module("_project.scripts.explorer_pipeline.pipeline")
         assert (
-            pipeline_module._manifest_trust_label(bundles_dir / "result.json", "maintainer-run")
+            pipeline_module._manifest_trust_label(
+                pipeline_module._load_submission_manifest(bundles_dir / "result.json"), "maintainer-run"
+            )
             == "community-submission"
         )
 

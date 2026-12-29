@@ -3987,6 +3987,17 @@ def _find_manifest_path(bundle_path: Path) -> Path | None:
     return None
 
 
+def verify_source_hashes(manifest: dict[str, Any], primary_hash: str | None, companion_hashes: dict[str, str]) -> None:
+    if "bundle_hash" in manifest and (primary_hash is None or manifest["bundle_hash"] != primary_hash):
+        raise ValueError("source bundle hash mismatch")
+    recorded = manifest.get("companion_hashes", {})
+    if not isinstance(recorded, dict):
+        raise ValueError("expected a companion hash map in the submission manifest")
+    for name, expected in recorded.items():
+        if name not in companion_hashes or companion_hashes[name] != expected:
+            raise ValueError("source companion hash mismatch")
+
+
 def _manifest_covers_bundle(bundle_path: Path) -> bool:
     manifest_path = _find_manifest_path(bundle_path)
     if manifest_path is None:
