@@ -69797,6 +69797,17 @@
       "status": "done",
       "title": "TPC-DI step 31: Results Explorer shows TPC_DI_RPS and phase throughputs (benchbox-site, with the core read-model check)"
     },
+    "tpcdi-accept-dataframe-digests-20261229": {
+      "claim": null,
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212",
+        "tpcdi-pyspark-reader-lost-cached-block-20261226",
+        "tpcdi-admit-lakesail-df-20261228"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Accept the current TPC-DI DataFrame ETL digests before v0.6.1"
+    },
     "tpcdi-admit-lakesail-df-20261228": {
       "claim": null,
       "needs": [

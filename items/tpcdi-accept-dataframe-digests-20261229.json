@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "#5506, #5433, #5417 and #5411 are on develop, or the release coordinator has agreed in writing which one is left out.",
+    "A pull request adds each current DataFrame digest with generate_corpus_rule_data.py --accept, and --review passes on it.",
+    "Hosted scale factor 3 evidence for every added digest passes: 258 of 258 audit checks and all 20 tables equal to DuckDB.",
+    "check_tpcdi_digest_acceptance.py --release passes on the merge commit, and the release coordinator has the SHA."
+  ],
+  "description": "The DataFrame ETL digest covers the DataFrame source files, so #5506, #5433, #5417 and #5411 each change it. #5506 therefore accepts none. Accept every current digest once, in one pull request, after those four merge and before the release commit is chosen. Until then check_tpcdi_digest_acceptance.py --release fails on develop. On 1ec7341605 it names dask 7f15b9f9, datafusion 25687bfb, pandas 3365a816, polars 48c5099f and pyspark 69bc2d39; the values will move again. Do not accept a digest from an intermediate tree.",
+  "sessions": [
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T17:09:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "71acb00ec3bb4fda8f6b54b78938cf0f",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    }
+  ]
+}
