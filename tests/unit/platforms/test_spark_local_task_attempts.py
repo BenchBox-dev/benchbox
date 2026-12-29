@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from unittest.mock import MagicMock
 
 import jsonschema
 import pytest
@@ -14,7 +15,7 @@ from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.schema import build_result_payload
 from benchbox.platforms.spark import SparkAdapter
-from benchbox.utils.spark_local import local_master
+from benchbox.utils.spark_local import failed_task_attempts, local_master
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
 
@@ -57,7 +58,32 @@ def test_a_task_that_fails_once_is_run_again_counted_and_logged(spark_runtime_en
 
     printed = [line for line in completed.stdout.splitlines() if line.startswith(("COUNT", "TOTAL"))]
     assert printed == ["COUNT 0", "TOTAL 45", "COUNT 1", "COUNT 0", "COUNT not_captured"], completed.stderr[-4000:]
-    assert completed.stderr.count("Spark retried 1 failed task attempts; their time is included") == 1
+    assert completed.stderr.count("Failed Spark task attempts during this run: 1") == 1
+
+
+@pytest.mark.parametrize(("size", "baseline"), [(0, 0), (1, 2)])
+def test_missing_or_regressing_executor_totals_are_not_clean_runs(size, baseline):
+    session = MagicMock()
+    executors = session.sparkContext._jsc.sc().statusStore().executorList.return_value
+    executors.size.return_value = size
+    executors.apply.return_value.failedTasks.return_value = 1
+    assert failed_task_attempts(session, baseline) == "not_captured"
+
+
+def test_remote_runs_do_not_claim_local_task_counts(caplog):
+    from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+    from benchbox.platforms.velox import VeloxAdapter
+
+    for adapter in (SparkAdapter(master="spark://cluster:7077"), VeloxAdapter(_deployment_selector="remote")):
+        connection = object()
+        adapter.begin_task_attempt_count(connection)
+        assert adapter.failed_task_attempts(connection) is None
+
+    with LakeSailDataFrameAdapter() as sail:
+        sail._spark = MagicMock()
+        sail.begin_task_attempt_count()
+        assert sail.failed_task_attempts() is None
+    assert "not captured" not in caplog.text
 
 
 def exported(attempts: int | str | None) -> dict:

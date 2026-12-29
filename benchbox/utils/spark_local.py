@@ -19,7 +19,10 @@ def failed_task_total(session: Any) -> int | None:
         context = session.sparkContext._jsc.sc()
         context.listenerBus().waitUntilEmpty()
         executors = context.statusStore().executorList(False)
-        total = sum(executors.apply(index).failedTasks() for index in range(executors.size()))
+        size = executors.size()
+        if not size:
+            return None
+        total = sum(executors.apply(index).failedTasks() for index in range(size))
     except Exception as error:
         logger.debug("Could not read Spark task attempts: %s", error)
         return None
@@ -28,10 +31,10 @@ def failed_task_total(session: Any) -> int | None:
 
 def failed_task_attempts(session: Any, baseline: int | None) -> int | str:
     total = None if baseline is None else failed_task_total(session)
-    if total is None:
+    if baseline is None or total is None or total < baseline:
         logger.warning("Could not read how many Spark task attempts failed; the result records it as not captured.")
         return NOT_CAPTURED
-    failed = max(total - baseline, 0)
+    failed = total - baseline
     if failed:
-        logger.warning("Spark retried %d failed task attempts; their time is included in the results.", failed)
+        logger.warning("Failed Spark task attempts during this run: %d", failed)
     return failed

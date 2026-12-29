@@ -824,6 +824,7 @@ class PlatformAdapter(
                     per_table_timings=getattr(self, "_last_per_table_timings", None),
                 )
                 self._attach_applied_ledger_payload(failed_result, tuning_validation_status)
+                self._record_session_facts(failed_result, connection)
                 return failed_result
 
             quiet_console.print("✅ Data validation passed")

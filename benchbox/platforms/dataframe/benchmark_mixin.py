@@ -652,10 +652,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         {"error": str(load_err), "phase": "data_loading"},
                     )
                     builder.set_phase_status("data_loading", "FAILED")
-                    self._attach_applied_tuning_ledger(builder)
-                    self._stamp_host_load(builder, host_load_start)
-                    builder.mark_completed()
-                    self._finalize_engine_observation(platform_info)
+                    self._finish_measurement(builder, host_load_start, platform_info)
                     return builder.build()
             elif phases.load and skip_data_loading:
                 logger.info("Skipping DataFrame table loading for benchmark-managed workload")

@@ -166,7 +166,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
-            self._failed_task_baseline = failed_task_total(self._spark)
+            self.begin_task_attempt_count()
 
             if self.verbose and self._spark is not None:
                 master = self._spark.sparkContext.master
@@ -179,10 +179,13 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         return self._get_or_create_session()
 
     def begin_task_attempt_count(self) -> None:
-        self._failed_task_baseline = None if self._spark is None else failed_task_total(self._spark)
+        if self._spark is not None and getattr(self, "_master", "").startswith("local"):
+            self._failed_task_baseline = failed_task_total(self._spark)
 
     def failed_task_attempts(self) -> int | str | None:
-        return None if self._spark is None else failed_task_attempts(self._spark, self._failed_task_baseline)
+        if self._spark is None or not getattr(self, "_master", "").startswith("local"):
+            return None
+        return failed_task_attempts(self._spark, self._failed_task_baseline)
 
     def close(self) -> None:
         if self._staged is not None:
