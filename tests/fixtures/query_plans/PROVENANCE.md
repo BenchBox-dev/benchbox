@@ -24,7 +24,7 @@ fixture, not the engine's current release or every field it can print.
 |---|---|---|
 | SQL | `duckdb`, `sqlite`, `postgresql`, `datafusion`, `cedardb`, `questdb` | Captured cases in `tests/unit/query_plans/parser_conformance/`. Checks include field changes, public export and reload. PostgreSQL does not print the limit value; SQLite's query plan omits most expressions. |
 | SQL | `clickhouse-server`, `trino`, `presto` | Recorded shapes below and live plan assertions in [run 52188813131](https://github.com/BenchBox-dev/BenchBox/actions/runs/52188813131). |
-| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Doris capture uses SHAPE PLAN, not the more detailed VERBOSE examples. |
+| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Linux chDB also ran both plan and pipeline checks. Doris defaults to SHAPE PLAN; its VERBOSE option prints additional fields. |
 | SQL | `gizmosql`, `hardcharger` | Local single-node probes on GizmoSQL 1.42.5 and Hardcharger 2.15.1: filtered grouped scan, static and analyzed, repeated and changed predicate. No distributed verification. |
 | SQL | `ducklake` | Live filtered, grouped scan on a local catalog with DuckDB 2.0.1. No remote catalog verification. |
 | SQL | `pyspark` | Live PySpark 4.2.0 local Parquet view. Separate from DataFrame capture. |
@@ -34,7 +34,8 @@ fixture, not the engine's current release or every field it can print.
 | SQL | `citus`, `pg-duckdb`, `pg-mooncake` | Nested execution unverified. Citus and historical pg_duckdb wrapper replays below check refusal, not remote or embedded execution. |
 | SQL | `athena`, `clickhouse-cloud`, `firebolt`, `redshift`, `snowflake`, `synapse` | Published examples replayed offline. Current driver coverage and independent one-change pairs remain unverified. |
 | SQL | `fabric_dw` | Constructed text case only. Warehouse XML output does not verify the adapter's text command. |
-| SQL | `motherduck`, `paradedb`, `timescaledb`, `starburst`, `clickhouse` (deprecated), `databricks`, `databricks-df` | Unverified routes. Neither parser reuse nor a different execution mode establishes support. |
+| SQL | `paradedb`, `timescaledb` | Offline replays below. A custom scan without visible child steps cannot establish equality. No current live adapter verification. |
+| SQL | `motherduck`, `starburst`, `clickhouse` (deprecated), `databricks`, `databricks-df` | Unverified routes. Neither parser reuse nor a different execution mode establishes support. |
 | SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |
 | DataFrame | `polars`, `datafusion` | Real frames in the parser and captured-content tests. Polars reports the optimized plan, not proof of GPU or streaming execution. |
 | DataFrame | `lakesail` | Recorded Spark Connect plans below. |
@@ -72,6 +73,14 @@ Separate offline checks used published output, not the sample files:
 - [Citus regression output](https://github.com/citusdata/citus/blob/bcb8b96c033573d41bef56034bf23e31e80ef48f/src/test/regress/expected/multi_explain.out#L107-L177)
   shows one of two tasks. A [historical pg_duckdb example](https://github.com/duckdb/pg_duckdb/issues/55#issuecomment-2706035562)
   embeds text rather than a traversable PostgreSQL child. Both are incomparable.
+- [TimescaleDB 2.10.3](https://github.com/timescale/timescaledb/issues/5981)
+  shows `GapFill` with aggregate and sort children over `generate_series`.
+  A changed bucket width affected the fingerprint. There was no base table.
+- ParadeDB's [base scans](https://github.com/paradedb/paradedb/blob/64d730240df14ced8b2299a9a1fdf5592b5a086c/pg_search/tests/pg_regress/expected/recursive_estimates.out#L866-L1015)
+  and [aggregate scan](https://github.com/paradedb/paradedb/blob/64d730240df14ced8b2299a9a1fdf5592b5a086c/pg_search/tests/pg_regress/expected/json_aggregate.out#L395-L450)
+  preserve the named relations. These custom scans and a separate
+  [0.25.5 example](https://github.com/paradedb/paradedb/issues/6157) with
+  embedded DataFusion output all refuse comparison.
 - [Athena](https://www.naddison.com/blog/2024_12_03_athena_execution_plans_types_and_formats/)
   uses explicit logical JSON in the replay. This does not prove the default mode.
   [ClickHouse Cloud](https://github.com/ClickHouse/ClickHouse/issues/44538)
@@ -141,6 +150,10 @@ several captured plans each, with the engine version and statement in their
 saved `sweep-after-0.01.json` in artifact `17816235702`. The Q4 and Q6
 `plan_aqe_false` fields are physical fragments with elided fields, not
 complete plans. They refuse comparison. The overall job failed.
+
+[Linux chDB 4.5.0 with chdb-core 26.11.1](https://github.com/BenchBox-dev/BenchBox/actions/runs/52442101566/job/162229340399)
+passed the four `EXPLAIN PLAN` and four `EXPLAIN PIPELINE` cases before
+the separate ClickHouse server tests. This does not verify macOS loading.
 
 Live hooks: `tests/integration/test_plan_capture_synthetic_parsers_live.py`
 (Presto/Trino, ClickHouse, Spark) and
