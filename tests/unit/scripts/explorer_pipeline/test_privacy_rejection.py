@@ -86,6 +86,9 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
         {"error": "private synthetic diagnostic"},
         {"plan": {"error": "private synthetic diagnostic"}},
         {"plan": {"logical_root": {"physical_operator": {"error": "private synthetic diagnostic"}}}},
+        {"plan": {"logical_root": {"properties": {"steps": [{"Error": "private synthetic diagnostic"}]}}}},
+        {"plan": {"logical_root": {"physical_operator": {"properties": {"error_message": "private"}}}}},
+        {"raw_explain_output": "private synthetic diagnostic", "plan": {"logical_root": {"operator_type": "Scan"}}},
         {"plan": {"logical_root": {"children": ["private synthetic diagnostic"]}}},
     ],
 )
@@ -103,10 +106,17 @@ def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool
 
 
 @pytest.mark.parametrize("inline", [False, True])
-def test_explorer_rejects_diagnostic_instead_of_a_plan_query_map(tmp_path: Path, inline: bool) -> None:
+@pytest.mark.parametrize(
+    "plans",
+    [
+        {"queries": "private synthetic diagnostic"},
+        {"queries": {}, "Error": "private synthetic diagnostic"},
+        {"queries": {}, "Errors": {"private_column": "private synthetic diagnostic"}},
+    ],
+)
+def test_explorer_rejects_unsafe_plan_envelopes(tmp_path: Path, inline: bool, plans) -> None:
     data_dir = tmp_path / "data"
     bundle = _write_bundle(data_dir / "bundles", "clean.json")
-    plans = {"queries": "private synthetic diagnostic"}
     if inline:
         bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
     else:

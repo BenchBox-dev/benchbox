@@ -4277,8 +4277,22 @@ _PLAN_DIAGNOSTIC_KEYS = frozenset(
 )
 
 
-def _has_private_plan_diagnostics(value: dict[str, Any]) -> bool:
-    return any(key.lower() in _PLAN_DIAGNOSTIC_KEYS and field for key, field in value.items())
+def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False) -> bool:
+    if isinstance(value, list):
+        return any(_has_private_plan_diagnostics(item) for item in value)
+    if not isinstance(value, dict):
+        return False
+    for key, field in value.items():
+        if envelope and key in ("errors", "queries", "plans"):
+            continue
+        name = key.casefold()
+        if name == "raw_explain_output" and field is not None:
+            return True
+        if name in _PLAN_DIAGNOSTIC_KEYS and field:
+            return True
+        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(field):
+            return True
+    return False
 
 
 def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]:
@@ -4287,16 +4301,12 @@ def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]
     if not isinstance(node, dict):
         return [f"{where} contains an invalid plan operator"]
     findings: list[str] = []
-    if _has_private_plan_diagnostics(node):
-        findings.append(f"{where} contains private operator diagnostics")
     physical = node.get("physical_operator")
     if physical is not None and not isinstance(physical, dict):
         findings.append(f"{where} contains an invalid physical operator")
     elif isinstance(physical, dict):
         if physical.get("platform_metadata"):
             findings.append(f"{where} exposes unanonymized operator platform_metadata")
-        if _has_private_plan_diagnostics(physical):
-            findings.append(f"{where} contains private physical operator diagnostics")
     children = node.get("children")
     if children is not None and not isinstance(children, list):
         findings.append(f"{where} contains invalid operator children")
@@ -4408,7 +4418,7 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dic
             if error not in (None, "", PUBLIC_PLAN_ERROR) or reason != public_plan_reason(reason):
                 return [f"{prefix}queries contains private plan capture diagnostics"]
     if payload is not primary:
-        if any(payload.get(key) for key in _PLAN_DIAGNOSTIC_KEYS if key != "errors"):
+        if _has_private_plan_diagnostics(payload, envelope=True):
             return [f"{prefix}plan contains private diagnostics"]
         if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
             return [f"{prefix}errors contains private plan capture diagnostics"]
@@ -4461,12 +4471,12 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
 
 def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
     plan = entry.get("plan")
-    if _has_private_plan_diagnostics(entry) or (isinstance(plan, dict) and _has_private_plan_diagnostics(plan)):
+    if isinstance(plan, dict) and plan.get("raw_explain_output") is not None:
+        return [f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output"]
+    if _has_private_plan_diagnostics(entry):
         return ["plans.queries contains private engine diagnostics"]
     findings = _unsafe_plan_text_findings(query_id, entry, plan)
     if isinstance(plan, dict):
-        if plan.get("raw_explain_output") is not None:
-            findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")
         findings.extend(
             _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
         )

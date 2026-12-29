@@ -192,6 +192,17 @@ def _manifest_path(bundle_path: Path, *, plan_changed: bool = False) -> Path | N
     return None
 
 
+def _verify_source_hashes(manifest: dict[str, Any], primary_hash: str, companion_hashes: dict[str, str]) -> None:
+    if "bundle_hash" in manifest and manifest["bundle_hash"] != primary_hash:
+        raise ValueError("source bundle hash mismatch")
+    recorded = manifest.get("companion_hashes", {})
+    if not isinstance(recorded, dict):
+        raise ValueError("expected a companion hash map in the submission manifest")
+    for name, expected in recorded.items():
+        if name not in companion_hashes or companion_hashes[name] != expected:
+            raise ValueError("source companion hash mismatch")
+
+
 def _sanitize_manifest(
     payload: dict[str, Any], manager: AnonymizationManager, companion_hashes: dict[str, str]
 ) -> dict[str, Any]:
@@ -204,12 +215,7 @@ def _sanitize_manifest(
         if key in walked:
             sanitized[key] = walked[key]
     if companion_hashes:
-        hashes = sanitized.get("companion_hashes", {})
-        if not isinstance(hashes, dict):
-            raise ValueError("expected a companion hash map in the submission manifest")
-        bound = {name.lower() for name in companion_hashes}
-        preserved = {key: value for key, value in hashes.items() if key.lower() not in bound}
-        sanitized["companion_hashes"] = preserved | companion_hashes
+        sanitized["companion_hashes"] = companion_hashes
     if find_public_path_leaks(sanitized):
         raise ValueError("submission manifest failed the public path check")
     return sanitized
@@ -267,18 +273,24 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         new_result_id = transformer.result_id_from_bundle(bundle_path, data=public_data, raw=public_raw)
 
         companion_changes: list[dict[str, str]] = []
+        primary_hash = _sha256(raw)
+        public_hash = _sha256(public_raw)
+        original_hashes: dict[str, str] = {}
         companion_new_hashes: dict[str, str] = {}
         for companion in _companion_paths(bundle_path, files):
             companion_data, companion_raw = _load_json(companion)
             public_companion = _public_companion_payload(companion, companion_data, manager, public_data)
             public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
-            companion_new_hashes[companion.name] = _sha256(public_companion_raw)
-            if companion_raw != public_companion_raw:
+            original_hashes[companion.name] = _sha256(companion_raw)
+            if companion_raw == public_companion_raw:
+                companion_new_hashes[companion.name] = original_hashes[companion.name]
+            else:
+                companion_new_hashes[companion.name] = _sha256(public_companion_raw)
                 companion_changes.append(
                     {
                         "file": companion.name,
-                        "old_sha256": _sha256(companion_raw),
-                        "new_sha256": _sha256(public_companion_raw),
+                        "old_sha256": original_hashes[companion.name],
+                        "new_sha256": companion_new_hashes[companion.name],
                     }
                 )
                 _queue_write(companion, public_companion_raw, pending_writes, write=write)
@@ -290,8 +302,9 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
             manifest_data, manifest_raw = _load_json(manifest)
             if not isinstance(manifest_data, dict) or manifest_data.get("bundle_file") != bundle_path.name:
                 raise ValueError(f"submission manifest does not cover {bundle_path.name}")
+            _verify_source_hashes(manifest_data, primary_hash, original_hashes)
             public_manifest = _sanitize_manifest(manifest_data, manager, companion_new_hashes)
-            public_manifest["bundle_hash"] = _sha256(public_raw)
+            public_manifest["bundle_hash"] = public_hash
             public_manifest_raw = canonical_json_bytes(public_manifest)
             if manifest_raw != public_manifest_raw:
                 manifest_change = {
@@ -307,8 +320,8 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         entries.append(
             {
                 "file": bundle_path.relative_to(bundles_dir).as_posix(),
-                "old_sha256": _sha256(raw),
-                "new_sha256": _sha256(public_raw),
+                "old_sha256": primary_hash,
+                "new_sha256": public_hash,
                 "old_result_id": old_result_id,
                 "new_result_id": new_result_id,
                 "changed": raw != public_raw,

@@ -88,8 +88,8 @@ def _write_fixture(root: Path) -> tuple[Path, Path, Path]:
         json.dumps(
             {
                 "bundle_file": bundle.name,
-                "bundle_hash": "old-bundle-hash",
-                "companion_hashes": {companion.name: "old-companion-hash"},
+                "bundle_hash": hashlib.sha256(bundle.read_bytes()).hexdigest(),
+                "companion_hashes": {companion.name: hashlib.sha256(companion.read_bytes()).hexdigest()},
                 "submitted_by": "/Users/alice/private/operator",
             }
         ),
@@ -114,6 +114,32 @@ def test_dry_run_reports_mapping_without_writing(tmp_path: Path) -> None:
     }
     assert {path: path.read_bytes() for path in before} == before
     assert not (tmp_path / "migration.json").exists()
+
+
+def _bind_source(bundle: Path, manifest: Path, *companions: Path) -> None:
+    data = json.loads(manifest.read_bytes())
+    data["bundle_hash"] = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    for path in companions:
+        data["companion_hashes"][path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest.write_bytes(canonical_json_bytes(data))
+
+
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize("source", ["primary", "plans", "tuning", "missing"])
+def test_privacy_migration_never_certifies_changed_source_bytes(tmp_path: Path, source: str, write: bool) -> None:
+    bundle, tuning, manifest = _write_fixture(tmp_path)
+    plans = bundle.with_suffix(".plans.json")
+    plans.write_bytes(canonical_json_bytes({"queries": {}, "run_id": "run-1"}))
+    _bind_source(bundle, manifest, plans)
+    if source == "missing":
+        plans.unlink()
+    else:
+        path = {"primary": bundle, "plans": plans, "tuning": tuning}[source]
+        path.write_bytes(path.read_bytes() + b" ")
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="source .* hash mismatch"):
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
 def test_write_preserves_semantics_and_updates_manifest_hashes(tmp_path: Path) -> None:
@@ -155,9 +181,7 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
     bundle.write_bytes(canonical_json_bytes(primary))
     errors = [{**scope, "error": message, "detail": message}]
     plans.write_bytes(canonical_json_bytes({"queries": {}, "capture_failures": 1, "errors": errors}))
-    sidecar = json.loads(manifest.read_bytes())
-    sidecar["companion_hashes"][plans.name] = hashlib.sha256(plans.read_bytes()).hexdigest()
-    manifest.write_bytes(canonical_json_bytes(sidecar))
+    _bind_source(bundle, manifest, plans)
 
     before = {path: path.read_bytes() for path in tmp_path.iterdir()}
     preview = migrate(bundles_dir=tmp_path, write=False, manifest_path=audit)
@@ -194,6 +218,9 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"queries": {"q1": ["private diagnostic"]}}, "public diagnostic check"),
         ({"queries": "private diagnostic"}, "public diagnostic check"),
         ({"queries": {"q1": {"error": "private diagnostic"}}}, "public diagnostic check"),
+        ({"queries": {"q1": {"raw_explain_output": "private diagnostic"}}}, "public diagnostic check"),
+        ({"Error": "private diagnostic"}, "public diagnostic check"),
+        ({"Errors": {"q1": "private diagnostic"}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": {"error": "private diagnostic"}}}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": ["private diagnostic"]}}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": {"logical_root": "private diagnostic"}}}}, "public diagnostic check"),
@@ -220,6 +247,8 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
         ({"plans": {"queries": "private diagnostic"}}, "public diagnostic check"),
         ({"plans": {"queries": {"q1": {"error": "private diagnostic"}}}}, "public diagnostic check"),
+        ({"plans": {"Error": "private diagnostic"}}, "public diagnostic check"),
+        ({"plans": {"Errors": {"q1": "private diagnostic"}}}, "public diagnostic check"),
         ({"plans": {"queries": {"q1": {"plan": {"error": "private diagnostic"}}}}}, "public diagnostic check"),
         ({"plans": {"queries": {"q1": {"plan": ["private diagnostic"]}}}}, "public diagnostic check"),
         ({"metadata": {"/Users/synthetic-user/private/data.csv": 0}}, "public path check"),
@@ -249,11 +278,12 @@ def test_plan_rewrite_requires_submission_manifest(tmp_path: Path, write: bool) 
 def test_unknown_capture_reason_is_not_a_public_diagnostic(tmp_path: Path) -> None:
     from benchbox.validation.bundle import unanonymized_plans_findings
 
-    bundle, _, _ = _write_fixture(tmp_path)
+    bundle, _, manifest = _write_fixture(tmp_path)
     data = json.loads(bundle.read_bytes())
     data["queries"][0]["plan_capture_reason"] = "unknown column synthetic_private_column"
     assert unanonymized_plans_findings(data, primary=data)
     bundle.write_bytes(canonical_json_bytes(data))
+    _bind_source(bundle, manifest)
     migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
     assert "plan_capture_reason" not in json.loads(bundle.read_bytes())["queries"][0]
 
@@ -381,12 +411,13 @@ def test_matching_query_ids_do_not_prove_plan_companion_ownership(tmp_path: Path
 
 
 def test_inline_requested_tuning_matches_standalone_and_is_stable(tmp_path: Path) -> None:
-    bundle, companion, _ = _write_fixture(tmp_path)
+    bundle, companion, manifest = _write_fixture(tmp_path)
     data = json.loads(bundle.read_bytes())
     requested = {"table_tunings": {"private_customer_catalog": {"clustering": ["private_customer_id"]}}}
     data["platform"]["tuning"] = {"requested": requested}
     bundle.write_bytes(canonical_json_bytes(data))
     companion.write_bytes(canonical_json_bytes({"requested": requested}))
+    _bind_source(bundle, manifest, companion)
     plans = {"run_id": data["run"]["id"], "errors": {"q1": "private"}}
     bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(plans))
     migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
@@ -430,6 +461,7 @@ def test_legacy_plan_error_map_keeps_valid_query_ids(tmp_path: Path) -> None:
     primary["queries"] = [{**primary["queries"][0], "id": key} for key in ("Q14a", "Q1.2")]
     primary["summary"]["queries"] = 2
     bundle.write_bytes(canonical_json_bytes(primary))
+    _bind_source(bundle, manifest)
     plans = bundle.with_suffix(".plans.json")
     plans.write_bytes(canonical_json_bytes({"errors": {"Q14a": "private", "Q1.2": "private"}}))
     migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
@@ -491,4 +523,4 @@ def test_companion_hash_uses_sanitized_bytes_in_dry_run(tmp_path: Path) -> None:
     entry = result["bundles"][0]
     assert entry["companion_changes"][0]["old_sha256"] == hashlib.sha256(companion.read_bytes()).hexdigest()
     assert entry["companion_changes"][0]["new_sha256"] != entry["companion_changes"][0]["old_sha256"]
-    assert json.loads(manifest.read_text(encoding="utf-8"))["bundle_hash"] == "old-bundle-hash"
+    assert json.loads(manifest.read_bytes())["bundle_hash"] == hashlib.sha256(bundle.read_bytes()).hexdigest()

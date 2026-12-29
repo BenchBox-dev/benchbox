@@ -66,9 +66,9 @@ stops before writing any files if a plan companion is not a JSON object,
 a legacy error map names queries missing from the primary result, or a
 private path or diagnostic remains. Use the exact lowercase companion
 suffixes the publisher expects. Malformed plan entries and applied
-receipts stop migration. Rewriting a plan companion requires
-a submission manifest. It records the hash of every companion the
-migration processes.
+receipts stop migration. Rewriting a plan companion requires a submission
+manifest. Migration verifies existing source hashes before updating them.
+It adds missing legacy bindings and refuses mismatched or missing files.
 Re-stage from the original instead of editing a fingerprinted plan.
 Do not rewrite published files.
 
