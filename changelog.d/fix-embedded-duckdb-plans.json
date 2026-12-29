@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PostgreSQL plans now show the operators, named scans and predicates inside structured DuckDB plans and visible Citus tasks. Citus worker samples and incomplete or text-only wrappers remain incomparable. Recapture affected development v3 plans to include the embedded work."
+    }
+  ]
+}

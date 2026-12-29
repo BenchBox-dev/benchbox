@@ -94,7 +94,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if not root_node:
             raise ValueError("Could not find plan root in JSON structure")
 
-        logical_root = self._parse_json_node(root_node)
+        logical_root = self._parse_json_node(root_node, self)
 
         return QueryPlanDAG(
             query_id=query_id,
@@ -123,7 +123,37 @@ class DuckDBQueryPlanParser(QueryPlanParser):
 
         return None
 
-    def _parse_json_node(self, node: dict[str, Any]) -> LogicalOperator:
+    def parse_embedded_plan(self, data: Any, owner: QueryPlanParser) -> LogicalOperator | None:
+        if isinstance(data, list):
+            if len(data) != 1:
+                return None
+            data = data[0]
+        elif isinstance(data, dict) and "latency" in data:
+            data = self._only_child(data)
+        if isinstance(data, dict) and data.get("operator_name") == "EXPLAIN_ANALYZE":
+            data = self._only_child(data)
+        if not isinstance(data, dict) or not (data.get("name") or data.get("operator_name")):
+            return None
+        return self._parse_json_node(data, owner)
+
+    @staticmethod
+    def _only_child(node: dict[str, Any]) -> Any:
+        children = node.get("children")
+        return children[0] if isinstance(children, list) and len(children) == 1 else None
+
+    def _join_fields(self, raw_extra: Any, logical_extra: str, operator_name: str, *, embedded: bool) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        join_type = self._declared_join_type(raw_extra)
+        if not join_type and (not embedded or operator_name == "CROSS_PRODUCT"):
+            join_type = self._extract_join_type_from_operator(operator_name)
+        if join_type:
+            fields["join_type"] = join_type
+        conditions = self._declared_expressions(raw_extra, logical_extra, "Conditions", "Condition")
+        if conditions:
+            fields["join_conditions"] = conditions
+        return fields
+
+    def _parse_json_node(self, node: dict[str, Any], owner: QueryPlanParser) -> LogicalOperator:
         raw_name = (
             node.get("operator_name") or node.get("name") or node.get("operator_type") or node.get("type", "UNKNOWN")
         )
@@ -132,7 +162,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
 
         children = []
         for child_node in node.get("children", []):
-            children.append(self._parse_json_node(child_node))
+            children.append(self._parse_json_node(child_node, owner))
 
         raw_extra = node.get("extra_info", "")
         if isinstance(raw_extra, dict):
@@ -157,12 +187,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             if filters:
                 kwargs = {"filter_expressions": filters}
         elif operator_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
-                operator_name
-            )
-            conditions = self._declared_expressions(raw_extra, logical_extra, "Conditions", "Condition")
-            if conditions:
-                kwargs["join_conditions"] = conditions
+            kwargs = self._join_fields(raw_extra, logical_extra, operator_name, embedded=owner is not self)
         elif operator_type == LogicalOperatorType.AGGREGATE:
             kwargs = self._aggregate_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.SORT:
@@ -174,17 +199,18 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             if projections:
                 kwargs = {"projection_expressions": projections}
 
-        physical_op = self._create_physical_operator(
+        rows_scanned = node.get("rows_scanned", node.get("operator_rows_scanned"))
+        physical_op = owner._create_physical_operator(
             operator_name,
             properties={
                 "timing": _timing if _timing is not None else node.get("operator_timing"),
                 "cardinality": _cardinality,
-                **({"rows_scanned": node["rows_scanned"]} if "rows_scanned" in node else {}),
+                **({"rows_scanned": rows_scanned} if rows_scanned is not None else {}),
             },
             platform_metadata={"extra_info": extra_info} if extra_info else {},
         )
 
-        return self._create_logical_operator(
+        return owner._create_logical_operator(
             operator_type=operator_type,
             children=children,
             physical_operator=physical_op,

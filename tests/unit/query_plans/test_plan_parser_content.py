@@ -273,6 +273,68 @@ def test_unparsed_nested_plan_is_not_an_identical_plan(embedded, capsys):
     assert "nested execution" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "embedded",
+    [
+        "unstructured plan",
+        [],
+        [{"name": "MOONCAKE_SCAN", "extra_info": {"Filters": "v > 1"}}],
+        [{"name": "SEQ_SCAN", "extra_info": {"Table": "a"}}, {"name": "SEQ_SCAN", "extra_info": {"Table": "b"}}],
+        {
+            "name": "HASH_JOIN",
+            "extra_info": {"Conditions": "k = k"},
+            "children": [{"name": "SEQ_SCAN", "extra_info": {"Table": table}} for table in ("a", "b")],
+        },
+    ],
+)
+def test_incomplete_duckdbscan_cannot_establish_equality(embedded):
+    scan = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": embedded}
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": scan}]))
+    if plan.logical_root.children:
+        assert not plan.logical_root.children[0].join_type
+    assert not compare_query_plans(plan, plan).comparable
+
+
+def test_partial_citus_job_preserves_visible_tasks_but_cannot_establish_equality():
+    subplan = {"Plan": {"Node Type": "Result", "Output": ["k"]}}
+    worker = {"Plan": {"Node Type": "Seq Scan", "Relation Name": "lineitem_360000", "Filter": "k > 1"}}
+    task = {"Node": "host=private-host dbname=private-database", "Remote Plan": [[worker]]}
+    job = {"Task Count": 2, "Tasks Shown": "One of 2", "Tasks": [task]}
+    custom = {
+        "Node Type": "Custom Scan",
+        "Custom Plan Provider": "Citus Adaptive",
+        "Distributed Query": {"Subplans": [{"PlannedStmt": [subplan]}], "Job": job},
+    }
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": custom}]))
+    saved = plan.to_dict()
+    saved.pop("raw_explain_output")
+    assert "private-" not in json.dumps(saved)
+    restored = QueryPlanDAG.from_dict(saved)
+    root = restored.logical_root
+    assert root.physical_operator.properties["task_count"] == 2
+    assert root.physical_operator.properties["tasks_shown"] == 1
+    projected, scan = root.children
+    assert projected.projection_expressions == ["k"]
+    assert scan.table_name == "lineitem_360000"
+    assert scan.filter_expressions == ["k > 1"]
+    assert not compare_query_plans(restored, restored).comparable
+
+
+def test_nested_duckdbscans_share_one_operator_id_space():
+    scans = [
+        {
+            "Node Type": "Custom Scan",
+            "Custom Plan Provider": "DuckDBScan",
+            "DuckDB Execution Plan": [{"name": "SEQ_SCAN", "extra_info": {"Table": table}}],
+        }
+        for table in ("a", "b")
+    ]
+    plan = _parse(PostgreSQLQueryPlanParser(), json.dumps([{"Plan": {"Node Type": "Append", "Plans": scans}}]))
+    nodes = _collect(plan.logical_root)
+    assert [node.table_name for node in nodes if node.table_name] == ["a", "b"]
+    assert len({node.operator_id for node in nodes}) == len(nodes)
+
+
 def test_legacy_custom_scan_is_unknown_but_visible_native_children_remain_comparable():
     raw = json.dumps([{"Plan": {"Node Type": "Custom Scan", "Plans": [{"Node Type": "Seq Scan"}]}}])
     plan = _parse(PostgreSQLQueryPlanParser(), raw)
