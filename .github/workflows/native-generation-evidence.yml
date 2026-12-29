@@ -1,0 +1,110 @@
+name: native-generation-evidence
+
+on:
+  push:
+    branches: [ci/native-generation-evidence]
+
+permissions:
+  contents: read
+
+jobs:
+  dask-equivalence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: tpch, gates: "tpch tpch_skew ssb", text: "0"}
+          - {name: tpch-text, gates: "tpch tpch_skew ssb", text: "1"}
+          - {name: tpcds, gates: "tpcds", text: "0"}
+          - {name: tpcds-text, gates: "tpcds", text: "1"}
+          - {name: primitives, gates: "read_primitives datavault nyctaxi", text: "0"}
+          - {name: others, gates: "amplab coffeeshop clickbench joinorder_synthetic h2odb flightdata tsbs_devops vector_search", text: "0"}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev --extra duckdb --extra dataframe-dask
+      - name: Compare Dask with DuckDB
+        env:
+          TEXT_ONLY: ${{ matrix.text }}
+          GATES: ${{ matrix.gates }}
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/exact
+          uv run --no-sync -- python .github/evidence/dask_all_gates_061.py "$GITHUB_WORKSPACE" $GATES 2>&1 | tee dask.log
+          tail -1 dask.log | grep -q '^RESULT CLEAN'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: dask-${{ matrix.name }}
+          path: dask.log
+
+  published-generator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [obt, tpcdi]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: develop
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: evidence
+          persist-credentials: false
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install the published 0.5.1 wheel
+        run: |
+          uv sync --group dev --extra duckdb
+          uv pip install --python .venv/bin/python --only-binary :all: benchbox-datagen==0.5.1
+          git rev-parse HEAD
+          uv run --no-sync -- python -c 'import importlib.metadata as m; assert m.version("benchbox-datagen") == "0.5.1"'
+      - name: Compare one big table output
+        if: matrix.check == 'obt'
+        run: |
+          set -euo pipefail
+          for release in 0.5.0 0.5.1; do
+            home=/tmp/exact/dg${release//./}
+            uv venv --python 3.12 "$home/v"
+            uv pip install --python "$home/v/bin/python" --only-binary :all: --no-deps "benchbox-datagen==$release" pyarrow
+          done
+          for scale in 1 10; do
+            for release in 0.5.0 0.5.1; do
+              "/tmp/exact/dg${release//./}/v/bin/python" evidence/.github/evidence/generate_obt.py \
+                "$scale" parquet "/tmp/exact/$release-$scale.json" 2>&1 | tee -a result.log
+            done
+            diff "/tmp/exact/0.5.0-$scale.json" "/tmp/exact/0.5.1-$scale.json"
+            echo "scale $scale identical between 0.5.0 and 0.5.1" | tee -a result.log
+          done
+          sed -i "s|^WORKTREE = .*|WORKTREE = \"$GITHUB_WORKSPACE\"|" evidence/.github/evidence/obt_051_compare.py
+          uv run --no-sync -- python evidence/.github/evidence/obt_051_compare.py 0.1 4 2>&1 | tee -a result.log
+      - name: Compare TPC-DI split sources at scale factor 3
+        if: matrix.check == 'tpcdi'
+        env:
+          BENCHBOX_REQUIRE_NATIVE_DATAGEN: '1'
+        run: |
+          set -o pipefail
+          uv run --no-sync -- python -m pytest -m slow -n 0 -v -rs tests/integration/core/test_tpcdi_source_parts.py 2>&1 | tee result.log
+          grep -Eq '[1-9][0-9]* passed' result.log
+          ! grep -Eq '[0-9]+ skipped' result.log
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: generator-${{ matrix.check }}
+          path: result.log
