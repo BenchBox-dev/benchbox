@@ -28,7 +28,6 @@ from benchbox.core.tuning.applied_ledger import (
     PHASE_SESSION,
     SESSION_CONFIG_MECHANISM,
     AppliedTuningLedger,
-    RecordingConnection,
     is_schema_tuning_statement,
     recording_connection,
 )
@@ -213,8 +212,7 @@ class PlatformAdapter(
 
         target = getattr(benchmark, "_impl", benchmark)
         if table_name is not None and isinstance(target, TransactionalBenchmarkBase):
-            raw = self._raw_schema_connection(connection)
-            wrapped = raw if hasattr(raw, "execute") else PlatformAdapterConnection(raw, self)
+            wrapped = PlatformAdapterConnection(self._raw_schema_connection(connection), self)
             target.record_created_staging_table(wrapped, table_name.lower())
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
@@ -223,10 +221,9 @@ class PlatformAdapter(
         target = getattr(benchmark, "_impl", benchmark)
         if not isinstance(target, TransactionalBenchmarkBase) or self.is_dry_run:
             return
-        if isinstance(connection, RecordingConnection):
-            connection = connection._conn
+        connection = self._raw_schema_connection(connection)
         self.claim_database_for_schema(benchmark, connection, commit_marker=False)
-        wrapped = connection if hasattr(connection, "execute") else PlatformAdapterConnection(connection, self)
+        wrapped = PlatformAdapterConnection(connection, self)
         dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
 
         if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):

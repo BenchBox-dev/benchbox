@@ -372,7 +372,7 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     )
     def _manifest_text_type(self) -> str:
         dialect = (getattr(self, "_setup_dialect", None) or "standard").lower()
-        if dialect in ("databricks", "bigquery", "starrocks"):
+        if dialect in ("databricks", "bigquery", "spark", "starrocks"):
             return "STRING"
         if dialect == "tsql":
             return "VARCHAR(255)"
@@ -381,11 +381,17 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
     def _ensure_staging_manifest_table(self, connection: DatabaseConnection) -> None:
         quoted_table = self._quote_identifier(self._STAGING_MANIFEST_TABLE)
         text_type = self._manifest_text_type()
+        dialect = (getattr(self, "_setup_dialect", None) or "standard").lower()
+        create = "CREATE TABLE IF NOT EXISTS"
+        if dialect == "tsql":
+            if self._staging_table_present(connection, self._STAGING_MANIFEST_TABLE):
+                return
+            create = "CREATE TABLE"
         res = connection.execute(
-            f"CREATE TABLE IF NOT EXISTS {quoted_table} ("
+            f"{create} {quoted_table} ("
             f"benchmark {text_type}, scale {text_type}, spec_version {text_type}, "
             f"source_digest {text_type}, created_at {text_type})"
-            f"{staging_table_suffix(getattr(self, '_setup_dialect', None) or 'standard', {'columns': []})}"
+            f"{staging_table_suffix(dialect, {'columns': []})}"
         )
         if (err := failed_platform_error(res)) is not None:
             raise RuntimeError(f"Failed to create staging manifest table: {err}")

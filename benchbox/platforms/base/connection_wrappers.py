@@ -220,12 +220,18 @@ class PlatformAdapterConnection:
         return PlatformAdapterCursor(result)
 
     def fetch_unsampled_rows(self, query: str) -> list[tuple[Any, ...]]:
+        from benchbox.core.primitives_benchmark_utils import failed_platform_error
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
         native = self.connection
+        if callable(execute := getattr(native, "execute", None)):
+            result = execute(query)
+            if (error := failed_platform_error(result)) is not None:
+                raise RuntimeError(error)
+            return [tuple(row) for row in (result if isinstance(result, list) else result.fetchall())]
         manager = TuningMetadataManager(self.platform_adapter, connection=native)
         if (
-            any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
+            any(callable(getattr(native, verb, None)) for verb in ("cursor", "query"))
             or manager._is_spark_session(native)
             or callable(getattr(self.platform_adapter, "fetch_rows", None))
         ):

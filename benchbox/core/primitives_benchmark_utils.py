@@ -37,7 +37,7 @@ def quote_identifier_for_dialect(identifier: str, dialect: str | None) -> str:
     if normalized == "bigquery":
         quote_identifier(identifier)
         return f"`{identifier.upper()}`"
-    if normalized in ("databricks", "doris", "singlestore", "starrocks"):
+    if normalized in ("databricks", "doris", "singlestore", "spark", "starrocks"):
         quote_identifier(identifier)
         escaped = identifier.replace("`", "``")
         return f"`{escaped}`"
@@ -108,7 +108,8 @@ def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | 
             f"AND lower(table_name) = '{table_name.lower()}')"
         )
     else:
-        probe = f"SELECT 1 FROM {quoted_table} LIMIT 0"
+        no_rows = "WHERE 1 = 0" if (dialect or "").lower() == "tsql" else "LIMIT 0"
+        probe = f"SELECT 1 FROM {quoted_table} {no_rows}"
     try:
         cursor = connection.execute(probe)
         if (error := failed_platform_error(cursor)) is not None:
