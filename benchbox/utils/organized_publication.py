@@ -1619,28 +1619,53 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
             quarantine.rmdir()
 
 
-def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None, target_fd: int | None = None) -> bool:
-    if os.name == "nt":
-        try:
-            source.rename(target)
-        except FileExistsError:
-            return False
-        return True
-
+def _rename_exclusive(source: Path, target: Path, source_fd: int | None, target_fd: int | None) -> None:
     import ctypes
+    import errno
     import sys
 
-    library = ctypes.CDLL(None)
+    library = ctypes.CDLL(None, use_errno=True)
     src, dst = os.fsencode(source), os.fsencode(target)
     if sys.platform == "darwin":
         rename, cwd, exclusive = getattr(library, "renameatx_np", None), -2, 0x4
     elif sys.platform.startswith("linux"):
         rename, cwd, exclusive = getattr(library, "renameat2", None), -100, 1
     else:
-        return False
+        rename = None
+    if rename is None:
+        raise OSError(errno.ENOSYS, os.strerror(errno.ENOSYS), target)
     src_fd = cwd if source_fd is None else source_fd
     dst_fd = cwd if target_fd is None else target_fd
-    return rename is not None and rename(src_fd, src, dst_fd, dst, exclusive) == 0
+    if rename(src_fd, src, dst_fd, dst, exclusive) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), source, None, target)
+
+
+def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None, target_fd: int | None = None) -> bool:
+    import errno
+    import stat
+
+    try:
+        if os.name == "nt":
+            source.rename(target)
+            return True
+        try:
+            _rename_exclusive(source, target, source_fd, target_fd)
+        except OSError as exc:
+            if exc.errno not in {errno.ENOSYS, errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP}:
+                raise
+            original = os.stat(source, dir_fd=source_fd, follow_symlinks=False)
+            if not stat.S_ISREG(original.st_mode):
+                raise
+            os.link(source, target, src_dir_fd=source_fd, dst_dir_fd=target_fd, follow_symlinks=False)
+            if not os.path.samestat(original, os.stat(target, dir_fd=target_fd, follow_symlinks=False)):
+                raise _unowned_file_error(target) from exc
+            if not os.path.samestat(original, os.stat(source, dir_fd=source_fd, follow_symlinks=False)):
+                raise _unowned_file_error(source) from exc
+            os.unlink(source, dir_fd=source_fd)
+    except FileExistsError:
+        return False
+    return True
 
 
 def _isolate_generation(folder: Path, destination: Path) -> None:
