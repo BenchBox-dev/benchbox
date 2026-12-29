@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -141,7 +142,15 @@ def test_a_direct_open_table_request_writes_only_the_tables_and_matches_the_conv
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError("the direct route wrote intermediate files")
 
-    monkeypatch.setattr(wheel, "write_tables", refuse)
+    from benchbox.utils import native_datagen
+
+    class DirectWriter:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(wheel, name)
+
+        write_tables = staticmethod(refuse)
+
+    monkeypatch.setattr(native_datagen, "load_benchbox_datagen", DirectWriter)
     assert _generate(_config(name, table_format), direct)[0]
 
     manifest = _manifest(direct)
@@ -900,9 +909,13 @@ def test_replaced_snapshot_cannot_pass_the_load_handoff(
 
     _generate(_config("ssb"), tmp_path)
     _convert("ssb", tmp_path, "delta")
-    config = _config("ssb", "delta")
+    config = _config("ssb")
     reader = _benchmark(config, tmp_path)
+    config.options["table_format"] = "delta"
     snapshot = _manifest(tmp_path)
+    selected = None if converted else snapshot
+    assert runner._validate_load_snapshot(reader, config, None, None, selected) == snapshot
+    reader._generation_leases.close()
     hold = runner.hold_generations
 
     def publish(*args: Any) -> None:
@@ -912,8 +925,75 @@ def test_replaced_snapshot_cannot_pass_the_load_handoff(
 
     monkeypatch.setattr(runner, "hold_generations", publish)
     with pytest.raises(RuntimeError, match="changed before loading"):
-        runner._validate_load_snapshot(reader, config, None, None, None if converted else snapshot)
+        runner._validate_load_snapshot(reader, config, None, None, selected)
     assert not getattr(reader, "tables", None)
+
+
+def test_missing_manifest_at_load_cannot_reopen_an_unleased_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.core.runner import runner
+
+    config = _config("ssb", "delta")
+    _generate(config, tmp_path)
+    reader = _benchmark(config, tmp_path)
+    monkeypatch.setattr(runner, "read_source_manifest", lambda _: {})
+    with pytest.raises(RuntimeError, match="changed before loading"):
+        runner._validate_load_snapshot(reader, config, None, None)
+
+
+def test_copied_iceberg_cannot_rely_on_the_original_snapshot(tmp_path: Path) -> None:
+    from benchbox.core.runner.runner import _validate_manifest_entry
+    from benchbox.utils.organized_publication import hold_external_generations, hold_generations
+
+    source, copied = tmp_path / "source", tmp_path / "copy"
+    config = _config("ssb")
+    _generate(config, source)
+    _convert("ssb", source, "iceberg")
+    shutil.copytree(source, copied)
+    manifest = _manifest(copied)
+    entry = manifest["tables"]["customer"]["formats"]["iceberg"][0]
+    reader = _benchmark(config, copied)
+    assert not _validate_manifest_entry(entry, copied, "customer")
+    with pytest.raises(DatagenBackendError, match="outside"):
+        hold_generations(reader, copied, manifest, "iceberg")
+    with pytest.raises(DatagenBackendError, match="outside"):
+        hold_external_generations(reader, {"customer": copied / "customer"})
+    _convert("ssb", source, "iceberg")
+    assert _read(source / "customer", "iceberg").num_rows == 300
+
+
+@pytest.mark.parametrize("previous", ["delta", "iceberg"])
+def test_retired_conversion_can_share_a_partitioned_table_root(tmp_path: Path, previous: str) -> None:
+    from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
+
+    config = _config("tpch")
+    _generate(config, tmp_path)
+    _convert("tpch", tmp_path, previous)
+    reader = _benchmark(config, tmp_path)
+    hold_generations(reader, tmp_path, _manifest(tmp_path), previous)
+    organized = _partitioned(_config("tpch", "parquet"), "partition=region.r_regionkey")
+    _generate(organized, tmp_path)
+    assert _read(tmp_path / "region", previous).num_rows == 5
+    paths = [tmp_path / entry["path"] for entry in _manifest(tmp_path)["tables"]["region"]["formats"]["parquet"]]
+    assert paths and all((tmp_path / "region") in path.parents for path in paths)
+    reader._generation_leases.close()
+    remove_superseded_tables(tmp_path)
+    assert not (tmp_path / "region" / f".benchbox-{previous}.json").exists()
+    assert all(path.is_file() for path in paths)
+    assert not _generate(organized, tmp_path)[0]
+
+
+def test_restored_mtime_cannot_make_edited_native_data_disposable(tmp_path: Path) -> None:
+    _generate(_config("ssb", "delta"), tmp_path)
+    folder = next(iter(_current(tmp_path, "delta")))
+    member = next(folder.rglob("*.parquet"))
+    original = member.stat()
+    changed = b"x" * original.st_size
+    member.write_bytes(changed)
+    os.utime(member, ns=(original.st_atime_ns, original.st_mtime_ns))
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    assert member.read_bytes() == changed
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
@@ -1068,6 +1148,8 @@ def test_converted_member_substituted_after_verification_is_preserved(
     member = folder / "old.parquet"
     with publication.converting_table(folder, "iceberg") as (work, _):
         (work / member.name).write_bytes(b"old")
+        (work / "metadata").mkdir()
+        (work / "metadata" / "v1.metadata.json").write_text(json.dumps({"location": folder.as_uri()}))
     checked = publication._unchanged
 
     def swap_after_check(path: Path, stamp: Any) -> bool:
@@ -1082,7 +1164,7 @@ def test_converted_member_substituted_after_verification_is_preserved(
     if operation == "deferred":
         reader = _benchmark(_config("ssb"), tmp_path)
         publication.hold_external_generations(reader, {"customer": member})
-        names = {f"customer/{path.name}" for path in folder.iterdir()}
+        names = {path.relative_to(tmp_path).as_posix() for path in folder.rglob("*") if path.is_file()}
         publication.remove_replaced_files(tmp_path, "customer", names, [])
         manifest = {"tables": {"customer": [{"path": "customer.tbl"}]}}
         (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")

@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import shutil
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory, mkdtemp
@@ -36,7 +36,7 @@ _STAGING_OWNER = ".owner"
 _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 _OPEN_TABLE_RECEIPTS = {_CONVERSION_RECORDS[fmt]: fmt for fmt in _GENERATION_FORMATS}
-_Stamp = tuple[int, int, int, int, int]
+_Stamp = tuple[int, int | str, int, int, int | str]
 
 
 def _publication(output_dir: Path) -> AbstractContextManager[None]:
@@ -186,20 +186,35 @@ def _conversion_files(
     return verified
 
 
-def _recover_receipt(record: Path) -> None:
-    if record.exists() or record.is_symlink():
-        return
-    for retired in record.parent.glob(".benchbox-retiring-*"):
+def _recover_replacements(directory: Path) -> None:
+    for retired in directory.glob(".benchbox-retiring-*"):
         if retired.is_symlink() or not retired.is_dir():
             continue
-        for saved in retired.glob(f"{record.name}.*"):
-            if saved.is_symlink() or not saved.is_file() or saved.name != f"{record.name}.{file_sha256(saved)}":
-                continue
-            _install_member(saved, record)
+        journal = retired / "replacement.json"
+        move = _read_json(journal)
+        name = move.get("name")
+        if not isinstance(name, str) or not _valid_member(name, move.get("original")):
+            continue
+        target = directory / name
+        saved = retired / "member"
+        if target.resolve() != directory.resolve() / name or target.is_symlink() or saved.is_symlink():
+            raise _unowned_file_error(retired)
+        if saved.exists():
+            if not saved.is_file() or not _matches_moved(saved, move["original"]):
+                raise _unowned_file_error(saved)
+            if not target.exists():
+                _install_member(saved, target)
+            elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
+                raise _unowned_file_error(target)
             saved.unlink()
-            if not any(retired.iterdir()):
-                retired.rmdir()
-            return
+        journal.unlink()
+        if not any(retired.iterdir()):
+            retired.rmdir()
+
+
+def _matches_moved(path: Path, original: Sequence[Any]) -> bool:
+    current = _stamp(path)
+    return current[:4] == tuple(original[:4]) and (os.name != "nt" or current[4] == original[4])
 
 
 @contextmanager
@@ -211,7 +226,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
             record = directory / _CONVERSION_RECORDS[table_format]
             if directory.is_symlink():
                 raise _unowned_file_error(directory)
-            _recover_receipt(record)
+            _recover_replacements(directory)
             if table_format in _GENERATION_FORMATS and record.exists():
                 if not _lock_generation(locks, directory, exclusive=True):
                     raise DatagenBackendError(
@@ -242,7 +257,9 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
 
 def _stamp(path: Path) -> _Stamp:
     info = path.lstat()
-    return info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    inode = info.st_ino
+    evidence = file_sha256(path) if os.name == "nt" and path.is_file() and not path.is_symlink() else info.st_ctime_ns
+    return info.st_mode, inode if inode < 1 << 64 else str(inode), info.st_size, info.st_mtime_ns, evidence
 
 
 def _unchanged(path: Path, stamp: _Stamp | None) -> bool:
@@ -389,6 +406,9 @@ def _include_conversions(output_dir: Path, table: str, names: set[str]) -> None:
     directory = output_dir / table
     if directory.is_symlink():
         raise _unowned_file_error(directory)
+    if any(directory.glob(".benchbox-retiring-*/replacement.json")):
+        with _publication(output_dir):
+            _recover_replacements(directory)
     for fmt, record in _CONVERSION_RECORDS.items():
         if not (directory / record).exists():
             continue
@@ -706,6 +726,14 @@ class GenerationLeases:
         try:
             if _lock_generation(locks, folder, exclusive=False):
                 if locks is self._converted:
+                    if (folder / _CONVERSION_RECORDS["iceberg"]).is_file():
+                        from benchbox.utils.native_datagen import is_table_location
+
+                        if not is_table_location("iceberg", folder):
+                            self.close()
+                            raise DatagenBackendError(
+                                f"Iceberg metadata points outside {folder}. Regenerate the table."
+                            )
                     self._holds_converted = True
                 return
         except FileNotFoundError:
@@ -883,7 +911,11 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             _conversion_files(directory, fmt, stamps=stamps, missing=missing)
             if marker.name not in stamps or list(stamps[marker.name]) != entry[fmt]:
                 continue
-            if not any(path in marker.parent.parents or marker.parent in path.parents for path in listed):
+            protected = any(
+                path in marker.parent.parents or (marker.parent in path.parents and (output_dir / path).is_dir())
+                for path in listed
+            )
+            if not protected and listed.isdisjoint(marker.parent / member for member in stamps):
                 _retire_members(directory, stamps)
                 _remove_empty_directories(directory, missing)
                 if not any(directory.iterdir()):
@@ -960,7 +992,9 @@ def _valid_member(name: str, stamp: Any) -> bool:
         and path.as_posix() == name
         and isinstance(stamp, list)
         and len(stamp) == 5
-        and all(type(field) is int for field in stamp)
+        and all(type(stamp[index]) is int for index in (0, 2, 3))
+        and (type(stamp[1]) is int or (isinstance(stamp[1], str) and stamp[1].isdecimal()))
+        and (type(stamp[4]) is int or (isinstance(stamp[4], str) and len(stamp[4]) == 64))
     )
 
 
@@ -1046,11 +1080,15 @@ def _retire_members(
     try:
         discard = quarantine / "member"
         if replacement is not None:
-            name = next(iter(stamps))
-            if name in _CONVERSION_RECORDS.values():
-                discard = quarantine / f"{name}.{file_sha256(directory / name)}"
+            name, original = next(iter(stamps.items()))
+            publish_json(
+                quarantine / "replacement.json",
+                {"name": name, "original": original, "replacement": file_sha256(replacement)},
+            )
         if not _remove_inventory(directory, stamps, discard, before_unlink, replacement):
             raise _unowned_file_error(directory)
+        if replacement is not None:
+            (quarantine / "replacement.json").unlink()
     finally:
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
@@ -1093,7 +1131,7 @@ def _remove_inventory(
             source = member if fd is None else member.name
             os.rename(source, discard, src_dir_fd=fd)
             try:
-                if not discard.is_file() or discard.is_symlink() or _stamp(discard)[:4] != tuple(stamp[:4]):
+                if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
                 if replacement is not None:
                     _install_member(replacement, Path(source), directory_fd=fd)

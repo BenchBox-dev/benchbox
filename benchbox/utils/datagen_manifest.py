@@ -36,12 +36,10 @@ _DIGEST_WORKERS = 8
 
 def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
     metadata = entry.get("metadata") or {}
-    if not metadata.get("size_from_members"):
-        return compute_entry_size(path)
+    member_size = metadata.get("size_from_members")
     names = metadata.get("directory_files")
     if not isinstance(names, list) or not names:
-        return -1
-    root = path.resolve()
+        return -1 if member_size else compute_entry_size(path)
     for fmt, control in (("delta", "_delta_log"), ("iceberg", "metadata")):
         receipt = f".benchbox-{fmt}.json"
         if receipt not in names:
@@ -56,11 +54,22 @@ def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
         files = document.get("files") if isinstance(document, dict) else None
         if not isinstance(files, dict) or set(names) != files.keys() | {receipt}:
             return -1
+        if fmt == "iceberg":
+            from benchbox.utils.native_datagen import is_table_location
+
+            try:
+                if not is_table_location("iceberg", path):
+                    return -1
+            except (OSError, ValueError):
+                return -1
         for item in (path / control).rglob("*"):
             if item.is_symlink():
                 return -1
             if item.is_file() and files.get(item.relative_to(path).as_posix()) != file_sha256(item):
                 return -1
+    if not member_size:
+        return compute_entry_size(path)
+    root = path.resolve()
     total = 0
     for name in names:
         if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:

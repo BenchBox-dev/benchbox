@@ -64,6 +64,8 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     assert [p.parent.name for p in directory.rglob("*.parquet")] == ["region=west"]
     assert note.read_bytes() == b"keep"
     member = next(directory.rglob("*.parquet"))
+    assert {p for p in directory.rglob("*") if p.is_file()} == {member, note, directory / ".benchbox-parquet.json"}
+    assert not list(directory.glob(".benchbox-retiring-*"))
     member.write_bytes(b"x" * member.stat().st_size)
     with pytest.raises(DatagenBackendError, match=member.name):
         converter.convert([source], "orders", schema, options)
@@ -118,6 +120,8 @@ def test_retry_recovers_a_receipt_interrupted_before_install(tmp_path: Path, mon
         with pytest.raises(KeyboardInterrupt):
             _convert(tmp_path, schema, "delta")
     assert not receipt.exists() and list(folder.glob("_delta_log/*.json"))
+    owned = organized_publication.owned_table_paths(tmp_path, json.loads((tmp_path / MANIFEST_FILENAME).read_bytes()))
+    assert "orders/.benchbox-delta.json" in owned["orders"]
     _convert(tmp_path, schema, "delta")
     assert receipt.is_file() and not list(folder.glob(".benchbox-retiring-*"))
 

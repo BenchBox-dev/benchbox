@@ -2579,7 +2579,9 @@ def _validate_load_snapshot(
     output_dir = benchmark.output_dir
     owner = SimpleNamespace()
     if isinstance(output_dir, Path):
-        selected = snapshot or read_source_manifest(output_dir)
+        selected = snapshot if snapshot is not None else read_source_manifest(output_dir)
+        if not selected:
+            raise RuntimeError("The dataset changed before loading. Retry with a current manifest.")
         hold_generations(owner, output_dir, selected, _requested_table_format(None, config.options or {}))
         if snapshot is not None and not hasattr(owner, "_generation_leases"):
             return snapshot
@@ -2993,7 +2995,8 @@ def _validate_manifest_if_present(
             if not quiet:
                 emit("\u26a0\ufe0f Cached data is from a generation that did not finish; regenerating")
             return False, None, "present"
-        manifest = manifest or load_manifest(manifest_path)
+        if manifest is None:
+            manifest = load_manifest(manifest_path)
 
         manifest_benchmark = str(manifest.get("benchmark", "")).lower()
         allowed_names = _resolve_manifest_allowed_names(benchmark, config)
