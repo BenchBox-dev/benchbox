@@ -9,6 +9,7 @@ from benchbox.cli.shared import console
 from benchbox.core.query_plans.comparison import (
     ENGINES_DIFFER_WARNING,
     compare_query_plans,
+    format_similarity,
     generate_plan_comparison_summary,
 )
 from benchbox.core.query_plans.visualization import render_comparison
@@ -179,7 +180,7 @@ def _output_text(comparisons: list, single_query: bool, return_string: bool = Fa
             lines.append(f"{query_id}  -  -  -  -  Not comparable")
             continue
         lines.append(
-            f"{query_id}  {sim.overall_similarity:.1%}  "
+            f"{query_id}  {format_similarity(sim.overall_similarity)}  "
             f"{sim.type_mismatches or '-'}  {sim.property_mismatches or '-'}  "
             f"{sim.structure_mismatches or '-'}  {_status_label(sim.overall_similarity)}"
         )
@@ -267,7 +268,7 @@ def _output_summary_text(summary, return_string: bool = False, load_errors: list
 
 
 def _format_similarity(similarity: float | None) -> str:
-    return "n/a" if similarity is None else f"{similarity:.1%}"
+    return "n/a" if similarity is None else format_similarity(similarity)
 
 
 def _not_checked_note(summary) -> str:
@@ -347,7 +348,7 @@ def _output_html(comparisons: list, single_query: bool, results1, results2) -> s
             if not comparison.comparable
             else [
                 query_id,
-                f"{comparison.similarity.overall_similarity:.1%}",
+                format_similarity(comparison.similarity.overall_similarity),
                 comparison.similarity.type_mismatches or "-",
                 comparison.similarity.property_mismatches or "-",
                 comparison.similarity.structure_mismatches or "-",
