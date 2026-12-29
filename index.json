@@ -69510,6 +69510,17 @@
       "status": "open",
       "title": "Qualify the merged LakeSail DataFrame implementation before simplifying shared hooks"
     },
+    "tpcdi-admit-pyspark-sql-20261228": {
+      "claim": null,
+      "needs": [
+        "sqlglot-fork-tpcdi-starrocks-doris-20261223",
+        "tpcdi-atomic-replacement-probe-20261223",
+        "tpcdi-sql-candidate-profiles-20261220"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Verify PySpark SQL admission evidence before Velox qualification"
+    },
     "tpcdi-anonymizer-keeps-audit-evidence-20261204": {
       "claim": null,
       "needs": [
