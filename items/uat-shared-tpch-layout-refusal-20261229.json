@@ -16,6 +16,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-29, ten UAT layout collisions",
       "text": "per-run — Use the benchmark being run to name automatically generated databases on these five platforms, matching ClickHouse. Predictable and avoids future collisions, but distinct benchmarks can require separate loads and more server storage."
+    },
+    {
+      "actor": "load-safety-20261229",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:13:13Z",
+      "session": "e3956af4be2e420181ae7c1d66345726",
+      "source": "Owner answer form in the loading-safety delivery session, 2026-12-29",
+      "text": "StarRocks in per-run database names: \"Include StarRocks (recommended). Needed for all 15 failing UAT cells to pass.\""
     }
   ],
   "description": "Natural run 52420010292 tested 5a37ef1a2397. Artifacts 18105695576 and 18105066877: 10 PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore write_primitives and tpchavoc cells refused benchbox_tpch_sf001 reuse before queries. Artifact 18109246076: StarRocks write_primitives SF0.01/0.1 and tpchavoc SF0.01/0.1/1 refused the shared database at each scale. Apply run-specific generated names only. Coordinate with #5537 and direct-load owners. Do not bypass layout or ownership refusal.",
@@ -122,6 +131,14 @@
       "op": "update",
       "op_id": "9744a25a25db43bbb2caa8a85fd9224e",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T16:13:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "835805f7d0f44f729e00ed2c666de2e9",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
