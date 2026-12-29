@@ -42573,6 +42573,13 @@
       "status": "open",
       "title": "Preserve fetch_mode and execution_engine through QueryResultInput normalization and export"
     },
+    "execution-production-value-parity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Add production-adapter value parity, fault-injection proof, rows.py fixes, and CI selection"
+    },
     "execution-query-identity-20261228": {
       "claim": null,
       "needs": [],
