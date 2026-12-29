@@ -870,8 +870,6 @@ VENDOR_NOTICE_PLATFORMS: Mapping[str, str] = {
     "athena": "AWS Service Terms section 1.8: send the replication information to AWS",
     "clickhouse-cloud": "ClickHouse Acceptable Use Policy section 2: send the replication information to ClickHouse",
     "motherduck": "MotherDuck MSA section 1.5: send the replication information to MotherDuck",
-    "bigquery": "Google Cloud Service Specific Terms section 7: record the notice sent to Google before publishing",
-    "databricks": "Databricks Acceptable Use Policy benchmark paragraph: record the notice sent to Databricks before publishing",
 }
 
 TIERED_PLATFORMS: Mapping[str, str] = {
@@ -893,7 +891,7 @@ UNSETTLED_VENDOR_PLATFORMS: frozenset[str] = frozenset(
 
 VENDOR_CONDITIONS_MANDATORY_FROM = "2026-11-18"
 MANDATORY_VENDOR_PLATFORMS: frozenset[str] = frozenset({"bigquery", "snowflake", "databricks"})
-MANDATORY_VENDOR_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
+VENDOR_CONDITION_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
 MANDATORY_PLAN_TIERS: tuple[str, ...] = ("paid", "free", "trial")
 VENDOR_STATUS_PRE_POLICY = "pre_policy"
 VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
@@ -932,7 +930,7 @@ def _nonempty_string(value: object) -> bool:
 
 def _notice_errors_and_warnings(manifest: Mapping[str, Any], platform: str) -> tuple[list[str], list[str]]:
     notice = manifest.get("vendor_notice")
-    if platform not in VENDOR_NOTICE_PLATFORMS:
+    if platform not in VENDOR_NOTICE_PLATFORMS and platform not in MANDATORY_VENDOR_PLATFORMS:
         if notice is not None and not isinstance(notice, Mapping):
             return ["Manifest vendor_notice must be an object with sent_on (YYYY-MM-DD) and a reference"], []
         return [], []
@@ -983,18 +981,23 @@ def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
     return max(parsed) if parsed else None
 
 
-def _mandatory_fields_present(manifest: Mapping[str, Any]) -> bool:
+def _notice_mandatory(platform: str) -> bool:
+    return platform in MANDATORY_VENDOR_PLATFORMS and platform in VENDOR_NOTICE_PLATFORMS
+
+
+def _mandatory_fields_present(manifest: Mapping[str, Any], platform: str) -> bool:
     return (
         manifest.get("plan_tier") in MANDATORY_PLAN_TIERS
-        and manifest.get("vendor_notice") is not None
+        and (manifest.get("vendor_notice") is not None or not _notice_mandatory(platform))
         and manifest.get("self_run") is True
     )
 
 
 def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
-    if vendor_platform_key(manifest.get("platform")) not in MANDATORY_VENDOR_PLATFORMS:
+    platform = vendor_platform_key(manifest.get("platform"))
+    if platform not in MANDATORY_VENDOR_PLATFORMS:
         return VENDOR_STATUS_NOT_APPLICABLE
-    if _mandatory_fields_present(manifest):
+    if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
     manifest_date = _vendor_manifest_date(manifest)
     if manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM):
@@ -1006,7 +1009,7 @@ def _mandatory_field_messages(manifest: Mapping[str, Any], platform: str) -> lis
     missing: list[str] = []
     if manifest.get("plan_tier") not in MANDATORY_PLAN_TIERS:
         missing.append("plan_tier (--plan-tier)")
-    if manifest.get("vendor_notice") is None:
+    if manifest.get("vendor_notice") is None and _notice_mandatory(platform):
         missing.append("vendor_notice (--vendor-notice-date and --vendor-notice-ref)")
     self_run = manifest.get("self_run")
     if self_run is None or (self_run is False and platform not in SELF_RUN_PLATFORMS):
