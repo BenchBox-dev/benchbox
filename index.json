@@ -69993,7 +69993,9 @@
     },
     "tpcdi-datafusion-audit-proof-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "adopt-benchbox-datagen-0-4-12-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Prove the DataFusion SQL audit on populated warehouses and exact earnings boundaries"
