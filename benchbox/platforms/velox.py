@@ -37,7 +37,6 @@ from ._spark_helpers import (
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
-from .velox_native_share import UNFINALIZED_ADAPTIVE_PLAN
 
 try:
     from pyspark.sql import SparkSession
@@ -76,6 +75,9 @@ _NATIVE_PLAN_NODE = re.compile(r"\bVeloxColumnar\w*|\b\w+ExecTransformer\b|\bWho
 _JVM_TRANSITION_NODE = re.compile(r"GlutenRowToArrowColumnar|(?<!Velox)(?:ColumnarToRow|RowToColumnar)")
 
 
+_UNFINALIZED_ADAPTIVE_PLAN = "isFinalPlan=false"
+
+
 def classify_physical_plan(plan_text: str) -> str | None:
     _, header, tail = plan_text.partition(_PHYSICAL_PLAN_HEADER)
     if not header:
@@ -85,7 +87,7 @@ def classify_physical_plan(plan_text: str) -> str | None:
     if not physical.strip():
         return None
     if not _NATIVE_PLAN_NODE.search(physical):
-        return None if UNFINALIZED_ADAPTIVE_PLAN in physical else "standard"
+        return None if _UNFINALIZED_ADAPTIVE_PLAN in physical else "standard"
     return MIXED if _JVM_TRANSITION_NODE.search(physical) else "velox"
 
 

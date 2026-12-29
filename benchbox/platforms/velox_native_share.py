@@ -22,7 +22,6 @@ _WRAPPER = re.compile(
 )
 _NATIVE_SCAN = re.compile(r"^DeltaScanTransformer\b")
 _SPARK_SCAN = re.compile(r"^Scan parquet\b")
-UNFINALIZED_ADAPTIVE_PLAN = "isFinalPlan=false"
 _PAGE = 200
 _MAX_PENDING = 1000
 _REQUEST_SECONDS = 5
@@ -92,6 +91,7 @@ class ExecutionLog:
         self._etl = Operators()
         self._audit = Operators()
         self._pending: dict[int, Operators] = {}
+        self._durations: dict[int, int] = {}
         self._through = -1
         self._offset = 0
         self._application = ""
@@ -159,23 +159,26 @@ class ExecutionLog:
             raise ValueError("Spark UI collection stopped")
         return self._fetch(path)
 
-    def _listing(self, deadline: float) -> dict[int, str]:
+    def _listing(self, deadline: float) -> dict[int, tuple[str, int]]:
         if not self._application:
             applications = self._request("", deadline)
             if len(applications) != 1:
                 raise ValueError(f"expected one Spark application, found {len(applications)}")
             self._application = applications[0]["id"]
-        listed: dict[int, str] = {}
-        offset = max(0, self._offset - _PAGE)
+        listed: dict[int, tuple[str, int]] = {}
+        first = offset = max(0, self._offset - _PAGE)
         path = f"/{self._application}/sql?details=false&planDescription=false&length={_PAGE}"
         while True:
             batch = self._request(f"{path}&offset={offset}", deadline)
-            listed.update((execution["id"], execution["status"]) for execution in batch)
+            listed.update((execution["id"], (execution["status"], execution["duration"])) for execution in batch)
             if len(listed) > _MAX_PENDING + _PAGE:
                 raise ValueError("Spark UI listing exceeds the retained window")
             offset += len(batch)
             if len(batch) < _PAGE:
                 break
+        if first and min(listed, default=0) > self._through + 1:
+            self._offset = 0
+            return self._listing(deadline)
         self._offset = max(0, offset - sum(number > self._through for number in listed))
         return listed
 
@@ -189,15 +192,19 @@ class ExecutionLog:
     def _find_start(self, token: str, deadline: float) -> None:
         listed = self._listing(deadline)
         for number in sorted(listed, reverse=True)[:_START_CANDIDATES]:
-            if listed[number] != "COMPLETED":
+            if listed[number][0] != "COMPLETED":
                 continue
             if token in self._read(number, deadline).get("planDescription", ""):
                 self.marks["etl"] = self._through = number
                 return
 
     def _collect(self, deadline: float) -> None:
-        for number, status in sorted(self._listing(deadline).items()):
-            if number <= self._through or number in self._pending or status == "RUNNING":
+        listed = self._listing(deadline)
+        earlier, self._durations = self._durations, {number: duration for number, (_, duration) in listed.items()}
+        for number, (status, duration) in sorted(listed.items()):
+            if number <= self._through or number in self._pending:
+                continue
+            if status == "RUNNING" or earlier.get(number) != duration:
                 continue
             if "end" in self.marks and number > self.marks["end"]:
                 break
@@ -206,8 +213,6 @@ class ExecutionLog:
             if number - self._through > _MAX_PENDING:
                 raise ValueError("Spark UI execution gap exceeds the retained window")
             execution = self._read(number, deadline)
-            if UNFINALIZED_ADAPTIVE_PLAN in execution.get("planDescription", ""):
-                continue
             for token, phase in self._expected.items():
                 if token in execution.get("planDescription", ""):
                     self.marks.setdefault(phase, number)

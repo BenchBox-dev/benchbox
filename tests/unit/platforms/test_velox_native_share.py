@@ -10,10 +10,11 @@ from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidenc
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
-def execution(identifier, *nodes, plan="", status="COMPLETED"):
+def execution(identifier, *nodes, plan="", status="COMPLETED", duration=1):
     return {
         "id": identifier,
         "status": status,
+        "duration": duration,
         "planDescription": plan,
         "nodes": [{"nodeName": name} for name in nodes],
     }
@@ -23,6 +24,7 @@ class SparkUI:
     def __init__(self):
         self.executions = {}
         self.downloads = []
+        self.running = {}
 
     def add(self, *executions):
         self.executions.update((item["id"], item) for item in executions)
@@ -32,8 +34,10 @@ class SparkUI:
             return [{"id": "app"}]
         if "/sql?" in path:
             offset = int(path.rpartition("=")[2])
+            for number in self.running:
+                self.executions[number]["duration"] += 1
             listed = sorted(self.executions)[offset : offset + 200]
-            return [{"id": number, "status": self.executions[number]["status"]} for number in listed]
+            return [{key: self.executions[number][key] for key in ("id", "status", "duration")} for number in listed]
         number = int(path.partition("/sql/")[2].partition("?")[0])
         self.downloads.append(number)
         return self.executions[number]
@@ -96,17 +100,45 @@ def test_many_pages_are_folded_without_retaining_each_statement(settled):
     assert (etl.native_scans, audit.spark_scans) == (401, 1)
 
 
-def test_a_statement_counts_only_once_its_adaptive_plan_is_final(settled):
+def test_a_statement_is_read_only_after_its_duration_stops_growing(settled):
     ui = SparkUI()
     log = share.ExecutionLog(ui, interval=60)
     marked(ui, log, 1, "etl")
-    ui.add(execution(2, "Scan parquet default.trade", plan="AdaptiveSparkPlan isFinalPlan=false"))
+    ui.add(execution(2, "Scan parquet default.trade"))
+    ui.running = {2}
     marked(ui, log, 3, "audit")
-    ui.add(execution(2, "DeltaScanTransformer", plan="AdaptiveSparkPlan isFinalPlan=true"))
-    ui.add(execution(4, "DeltaScanTransformer"))
+    assert 2 not in ui.downloads
+    ui.running = {}
+    ui.add(execution(2, "DeltaScanTransformer", duration=90), execution(4, "DeltaScanTransformer"))
     marked(ui, log, 5, "end")
     etl, _ = log.phases()
     assert (etl.native_scans, etl.spark_scans) == (1, 0)
+
+
+def test_a_finished_write_whose_plan_never_becomes_final_does_not_block_the_run(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "DeltaScanTransformer", plan="isFinalPlan=false") for n in range(2, 900)))
+    marked(ui, log, 900, "audit")
+    ui.add(execution(901, "DeltaScanTransformer"))
+    marked(ui, log, 902, "end")
+    etl, _ = log.phases()
+    assert etl.native_scans == 898
+
+
+def test_history_dropped_by_spark_between_polls_does_not_hide_later_statements(settled):
+    ui = SparkUI()
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 901)))
+    marked(ui, log, 901, "audit")
+    for number in range(1, 700):
+        del ui.executions[number]
+    ui.add(*(execution(n, "Scan parquet default.trade") for n in range(902, 1300)))
+    marked(ui, log, 1300, "end")
+    _, audit = log.phases()
+    assert audit.spark_scans == 398
 
 
 def test_execution_deadline_fails_closed(settled, monkeypatch):
