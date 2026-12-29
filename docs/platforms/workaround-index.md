@@ -76,6 +76,19 @@ CedarDB, pg_duckdb, pg_mooncake, Firebolt and dialects without an exact
 implementation. Use an adapter-created connection for direct PostgreSQL
 runs: a raw driver connection does not identify the engine behind it.
 
+## pandas groups exact amounts more slowly
+
+- **Symptom**: pandas DataFrame queries that group by many keys take longer
+  than they did with floating-point amounts.
+- **Reason**: pandas adds exact decimals one value at a time. BenchBox keeps
+  pandas' own grouping, so that a result measures pandas and not another
+  library.
+- **Measured cost**: one sum over 200,000 rows took 772 ms with exact amounts
+  and 9.7 ms with floating point for 20,000 groups. For 24 groups it took
+  9.5 ms and 2.0 ms. Your figures will differ.
+- **Comparing results**: do not compare pandas timings from before and after
+  this change.
+
 ## Queries that can return floating-point results from exact amounts
 
 - **Symptom**: amounts are stored exactly, but these queries return a
