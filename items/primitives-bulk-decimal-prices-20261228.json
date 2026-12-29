@@ -7,6 +7,7 @@
     "Verify all sizes, codecs, legacy cache handling and upsert prices with a boundary value and exact values read from files.",
     "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
   ],
+  "closing_note": "Merged #5533 at b32ab498bbe1a063ead4e7a4178819f846e22471. Exact bulk and upsert price files, codec, size, scale and legacy cases passed, including refusal of an unlisted orders_stage.tbl and rejection of multiple open-table directories. 513 focused tests, 79 volume checks and 91 source and reader checks passed. SF1 measured 1,457,725,304 bytes for each benchmark with the original tolerance. Hosted SHIP on 18d77108d1 with D30–31 fixed. No release action.",
   "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nPR #5533 updated to 73cdaadd68. Automatic bulk generation now warns on missing or conflicting ownership and still publishes the base manifest. Explicit generation refuses without touching old files. Local 60 passed on the final patch, Windows ratchet lowered; hosted review and slow tests pending.\n\nUpdated #5533 d9f8dd79f5: 579 focused passed, then all four slow scale/receipt checks passed under the host lock. All sizes, codecs and upserts, redirected destinations, corrupt later shards, foreign sidecars, partial moves and hard interruption are covered. Independent re-review SHIP. Replied to and resolved D4, D11 and D12; hosted review and required checks still apply.\n\n#5533 18d77108d1: D21–31 addressed. 513 tests, 79 measurement tests and 91 input/reader tests passed. Hosted SF1 162180103805: 1457725304 bytes each at unchanged tolerance, confirmed by 162190087551. Await hosted CI and review.",
   "description": "Bulk Parquet stores o_totalprice as DOUBLE. Use the declared decimal price through every codec. Do not adopt unrelated files or a stale float cache.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
   "sessions": [
@@ -181,6 +182,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "73b97a97cf5941b3a5d2a5607a33a2bc",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T03:00:35Z",
+      "client": "omp-coding-agent",
+      "generation": "0cdd1ebd40fc4cd6b6f5057bee2f5243",
+      "op": "finish",
+      "op_id": "9bbfa885e0a9480e98c797e2832435b5",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
