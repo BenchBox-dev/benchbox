@@ -7,7 +7,7 @@
     "Negative check: every other host and port is refused from a cloud-builder node.",
     "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
-  "blocked_reason": "#5085 is merged and its hardening prerequisites are done. The owner chose direct Codex review but has not yet confirmed TCP 4000-only gateway grants, deny tests, and scoped credential readiness. No credentialed Codex probe before confirmation.",
+  "blocked_reason": "Owner confirmed restricted policy and deny tests. Userspace enrollment failed (403 and timeout). Awaiting republished Codex-managed VPN with BENCHBOX_CODEX_VPN=1 and TS_AUTHKEY removed from task variables, then authenticated gateway and new-PR proof.",
   "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\nVerify the existing Claude grant first. Codex verification separately requires cloud-codex-access-probe-20261214 before using credentials. Never infer policy from successful connection. Use policy tests, not network scans.",
   "decisions": [
     {
@@ -185,6 +185,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "360d6c5ad97184cb0e75e5cbb0d2b058",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:50:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6abe50e6c56ee01a75214d1ea52a7e0f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
