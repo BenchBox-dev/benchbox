@@ -3,8 +3,10 @@
     "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners.",
     "Fix through supported translator or adapter contracts with focused regression cases and reviewed changes. Escalate external fork or release dependencies. Confirm real QuestDB and fresh scheduled results on all nine workloads."
   ],
-  "blocked_reason": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.",
-  "context": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.",
+  "acceptance_met": [
+    "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners."
+  ],
+  "context": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.\n\nArtifact 18104589399: 30 mixed DOUBLE times DECIMAL quotients, one inverse mixed quotient, four >76-digit scales, three approximate percentile, five exact percentile/statistics, ten decimal IN, seven aggregate overloads, three assignment failures, one correlated projection. Also four conditional-update cleanup errors. No bulk ingest failure. #5538 DataFusion only. No blanket DOUBLE workaround.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -43,6 +45,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9bb466c803c04bf0b863cd34792361c4",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:04:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1efe488f3fbd4aceaddcaf80c03d9236",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
