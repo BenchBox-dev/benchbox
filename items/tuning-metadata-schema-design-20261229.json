@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A written recommendation covers migration from 0.6.0, statement counts on server and cloud Spark platforms, and code removed.",
+    "The owner's decision is recorded here. If the answer is yes, an implementation item exists; if no, this item is closed with the reason."
+  ],
+  "description": "## Question\nThe tuning metadata table stores ownership, progress and completion in columns meant for other values: column_order has several meanings, and column_name and configuration_hash hold packed text. Would explicit state columns or a separate small table be easier to maintain?\n\n## Known limits\n- Databases made by 0.6.0 need a migration.\n- Every ownership check would have to recognise a new bookkeeping table.\n- The completion record must stay a separate, final insert, or an interrupted save could look complete.\n- The re-read after the insert must stay, because it detects a competing writer.",
+  "links": [
+    "benchbox/core/tuning/metadata.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5537"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T16:30:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "7b5e5fef1ea7d7e4eaea3ede1b4b70c6",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
