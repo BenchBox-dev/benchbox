@@ -1207,12 +1207,17 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     publication.remove_superseded_tables(tmp_path)
     assert saved.exists() and journal.exists() and not member.exists()
     state[marker] = entry
+    entry["delta"][3] += 1
+    state_path.write_text(json.dumps(state))
+    publication.remove_superseded_tables(tmp_path)
+    assert saved.exists() and journal.exists() and not member.exists()
+    entry["delta"][3] -= 1
     state_path.write_text(json.dumps(state))
     publication.remove_superseded_tables(tmp_path)
     assert not folder.exists()
 
 
-@pytest.mark.parametrize("marker", ["_delta_log", ".benchbox-delta.json"])
+@pytest.mark.parametrize("marker", ["_delta_log", ".benchbox-delta.json", ".benchbox-iceberg.json", "metadata"])
 def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_path: Path, marker: str) -> None:
     from contextlib import ExitStack
 
@@ -1227,6 +1232,8 @@ def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_pa
         (member.parent / marker).write_text("{}")
     else:
         (member.parent / marker).mkdir()
+        if marker == "metadata":
+            (member.parent / marker / "version-hint.text").write_text("1")
     reader = _benchmark(config, tmp_path / "other")
     publication.hold_external_generations(reader, {"customer": member})
     with ExitStack() as locks:
@@ -1234,6 +1241,49 @@ def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_pa
     reader._generation_leases.close()
     with ExitStack() as locks:
         assert publication._lock_generation(locks, folder, exclusive=True)
+
+
+@pytest.mark.parametrize("converted", [False, True])
+def test_selected_member_keeps_its_table_leased_across_manifest_replacement(tmp_path: Path, converted: bool) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.utils import organized_publication as publication
+
+    config = _config("ssb", None if converted else "delta")
+    _generate(config, tmp_path)
+    if converted:
+        _convert("ssb", tmp_path, "delta")
+        folder = tmp_path / "customer"
+    else:
+        folder = next(iter(_current(tmp_path, "delta")))
+    member = next(folder.rglob("*.parquet"))
+    selected = {"tables": {folder.name: [{"path": member.relative_to(tmp_path).as_posix()}]}}
+    reader = SimpleNamespace()
+    publication.hold_generations(reader, tmp_path, selected)
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    publication.remove_superseded_tables(tmp_path)
+    assert member.is_file()
+    reader._generation_leases.close()
+    publication.remove_superseded_tables(tmp_path)
+    assert not folder.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file sharing")
+def test_staging_excludes_windows_writes_through_installed_links(tmp_path: Path) -> None:
+    from contextlib import ExitStack
+
+    from benchbox.utils import organized_publication as publication
+
+    source, target = tmp_path / "staged", tmp_path / "installed"
+    source.write_bytes(b"data")
+    with ExitStack() as locks:
+        stamp = publication._stage_stamp(source, locks)
+        publication._link_verified(source, target, stamp)
+        with pytest.raises(PermissionError):
+            target.write_bytes(b"edit")
+        assert target.read_bytes() == b"data"
+    target.write_bytes(b"edit")
+    assert source.read_bytes() == b"edit"
 
 
 def test_late_substitution_does_not_retire_the_prior_members(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1272,19 +1322,18 @@ def test_delta_member_or_receipt_changed_in_place_during_install(
     folder = tmp_path / "customer"
     with publication.converting_table(folder, "delta") as (work, _):
         (work / "old.parquet").write_bytes(b"old")
-    install = publication._install_member
+    link = os.link
     receipt = folder / ".benchbox-delta.json"
     changed = folder / "new.parquet" if edit == "member" else receipt
 
-    def substitute(source: Path, target: Path, **kwargs: Any) -> Any:
-        linked = install(source, target, **kwargs)
+    def substitute(source: Path, target: Path, **kwargs: Any) -> None:
+        link(source, target, **kwargs)
         if target.name == "new.parquet":
             info = changed.stat()
             changed.write_bytes(b"x" * info.st_size)
             os.utime(changed, ns=(info.st_atime_ns, info.st_mtime_ns))
-        return linked
 
-    monkeypatch.setattr(publication, "_install_member", substitute)
+    monkeypatch.setattr(os, "link", substitute)
     with (
         pytest.raises((DatagenBackendError, PermissionError)),
         publication.converting_table(folder, "delta") as (work, _),

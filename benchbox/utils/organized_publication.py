@@ -207,7 +207,9 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
         _restore_moves(directory)
 
 
-def _restore_moves(directory: Path, authorized: Mapping[str, str] | None = None) -> None:
+def _restore_moves(
+    directory: Path, *, retirement: list[Any] | None = None, authorized: Mapping[str, str] | None = None
+) -> None:
     for retired in directory.glob(".benchbox-retiring-*"):
         if retired.is_symlink() or not retired.is_dir():
             continue
@@ -216,10 +218,13 @@ def _restore_moves(directory: Path, authorized: Mapping[str, str] | None = None)
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
             continue
-        if authorized is not None and (
-            move.get("replacement") is not None or authorized.get(name) != move["original"][-1]
-        ):
-            continue
+        if retirement is not None:
+            if move.get("retirement") != retirement or move.get("replacement") is not None:
+                continue
+            if authorized is None or authorized.get(name) != move["original"][-1]:
+                continue
+            if name in _OPEN_TABLE_RECEIPTS and move["original"] != retirement:
+                continue
         target = directory / name
         saved = retired / "member"
         if target.resolve() != directory.resolve() / name or target.is_symlink() or saved.is_symlink():
@@ -303,7 +308,10 @@ def _publish_conversion(
     if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
         raise _unowned_file_error(directory / "metadata.ducklake.wal")
     outputs = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
-    staged_files = {name: _stage_stamp(path, locks) for name, path in outputs.items()}
+    first_install = not directory.exists()
+    staged_files = {
+        name: _stamp(path) if first_install else _stage_stamp(path, locks) for name, path in outputs.items()
+    }
     incoming = {name: stamp[-1] for name, stamp in staged_files.items()}
     for name in outputs:
         target = directory / name
@@ -315,9 +323,13 @@ def _publish_conversion(
         elif target.exists():
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
-    if not directory.exists():
-        staged_files[record.name] = _stage_stamp(publish_json(work / record.name, document), locks)
+    if first_install:
+        staged_files[record.name] = _stamp(publish_json(work / record.name, document))
         work.rename(directory)
+        if os.name == "nt":
+            for name, stamp in staged_files.items():
+                if _stage_stamp(directory / name, locks) != stamp:
+                    raise _unowned_file_error(directory / name)
         _check_snapshot(directory, staged_files)
         written.update(incoming)
         written.add(record.name)
@@ -361,9 +373,10 @@ def _stage_stamp(path: Path, locks: ExitStack) -> _Stamp:
     if os.name == "nt":
         from _winapi import CloseHandle, CreateFile
 
+        read_data = 1
         share_read_delete = 5
         open_existing = 3
-        handle = CreateFile(str(path), 0, share_read_delete, 0, open_existing, 0, 0)
+        handle = CreateFile(str(path), read_data, share_read_delete, 0, open_existing, 0, 0)
         locks.callback(CloseHandle, handle)
     return _stamp(path)
 
@@ -384,10 +397,54 @@ def _publish_member(directory: Path, name: str, source: Path, staged: _Stamp, pr
     return installation[name]
 
 
+@contextmanager
+def _guard_link_writes(source: Path, staged: _Stamp) -> Iterator[None]:
+    import select
+    import sys
+
+    with ExitStack() as locks:
+        if os.name == "nt":
+            yield
+            return
+        if sys.platform.startswith("linux"):
+            import ctypes
+
+            libc = ctypes.CDLL(None, use_errno=True)
+            fd = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
+            if fd < 0:
+                raise OSError(ctypes.get_errno(), "Cannot monitor staged file", source)
+            locks.callback(os.close, fd)
+            in_modify = 2
+            if libc.inotify_add_watch(fd, os.fsencode(source), in_modify) < 0:
+                raise OSError(ctypes.get_errno(), "Cannot monitor staged file", source)
+            poll = select.poll()
+            poll.register(fd, select.POLLIN)
+            yield
+            changed = bool(poll.poll(0))
+        elif hasattr(select, "kqueue"):
+            file = locks.enter_context(source.open("rb"))
+            queue = select.kqueue()
+            locks.callback(queue.close)
+            event = select.kevent(
+                file.fileno(), filter=select.KQ_FILTER_VNODE, flags=select.KQ_EV_ADD, fflags=select.KQ_NOTE_WRITE
+            )
+            queue.control([event], 0, 0)
+            yield
+            changed = bool(queue.control(None, 1, 0))
+        else:
+            yield
+            changed = file_sha256(source) != staged[-1]
+        if changed:
+            raise _unowned_file_error(source)
+
+
 def _link_verified(source: Path, target: Path, staged: _Stamp, *, directory_fd: int | None = None) -> _Stamp:
-    if not _unchanged(source, staged):
-        raise _unowned_file_error(source)
-    linked = _install_member(source, target if directory_fd is None else Path(target.name), directory_fd=directory_fd)
+    with _guard_link_writes(source, staged):
+        if not _unchanged(source, staged):
+            raise _unowned_file_error(source)
+        linked = _install_member(
+            source, target if directory_fd is None else Path(target.name), directory_fd=directory_fd
+        )
     if not linked or linked[:4] != staged[:4] or not _unchanged(target, (*linked, staged[-1])):
         raise _unowned_file_error(target)
     return (*linked, staged[-1])
@@ -797,7 +854,7 @@ class GenerationLeases:
         self._holds_converted = False
         return released
 
-    def hold(self, output_dir: Path, folder: Path, *, creating: bool = False) -> None:
+    def hold(self, output_dir: Path, folder: Path, *, creating: bool = False, member_only: bool = False) -> None:
         relative = folder.relative_to(output_dir)
         if ".." in relative.parts or folder.resolve() != output_dir.resolve() / relative:
             raise DatagenBackendError(f"Refusing a linked table folder: {folder}")
@@ -807,7 +864,7 @@ class GenerationLeases:
                 if _interrupted(folder):
                     self.close()
                     raise DatagenBackendError(f"Interrupted conversion in {folder}. Retry conversion before loading.")
-                if not creating and _has_iceberg_metadata(folder):
+                if not creating and not member_only and _has_iceberg_metadata(folder):
                     from benchbox.utils.native_datagen import is_table_location
 
                     if not is_table_location("iceberg", folder):
@@ -823,16 +880,25 @@ class GenerationLeases:
 
 def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], table_format: str | None = None) -> None:
     root = output_dir.resolve()
-    folders = set()
+    folders: dict[Path, Path] = {}
+    selected = set()
     for table in manifest.get("tables", {}):
         for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table):
-            if not entry.get("is_directory"):
-                continue
             relative = _listed_path(root, entry["path"])
-            members = (entry.get("metadata") or {}).get("directory_files", ())
-            if _is_generation_name(relative.as_posix()) or not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members):
-                folders.add(root / relative)
-    _hold_folders(owner, root, folders)
+            generation = Path(*relative.parts[:4])
+            if _is_generation_name(generation.as_posix()):
+                folders[root / generation] = root
+            elif len(relative.parts) > 1:
+                folder = root / relative.parts[0]
+                if any((folder / record).is_file() for record in _OPEN_TABLE_RECEIPTS) or _interrupted(folder):
+                    folders[folder] = root
+            if entry.get("is_directory"):
+                folder = root / relative
+                selected.add(folder)
+                members = (entry.get("metadata") or {}).get("directory_files", ())
+                if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members):
+                    folders[folder] = root
+    _hold_folders(owner, folders, selected)
 
 
 def _listed_path(root: Path, name: str) -> Path:
@@ -870,7 +936,8 @@ def _external_table_root(folder: Path) -> bool:
 
 def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
     folders: dict[Path, Path] = {}
-    for path in _local_paths(tables):
+    selected = set(_local_paths(tables))
+    for path in selected:
         for folder in (path, *path.parents):
             if not folder.is_dir():
                 continue
@@ -880,18 +947,14 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
                 folders[folder] = folder.parents[3]
             else:
                 folders[folder] = folder.parent
+    _hold_folders(owner, folders, selected)
+
+
+def _hold_folders(owner: Any, folders: dict[Path, Path], selected: set[Path]) -> None:
     if folders:
         leases = GenerationLeases()
         for folder, root in folders.items():
-            leases.hold(root, folder)
-        owner._generation_leases = leases
-
-
-def _hold_folders(owner: Any, root: Path, folders: set[Path]) -> None:
-    if folders:
-        leases = GenerationLeases()
-        for folder in folders:
-            leases.hold(root, folder)
+            leases.hold(root, folder, member_only=folder not in selected)
         owner._generation_leases = leases
 
 
@@ -1008,9 +1071,11 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 continue
             if _interrupted(directory):
                 _recover_retirement(receipt, expected)
+                if _interrupted(directory):
+                    logger.warning("Keeping %s: unresolved publication journal", directory)
+                    continue
             if not receipt.is_file():
-                if not _interrupted(directory):
-                    del record[name]
+                del record[name]
                 continue
             stamps: dict[str, _Stamp] = {}
             missing: set[Path] = set()
@@ -1024,7 +1089,7 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 for path in listed
             )
             if not protected and listed.isdisjoint(marker.parent / member for member in stamps):
-                _retire_members(directory, stamps)
+                _retire_members(directory, stamps, retirement=expected)
                 _remove_empty_directories(directory, missing)
                 if not any(directory.iterdir()):
                     directory.rmdir()
@@ -1034,13 +1099,13 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
 def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
     directory = receipt.parent
     if not receipt.exists():
-        _restore_moves(directory, {receipt.name: expected[-1]})
+        _restore_moves(directory, retirement=expected, authorized={receipt.name: expected[-1]})
     if not receipt.is_file() or receipt.is_symlink() or not _matches_moved(receipt, expected):
         return
     document = _read_json(receipt)
     files = document.get("files")
     if document.get("table") == directory.name and isinstance(files, dict):
-        _restore_moves(directory, files)
+        _restore_moves(directory, retirement=expected, authorized=files)
 
 
 def remove_superseded_tables(output_dir: Path) -> None:
@@ -1189,6 +1254,7 @@ def _retire_members(
     *,
     remove_empty_folders: bool = True,
     replacement: tuple[Path, _Stamp, dict[str, _Stamp]] | None = None,
+    retirement: list[Any] | None = None,
 ) -> None:
     if not stamps:
         return
@@ -1205,7 +1271,12 @@ def _retire_members(
             original = stamps[name]
             publish_json(
                 journal,
-                {"name": name, "original": original, "replacement": replacement[1][-1] if replacement else None},
+                {
+                    "name": name,
+                    "original": original,
+                    "replacement": replacement[1][-1] if replacement else None,
+                    "retirement": retirement,
+                },
             )
             if not _remove_inventory(directory, {name: original}, discard, before_unlink, replacement):
                 raise _unowned_file_error(directory / name)
