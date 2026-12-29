@@ -401,11 +401,15 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         check_plans(primary, companion)
 
 
-def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path):
+@pytest.mark.parametrize(
+    ("shape", "expressions"),
+    [("join", ["c_name[#13]", "o_total[#11]"]), ("window", ["o_id[#3]", "running[#6]"])],
+)
+def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path, shape, expressions):
     adapter = _adapter(ENGINE_ROUTES["doris"][0])
-    text = (CAPTURED / "doris_verbose_captured_join.txt").read_text(encoding="utf-8")
+    text = (CAPTURED / f"doris_verbose_captured_{shape}.txt").read_text(encoding="utf-8")
     changed = text.replace(
-        "final projections: c_name[#13], o_total[#11]", "final projections: o_total[#11], c_name[#13]"
+        f"final projections: {', '.join(expressions)}", f"final projections: {', '.join(reversed(expressions))}"
     )
     rows = []
     for query_id, output in enumerate((text, text, changed), 1):
@@ -415,11 +419,16 @@ def test_doris_verbose_projection_order_survives_public_export_and_comparison(tm
     primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (3, 0, []))
     check_plans(primary, companion)
     first, repeat, reordered = (row["query_plan"] for row in loaded.query_results)
-    assert first.logical_root.projection_expressions == ["c_name[#13]", "o_total[#11]"]
-    assert reordered.logical_root.projection_expressions == ["o_total[#11]", "c_name[#13]"]
+    assert first.logical_root.projection_expressions == expressions
+    assert reordered.logical_root.projection_expressions == expressions[::-1]
     assert compare_query_plans(first, repeat).plans_identical
     assert first.plan_fingerprint != reordered.plan_fingerprint
-    assert not compare_query_plans(first, reordered).plans_identical
+    comparison = compare_query_plans(first, reordered)
+    assert not comparison.plans_identical
+    assert comparison.operator_diffs[0].differences["projection_expressions"] == {
+        "left": expressions,
+        "right": expressions[::-1],
+    }
 
 
 @pytest.mark.parametrize(
