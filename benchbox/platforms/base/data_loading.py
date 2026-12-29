@@ -2505,7 +2505,9 @@ class SchemaHelpersMixin:
 
         return schema_sql
 
-    def _execute_schema_statements(self, statements: list[str], cursor: Any) -> tuple[int, list[tuple[str, str]]]:
+    def _execute_schema_statements(
+        self, statements: list[str], cursor: Any, *, on_created: Callable[[str], None] | None = None
+    ) -> tuple[int, list[tuple[str, str]]]:
         tables_created = 0
         failed_tables: list[tuple[str, str]] = []
 
@@ -2523,6 +2525,8 @@ class SchemaHelpersMixin:
                 self.log_very_verbose(f"SQL: {statement[:150]}...")
 
                 cursor.execute(statement)
+                if on_created is not None:
+                    on_created(statement)
                 tables_created += 1
                 self.log_very_verbose(f"✅ Created table {table_name}")
 

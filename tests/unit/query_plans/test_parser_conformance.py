@@ -441,13 +441,43 @@ def test_duckdbscan_preserves_the_embedded_plan_across_public_reload(route, tmp_
 
 
 @pytest.mark.parametrize(
+    ("shape", "expressions"),
+    [("join", ["c_name[#13]", "o_total[#11]"]), ("window", ["o_id[#3]", "running[#6]"])],
+)
+def test_doris_verbose_projection_order_survives_public_export_and_comparison(tmp_path, shape, expressions):
+    adapter = _adapter(ENGINE_ROUTES["doris"][0])
+    text = (CAPTURED / f"doris_verbose_captured_{shape}.txt").read_text(encoding="utf-8")
+    changed = text.replace(
+        f"final projections: {', '.join(expressions)}", f"final projections: {', '.join(reversed(expressions))}"
+    )
+    rows = []
+    for query_id, output in enumerate((text, text, changed), 1):
+        plan, _ = adapter._parse_captured_plan(str(query_id), output, 0.0)
+        rows.append(_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+
+    primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (3, 0, []))
+    check_plans(primary, companion)
+    first, repeat, reordered = (row["query_plan"] for row in loaded.query_results)
+    assert first.logical_root.projection_expressions == expressions
+    assert reordered.logical_root.projection_expressions == expressions[::-1]
+    assert compare_query_plans(first, repeat).plans_identical
+    assert first.plan_fingerprint != reordered.plan_fingerprint
+    comparison = compare_query_plans(first, reordered)
+    assert not comparison.plans_identical
+    assert comparison.operator_diffs[0].differences["projection_expressions"] == {
+        "left": expressions,
+        "right": expressions[::-1],
+    }
+
+
+@pytest.mark.parametrize(
     ("platform", "expected"),
     [("postgres", ["limit"]), ("postgresql", ["limit"]), ("duckdb", []), ("motherduck", None), ("gizmosql", None)],
 )
 def test_parser_reuse_does_not_declare_fields_for_another_engine(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
@@ -632,7 +662,7 @@ def test_warmup_executions_are_not_captured_or_saved(tmp_path):
 def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 

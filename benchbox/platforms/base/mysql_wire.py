@@ -307,6 +307,8 @@ class MySqlWireLifecycleMixin:
                     if stmt.strip().upper().startswith(("CREATE TABLE", "CREATE REFERENCE TABLE")):
                         critical_failures.append((stmt[:80], str(exc)))
                     self.logger.warning(f"Schema statement failed: {exc}")
+                else:
+                    self._record_primitive_ddl(benchmark, connection, stmt)
             connection.commit()
         finally:
             cursor.close()

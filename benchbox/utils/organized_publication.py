@@ -565,6 +565,9 @@ def _stage_stamp(path: Path, locks: ExitStack) -> _Stamp:
     return _stamp(path)
 
 
+_WINDOWS_SHARING_VIOLATION = 32
+
+
 def _check_snapshot(directory: Path, members: Mapping[str, _Stamp]) -> None:
     for name, stamp in members.items():
         path = directory / name
@@ -586,7 +589,12 @@ def _publish_member(
 
     def install(fd: int | None) -> None:
         nonlocal installed
-        installed = _link_verified(source, directory / name, staged, directory_fd=fd)
+        try:
+            installed = _link_verified(source, directory / name, staged, directory_fd=fd)
+        except PermissionError as exc:
+            if getattr(exc, "winerror", None) != _WINDOWS_SHARING_VIOLATION:
+                raise
+            raise DatagenBackendError(f"Cannot add to table {directory} while in use. Retry later.") from exc
         if snapshot is not None:
             try:
                 _check_snapshot(directory, snapshot)

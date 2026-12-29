@@ -56,7 +56,12 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.execution_variant import money_cohort
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
-from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
+from benchbox.validation.bundle import (
+    COMPANION_SUFFIXES,
+    discover_bundles,
+    unanonymized_plans_findings,
+    verify_source_hashes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -217,26 +222,51 @@ def _is_vendor_subtree(bundle_path: Path, bundles_dir: Path) -> bool:
     return len(rel.parts) >= 2 and rel.parts[0] == VENDOR_SUBTREE_COMPONENT
 
 
-def _find_submission_manifest(bundle_path: Path) -> Path | None:
-    per_bundle = bundle_path.parent / f"{bundle_path.stem}{SUBMISSION_MANIFEST_SUFFIX}"
-    if per_bundle.is_file():
-        return per_bundle
-    legacy = bundle_path.parent / SUBMISSION_MANIFEST_FILENAME
-    if legacy.is_file():
-        return legacy
-    return None
-
-
-def _manifest_trust_label(bundle_path: Path, default: str) -> str:
-    manifest_path = _find_submission_manifest(bundle_path)
-    if manifest_path is None:
-        return default
+def _load_submission_manifest(bundle_path: Path) -> dict[str, Any] | None:
+    path = bundle_path.parent / f"{bundle_path.stem}{SUBMISSION_MANIFEST_SUFFIX}"
+    if not path.exists() and not path.is_symlink():
+        path = bundle_path.parent / SUBMISSION_MANIFEST_FILENAME
+    if path.is_symlink():
+        raise PrivacyRejectionError("submission manifest cannot be a symlink")
+    if not path.is_file():
+        return None
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(path.read_bytes())
     except (OSError, ValueError):
-        return COMMUNITY_TRUST_LABEL
+        return {}
     if not isinstance(manifest, dict):
-        return COMMUNITY_TRUST_LABEL
+        return {}
+    if path.name == SUBMISSION_MANIFEST_FILENAME and manifest.get("bundle_file", bundle_path.name) != bundle_path.name:
+        return {}
+    return manifest
+
+
+def _verify_declared_sources(bundle_path: Path, raw: bytes, manifest: dict[str, Any] | None) -> None:
+    if not manifest or ("bundle_hash" not in manifest and "companion_hashes" not in manifest):
+        return
+    if manifest.get("bundle_file") != bundle_path.name:
+        raise PrivacyRejectionError("source manifest does not cover this bundle")
+    recorded = manifest.get("companion_hashes")
+    hashes = {}
+    if isinstance(recorded, dict) and recorded:
+        for suffix in COMPANION_SUFFIXES:
+            companion = bundle_path.with_suffix(suffix)
+            if companion.name not in recorded:
+                continue
+            if companion.is_symlink() or not companion.is_file():
+                raise PrivacyRejectionError("missing or non-regular file declared by submission manifest")
+            with companion.open("rb") as source:
+                hashes[companion.name] = hashlib.file_digest(source, "sha256").hexdigest()
+    primary = hashlib.sha256(raw).hexdigest() if "bundle_hash" in manifest else None
+    try:
+        verify_source_hashes(manifest, primary, hashes)
+    except ValueError as exc:
+        raise PrivacyRejectionError(f"{bundle_path.name}: {exc}") from exc
+
+
+def _manifest_trust_label(manifest: dict[str, Any] | None, default: str) -> str:
+    if manifest is None:
+        return default
     source = manifest.get("result_source")
     if isinstance(source, str) and source in SOURCE_TO_TRUST_LABEL:
         return SOURCE_TO_TRUST_LABEL[source]
@@ -247,15 +277,8 @@ PRODUCERS = ("ci", "manual")
 PRODUCER_NOT_RECORDED = "not_recorded"
 
 
-def _producer(bundle_path: Path) -> str:
-    manifest_path = _find_submission_manifest(bundle_path)
-    if manifest_path is None:
-        return PRODUCER_NOT_RECORDED
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return PRODUCER_NOT_RECORDED
-    recorded = manifest.get("producer") if isinstance(manifest, dict) else None
+def _producer(manifest: dict[str, Any] | None) -> str:
+    recorded = manifest.get("producer") if manifest else None
     token = recorded.strip().lower() if isinstance(recorded, str) else ""
     return token if token in PRODUCERS else PRODUCER_NOT_RECORDED
 
@@ -341,6 +364,8 @@ def _public_bundle_data_checked(
         raise PrivacyRejectionError(
             f"{bundle_path}: public bundle privacy check failed for fields: " + ", ".join(sorted(set(public_leaks)))
         )
+    if unanonymized_plans_findings(public_bundle, primary=public_bundle):
+        raise PrivacyRejectionError(f"{bundle_path}: public bundle plan diagnostic check failed")
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
@@ -703,6 +728,26 @@ class BuildStats:
     output_dir: Path
 
 
+def _publish_companions(
+    bundle_path: Path, destination: Path, result_id: str, anonymizer: AnonymizationManager, primary: dict[str, Any]
+) -> bool:
+    plans_published = False
+    for suffix in PUBLISHED_COMPANION_SUFFIXES:
+        try:
+            public = _public_companion_bytes(bundle_path, suffix, anonymizer, primary)
+        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
+            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
+        if public is None:
+            continue
+        companion = (destination / f"{result_id}{suffix}").resolve()
+        if not companion.is_relative_to(destination.resolve()):
+            raise PrivacyRejectionError(f"published companion path escapes bundles directory: {companion.name}")
+        companion.write_bytes(public)
+        if suffix == ".plans.json":
+            plans_published = True
+    return plans_published
+
+
 class ExplorerPipeline:
     def __init__(
         self,
@@ -748,6 +793,8 @@ class ExplorerPipeline:
             for bundle_path in bundle_files:
                 try:
                     bundle_data, bundle_raw = self._transformer.load_bundle_full(bundle_path)
+                    manifest = _load_submission_manifest(bundle_path)
+                    _verify_declared_sources(bundle_path, bundle_raw, manifest)
 
                     effective_trust = trust_label
                     effective_visibility = visibility
@@ -758,7 +805,7 @@ class ExplorerPipeline:
                             "Vendor subtree bundle %s - using trust_label=%r", bundle_path.name, effective_trust
                         )
                     else:
-                        effective_trust = _manifest_trust_label(bundle_path, trust_label)
+                        effective_trust = _manifest_trust_label(manifest, trust_label)
                         if effective_trust != trust_label:
                             logger.debug(
                                 "Recorded provenance for %s - using trust_label=%r",
@@ -782,7 +829,7 @@ class ExplorerPipeline:
                         data=public_bundle,
                     )
                     entry = entry.model_copy(
-                        update={"applied_receipt": public_receipt, "producer": _producer(bundle_path)}
+                        update={"applied_receipt": public_receipt, "producer": _producer(manifest)}
                     )
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(update=_override_fields(public_override))
@@ -826,23 +873,9 @@ class ExplorerPipeline:
 
                     dest_bundle.write_bytes(public_raw)
 
-                    detail.plans_published = False
-                    for suffix in PUBLISHED_COMPANION_SUFFIXES:
-                        try:
-                            public_companion = _public_companion_bytes(bundle_path, suffix, public_anonymizer)
-                        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
-                            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
-                        if public_companion is None:
-                            continue
-
-                        companion_dest = (out_bundles_dir / f"{result_id}{suffix}").resolve()
-                        if not companion_dest.is_relative_to(out_bundles_dir.resolve()):
-                            raise PrivacyRejectionError(
-                                f"published companion path escapes bundles directory: {companion_dest.name}"
-                            )
-                        companion_dest.write_bytes(public_companion)
-                        if suffix == ".plans.json":
-                            detail.plans_published = True
+                    detail.plans_published = _publish_companions(
+                        bundle_path, out_bundles_dir, result_id, public_anonymizer, public_bundle
+                    )
 
                     manifest_entries.append(entry)
 

@@ -207,6 +207,10 @@ def _expr_derive(ctx: DataFrameContext, frame: Any, names: str) -> Any:
     return frame
 
 
+def _pickup_time(frame: Any) -> Any:
+    return frame["pickup_datetime"].astype("datetime64[us]")
+
+
 def _pandas_derive(frame: Any, names: str) -> Any:
     for name in _items(names):
         if name == "hour":
@@ -214,9 +218,9 @@ def _pandas_derive(frame: Any, names: str) -> Any:
         elif name == "day":
             frame["day"] = frame["pickup_datetime"].dt.floor("D")
         elif name == "month":
-            frame["month"] = frame["pickup_datetime"].dt.to_period("M").dt.to_timestamp()
+            frame["month"] = _pickup_time(frame).dt.to_period("M").dt.to_timestamp()
         elif name == "day_of_week":
-            frame["day_of_week"] = (frame["pickup_datetime"].dt.dayofweek + 1) % 7
+            frame["day_of_week"] = (_pickup_time(frame).dt.dayofweek + 1) % 7
         elif name in {"tip_pct_nonzero", "tip_pct_positive"}:
             fare = frame["fare_amount"]
             valid = fare.gt(0) if name == "tip_pct_positive" else fare.ne(0)
@@ -239,7 +243,7 @@ def _pandas_derive(frame: Any, names: str) -> Any:
         elif name == "day_type":
             frame["hour"] = frame["pickup_datetime"].dt.hour
             frame["day_type"] = pandas_where(
-                ((frame["pickup_datetime"].dt.dayofweek + 1) % 7).isin([0, 6]), "weekend", "weekday"
+                ((_pickup_time(frame).dt.dayofweek + 1) % 7).isin([0, 6]), "weekend", "weekday"
             )
         elif name == "period":
             frame["hour"] = frame["pickup_datetime"].dt.hour

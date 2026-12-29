@@ -51,6 +51,7 @@ class PolarsDataFrameContext:
 
 class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     stores_load_layout = False
+    stores_staging_ownership = False
     plan_capture_phase_eligible = True
 
     driver_isolation_capability = DriverIsolationCapability.NOT_APPLICABLE

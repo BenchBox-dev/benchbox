@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,7 @@ HEALTHY_PROBE = (
 @pytest.fixture
 def mocker_cli(monkeypatch, tmp_path):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
-    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target: None)
+    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target, dockerfile: None)
     monkeypatch.setattr(mocker_launch, "BUILD_CONTEXT_ROOT", tmp_path / "build-contexts")
     docker_assets.resolve_container_cli.cache_clear()
     yield
@@ -91,13 +91,13 @@ def test_velox_runs_on_the_platform_its_compose_file_declares(mocker_cli, monkey
     assert argv[-2:] == ["benchbox-velox:dev", "connect"]
 
 
+def _build_velox(runner) -> None:
+    spec = docker_assets.docker_platform_spec("velox")
+    mocker_launch.build_images(spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=runner)
+
+
 def test_the_build_runs_from_a_staged_copy_that_is_removed_afterwards(mocker_cli):
     root = mocker_launch.BUILD_CONTEXT_ROOT
-    abandoned = root / "build-abandoned"
-    recent = root / "build-in-use"
-    abandoned.mkdir(parents=True)
-    recent.mkdir()
-    os.utime(abandoned, (0, 0))
     built_from = []
 
     def run(argv, **kwargs):
@@ -105,10 +105,42 @@ def test_the_build_runs_from_a_staged_copy_that_is_removed_afterwards(mocker_cli
         built_from.append(kwargs["cwd"])
         return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
 
-    spec = docker_assets.docker_platform_spec("velox")
-    mocker_launch.build_images(spec, PROJECT, env={"BENCHBOX_DATA_DIR": "/runs"}, runner=run)
+    _build_velox(run)
     assert [context.parent for context in built_from] == [root]
-    assert list(root.iterdir()) == [recent]
+    assert list(root.iterdir()) == []
+
+
+_HELD_BUILD = """
+import sys, time
+from pathlib import Path
+from tests.uat import mocker_launch
+mocker_launch.BUILD_CONTEXT_ROOT = Path(sys.argv[1])
+mocker_launch.stage_build_context = lambda target, dockerfile: None
+with mocker_launch._staged_checkout("Dockerfile") as context:
+    print(context, flush=True)
+    time.sleep(60)
+"""
+
+
+def test_a_copy_is_kept_while_its_build_runs_and_removed_once_that_build_is_killed(mocker_cli):
+    root = mocker_launch.BUILD_CONTEXT_ROOT
+    owner = subprocess.Popen(
+        [sys.executable, "-c", _HELD_BUILD, str(root)],
+        cwd=docker_assets.REPO_ROOT,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        held = Path(owner.stdout.readline().strip())
+        assert held.parent == root
+        _build_velox(_runner())
+        assert held.is_dir()
+    finally:
+        owner.kill()
+        owner.communicate()
+    assert held.is_dir()
+    _build_velox(_runner())
+    assert not held.exists()
 
 
 def test_build_contexts_live_where_the_macos_builder_can_read_them():
@@ -125,9 +157,10 @@ def test_a_dry_run_or_an_image_without_a_build_stages_nothing(mocker_cli):
 
 
 def test_staging_outside_a_git_checkout_names_the_reason(tmp_path, monkeypatch):
+    (tmp_path / "Dockerfile").write_text("FROM x\n")
     monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
     with pytest.raises(docker_assets.DockerAssetError, match="not a git repository"):
-        mocker_launch.stage_build_context(tmp_path / "staged")
+        mocker_launch.stage_build_context(tmp_path / "staged", "Dockerfile")
 
 
 @pytest.mark.parametrize(
@@ -153,28 +186,33 @@ def test_prepull_builds_directly_only_for_images_mocker_must_build(cli, platform
     assert calls == expected
 
 
-def test_the_staged_build_context_holds_the_checkout_without_ignored_files(tmp_path, monkeypatch):
+def test_the_staged_build_context_holds_only_what_the_dockerfile_copies(tmp_path, monkeypatch):
     checkout = tmp_path / "checkout"
-    (checkout / "docker").mkdir(parents=True)
+    for directory in ("docker", "pkg/__pycache__", "tests"):
+        (checkout / directory).mkdir(parents=True)
     subprocess.run(["git", "init", "--quiet", str(checkout)], check=True)
     for name, text in {
-        ".gitignore": ".venv/\n",
-        "docker/Dockerfile": "FROM x\n",
-        "gone.txt": "",
-        "new.py": "1\n",
+        ".gitignore": "__pycache__/\n",
+        "docker/Dockerfile": "FROM x\nCOPY --from=tools /uv /bin/\nCOPY --chown=a:a README.md \\\n  pkg /opt/\n",
+        "README.md": "",
+        "pkg/gone.py": "",
+        "pkg/kept.py": "",
+        "pkg/new.py": "",
+        "pkg/__pycache__/kept.pyc": "",
+        "tests/test_pkg.py": "",
+        "uv": "",
     }.items():
         (checkout / name).write_text(text)
-    subprocess.run(["git", "add", ".gitignore", "docker/Dockerfile", "gone.txt"], cwd=checkout, check=True)
-    (checkout / "gone.txt").unlink()
-    (checkout / ".venv").mkdir()
-    (checkout / ".venv" / "big").write_text("x")
+    subprocess.run(["git", "add", "pkg/gone.py", "pkg/kept.py", "tests"], cwd=checkout, check=True)
+    (checkout / "pkg" / "gone.py").unlink()
     monkeypatch.setattr(docker_assets, "REPO_ROOT", checkout)
     staged = tmp_path / "staged"
-    mocker_launch.stage_build_context(staged)
-    assert sorted(str(p.relative_to(staged)) for p in staged.rglob("*") if p.is_file()) == [
-        ".gitignore",
+    mocker_launch.stage_build_context(staged, "docker/Dockerfile")
+    assert sorted(p.relative_to(staged).as_posix() for p in staged.rglob("*") if p.is_file()) == [
+        "README.md",
         "docker/Dockerfile",
-        "new.py",
+        "pkg/kept.py",
+        "pkg/new.py",
     ]
 
 
@@ -322,6 +360,65 @@ def test_launch_runs_volumes_container_then_polls_the_healthcheck(mocker_cli):
     assert health_attempts[0][2] == f"{PROJECT}-doris-1"
 
 
+def _fails_health_checks(count: float):
+    attempts: list[list[str]] = []
+
+    def script(argv):
+        if argv[1] != "exec":
+            return None
+        attempts.append(argv)
+        failed = len(attempts) <= count
+        return docker_assets.DockerCommandResult(tuple(argv), int(failed), "", "starting up" if failed else "")
+
+    return script, attempts
+
+
+@pytest.mark.parametrize("platform", ["presto", "trino", "clickhouse-server", "postgresql"])
+def test_compose_start_waits_until_the_healthcheck_passes(platform, mocker_cli):
+    spec = docker_assets.docker_platform_spec(platform)
+    script, attempts = _fails_health_checks(2)
+    run = _runner(script)
+    waits: list[float] = []
+
+    assert mocker_launch.start_compose_stack(spec, PROJECT, env={}, runner=run, sleep=waits.append).succeeded
+
+    assert run.calls[0] == docker_assets.compose_up_command(spec, PROJECT)
+    assert run.calls[1:] == attempts and len(attempts) == 3
+    assert {attempt[2] for attempt in attempts} == {f"{PROJECT}-{spec.services[0]}-1"}
+    assert len(waits) == 2
+
+
+def test_compose_start_fails_when_the_start_timeout_ends_first(mocker_cli):
+    spec = docker_assets.docker_platform_spec("trino")
+    script, attempts = _fails_health_checks(float("inf"))
+    clock = iter([0, 100, 299, 300])
+
+    result = mocker_launch.start_compose_stack(
+        spec, "p", env={}, runner=_runner(script), timeout_s=300, sleep=lambda s: None, monotonic=lambda: next(clock)
+    )
+
+    assert not result.succeeded
+    assert "service trino did not become healthy within 300s: starting up" in result.detail
+    assert len(attempts) == 3
+
+
+def test_compose_start_returns_a_failed_compose_up_without_waiting(mocker_cli):
+    run = _runner(lambda argv: docker_assets.DockerCommandResult(tuple(argv), 1, "", "no such image"))
+    result = mocker_launch.start_compose_stack(docker_assets.docker_platform_spec("trino"), "p", env={}, runner=run)
+    assert not result.succeeded and "no such image" in result.detail
+    assert len(run.calls) == 1
+
+
+@pytest.mark.parametrize(("cli", "dry_run"), [("docker", False), ("mocker", True)])
+def test_compose_start_leaves_waiting_to_docker_and_skips_it_in_a_dry_run(cli, dry_run, mocker_cli, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, cli)
+    docker_assets.resolve_container_cli.cache_clear()
+    script, attempts = _fails_health_checks(float("inf"))
+    spec = docker_assets.docker_platform_spec("trino")
+    assert mocker_launch.start_compose_stack(spec, "p", env={}, runner=_runner(script), dry_run=dry_run).succeeded
+    assert attempts == []
+
+
 def test_launch_reports_an_unhealthy_stack_after_the_timeout(mocker_cli):
     spec = docker_assets.docker_platform_spec("singlestore")
     clock = iter(range(0, 1000, 100))
@@ -460,6 +557,22 @@ def test_bring_up_still_fails_loudly_when_the_launched_container_lacks_a_setting
     assert "UAT bring-up failed for doris" in err and "memory: declared 6.00 GiB" in err
 
 
+def test_bring_up_fails_when_a_compose_stack_never_becomes_healthy(mocker_cli, monkeypatch, capsys):
+    script, _ = _fails_health_checks(float("inf"))
+    module, _ = _bring_up(monkeypatch, "", respond=script)
+    clock = iter(range(0, 10_000, 400))
+    real_start = mocker_launch.start_compose_stack
+    monkeypatch.setattr(
+        mocker_launch,
+        "start_compose_stack",
+        lambda *args, **kwargs: real_start(*args, sleep=lambda s: None, monotonic=lambda: next(clock), **kwargs),
+    )
+    assert module.main(["--platform", "databend"]) == 1
+    captured = capsys.readouterr()
+    assert "UAT bring-up failed for databend" in captured.err and "did not become healthy" in captured.err
+    assert "UAT bring-up OK" not in captured.out
+
+
 def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, capsys):
     module, calls = _bring_up(monkeypatch, "")
     assert module.main(["--platform", "doris", "--down"]) == 0
@@ -470,9 +583,9 @@ def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, caps
 @pytest.mark.parametrize(
     ("platform", "volume"), [("doris", "doris-fe-meta"), ("singlestore", None), ("postgresql", "postgresql18-data")]
 )
-@pytest.mark.parametrize("apple_removal_works", [True, False])
-def test_bring_down_with_volumes_clears_both_stores_or_fails(
-    apple_removal_works, platform, volume, mocker_cli, monkeypatch, capsys
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_bring_down_with_volumes_removes_the_volume_or_fails(
+    removal_works, platform, volume, mocker_cli, monkeypatch, capsys
 ):
     module = _load_bring_up_module()
     spec = docker_assets.docker_platform_spec(platform)
@@ -481,21 +594,18 @@ def test_bring_down_with_volumes_clears_both_stores_or_fails(
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        stdout = ""
+        stdout = "0.9.10\n" if argv == ["mocker", "--version"] else ""
         if argv[:3] == ["mocker", "volume", "ls"]:
-            stdout = f"local {name}\n"
-        elif argv[:3] == ["container", "volume", "ls"]:
-            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
-        failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
+            stdout = f"{name}\nother-{name}\n"
+        failed = argv[:3] == ["mocker", "volume", "rm"] and not removal_works
         return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 
     monkeypatch.setattr(module.docker_assets, "run_docker_command", fake_run)
     code = module.main(["--platform", platform, "--project-name", "p", "--down", "--remove-volumes"])
 
-    assert [call[0] for call in calls if call[1:] == ["volume", "rm", name]] == ["mocker", "container"]
-    assert not any(f"other-{name}" in call for call in calls)
+    assert [call for call in calls if call[1:3] == ["volume", "rm"]] == [["mocker", "volume", "rm", name]]
     captured = capsys.readouterr()
-    if apple_removal_works:
+    if removal_works:
         assert code == 0
     else:
         assert code == 1

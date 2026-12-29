@@ -9876,7 +9876,7 @@ def _q24_pandas(ctx: DataFrameContext, color: str) -> Any:
     )
     result["paid"] = result["paid"].where(result["_n"] > 0)
     result = result.drop(columns="_n")
-    result = result[result["paid"].notna()] if threshold is None else ctx.filter_gt(result, "paid", threshold)
+    result = result[result["paid"].notnull()] if threshold is None else ctx.filter_gt(result, "paid", threshold)
     return _none_for_null(
         result.sort_values(["c_last_name", "c_first_name", "s_store_name"]),
         ["c_last_name", "c_first_name", "s_store_name", "paid"],

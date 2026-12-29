@@ -61,7 +61,7 @@ from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tp
 from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 from benchbox.core.runtime_paths import resolve_results_dir
 from benchbox.utils.cloud_storage import create_path_handler, is_cloud_path
-from benchbox.validation.bundle import NON_RESULT_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES, unanonymized_plans_findings
 
 logger = logging.getLogger(__name__)
 
@@ -309,11 +309,14 @@ class ResultExporter:
         except SchemaV2ValidationError as e:
             raise ResultExportError(f"Schema validation failed: {e}") from e
 
+        plans = self._build_export_plans_payload(result, payload)
         filepath = self._create_file_path(f"{filename_base}.json")
         json_content = canonical_json_text(self._convert_datetimes_to_iso(payload))
         self._write_file(filepath, json_content)
-
-        self._write_companion_files(result, filename_base)
+        if plans:
+            plans_path = self._create_file_path(f"{filename_base}.plans.json")
+            self._write_file(plans_path, plans_companion_text(plans, drop_platform_metadata=anonymized))
+            self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
 
         self._record_plan_history(result)
 
@@ -343,16 +346,18 @@ class ResultExporter:
             roots.append(working_dir)
         return roots
 
-    def _write_companion_files(self, result: ResultLike, filename_base: str) -> None:
-        plans_payload = build_plans_payload(result)
-        if not plans_payload:
-            return
-        public = bool(self.anonymize and self.anonymization_manager)
-        if public:
-            plans_payload = public_plans_payload(plans_payload, self._plan_redaction_roots(result))
-        plans_path = self._create_file_path(f"{filename_base}.plans.json")
-        self._write_file(plans_path, plans_companion_text(plans_payload, drop_platform_metadata=public))
-        self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
+    def _build_export_plans_payload(self, result: ResultLike, primary: dict[str, Any]) -> dict[str, Any] | None:
+        plans = build_plans_payload(result)
+        if not self.anonymize or not self.anonymization_manager:
+            return plans
+        if unanonymized_plans_findings(primary, primary=primary):
+            raise ResultExportError("Primary failed the public plan diagnostic check")
+        if not plans:
+            return None
+        public = public_plans_payload(plans, self._plan_redaction_roots(result), primary=primary)
+        if unanonymized_plans_findings(public, primary=primary):
+            raise ResultExportError("Companion failed the public plan diagnostic check")
+        return public
 
     def _record_plan_history(self, result: ResultLike) -> None:
         if not self.plan_history_dir:

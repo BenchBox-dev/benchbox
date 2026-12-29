@@ -777,20 +777,29 @@ class BigQueryAdapter(PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            from benchbox.platforms.cloud_shared import split_leading_sql_comments
+            replace = self.may_replace_schema_tables(connection)
+            statements = self.schema_statements(
+                translate_ddl(
+                    schema_sql,
+                    self.get_target_dialect(),
+                    **(self._ddl_options() | {"or_replace": replace}),
+                ),
+                replace=replace,
+            )
 
-            statements = [
-                statement
-                for statement in translate_ddl(schema_sql, self.get_target_dialect(), **self._ddl_options())
-                if split_leading_sql_comments(statement)[1].strip()
-            ]
-
+            self._scope_created_tables(connection)
             for statement in statements:
                 query_job = connection.query(statement)
                 query_job.result()
+                name = self.remember_created_table(
+                    statement, created=lambda job=query_job: getattr(job, "ddl_operation_performed", None) == "CREATE"
+                )
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
                 self.logger.debug(f"Executed schema statement: {statement[:100]}...")
 
@@ -823,6 +832,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_overwrite(connection, data_source.tables)
             self._validate_compression_support(data_source.tables, benchmark)
 
             if self.storage_bucket:
@@ -1010,6 +1020,12 @@ class BigQueryAdapter(PlatformAdapter):
         result = list(query_job.result())
         return result[0][0] if result else 0
 
+    def _resolve_load_target(self, connection: Any, table_name: str) -> tuple[str, Any]:
+        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        if resolved_name != table_name.upper() and not self.may_replace_schema_tables(connection):
+            self._refuse_to_replace({resolved_name})
+        return resolved_name, table_ref
+
     def _load_table_via_cloud_storage(
         self,
         connection: Any,
@@ -1023,7 +1039,7 @@ class BigQueryAdapter(PlatformAdapter):
             raise ValueError(f"No source files for BigQuery table {table_name}")
         if len(valid_files) > 10_000:
             raise ValueError(f"BigQuery table {table_name} exceeds the 10,000 source URI limit")
-        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        resolved_name, table_ref = self._resolve_load_target(connection, table_name)
 
         job_configs = [
             self._build_load_job_config(
@@ -1100,7 +1116,7 @@ class BigQueryAdapter(PlatformAdapter):
         data_source: Any | None = None,
         benchmark: Any | None = None,
     ) -> int:
-        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        resolved_name, table_ref = self._resolve_load_target(connection, table_name)
 
         for file_idx, file_path in enumerate(valid_files):
             chunk_info = f" (chunk {file_idx + 1}/{len(valid_files)})" if len(valid_files) > 1 else ""
@@ -1474,7 +1490,7 @@ class BigQueryAdapter(PlatformAdapter):
                 if "`" in translated_query:
                     translated_query = self._normalize_table_names_case(translated_query)
 
-                translated_query = self._translate_create_table(translated_query)
+                translated_query = self._translate_create_table(translated_query, or_replace=False)
 
                 job_config = getattr(connection, "_default_job_config", bigquery.QueryJobConfig())
                 if hasattr(job_config, "dry_run") and job_config.dry_run != self.dry_run:
@@ -1567,7 +1583,7 @@ class BigQueryAdapter(PlatformAdapter):
             options["default_layout"] = layout
         return options
 
-    def _translate_create_table(self, statement: str) -> str:
+    def _translate_create_table(self, statement: str, *, or_replace: bool = True) -> str:
         from benchbox.platforms.cloud_shared import split_leading_sql_comments
 
         if not split_leading_sql_comments(statement)[1].upper().startswith("CREATE"):
@@ -1578,7 +1594,7 @@ class BigQueryAdapter(PlatformAdapter):
                 self.get_target_dialect(),
                 source_dialect="bigquery",
                 identify=False,
-                **self._ddl_options(),
+                **(self._ddl_options() | {"or_replace": or_replace}),
             )
         )
 

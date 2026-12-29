@@ -24,6 +24,7 @@ from benchbox.cli.billable_guard import ACKNOWLEDGEMENT_FLAG_HELP, enforce_billa
 from benchbox.cli.exit_codes import ExitCode, exit_code_help
 from benchbox.cli.host_lock_optin import host_guarded
 from benchbox.cli.shared import console
+from benchbox.core.query_plans.comparison import format_similarity
 from benchbox.core.results.exporter import ResultExporter, compatibility_warnings, vector_recall_line
 from benchbox.core.results.fetch_mode import FETCH_MODE_OPTION_HELP, FETCH_MODE_PLATFORMS, FETCH_MODES
 from benchbox.core.results.loader import (
@@ -1790,7 +1791,7 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
                 plan.get("is_regression", False),
             )
             lines.append(
-                f"| {_markdown_cell(plan.get('query_id', '?'))} | {plan.get('similarity', 1.0):.1%} | "
+                f"| {_markdown_cell(plan.get('query_id', '?'))} | {format_similarity(plan.get('similarity', 1.0))} | "
                 f"{plan.get('type_mismatches', 0)} | {plan.get('property_mismatches', 0)} | "
                 f"{_plan_perf_delta(plan)} | {_markdown_cell(status)} |"
             )
@@ -1802,7 +1803,7 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
         for regression in regressions:
             lines.append(
                 f"- **{_markdown_cell(regression.get('query_id', '?'))}**: "
-                f"plan similarity {regression.get('similarity', 0.0):.0%}, "
+                f"plan similarity {format_similarity(regression.get('similarity', 0.0), 0)}, "
                 f"performance {regression.get('perf_change_pct', 0.0):+.1f}%"
             )
         lines.append("")
@@ -2074,7 +2075,7 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             prop_str = str(prop_diff) if prop_diff > 0 else "-"
 
             lines.append(
-                f"{query_id:10s} {similarity:11.1%} {type_str:>8s} {prop_str:>8s} {perf_str:>10s}  {status:20s}"
+                f"{query_id:10s} {format_similarity(similarity):>11s} {type_str:>8s} {prop_str:>8s} {perf_str:>10s}  {status:20s}"
             )
 
         lines.append("")
@@ -2087,7 +2088,9 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             query_id = reg.get("query_id", "?")
             perf_change = reg.get("perf_change_pct", 0.0)
             similarity = reg.get("similarity", 0.0)
-            lines.append(f"    • {query_id}: plan similarity {similarity:.0%}, perf {perf_change:+.1f}%")
+            lines.append(
+                f"    • {query_id}: plan similarity {format_similarity(similarity, 0)}, perf {perf_change:+.1f}%"
+            )
         lines.append("")
     elif plans_not_comparable:
         lines.append(_plans_not_checked_note(plan_comparison))
@@ -2341,7 +2344,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             prop_diff = plan.get("property_mismatches", 0)
             html.append(f"<tr{row_class}>")
             html.append(f"<td>{_escape_html(plan.get('query_id', '?'))}</td>")
-            html.append(f"<td>{plan.get('similarity', 1.0):.1%}</td>")
+            html.append(f"<td>{format_similarity(plan.get('similarity', 1.0))}</td>")
             html.append(f"<td>{type_diff if type_diff > 0 else '-'}</td>")
             html.append(f"<td>{prop_diff if prop_diff > 0 else '-'}</td>")
             html.append(f"<td>{_plan_perf_delta(plan)}</td>")
@@ -2375,7 +2378,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         html.append("<ul>")
         for reg in regressions:
             html.append(
-                f"<li><strong>{_escape_html(reg.get('query_id', '?'))}</strong>: plan similarity {reg.get('similarity', 0.0):.0%}, performance {reg.get('perf_change_pct', 0.0):+.1f}%</li>"
+                f"<li><strong>{_escape_html(reg.get('query_id', '?'))}</strong>: plan similarity {format_similarity(reg.get('similarity', 0.0), 0)}, performance {reg.get('perf_change_pct', 0.0):+.1f}%</li>"
             )
         html.append("</ul>")
         html.append("</div>")
