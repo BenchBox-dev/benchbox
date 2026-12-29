@@ -35,7 +35,7 @@ from benchbox.utils.run_deadline import stop_requested_before_query
 from ..c_tools import TPCDSCTools
 from ..compliance import validate_tpcds_scale
 from ..generator import TPCDSDataGenerator
-from ..queries import TPCDSQueryManager
+from ..queries import TPCDSQueryManager, sales_total_rewrites
 from ..schema import TABLES, DataType
 from .config import MaintenanceTestConfig, ThroughputTestConfig
 from .results import (
@@ -163,12 +163,10 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         tgt = (dialect or src).lower()
 
         int_queries = self.query_manager.get_all_queries(dialect=src, scale_factor=self.data_generator.scale_factor)
-        base_queries = {str(k): v for k, v in int_queries.items()}
-
         translated_queries = {}
-        for query_id, query_text in base_queries.items():
-            translated = self.translate_query_text(query_text, src, tgt)
-            translated_queries[query_id] = self._apply_target_dialect_overrides(int(query_id), translated, tgt)
+        for query_id, query_text in int_queries.items():
+            translated = self.translate_query_text(query_text, src, tgt, query_id=query_id)
+            translated_queries[str(query_id)] = self._apply_target_dialect_overrides(query_id, translated, tgt)
         return translated_queries
 
     def get_query(
@@ -200,7 +198,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         src = (base_dialect or "netezza").lower()
         tgt = (dialect or src).lower()
         query = self._generate_tpcds_query(query_id, variant, actual_seed, actual_scale_factor, src)
-        translated = self.translate_query_text(query, src, tgt)
+        translated = self.translate_query_text(query, src, tgt, query_id=query_id)
         return self._apply_target_dialect_overrides(query_id, translated, tgt, variant=variant)
 
     def _apply_target_dialect_overrides(
@@ -222,7 +220,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             rewrites.append(("inline_order_by_aliases", {}))
         if query_id in _ZERO_DIVISOR_COLUMNS_BY_QUERY:
             rewrites.append(("nullif_zero_divisors", {"columns": _ZERO_DIVISOR_COLUMNS_BY_QUERY[query_id]}))
-        if "clickhouse" in target:
+        if resolved == "clickhouse":
             if query_id in {47, 57}:
                 rewrites.append(("alias_qualified_projections", {}))
             if query_id in {10, 35} and variant is None:
@@ -294,17 +292,19 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             dialect=src,
         )
 
-    def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
+    def translate_query_text(
+        self, query: str, source_dialect: str, target_dialect: str, *, query_id: int | None = None
+    ) -> str:
         from benchbox.core.dataframe.schema_utils import schema_columns_for_target
-        from benchbox.utils.dialect_utils import PRESTO_FAMILY_DIALECTS, resolve_sql_dialect, translate_sql_query
+        from benchbox.utils.dialect_utils import PRESTO_FAMILY_DIALECTS, translate_sql_query
 
         src = (source_dialect or "netezza").lower()
         tgt = (target_dialect or src).lower()
-
-        rewrites: list[tuple[str, dict]] = []
+        resolved = resolve_sql_dialect(tgt)
+        rewrites = sales_total_rewrites(tgt, resolved, query_id)
         if all(cte in query.lower() for cte in _Q58_CTES):
             rewrites.append(("qualify_order_by_columns", {"qualifiers": _Q58_ORDER_QUALIFIERS}))
-        if resolve_sql_dialect(tgt) in {"postgres", "questdb", *PRESTO_FAMILY_DIALECTS}:
+        if resolved in {"postgres", "questdb", *PRESTO_FAMILY_DIALECTS}:
             rewrites.append(("date_integer_arithmetic_to_interval", {"date_columns": _DATE_COLUMNS}))
 
         return translate_sql_query(

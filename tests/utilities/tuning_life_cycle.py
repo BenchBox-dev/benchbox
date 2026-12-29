@@ -22,7 +22,7 @@ def assert_tuning_life_cycle(adapter: Any, connection: Any, *, keeps_other_bench
         return manager.validate_unified_tunings(settings).errors
 
     use("life_cycle_orders")
-    assert manager.write_tuned_run_marker() is True
+    assert adapter.ensure_tuned_run_marker(connection) is True
     assert errors() != [], "a tuned run that stopped before saving must not be reused"
     assert manager.tuned_records_apply_to_this_benchmark() is True
 
@@ -36,7 +36,7 @@ def assert_tuning_life_cycle(adapter: Any, connection: Any, *, keeps_other_bench
 
     if not keeps_other_benchmarks:
         return
-    assert manager.write_tuned_run_marker() is True
+    assert adapter.ensure_tuned_run_marker(connection) is True
     assert adapter.save_tuning_metadata(connection) is True
     assert errors() == []
 

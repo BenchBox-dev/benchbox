@@ -170,16 +170,27 @@ class ConnectionLifecycleMixin:
 
     def _check_managed_database(self, **connection_config: Any) -> None:
         tables_exist = self.check_benchmark_tables_exist(**connection_config)
-        if tables_exist is False:
+        retains_tables = tables_exist is False and getattr(self, "_managed_load_retains_tables", False)
+        if tables_exist is False and not retains_tables:
             self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
             self._check_pending_load()
             self._clear_stale_refresh_marker(**connection_config)
             self.database_was_reused = False
             return
-        if tables_exist is True:
-            self.log_verbose("Managed database has required benchmark tables")
+        if tables_exist is True or retains_tables:
             self._require_unrefreshed_managed_database(**connection_config)
-        self.database_was_reused = True
+        if self.tuning_metadata_unsupported_reason() is None:
+            with self.non_destructive_connection_context():
+                tuning_result = self._validate_database_tunings(**connection_config)
+            if not tuning_result.is_valid:
+                issues = "; ".join(tuning_result.errors)
+                raise RuntimeError(
+                    f"Refusing to reuse the managed database: {issues}. "
+                    "BenchBox does not drop managed databases; fix the reported problem or use another database."
+                )
+        if retains_tables:
+            self._check_pending_load()
+        self.database_was_reused = tables_exist is not False
 
     def handle_existing_database(self, **connection_config) -> None:
         self._adopt_connection_target(connection_config)
@@ -191,7 +202,8 @@ class ConnectionLifecycleMixin:
 
         if getattr(self, "skip_database_management", False):
             self.log_verbose("Database management skipped (managed cloud database)")
-            self._check_managed_database(**connection_config)
+            if not getattr(self, "_validating_database", False):
+                self._check_managed_database(**connection_config)
             return
 
         if getattr(self, "_validating_database", False) or getattr(self, "_existing_db_decided", False):
@@ -518,10 +530,13 @@ class ConnectionLifecycleMixin:
     def _tables_of_this_benchmark(self, existing: set[str]) -> set[str]:
         return (existing - BOOKKEEPING_TABLES) & (created_table_names(self._current_benchmark()) or existing)
 
-    def _clear_tuning_records_statements(self, qualified_name: str, existing: set[str]) -> list[str]:
+    def _clear_tuning_records_statements(
+        self, qualified_name: str, existing: set[str], *, reset_tables: set[str] | None = None
+    ) -> list[str]:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
-        reset_tables = self._tables_to_reset()
+        if reset_tables is None:
+            reset_tables = self._tables_to_reset()
         if kept_tables := existing - BOOKKEEPING_TABLES - reset_tables:
             return TuningMetadataManager(self).forget_tunings_statements(qualified_name, reset_tables, kept_tables)
         return [f"TRUNCATE TABLE {qualified_name}"]
