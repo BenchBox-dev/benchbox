@@ -82,6 +82,15 @@
       "op": "update",
       "op_id": "c5a9c288a0f3eae978358d77e7949a75",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:40:53Z",
+      "client": "omp-coding-agent",
+      "generation": "709287765ecc4082a2266d6767131e39",
+      "op": "release",
+      "op_id": "f5bbf8b4e5493d38941f86af71f02d20",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
 }
