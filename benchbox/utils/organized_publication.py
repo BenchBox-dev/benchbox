@@ -910,14 +910,26 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
     root = output_dir.resolve()
     folders: dict[Path, Path] = {}
     selected = set()
+    shared: dict[str, Any] | None = None
     for table in manifest.get("tables", {}):
         for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table):
             path = (root / entry["path"].replace("\\", "/")).resolve()
+            dataset = root
+            if not path.is_relative_to(root):
+                generator = getattr(getattr(owner, "_impl", owner), "data_generator", None)
+                source = getattr(generator, "source_dir", None)
+                if not isinstance(source, Path) or source.is_symlink():
+                    raise ValueError(f"Manifest entry outside the dataset: {path}")
+                dataset = source.resolve()
+                if shared is None:
+                    shared = _read_json(dataset / MANIFEST_FILENAME)
+                entries = get_table_files(shared, table, table_format) or get_table_files(shared, table)
+                if not any(dataset / _listed_path(dataset, item["path"]) == path for item in entries):
+                    raise ValueError(f"Manifest entry outside the declared source table: {path}")
             selected.add(path)
-            if path.is_relative_to(root):
-                generation = Path(*path.relative_to(root).parts[:4])
-                if _is_generation_name(generation.as_posix()):
-                    folders[root / generation] = root
+            generation = Path(*path.relative_to(dataset).parts[:4])
+            if _is_generation_name(generation.as_posix()):
+                folders[dataset / generation] = dataset
             if entry.get("is_directory"):
                 members = (entry.get("metadata") or {}).get("directory_files", ())
                 if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members):
@@ -1021,7 +1033,8 @@ def record_generation(
     *,
     hashes: Mapping[str, str] | None = None,
     data_files: Mapping[str, Mapping[str, Any]] | None = None,
-) -> None:
+    staged: Mapping[str, _Stamp] | None = None,
+) -> dict[str, _Stamp]:
     name = _folder_name(output_dir, folder)
     if not _is_generation_name(name):
         raise ValueError(f"Not an organized table folder: {folder}")
@@ -1049,6 +1062,8 @@ def record_generation(
             members[relative] = _stamp(path)
         if hashes is not None and relative in hashes and members[relative][-1] != hashes[relative]:
             raise DatagenBackendError(f"Committed file changed before ownership was recorded: {path}")
+    if staged is not None and any(members.get(key) != stamp for key, stamp in staged.items()):
+        raise DatagenBackendError(f"Staged files changed before ownership was recorded: {folder}")
     entry = {"files": members} if members else None
     with _publication(output_dir):
         record = _read_generations(output_dir)
@@ -1057,6 +1072,7 @@ def record_generation(
             if any(list(members.get(key, ())) != stamp for key, stamp in prior.items()):
                 raise DatagenBackendError(f"Staged files changed before ownership was recorded: {folder}")
             publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**record, name: entry})
+    return members
 
 
 def deferred_converted_table(directory: Path) -> bool:

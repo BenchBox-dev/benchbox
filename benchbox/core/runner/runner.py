@@ -2577,7 +2577,7 @@ def _validate_load_snapshot(
     snapshot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     output_dir = benchmark.output_dir
-    owner = SimpleNamespace()
+    owner = SimpleNamespace(_impl=getattr(benchmark, "_impl", benchmark))
     if isinstance(output_dir, Path):
         selected = snapshot if snapshot is not None else read_source_manifest(output_dir)
         if not selected:

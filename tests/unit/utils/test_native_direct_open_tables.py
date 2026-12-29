@@ -790,7 +790,7 @@ def test_append_outside_conversion_invalidates_the_delta_snapshot(tmp_path: Path
     assert not BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
 
 
-@pytest.mark.parametrize("item", ["data", "metadata", "lock"])
+@pytest.mark.parametrize("item", ["data", "metadata", "lock", "missing-record", "corrupt-record"])
 def test_substituted_commit_members_never_become_owned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, item: str
 ) -> None:
@@ -807,12 +807,17 @@ def test_substituted_commit_members_never_become_owned(
             result = module.commit_table(root, *args, **kwargs)
             committed = json.loads(result)
             target = {
-                "data": root / committed["files"][0]["path"],
                 "metadata": Path(committed["metadata_path"]),
                 "lock": root / ".benchbox-commits/lock",
-            }[item]
+            }.get(item, root / committed["files"][0]["path"])
+            if item == "missing-record":
+                (tmp_path / SUPERSEDED_TABLES_FILENAME).unlink()
+            elif item == "corrupt-record":
+                (tmp_path / SUPERSEDED_TABLES_FILENAME).write_text("{")
+            info = target.stat()
             other = tmp_path / "replacement"
-            other.write_bytes(b"x" * max(target.stat().st_size, 1))
+            other.write_bytes(b"x" * max(info.st_size, 1))
+            os.utime(other, ns=(info.st_atime_ns, info.st_mtime_ns))
             other.replace(target)
             swapped.append(target)
             return result
@@ -1247,6 +1252,48 @@ def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_pa
     reader._generation_leases.close()
     with ExitStack() as locks:
         assert publication._lock_generation(locks, folder, exclusive=True)
+
+
+@pytest.mark.parametrize("spelling", ["absolute", "relative", "linked"])
+def test_manifest_cannot_lease_an_unrelated_dataset(tmp_path: Path, spelling: str) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.utils.organized_publication import hold_generations
+
+    dataset = tmp_path / "local"
+    dataset.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "_delta_log").mkdir()
+    path = str(other) if spelling == "absolute" else "../other"
+    if spelling == "linked":
+        (dataset / "link").symlink_to(other, target_is_directory=True)
+        path = "link"
+    reader = SimpleNamespace()
+    manifest = {"tables": {"customer": [{"path": path, "is_directory": True}]}}
+    with pytest.raises(ValueError, match="outside"):
+        hold_generations(reader, dataset, manifest)
+    assert not hasattr(reader, "_generation_leases")
+
+
+def test_shared_source_only_authorizes_the_recorded_table(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.utils.organized_publication import hold_generations
+
+    source, output = tmp_path / "tpch", tmp_path / "derived"
+    source.mkdir()
+    output.mkdir()
+    reader = SimpleNamespace(data_generator=SimpleNamespace(source_dir=source))
+    (source / "nation.tbl").write_bytes(b"nation")
+    (source / "other.tbl").write_bytes(b"other")
+    (source / MANIFEST_FILENAME).write_text(json.dumps({"tables": {"nation": [{"path": "nation.tbl"}]}}))
+    manifest = {"tables": {"nation": [{"path": "../tpch/nation.tbl"}]}}
+    hold_generations(reader, output, manifest)
+    assert not hasattr(reader, "_generation_leases")
+    manifest["tables"]["nation"][0]["path"] = "../tpch/other.tbl"
+    with pytest.raises(ValueError, match="outside"):
+        hold_generations(reader, output, manifest)
 
 
 @pytest.mark.parametrize("selection", ["direct", "converted", "legacy", "directory"])
