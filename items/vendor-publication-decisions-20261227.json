@@ -41,6 +41,15 @@
       "session": "4fc88eba72d7441eb4682e57b6a6eca1",
       "source": "Joe Harris, choice dialog on vendor publication policy, 2026-12-29",
       "text": "Snowflake: keep the current rule, a dated notice with a reference. Do not add a declaration that the results themselves were included."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T15:09:15Z",
+      "session": "4fc88eba72d7441eb4682e57b6a6eca1",
+      "source": "Joe Harris, choice dialog on vendor publication policy, 2026-12-29",
+      "text": "BigQuery results from other people: keep accepting them when the submitter declares self-run. Whether BenchBox publishing them counts as third-party publication under the Google clause stays an accepted, unresolved ambiguity."
     }
   ],
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
@@ -99,6 +108,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4d21d7ca4f574c298a4d845d3fa48d60",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T15:09:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "26dc5158941045d8a0320d4e7a09bd75",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
