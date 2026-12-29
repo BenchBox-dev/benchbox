@@ -50555,12 +50555,7 @@
       "title": "Honor native Skew presets, vector dimensions and TSBS settings in worker slices"
     },
     "native-part-source-integration-20261228": {
-      "claim": {
-        "expires_at": "2026-12-30T00:47:13Z",
-        "generation": "8670e31ebf144fea8429c7d19819597d",
-        "renewals": 1,
-        "worker": "parq-layout-reload-20261228"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-extensions-decision-20261220",
         "reload-database-after-file-layout-change",
@@ -50569,7 +50564,7 @@
         "native-staging-protect-unlisted-files-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Pass requested source parts to native datagen and load the complete file list"
     },
     "native-part-source-obt-20261228": {
