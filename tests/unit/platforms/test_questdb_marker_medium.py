@@ -112,6 +112,20 @@ def test_force_keeps_unrelated_tables_and_leaves_the_database_unmarked(tpch: TPC
     assert MARKER not in database.tables
 
 
+def test_a_drop_in_the_schema_sql_is_skipped_in_an_unmarked_database(
+    tpch: TPCH, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = _Database({"unrelated": [9]})
+    adapter = QuestDBAdapter()
+    ddl = "DROP TABLE unrelated; CREATE TABLE lineitem (id INT)"
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: ddl)
+
+    adapter.create_schema(tpch, database)
+
+    assert not any(sql.startswith("DROP TABLE") for sql in database.statements)
+    assert database.tables == {"unrelated": [9], "lineitem": []}
+
+
 def test_an_unlistable_database_is_left_unchanged(tpch: TPCH) -> None:
     database = MagicMock()
     database.cursor.return_value.execute.side_effect = OSError("lost connection")

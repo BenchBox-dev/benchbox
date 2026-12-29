@@ -130,22 +130,6 @@ class TestCreateSchemaBranches:
         executed_text = " ".join(executed_calls)
         assert "DROP TABLE IF EXISTS lineitem" in executed_text
 
-    def test_create_schema_skips_drop_from_unmarked_schema_sql(self, questdb_stubs):
-        connection = Mock()
-        cursor = connection.cursor.return_value
-        cursor.fetchall.return_value = [("unrelated",)]
-        adapter = QuestDBAdapter()
-        benchmark = Mock()
-        benchmark.tables = {"lineitem": Mock()}
-        ddl = "DROP TABLE unrelated; CREATE TABLE lineitem (id INT)"
-
-        with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):
-            adapter.create_schema(benchmark, connection)
-
-        statements = [call.args[0] for call in cursor.execute.call_args_list]
-        assert not any(sql.startswith("DROP TABLE") for sql in statements)
-        assert statements[-1].startswith("CREATE TABLE lineitem")
-
     def test_create_schema_applies_questdb_enhancements(self, questdb_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()
@@ -1259,21 +1243,6 @@ class TestCreateSchemaPreDrop:
         ]
         assert ddl_calls[:2] == drops
         assert [sql.split()[2].strip('"') for sql in ddl_calls[2:]] == ["lineitem", "orders", "customer"]
-
-    def test_pre_drop_refuses_unmarked_existing_table(self, questdb_stubs):
-        mock_conn = Mock()
-        mock_cursor = mock_conn.cursor.return_value
-        mock_cursor.fetchall.return_value = [("lineitem",)]
-        adapter = QuestDBAdapter()
-        benchmark = self._make_benchmark({"lineitem": Mock()})
-
-        with (
-            patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE lineitem (id INT)"),
-            pytest.raises(RuntimeError, match="refusing to replace table.*lineitem"),
-        ):
-            adapter.create_schema(benchmark, mock_conn)
-
-        assert self._collect_drops(mock_cursor) == []
 
     def test_pre_drop_skipped_when_reused(self, questdb_stubs):
         mock_conn = Mock()

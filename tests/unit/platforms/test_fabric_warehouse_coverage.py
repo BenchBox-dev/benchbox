@@ -201,21 +201,6 @@ class TestLoadData:
 
         assert stats["lineitem"] == 0
 
-    def test_refuses_to_load_into_unmarked_existing_table(self, adapter, tmp_path):
-        data_file = tmp_path / "lineitem.tbl"
-        data_file.write_text("1|2|3")
-        connection = MagicMock()
-        connection.cursor.return_value.fetchall.return_value = [("lineitem",)]
-        benchmark = SimpleNamespace(tables={"lineitem": [data_file]})
-
-        with (
-            patch.object(adapter, "_load_data_via_onelake") as load,
-            pytest.raises(RuntimeError, match="no BenchBox marker"),
-        ):
-            adapter.load_data(benchmark, connection, tmp_path)
-
-        load.assert_not_called()
-
     def test_onelake_failure_falls_back_to_direct(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")

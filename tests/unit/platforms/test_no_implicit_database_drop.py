@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -158,12 +159,11 @@ def test_force_recreate_with_the_explicit_option_drops_other_data(redshift):
     assert server.dropped == ['DROP DATABASE "analytics"']
 
 
-@pytest.mark.parametrize("aborted", [False, True])
-def test_postgresql_inspects_extension_members_and_cedardb_does_not_ask(aborted):
+def test_postgresql_inspects_extension_members_and_cedardb_does_not_ask():
     from benchbox.platforms.cedardb import CedarDBAdapter
     from benchbox.platforms.postgresql import PostgreSQLAdapter
 
-    for adapter_class, asks in ((PostgreSQLAdapter, True), (CedarDBAdapter, False)):
+    for (adapter_class, asks), aborted in product(((PostgreSQLAdapter, True), (CedarDBAdapter, False)), (False, True)):
         server = _Server(other=["sales.invoices"])
         server.aborted = aborted
         adapter = adapter_class.__new__(adapter_class)
