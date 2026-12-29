@@ -166,6 +166,13 @@ def _conversion_files(
     previous = document.get("previous", {})
     if not isinstance(previous, dict) or (not files and table_format != "parquet"):
         raise _unowned_file_error(record)
+    if table_format in _GENERATION_FORMATS:
+        control = directory / ("_delta_log" if table_format == "delta" else "metadata")
+        if control.is_symlink():
+            raise _unowned_file_error(control)
+        for member in control.rglob("*"):
+            if member.is_symlink() or (member.is_file() and member.relative_to(directory).as_posix() not in files):
+                raise _unowned_file_error(member)
     verified = {}
     for name, digest in files.items():
         path = directory / name
@@ -315,8 +322,7 @@ def _publish_conversion(
             _install_member(source, record)
         else:
             _retire_members(directory, {record.name: receipt}, replacement=(source, staged[-1]))
-        if record.is_symlink() or not source.samefile(record) or not _matches_moved(record, staged):
-            raise _unowned_file_error(record)
+        _verify_installed(source, record, staged[-1])
         receipt = (*_identity(source), staged[-1])
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
@@ -331,6 +337,7 @@ def _publish_conversion(
             _retire_members(directory, {name: stamps[name]}, replacement=(outputs[name], incoming[name]))
         else:
             _install_member(outputs[name], target)
+            _verify_installed(outputs[name], target, incoming[name])
     if table_format == "delta":
         if previous:
             publish_receipt("complete.json", document)
@@ -340,6 +347,11 @@ def _publish_conversion(
         publish_receipt("complete.json", {"table": directory.name, "files": incoming})
     written.update(incoming)
     written.add(record.name)
+
+
+def _verify_installed(source: Path, target: Path, digest: str) -> None:
+    if target.is_symlink() or not target.is_file() or not source.samefile(target) or file_sha256(target) != digest:
+        raise _unowned_file_error(target)
 
 
 def _install_member(source: Path, target: Path, *, directory_fd: int | None = None) -> None:
@@ -821,11 +833,9 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
             if len(folder.parts) >= 5 and _is_generation_name(Path(*folder.parts[-4:]).as_posix()):
                 folders[folder] = folder.parents[3]
                 break
-        else:
-            for directory in (path, *path.parents):
-                if _external_table_root(directory):
-                    folders[directory] = directory.parent
-                    break
+            if _external_table_root(folder):
+                folders[folder] = folder.parent
+                break
     if folders:
         leases = GenerationLeases()
         for folder, root in folders.items():
@@ -1122,16 +1132,16 @@ def _retire_members(
     quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
     try:
         discard = quarantine / "member"
-        if replacement is not None:
-            name, original = next(iter(stamps.items()))
+        journal = quarantine / "replacement.json"
+        for name in sorted(stamps, key=lambda item: item in _CONVERSION_RECORDS.values()):
+            original = stamps[name]
             publish_json(
-                quarantine / "replacement.json",
-                {"name": name, "original": original, "replacement": replacement[1]},
+                journal,
+                {"name": name, "original": original, "replacement": replacement[1] if replacement else None},
             )
-        if not _remove_inventory(directory, stamps, discard, before_unlink, replacement[0] if replacement else None):
-            raise _unowned_file_error(directory)
-        if replacement is not None:
-            (quarantine / "replacement.json").unlink()
+            if not _remove_inventory(directory, {name: original}, discard, before_unlink, replacement):
+                raise _unowned_file_error(directory / name)
+            journal.unlink()
     finally:
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
@@ -1153,7 +1163,7 @@ def _remove_inventory(
     files: dict[str, Any],
     discard: Path,
     before_unlink: Callable[[Path], None] | None = None,
-    replacement: Path | None = None,
+    replacement: tuple[Path, str] | None = None,
 ) -> bool:
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
@@ -1177,7 +1187,8 @@ def _remove_inventory(
                 if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
                 if replacement is not None:
-                    _install_member(replacement, Path(source), directory_fd=fd)
+                    _install_member(replacement[0], Path(source), directory_fd=fd)
+                    _verify_installed(replacement[0], member, replacement[1])
             except (DatagenBackendError, OSError):
                 try:
                     os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)

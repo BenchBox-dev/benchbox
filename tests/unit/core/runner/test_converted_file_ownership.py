@@ -156,6 +156,34 @@ def test_retry_recovers_a_receipt_interrupted_before_install(
     assert receipt.is_file() and not list(folder.glob(".benchbox-retiring-*"))
 
 
+def test_interrupted_stale_move_recovers_before_conversion_and_regeneration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("pyiceberg")
+    schema = _generate(tmp_path)
+    _convert(tmp_path, schema, "iceberg")
+    folder = tmp_path / "orders"
+    old = set(folder.rglob("*.parquet"))
+    check = organized_publication._matches_moved
+
+    def interrupt(path, stamp):
+        if path.name == "member" and stamp[-1] in old_hashes:
+            raise KeyboardInterrupt
+        return check(path, stamp)
+
+    old_hashes = {organized_publication.file_sha256(path) for path in old}
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_matches_moved", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            _convert(tmp_path, schema, "iceberg")
+    assert old and list(folder.glob(".benchbox-retiring-*/member"))
+    _convert(tmp_path, schema, "iceberg")
+    assert not list(folder.glob(".benchbox-retiring-*"))
+    assert set(folder.rglob("*.parquet")).isdisjoint(old)
+    _generate(tmp_path, force=True)
+    assert not folder.exists()
+
+
 def test_regeneration_preserves_unlisted_file_in_legacy_folder(tmp_path: Path) -> None:
     pytest.importorskip("deltalake")
     schema = _generate(tmp_path)
