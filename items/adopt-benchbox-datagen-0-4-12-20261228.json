@@ -208,6 +208,17 @@
       "op": "update",
       "op_id": "d949f7d4eef34d84b77ea093b672b9b4",
       "session_id": "fd71e974ff994df09a8934517f5c74db"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T00:51:50Z",
+      "client": "omp-coding-agent",
+      "displaced": "native-datagen-files",
+      "generation": "136f7dd4a0674034abc34e4e07e86911",
+      "op": "takeover",
+      "op_id": "826eacf738d44bcfb1ddee1f433a0c97",
+      "reason": "The previous native generation session ended after a requested handoff. Its worker is no longer running. The owner directed this successor to complete the existing work.",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
