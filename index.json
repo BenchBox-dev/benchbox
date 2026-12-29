@@ -42573,6 +42573,13 @@
       "status": "open",
       "title": "Preserve fetch_mode and execution_engine through QueryResultInput normalization and export"
     },
+    "execution-query-identity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Preserve qualification submitted-SQL hashes, query identity, emit grouping, and multipart results"
+    },
     "execution-results-dataframe-routing-and-query-resolution": {
       "claim": null,
       "needs": [
