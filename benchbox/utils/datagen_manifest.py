@@ -34,6 +34,25 @@ _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
 
 
+def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
+    metadata = entry.get("metadata") or {}
+    if not metadata.get("size_from_members"):
+        return compute_entry_size(path)
+    names = metadata.get("directory_files")
+    if not isinstance(names, list) or not names:
+        return -1
+    root = path.resolve()
+    total = 0
+    for name in names:
+        if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:
+            return -1
+        member = path / name
+        if member.is_symlink() or not member.is_file() or member.resolve() != root / name:
+            return -1
+        total += member.stat().st_size
+    return total
+
+
 def compute_entry_size(path: Path) -> int:
     if path.is_dir():
         return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())

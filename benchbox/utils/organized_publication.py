@@ -586,16 +586,15 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
         from _winapi import CloseHandle, CreateFile
 
         list_directory = 1
-        delete_access = 0x10000
-        share_read_write = 3
-        share_delete = 4
+        add_file = 2
+        share_read_delete = 5
         open_existing = 3
         backup_semantics = 0x02000000
         try:
             handle = CreateFile(
                 str(folder),
-                delete_access if exclusive else list_directory,
-                share_read_write | (share_delete if exclusive else 0),
+                add_file if exclusive else list_directory,
+                share_read_delete,
                 0,
                 open_existing,
                 backup_semantics,
@@ -678,9 +677,11 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
             if len(folder.parts) >= 5 and _is_generation_name(Path(*folder.parts[-4:]).as_posix()):
                 folders[folder] = folder.parents[3]
                 break
-        directory = path if path.is_dir() else path.parent
-        if (directory / _CONVERSION_RECORDS["iceberg"]).is_file():
-            folders[directory] = directory.parent
+        else:
+            for directory in (path, *path.parents):
+                if (directory / _CONVERSION_RECORDS["iceberg"]).is_file():
+                    folders[directory] = directory.parent
+                    break
     if folders:
         leases = GenerationLeases()
         for folder, root in folders.items():
@@ -711,7 +712,7 @@ def _read_generations(output_dir: Path) -> dict[str, Any] | None:
         if not isinstance(document, dict):
             raise ValueError("it is not a record of table folders")
     except (OSError, ValueError) as exc:
-        logger.warning("Keeping replaced tables: cannot use %s: %s. Move it aside once you have checked it.", path, exc)
+        logger.warning("Keeping replaced tables: cannot use %s: %s. Check it before moving it aside.", path, str(exc))
         return None
     return document
 
@@ -856,7 +857,21 @@ def remove_superseded_tables(output_dir: Path) -> None:
                 if kept != record:
                     publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, kept)
     except (DatagenBackendError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        logger.warning("Keeping replaced tables of %s: %s", output_dir, exc)
+        logger.warning("Keeping replaced tables of %s: %s", output_dir, str(exc))
+
+
+def _valid_member(name: str, stamp: Any) -> bool:
+    path = Path(name)
+    return (
+        bool(path.parts)
+        and not path.anchor
+        and ".." not in path.parts
+        and "\\" not in name
+        and path.as_posix() == name
+        and isinstance(stamp, list)
+        and len(stamp) == 5
+        and all(type(field) is int for field in stamp)
+    )
 
 
 def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
@@ -867,6 +882,7 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
         or not folder.is_dir()
         or not isinstance(files, dict)
         or not files
+        or not all(_valid_member(name, stamp) for name, stamp in files.items())
     ):
         return False
     identity = folder.lstat()
@@ -889,12 +905,32 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
         return True
     finally:
         if moved.exists() or moved.is_symlink():
-            if folder.exists() or folder.is_symlink():
-                logger.warning("Keeping retired table in %s: %s has been replaced", moved, folder)
-            else:
-                moved.rename(folder)
+            if not _restore_directory(moved, folder):
+                logger.warning("Keeping retired table in %s: cannot safely restore %s", moved, folder)
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
+
+
+def _restore_directory(source: Path, target: Path) -> bool:
+    if os.name == "nt":
+        try:
+            source.rename(target)
+        except FileExistsError:
+            return False
+        return True
+
+    import ctypes
+    import sys
+
+    library = ctypes.CDLL(None)
+    src, dst = os.fsencode(source), os.fsencode(target)
+    if sys.platform == "darwin":
+        rename = getattr(library, "renamex_np", None)
+        return rename is not None and rename(src, dst, 0x4) == 0
+    if sys.platform.startswith("linux"):
+        rename = getattr(library, "renameat2", None)
+        return rename is not None and rename(-100, src, -100, dst, 1) == 0
+    return False
 
 
 def _isolate_generation(folder: Path, destination: Path) -> None:
@@ -918,8 +954,13 @@ def _remove_inventory(folder: Path, files: dict[str, Any]) -> bool:
                     handles.callback(os.close, fd)
             source = member if fd is None else member.name
             os.rename(source, discard, src_dir_fd=fd)
-            if list(_stamp(discard)[:4]) != stamp[:4]:
-                os.rename(discard, source, dst_dir_fd=fd)
+            if not discard.is_file() or discard.is_symlink() or list(_stamp(discard)[:4]) != stamp[:4]:
+                try:
+                    os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)
+                except OSError:
+                    logger.warning("Keeping unexpected member in %s: cannot safely restore %s", discard, member)
+                else:
+                    discard.unlink()
                 return False
             discard.unlink()
     return True

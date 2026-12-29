@@ -493,6 +493,10 @@ def test_cleanup_of_deferred_iceberg_preserves_a_shared_delta_directory(tmp_path
     remove_superseded_tables(tmp_path)
     assert not any((tmp_path / name).exists() for name in ice)
     assert _read(tmp_path / "customer", "delta").num_rows == 300
+    from benchbox.core.runner.runner import _validate_manifest_entry
+
+    delta = current["tables"]["customer"]["formats"]["delta"][0]
+    assert _validate_manifest_entry(delta, tmp_path, "customer")
 
 
 @pytest.mark.parametrize("separate_root", [False, True])
@@ -515,7 +519,8 @@ def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: P
     assert not old & _generations(tmp_path)
 
 
-def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp_path: Path) -> None:
+@pytest.mark.parametrize("nested", [False, True])
+def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp_path: Path, nested: bool) -> None:
     from benchbox.core.runner import runner
 
     config = _config("ssb")
@@ -524,12 +529,13 @@ def test_external_iceberg_reader_keeps_its_snapshot_without_a_local_manifest(tmp
     external = _config("ssb", "iceberg")
     external.options["table_mode"] = "external"
     reader = _benchmark(external, tmp_path / "external")
-    reader.tables = {"customer": tmp_path / "customer"}
+    folder = tmp_path / "customer"
+    reader.tables = {"customer": next(folder.rglob("*.parquet")) if nested else folder}
     runner._run_data_generation_phase(
         reader, external, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
     )
     _generate(_config("ssb", "delta"), tmp_path)
-    assert _read(reader.tables["customer"], "iceberg").num_rows == 300
+    assert _read(folder, "iceberg").num_rows == 300
 
 
 @pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member"])
@@ -553,6 +559,18 @@ def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str)
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
     remove_superseded_tables(tmp_path)
     assert member.read_bytes() == b"live"
+
+
+def test_retirement_never_restores_over_a_replacement(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import _restore_directory
+
+    old, replacement = tmp_path / "private", tmp_path / "replacement"
+    old.mkdir()
+    replacement.mkdir()
+    (old / "staged").write_bytes(b"old")
+    assert not _restore_directory(old, replacement)
+    assert not list(replacement.iterdir())
+    assert (old / "staged").read_bytes() == b"old"
 
 
 @pytest.mark.parametrize("replacement", ["file", "link"])
@@ -613,7 +631,8 @@ def test_a_missing_unused_format_does_not_prevent_a_live_reader(tmp_path: Path) 
 
 
 def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Path) -> None:
-    from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
+    from benchbox.core.runner import runner
+    from benchbox.utils.organized_publication import remove_superseded_tables
 
     root = tmp_path / "shared"
     config = _config("ssb", "delta")
@@ -626,7 +645,9 @@ def test_read_only_reader_protects_a_generation_when_writes_resume(tmp_path: Pat
     try:
         for _ in range(2):
             readers.append(_benchmark(config, root))
-            hold_generations(readers[-1], root, _manifest(root))
+            runner._run_data_generation_phase(
+                readers[-1], config, runner.LifecyclePhases(generate=True), runner.ValidationOptions(), None, None, []
+            )
     finally:
         root.chmod(0o755)
         lock.chmod(0o644)
@@ -656,6 +677,37 @@ def test_generation_through_a_dataset_alias_uses_the_actual_table_directory(tmp_
     assert _current(root, "delta") == _generations(root)
     customer = next(folder for folder in _current(root, "delta") if folder.name == "customer")
     assert _read(customer, "delta").num_rows == 300
+
+
+def test_cleanup_refuses_null_stamp_before_moving_any_member(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import record_generation, remove_superseded_tables
+
+    folder = tmp_path / "organized" / "delta" / "generation" / "orders"
+    member = folder / "data" / "part.parquet"
+    member.parent.mkdir(parents=True)
+    member.write_bytes(b"untouched")
+    record_generation(tmp_path, folder, ["data/part.parquet"])
+    receipt = tmp_path / SUPERSEDED_TABLES_FILENAME
+    records = json.loads(receipt.read_bytes())
+    records[folder.relative_to(tmp_path).as_posix()]["files"]["data"] = None
+    receipt.write_text(json.dumps(records), encoding="utf-8")
+    manifest = {"tables": {"orders": [{"path": "new.tbl"}]}}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    remove_superseded_tables(tmp_path)
+    assert member.read_bytes() == b"untouched"
+    assert not list(tmp_path.glob(".benchbox-retiring-*"))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
+def test_exclusive_lease_excludes_another_writer(tmp_path: Path) -> None:
+    from contextlib import ExitStack
+
+    from benchbox.utils.organized_publication import _lock_generation
+
+    with ExitStack() as locks:
+        assert _lock_generation(locks, tmp_path, exclusive=True)
+        assert not _lock_generation(locks, tmp_path, exclusive=True)
+        assert not _lock_generation(locks, tmp_path, exclusive=False)
 
 
 @pytest.mark.parametrize("damage", ["renamed", "same_size", "link"])

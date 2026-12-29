@@ -1285,6 +1285,12 @@ def _run_format_conversion(
         logger.warning(f"Cannot convert format: manifest not found at {manifest_path}")
         return None
 
+    if table_format in {"iceberg", "delta"} and isinstance(output_dir, Path):
+        manifest = read_source_manifest(output_dir)
+        tables = manifest.get("tables", {})
+        if tables and all(set(table.get("formats", {})) == {table_format} for table in tables.values()):
+            return None
+
     try:
         schemas = get_table_schemas_from_benchmark(benchmark)
     except RuntimeError as e:
@@ -2795,7 +2801,7 @@ def _emit_manifest_reuse_message(benchmark: Any, summary: dict[str, Any]) -> Non
 def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> bool:
     from pathlib import Path
 
-    from benchbox.utils.datagen_manifest import compute_entry_size
+    from benchbox.utils.datagen_manifest import recorded_size
 
     rel = entry.get("path")
     size = int(entry.get("size_bytes", -1))
@@ -2813,7 +2819,7 @@ def _validate_manifest_entry(entry: dict, output_dir: Any, table_name: str) -> b
                 rel,
             )
             return False
-        return compute_entry_size(fp) == size
+        return recorded_size(fp, entry) == size
     if hasattr(fp, "is_dir") and fp.is_dir():
         logger.warning("Cloud path %s is a directory; size check may be inaccurate", rel)
     if not hasattr(fp, "stat") or fp.stat().st_size != size:
