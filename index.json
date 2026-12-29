@@ -42307,10 +42307,10 @@
     },
     "exact-division-clickhouse-cedardb-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:52Z",
-        "generation": "124f457229c14bb39365cb50650cd844",
-        "renewals": 1,
-        "worker": "native-datagen-server-division"
+        "expires_at": "2026-12-30T02:36:59Z",
+        "generation": "c075c61bf3c34e48aed38a6a261f4131",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [],
       "priority": "critical",
