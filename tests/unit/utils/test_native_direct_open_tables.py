@@ -1455,6 +1455,49 @@ def test_move_recovery_leaves_redirected_quarantine_intact(
     assert {file.name: file.read_bytes() for file in external.iterdir()} == original
 
 
+@pytest.mark.parametrize("recover", [False, True])
+def test_nested_parent_swap_cannot_redirect_a_conversion_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recover: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    directory, external = tmp_path / "orders", tmp_path / "outside"
+    directory.mkdir()
+    external.mkdir()
+    nested = directory / "metadata"
+    nested.mkdir()
+    member = nested / "data"
+    install = publication._install_member
+
+    def redirect(source: Path, target: Path, **kwargs: Any) -> None:
+        if target.name == "data":
+            nested.rename(tmp_path / "original")
+            if os.name != "nt":
+                nested.symlink_to(external, target_is_directory=True)
+        install(source, target, **kwargs)
+
+    monkeypatch.setattr(publication, "_install_member", redirect)
+    if recover:
+        member.write_bytes(b"old")
+        retired = directory / ".benchbox-retiring-test"
+        retired.mkdir()
+        move = {"name": "metadata/data", "original": publication._stamp(member), "replacement": None}
+        (retired / "replacement.json").write_text(json.dumps(move), encoding="utf-8")
+        member.rename(retired / "member")
+        with pytest.raises((DatagenBackendError, PermissionError)):
+            publication._restore_moves(directory)
+        assert (retired / "member").read_bytes() == b"old"
+        assert (retired / "replacement.json").exists()
+    else:
+        with (
+            pytest.raises((DatagenBackendError, PermissionError)),
+            publication.converting_table(directory, "iceberg") as (work, _),
+        ):
+            (work / "metadata").mkdir()
+            (work / "metadata/data").write_bytes(b"new")
+    assert not (external / "data").exists()
+
+
 @pytest.mark.parametrize("relative", [None, "path", "embedded"])
 def test_external_path_like_reader_protects_its_generation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str | None
@@ -1657,7 +1700,7 @@ def test_late_substitution_does_not_retire_the_prior_members(tmp_path: Path, mon
                 alternate = tmp_path / "alternate"
                 alternate.write_bytes(b"alt")
                 alternate.replace(installed[0])
-            installed.append(target)
+            installed.append(folder / target.name)
 
     monkeypatch.setattr(publication, "_install_member", substitute)
     with pytest.raises(DatagenBackendError), publication.converting_table(folder, "parquet") as (work, _):

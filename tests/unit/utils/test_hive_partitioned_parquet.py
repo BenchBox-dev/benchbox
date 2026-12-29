@@ -395,6 +395,27 @@ def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
     assert manifest(root) == recorded
 
 
+@pytest.mark.parametrize("before_parents", [True, False])
+def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_parents):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders/key=1/part.parquet"
+    if not before_parents:
+        member.parent.mkdir(parents=True)
+
+    def collide(moves):
+        member.parent.mkdir(parents=True, exist_ok=True)
+        member.write_bytes(b"mine")
+
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, {}, before_publish=collide) as work:
+        source = work / member.relative_to(root)
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"new")
+    assert member.read_bytes() == b"mine"
+
+
 def test_partition_parent_cannot_redirect_an_inflight_replacement(tmp_path, monkeypatch):
     import os
 

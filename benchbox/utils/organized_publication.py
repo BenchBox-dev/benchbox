@@ -110,7 +110,7 @@ def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collec
 
 
 def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, tuple[int, int] | Path]:
-    parents = {}
+    parents = {Path(): _path_key(output_dir.resolve())}
     for name in names:
         relative = Path(name)
         if relative.anchor or ".." in relative.parts:
@@ -127,22 +127,17 @@ def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, t
 
 @contextmanager
 def _pin_parents(root: Path, relative: Path, parents: dict[Path, tuple[int, int] | Path]) -> Iterator[int | None]:
+    root = root.resolve()
     with ExitStack() as handles:
         fd = None
-        if os.name != "nt":
-            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-            fd = os.open(root.resolve(), flags)
-            handles.callback(os.close, fd)
         for parent in reversed(relative.parents):
-            if not parent.parts:
-                continue
             directory = root / parent
             _require_directory(directory, parents[parent])
             if isinstance(parents[parent], Path):
                 try:
                     os.mkdir(directory if fd is None else parent.name, dir_fd=fd)
-                except FileExistsError:
-                    pass
+                except FileExistsError as exc:
+                    raise _unowned_file_error(directory) from exc
             if os.name == "nt":
                 from _winapi import CloseHandle, CreateFile
 
@@ -152,7 +147,8 @@ def _pin_parents(root: Path, relative: Path, parents: dict[Path, tuple[int, int]
                 handle = CreateFile(str(directory), 1, share_read_write, 0, open_existing, open_directory, 0)
                 handles.callback(CloseHandle, handle)
             else:
-                fd = os.open(parent.name, flags, dir_fd=fd)
+                flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                fd = os.open(directory if fd is None else parent.name, flags, dir_fd=fd)
                 handles.callback(os.close, fd)
                 if not os.path.samestat(os.fstat(fd), directory.lstat()):
                     raise _unowned_file_error(directory)
@@ -160,8 +156,7 @@ def _pin_parents(root: Path, relative: Path, parents: dict[Path, tuple[int, int]
             parents[parent] = _path_key(directory)
         yield fd
         for parent in relative.parents:
-            if parent.parts:
-                _require_directory(root / parent, parents[parent])
+            _require_directory(root / parent, parents[parent])
 
 
 def _place_files(
@@ -181,11 +176,8 @@ def _place_files(
     try:
         for name in sorted(moves, key=lambda name: (name in companions, name)):
             relative = Path(name)
-            if not relative.parent.parts:
-                _place_staged_file(moves[name], output_dir / relative)
-            else:
-                with _pin_parents(output_dir, relative, parents) as fd:
-                    _place_staged_file(moves[name], output_dir / relative, parent_fd=fd)
+            with _pin_parents(output_dir, relative, parents) as fd:
+                _place_staged_file(moves[name], output_dir / relative, parent_fd=fd, overwrite=name in listed)
     finally:
         _record_placed_files(output_dir)
 
@@ -321,7 +313,11 @@ def _restore_moves(
             _require_directory(directory, directory_key)
             _require_directory(retired, quarantine_key)
             if not target.exists():
-                _install_member(saved, target)
+                parents = _publication_parents(directory, [name])
+                with _pin_parents(directory, Path(name), parents) as fd:
+                    _install_member(saved, target if fd is None else Path(target.name), directory_fd=fd)
+                if not saved.samefile(target) or target.is_symlink():
+                    raise _unowned_file_error(target)
             elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
                 raise _unowned_file_error(target)
             _require_directory(directory, directory_key)
@@ -434,6 +430,7 @@ def _publish_conversion(
             return
         directory.mkdir()
         directory_key = _path_key(directory)
+    parents = _publication_parents(directory, outputs)
     previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
 
     installed: dict[str, _Stamp] = {}
@@ -443,7 +440,7 @@ def _publish_conversion(
         source = publish_json(work.parent / name, payload)
         staged = _stage_stamp(source, locks)
         _require_directory(directory, directory_key)
-        receipt = _publish_member(directory, record.name, source, staged, receipt)
+        receipt = _publish_member(directory, record.name, source, staged, receipt, parents)
         installed[record.name] = receipt
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
@@ -451,14 +448,18 @@ def _publish_conversion(
         commit = name == pointer or name.startswith("_delta_log/")
         if commit:
             _check_snapshot(directory, installed)
-        target = directory / name
         if files.get(name) == incoming[name]:
             installed[name] = stamps[name]
             continue
         _require_directory(directory, directory_key)
-        target.parent.mkdir(parents=True, exist_ok=True)
         installed[name] = _publish_member(
-            directory, name, outputs[name], staged_files[name], stamps.get(name), snapshot=installed if commit else None
+            directory,
+            name,
+            outputs[name],
+            staged_files[name],
+            stamps.get(name),
+            parents,
+            snapshot=installed if commit else None,
         )
     _check_snapshot(directory, installed)
     if table_format == "delta":
@@ -500,6 +501,7 @@ def _publish_member(
     source: Path,
     staged: _Stamp,
     prior: _Stamp | None,
+    parents: dict[Path, tuple[int, int] | Path],
     *,
     snapshot: Mapping[str, _Stamp] | None = None,
 ) -> _Stamp:
@@ -516,7 +518,8 @@ def _publish_member(
                 raise
 
     if prior is None:
-        install(None)
+        with _pin_parents(directory, Path(name), parents) as fd:
+            install(fd)
     else:
         _retire_members(directory, {name: prior}, replacement=(staged[-1], install))
     return installed
@@ -871,8 +874,12 @@ def remove_replaced_tables(
     forget_replaced_files(output_dir, manifest)
 
 
-def _place_staged_file(source: Path, target: Path, *, parent_fd: int | None = None) -> None:
-    os.replace(source, target if parent_fd is None else target.name, dst_dir_fd=parent_fd)
+def _place_staged_file(source: Path, target: Path, *, parent_fd: int | None, overwrite: bool) -> None:
+    leaf = target if parent_fd is None else Path(target.name)
+    if overwrite:
+        os.replace(source, leaf, dst_dir_fd=parent_fd)
+    elif not _move_exclusive(source, leaf, target_fd=parent_fd):
+        raise _unowned_file_error(target, unlisted=True)
 
 
 def publish_staged_tables(
@@ -904,8 +911,9 @@ def publish_staged_tables(
                     moves[name] = part.path
         listed = {name for names in owned.values() for name in names}
         refuse_unlisted_files(output_dir, moves, listed)
+        root = output_dir.resolve()
         for parent, key in parents.items():
-            _require_directory(output_dir / parent, key)
+            _require_directory(root / parent, key)
         retire_manifest(output_dir, owned)
         _place_files(staging, output_dir, moves, listed, parents)
         for table, targets in plan.items():
@@ -1504,7 +1512,7 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
             quarantine.rmdir()
 
 
-def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None) -> bool:
+def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None, target_fd: int | None = None) -> bool:
     if os.name == "nt":
         try:
             source.rename(target)
@@ -1518,12 +1526,14 @@ def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None)
     library = ctypes.CDLL(None)
     src, dst = os.fsencode(source), os.fsencode(target)
     if sys.platform == "darwin":
-        rename = getattr(library, "renameatx_np", None)
-        return rename is not None and rename(-2 if source_fd is None else source_fd, src, -2, dst, 0x4) == 0
-    if sys.platform.startswith("linux"):
-        rename = getattr(library, "renameat2", None)
-        return rename is not None and rename(-100 if source_fd is None else source_fd, src, -100, dst, 1) == 0
-    return False
+        rename, cwd, exclusive = getattr(library, "renameatx_np", None), -2, 0x4
+    elif sys.platform.startswith("linux"):
+        rename, cwd, exclusive = getattr(library, "renameat2", None), -100, 1
+    else:
+        return False
+    src_fd = cwd if source_fd is None else source_fd
+    dst_fd = cwd if target_fd is None else target_fd
+    return rename is not None and rename(src_fd, src, dst_fd, dst, exclusive) == 0
 
 
 def _isolate_generation(folder: Path, destination: Path) -> None:
@@ -1614,14 +1624,7 @@ def _remove_inventory(
         member = folder / name
         if member.resolve() != root / name:
             return False
-        with ExitStack() as handles:
-            fd = None
-            if os.name != "nt":
-                fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-                handles.callback(os.close, fd)
-                for part in Path(name).parts[:-1]:
-                    fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
-                    handles.callback(os.close, fd)
+        with _pin_parents(folder, Path(name), _publication_parents(folder, [name])) as fd:
             source = member if fd is None else Path(member.name)
             if not _move_exclusive(source, discard, source_fd=fd):
                 return False

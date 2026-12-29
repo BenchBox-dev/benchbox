@@ -504,13 +504,13 @@ def test_an_interrupted_download_only_owns_the_file_it_placed(tmp_path, monkeypa
     place = organized_publication._place_staged_file
     incoming = []
 
-    def interrupt(source, target):
+    def interrupt(source, target, **kwargs):
         if target == path:
             incoming.append(source.read_bytes())
             if placed:
-                place(source, target)
+                place(source, target, **kwargs)
             raise KeyboardInterrupt
-        place(source, target)
+        place(source, target, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(organized_publication, "_place_staged_file", interrupt)
@@ -629,8 +629,8 @@ def test_pending_remote_replacement_does_not_trust_equal_receipt_or_manifest_dig
     stat = path.stat()
     place = organized_publication._place_staged_file
 
-    def interrupt(source, target):
-        place(source, target)
+    def interrupt(source, target, **kwargs):
+        place(source, target, **kwargs)
         if target == path:
             raise KeyboardInterrupt
 
