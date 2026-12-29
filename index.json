@@ -36812,10 +36812,10 @@
     },
     "data-organization-config-loses-chosen-parquet-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:44Z",
-        "generation": "775640bcc5ac4f20a56e3eb11473714c",
-        "renewals": 1,
-        "worker": "native-datagen-explicit-parquet"
+        "expires_at": "2026-12-30T02:58:35Z",
+        "generation": "ebb6d2c6c89b4b9eb49a6d497770cd5d",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [],
       "priority": "low",
