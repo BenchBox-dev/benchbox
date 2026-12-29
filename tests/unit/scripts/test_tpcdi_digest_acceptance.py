@@ -42,8 +42,9 @@ def test_changed_dataframe_etl_needs_no_data_edit_and_its_runs_are_refused(tmp_p
     digest = guard.current_digests()[KEY]
 
     assert generator.drift() is None
-    assert digest in generator.build_data(accept=True)["tpcdi_etl"]["accepted_sql_sha256"][KEY]
-    assert digest not in generator.build_data()["tpcdi_etl"]["accepted_sql_sha256"][KEY]
+    etl = corpus_rule.load_data()["tpcdi_etl"]
+    assert digest not in etl["accepted_sql_sha256"][KEY]
+    assert digest in generator._shipped_etl_evidence(etl, accept=True)["accepted_sql_sha256"][KEY]
 
     before = _loaded(tmp_path, accepted)
     assert publish_admission(before, "community").allowed
