@@ -174,6 +174,7 @@ class ClickHouseWorkloadMixin:
 
             for statement, table_name, optimized in prepared_statements:
                 connection.execute(optimized)
+                self._record_primitive_ddl(benchmark, connection, optimized)
                 self._record_tuned_sort_key_op(statement, optimized, table_name, table_tunings)
                 self._record_primary_key_order_op(statement, optimized, table_name, table_tunings, effective_config)
                 self.logger.debug(f"Executed schema statement: {optimized[:100]}...")

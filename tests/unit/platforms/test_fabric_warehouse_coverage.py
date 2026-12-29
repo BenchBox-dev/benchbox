@@ -18,8 +18,11 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 @pytest.fixture()
 def _fabric_stubs(monkeypatch):
+    class OdbcError(Exception):
+        pass
+
     mock_pyodbc = MagicMock()
-    mock_pyodbc.Error = Exception
+    mock_pyodbc.Error = OdbcError
     monkeypatch.setattr(fabric_module, "pyodbc", mock_pyodbc)
     monkeypatch.setattr(fabric_module, "check_platform_dependencies", lambda *a, **kw: (True, []))
     return mock_pyodbc
@@ -68,13 +71,13 @@ class TestServicePrincipalValidation:
 
 class TestCreateConnectionErrors:
     def test_cross_region_error_logged(self, adapter, _fabric_stubs):
-        _fabric_stubs.connect.side_effect = Exception("cross-region connection not allowed")
-        with pytest.raises(ConnectionError):
+        _fabric_stubs.connect.side_effect = _fabric_stubs.Error("cross-region connection not allowed")
+        with patch.object(adapter, "_get_access_token", return_value="token"), pytest.raises(ConnectionError):
             adapter.create_connection()
 
     def test_read_only_error_logged(self, adapter, _fabric_stubs):
-        _fabric_stubs.connect.side_effect = Exception("permission denied read-only")
-        with pytest.raises(ConnectionError):
+        _fabric_stubs.connect.side_effect = _fabric_stubs.Error("permission denied read-only")
+        with patch.object(adapter, "_get_access_token", return_value="token"), pytest.raises(ConnectionError):
             adapter.create_connection()
 
 
@@ -150,17 +153,29 @@ class TestCreateSchema:
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT);"),
             patch.object(adapter, "drop_table"),
         ):
-            mock_cursor.execute.side_effect = _fabric_stubs.Error("permission denied")
+
+            def execute(sql, *_):
+                if sql.startswith("CREATE TABLE"):
+                    raise _fabric_stubs.Error("permission denied")
+
+            mock_cursor.execute.side_effect = execute
             with pytest.raises(RuntimeError, match="READ-ONLY"):
                 adapter.create_schema(mock_benchmark, mock_conn)
 
 
+@pytest.fixture
+def owned_lineitem_connection():
+    connection = MagicMock()
+    connection.cursor.return_value.fetchall.return_value = [("lineitem",), ("benchbox_database_marker",)]
+    return connection
+
+
 class TestLoadData:
-    def test_loads_from_benchmark_tables(self, adapter, _fabric_stubs, tmp_path):
+    def test_loads_from_benchmark_tables(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
 
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": [data_file]})
 
         with patch.object(adapter, "_load_data_via_onelake", return_value=1000):
@@ -186,15 +201,28 @@ class TestLoadData:
 
         assert stats["lineitem"] == 0
 
-    def test_onelake_failure_falls_back_to_direct(self, adapter, _fabric_stubs, tmp_path):
+    def test_refuses_to_load_into_unmarked_existing_table(self, adapter, tmp_path):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        connection = MagicMock()
+        connection.cursor.return_value.fetchall.return_value = [("lineitem",)]
         benchmark = SimpleNamespace(tables={"lineitem": [data_file]})
-        _fabric_stubs.Error = Exception
 
         with (
-            patch.object(adapter, "_load_data_via_onelake", side_effect=Exception("upload failed")),
+            patch.object(adapter, "_load_data_via_onelake") as load,
+            pytest.raises(RuntimeError, match="no BenchBox marker"),
+        ):
+            adapter.load_data(benchmark, connection, tmp_path)
+
+        load.assert_not_called()
+
+    def test_onelake_failure_falls_back_to_direct(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
+        data_file = tmp_path / "lineitem.tbl"
+        data_file.write_text("1|2|3")
+        mock_conn = owned_lineitem_connection
+        benchmark = SimpleNamespace(tables={"lineitem": [data_file]})
+        with (
+            patch.object(adapter, "_load_data_via_onelake", side_effect=_fabric_stubs.Error("upload failed")),
             patch.object(adapter, "_load_data_direct", return_value=500),
         ):
             stats, elapsed, _ = adapter.load_data(benchmark, mock_conn, tmp_path)
@@ -295,8 +323,10 @@ class TestGenerateTuningClause:
 
 
 class TestCreateSchemaDdl:
-    def test_executes_schema_qualified_statement(self, adapter):
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_executes_schema_qualified_statement(self, adapter, existing):
         mock_cursor = MagicMock()
+        mock_cursor.fetchall.return_value = [("lineitem",), ("benchbox_database_marker",)] if existing else []
         mock_conn = MagicMock()
         mock_conn.cursor.return_value = mock_cursor
 
@@ -306,9 +336,15 @@ class TestCreateSchemaDdl:
         ):
             adapter.create_schema(MagicMock(), mock_conn)
 
-        drop.assert_called_once_with(mock_conn, "lineitem")
-        executed = mock_cursor.execute.call_args[0][0]
-        assert "[dbo].[lineitem]" in executed
+        if existing:
+            drop.assert_called_once_with(mock_conn, "lineitem")
+        else:
+            drop.assert_not_called()
+        creates = [
+            call.args[0] for call in mock_cursor.execute.call_args_list if call.args[0].startswith("CREATE TABLE")
+        ]
+        assert len(creates) == 1
+        assert "[dbo].[lineitem]" in creates[0]
 
     def test_skips_non_table_statement(self, adapter):
         mock_cursor = MagicMock()
@@ -434,8 +470,13 @@ class TestCreateSchemaBranches:
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT);"),
             patch.object(adapter, "drop_table"),
         ):
-            mock_cursor.execute.side_effect = _fabric_stubs.Error("syntax error")
-            with pytest.raises(_fabric_stubs.Error):
+
+            def execute(sql, *_):
+                if sql.startswith("CREATE TABLE"):
+                    raise _fabric_stubs.Error("syntax error")
+
+            mock_cursor.execute.side_effect = execute
+            with pytest.raises(_fabric_stubs.Error, match="syntax error"):
                 adapter.create_schema(mock_benchmark, mock_conn)
 
 
@@ -457,11 +498,11 @@ class TestLoadDataExtended:
         assert "lineitem" in stats
         assert "orders" in stats
 
-    def test_loads_from_manifest_with_data_files(self, adapter, tmp_path):
+    def test_loads_from_manifest_with_data_files(self, adapter, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
 
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = object()
         ds = DataSource(source_type="test", tables={"lineitem": [data_file]})
 
@@ -473,11 +514,11 @@ class TestLoadDataExtended:
 
         assert stats["lineitem"] == 1000
 
-    def test_use_onelake_false_uses_direct_path(self, adapter, _fabric_stubs, tmp_path):
+    def test_use_onelake_false_uses_direct_path(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
         adapter.use_onelake = False
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": data_file})
 
         with patch.object(adapter, "_load_data_direct", return_value=42):
@@ -485,10 +526,10 @@ class TestLoadDataExtended:
 
         assert stats["lineitem"] == 42
 
-    def test_pyodbc_permission_error_raises_runtime(self, adapter, _fabric_stubs, tmp_path):
+    def test_pyodbc_permission_error_raises_runtime(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": data_file})
 
         with patch.object(
@@ -499,10 +540,10 @@ class TestLoadDataExtended:
             with pytest.raises(RuntimeError, match="READ-ONLY"):
                 adapter.load_data(benchmark, mock_conn, tmp_path)
 
-    def test_pyodbc_fallback_direct_also_fails(self, adapter, _fabric_stubs, tmp_path):
+    def test_pyodbc_fallback_direct_also_fails(self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": data_file})
 
         with (
@@ -519,11 +560,13 @@ class TestLoadDataExtended:
         with pytest.raises(ValueError, match="No data files found"):
             adapter.load_data(benchmark, mock_conn, tmp_path)
 
-    def test_use_onelake_false_pyodbc_error_sets_zero(self, adapter, _fabric_stubs, tmp_path):
+    def test_use_onelake_false_pyodbc_error_sets_zero(
+        self, adapter, _fabric_stubs, tmp_path, owned_lineitem_connection
+    ):
         adapter.use_onelake = False
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": data_file})
 
         with patch.object(adapter, "_load_data_direct", side_effect=_fabric_stubs.Error("failed")):
@@ -531,18 +574,19 @@ class TestLoadDataExtended:
 
         assert stats["lineitem"] == 0
 
-    def test_generic_exception_sets_row_count_to_zero(self, adapter, _fabric_stubs, tmp_path):
+    def test_generic_exception_sets_row_count_to_zero(self, adapter, tmp_path, owned_lineitem_connection):
         data_file = tmp_path / "lineitem.tbl"
         data_file.write_text("1|2|3")
-        mock_conn = MagicMock()
+        mock_conn = owned_lineitem_connection
         benchmark = SimpleNamespace(tables={"lineitem": data_file})
 
         with (
-            patch.object(adapter, "_load_data_via_onelake", side_effect=_fabric_stubs.Error("network err")),
-            patch.object(adapter, "_load_data_direct", return_value=0),
+            patch.object(adapter, "_load_data_via_onelake", side_effect=RuntimeError("network err")),
+            patch.object(adapter, "_load_data_direct") as direct,
         ):
             stats, _, _ = adapter.load_data(benchmark, mock_conn, tmp_path)
         assert stats["lineitem"] == 0
+        direct.assert_not_called()
 
 
 class TestLoadDataDirect:

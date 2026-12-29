@@ -112,6 +112,8 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     _benchmark_label = "Transaction Primitives"
     _staging_tables = STAGING_TABLES
 
+    _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -225,8 +227,8 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self.log_verbose(f"Populating {staging_table} from {source_table}...")
 
         populate_sql = f"""
-        INSERT INTO {staging_table}
-        SELECT * FROM {source_table}
+        INSERT INTO {self._quote_identifier(staging_table)}
+        SELECT * FROM {self._quote_identifier(source_table)}
         """
 
         populate_res = connection.execute(populate_sql)
@@ -287,20 +289,10 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
         self.log_verbose("Setting up Transaction Primitives benchmark...")
 
-        self._setup_dialect = dialect
+        dialect = self._adopt_dialect(connection, dialect)
 
         required_tables = ["orders", "lineitem", "customer"]
-        for table in required_tables:
-            try:
-                probe_res = connection.execute(f"SELECT 1 FROM {table} LIMIT 1")
-                if (err := failed_platform_error(probe_res)) is not None:
-                    raise RuntimeError(f"Source table check failed: {err}")
-            except Exception as e:
-                raise RuntimeError(
-                    f"Required TPC-H table '{table}' not found. "
-                    f"Please load TPC-H data first using generate_data() and loading the files. "
-                    f"Error: {e}"
-                ) from e
+        self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
             raise RuntimeError(
@@ -310,17 +302,14 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             )
 
         try:
-            rebuild = force or not self._staging_manifest_matches(connection, required_tables)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
-                reason = "force mode" if force else "stale/absent staging manifest"
-                self._drop_legacy_staging_manifests(connection)
-                if replace_in_place:
-                    self._invalidate_staging_manifest(connection)
+                reason = "force mode" if force else "stale staging manifest"
                 for table_name in [] if replace_in_place else STAGING_TABLES:
                     try:
-                        connection.execute(f"DROP TABLE IF EXISTS {table_name}")
+                        connection.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                         self.log_verbose(f"Dropped existing {table_name} ({reason})")
                     except Exception as e:
                         self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
@@ -329,18 +318,27 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             status = {}
 
             for table_name, table_def in STAGING_TABLES.items():
-                table_existed = self._table_exists(connection, table_name)
+                table_existed = self._staging_table_present(connection, table_name)
+                if table_existed and not replace_in_place:
+                    self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        self._clear_owned_staging_table(connection, table_name)
+                    status[table_name] = self._ensure_staging_table_populated(connection, table_name)
+                    continue
 
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))
                     if replace_in_place
-                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True)
+                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True).replace(
+                        "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1
+                    )
                 )
                 try:
                     create_res = connection.execute(create_sql)
                     if (err := failed_platform_error(create_res)) is not None:
                         raise RuntimeError(f"Failed to create {table_name}: {err}")
 
+                    self.record_created_staging_table(connection, table_name)
                     if not table_existed:
                         created_tables.append(table_name)
                         self.log_verbose(f"✅ Created {table_name}")
@@ -364,11 +362,15 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             self._release_setup_lock(connection, dialect=dialect)
 
     def teardown(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Tearing down Transaction Primitives benchmark...")
+
+        if self._remove_nothing_unless_owned(connection):
+            return
 
         for table_name in STAGING_TABLES:
             try:
-                connection.execute(f"DROP TABLE IF EXISTS {table_name}")
+                connection.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                 self.log_verbose(f"Dropped {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
@@ -390,11 +392,13 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         return self.setup(connection, force=False, dialect=kwargs.get("dialect", "standard"))
 
     def reset(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Resetting Transaction Primitives staging tables...")
+        self.require_staging_ownership(connection)
 
         for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:
-                connection.execute(f"TRUNCATE TABLE {table_name}")
+                connection.execute(f"TRUNCATE TABLE {self._quote_identifier(table_name)}")
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")
@@ -406,6 +410,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self.log_verbose("Reset complete")
 
     def is_setup(self, connection: DatabaseConnection) -> bool:
+        self._adopt_dialect(connection)
         try:
             for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
                 if not self._table_exists(connection, table_name):
