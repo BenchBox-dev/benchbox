@@ -46,6 +46,15 @@
       "op": "update",
       "op_id": "f7af4c904e9245a1af0bb48792445b7e",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:06:43Z",
+      "client": "omp-coding-agent",
+      "generation": "f9794cedd01341258f5ce8e86713a463",
+      "op": "release",
+      "op_id": "83a0d3d2b7c3461498b90fd3c624ae97",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
 }
