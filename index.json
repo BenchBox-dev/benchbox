@@ -74326,10 +74326,15 @@
       "title": "UAT boundary reset: extract shared submit-classification policy consumed by CLI and UAT"
     },
     "uat-shared-tpch-layout-refusal-20261229": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T02:59:22Z",
+        "generation": "d9464c0f072a4136901dfb17bfb3e29c",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Restore TPC-H evidence for shared write and Havoc UAT workloads"
     },
     "uat-single-connection-registry": {
