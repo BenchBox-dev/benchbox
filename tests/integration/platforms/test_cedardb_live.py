@@ -84,6 +84,16 @@ class TestLiveCedarDBConnection:
 
 
 class TestLiveCedarDBQueryExecution:
+    @pytest.mark.parametrize("obt", [False, True])
+    def test_decimal_sales_totals(self, live_cedardb_adapter, obt):
+        from .sales_totals import assert_sales_totals
+
+        connection = live_cedardb_adapter.create_connection()
+        try:
+            assert_sales_totals(live_cedardb_adapter, connection, "generate_series(1, 30002) AS t(n)", obt)
+        finally:
+            live_cedardb_adapter.close_connection(connection)
+
     def test_execute_select(self, live_cedardb_adapter):
 
         connection = live_cedardb_adapter.create_connection()
