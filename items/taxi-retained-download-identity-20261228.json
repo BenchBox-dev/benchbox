@@ -4,7 +4,6 @@
     "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
     "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
   ],
-  "blocked_reason": "Free disk is below the 50 GiB admission floor. Guarded jobs remain queued; do not lower the threshold.",
   "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Four focused replacement and receipt recovery cases pass, including both force settings and missing or different change time. Local preflight hit Error 76 and a 12-minute guarded admission wait expired. The cloud handoff for this head has no final receipt. Can the owner free enough memory for guarded local preflight, or should publication remain paused until normal host admission returns?",
   "decisions": [
     {
@@ -139,6 +138,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6e6eda7526ee4c6eaf508be637adb4dc",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:34:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b478c72bf1bf43ccb73bf3e4b37ea48a",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
