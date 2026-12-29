@@ -46,6 +46,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-29, cleanup scope",
       "text": "shared-four — Restore actual pre-write values by key outside timed SQL and verify, failing on loss. Scope is update_single_row_pk, update_set_multiple_columns, update_computed_column and update_conditional_multi_column in their shared lifecycle wherever supported, with engine-specific coverage. No unrelated update cleanup changes."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:15:26Z",
+      "session": "159b793e6a824c849b924add78cd8a29",
+      "source": "Owner answer in the blocking decision form, 29 December 2026",
+      "text": "Publish one benchbox-sqlglot release containing the merged QuestDB fixes through the repository release process, then pin it in BenchBox."
     }
   ],
   "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Restore the nine affected workloads. Use named SQLGlot fork rewrites and wait for a maintainer release before pinning. No SQL text substitutions, blanket casts, weaker validation or skips beyond the four explicit unsupported decimal-array operations. Coordinate with #5506 and write-primitives-cleanup-leaves-changed-prices-20261228 before changing shared cleanup.",
@@ -242,6 +251,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "187276765b3d47c89fce34583581388b",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T16:15:26Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a064c9a4c04d4a1b90f32f443838d04f",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
