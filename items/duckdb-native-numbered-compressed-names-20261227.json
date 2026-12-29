@@ -9,6 +9,7 @@
     "The name table in test_source_file_names.py also covers native mode on the local engines, with only two outcomes: all rows loaded, or refused.",
     "Polars, which reads these names correctly, still does."
   ],
+  "closing_note": "Merged #5542 at 26bbed5bf93b19283e8261fc73f829e96e3902bb. DuckDB reads numbered compressed data by the declared layout. SF0.01 part generation, verification, load and Q1 returned four rows. Required CI and exact SHIP passed at cd9234b0f0.",
   "context": "Hint: the path helper added in PR 5424 can already tell DuckDB the compression. Guardrails: decide by the file name and do not read whole files; add no fast tests.\n\nBenchBox cd9234b0f0, native DuckDB load reads single and multi-file orders.{tbl,dat,csv}.{gz,zst}.1 by name. 806 passed across the source-name matrix, caller and format tests; no new fast cases. Awaiting server checks and review. External and DataFrame support remains unchanged.",
   "description": "A native DuckDB load of a file named like orders.tbl.gz.1, orders.csv.gz.1 or orders.tbl.zst.1 can load wrong rows without an error, because DuckDB decides the compression from the last suffix and reads the compressed bytes as text. Reproduced locally on 2026-12-27 while testing external mode, which now refuses these names. BenchBox's own generators normally write orders.tbl.1.gz, which works; whether any supported producer writes the other form is not known. Native loads and DataFrame runs on other engines have no name check either, but mostly end in an error.",
   "sessions": [
@@ -46,6 +47,15 @@
       "op": "takeover",
       "op_id": "7d8fadb7ef5f4d8a914d7264785763f7",
       "reason": "The previous native generation session ended after a requested handoff. Its worker is no longer running. The owner directed this successor to complete the existing work.",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T03:21:06Z",
+      "client": "omp-coding-agent",
+      "generation": "8255a760d5cd47d5b13346b46bfa9dcf",
+      "op": "finish",
+      "op_id": "c3de3af535f948659cb1f34119e4e2b2",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
