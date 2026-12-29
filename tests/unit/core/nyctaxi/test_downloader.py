@@ -380,10 +380,13 @@ def write(self, url, writer, start):
 
 
 def stop(source, target, **kwargs):
-    moved = move(source, target, **kwargs)
     parked = source.name == "trips.csv" and target.name == "member"
     installed = source.parent.name == "output" and target.name == "trips.csv"
-    if moved and (parked if when == "parked" else installed):
+    restored = source.name == "member" and target.name == "trips.csv"
+    if when == "restored" and installed:
+        raise OSError("install failed")
+    moved = move(source, target, **kwargs)
+    if moved and {"parked": parked, "installed": installed, "restored": restored}[when]:
         os._exit(9)
     return moved
 
@@ -399,7 +402,7 @@ def _kill_download(directory: Path, when: str) -> None:
     assert subprocess.run(command, timeout=180, check=False).returncode == 9
 
 
-@pytest.mark.parametrize("interruption", ["parked", "installed", "rolled_back"])
+@pytest.mark.parametrize("interruption", ["parked", "installed", "rolled_back", "restored"])
 def test_first_retry_replaces_an_interrupted_redownload(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interruption: str
 ) -> None:
@@ -410,11 +413,29 @@ def test_first_retry_replaces_an_interrupted_redownload(
         assert path.read_text(encoding="utf-8").splitlines()[1] == "0,1"
     else:
         _kill_download(tmp_path, interruption)
-        assert path.exists() == (interruption == "installed")
+        assert path.exists() == (interruption != "parked")
 
     assert _download_version(monkeypatch, tmp_path, 3) == path
     assert path.read_text(encoding="utf-8").splitlines()[1] == "0,3"
     assert not list(tmp_path.glob(".benchbox-retiring-*"))
+
+
+def test_retry_succeeds_after_recovery_could_not_refresh_the_pending_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _download_version(monkeypatch, tmp_path, 1)
+    _kill_download(tmp_path, "parked")
+
+    def fail(self, name, original):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(NYCTaxiDataDownloader, "_refresh_pending_download", fail)
+        with pytest.raises(OSError, match="disk full"):
+            _download_version(monkeypatch, tmp_path, 2)
+
+    assert _download_version(monkeypatch, tmp_path, 3) == path
+    assert path.read_text(encoding="utf-8").splitlines()[1] == "0,3"
 
 
 @pytest.mark.parametrize("change", ["content", "change_time"])

@@ -344,7 +344,6 @@ def _restore_moves(
         saved = retired / "member"
         if target.resolve() != directory.resolve() / name or target.is_symlink() or saved.is_symlink():
             raise _unowned_file_error(retired)
-        parked = saved.exists() and (not target.exists() or saved.samefile(target))
         if saved.exists():
             if not saved.is_file() or not _matches_moved(saved, move["original"]):
                 raise _unowned_file_error(saved)
@@ -370,7 +369,7 @@ def _restore_moves(
             _discard_saved(saved, quarantine_key, move["original"])
         elif "restored" not in move and not _completed_move(target, move):
             raise _unowned_file_error(target)
-        _report_restored(restored, target, move, parked=parked)
+        _report_restored(restored, target, move)
         if recovered is not None:
             recovered.append(journal)
         else:
