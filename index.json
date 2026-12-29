@@ -42665,6 +42665,16 @@
       "status": "open",
       "title": "Centralize execute_sql_query finalization and migrate embedded SQL adapters"
     },
+    "execution-spark-cloud-family-migration-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-sql-lifecycle-pilot-20261228",
+        "execution-adapter-safety-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Migrate Spark and remote Cloud Spark adapter families onto the shared lifecycle"
+    },
     "execution-specialized-result-contracts-20261228": {
       "claim": null,
       "needs": [
