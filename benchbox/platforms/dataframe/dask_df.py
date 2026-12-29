@@ -40,7 +40,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
-from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means, widen_decimals
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, widen_decimals
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -680,8 +680,8 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         **kwargs: Any,
     ) -> DaskDF:
         by_list = [by] if isinstance(by, str) else list(by)
-        return aggregate_with_exact_means(
-            df, agg_spec, lambda spec: self._groupby_agg_native(df, by_list, spec, as_index, **kwargs)
+        return aggregate_exactly(
+            df, agg_spec, lambda source, spec: self._groupby_agg_native(source, by_list, spec, as_index, **kwargs)
         )
 
     def _groupby_agg_native(

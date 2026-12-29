@@ -6,13 +6,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from csv import reader
 from datetime import datetime, timedelta
-from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
-from statistics import stdev
 from typing import Any, Protocol
 
 import yaml
@@ -101,7 +100,7 @@ def _sum_or_null_expression(ctx: DataFrameContext, value: Any) -> Any:
 def _grouped_pandas_aggregates(
     frame: Any,
     keys: str | list[str],
-    aggregates: Mapping[str, tuple[str, str | Callable[[Any], Any]]],
+    aggregates: Mapping[str, tuple[str, str]],
     *,
     dropna: bool = True,
 ) -> Any:
@@ -1956,7 +1955,6 @@ def q96_pandas_impl(ctx: DataFrameContext) -> Any:
 
 
 _Q25_FIRST_MONTH = 4
-_Q25_DEVIATION_PRECISION = 38
 _Q25_AGGREGATES = {"sum": "sum", "min": "min", "max": "max", "avg": "mean", "stddev_samp": "std"}
 
 
@@ -2019,14 +2017,6 @@ def q25_expression_impl(ctx: DataFrameContext) -> Any:
     ).limit(100)
 
 
-def _q25_decimal_sample_deviation(values: Any) -> Decimal | None:
-    non_null = values.dropna()
-    if len(non_null) < 2:
-        return None
-    with localcontext(prec=_Q25_DEVIATION_PRECISION, rounding=ROUND_HALF_EVEN):
-        return stdev(non_null)
-
-
 def q25_pandas_impl(ctx: DataFrameContext) -> Any:
     params = get_parameters(25)
     year = params.get("year", 2000)
@@ -2057,22 +2047,15 @@ def q25_pandas_impl(ctx: DataFrameContext) -> Any:
     )
     merged = merged.merge(d3[["d_date_sk"]], left_on="cs_sold_date_sk", right_on="d_date_sk")
 
-    aggregates: dict[str, tuple[str, str | Callable[[Any], Any]]] = {}
-    for alias, source in (
-        ("store_sales_profit", "ss_net_profit"),
-        ("store_returns_loss", "sr_net_loss"),
-        ("catalog_sales_profit", "cs_net_profit"),
-    ):
-        if agg == "std" and is_decimal(merged[source]):
-            merged[source] = merged[source].astype(object)
-            aggregates[alias] = (source, _q25_decimal_sample_deviation)
-        else:
-            aggregates[alias] = (source, agg)
     result = (
         _grouped_pandas_aggregates(
             merged,
             ["i_item_id", "i_item_desc", "s_store_id", "s_store_name"],
-            aggregates,
+            {
+                "store_sales_profit": ("ss_net_profit", agg),
+                "store_returns_loss": ("sr_net_loss", agg),
+                "catalog_sales_profit": ("cs_net_profit", agg),
+            },
             dropna=False,
         )
         .sort_values(["i_item_id", "i_item_desc", "s_store_id", "s_store_name"])

@@ -393,11 +393,12 @@ def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, ex
         ]
 
 
+@pytest.mark.parametrize("engine", ["pandas-df", "dask-df"])
 @pytest.mark.parametrize("base", ["10.00", "90071992547409.92"])
-def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(tmp_path: Path, base: str) -> None:
+def test_tpcds_q25_computes_sample_deviations_from_decimal(tmp_path: Path, base: str, engine: str) -> None:
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
-    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms import get_dataframe_adapter
 
     tables = {
         "store_sales": "SELECT 1::BIGINT ss_customer_sk, 1::BIGINT ss_item_sk, i::BIGINT ss_ticket_number, "
@@ -412,14 +413,20 @@ def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(tmp_path: Path
         "item": "SELECT 1::BIGINT i_item_sk, 'I' i_item_id, 'Item' i_item_desc",
     }
     _write_tables(tmp_path, tables, "all_decimal")
-    adapter = PandasDataFrameAdapter()
-    context = adapter.create_context()
-    for table in tables:
-        adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
-    with parameter_overrides({25: {"year": 1999, "agg": "stddev_samp"}}):
-        assert materialize_rows(tpcds_queries.q25_pandas_impl(context)) == [
-            ("I", "Item", "S", "Store", Decimal("0.01"), Decimal("2.8284271247461900976033774484193961571"), None),
-        ]
+    options = {"execution_engine": "threaded", "working_dir": tmp_path / "work"} if engine == "dask-df" else {}
+    adapter = get_dataframe_adapter(engine, **options)
+    try:
+        context = adapter.create_context()
+        for table in tables:
+            adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+        with parameter_overrides({25: {"year": 1999, "agg": "stddev_samp"}}):
+            rows = materialize_rows(tpcds_queries.q25_pandas_impl(context))
+    finally:
+        if engine == "dask-df":
+            adapter.close()
+    assert [row[:4] for row in rows] == [("I", "Item", "S", "Store")]
+    assert rows[0][4:6] == pytest.approx((0.01, 8**0.5), rel=1e-15)
+    assert rows[0][6] is None
 
 
 def _q24_sql(color: str) -> str:

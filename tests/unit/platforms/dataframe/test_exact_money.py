@@ -169,6 +169,28 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
     return ctx
 
 
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_grouped_deviations_and_averages_start_from_exact_sums(engine: str, tmp_path: Path) -> None:
+    base = Decimal("90071992547409.92")
+    amounts = [base, base + Decimal("0.01"), base + Decimal("0.02"), Decimal("5.00"), None]
+    path = tmp_path / "amounts.parquet"
+    pq.write_table(pa.table({"k": [1, 1, 1, 2, 3], "v": pa.array(amounts, pa.decimal128(17, 2))}), path)
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    ctx.register_table("t", adapter.read_parquet(path))
+    grouped = ctx.get_table("t").groupby(["k"], as_index=False)
+
+    rows = materialize_rows(grouped.agg(spread=("v", "std"), average=("v", "mean"), total=("v", "max")))
+
+    spreads = {row[0]: row[1] for row in rows}
+    assert spreads[1] == pytest.approx(0.01, rel=1e-15)
+    assert spreads[2] is None and spreads[3] is None
+    averages = {row[0]: row[2] for row in rows}
+    assert averages[1] == pytest.approx(float(base + Decimal("0.01")), rel=1e-15)
+    assert averages[2] == 5.0 and averages[3] is None
+    assert {row[0]: row[3] for row in rows} == {1: base + Decimal("0.02"), 2: Decimal("5.00"), 3: None}
+
+
 @pytest.fixture(params=["polars", "datafusion"])
 def sales(request: pytest.FixtureRequest) -> Any:
     count = len(AMOUNTS)
