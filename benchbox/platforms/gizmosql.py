@@ -986,9 +986,10 @@ class GizmoSQLAdapter(PlatformAdapter):
                 self.capture_sql(statement, "create_table", table)
                 continue
             try:
-                if table and not self.force_recreate:
+                if table and not self.force_recreate and not self._is_primitive_staging_table(benchmark, table):
                     statement = _CREATE_TABLE_PREFIX_PATTERN.sub(r"\1IF NOT EXISTS ", statement, count=1)
                 connection.execute(statement)
+                self._record_primitive_ddl(benchmark, connection, statement)
                 created += 1
             except GizmoSQLError:
                 raise

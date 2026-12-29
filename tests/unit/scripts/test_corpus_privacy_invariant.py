@@ -298,7 +298,9 @@ def test_top_level_queries_do_not_hide_raw_explain_in_nested_plans(top_level_que
             }
         },
     }
-    assert any("plans.queries[q1]" in error for error in export_anonymized_errors(payload))
+    errors = export_anonymized_errors(payload)
+    assert any("raw_explain_output" in error for error in errors)
+    assert all("q1" not in error for error in errors)
 
 
 def test_spoofed_anonymized_flag_fails_on_unanonymized_tuning_diagnostics() -> None:

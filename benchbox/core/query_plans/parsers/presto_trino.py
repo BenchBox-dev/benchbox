@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import bracket_content, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -17,6 +17,7 @@ from benchbox.core.results.query_plan_models import (
 logger = logging.getLogger(__name__)
 
 _JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?$")
+_RANKING_NAMES = ("topnranking", "topnrownumber", "rownumber")
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -159,14 +160,24 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             functions = self._extract_aggregate_functions(node)
             if functions:
                 kwargs["aggregation_functions"] = functions
-            keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by"))
+            keys = self._extract_descriptor_field(node, ("keys", "groupingKeys", "group_by", "symbols"))
+            if not keys and name.lower() == "groupid":
+                keys = node.get("identifier")
             if not keys:
                 name_keys = re.search(r"\)\[([^\]]*)\]\s*$", name)
                 keys = name_keys.group(1) if name_keys else None
             if keys:
                 kwargs["group_by_keys"] = split_top_level(bracketed(keys))
+        elif logical_type == LogicalOperatorType.WINDOW:
+            kwargs = self._window_fields(node)
+        elif name.lower() == "sample":
+            kwargs["filter_expressions"] = [f"Sample: {self._node_details(node)}"]
+        if columns := self._printed_columns(node, logical_type):
+            kwargs["projection_expressions"] = columns
 
-        if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
+        if name.lower().startswith(_RANKING_NAMES):
+            kwargs = self._ranking_fields(node)
+        elif logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
 
         physical_op = self._create_physical_operator(
@@ -197,12 +208,41 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         fields: dict[str, Any] = {}
         if count and count.isdigit():
             fields["offset_count" if name.lower() == "offset" else "limit_count"] = int(count)
-        sort_keys = []
-        for entry in split_top_level(bracketed(order or "")):
-            sort_keys.append(sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry)))
-        if sort_keys:
+        if sort_keys := self._sort_keys(order):
             fields["sort_keys"] = sort_keys
         return fields
+
+    @staticmethod
+    def _sort_keys(order: str | None) -> list[dict[str, str]]:
+        return [
+            sort_key(_JOINED_ORDER_RE.sub(lambda match: match.group().replace("_", " "), entry))
+            for entry in split_top_level(bracketed(order or ""))
+        ]
+
+    def _window_fields(self, node: dict[str, Any]) -> dict[str, Any]:
+        fields = {
+            "aggregation_functions": self._extract_aggregate_functions(node),
+            "group_by_keys": split_top_level(bracketed(self._window_clause(node, "partitionBy", "partition by") or "")),
+            "sort_keys": self._sort_keys(self._window_clause(node, "orderBy", "order by")),
+        }
+        return {key: value for key, value in fields.items() if value}
+
+    def _ranking_fields(self, node: dict[str, Any]) -> dict[str, Any]:
+        fields = self._window_fields(node)
+        if functions := self._assigned_expressions(node):
+            fields["aggregation_functions"] = functions
+        printed = re.search(r"\blimit\s*=?\s*(\d+)", self._node_details(node))
+        if printed:
+            fields["limit_count"] = int(printed.group(1))
+        return fields
+
+    @classmethod
+    def _window_clause(cls, node: dict[str, Any], field: str, label: str) -> str | None:
+        if declared := cls._extract_descriptor_field(node, (field,)):
+            return declared
+        identifier = node.get("identifier")
+        start = identifier.find(f"{label} (") if isinstance(identifier, str) else -1
+        return bracket_content(identifier, start + len(label)) if start >= 0 else None
 
     @staticmethod
     def _is_remote_source(name: str) -> bool:
@@ -322,14 +362,28 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         return re.split(r"[.:]", without_scale)[-1].strip('"')
 
     @staticmethod
-    def _extract_aggregate_functions(node: dict[str, Any]) -> list[str]:
+    def _detail_lines(node: dict[str, Any]) -> list[str]:
         details = node.get("details")
         lines = details.splitlines() if isinstance(details, str) else details
         if not isinstance(lines, list):
             return []
-        assigned = (str(line).split(":=", 1) for line in lines)
-        expressions = (re.sub(r"\s*\(\d+:\d+\)\s*$", "", parts[1]).strip() for parts in assigned if len(parts) == 2)
-        return [expression for expression in expressions if "(" in expression]
+        return [re.sub(r"\s*\(\d+:\d+\)\s*$", "", str(line)).strip() for line in lines]
+
+    @classmethod
+    def _assigned_expressions(cls, node: dict[str, Any]) -> list[str]:
+        assigned = (line.split(":=", 1) for line in cls._detail_lines(node))
+        return [parts[1].strip() for parts in assigned if len(parts) == 2]
+
+    @classmethod
+    def _extract_aggregate_functions(cls, node: dict[str, Any]) -> list[str]:
+        return [expression for expression in cls._assigned_expressions(node) if "(" in expression]
+
+    @classmethod
+    def _printed_columns(cls, node: dict[str, Any], logical_type: LogicalOperatorType) -> list[str]:
+        if logical_type not in (LogicalOperatorType.SCAN, LogicalOperatorType.FILTER, LogicalOperatorType.PROJECT):
+            return []
+        lines = [line for line in cls._detail_lines(node) if line]
+        return lines if logical_type == LogicalOperatorType.SCAN else [line for line in lines if ":=" in line]
 
     def _extract_join_condition(self, node: dict[str, Any], details: str) -> str | None:
         criteria = self._extract_descriptor_field(node, ("criteria", "on", "condition"))

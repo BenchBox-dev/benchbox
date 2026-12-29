@@ -61,6 +61,7 @@ class FakeAthena:
         self.locations: dict[str, str] = {}
         self.statements: list[str] = []
         self.result = 0
+        self.rows_found: list[tuple[str, ...]] = []
         self.data_manifest_location: str | None = None
         self.added_during_ctas: str | None = None
 
@@ -74,7 +75,16 @@ class FakeAthena:
 
     def execute(self, sql: str) -> None:
         self.statements.append(sql)
-        if match := re.search(r"CREATE TABLE (\w+).*external_location = 's3://bucket/([^']+)'.*FROM (\w+)", sql, re.S):
+        if "information_schema.tables" in sql:
+            self.rows_found = [(name, "BASE TABLE") for name in self.locations]
+        elif match := re.fullmatch(r"SHOW CREATE TABLE (\w+)", sql):
+            location = f"s3://bucket/{self.locations[match[1]]}"
+            self.rows_found = [("CREATE EXTERNAL TABLE t (k int)",), (f"LOCATION '{location}'",)]
+        elif match := re.fullmatch(r"DROP TABLE IF EXISTS (\w+)", sql):
+            self.locations.pop(match[1], None)
+        elif match := re.search(
+            r"CREATE TABLE (\w+).*external_location = 's3://bucket/([^']+)'.*FROM (\w+)", sql, re.S
+        ):
             table, prefix, source = match.groups()
             if any(key.startswith(prefix) for key in self.s3.objects):
                 raise RuntimeError("HIVE_PATH_ALREADY_EXISTS")
@@ -87,6 +97,9 @@ class FakeAthena:
                 self.s3.put(self.added_during_ctas, b"x\n")
         elif match := re.search(r"SELECT COUNT\(\*\) FROM (\w+)", sql):
             self.result = len(self.rows(match.group(1)))
+
+    def fetchall(self) -> list[tuple[str, ...]]:
+        return self.rows_found
 
     def fetchone(self) -> tuple[int]:
         return (self.result,)
@@ -265,7 +278,7 @@ def test_failed_delete_stops_the_load_before_the_table_is_written(modules, tmp_p
 
     with pytest.raises(RuntimeError, match="AccessDenied"):
         loader.load(2)
-    assert not any("CREATE TABLE lineitem" in sql for sql in loader.athena.statements)
+    assert not any(sql.lstrip().startswith("CREATE TABLE lineitem") for sql in loader.athena.statements)
 
 
 @pytest.mark.parametrize("data_format", ["csv", "parquet"])
@@ -290,3 +303,15 @@ def test_row_count_mismatch_fails_the_load(modules, tmp_path, data_format):
 
     with pytest.raises(RuntimeError, match="Row count mismatch"):
         loader.load(2)
+
+
+@pytest.mark.parametrize("table", ["lineitem", "lineitem_staging"])
+def test_a_direct_parquet_load_keeps_a_users_table(modules, tmp_path, table):
+    loader = Loader(tmp_path, "parquet")
+    loader.athena.locations[table] = "their/own/folder/"
+
+    with pytest.raises(RuntimeError, match=table):
+        loader.load(1)
+
+    assert loader.athena.locations == {table: "their/own/folder/"}
+    assert not any(statement.startswith("DROP TABLE") for statement in loader.athena.statements)
