@@ -53600,6 +53600,13 @@
       "status": "done",
       "title": "Refuse PostgreSQL Vector Search input that pgvector or the loader cannot handle"
     },
+    "pgvector-reused-parquet-dataset-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "PostgreSQL vector search: a reused Parquet-only data directory passes the input check"
+    },
     "phase-1-connection-network": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Confirm on current develop, or close with the evidence.",
+    "A reused Parquet-only directory is refused before loading with a clear message, or loads correctly (test with real files)."
+  ],
+  "description": "PR 5448 refuses vector inputs that PostgreSQL cannot load, but it looks at the requested format, not at the files that will be loaded. A run that reuses a directory holding native Parquet still selects Parquet and fails later in the CSV writer, which cannot write list columns. The test lists Parquet files that do not exist next to real delimited files, so it passes. Found on the PR head and its merge; check that it still applies on develop first.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5448"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:59:43Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "33878ac0de394bef88d99444f5260703",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    }
+  ]
+}
