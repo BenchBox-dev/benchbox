@@ -220,76 +220,75 @@ DUCKDB_RESERVOIR = json.dumps(
 )
 
 
-@pytest.mark.parametrize(
-    ("platform", "text", "old", "new"),
-    [
-        ("fabric_warehouse", FABRIC, "[revenue] DESC", "[revenue] ASC"),
-        ("fabric_warehouse", FABRIC, "SUM([l]", "MIN([l]"),
-        ("fabric_warehouse", FABRIC, "SEEK:([l].[l_orderkey]", "SEEK:([l].[l_partkey]"),
-        ("fabric_warehouse", FABRIC, "HASH:([o].[o_orderkey])", "HASH:([o].[o_custkey])"),
-        ("redshift", REDSHIFT, "Sort Key: o_totalprice", "Sort Key: o_orderdate"),
-        ("redshift", REDSHIFT, "5) DESC", "5)"),
-        ("redshift", REDSHIFT, "Merge Key: o_totalprice", "Merge Key: o_orderdate"),
-        ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Partition: o_custkey", "Partition: o_orderkey"),
-        ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Order: o_orderdate", "Order: o_orderdate DESC"),
-        ("trino", TRINO_WINDOW, "rank()", "row_number()"),
-        ("trino", TRINO_WINDOW, "[a]", "[c]"),
-        ("trino", TRINO_WINDOW, "b ASC", "b DESC"),
-        ("presto", PRESTO_WINDOW, "rank()", "row_number()"),
-        ("presto", PRESTO_WINDOW, "partition by (a)", "partition by (c)"),
-        ("presto", PRESTO_WINDOW, "b ASC", "b DESC"),
-        ("postgresql", PG_RUN_CONDITION, "<= 5", "<= 10"),
-        ("postgresql", PG_SAMPLE, "'1'", "'10'"),
-        ("postgresql", PG_SAMPLE, "'7'", "'8'"),
-        ("postgresql", PG_DISTANCE, "<=>", "<->"),
-        ("postgresql", PG_HAVING, "> 300", "> 1"),
-        ("duckdb", DUCKDB_SCAN_SAMPLE, "10.0%", "20.0%"),
-        ("duckdb", DUCKDB_RESERVOIR, "20.0%", "5 rows"),
-        ("duckdb", DUCKDB_CAPTURED_WINDOW, "row_number()", "rank()"),
-        ("duckdb", DUCKDB_CAPTURED_WINDOW, "id ASC", "id DESC"),
-        ("duckdb", DUCKDB_CAPTURED_WINDOW, "2 PRECEDING", "5 PRECEDING"),
-        ("postgresql", PG_CAPTURED_FRAME, "'2'", "'5'"),
-        ("postgresql", PG_CAPTURED_FUNCTION, "1, 10", "1, 20"),
-        ("postgresql", PG_GROUPING_SETS, '[["k", "g"]]', '[["k"]]'),
-        ("postgresql", PG_GROUPING_SETS, '[["g"], []]', '[["g"]]'),
-        ("trino", TRINO_CAPTURED_FRAME, "bigint '2'", "bigint '5'"),
-        ("trino", TRINO_CAPTURED_RANKING, "[k]", "[g]"),
-        ("trino", TRINO_CAPTURED_RANKING, "ROW_NUMBER", "RANK"),
-        ("trino", TRINO_CAPTURED_RANKING, "v ASC", "v DESC"),
-        ("trino", TRINO_CAPTURED_RANKING, '"5"', '"9"'),
-        ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, "[k]", "[g]"),
-        ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, '"5"', '"9"'),
-        ("trino", TRINO_CONSTRUCTED_SAMPLE, "0.1", "0.2"),
-        ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
-        ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
-        ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
-        ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
-        ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "(k)", "(g)"),
-        ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "limit = 5", "limit = 9"),
-        ("presto", PRESTO_CAPTURED_RANKING, "(k)", "(g)"),
-        ("presto", PRESTO_CAPTURED_RANKING, "v ASC", "v DESC"),
-        ("presto", PRESTO_CAPTURED_RANKING, "limit 5", "limit 9"),
-        ("trino", TRINO_CAPTURED_VALUES, "integer '2'", "integer '3'"),
-        ("trino", TRINO_CONSTRUCTED_COLUMN, "bigint '1'", "bigint '2'"),
-        ("presto", PRESTO_CAPTURED_SAMPLE, "0.1", "0.2"),
-        ("presto", PRESTO_CAPTURED_VALUES, "INTEGER'2'", "INTEGER'3'"),
-    ],
+CASES = (
+    ("fabric_warehouse", FABRIC, "[revenue] DESC", "[revenue] ASC"),
+    ("fabric_warehouse", FABRIC, "SUM([l]", "MIN([l]"),
+    ("fabric_warehouse", FABRIC, "SEEK:([l].[l_orderkey]", "SEEK:([l].[l_partkey]"),
+    ("fabric_warehouse", FABRIC, "HASH:([o].[o_orderkey])", "HASH:([o].[o_custkey])"),
+    ("redshift", REDSHIFT, "Sort Key: o_totalprice", "Sort Key: o_orderdate"),
+    ("redshift", REDSHIFT, "5) DESC", "5)"),
+    ("redshift", REDSHIFT, "Merge Key: o_totalprice", "Merge Key: o_orderdate"),
+    ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Partition: o_custkey", "Partition: o_orderkey"),
+    ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Order: o_orderdate", "Order: o_orderdate DESC"),
+    ("trino", TRINO_WINDOW, "rank()", "row_number()"),
+    ("trino", TRINO_WINDOW, "[a]", "[c]"),
+    ("trino", TRINO_WINDOW, "b ASC", "b DESC"),
+    ("presto", PRESTO_WINDOW, "rank()", "row_number()"),
+    ("presto", PRESTO_WINDOW, "partition by (a)", "partition by (c)"),
+    ("presto", PRESTO_WINDOW, "b ASC", "b DESC"),
+    ("postgresql", PG_RUN_CONDITION, "<= 5", "<= 10"),
+    ("postgresql", PG_SAMPLE, "'1'", "'10'"),
+    ("postgresql", PG_SAMPLE, "'7'", "'8'"),
+    ("postgresql", PG_DISTANCE, "<=>", "<->"),
+    ("postgresql", PG_HAVING, "> 300", "> 1"),
+    ("duckdb", DUCKDB_SCAN_SAMPLE, "10.0%", "20.0%"),
+    ("duckdb", DUCKDB_RESERVOIR, "20.0%", "5 rows"),
+    ("duckdb", DUCKDB_CAPTURED_WINDOW, "row_number()", "rank()"),
+    ("duckdb", DUCKDB_CAPTURED_WINDOW, "id ASC", "id DESC"),
+    ("duckdb", DUCKDB_CAPTURED_WINDOW, "2 PRECEDING", "5 PRECEDING"),
+    ("postgresql", PG_CAPTURED_FRAME, "'2'", "'5'"),
+    ("postgresql", PG_CAPTURED_FUNCTION, "1, 10", "1, 20"),
+    ("postgresql", PG_GROUPING_SETS, '[["k", "g"]]', '[["k"]]'),
+    ("postgresql", PG_GROUPING_SETS, '[["g"], []]', '[["g"]]'),
+    ("trino", TRINO_CAPTURED_FRAME, "bigint '2'", "bigint '5'"),
+    ("trino", TRINO_CAPTURED_RANKING, "[k]", "[g]"),
+    ("trino", TRINO_CAPTURED_RANKING, "ROW_NUMBER", "RANK"),
+    ("trino", TRINO_CAPTURED_RANKING, "v ASC", "v DESC"),
+    ("trino", TRINO_CAPTURED_RANKING, '"5"', '"9"'),
+    ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, "[k]", "[g]"),
+    ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, '"5"', '"9"'),
+    ("trino", TRINO_CONSTRUCTED_SAMPLE, "0.1", "0.2"),
+    ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
+    ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
+    ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
+    ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
+    ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "(k)", "(g)"),
+    ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "limit = 5", "limit = 9"),
+    ("presto", PRESTO_CAPTURED_RANKING, "(k)", "(g)"),
+    ("presto", PRESTO_CAPTURED_RANKING, "v ASC", "v DESC"),
+    ("presto", PRESTO_CAPTURED_RANKING, "limit 5", "limit 9"),
+    ("trino", TRINO_CAPTURED_VALUES, "integer '2'", "integer '3'"),
+    ("trino", TRINO_CONSTRUCTED_COLUMN, "bigint '1'", "bigint '2'"),
+    ("presto", PRESTO_CAPTURED_SAMPLE, "0.1", "0.2"),
+    ("presto", PRESTO_CAPTURED_VALUES, "INTEGER'2'", "INTEGER'3'"),
 )
-def test_changed_printed_detail_is_a_reported_difference(platform, text, old, new):
-    def parse(output):
-        return get_parser_for_platform(platform).parse_explain_output("q1", output)
 
-    assert text.count(old) == 1
-    original = parse(text)
-    repeat = compare_query_plans(original, parse(text))
-    assert repeat.plans_identical
 
-    changed = compare_query_plans(original, parse(text.replace(old, new)))
-    assert changed.comparable
-    assert not changed.plans_identical
-    assert changed.similarity.property_mismatches == 1
-    assert changed.similarity.overall_similarity < 1.0
-    assert "100" not in changed.summary
+@pytest.mark.parametrize("platform", sorted({case[0] for case in CASES}))
+def test_changed_printed_detail_is_a_reported_difference(platform):
+    parser = get_parser_for_platform(platform)
+    for _, text, old, new in (case for case in CASES if case[0] == platform):
+        case = f"{old} -> {new}"
+        assert text.count(old) == 1, case
+        original = parser.parse_explain_output("q1", text)
+        assert compare_query_plans(original, parser.parse_explain_output("q1", text)).plans_identical, case
+
+        changed = compare_query_plans(original, parser.parse_explain_output("q1", text.replace(old, new)))
+        assert changed.comparable, case
+        assert not changed.plans_identical, case
+        assert changed.similarity.property_mismatches == 1, case
+        assert changed.similarity.overall_similarity < 1.0, case
+        assert "100" not in changed.summary, case
 
 
 def test_cost_and_timing_changes_leave_postgresql_plans_identical():
@@ -312,24 +311,19 @@ def _plan(**fields):
     return plan
 
 
-@pytest.mark.parametrize(
-    ("left", "right"),
-    [
+def test_every_fingerprinted_field_is_compared_whatever_the_operator():
+    compare = QueryPlanComparator()._compare_operator_trees
+    for left, right in (
         ({"filter_expressions": ["a", "a"]}, {"filter_expressions": ["a"]}),
         ({"aggregation_functions": ["rank()"]}, {"aggregation_functions": ["row_number()"]}),
         ({"join_conditions": ["a = b"]}, {}),
         ({"table_name": "t"}, {"table_name": "u"}),
         ({"sort_keys": [{"expr": "a", "direction": "ASC"}]}, {"sort_keys": []}),
-    ],
-)
-def test_every_fingerprinted_field_is_compared_whatever_the_operator(left, right):
-    result = QueryPlanComparator()._compare_operator_trees(_plan(**left).logical_root, _plan(**right).logical_root)
-    assert [diff.diff_type for diff in result] == ["property_mismatch"]
+    ):
+        result = compare(_plan(**left).logical_root, _plan(**right).logical_root)
+        assert [diff.diff_type for diff in result] == ["property_mismatch"], left
 
 
-@pytest.mark.parametrize(
-    ("similarity", "places", "expected"),
-    [(1.0, 1, "100.0%"), (0.9999, 1, "99.9%"), (0.996, 0, "99%"), (1.0, 0, "100%"), (0.873, 1, "87.3%")],
-)
-def test_only_equal_plans_display_as_fully_similar(similarity, places, expected):
-    assert format_similarity(similarity, places) == expected
+def test_only_equal_plans_display_as_fully_similar():
+    cases = [(1.0, 1), (0.9999, 1), (0.996, 0), (1.0, 0), (0.873, 1)]
+    assert [format_similarity(*case) for case in cases] == ["100.0%", "99.9%", "99%", "100%", "87.3%"]
