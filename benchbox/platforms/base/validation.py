@@ -194,7 +194,10 @@ class SchemaValidator(BaseValidator):
         return self._without_benchbox_owned(self._filter_system_tables(existing), existing)
 
     def _filter_system_tables(self, tables: set[str]) -> set[str]:
-        return tables - BOOKKEEPING_TABLES - {"sqlite_sequence"}
+        user_tables = tables - BOOKKEEPING_TABLES
+        if getattr(self.adapter, "platform_name", "") == "SQLite":
+            user_tables.discard("sqlite_sequence")
+        return user_tables
 
 
 def unrelated_unlisted_objects(adapter: Any, connection: Any) -> set[str]:

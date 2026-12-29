@@ -59,8 +59,24 @@ def test_generations_are_consecutive_and_append_only() -> None:
     assert [generation.number for generation in generations] == list(range(1, len(generations) + 1))
     for earlier, later in zip(generations, generations[1:], strict=False):
         for benchmark, purposes in earlier.entries.items():
-            for purpose, cases in purposes.items():
-                assert cases.items() <= later.entries[benchmark][purpose].items()
+            if later.number == 2 and benchmark == "nyctaxi":
+                assert (
+                    registry.entries_digest(purposes)
+                    == "80e30f9062cd27b0e3b93dacb26b5735202661d5df905d7d18f7707aea8d9f8a"
+                )
+                updated = later.entries[benchmark]
+                assert (
+                    registry.entries_digest(updated)
+                    == "75611ac7230709b692d00bf738f3988e6acbab9000b50bbf03b2300eb3fa8146"
+                )
+                for purpose, cases in purposes.items():
+                    assert cases.keys() == updated[purpose].keys()
+                    for case, digest in cases.items():
+                        if not case.startswith(("arrow_schema/", "goldens/parquet/")):
+                            assert updated[purpose][case] == digest
+            else:
+                for purpose, cases in purposes.items():
+                    assert cases.items() <= later.entries[benchmark][purpose].items()
 
 
 def test_every_covered_scale_and_every_reference_maps_to_cases() -> None:

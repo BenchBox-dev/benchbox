@@ -14,6 +14,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from ..utils.dependencies import (
@@ -156,7 +157,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.6.0"
+        self.gluten_version = config.get("gluten_version") or "unknown"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
@@ -246,6 +247,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
         )
 
+    def _server_gluten_version(self, spark: Any) -> str | None:
+        try:
+            if self.deployment == "remote":
+                return spark.conf.get("spark.benchbox.gluten.version", None)
+            return str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+        except Exception as e:
+            self.logger.debug(f"Could not read Gluten version: {e}")
+            return None
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
             "platform_type": "velox",
@@ -285,6 +295,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
+            platform_info["gluten_version"] = self._server_gluten_version(spark) or self.gluten_version
 
         else:
             platform_info["platform_version"] = None
@@ -389,7 +400,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Download the correct bundle for your Spark version and host arch. "
                     "See https://benchbox.dev/docs/platforms/velox_jar_setup.html."
                 )
-            builder = SparkSession.builder.master("local[*]")
+            builder = SparkSession.builder.master(local_master())
         else:
             self._ensure_server_ready()
             builder = SparkSession.builder.remote(self.endpoint)
@@ -455,6 +466,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self._spark_session = None
             self.logger.error(f"Failed to create Velox SparkSession: {e}")
             raise
+
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        if self.deployment == "local":
+            self._failed_task_baseline = failed_task_total(connection)
+
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        if self.deployment != "local":
+            return None
+        return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
 
     def close_connection(self, connection: Any) -> None:
         try:
