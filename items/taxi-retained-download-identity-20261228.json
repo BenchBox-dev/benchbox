@@ -4,7 +4,6 @@
     "Ordinary interruption recovery and the staged rename path still work. Local preflight passes and hosted review and required checks clear the exact repair head.",
     "Record the outside-streak decision if required, merge the repair and verify the resulting develop trunk run."
   ],
-  "blocked_reason": "The first red trunk run is 52387603378. The repair does not share paths with the two changes since the last green run. Explicit outside-streak owner authorization is required for #5543.",
   "context": "The separate ownership item closed with #5522. The repair branch is fix/taxi-retained-download-identity at f4e0a8f941aca58e29efd4cbe6a4545afaeef274. Opened #5543 as a draft after 89 focused tests and 532 preflight tests passed. Local review SHIP. Last green 52387056393; no changed Taxi paths in #5532 or #5536.",
   "decisions": [
     {
@@ -207,6 +206,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "31e2141b989a4406bd5bef5ca1075b11",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:50:12Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "20166610ea844cd9be3d08fd162917b1",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
