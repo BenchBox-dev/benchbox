@@ -19,7 +19,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
-  "context": "Approved by the owner on 2026-12-26 and again on 2026-12-29 (decisions above). Upstream releases 0.8.0 to 0.9.10 were reviewed before installing. Earlier planning notes are replaced by the closing note.\n\n2026-12-27: finding F18 of the external Vector Search review concerns the staged build copy in tests/uat/mocker_launch.py. It copies the whole checkout (18,072 files, 271 MiB when counted on 2026-12-26), and after a hard kill the copy is removed by age and not by checking its owner. Preferred result here: delete staging. If the build tests show that it is still needed, file an item to copy only what the Velox image needs; docker/velox/Dockerfile runs COPY . /opt/benchbox, so it must change too. Do not optimize staging before this upgrade.",
+  "context": "Approved by the owner on 2026-12-26 and 2026-12-29 (decisions above). Finding F18 on the staged build copy is now velox-build-context-copy-only-needed-files-20261229.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -186,6 +186,14 @@
       "client": "reconcile",
       "op": "update",
       "op_id": "008fe89992ba42328718eb93e1be535b",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T20:52:58Z",
+      "client": "reconcile",
+      "op": "update",
+      "op_id": "88d706fc1ae64a4cbdf074e3763371ab",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
     }
   ]
