@@ -94,7 +94,8 @@ def _load(bundles_dir: Path, path: Path, seen: dict[str, str]) -> tuple[_Loaded 
         if explorer_pipeline._is_vendor_subtree(path, bundles_dir):
             trust, visibility = explorer_pipeline.VENDOR_TRUST_LABEL, explorer_pipeline.VENDOR_VISIBILITY
         else:
-            trust = explorer_pipeline._manifest_trust_label(path, trust)
+            manifest = explorer_pipeline._load_submission_manifest(path)
+            trust = explorer_pipeline._manifest_trust_label(manifest, trust)
         transformer = explorer_transformer.BundleTransformer()
         result_id = transformer.result_id_from_bundle(path, data=data, raw=raw)
         entry = transformer.to_manifest_entry(

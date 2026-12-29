@@ -360,6 +360,65 @@ def test_launch_runs_volumes_container_then_polls_the_healthcheck(mocker_cli):
     assert health_attempts[0][2] == f"{PROJECT}-doris-1"
 
 
+def _fails_health_checks(count: float):
+    attempts: list[list[str]] = []
+
+    def script(argv):
+        if argv[1] != "exec":
+            return None
+        attempts.append(argv)
+        failed = len(attempts) <= count
+        return docker_assets.DockerCommandResult(tuple(argv), int(failed), "", "starting up" if failed else "")
+
+    return script, attempts
+
+
+@pytest.mark.parametrize("platform", ["presto", "trino", "clickhouse-server", "postgresql"])
+def test_compose_start_waits_until_the_healthcheck_passes(platform, mocker_cli):
+    spec = docker_assets.docker_platform_spec(platform)
+    script, attempts = _fails_health_checks(2)
+    run = _runner(script)
+    waits: list[float] = []
+
+    assert mocker_launch.start_compose_stack(spec, PROJECT, env={}, runner=run, sleep=waits.append).succeeded
+
+    assert run.calls[0] == docker_assets.compose_up_command(spec, PROJECT)
+    assert run.calls[1:] == attempts and len(attempts) == 3
+    assert {attempt[2] for attempt in attempts} == {f"{PROJECT}-{spec.services[0]}-1"}
+    assert len(waits) == 2
+
+
+def test_compose_start_fails_when_the_start_timeout_ends_first(mocker_cli):
+    spec = docker_assets.docker_platform_spec("trino")
+    script, attempts = _fails_health_checks(float("inf"))
+    clock = iter([0, 100, 299, 300])
+
+    result = mocker_launch.start_compose_stack(
+        spec, "p", env={}, runner=_runner(script), timeout_s=300, sleep=lambda s: None, monotonic=lambda: next(clock)
+    )
+
+    assert not result.succeeded
+    assert "service trino did not become healthy within 300s: starting up" in result.detail
+    assert len(attempts) == 3
+
+
+def test_compose_start_returns_a_failed_compose_up_without_waiting(mocker_cli):
+    run = _runner(lambda argv: docker_assets.DockerCommandResult(tuple(argv), 1, "", "no such image"))
+    result = mocker_launch.start_compose_stack(docker_assets.docker_platform_spec("trino"), "p", env={}, runner=run)
+    assert not result.succeeded and "no such image" in result.detail
+    assert len(run.calls) == 1
+
+
+@pytest.mark.parametrize(("cli", "dry_run"), [("docker", False), ("mocker", True)])
+def test_compose_start_leaves_waiting_to_docker_and_skips_it_in_a_dry_run(cli, dry_run, mocker_cli, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, cli)
+    docker_assets.resolve_container_cli.cache_clear()
+    script, attempts = _fails_health_checks(float("inf"))
+    spec = docker_assets.docker_platform_spec("trino")
+    assert mocker_launch.start_compose_stack(spec, "p", env={}, runner=_runner(script), dry_run=dry_run).succeeded
+    assert attempts == []
+
+
 def test_launch_reports_an_unhealthy_stack_after_the_timeout(mocker_cli):
     spec = docker_assets.docker_platform_spec("singlestore")
     clock = iter(range(0, 1000, 100))
@@ -496,6 +555,22 @@ def test_bring_up_still_fails_loudly_when_the_launched_container_lacks_a_setting
     assert module.main(["--platform", "doris"]) == 1
     err = capsys.readouterr().err
     assert "UAT bring-up failed for doris" in err and "memory: declared 6.00 GiB" in err
+
+
+def test_bring_up_fails_when_a_compose_stack_never_becomes_healthy(mocker_cli, monkeypatch, capsys):
+    script, _ = _fails_health_checks(float("inf"))
+    module, _ = _bring_up(monkeypatch, "", respond=script)
+    clock = iter(range(0, 10_000, 400))
+    real_start = mocker_launch.start_compose_stack
+    monkeypatch.setattr(
+        mocker_launch,
+        "start_compose_stack",
+        lambda *args, **kwargs: real_start(*args, sleep=lambda s: None, monotonic=lambda: next(clock), **kwargs),
+    )
+    assert module.main(["--platform", "databend"]) == 1
+    captured = capsys.readouterr()
+    assert "UAT bring-up failed for databend" in captured.err and "did not become healthy" in captured.err
+    assert "UAT bring-up OK" not in captured.out
 
 
 def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, capsys):

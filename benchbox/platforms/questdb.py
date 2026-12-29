@@ -436,9 +436,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         self._table_column_cache: dict[str, frozenset[str]] = {}
         self._decimal_columns: frozenset[str] = frozenset()
 
-    def write_database_marker(self, connection: Any) -> None:
+    def write_database_marker(self, connection: Any, *, commit_marker: bool = True, defer: bool = False) -> None:
         if not self.is_dry_run:
-            self._mark_new_server_database(connection)
+            self._mark_new_server_database(connection, commit_marker=commit_marker, defer=defer)
 
     def _replacement_advice(self, action: str) -> str:
         return f" (on QuestDB, another server), or re-run with --force datagen to {action}."
@@ -467,6 +467,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     def _open_connection(self) -> Any:
         conn = psycopg.connect(**self._get_connection_params())
+        conn.dialect = self.get_target_dialect()
         conn.autocommit = True
         conn.prepare_threshold = None
         return conn
@@ -610,7 +611,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     def _replace_benchmark_tables(self, connection: Any, cursor: Any, tables: Sequence[str]) -> None:
         existing = set(self._get_existing_tables(connection))
-        for table_name in tables:
+        present = [table for table in tables if table.lower() in existing]
+        self.require_ownership(connection, present, existing)
+        for table_name in present:
             self.log_notice(f'Dropping table if it exists: "{table_name}"')
             cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
 
@@ -650,7 +653,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 and not getattr(self, "_pending_tuning_generation", None)
             ):
                 self.benchmark = self.benchmark_instance = benchmark
-                self.write_database_marker(connection)
+                self.write_database_marker(connection, defer=True)
                 benchmark_tables = getattr(benchmark, "tables", None)
                 candidates = list(benchmark_tables) if isinstance(benchmark_tables, dict) else []
                 candidates.extend(name for stmt in statements for name in [self._extract_table_name(stmt)] if name)
@@ -659,8 +662,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                         name for name in candidates if isinstance(name, str) and self._validate_identifier(name.lower())
                     )
                 )
-                if droppable:
-                    self._replace_benchmark_tables(connection, cursor, droppable)
+                self._replace_benchmark_tables(connection, cursor, droppable)
+
+            if statements and not self.may_replace_schema_tables(connection):
+                statements = self.schema_statements(statements)
 
             for stmt in statements:
                 stmt_upper = stmt.upper()
@@ -691,6 +696,9 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 for statement in to_run:
                     try:
                         cursor.execute(statement)
+                        name = self.remember_created_table(statement)
+                        if name is not None:
+                            self._record_primitive_table_created(benchmark, connection, name)
                     except Exception as e:
                         if statement.strip().upper().startswith("CREATE TABLE"):
                             critical_failures.append((statement[:80], str(e)))

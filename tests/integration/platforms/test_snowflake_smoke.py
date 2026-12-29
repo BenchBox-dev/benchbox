@@ -2,7 +2,7 @@ import pytest
 
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
-from .common import create_smoke_benchmark, install_snowflake_stub, run_smoke_benchmark
+from .common import _SnowflakeCursor, create_smoke_benchmark, install_snowflake_stub, run_smoke_benchmark
 
 pytestmark = [
     pytest.mark.integration,
@@ -14,6 +14,14 @@ pytestmark = [
 @pytest.mark.platform_smoke
 def test_snowflake_smoke_run(monkeypatch, tmp_path):
     install_snowflake_stub(monkeypatch)
+    execute = _SnowflakeCursor.execute
+
+    def execute_with_namespace(cursor, sql):
+        execute(cursor, sql)
+        if sql == "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()":
+            cursor._results = [("BENCHBOX", "PUBLIC")]
+
+    monkeypatch.setattr(_SnowflakeCursor, "execute", execute_with_namespace)
     benchmark = create_smoke_benchmark(tmp_path)
 
     adapter = SnowflakeAdapter(

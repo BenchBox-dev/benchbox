@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -16,6 +17,9 @@ logger = logging.getLogger(__name__)
 
 _CONNECTOR = "|--"
 _OBJECT_RE = re.compile(r"OBJECT:\(([^)]+)\)", re.IGNORECASE)
+_CLAUSE_RE = re.compile(r"\b([A-Z][A-Z -]*):(?=\()")
+_TOP_SORT_RE = re.compile(r"^TOP (\d+)\b")
+_DATABASE_PREFIX_RE = re.compile(r"(?<!\.)\[[^\]]+\]\.(?=\[[^\]]+\]\.\[[^\]]+\]\.\[)")
 
 
 class FabricWarehouseQueryPlanParser(QueryPlanParser):
@@ -88,6 +92,7 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
                 kwargs["table_name"] = table
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(args)
+        kwargs.update(self._clause_fields(logical_type, args))
 
         physical_op = self._create_physical_operator(
             operator_str or "Unknown",
@@ -100,6 +105,48 @@ class FabricWarehouseQueryPlanParser(QueryPlanParser):
             physical_operator=physical_op,
             **kwargs,
         )
+
+    @staticmethod
+    def _clauses(args: str) -> list[tuple[str, str]]:
+        clauses: list[tuple[str, str]] = []
+        position = 0
+        while match := _CLAUSE_RE.search(args, position):
+            content = bracket_content(args, match.end())
+            if content is None:
+                raise ValueError(f"Unbalanced {match.group(1)} clause in SHOWPLAN_TEXT output")
+            position = match.end() + len(content) + 2
+            if args.startswith("=(", position) and (other := bracket_content(args, position + 1)) is not None:
+                position += len(other) + 3
+                content = f"{content}={other}"
+            clauses.append((match.group(1), content))
+        return clauses
+
+    @classmethod
+    def _clause_fields(cls, logical_type: LogicalOperatorType, args: str) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        if top := _TOP_SORT_RE.match(args):
+            fields["limit_count"] = int(top.group(1))
+        for name, content in cls._clauses(_DATABASE_PREFIX_RE.sub("", args)):
+            count = content.strip("()")
+            if name == "OBJECT":
+                continue
+            if name == "ORDER BY":
+                fields["sort_keys"] = [sort_key(key) for key in split_top_level(content)]
+            elif name == "GROUP BY" or (name == "HASH" and logical_type == LogicalOperatorType.AGGREGATE):
+                fields["group_by_keys"] = split_top_level(content)
+            elif name == "DEFINE":
+                target = (
+                    "aggregation_functions"
+                    if logical_type == LogicalOperatorType.AGGREGATE
+                    else "projection_expressions"
+                )
+                fields[target] = split_top_level(content)
+            elif name in ("TOP EXPRESSION", "OFFSET EXPRESSION") and count.isdigit():
+                fields["limit_count" if name == "TOP EXPRESSION" else "offset_count"] = int(count)
+            else:
+                target = "join_conditions" if logical_type == LogicalOperatorType.JOIN else "filter_expressions"
+                fields.setdefault(target, []).append(f"{name}:({content})")
+        return fields
 
     @classmethod
     def _map_operator_type(cls, operator: str, args: str) -> LogicalOperatorType:

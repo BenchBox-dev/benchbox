@@ -455,6 +455,7 @@ class TestDatabricksAdapter:
                 "CREATE TABLE table1 (id BIGINT, name STRING);\nCREATE TABLE table2 (id BIGINT, data STRING);"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -2057,6 +2058,7 @@ class TestUnityCatalogNaming:
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"):
             with patch.object(adapter, "_execute_schema_statements", return_value=(1, [])):
+                adapter._get_existing_tables = lambda _connection: []
                 adapter.create_schema(mock_benchmark, conn)
 
         calls = [c.args[0] for c in cursor.execute.call_args_list]
@@ -2082,6 +2084,7 @@ class TestUnityCatalogNaming:
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"):
             with patch.object(adapter, "_execute_schema_statements", return_value=(1, [])):
+                adapter._get_existing_tables = lambda _connection: []
                 adapter.create_schema(mock_benchmark, conn)
 
         calls = [c.args[0] for c in cursor.execute.call_args_list]

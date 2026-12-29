@@ -507,6 +507,7 @@ class TestTrinoAdapter:
         with patch.object(adapter, "translate_sql") as mock_translate:
             mock_translate.return_value = "CREATE TABLE table1 (id INTEGER, name VARCHAR(100));\nCREATE TABLE table2 (id INTEGER, data VARCHAR(255));"
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)

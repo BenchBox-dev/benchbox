@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import functools
+import inspect
 import logging
 import threading
 import uuid
@@ -135,6 +136,24 @@ class _ManifestStreamCapability:
         return capability
 
 
+def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
+    @functools.wraps(create_schema)
+    def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
+        try:
+            self._staging_ownership_claim(benchmark, connection)
+            elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
+        except BaseException:
+            if isinstance(self, PlatformAdapter):
+                self._discard_pending_marker(connection)
+            raise
+        if isinstance(self, PlatformAdapter):
+            self._finish_pending_marker(connection)
+        return elapsed
+
+    wrapper.__dict__["records_staging_ownership"] = True
+    return wrapper
+
+
 class PlatformAdapter(
     ExecutionEngineHook,
     ConnectionLifecycleMixin,
@@ -170,6 +189,48 @@ class PlatformAdapter(
     def effective_config_values(self) -> dict[str, Any]:
         return {}
 
+    @staticmethod
+    def _is_primitive_staging_table(benchmark: Any, name: str) -> bool:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        return isinstance(target, TransactionalBenchmarkBase) and name.lower() in target._STAGING_TABLE_NAMES
+
+    def _record_primitive_script(self, benchmark: Any, connection: Any, script: str, dialect: str) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+        from benchbox.utils.dialect_utils import split_sql_statements
+
+        if isinstance(getattr(benchmark, "_impl", benchmark), TransactionalBenchmarkBase):
+            for statement in split_sql_statements(script, dialect):
+                self._record_primitive_ddl(benchmark, connection, statement)
+
+    def _record_primitive_ddl(self, benchmark: Any, connection: Any, statement: str) -> None:
+        self._record_primitive_table_created(benchmark, connection, self.remember_created_table(statement))
+
+    def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if table_name is not None and self.stores_staging_ownership and isinstance(target, TransactionalBenchmarkBase):
+            wrapped = PlatformAdapterConnection(self._raw_schema_connection(connection), self)
+            target.record_created_staging_table(wrapped, table_name.lower())
+
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if not isinstance(target, TransactionalBenchmarkBase) or self.is_dry_run or self.schema_is_namespace_only:
+            return
+        connection = self._raw_schema_connection(connection)
+        self.claim_database_for_schema(benchmark, connection, commit_marker=False)
+        if not self.stores_staging_ownership:
+            return
+        wrapped = PlatformAdapterConnection(connection, self)
+        dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
+
+        if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):
+            target.require_staging_ownership(wrapped)
+
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
         declared = next(
@@ -177,12 +238,22 @@ class PlatformAdapter(
         )
         if isinstance(declared, classmethod) and not getattr(declared.__func__, "rejects_removed_keywords", False):
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
+        schema = next(
+            (klass.__dict__["create_schema"] for klass in cls.__mro__ if "create_schema" in klass.__dict__), None
+        )
+        if (
+            inspect.isfunction(schema)
+            and not getattr(schema, "__isabstractmethod__", False)
+            and not getattr(schema, "records_staging_ownership", False)
+        ):
+            cls.create_schema = _recording_staging_ownership(schema)
 
     load_file_layout: str | None = None
     load_layout_requested = False
     load_layout_checked = True
     stores_load_layout = True
     schema_is_namespace_only = False
+    stores_staging_ownership = True
 
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)
@@ -1268,13 +1339,15 @@ class PlatformAdapter(
         benchmark_schema_loader = self._benchmark_schema_loader(benchmark)
         data_dir = self._load_directory(benchmark)
 
-        self.write_database_marker(connection)
+        self.write_database_marker(connection, defer=True)
+        self._drop_leftover_records(connection)
         tuned = self.tuning_enabled and effective_tuning_config
         schema_time = self._prepare_tuned_schema(benchmark, connection) if tuned else None
 
         if self.table_mode == "external":
             with loading_from(checked_source):
                 phases = self._register_external_tables(benchmark, connection, schema_time, data_dir)
+            self._finish_pending_marker(connection)
             return (*phases, self._complete_tuned_load(connection) if tuned else False)
 
         quiet_console.print("Creating database schema...")
@@ -1298,6 +1371,7 @@ class PlatformAdapter(
                     execute_verbs=self.ledger_execute_verbs,
                 )
             schema_time = self.create_schema(benchmark, schema_connection)
+        self._finish_pending_marker(connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
         if tuned:

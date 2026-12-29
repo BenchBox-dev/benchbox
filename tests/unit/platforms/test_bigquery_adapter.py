@@ -263,6 +263,7 @@ class TestBigQueryAdapter:
                 "CREATE TABLE table2 (id INT64, data STRING);"
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_client)
 
         assert isinstance(schema_time, float)
@@ -300,6 +301,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -340,6 +342,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -376,6 +379,7 @@ class TestBigQueryAdapter:
 
             adapter = BigQueryAdapter(project_id="test-project", dataset_id="test_dataset")
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert table_stats["TEST_TABLE"] == 100
@@ -416,6 +420,7 @@ class TestBigQueryAdapter:
             )
 
             with patch.object(adapter, "_create_storage_bucket", return_value=mock_bucket):
+                adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
                 table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_client, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -729,6 +734,16 @@ class TestBigQueryAdapter:
         assert result["job_statistics"]["slot_ms"] == 1000
 
         mock_client.query.assert_called_once()
+
+    @patch("benchbox.platforms.bigquery.bigquery")
+    def test_execute_query_preserves_exclusive_create(self, mock_bigquery, dependencies_available):
+        client = Mock()
+        client.query.return_value.result.return_value = []
+        adapter = BigQueryAdapter(project_id="project", dataset_id="dataset")
+
+        adapter.execute_query(client, "CREATE TABLE `TXN_ORDERS` (id INT64)", "create")
+
+        assert client.query.call_args.args[0].startswith("CREATE TABLE `project.dataset.TXN_ORDERS`")
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_execute_query_with_job_config(self, mock_bigquery, dependencies_available):
@@ -1237,6 +1252,7 @@ class TestBigQueryAdapter:
 
             mock_query_job.result.side_effect = [mock_result(), mock_result()]
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, total_time, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, tmpdir)
 
             assert "CUSTOMER" in table_stats
@@ -1287,6 +1303,7 @@ class TestBigQueryAdapter:
             mock_query_job.result.return_value = [(2,)]
             mock_connection.query.return_value = mock_query_job
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, total_time, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, tmpdir)
 
             assert "NATION" in table_stats
@@ -2260,6 +2277,15 @@ class TestBigQueryCreateSemanticsStagingAndManifest:
                         self.tables[table] = []
                 return self._cursor([])
 
+            manifest = re.match(
+                r"^SELECT source_digest, scale, spec_version, created_at FROM (\S+) WHERE benchmark = '([^']*)'",
+                clean,
+                flags=re.IGNORECASE,
+            )
+            if manifest:
+                rows = self.tables.get(_target(manifest[1]), [])
+                return self._cursor([(row[3], row[1], row[2], row[4]) for row in rows if row[0] == manifest[2]])
+
             count = re.match(
                 r"^SELECT\s+COUNT\(\*\)\s+FROM\s+(`?[a-zA-Z0-9_.]+`?)(?:\s+WHERE\s+(.*))?",
                 clean,
@@ -2306,7 +2332,7 @@ class TestBigQueryCreateSemanticsStagingAndManifest:
         conn.execute(create_sql)
 
         last_query = conn.executed_queries[-1]
-        assert "CREATE TABLE IF NOT EXISTS `my-project`.my_ds.UPDATE_OPS_ORDERS" in last_query
+        assert "CREATE TABLE IF NOT EXISTS `my-project`.my_ds.`UPDATE_OPS_ORDERS`" in last_query
         assert "OR REPLACE" not in last_query
 
         assert len(conn.tables[target_table]) == 3
@@ -2988,7 +3014,7 @@ class TestExecuteQuerySqlTransformation:
 
         assert result["status"] == "SUCCESS"
         called_sql = mock_conn.query.call_args[0][0]
-        assert "CREATE OR REPLACE TABLE `proj.ds.UPDATE_OPS_ORDERS`" in called_sql
+        assert "CREATE TABLE `proj.ds.UPDATE_OPS_ORDERS`" in called_sql
 
     @patch("benchbox.platforms.bigquery.bigquery")
     def test_non_backtick_query_qualifies_tables(self, mock_bigquery):
