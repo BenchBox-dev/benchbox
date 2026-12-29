@@ -1,5 +1,6 @@
 import csv
 import json
+from datetime import datetime
 from decimal import Decimal
 
 import benchbox_datagen
@@ -34,6 +35,42 @@ def tlc_unreachable(monkeypatch):
 def _row_count(path):
     with open(path, newline="", encoding="utf-8") as handle:
         return sum(1 for _ in csv.reader(handle)) - 1
+
+
+@pytest.mark.parametrize("in_window", [True, False])
+def test_taxi_daily_summary_keeps_fractional_cents_from_parquet(tmp_path, in_window):
+    import duckdb
+
+    from benchbox.core.nyctaxi.dataframe_queries import get_nyctaxi_query
+    from benchbox.core.nyctaxi.queries import QUERIES
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    path = tmp_path / "trips.parquet"
+    money = pa.decimal128(10, 2)
+    trips = pa.table(
+        {
+            "pickup_datetime": [datetime(2019, 6, 15 if in_window else 16)] * 3,
+            "trip_distance": [1.0, 2.0, 3.0],
+            "total_amount": pa.array([Decimal("10.00"), Decimal("10.01"), None], type=money),
+            "tip_amount": pa.array([Decimal("0.01"), None, Decimal("0.02")], type=money),
+        }
+    )
+    pq.write_table(trips, path)
+    ctx = PandasDataFrameAdapter().create_context()
+    ctx.register_table("trips", pd.read_parquet(path, dtype_backend="pyarrow"))
+    actual = get_nyctaxi_query("Q23").pandas_impl(ctx).iloc[0]
+    sql = QUERIES["single-day-summary"]["sql"].format(start_date="2019-06-15", end_date="2019-06-16")
+    with duckdb.connect() as db:
+        db.read_parquet(str(path)).create_view("trips")
+        expected = db.execute(sql).fetchone()
+    assert actual.trip_count == expected[0]
+    if in_window:
+        assert actual.total_revenue == expected[1] == Decimal("20.01")
+        assert actual.avg_fare == Decimal(str(expected[3])) == Decimal("10.005")
+        assert actual.avg_tip == Decimal(str(expected[4])) == Decimal("0.015")
+    else:
+        assert expected[1] is expected[3] is expected[4] is None
+        assert pd.isna(actual.total_revenue) and pd.isna(actual.avg_fare) and pd.isna(actual.avg_tip)
 
 
 def test_native_parquet_keeps_taxi_cents_in_every_layout(tmp_path):

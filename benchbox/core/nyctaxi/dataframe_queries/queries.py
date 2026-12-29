@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import mean, select as pandas_select, where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -502,13 +502,14 @@ def q23_pandas_impl(ctx: DataFrameContext) -> Any:
     import pandas as pd
 
     trips = _pandas_window(ctx, "Q23", "2019-06-15", "2019-06-16")
+    revenue = trips["total_amount"].sum(min_count=1)
     return pd.DataFrame(
         {
             "trip_count": [len(trips)],
-            "total_revenue": [trips["total_amount"].sum()],
+            "total_revenue": [revenue],
             "avg_distance": [trips["trip_distance"].mean()],
-            "avg_fare": [trips["total_amount"].mean()],
-            "avg_tip": [trips["tip_amount"].mean()],
+            "avg_fare": [mean(trips["total_amount"], total=revenue)],
+            "avg_tip": [mean(trips["tip_amount"])],
             "first_trip": [trips["pickup_datetime"].min()],
             "last_trip": [trips["pickup_datetime"].max()],
         }
