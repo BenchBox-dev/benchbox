@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "After each of these, the first retry succeeds with the right file (tests): killed between the two moves; second move fails and rolls back; killed after install.",
+    "A file whose content or ctime changed independently is still refused (test).",
+    "A failed lock attempt leaves no extra open file handle, and an unreadable journal logs a warning and deletes nothing (tests).",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "description": "## Problem\nA forced NYC Taxi re-download parks the old file, then moves the new one into place. Both moves change ctime, and the pending record compares an identity that includes ctime. If the process dies between the moves, or the second move fails and rolls back, every retry is refused although the old file is intact. Nothing is lost; the user must move the file away by hand.\n\nTwo small faults sit in the same code: a failed POSIX lock attempt keeps its file handle until the caller exits, and an unreadable recovery journal is skipped silently.\n\n## Limits\n- Keep ctime in the previous-file identity. Without it a recycled inode is accepted (Actions run 52387603378).\n- Keep the guard against edits during linking and the hash taken after a move.\n- Not a prerequisite of 0.6.1.",
+  "links": [
+    "benchbox/core/nyctaxi/downloader.py",
+    "benchbox/utils/organized_publication.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T16:29:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a9807d485ee0d13cd3fc366ef53fd350",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
