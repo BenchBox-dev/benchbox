@@ -64704,7 +64704,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Report open review gaps at release readiness and warn on overdue first response"
     },
     "soundness-gaps-closeout-20261022": {
