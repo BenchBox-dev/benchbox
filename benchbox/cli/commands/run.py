@@ -61,6 +61,7 @@ from benchbox.cli.run_platform_resolution import (
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
     _requested_table_codec,
+    _resolve_file_compression,
     _resolve_input_layout,
     _resolve_platform_mode,
     _resolve_table_format_compression,
@@ -468,19 +469,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
-        if s.table_format is None and s.compression is not None:
-            s.table_format = TableFormatConfig()
-        if s.table_format is not None and s.table_format.format == "parquet":
-            s.compression = None
-    if s.compression is not None and s.compression.type == "snappy":
-        s.compression = None
-    comp_config = s.compression or CompressionConfig()
-    s.comp_config = comp_config
-    s.compression_cli_set = s.compression is not None
-    s.no_compression = not comp_config.enabled
-    s.compression_type = comp_config.type
-    s.compression_level = comp_config.level
+    _resolve_file_compression(s)
 
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
