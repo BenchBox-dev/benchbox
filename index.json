@@ -42632,6 +42632,13 @@
       "status": "open",
       "title": "Ensure exception-safe ConversionClock cleanup in all four TPC drivers"
     },
+    "execution-tpc-measurement-boundaries-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix TPC preparation exclusions, TT2 start interval, throughput stream_id, and cursor cleanup"
+    },
     "execution-variant-docs-leftovers-20261014": {
       "claim": null,
       "needs": [],
