@@ -39,7 +39,8 @@ def _has_unary_details(node: LogicalOperator) -> bool:
         case LogicalOperatorType.FILTER:
             return bool(node.filter_expressions)
         case LogicalOperatorType.SORT:
-            return bool(node.sort_keys)
+            bounded = node.physical_operator is not None and node.physical_operator.operator_type.upper() == "TOP_N"
+            return bool(node.sort_keys) and (not bounded or node.limit_count is not None)
         case LogicalOperatorType.LIMIT:
             return node.limit_count is not None
         case _:
@@ -230,9 +231,11 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         children: list[LogicalOperator] = []
         if not isinstance(distributed, dict):
             return children
-        for subplan in distributed.get("Subplans", []):
-            if isinstance(subplan, dict):
-                children.extend(self._worker_plans(subplan.get("PlannedStmt")))
+        subplans = distributed.get("Subplans")
+        if isinstance(subplans, list):
+            for subplan in subplans:
+                if isinstance(subplan, dict):
+                    children.extend(self._worker_plans(subplan.get("PlannedStmt")))
         job = distributed.get("Job")
         if not isinstance(job, dict):
             return children

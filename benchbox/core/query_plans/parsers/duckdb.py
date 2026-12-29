@@ -103,43 +103,36 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             raw_explain_output=explain_output,
         )
 
-    def _find_plan_root_in_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
-        wrapper_names = ("QUERY_PLAN", "RESULT", "RESULT_COLLECTOR", "EXPLAIN", "QUERY", "EXPLAIN_ANALYZE")
+    @staticmethod
+    def _operator_name(node: dict[str, Any]) -> str:
+        name = node.get("operator_name") or node.get("name") or node.get("operator_type") or node.get("type")
+        return name.strip() if isinstance(name, str) else ""
 
-        if "operator" in data and data["operator"]:
-            return self._find_plan_root_in_json(data["operator"][0])
-
-        node_name = data.get("name") or data.get("operator_name") or data.get("operator_type") or data.get("type", "")
-
-        if node_name:
-            name = node_name.upper().strip()
-            if name not in wrapper_names:
-                return data
-            if "children" in data and data["children"]:
-                return self._find_plan_root_in_json(data["children"][0])
-
-        if "children" in data and data["children"]:
-            return self._find_plan_root_in_json(data["children"][0])
-
+    def _find_plan_root_in_json(self, data: Any, *, embedded: bool = False) -> dict[str, Any] | None:
+        wrappers = ("QUERY_PLAN", "RESULT", "RESULT_COLLECTOR", "EXPLAIN", "QUERY", "EXPLAIN_ANALYZE")
+        while isinstance(data, dict):
+            if data.get("operator"):
+                children = data["operator"]
+            else:
+                name = self._operator_name(data)
+                if name and name.upper() not in wrappers:
+                    return data
+                children = data.get("children")
+            if not isinstance(children, list) or not children or (embedded and len(children) != 1):
+                break
+            data = children[0]
         return None
 
     def parse_embedded_plan(self, data: Any, owner: QueryPlanParser) -> LogicalOperator | None:
-        if isinstance(data, list):
-            if len(data) != 1:
-                return None
+        if isinstance(data, list) and len(data) == 1:
             data = data[0]
-        elif isinstance(data, dict) and "latency" in data:
-            data = self._only_child(data)
-        if isinstance(data, dict) and data.get("operator_name") == "EXPLAIN_ANALYZE":
-            data = self._only_child(data)
-        if not isinstance(data, dict) or not (data.get("name") or data.get("operator_name")):
+        root = self._find_plan_root_in_json(data, embedded=True)
+        if root is None:
             return None
-        return self._parse_json_node(data, owner)
-
-    @staticmethod
-    def _only_child(node: dict[str, Any]) -> Any:
-        children = node.get("children")
-        return children[0] if isinstance(children, list) and len(children) == 1 else None
+        try:
+            return self._parse_json_node(root, owner)
+        except ValueError:
+            return None
 
     def _join_fields(self, raw_extra: Any, logical_extra: str, operator_name: str, *, embedded: bool) -> dict[str, Any]:
         fields: dict[str, Any] = {}
@@ -153,25 +146,29 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             fields["join_conditions"] = conditions
         return fields
 
-    def _parse_json_node(self, node: dict[str, Any], owner: QueryPlanParser) -> LogicalOperator:
-        raw_name = (
-            node.get("operator_name") or node.get("name") or node.get("operator_type") or node.get("type", "UNKNOWN")
-        )
-        operator_name = raw_name.strip()
-        operator_type = self._harmonize_duckdb_operator(operator_name)
-
-        children = []
-        for child_node in node.get("children", []):
-            children.append(self._parse_json_node(child_node, owner))
-
-        raw_extra = node.get("extra_info", "")
+    @staticmethod
+    def _json_extra(raw_extra: Any, *, embedded: bool) -> tuple[str, str]:
         if isinstance(raw_extra, dict):
             extra_info = json.dumps(raw_extra)
+            if embedded:
+                return extra_info, ""
             stripped_extra = strip_estimate_keys(raw_extra)
-            logical_extra = json.dumps(stripped_extra) if stripped_extra else ""
-        else:
-            extra_info = raw_extra
-            logical_extra = strip_estimates(raw_extra)
+            return extra_info, json.dumps(stripped_extra) if stripped_extra else ""
+        if not isinstance(raw_extra, str):
+            raise ValueError("Invalid DuckDB operator metadata")
+        return raw_extra, "" if embedded else strip_estimates(raw_extra)
+
+    def _parse_json_node(self, node: dict[str, Any], owner: QueryPlanParser) -> LogicalOperator:
+        if not isinstance(node, dict):
+            raise ValueError("Invalid DuckDB operator")
+        operator_name = self._operator_name(node) or "UNKNOWN"
+        operator_type = self._harmonize_duckdb_operator(operator_name)
+        child_nodes = node.get("children", [])
+        if not isinstance(child_nodes, list):
+            raise ValueError("Invalid DuckDB operator children")
+        children = [self._parse_json_node(child, owner) for child in child_nodes]
+        raw_extra = node.get("extra_info", "")
+        extra_info, logical_extra = self._json_extra(raw_extra, embedded=owner is not self)
 
         _timing = node.get("timing")
         _cardinality = node.get("cardinality")
@@ -181,7 +178,7 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             _cardinality = node.get("intermediate_rows")
         kwargs: dict[str, Any] = {}
         if operator_type == LogicalOperatorType.SCAN:
-            kwargs = self._scan_fields(raw_extra, extra_info)
+            kwargs = self._scan_fields(raw_extra, extra_info, embedded=owner is not self)
         elif operator_type == LogicalOperatorType.FILTER:
             filters = self._declared_expressions(raw_extra, logical_extra, "Expression")
             if filters:
@@ -217,11 +214,11 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             **kwargs,
         )
 
-    def _scan_fields(self, raw_extra: Any, extra_info: str) -> dict[str, Any]:
+    def _scan_fields(self, raw_extra: Any, extra_info: str, *, embedded: bool) -> dict[str, Any]:
         fields: dict[str, Any] = {}
         table_name = self._extract_table_from_extra_info(extra_info)
         if table_name:
-            fields["table_name"] = table_name.rsplit(".", 1)[-1].strip('"')
+            fields["table_name"] = table_name if embedded else table_name.rsplit(".", 1)[-1].strip('"')
         if isinstance(raw_extra, dict):
             filters = self._declared_list(raw_extra.get("Filters"))
             if filters:
@@ -311,10 +308,9 @@ class DuckDBQueryPlanParser(QueryPlanParser):
     @staticmethod
     def _declared_int(raw_extra: Any, key: str) -> int | None:
         declared = raw_extra.get(key) if isinstance(raw_extra, dict) else None
-        try:
-            return int(declared) if declared is not None else None
-        except (TypeError, ValueError):
-            return None
+        if isinstance(declared, str) and declared.strip().isascii() and declared.strip().isdigit():
+            return int(declared)
+        return declared if type(declared) is int and declared >= 0 else None
 
     def _extract_table_from_extra_info(self, extra_info: str) -> str | None:
         if not extra_info:
@@ -323,7 +319,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             try:
                 parsed = json.loads(extra_info)
                 if isinstance(parsed, dict) and "Table" in parsed:
-                    return str(parsed["Table"])
+                    table = parsed["Table"]
+                    return table.strip() if isinstance(table, str) else None
             except (json.JSONDecodeError, TypeError):
                 pass
         lines = extra_info.strip().split("\n")
