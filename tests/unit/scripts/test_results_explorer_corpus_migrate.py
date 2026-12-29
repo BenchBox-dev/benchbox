@@ -603,6 +603,57 @@ def test_existing_manifest_refuses_companion_only_changes(tmp_path: Path) -> Non
     assert {path: path.read_bytes() for path in before} == before
 
 
+@pytest.mark.parametrize("attested", [False, True])
+def test_unchanged_legacy_plan_preserves_bytes_with_or_without_attestation(tmp_path: Path, attested: bool) -> None:
+    primary, _, manifest = _write_fixture(tmp_path)
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "first.manifest.json")
+    plans = primary.with_suffix(".plans.json")
+    tree = {"operator_id": "1", "operator_type": "Scan", "children": [], "filter_expressions": []}
+    plans.write_bytes(canonical_json_bytes({"queries": {"q1": {"plan": {"logical_root": tree}}}}))
+    if attested:
+        _bind_source(primary, manifest, plans)
+        data = json.loads(manifest.read_bytes())
+        data["sql_translator_version"] = {
+            "version": "1.2.3",
+            "fork_sha": "a" * 40,
+            "upstream_sha": "b" * 40,
+            "wheel_sha256": "c" * 64,
+            "evidence": "Reconciled wheel table.",
+        }
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+    else:
+        manifest.unlink()
+    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    result = migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "first.manifest.json")
+    assert result["summary"]["companion_changes"] == result["summary"]["manifest_changes"] == 0
+    assert {p: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_corpus_ledgers_remain_separate_from_submission_manifests(tmp_path: Path, write: bool) -> None:
+    primary, _, _ = _write_fixture(tmp_path)
+    ledgers = {}
+    for field in ("attestation", "reason"):
+        path = tmp_path / f"archive-{field}.manifest.json"
+        ledgers[path] = canonical_json_bytes({field: "CPU identity", "bundles": [primary.name], "totals": {"count": 1}})
+        path.write_bytes(ledgers[path])
+    result = migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert len(result["bundles"]) == 1
+    assert result["summary"]["changed_bundles"] == 1
+    assert all(path.read_bytes() == expected for path, expected in ledgers.items())
+
+
+@pytest.mark.parametrize("binding", [{"bundle_file": "missing.json"}, {"bundle_hash": "bad"}, {"companion_hashes": {}}])
+def test_ledger_fields_cannot_hide_unbound_submission_files(tmp_path: Path, binding: dict) -> None:
+    primary, _, _ = _write_fixture(tmp_path)
+    original = primary.read_bytes()
+    ledger = {"bundles": [], "totals": {}, "attestation": "CPU identity"}
+    (tmp_path / "other.manifest.json").write_bytes(canonical_json_bytes(ledger | binding))
+    with pytest.raises(ValueError, match="does not cover"):
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert primary.read_bytes() == original
+
+
 def test_companion_hash_uses_sanitized_bytes_in_dry_run(tmp_path: Path) -> None:
     bundle, companion, manifest = _write_fixture(tmp_path)
     result = migrate(bundles_dir=tmp_path, write=False, manifest_path=tmp_path / "migration.json")

@@ -26,8 +26,11 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.core.results.query_normalizer import normalize_query_id
+from benchbox.core.results.schema_policy import unique_result_fields
 from benchbox.validation.bundle import (
+    SQL_TRANSLATOR_VERSION_KEY,
     _find_manifest_path,
+    attested_translator_version,
     find_public_path_leaks,
     is_primary_bundle_file,
     unanonymized_plans_findings,
@@ -79,7 +82,7 @@ def _queue_write(path: Path, payload: bytes, pending_writes: list[tuple[Path, by
 
 def _load_json(path: Path) -> tuple[Any, bytes]:
     raw = path.read_bytes()
-    return json.loads(raw), raw
+    return json.loads(raw, object_pairs_hook=unique_result_fields), raw
 
 
 def _failed_queries(errors: Any) -> int | None:
@@ -212,6 +215,18 @@ def _archive_inputs(directory: Path) -> list[tuple[Path, dict[str, Path]]]:
     return bundles
 
 
+def _is_archive_ledger(manifest: dict[str, Any]) -> bool:
+    if any(key in manifest for key in ("bundle_file", "bundle_hash", "companion_hashes")):
+        return False
+    if manifest.get("migration") == MIGRATION:
+        return True
+    return (
+        isinstance(manifest.get("bundles"), list)
+        and isinstance(manifest.get("totals"), dict)
+        and any(isinstance(manifest.get(key), str) and manifest[key].strip() for key in ("attestation", "reason"))
+    )
+
+
 def _check_archive_bindings(files: dict[str, Path]) -> None:
     for name, path in files.items():
         suffix = next((item for item in COMPANION_SUFFIXES if name.endswith(item)), None)
@@ -221,7 +236,7 @@ def _check_archive_bindings(files: dict[str, Path]) -> None:
             manifest, _ = _load_json(path)
             if not isinstance(manifest, dict):
                 raise ValueError(f"expected a manifest object: {path.name}")
-            if manifest.get("migration") == MIGRATION and "bundle_file" not in manifest:
+            if name != "submission-manifest.json" and _is_archive_ledger(manifest):
                 continue
             filename = manifest.get("bundle_file")
             primary = files.get(filename.lower()) if isinstance(filename, str) else None
@@ -261,6 +276,9 @@ def _sanitize_manifest(
     for key, value in payload.items():
         if key in STRUCTURAL_MANIFEST_KEYS:
             sanitized[key] = value
+            continue
+        if key == SQL_TRANSLATOR_VERSION_KEY:
+            sanitized[key] = attested_translator_version(payload)
             continue
         walked = manager.anonymize_result_payload({key: value})
         if key in walked:
@@ -342,7 +360,11 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         for companion in _companion_paths(bundle_path, files):
             companion_data, companion_raw = _load_json(companion)
             public_companion = _public_companion_payload(companion, companion_data, manager, public_data)
-            public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
+            public_companion_raw = (
+                companion_raw
+                if companion.name.endswith(".plans.json") and public_companion == companion_data
+                else canonical_companion_bytes(companion.name, public_companion)
+            )
             original_hashes[companion.name] = _sha256(companion_raw)
             if companion_raw == public_companion_raw:
                 companion_new_hashes[companion.name] = original_hashes[companion.name]
@@ -367,7 +389,9 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
             verify_source_hashes(manifest_data, primary_hash, original_hashes)
             public_manifest = _sanitize_manifest(manifest_data, manager, companion_new_hashes)
             public_manifest["bundle_hash"] = public_hash
-            public_manifest_raw = canonical_json_bytes(public_manifest)
+            public_manifest_raw = (
+                manifest_raw if public_manifest == manifest_data else canonical_json_bytes(public_manifest)
+            )
             if manifest_raw != public_manifest_raw:
                 manifest_change = {
                     "file": manifest.name,
