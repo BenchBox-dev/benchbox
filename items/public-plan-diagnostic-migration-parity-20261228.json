@@ -308,6 +308,15 @@
       "op": "release",
       "op_id": "8312b6db8d0844ec80b9623d90f05e0f",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T14:26:32Z",
+      "client": "omp-coding-agent",
+      "generation": "6084da6813f043d78f5e16f2dabe8a55",
+      "op": "take",
+      "op_id": "51ff11e3d261471781214d6f36253bd1",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
 }
