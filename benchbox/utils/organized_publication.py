@@ -293,7 +293,10 @@ def _publish_conversion(
         target = directory / name
         if target.is_symlink() or target.resolve() != directory.resolve() / name:
             raise _unowned_file_error(target)
-        if target.exists() and (name not in files or not _unchanged(target, stamps.get(name))):
+        if name in files:
+            if not _unchanged(target, stamps[name]):
+                raise _unowned_file_error(target)
+        elif target.exists():
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
     if not directory.exists():
@@ -307,16 +310,21 @@ def _publish_conversion(
     def publish_receipt(name: str, payload: dict[str, Any]) -> None:
         nonlocal receipt
         source = publish_json(work.parent / name, payload)
+        staged = _stamp(source)
         if receipt is None:
             _install_member(source, record)
         else:
-            _retire_members(directory, {record.name: receipt}, replacement=(source, file_sha256(source)))
-        receipt = _stamp(record)
+            _retire_members(directory, {record.name: receipt}, replacement=(source, staged[-1]))
+        if record.is_symlink() or not source.samefile(record) or not _matches_moved(record, staged):
+            raise _unowned_file_error(record)
+        receipt = (*_identity(source), staged[-1])
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
         target = directory / name
         if files.get(name) == incoming[name]:
+            if not _unchanged(target, stamps[name]) or (os.name == "nt" and file_sha256(target) != incoming[name]):
+                raise _unowned_file_error(target)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if name in files:
@@ -521,6 +529,14 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
             raise _unowned_file_error(path, unlisted=name not in owned)
 
 
+def _independent_members(output_dir: Path, table: str) -> set[str]:
+    members = _unreplaced_table_paths(output_dir).get(table, set())
+    manifest = _read_json(output_dir / MANIFEST_FILENAME)
+    entries = get_table_files(manifest, table, "parquet")
+    members.update(entry["path"] for entry in entries if not entry.get("is_directory"))
+    return members
+
+
 def _remove_stale(
     output_dir: Path,
     table: str,
@@ -558,7 +574,7 @@ def _remove_stale(
                 if records is None:
                     raise _unowned_file_error(output_dir / SUPERSEDED_TABLES_FILENAME)
                 publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**records, **deferred})
-        independent = _unreplaced_table_paths(output_dir).get(table, set()) if formats and stale - {table} else set()
+        independent = _independent_members(output_dir, table) if formats and stale - {table} else set()
         for name in stale:
             if name == table:
                 continue
@@ -737,8 +753,7 @@ class GenerationLeases:
                 if _interrupted(folder):
                     self.close()
                     raise DatagenBackendError(f"Interrupted conversion in {folder}. Retry conversion before loading.")
-                direct_iceberg = not creating and locks is self._locks and relative.parts[1] == "iceberg"
-                if direct_iceberg or (folder / _CONVERSION_RECORDS["iceberg"]).is_file():
+                if not creating and _has_iceberg_metadata(folder):
                     from benchbox.utils.native_datagen import is_table_location
 
                     if not is_table_location("iceberg", folder):
@@ -783,6 +798,22 @@ def _local_paths(value: Any) -> Iterator[Path]:
         yield Path(value).resolve()
 
 
+def _has_iceberg_metadata(folder: Path) -> bool:
+    from benchbox.utils.iceberg_layout import is_iceberg_directory
+
+    return (folder / _CONVERSION_RECORDS["iceberg"]).is_file() or is_iceberg_directory(folder)
+
+
+def _external_table_root(folder: Path) -> bool:
+    return (
+        (folder / "_delta_log").is_dir()
+        or (folder / ".benchbox-commits").is_dir()
+        or _has_iceberg_metadata(folder)
+        or (folder / _CONVERSION_RECORDS["delta"]).is_file()
+        or _interrupted(folder)
+    )
+
+
 def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
     folders: dict[Path, Path] = {}
     for path in _local_paths(tables):
@@ -792,7 +823,7 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
                 break
         else:
             for directory in (path, *path.parents):
-                if _interrupted(directory) or any((directory / receipt).is_file() for receipt in _OPEN_TABLE_RECEIPTS):
+                if _external_table_root(directory):
                     folders[directory] = directory.parent
                     break
     if folders:

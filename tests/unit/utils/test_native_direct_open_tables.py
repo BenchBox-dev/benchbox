@@ -966,13 +966,14 @@ def test_copied_iceberg_cannot_rely_on_the_original_snapshot(tmp_path: Path) -> 
     assert _read(source / "customer", "iceberg").num_rows == 300
 
 
-def test_copied_direct_iceberg_refuses_external_reader(tmp_path: Path) -> None:
+@pytest.mark.parametrize("renamed", [False, True])
+def test_copied_direct_iceberg_refuses_external_reader(tmp_path: Path, renamed: bool) -> None:
     from benchbox.utils.organized_publication import hold_external_generations
 
     config = _config("ssb", "iceberg")
     _generate(config, tmp_path)
     folder = next(iter(_current(tmp_path, "iceberg")))
-    copy = tmp_path / "copy" / folder.relative_to(tmp_path)
+    copy = tmp_path / "renamed" if renamed else tmp_path / "copy" / folder.relative_to(tmp_path)
     shutil.copytree(folder, copy)
     reader = _benchmark(config, tmp_path / "other")
     with pytest.raises(DatagenBackendError, match="outside"):
@@ -980,9 +981,9 @@ def test_copied_direct_iceberg_refuses_external_reader(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("previous", ["delta", "iceberg"])
-@pytest.mark.parametrize("switch_again", [False, True])
+@pytest.mark.parametrize("switch_again", ["none", "runner", "direct"])
 def test_retired_conversion_can_share_a_partitioned_table_root(
-    tmp_path: Path, previous: str, switch_again: bool
+    tmp_path: Path, previous: str, switch_again: str
 ) -> None:
     from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
 
@@ -996,16 +997,19 @@ def test_retired_conversion_can_share_a_partitioned_table_root(
     assert _read(tmp_path / "region", previous).num_rows == 5
     paths = [tmp_path / entry["path"] for entry in _manifest(tmp_path)["tables"]["region"]["formats"]["parquet"]]
     assert paths and all((tmp_path / "region") in path.parents for path in paths)
-    if switch_again:
-        _generate(config, tmp_path)
+    if switch_again != "none":
+        if switch_again == "runner":
+            _generate(config, tmp_path)
+        else:
+            _benchmark(_config("tpch", "delta"), tmp_path).generate_data()
         assert not any(path.exists() for path in paths)
         assert _read(tmp_path / "region", previous).num_rows == 5
     reader._generation_leases.close()
     remove_superseded_tables(tmp_path)
     assert not (tmp_path / "region" / f".benchbox-{previous}.json").exists()
-    if switch_again:
+    if switch_again == "runner":
         assert not _generate(config, tmp_path)[0]
-    else:
+    elif switch_again == "none":
         assert all(path.is_file() for path in paths)
         assert not _generate(organized, tmp_path)[0]
 
@@ -1163,6 +1167,46 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert foreign.is_dir()
     assert set(directory.rglob("*.parquet")) == {directory / "key=new" / "part.parquet"}
     assert hashes[directory / "key=old" / "part.parquet"] == 1
+
+
+def test_keep_substituted_receipt_after_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "orders"
+    with publication.converting_table(folder, "parquet") as (work, _):
+        (work / "month.parquet").write_bytes(b"old")
+    receipt = folder / ".benchbox-parquet.json"
+    install = publication._install_member
+
+    def substitute(source: Path, target: Path, **kwargs: Any) -> None:
+        install(source, target, **kwargs)
+        if target.name == receipt.name:
+            alternate = tmp_path / "alternate"
+            alternate.write_bytes(b"user content")
+            alternate.replace(receipt)
+
+    monkeypatch.setattr(publication, "_install_member", substitute)
+    with pytest.raises(DatagenBackendError), publication.converting_table(folder, "parquet") as (work, _):
+        (work / "month.parquet").write_bytes(b"new")
+    assert receipt.read_bytes() == b"user content"
+    assert (folder / "month.parquet").read_bytes() == b"old"
+
+
+def test_missing_identical_member_does_not_retire_others(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import converting_table
+
+    folder = tmp_path / "orders"
+    with converting_table(folder, "parquet") as (work, _):
+        (work / "jan.parquet").write_bytes(b"reused")
+        (work / "feb.parquet").write_bytes(b"retained")
+    with pytest.raises(DatagenBackendError), converting_table(folder, "parquet") as (work, _):
+        (work / "jan.parquet").write_bytes(b"reused")
+        (folder / "jan.parquet").unlink()
+    assert (folder / "feb.parquet").read_bytes() == b"retained"
+    with converting_table(folder, "parquet") as (work, _):
+        (work / "jan.parquet").write_bytes(b"reused")
+    assert (folder / "jan.parquet").read_bytes() == b"reused"
+    assert not (folder / "feb.parquet").exists()
 
 
 @pytest.mark.parametrize("operation", ["stale", "deferred", "replace"])
