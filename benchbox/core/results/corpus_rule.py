@@ -1248,31 +1248,6 @@ def _digest_refusal_last(problems: list[str], scale: float | None, rule: Mapping
     return (*others, TPCDI_DIGEST_NOT_ACCEPTED)
 
 
-def tpcdi_velox_problems(platform: Mapping[str, Any]) -> tuple[str, ...]:
-    if _platform_key(platform.get("name")) != "velox":
-        return ()
-    engine = _mapping(platform.get("execution_engine"))
-    share = _mapping(engine.get("observed_native_share"))
-    problem = ("A Velox TPC-DI result must record the share of operators and native Delta scans for ETL and audit.",)
-    if engine.get("observed_source") != "runtime_state" or engine.get("observed") not in ("mixed", "velox"):
-        return problem
-    native = spark = 0
-    for phase in ("etl", "audit"):
-        fraction = _number(share.get(phase))
-        if fraction is None or not 0 <= fraction <= 1:
-            return problem
-        scans, fallback = share.get(f"{phase}_native_delta_scans"), share.get(f"{phase}_spark_scans")
-        if type(scans) is not int or type(fallback) is not int or min(scans, fallback) < 0:
-            return problem
-        if phase == "etl" and (scans == 0 or fraction == 0 or scans < 9 * fallback):
-            return problem
-        native += scans
-        spark += fallback
-    if native < 9 * spark or _number(share.get("table_scans")) != round(native / (native + spark), 4):
-        return problem
-    return ()
-
-
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
     if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":
@@ -1294,7 +1269,6 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
         problems.append(version_problem)
     rule = rule_data if rule_data is not None else load_data()
     platform = _mapping(data.get("platform")).get("name")
-    problems.extend(tpcdi_velox_problems(_mapping(data.get("platform"))))
     mode = tpcdi_execution_mode(data)
     problems.extend(_tpcdi_provenance_problems(block, rule, platform, version, mode))
     audit = _mapping(block.get("audit"))

@@ -3,10 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from benchbox.core.results import corpus_rule
 from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.platforms import velox_native_share as share
-from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
+from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence, tpcdi_velox_problems
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
 
@@ -113,7 +112,7 @@ def test_execution_deadline_fails_closed(settled, monkeypatch):
 def test_remote_reader_stops_only_its_own_connect_session(monkeypatch, fail_setup):
     from unittest.mock import MagicMock
 
-    pytest.importorskip("pyspark.sql.connect.session")
+    pytest.importorskip("grpc")
     from benchbox.platforms import velox_tpcdi
 
     spark = MagicMock()
@@ -170,7 +169,7 @@ def test_a_spark_ui_that_does_not_show_this_run_is_not_measured(settled):
 
 
 def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monkeypatch):
-    pytest.importorskip("pyspark.sql.connect.session")
+    pytest.importorskip("grpc")
     from benchbox.platforms.pyspark_tpcdi import PySparkTPCDIHooks
     from benchbox.platforms.velox_tpcdi import VeloxTPCDIHooks
 
@@ -202,7 +201,7 @@ def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monke
         "audit_spark_scans": 0,
         "table_scans": 1.0,
     }
-    assert not corpus_rule.tpcdi_velox_problems({"name": "velox", "execution_engine": engine})
+    assert not tpcdi_velox_problems({"name": "velox", "execution_engine": engine})
 
 
 def test_two_results_that_differ_only_in_the_native_share_are_the_same_configuration():

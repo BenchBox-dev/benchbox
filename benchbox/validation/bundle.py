@@ -1419,10 +1419,36 @@ def _validate_required_timing_fields(data: dict, version: Any, vr: ValidationRes
         vr.error(problem)
 
 
+def tpcdi_velox_problems(platform: Any) -> tuple[str, ...]:
+    platform = _corpus_rule._mapping(platform)
+    if _corpus_rule._platform_key(platform.get("name")) != "velox":
+        return ()
+    engine = _corpus_rule._mapping(platform.get("execution_engine"))
+    share = _corpus_rule._mapping(engine.get("observed_native_share"))
+    problem = ("A Velox TPC-DI result must record the share of operators and native Delta scans for ETL and audit.",)
+    if engine.get("observed_source") != "runtime_state" or engine.get("observed") not in ("mixed", "velox"):
+        return problem
+    native = spark = 0
+    for phase in ("etl", "audit"):
+        fraction = _corpus_rule._number(share.get(phase))
+        if fraction is None or not 0 <= fraction <= 1:
+            return problem
+        scans, fallback = share.get(f"{phase}_native_delta_scans"), share.get(f"{phase}_spark_scans")
+        if type(scans) is not int or type(fallback) is not int or min(scans, fallback) < 0:
+            return problem
+        if phase == "etl" and (scans == 0 or fraction == 0 or scans < 9 * fallback):
+            return problem
+        native += scans
+        spark += fallback
+    if native < 9 * spark or _corpus_rule._number(share.get("table_scans")) != round(native / (native + spark), 4):
+        return problem
+    return ()
+
+
 def _validate_tpcdi_evidence(data: dict[str, Any], vr: ValidationResult) -> None:
     if not _corpus_rule.carries_tpcdi_evidence(data.get("benchmark")):
         return
-    for problem in _corpus_rule.tpcdi_evidence_problems(data):
+    for problem in (*_corpus_rule.tpcdi_evidence_problems(data), *tpcdi_velox_problems(data.get("platform"))):
         vr.error(problem)
     if not _corpus_rule.tpcdi_open():
         vr.error(_corpus_rule.TPCDI_BUNDLE_REFUSAL)
