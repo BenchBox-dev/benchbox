@@ -18,7 +18,7 @@ def assert_sales_totals(adapter, connection, series, obt):
         if isinstance(benchmark, TPCDSOBTBenchmark):
             sql = benchmark.translate_query_text(statement, target, query_id=query_id)
         else:
-            sql = benchmark.translate_query_text(statement, "netezza", target)
+            sql = benchmark.translate_query_text(statement, "netezza", target, query_id=query_id)
             sql = benchmark._apply_target_dialect_overrides(query_id, sql, target)
         result = adapter.execute_query(connection, sql, str(query_id), validate_row_count=False)
         assert result["status"] == "SUCCESS", result.get("error")
