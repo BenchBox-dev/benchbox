@@ -1,7 +1,7 @@
 {
   "acceptance": [
     "AthenaAdapter.execute_query and SnowparkConnectAdapter.execute_query return dictionaries that pass strict QueryExecution normalization in _create_standard_execution_phase without weakening LEGACY_QUERY_FIELDS validation.",
-    "Athena retains nested resource_usage evidence (bytes scanned and execution ID) without emitting unregistered top-level legacy keys.",
+    "Athena preserves scan bytes and cost in supported nested resource_usage evidence and preserves statement identity through approved timing or resource fields without emitting arbitrary top-level legacy keys.",
     "SnowparkConnectAdapter executes row-count validation when validate_row_count is enabled rather than recording an unused validation_enabled flag.",
     "FabricWarehouseAdapter.execute_query accepts benchmark_type, scale_factor, and validate_row_count and executes through _execute_single_query without raising TypeError."
   ],
@@ -14,6 +14,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000003",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:24:26Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000104",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
