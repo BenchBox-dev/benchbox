@@ -94,6 +94,15 @@
       "op": "update",
       "op_id": "e057b1fb8a784173bcedc29b19f8aeae",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T02:27:22Z",
+      "client": "omp-coding-agent",
+      "generation": "7eda818ef78e4d13ba408f9b81e87716",
+      "op": "release",
+      "op_id": "8691ae8a8bc243ac895c7a569c47f419",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
 }

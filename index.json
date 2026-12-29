@@ -70318,18 +70318,13 @@
       "title": "TPC-DI: support SQLite in SQL mode"
     },
     "tpcdi-platform-velox-20261223": {
-      "claim": {
-        "expires_at": "2026-12-30T02:17:03Z",
-        "generation": "7eda818ef78e4d13ba408f9b81e87716",
-        "renewals": 0,
-        "worker": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-admit-pyspark-sql-20261228",
         "velox-gluten-ansi-mode-fallback-20261023"
       ],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "TPC-DI: support Velox (Gluten on Spark) in SQL mode"
     },
     "tpcdi-platforms-1-closeout-20261211": {
