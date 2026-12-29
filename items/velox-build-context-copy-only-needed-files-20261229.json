@@ -15,6 +15,15 @@
       "op": "create",
       "op_id": "61acecc0b3fd45529b88fe49935e5d76",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-7adf4c759fde43218aad8d92db0e1720",
+      "at": "2026-12-29T21:02:20Z",
+      "client": "reconcile",
+      "generation": "1e884ede706e472594eef7cc0733576a",
+      "op": "take",
+      "op_id": "97211df3d959402bace8f1f39ca2abc0",
+      "session_id": "4d14ff363cb44acebb4026b06cb67b2a"
     }
   ]
 }
