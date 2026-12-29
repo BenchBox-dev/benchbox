@@ -145,28 +145,32 @@ jobs:
 
 
           def requirement_name(requirement):
-              return re.match(r"[A-Za-z0-9._-]+", requirement.strip())[0].lower().replace("_", "-").replace(".", "-")
+              return re.sub(r"[-_.]+", "-", re.match(r"[A-Za-z0-9._-]+", requirement.strip())[0]).lower()
 
 
           def requirements(document):
               project = document.get("project", {})
+              uv = document.get("tool", {}).get("uv", {})
               groups = {
                   "project": project.get("dependencies", []),
                   **{f"extra:{k}": v for k, v in project.get("optional-dependencies", {}).items()},
                   **{f"group:{k}": v for k, v in document.get("dependency-groups", {}).items()},
+                  **{f"uv:{k}": v for k, v in uv.items() if k.endswith("-dependencies") and isinstance(v, list)},
               }
               pins = {}
               for group, items in groups.items():
                   for item in items:
                       if isinstance(item, str):
-                          pins.setdefault(requirement_name(item), set()).add((group, item))
+                          pins.setdefault(requirement_name(item), {}).setdefault(group, set()).add(item)
+              for name, source in uv.get("sources", {}).items():
+                  pins.setdefault(requirement_name(name), {})["uv:sources"] = source
               return pins
 
 
           def locked(document):
               packages = {}
               for package in document.get("package", []):
-                  packages.setdefault(package["name"], []).append(package)
+                  packages.setdefault(requirement_name(package["name"]), []).append(package)
               return packages
 
 
