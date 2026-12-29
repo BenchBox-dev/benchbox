@@ -37100,9 +37100,9 @@
     },
     "databricks-upload-reuse-sdk-20261226": {
       "claim": {
-        "expires_at": "2026-12-30T13:54:29Z",
-        "generation": "bdb4e1df8928449f9613de11f5c0bcbf",
-        "renewals": 0,
+        "expires_at": "2026-12-30T23:03:43Z",
+        "generation": "57fca3fc66744203be54e6d71d843056",
+        "renewals": 1,
         "worker": "external-tables-databricks"
       },
       "needs": [],
