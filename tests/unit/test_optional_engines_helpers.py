@@ -319,6 +319,26 @@ def test_spark_fixture_restores_environment_on_skip_or_failure(monkeypatch, fail
     assert "PYSPARK_PYTHON" not in os.environ
 
 
+def test_spark_module_kills_a_gateway_that_does_not_exit(monkeypatch):
+    from benchbox.platforms.pyspark import SparkSessionManager
+
+    context = types.SimpleNamespace(_gateway=None, _jvm=None, _lock=threading.Lock())
+    monkeypatch.setitem(sys.modules, "pyspark", types.SimpleNamespace(SparkContext=context))
+    monkeypatch.setattr(SparkSessionManager, "close", lambda: None)
+    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.PIPE) as proc:
+        wait = proc.wait
+        monkeypatch.setattr(proc, "wait", lambda timeout=None: wait(timeout and 0.01))
+        fixture = local_spark_gateway.__wrapped__()
+        next(fixture)
+        context._gateway = types.SimpleNamespace(proc=proc, shutdown=lambda: None)
+        try:
+            with pytest.raises(subprocess.TimeoutExpired):
+                next(fixture)
+            assert proc.returncode is not None
+        finally:
+            proc.kill()
+
+
 @pytest.mark.parametrize("ownership", ["local", "preexisting", "external"])
 def test_spark_module_releases_only_its_own_gateway(monkeypatch, ownership):
     from benchbox.platforms.pyspark import SparkSessionManager

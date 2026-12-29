@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 from collections.abc import Generator
@@ -70,7 +71,12 @@ def local_spark_gateway() -> Generator[None, None, None]:
                 context._gateway = context._jvm = None
         gateway.shutdown()
         gateway.proc.stdin.close()
-        gateway.proc.wait(timeout=15)
+        try:
+            gateway.proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            gateway.proc.kill()
+            gateway.proc.wait()
+            raise
 
 
 @pytest.fixture
