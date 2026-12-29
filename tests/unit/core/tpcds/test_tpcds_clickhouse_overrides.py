@@ -4,6 +4,8 @@ import re
 
 import pytest
 
+from tests.utilities.optional_engines import require_chdb
+
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
@@ -139,7 +141,7 @@ def test_clickhouse_q66_qualifies_alias_shadowed_columns_across_seeds():
 
 @pytest.mark.parametrize("obt", [False, True])
 def test_clickhouse_preserves_decimal_sales_totals(tmp_path, obt):
-    pytest.importorskip("chdb")
+    require_chdb()
     from benchbox.platforms.clickhouse import ClickHouseAdapter
     from tests.integration.platforms.sales_totals import assert_sales_totals
 
