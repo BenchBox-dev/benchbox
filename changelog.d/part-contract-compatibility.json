@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "You can verify an existing dataset after a generator patch upgrade when the output contract covers both versions and the part boundaries match. Repairing a part still requires the original writer."
+    }
+  ]
+}

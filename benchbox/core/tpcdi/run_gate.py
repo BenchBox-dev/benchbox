@@ -111,6 +111,13 @@ def platform_refusal(platform: str, mode: str | None = None) -> str | None:
     if execution_mode in supported:
         return None
     if not supported:
+        from benchbox.core.tpcdi.scope_table import repeated_engine
+
+        if engine := repeated_engine(key):
+            return (
+                f"TPC-DI on {key} is not supported: a run would only repeat plain {engine}, because the {key} "
+                f"extension does none of the TPC-DI work. {engine} is the supported engine for this workload."
+            )
         return TPCDI_PLATFORM_REFUSAL
     selectors = " or ".join(
         f"--platform {mode_selector(key, candidate) or f'{key} --mode {candidate}'}" for candidate in supported

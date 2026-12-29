@@ -129,6 +129,7 @@ def _clickhouse(scheme):
         from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 
         adapter = ClickHouseCloudAdapter(host="h", password="p", **{_STAGING[scheme]: f"{scheme}://stage/bench/"})
+        adapter.table_mode = "external"
         storage = SimpleNamespace(Client=lambda: store)
         modules = {
             "boto3": SimpleNamespace(client=lambda *_, **__: store),

@@ -32,6 +32,7 @@ def _trino_release_number(version: Any) -> int | None:
 
 
 class TrinoAdapter(PrestoTrinoAdapterBase):
+    marks_server_database = True
     physical_identifier_case = "lower"
 
     plan_capture_phase_eligible = True
@@ -135,18 +136,14 @@ class TrinoAdapter(PrestoTrinoAdapterBase):
         return params
 
     def drop_database(self, **connection_config) -> None:
-        schema = connection_config.get("schema", self.schema)
-        catalog = connection_config.get("catalog", self.catalog)
+        catalog, schema = self._drop_target(connection_config)
 
-        if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
-            raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
-
-        if not self.check_server_database_exists(schema=schema, catalog=catalog):
+        if not self.check_server_database_exists(**{**connection_config, "schema": schema, "catalog": catalog}):
             self.log_verbose(f"Schema {catalog}.{schema} does not exist - nothing to drop")
             return
 
         try:
-            params = self._get_connection_params()
+            params = self._get_connection_params() | self._server_overrides(connection_config)
             params["schema"] = "information_schema"
 
             conn = trino.dbapi.connect(**params)

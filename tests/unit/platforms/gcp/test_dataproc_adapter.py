@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -239,14 +240,15 @@ class TestDataprocAdapterDataLoading:
             )
 
             mock_benchmark = SimpleNamespace(tables=["lineitem", "orders"])
+            counts = {"lineitem": 60175, "orders": 15000}
             with (
                 patch.object(adapter, "_ensure_cluster_exists"),
                 patch.object(adapter, "_query_table_details", return_value=[]),
+                patch.object(adapter, "execute_query", side_effect=answer_row_counts(counts)),
             ):
                 result_dict, _, _ = adapter.load_data(mock_benchmark, None, source_dir)
 
-            assert "lineitem" in result_dict
-            assert "orders" in result_dict
+            assert result_dict == counts
             mock_staging_instance.upload_tables.assert_not_called()
 
 

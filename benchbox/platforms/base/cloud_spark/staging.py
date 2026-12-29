@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -17,10 +18,13 @@ from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.data_loading import is_table_format_dir
-from benchbox.platforms.base.dataset_upload import StoredFile, UploadHooks, upload_dataset
+from benchbox.platforms.base.dataset_upload import StoredFile, UploadHooks, refuse_ignored_sources, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, get_table_files
 from benchbox.utils.dependencies import get_package_install_message
+from benchbox.utils.file_format import strip_compression_suffix
 from benchbox.utils.hive_paths import require_hive_parquet_support
+from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +59,14 @@ def resolve_table_source_files(source_dir: Path, table: str, file_format: str | 
     if file_format:
         suffix = f".{file_format}"
         preferred = [path for path in matches if path.name.endswith(suffix)]
+        if preferred:
+            shard = re.compile(rf"{re.escape(suffix)}(\.\d+)?$")
+            left_out = [
+                path
+                for path in matches
+                if not path.name.endswith(suffix) and shard.search(strip_compression_suffix(path).name)
+            ]
+            refuse_ignored_sources(table, file_format, left_out)
         return preferred or matches
     return matches
 
@@ -208,7 +220,11 @@ class CloudSparkStaging(ABC):
         expanded: list[tuple[Path, str]] = []
 
         for candidate in table_files:
-            if candidate.is_dir():
+            if candidate.is_dir() and (candidate / "_delta_log").is_dir():
+                expanded.extend(live_table_files(candidate, "delta"))
+            elif is_iceberg_directory(candidate):
+                expanded.extend(live_table_files(candidate, "iceberg"))
+            elif candidate.is_dir():
                 for nested_file in sorted(path for path in candidate.rglob("*") if path.is_file()):
                     expanded.append((nested_file, nested_file.relative_to(candidate).as_posix()))
             else:

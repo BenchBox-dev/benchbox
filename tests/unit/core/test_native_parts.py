@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -18,7 +21,10 @@ from benchbox.core.native_parts import (
     require_verified_part_set,
     verify_part_set,
 )
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+from benchbox.core.part_guard import verified_part_set_in
+from benchbox.core.part_replace import replace_part_set
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [
     pytest.mark.unit,
@@ -43,6 +49,33 @@ def part_set(part_set_template: Path, tmp_path: Path) -> Path:
     directory = tmp_path / "tpch"
     shutil.copytree(part_set_template, directory)
     return directory
+
+
+def test_interrupted_worker_blocks_replacement_until_attempt_is_moved_offline(part_set: Path) -> None:
+    manifest = verify_part_set(part_set)
+    replacement = part_set.with_name("replacement")
+    shutil.copytree(part_set, replacement)
+    expected = file_sha256(manifest)
+    before = {p: (file_sha256(p), p.stat().st_mtime_ns) for p in part_set.iterdir() if p.is_file()}
+    interrupted = """
+import os, sys
+from pathlib import Path
+from benchbox.core import native_parts
+
+native_parts._publish_part = lambda *args: os._exit(9)
+native_parts.generate_part_slice("tpch", 0.01, Path(sys.argv[1]), native_parts.parse_part_spec("1/4"))
+"""
+    worker = subprocess.run([sys.executable, "-c", interrupted, str(part_set)], timeout=60)
+    assert worker.returncode == 9
+    (attempt,) = part_set.glob(".part-attempt-*")
+    with pytest.raises(PartSetError, match="Stop all workers") as refusal:
+        replace_part_set(part_set, replacement, expected_manifest_sha256=expected, readers_stopped=True)
+    assert attempt.name in str(refusal.value)
+    with publication_lock(part_set):
+        attempt.rename(part_set.parent / "quarantined")
+    assert {p: (file_sha256(p), p.stat().st_mtime_ns) for p in part_set.iterdir() if p.is_file()} == before
+    replace_part_set(part_set, replacement, expected_manifest_sha256=expected, readers_stopped=True)
+    assert file_sha256(manifest) == expected
 
 
 def _edit_stamp(directory: Path, name_fragment: str, change: Any) -> None:
@@ -100,6 +133,42 @@ def test_retry_single_part_of_range_is_a_noop(part_set: Path, monkeypatch: pytes
     generate_part_slice("tpch", 0.01, part_set, parse_part_spec("2/4"))
     assert {p.name: p.stat().st_mtime_ns for p in part_set.iterdir()} == before
     require_verified_part_set(part_set)
+
+
+def test_compatible_patch_verifies_without_rewriting_or_mixing_writers(
+    part_set: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import benchbox_datagen
+
+    manifest = verify_part_set(part_set)
+    original = manifest.read_bytes()
+    files = {p: p.stat().st_mtime_ns for p in part_set.iterdir()}
+    major, minor, patch = benchbox_datagen.__version__.split(".")
+    monkeypatch.setattr(benchbox_datagen, "__version__", f"{major}.{minor}.{int(patch) + 1}")
+    assert require_verified_part_set(part_set)
+    verify_part_set(part_set)
+    assert manifest.read_bytes() == original
+    assert {p: p.stat().st_mtime_ns for p in part_set.iterdir()} == files
+    with pytest.raises(PartSetError, match="Conflicting part-set identity"):
+        generate_part_slice("tpch", 0.01, part_set, parse_part_spec("1/4"))
+
+
+@pytest.mark.parametrize("incompatible", ["release", "evidence", "contract"])
+def test_cross_release_verification_requires_patch_evidence(part_set: Path, incompatible: str) -> None:
+    from benchbox.utils.datagen_contract import CLASS_UNVERIFIED, EVIDENCE_CLASS_FIELD
+    from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
+
+    for path in part_stamp_paths(part_set):
+        stamp = json.loads(path.read_bytes())
+        stamp["generator_backend_version"] = "0.0.1" if incompatible == "release" else "0.4.8"
+        if incompatible == "evidence":
+            stamp[EVIDENCE_CLASS_FIELD] = CLASS_UNVERIFIED
+        if incompatible == "contract":
+            stamp[ENTRIES_FIELD] = {}
+        path.write_text(json.dumps(stamp), encoding="utf-8")
+    with pytest.raises(PartSetError, match="Cannot verify parts"):
+        verify_part_set(part_set)
+    assert not (part_set / MANIFEST_FILENAME).exists()
 
 
 def test_duplicate_attempts_repair_only_damaged_files(part_set: Path) -> None:
@@ -183,6 +252,63 @@ def test_recovery_checks_real_parts_and_preserves_manifest(
     require_verified_part_set(other)
     assert file_sha256(verify_part_set(part_set)) == (new_hash if action == "complete" else old_hash)
     assert file_sha256(verify_part_set(other)) == (old_hash if action == "complete" else new_hash)
+
+
+def test_load_trusts_local_contents_but_verify_parts_hashes_them(
+    part_set: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verify_part_set(part_set)
+    victim = part_set / "lineitem.tbl.2"
+    raw = victim.read_bytes()
+    victim.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+    original = Path.open
+
+    def checked(path, *args, **kwargs):
+        if ".tbl" in path.name:
+            pytest.fail(f"Unexpected data file read: {path}")
+        return original(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", checked)
+        patch.setattr("benchbox.utils.datagen_manifest.file_sha256", lambda p: pytest.fail(f"hashed {p}"))
+        assert require_verified_part_set(part_set)
+    with pytest.raises(PartSetError, match="content mismatch"):
+        verify_part_set(part_set)
+
+
+@pytest.mark.parametrize("damage", ["truncated", "missing", "symlink"])
+def test_load_refuses_a_file_that_is_not_the_recorded_size(part_set: Path, damage: str) -> None:
+    verify_part_set(part_set)
+    victim = part_set / "lineitem.tbl.2"
+    raw = victim.read_bytes()
+    victim.unlink()
+    if damage == "truncated":
+        victim.write_bytes(raw[:-1])
+    elif damage == "symlink":
+        outside = part_set.parent / "outside.tbl"
+        outside.write_bytes(raw)
+        victim.symlink_to(outside)
+    with pytest.raises(PartSetError, match="lineitem.tbl.2"):
+        require_verified_part_set(part_set)
+
+
+def test_load_accepts_a_copied_verified_set_with_new_file_times(part_set: Path) -> None:
+    verify_part_set(part_set)
+    copy = part_set.with_name("copied")
+    shutil.copytree(part_set, copy, copy_function=shutil.copyfile)
+    for path in copy.iterdir():
+        os.utime(path, ns=(0, 0))
+    require_verified_part_set(copy)
+
+
+def test_load_judges_the_manifest_the_caller_already_parsed(part_set: Path) -> None:
+    manifest = json.loads(verify_part_set(part_set).read_bytes())
+    assert verified_part_set_in(part_set, manifest=manifest)
+    manifest["tables"].pop("orders")
+    with pytest.raises(PartSetError, match="no longer matches"):
+        verified_part_set_in(part_set, manifest=manifest)
+    with pytest.raises(PartSetError, match="no longer matches"):
+        require_verified_part_set(part_set, manifest=manifest)
 
 
 def test_load_refuses_manifest_without_every_part(part_set: Path) -> None:

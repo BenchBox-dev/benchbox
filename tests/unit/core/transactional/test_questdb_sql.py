@@ -25,11 +25,10 @@ def test_statements_without_rewrites_are_returned_verbatim():
     assert rewrite_questdb_operation_sql(sql) == sql
 
 
-def test_each_statement_of_a_script_is_rewritten():
+def test_decimal_casts_in_transaction_scripts_keep_precision():
     sql = "BEGIN TRANSACTION;\nINSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s;\nCOMMIT;"
     rewritten = rewrite_questdb_operation_sql(sql)
-    assert "DECIMAL" not in rewritten.upper()
-    assert "CAST(a AS DOUBLE)" in rewritten
+    assert "CAST(a AS DECIMAL(15,2))" in rewritten
     assert rewritten.startswith("BEGIN TRANSACTION;")
     assert rewritten.rstrip().endswith("COMMIT;")
 

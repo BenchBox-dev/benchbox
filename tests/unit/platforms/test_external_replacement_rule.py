@@ -269,6 +269,7 @@ class ClickHouse(Platform):
 
         super().__init__(store, tmp_path)
         self.adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
+        self.adapter.table_mode = "external"
         self.count_error: Exception | None = None
 
     def execute(self, sql):
@@ -782,12 +783,10 @@ class Snowflake(Platform):
 
 
 def _delta(folder: Path, columns) -> Path:
+    import deltalake
     import pyarrow as pa
-    import pyarrow.parquet as pq
 
-    (folder / "_delta_log").mkdir(parents=True, exist_ok=True)
-    (folder / "_delta_log" / "00000000000000000000.json").write_text("{}", encoding="utf-8")
-    pq.write_table(pa.table({name: ["x"] for name in columns}), folder / "part-0.parquet")
+    deltalake.write_deltalake(str(folder), pa.table({name: ["x"] for name in columns}))
     return folder
 
 
@@ -917,7 +916,7 @@ def test_a_run_without_its_source_files_asks_the_catalog_nothing(make, tmp_path)
     paths = platform.files("first")
     paths["orders"][0].unlink()
 
-    with pytest.raises(Exception, match="requires Parquet"):
+    with pytest.raises(Exception, match="missing or empty"):
         platform.run(_benchmark(paths, 1.0))
 
     assert queries == []

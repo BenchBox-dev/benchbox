@@ -14,6 +14,7 @@ from click.testing import CliRunner
 import benchbox.platforms.dataframe as dataframe_platforms
 from benchbox.cli.commands.run import run
 from benchbox.cli.config import ConfigManager
+from benchbox.cli.run_platform_resolution import SQL_ONLY_PLATFORM_OPTIONS
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
 from benchbox.core.platform_config import get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
@@ -23,7 +24,7 @@ from benchbox.utils.runtime_env import DriverResolution
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate"})
+CROSS_CUTTING_OPTIONS = frozenset({"driver_version", "driver_auto_install", "force_recreate", "drop_unrelated_tables"})
 PLAN_OPTION_CASES: dict[str, tuple[str, str, Any]] = {
     "plan_max_depth": ("7", "plan_max_depth", 7),
     "plan_capture_timeout_seconds": ("9", "plan_capture_timeout_seconds", 9),
@@ -154,7 +155,16 @@ def _drivers_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _invoke_preview(tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()):
     preview_dir = Path(tempfile.mkdtemp(prefix="preview-", dir=tmp_path))
-    args = ["--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive", *extra_args]
+    args = [
+        "--platform",
+        platform,
+        "--benchmark",
+        "ssb" if platform == "sqlite" else "tpch",
+        "--scale",
+        "0.01",
+        "--non-interactive",
+        *extra_args,
+    ]
     for option in options:
         args.extend(["--platform-option", option])
     result = CliRunner().invoke(run, [*args, "--dry-run", str(preview_dir)], obj={"config": ConfigManager()})
@@ -164,7 +174,8 @@ def _invoke_preview(tmp_path: Path, platform: str, *options: str, extra_args: tu
 def _dry_run(tmp_path: Path, platform: str, *options: str) -> dict[str, Any]:
     result, preview_dir = _invoke_preview(tmp_path, platform, *options)
     assert result.exit_code == 0, result.output
-    return json.loads(next(preview_dir.glob("tpch_*.json")).read_text(encoding="utf-8"))
+    pattern = "ssb_*.json" if platform == "sqlite" else "tpch_*.json"
+    return json.loads(next(preview_dir.glob(pattern)).read_text(encoding="utf-8"))
 
 
 def _dry_run_adapter_class(platform: str) -> type:
@@ -176,7 +187,12 @@ def _dry_run_adapter_class(platform: str) -> type:
 def _constructor_kwargs(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str, *options: str, extra_args: tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    adapter_class = _dry_run_adapter_class(platform)
+    sql_only = SQL_ONLY_PLATFORM_OPTIONS.get(platform, frozenset())
+    if any(option.partition("=")[0] in sql_only for option in options):
+        adapter_class = PlatformRegistry.get_adapter_class(platform)
+        extra_args = (*extra_args, "--mode", "sql")
+    else:
+        adapter_class = _dry_run_adapter_class(platform)
     seen: list[dict[str, Any]] = []
 
     def spy(self: Any, **kwargs: Any) -> None:

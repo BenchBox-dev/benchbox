@@ -97,9 +97,7 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {name: kind for name, (kind, _) in self._hive_relations(connection, names).items()}
 
-    def _existing_hive_externals(
-        self, connection: Any, names: set[str]
-    ) -> tuple[dict[str, ExternalDefinition], set[str]]:
+    def _existing_hive_externals(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         relations = self._hive_relations(connection, names)
         self.refuse_real_tables(name for name, (kind, _) in relations.items() if kind == TABLE)
         self.refuse_views(name for name, (kind, _) in relations.items() if kind == VIEW)

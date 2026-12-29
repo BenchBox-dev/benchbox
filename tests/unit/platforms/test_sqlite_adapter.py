@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import ANY, Mock, patch
 
 import pytest
@@ -778,10 +779,13 @@ class TestNotuningDatabaseReuse:
     def test_tuned_database_still_refused_for_notuning_run(self, tmp_path):
         db_path = tmp_path / "bench.db"
 
+        benchmark = SimpleNamespace(name="tiny", scale_factor=1.0, get_schema=lambda: {"t": {}})
         tuned = SQLiteAdapter(database_path=str(db_path), tuning_enabled=True)
         tuned.unified_tuning_configuration = UnifiedTuningConfiguration()
+        tuned.benchmark_instance = benchmark
         connection = tuned.create_connection(database_path=str(db_path))
         try:
+            tuned.write_database_marker(connection)
             connection.execute("CREATE TABLE t (a INTEGER)")
             connection.commit()
             assert tuned.save_tuning_metadata(connection) is True
@@ -789,11 +793,13 @@ class TestNotuningDatabaseReuse:
             tuned.close_connection(connection)
 
         plain = self._notuning_adapter(db_path)
+        plain.benchmark_instance = benchmark
         connection = plain.create_connection(database_path=str(db_path))
         try:
             assert plain.database_was_reused is False
             assert plain._drift_validation_result is not None
             assert any("notuning" in error for error in plain._drift_validation_result.errors)
+            assert plain._get_existing_tables(connection) == []
         finally:
             plain.close_connection(connection)
 

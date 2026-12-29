@@ -58,6 +58,7 @@ NOT_CARRIED = {
     "tests/unit/scripts/test_soundness_merge_digest_dispatch.py": "tests the merge digest dispatch",
     "tests/unit/test_cloud_builder_scripts.py": "tests the cloud builder scripts",
     "tests/unit/workflows/test_batch_loop_e2e_workflow.py": "tests the batch-loop workflow",
+    "tests/unit/workflows/test_omp_pin_bump_refresh.py": "tests the pin-bump workflow",
     "tests/unit/workflows/test_omp_pin_bump_workflow.py": "tests the pin-bump workflow",
     "tests/unit/workflows/test_omp_pin_watch_workflow.py": "tests the pin-watch workflow",
     "tests/unit/test_makefile_command_line_values.py": "tests how develop's own Makefile and its targets treat command-line values; a line keeps its own Makefile",

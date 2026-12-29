@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import io
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -9,6 +7,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.aws import AthenaSparkAdapter
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -288,7 +287,7 @@ def test_submit_calculation_escapes_quote_bearing_sql() -> None:
 
     code = client.start_calculation_execution.call_args.kwargs["CodeBlock"]
     ast.parse(code)
-    assert json.dumps(query) in code
+    assert repr(query) in code
 
 
 def test_submit_calculation_python_code_type() -> None:
@@ -309,19 +308,19 @@ def test_submit_calculation_python_code_type() -> None:
     assert "spark.sql" not in call_code
 
 
-def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
+def test_load_data_returns_counted_rows_and_uploaded_uris(tmp_path) -> None:
     adapter = _adapter()
     adapter._session_id = "sess-1"
     adapter._staging = MagicMock()
     adapter._staging.stage_dataset.return_value = {"lineitem": "s3://bucket/path/fp/lineitem/"}
 
     with (
-        patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+        patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
         patch.object(adapter, "_submit_calculation", return_value=("c1", "COMPLETED")),
     ):
         stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
-    assert stats == {"lineitem": 0}
+    assert stats == {"lineitem": 60175}
     assert metadata == {"table_uris": {"lineitem": "s3://bucket/path/fp/lineitem/"}}
 
 

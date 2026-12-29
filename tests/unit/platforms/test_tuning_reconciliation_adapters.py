@@ -4,7 +4,7 @@ import importlib.util
 import logging
 from pathlib import Path
 from typing import Any
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import duckdb
 import pytest
@@ -133,7 +133,7 @@ class TestFamilies:
         adapter._create_enhanced_data_loading_phase = Mock()
         benchmark = Mock(output_dir=tmp_path)
 
-        adapter._setup_fresh_database_phases(benchmark, Mock(), config)
+        adapter._setup_fresh_database_phases(benchmark, MagicMock(), config)
         assert adapter._applied_tuning_ledger.dropped == []
         adapter._reconcile_requested_tuning(config)
 

@@ -9,11 +9,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.execution_variant import table_mode_label, table_mode_tag
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences, modes_comparable
 from benchbox.core.results.execution_variant import (
     IncomparableVariantsError,
     bundle_variant_differences,
     read_execution_variant,
+    read_table_mode,
     variants_comparable,
 )
 from benchbox.core.results.metrics import calculate_named_metric, percentile_ms, sample_stdev_ms
@@ -268,6 +270,7 @@ def _load_trend_data_point(
         "metric": metric_lower,
         "value": round(metric_value, 2),
         "_workload_revision": workload_revision,
+        "_table_tag": table_mode_tag(*read_table_mode(data)),
     }
 
 
@@ -507,7 +510,9 @@ def get_performance_trends(
 
     runs: list[dict[str, Any]] = []
     target_revision: str | None = None
+    target_table_tag: str | None = None
     excluded_other_workload_runs = 0
+    excluded_other_table_mode_runs = 0
     for file_path in result_files:
         if len(runs) >= limit:
             break
@@ -515,8 +520,13 @@ def get_performance_trends(
         if data_point is None:
             continue
         point_revision = data_point.pop("_workload_revision", "")
+        point_table_tag = data_point.pop("_table_tag")
         if target_revision is None:
             target_revision = point_revision
+            target_table_tag = point_table_tag
+        elif point_table_tag != target_table_tag:
+            excluded_other_table_mode_runs += 1
+            continue
         elif point_revision != target_revision:
             excluded_other_workload_runs += 1
             continue
@@ -550,6 +560,10 @@ def get_performance_trends(
         response["workload_revision"] = target_revision
     if excluded_other_workload_runs:
         response["excluded_other_workload_runs"] = excluded_other_workload_runs
+    if target_table_tag:
+        response["table_mode"] = table_mode_label(target_table_tag)
+    if excluded_other_table_mode_runs:
+        response["excluded_other_table_mode_runs"] = excluded_other_table_mode_runs
     return response
 
 
@@ -597,6 +611,9 @@ def aggregate_results(
             workload_tag = bundle_query_workload_tag(data)
             if workload_tag:
                 group_key = f"{group_key}/{workload_tag}"
+            table_tag = table_mode_tag(*read_table_mode(data))
+            if table_tag:
+                group_key = f"{group_key}/{table_tag}"
             groups.setdefault(group_key, []).append(
                 {
                     "file": file_path.name,

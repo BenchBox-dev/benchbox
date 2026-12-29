@@ -81,22 +81,14 @@ def test_parquet_keeps_its_tighter_linux_budget(tmp_path, capsys):
     assert "wall time over budget" in out
 
 
-def test_benchmark_without_a_linux_table_uses_the_harness_budget(tmp_path, capsys):
-    (tmp_path / "ssb.json").write_text(json.dumps({"results": [row(41.3)]}))
-    (tmp_path / "status.tsv").write_text("ssb\t1\n")
-    argv = ["--results-dir", str(tmp_path), "--benchmarks", "ssb", "--scales", "10", "--formats", "tbl"]
-    assert main(argv) == 1
-    assert "wall time over budget" in capsys.readouterr().out
-
-
 def test_memory_miss_fails(tmp_path, capsys):
-    code, out = verdict(tmp_path, capsys, [row(20.0, rss=[100.0, 600.0, 100.0])])
+    code, out = verdict(tmp_path, capsys, [row(20.0, rss=[100.0, 2100.0, 100.0])])
     assert code == 1
     assert "memory over budget" in out
 
 
 def test_memory_miss_fails_alongside_a_wall_miss(tmp_path, capsys):
-    code, out = verdict(tmp_path, capsys, [row(41.3, rss=[100.0, 600.0, 100.0])])
+    code, out = verdict(tmp_path, capsys, [row(41.3, rss=[100.0, 2100.0, 100.0])])
     assert code == 1
     assert "memory over budget" in out
 

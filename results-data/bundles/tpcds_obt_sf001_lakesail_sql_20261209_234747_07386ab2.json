@@ -337,6 +337,8 @@
       },
       "version": 1
     },
+    "engine_version": "0.7.1",
+    "engine_version_source": "inferred",
     "execution_engine": {
       "applied": null,
       "applied_class": null,
@@ -387,7 +389,7 @@
       "validation_status": "not_applicable"
     },
     "variant": "lakesail",
-    "version": "4.2.0"
+    "version": "0.7.1"
   },
   "queries": [
     {

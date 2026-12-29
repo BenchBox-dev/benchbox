@@ -54,28 +54,6 @@ def test_get_calculation_result_raises_when_it_cannot_be_read(response) -> None:
         adapter._get_calculation_result("calc-1")
 
 
-def test_read_results_from_s3_parses_json_lines() -> None:
-    adapter = _adapter()
-    s3 = MagicMock()
-    s3.get_object.return_value = {"Body": MagicMock(read=lambda: b'{"a": 1}\n{"b": 2}\n')}
-
-    with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._read_results_from_s3("s3://bucket/key/data.json")
-
-    assert len(results) == 2
-
-
-def test_read_results_from_s3_handles_plain_text() -> None:
-    adapter = _adapter()
-    s3 = MagicMock()
-    s3.get_object.return_value = {"Body": MagicMock(read=lambda: b"not json\n")}
-
-    with patch.object(adapter, "_get_s3_client", return_value=s3):
-        results = adapter._read_results_from_s3("s3://bucket/key/data.txt")
-
-    assert results[0]["output"] == "not json"
-
-
 @contextmanager
 def _calculation_with_both_locations(stdout: bytes | None):
     adapter = _adapter()
@@ -101,26 +79,32 @@ def _calculation_with_both_locations(stdout: bytes | None):
 
 
 def test_first_run_lookup_of_an_empty_database_reads_stdout() -> None:
-    border = b"+--------+---------+-----------+-----------+\n"
-    header = b"|database|tableName|isTemporary|information|\n"
-
-    with _calculation_with_both_locations(border + header + border + border) as adapter:
+    with _calculation_with_both_locations(b"BENCHBOX_ROWS_BEGIN 0\nBENCHBOX_ROWS_END\n") as adapter:
         assert adapter._lookup_spark_tables(None, "benchbox", ["orders"]) == {}
 
 
 def test_query_reads_its_rows_from_stdout() -> None:
-    with _calculation_with_both_locations(b"|  x|\n| 42|\n") as adapter:
+    with _calculation_with_both_locations(b'BENCHBOX_ROWS_BEGIN 1\n{"x":42}\nBENCHBOX_ROWS_END\n') as adapter:
         result = adapter.execute_query(None, "SELECT 42 AS x", "q1")
 
     assert result["status"] == "SUCCESS"
-    assert result["results"] == [{"output": "|  x|"}, {"output": "| 42|"}]
+    assert result["results"] == [{"x": 42}]
 
 
-def test_unreadable_stdout_fails_the_query_and_stops_the_lookup() -> None:
+def test_unreadable_table_lookup_stops_the_run_before_any_table_changes() -> None:
+    with (
+        _calculation_with_both_locations(None) as adapter,
+        patch.object(adapter, "_run_spark_ddl") as ddl,
+        pytest.raises(ConfigurationError, match="no table was changed.*Could not read the result"),
+    ):
+        adapter.register_spark_tables(None, {"orders": "s3://bucket/path/orders/"}, "parquet")
+
+    ddl.assert_not_called()
+
+
+def test_unreadable_stdout_fails_the_query() -> None:
     with _calculation_with_both_locations(None) as adapter:
         result = adapter.execute_query(None, "SELECT 42 AS x", "q1")
-        with pytest.raises(ConfigurationError, match="no table was changed.*Could not read the result"):
-            adapter._lookup_spark_tables(None, "benchbox", ["orders"])
 
     assert result["status"] == "FAILED"
     assert result["rows_returned"] == 0

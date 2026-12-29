@@ -1034,6 +1034,65 @@ def test_gateway_does_not_publish_when_healthz_passes_but_no_granted_models_are_
     assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
 
 
+def _running_gateway(host: dict) -> Path:
+    _executable(host["stubs"] / "ps", "#!/bin/sh\nprintf '00:00\\n'\n")
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    host["calls"].write_text("", encoding="utf-8")
+    host["served"].write_text("".join(f"{model}\n" for model in _clients(host)["review-ci"]["models"]))
+    return host["tmp"] / "sleeps"
+
+
+@pytest.mark.parametrize(
+    "config",
+    [_config("anthropic/newer-develop"), _config("anthropic/from-develop", "      - anthropic/newer-develop:medium\n")],
+    ids=["replaced", "added"],
+)
+def test_gateway_waits_for_a_running_gateway_to_reload_new_grants_without_restarting_it(
+    host: dict, config: str
+) -> None:
+    sleeps = _running_gateway(host)
+    _executable(
+        host["stubs"] / "sleep",
+        f'#!/bin/sh\necho . >> "{sleeps}"\n[ "$(wc -l < "{sleeps}")" -lt 3 ] || rm -f "{host["served"]}"\n',
+    )
+    _develop(host, {".github/review-omp-config.yml": config})
+    result = _script(host, "gateway")
+    assert result.returncode == 0, result.stderr
+    assert not host["served"].exists()
+    assert "degraded" not in result.stdout
+    calls = host["calls"].read_text(encoding="utf-8")
+    assert "launchctl bootout" not in calls and "launchctl bootstrap" not in calls
+    assert "tailscale serve --bg" in calls
+    assert not (host["dir"] / ".gateway-install-pending").exists()
+
+
+@pytest.mark.parametrize(
+    "config",
+    [_config("anthropic/newer-develop"), _config("anthropic/from-develop", "      - anthropic/newer-develop:medium\n")],
+    ids=["replaced", "added"],
+)
+def test_gateway_fails_after_a_bounded_wait_when_new_grants_are_never_served(host: dict, config: str) -> None:
+    sleeps = _running_gateway(host)
+    _executable(host["stubs"] / "sleep", f'#!/bin/sh\necho . >> "{sleeps}"\n')
+    _develop(host, {".github/review-omp-config.yml": config})
+    result = _script(host, "gateway")
+    assert result.returncode != 0
+    assert "did not serve the new grants" in result.stderr
+    assert len(sleeps.read_text(encoding="utf-8").splitlines()) == 20
+    assert "tailscale serve" not in host["calls"].read_text(encoding="utf-8")
+
+
+def test_gateway_does_not_retry_the_first_model_list_of_a_gateway_it_started(host: dict) -> None:
+    sleeps = host["tmp"] / "sleeps"
+    _executable(host["stubs"] / "sleep", f'#!/bin/sh\necho . >> "{sleeps}"\n')
+    host["served"].write_text("anthropic/retired\n")
+    result = _script(host, "gateway")
+    assert result.returncode != 0
+    assert "lists models the clients file does not grant" in result.stderr
+    assert not sleeps.exists()
+
+
 def test_gateway_clients_follow_a_develop_config_that_changed_after_the_checkout(host: dict) -> None:
     _develop(host, {".github/review-omp-config.yml": _config("anthropic/newer-develop")})
     assert _script(host, "gateway").returncode == 0

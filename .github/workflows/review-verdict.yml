@@ -43,10 +43,10 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
-    uses: joeharris76/theseus/.github/workflows/review.yml@3fcb1279fe953167ae52986aa7c26e11d1f77e17
+    uses: joeharris76/theseus/.github/workflows/review.yml@e642c6b24e53261ef4b6818e02831cd1907d371a
     with:
       environment: review
-      theseus_ref: 3fcb1279fe953167ae52986aa7c26e11d1f77e17
+      theseus_ref: e642c6b24e53261ef4b6818e02831cd1907d371a
       gated_base: "develop,release/*"
       policy_path: .github/review.yml
       tailscale_tag: tag:review-ci

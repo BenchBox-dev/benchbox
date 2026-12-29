@@ -142,7 +142,7 @@ class FakeBigQueryClient:
         self.tables: dict[str, list[str]] = {}
         self.clustering: dict[str, list[str]] = {}
 
-    def dataset(self, dataset_id):
+    def dataset(self, dataset_id, project=None):
         return FakeDatasetRef()
 
     def get_dataset(self, ref):

@@ -88,7 +88,7 @@ def test_external_run_loads_into_an_incomplete_database_file_without_deleting_it
 
 @pytest.mark.duckdb
 @pytest.mark.parametrize("table_mode", ["native", "external"])
-def test_a_database_file_that_cannot_be_opened_is_kept(tmp_path, table_mode):
+def test_a_database_file_that_cannot_be_opened_is_kept(tmp_path, table_mode, monkeypatch):
     path = tmp_path / "user.duckdb"
     path.write_bytes(b"not a database this version can read")
 
@@ -96,9 +96,17 @@ def test_a_database_file_that_cannot_be_opened_is_kept(tmp_path, table_mode):
         _adapter(path, table_mode).handle_existing_database(database_path=str(path))
     assert path.read_bytes() == b"not a database this version can read"
 
+    monkeypatch.setattr("benchbox.utils.path_utils.resolve_benchmark_runs_dir", lambda: tmp_path / "runs")
     forced = _adapter(path, table_mode)
     forced.force_recreate = True
-    forced.handle_existing_database(database_path=str(path))
+    with pytest.raises(RuntimeError, match="outside the BenchBox output directory"):
+        forced.handle_existing_database(database_path=str(path))
+    assert path.read_bytes() == b"not a database this version can read"
+
+    monkeypatch.setattr("benchbox.utils.path_utils.resolve_benchmark_runs_dir", lambda: tmp_path)
+    inside = _adapter(path, table_mode)
+    inside.force_recreate = True
+    inside.handle_existing_database(database_path=str(path))
     assert not path.exists()
 
 

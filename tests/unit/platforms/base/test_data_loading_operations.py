@@ -1133,7 +1133,8 @@ class TestDataSourceResolver:
     def test_prefers_benchmark_tables_first(self, tmp_path):
 
         benchmark = MagicMock()
-        benchmark.tables = {"t1": Path("/x")}
+        benchmark.tables = {"t1": tmp_path / "t1.csv"}
+        (tmp_path / "t1.csv").write_text("1\n")
 
         manifest_data = {
             "benchmark": "tpch",
@@ -1149,6 +1150,7 @@ class TestDataSourceResolver:
 
     def test_falls_through_to_manifest(self, tmp_path):
 
+        (tmp_path / "t1.csv").write_text("1\n")
         benchmark = MagicMock(spec=[])
         manifest_data = {
             "benchmark": "tpch",
@@ -1183,6 +1185,7 @@ class TestDataSourceResolver:
 
     def test_format_hints_injected_for_benchmark_tables_source(self, tmp_path):
 
+        (tmp_path / "lineitem.csv.zst").write_bytes(b"1")
         benchmark = MagicMock()
         benchmark.tables = {"lineitem": tmp_path / "lineitem.csv.zst"}
 
@@ -1271,6 +1274,7 @@ class TestDataSourceResolver:
 
     def test_format_hints_injected_for_mixed_case_benchmark_tables_source(self, tmp_path):
 
+        (tmp_path / "DimCustomer.csv").write_text("1\n")
         benchmark = MagicMock()
         benchmark.tables = {"DimCustomer": tmp_path / "DimCustomer.csv"}
 
@@ -1298,6 +1302,7 @@ class TestDataSourceResolver:
 
     def test_format_hints_injected_for_impl_tables_source(self, tmp_path):
 
+        (tmp_path / "hits.csv.zst").write_bytes(b"1")
         impl = MagicMock()
         impl.tables = {"hits": tmp_path / "hits.csv.zst"}
         benchmark = MagicMock(spec=["_impl"])
@@ -1343,7 +1348,7 @@ class TestDataSourceResolver:
             },
         }
         (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest_data))
-        (tmp_path / "customer.parquet").write_bytes(b"")
+        (tmp_path / "customer.parquet").write_bytes(b"PAR1")
 
         resolver = DataSourceResolver(platform_name="datafusion")
         ds = resolver.resolve(benchmark, tmp_path)
@@ -1355,6 +1360,7 @@ class TestDataSourceResolver:
 
     def test_format_hints_empty_when_no_manifest(self, tmp_path):
 
+        (tmp_path / "orders.tbl").write_text("1|\n")
         benchmark = MagicMock()
         benchmark.tables = {"orders": tmp_path / "orders.tbl"}
 
@@ -1367,6 +1373,7 @@ class TestDataSourceResolver:
 
     def test_format_hints_empty_for_v1_manifest(self, tmp_path):
 
+        (tmp_path / "lineitem.tbl").write_text("1|\n")
         benchmark = MagicMock()
         benchmark.tables = {"lineitem": tmp_path / "lineitem.tbl"}
         manifest_data = {
@@ -1471,6 +1478,7 @@ class TestDataSourceResolver:
 
     def test_impl_tables_source_format_hints_empty_when_no_manifest(self, tmp_path):
 
+        (tmp_path / "hits.csv.zst").write_bytes(b"1")
         impl = MagicMock()
         impl.tables = {"hits": tmp_path / "hits.csv.zst"}
         benchmark = MagicMock(spec=["_impl"])

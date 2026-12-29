@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import logging
 import time
@@ -50,6 +51,16 @@ except ImportError:
     BOTO3_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+_ROWS_MARKER = "BENCHBOX_ROWS"
+_CODE_BLOCK_LIMIT = 68_000
+
+
+def _emit_result_rows(spark, statement: str, marker: str) -> None:
+    import sys
+
+    rows = spark.sql(statement).toJSON().collect()
+    sys.stdout.write("\n".join([f"{marker}_BEGIN {len(rows)}", *rows, f"{marker}_END"]) + "\n")
 
 
 class AthenaSparkSessionState:
@@ -196,6 +207,11 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         }
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Athena Spark",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         client = self._get_athena_client()
 
         try:
@@ -319,14 +335,19 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         client = self._get_athena_client()
 
         if code_type == "SQL":
-            code_literal = json.dumps(code)
-            execution_code = f"""
-spark.sql("USE {self.database}")
-result = spark.sql({code_literal})
-result.show(100, truncate=False)
-"""
+            execution_code = (
+                f"{inspect.getsource(_emit_result_rows)}\n"
+                f"spark.sql({f'USE {self.database}'!r})\n"
+                f"_emit_result_rows(spark, {code!r}, {_ROWS_MARKER!r})\n"
+            )
         else:
             execution_code = code
+
+        if len(execution_code) > _CODE_BLOCK_LIMIT:
+            raise ConfigurationError(
+                f"Athena Spark accepts at most {_CODE_BLOCK_LIMIT:,} characters in one calculation, "
+                f"and this one has {len(execution_code):,}. It was not submitted."
+            )
 
         response = client.start_calculation_execution(
             SessionId=self._session_id,
@@ -383,15 +404,15 @@ result.show(100, truncate=False)
 
         response = s3_client.get_object(Bucket=bucket, Key=key)
         content = response["Body"].read().decode("utf-8")
-
-        results = []
-        for line in content.strip().split("\n"):
-            if line:
-                try:
-                    results.append(json.loads(line))
-                except json.JSONDecodeError:
-                    results.append({"output": line})
-        return results
+        lines = content.split("\n")
+        begin = next((index for index, line in enumerate(lines) if line.startswith(f"{_ROWS_MARKER}_BEGIN ")), None)
+        if begin is None:
+            raise RuntimeError("the output has no start of the result rows")
+        count = int(lines[begin].removeprefix(f"{_ROWS_MARKER}_BEGIN "))
+        end = begin + 1 + count
+        if lines[end : end + 1] != [f"{_ROWS_MARKER}_END"]:
+            raise RuntimeError(f"the output does not end after its {count:,} rows, so it may be cut off")
+        return [json.loads(line) for line in lines[begin + 1 : end]]
 
     def load_data(
         self,

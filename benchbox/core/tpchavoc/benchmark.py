@@ -20,7 +20,10 @@ from benchbox.core.tpchavoc.dialect_compat import rewrite_dialect_variant
 from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
 from benchbox.core.tpchavoc.simplification import PAIR_CONTROL, revenue_probes
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationReport
-from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import (
+    CLICKHOUSE_SERVER_TPCHAVOC_SKIPS,
+    CLICKHOUSE_TPCHAVOC_SKIPS,
+)
 from benchbox.sql_compat.rules.execution_filter.cloud_tpchavoc import CLOUD_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
 from benchbox.sql_compat.rules.execution_filter.lakesail_tpchavoc import LAKESAIL_TPCHAVOC_SKIPS
@@ -71,8 +74,10 @@ class TPCHavocBenchmark(TPCHBenchmark):
             return list(LAKESAIL_TPCHAVOC_SKIPS)
         if platform == "datafusion":
             return list(DATAFUSION_TPCHAVOC_SKIPS)
-        if platform in {"clickhouse", "clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
+        if platform == "clickhouse-local":
             return list(CLICKHOUSE_TPCHAVOC_SKIPS)
+        if platform in {"clickhouse", "clickhouse-server", "clickhouse-cloud"}:
+            return list(CLICKHOUSE_SERVER_TPCHAVOC_SKIPS)
         if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
             return list(POSTGRES_TPCHAVOC_SKIPS)
         if platform == "sqlite":

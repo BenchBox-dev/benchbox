@@ -26,7 +26,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_schema_statements,
     spark_session_tuning_conf_entries,
@@ -57,6 +56,8 @@ except ImportError:
 
 
 class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     default_service_port = 50051
@@ -104,6 +105,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         self._spark_session = None
 
         self._managed_server_process = None
+        self._server_owner: Any = None
 
     def _warn_unapplied_workers(self, sail_workers: Any) -> None:
         if sail_workers is None:
@@ -216,8 +218,10 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         if connection:
             try:
+                from pyspark.sql import functions
+
                 spark = connection
-                platform_info["platform_version"] = spark.version
+                platform_info["platform_version"] = spark.range(1).select(functions.version()).first()[0]
             except Exception as e:
                 self.logger.debug(f"Error collecting LakeSail platform info: {e}")
                 platform_info["platform_version"] = None
@@ -251,7 +255,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         builder = SparkSession.builder.remote(self.endpoint)
         for key, value in self._get_spark_conf().items():
             builder = builder.config(key, value)
-        return builder.getOrCreate()
+        return builder.create()
 
     def check_server_database_exists(self, **connection_config) -> bool:
         owns_session = False
@@ -267,7 +271,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
         finally:
             if owns_session and spark is not None:
                 try:
@@ -380,13 +384,21 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
         self.log_very_verbose(f"LakeSail config: endpoint={self.endpoint}, database={self.database}")
 
+        borrowed = self._session_to_borrow()
         try:
-            self._ensure_server_ready()
-            spark = self._create_spark_session()
+            if borrowed is None:
+                running_server = self._managed_server_process
+                self._ensure_server_ready()
+                spark = self._create_spark_session()
+                if self._managed_server_process is not running_server:
+                    self._server_owner = spark
+            else:
+                spark = borrowed
             self._spark_session = spark
             self.capture_effective_session_config(spark, "session_created")
 
             self.handle_existing_database(**connection_config)
+            self._spark_session = spark
 
             target_database = connection_config.get("database", self.database)
             if not validate_spark_identifier(target_database):
@@ -405,10 +417,12 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.info(f"Connected to LakeSail Sail at {self.endpoint}")
             self.log_operation_complete("LakeSail Spark Connect session", details=f"Connected to {self.endpoint}")
 
+            if borrowed is not None:
+                self._borrowed_session_count += 1
             return spark
 
         except Exception as e:
-            if self._spark_session is not None:
+            if borrowed is None and self._spark_session is not None:
                 try:
                     self._spark_session.stop()
                 except Exception:
@@ -429,7 +443,6 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
             )
             self.logger.info("Schema created")
 
@@ -472,6 +485,8 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         return get_spark_query_plan(connection, query, logger=self.logger)
 
     def close_connection(self, connection: Any) -> None:
+        if self._return_borrowed_session():
+            return
         try:
             if connection and hasattr(connection, "stop"):
                 connection.stop()
@@ -479,7 +494,7 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
         except Exception as e:
             self.logger.warning(f"Error closing LakeSail session: {e}")
 
-        if self._managed_server_process is not None:
+        if self._managed_server_process is not None and self._server_owner in (None, connection):
             try:
                 self._managed_server_process.terminate()
                 self._managed_server_process.wait(timeout=5)

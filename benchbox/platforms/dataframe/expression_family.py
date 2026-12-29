@@ -915,7 +915,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                         )
                 except Exception as e:
                     plan_capture_error = str(e)
-                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error)
+                    self._record_dataframe_plan_capture_failure(qid, plan_capture_error, reason="explain_failed")
                     if getattr(self, "strict_plan_capture", False):
                         raise PlanCaptureError(
                             reason="capture_error",
@@ -1009,8 +1009,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         if len(dfs) == 1:
             return dfs[0]
 
-        logger.warning("DataFrame concatenation not implemented, returning first")
-        return dfs[0]
+        raise NotImplementedError(f"{type(self).__name__} does not implement _concat_dataframes")
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None

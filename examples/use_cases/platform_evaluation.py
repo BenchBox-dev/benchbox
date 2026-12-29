@@ -14,7 +14,7 @@ sys.path.insert(0, str(_EXAMPLES_DIR))
 
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
-from benchbox.tpch import TPCH
+from benchbox.ssb import SSB
 
 
 @dataclass
@@ -35,7 +35,7 @@ class PlatformEvaluator:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.evaluations: list[PlatformEvaluation] = []
 
-    def evaluate_duckdb(self, benchmark: TPCH) -> PlatformEvaluation:
+    def evaluate_duckdb(self, benchmark: SSB) -> PlatformEvaluation:
         print("Evaluating DuckDB...")
         print("  Type: Embedded OLAP database")
         print("  Cost: Free (open source)")
@@ -55,7 +55,7 @@ class PlatformEvaluator:
             notes="Excellent for embedded analytics, local development, and single-machine workloads",
         )
 
-    def evaluate_sqlite(self, benchmark: TPCH) -> PlatformEvaluation:
+    def evaluate_sqlite(self, benchmark: SSB) -> PlatformEvaluation:
         print("Evaluating SQLite...")
         print("  Type: Embedded transactional database")
         print("  Cost: Free (open source)")
@@ -218,11 +218,11 @@ def main() -> int:
         print(f"  python {Path(__file__).name} --platforms {args.platforms} --scale {args.scale}")
         return 0
 
-    print("Creating TPC-H benchmark...")
+    print("Creating SSB benchmark...")
     print(f"  Scale factor: {args.scale}")
     print()
 
-    benchmark = TPCH(
+    benchmark = SSB(
         scale_factor=args.scale,
         output_dir=args.output_dir / "data",
         force_regenerate=False,

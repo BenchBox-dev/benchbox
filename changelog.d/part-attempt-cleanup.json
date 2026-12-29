@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "When staging blocks a dataset replacement, replace-part-set now names the directory and explains how to handle an interrupted worker without removing live or published files."
+    }
+  ]
+}

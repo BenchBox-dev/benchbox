@@ -143,7 +143,9 @@ _TPCH_BITMAP_COLUMNS: dict[str, list[str]] = {
 }
 
 
-_CTAS_RE = re.compile(r"^(?P<head>\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\S+)\s+AS\b(?P<rest>.*)$", re.I | re.S)
+_CTAS_RE = re.compile(
+    r"^(?P<head>\s*CREATE\s+(?:TEMPORARY\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\S+)\s+AS\b(?P<rest>.*)$", re.I | re.S
+)
 
 _PIPES_AS_CONCAT_SQL = "SET sql_mode = CONCAT(@@sql_mode, ',PIPES_AS_CONCAT')"
 
@@ -951,6 +953,10 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
 
         return platform_info
 
+    def add_ctas_replication(self, stmt: str) -> str:
+        properties = f"PROPERTIES ('replication_num' = '{self.replication_num}')"
+        return _CTAS_RE.sub(lambda match: f"{match['head']} {properties} AS{match['rest']}", stmt, count=1)
+
     def _translate_create_table(self, stmt: str, scale_factor: float | None = None) -> str:
         if not is_create_table(stmt):
             return stmt
@@ -962,13 +968,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
         source_dialect = DORIS_DIALECT if "`" in stmt else "standard"
         table_name, columns, _ = create_table_shape(stmt, source_dialect)
         if not columns:
-            return _CTAS_RE.sub(
-                lambda match: (
-                    f"{match['head']} PROPERTIES ('replication_num' = '{self.replication_num}') AS{match['rest']}"
-                ),
-                stmt,
-                count=1,
-            )
+            return self.add_ctas_replication(stmt)
         key_model = self.table_model if self.table_model in {"duplicate", "aggregate", "unique"} else "duplicate"
         tpch_keys = _TPCH_TABLE_KEYS.get(table_name, [])
         key_columns = tpch_keys if tpch_keys and set(tpch_keys) <= set(columns) else []

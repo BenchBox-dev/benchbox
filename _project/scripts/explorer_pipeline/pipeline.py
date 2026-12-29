@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best
 from _project.scripts.explorer_pipeline.contract import (
@@ -540,7 +541,7 @@ def _cohort_href(
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
     href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
-    return href if workload_revision is None else f"{href}&workload={workload_revision}"
+    return href if workload_revision is None else f"{href}&workload={quote(workload_revision, safe='')}"
 
 
 def _rank_platforms_in_cohort(

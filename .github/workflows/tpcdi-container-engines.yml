@@ -7,6 +7,7 @@ on:
       - '.github/workflows/tpcdi-container-engines.yml'
       - 'docker/doris/**'
       - 'docker/starrocks/**'
+      - 'tests/integration/platforms/test_starrocks_recreate_live.py'
 
 concurrency:
   group: tpcdi-container-engines-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -35,6 +36,22 @@ jobs:
       - name: Raise vm.max_map_count for Doris
         if: ${{ matrix.engine == 'doris' }}
         run: sudo sysctl -w vm.max_map_count=2000000
+
+      - name: Set up Python
+        if: ${{ matrix.engine == 'starrocks' }}
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        if: ${{ matrix.engine == 'starrocks' }}
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+        with:
+          save-cache: ${{ github.event_name != 'pull_request' }}
+
+      - name: Install dependencies
+        if: ${{ matrix.engine == 'starrocks' }}
+        run: uv sync --group dev
 
       - name: Start, write and read, measure peak memory and clean up
         env:
@@ -99,4 +116,15 @@ jobs:
           if [ "$result" != 42 ]; then
             echo "::error::$ENGINE write and read did not return 42"
             exit 1
+          fi
+          if [ "$ENGINE" = starrocks ]; then
+            log="$RUNNER_TEMP/starrocks-live.log"
+            if ! uv run -- python -m pytest tests/integration/platforms/test_starrocks_recreate_live.py \
+              -m live_starrocks --tb=short -v -p no:cacheprovider | tee "$log"; then
+              exit 1
+            fi
+            if ! grep -Eq '[0-9]+ passed' "$log"; then
+              echo "::error::StarRocks live tests produced no passing tests."
+              exit 1
+            fi
           fi

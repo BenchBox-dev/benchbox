@@ -35,11 +35,16 @@ if TYPE_CHECKING:
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
-from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
+from .base.data_loading import (
+    NO_BENCHMARK,
+    DataSource,
+    resolve_adapter_data_source,
+    resolve_csv_dialect,
+)
 from .base.dataset_upload import dataset_identity, upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork
 from .base.tuning import make_informational_constraint_applier
-from .presto_trino_utils import normalize_existing_files
 
 SYNAPSE_DIALECT = "tsql"
 
@@ -58,6 +63,8 @@ def _name_hash(*parts: str) -> str:
 
 
 class AzureSynapseAdapter(PlatformAdapter):
+    connection_target_keys = ("server", "port", "database")
+    guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
@@ -323,8 +330,8 @@ class AzureSynapseAdapter(PlatformAdapter):
 
             return result is not None
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
@@ -349,6 +356,10 @@ class AzureSynapseAdapter(PlatformAdapter):
             ]
         finally:
             cursor.close()
+
+    @property
+    def marks_server_database(self) -> bool:
+        return self.schema.lower() == "dbo"
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -693,8 +704,6 @@ class AzureSynapseAdapter(PlatformAdapter):
             for name, column_type in external_columns(benchmark, table_name, "Azure Synapse")
         )
 
-    _normalize_existing_files = staticmethod(normalize_existing_files)
-
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> DataSource:
         return resolve_adapter_data_source(self, benchmark, data_dir)
 
@@ -978,20 +987,7 @@ class AzureSynapseAdapter(PlatformAdapter):
         return data_source_name, file_format_name
 
     def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
-        files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in tables.items():
-            table = table_name.lower()
-            files[table] = [
-                (path, path.name)
-                for path in self._normalize_existing_files(file_paths)
-                if path.suffix.lower() == ".parquet"
-            ]
-            if not files[table]:
-                raise ValueError(
-                    f"Azure Synapse external mode requires Parquet files for table '{table}'. "
-                    "No Parquet sources were found."
-                )
-        return files
+        return parquet_source_files(tables, platform="Azure Synapse")
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path

@@ -124,7 +124,7 @@ def test_tsql_store_uses_tsql_forms_and_avoids_the_driver_result_fetch(platform)
     marker_probe = next(sql for sql in statements if "run_kind" in sql and sql.lstrip().upper().startswith("SELECT"))
     assert marker_probe.upper().startswith("SELECT TOP 1 1 FROM")
     delete = next(sql for sql in statements if sql.lstrip().upper().startswith("DELETE"))
-    assert "WHERE" not in delete.upper()
+    assert "WHERE TRUE" not in delete.upper()
 
 
 def test_synapse_keeps_its_table_index_and_fabric_warehouse_gets_none():

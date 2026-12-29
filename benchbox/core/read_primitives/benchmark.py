@@ -4,7 +4,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Union
 
@@ -524,6 +524,15 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         from benchbox.core.read_primitives.dataframe_queries import get_skip_for_expression_family
 
         return get_skip_for_expression_family()
+
+    def get_platform_query_rewrites(self, platform_name: str) -> dict[str, Callable[[str], str]]:
+        if platform_name.lower() != "velox":
+            return {}
+        from benchbox.sql_compat.rules.query_adapter.velox_read_primitives_rewrites import (
+            VELOX_READ_PRIMITIVES_REWRITES,
+        )
+
+        return VELOX_READ_PRIMITIVES_REWRITES
 
     def get_platform_skip_queries(self, platform_name: str) -> list[str]:
         name = platform_name.lower()
