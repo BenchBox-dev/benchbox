@@ -61876,7 +61876,10 @@
     },
     "scheduled-evidence-producer-verification-20261216": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "uat-shared-tpch-layout-refusal-20261229",
+        "uat-questdb-decimal-sql-20261229"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Verify scheduled Trunk UAT producer evidence for #4985"
