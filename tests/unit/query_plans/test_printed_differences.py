@@ -19,6 +19,13 @@ REDSHIFT = """XN Merge  (cost=100.00..101.00 rows=10 width=8)
 """
 
 
+REDSHIFT_CONSTRUCTED_WINDOW = """XN Window  (cost=100.00..101.00 rows=10 width=8)
+  Partition: o_custkey
+  Order: o_orderdate
+  ->  XN Seq Scan on orders  (cost=0.00..15.00 rows=10 width=8)
+"""
+
+
 def _postgres(node):
     return json.dumps([{"Plan": {"Total Cost": 12.5, "Actual Total Time": 3.25, **node}}])
 
@@ -113,6 +120,24 @@ def _constructed(name, **node):
 TRINO_CONSTRUCTED_ROW_NUMBER = _constructed(
     "RowNumber", descriptor={"partitionBy": "[k]", "limit": "5"}, details=["row_number := row_number()"]
 )
+TRINO_CONSTRUCTED_PUSHDOWN = json.dumps(
+    {
+        "id": "1",
+        "name": "TableScan",
+        "descriptor": {"table": "hive:default:t"},
+        "details": ["id := id:bigint", "v:bigint:REGULAR", "    :: [[5, 9]]"],
+        "children": [],
+    }
+)
+PRESTO_CONSTRUCTED_PUSHDOWN = json.dumps(
+    {
+        "id": "1",
+        "name": "TableScan",
+        "identifier": "[table = hive:default:t]",
+        "details": "id := id:bigint (1:8)\nv:bigint:REGULAR\n    :: [[5, 9]]\n",
+        "children": [],
+    }
+)
 TRINO_CONSTRUCTED_SAMPLE = _constructed("Sample", descriptor={"type": "BERNOULLI", "ratio": "0.1"}, details=[])
 PRESTO_CONSTRUCTED_ROW_NUMBER = _constructed(
     "RowNumberPartial", identifier="[partition by (k), limit = 5]", details="row_number := row_number() (1:9)\n"
@@ -157,6 +182,15 @@ PG_CAPTURED_FRAME = _postgres(
         "Plans": [SEQ_SCAN],
     }
 )
+PG_GROUPING_SETS = _postgres(
+    {
+        "Node Type": "Aggregate",
+        "Strategy": "Mixed",
+        "Output": ["k", "g", "sum(v)"],
+        "Grouping Sets": [{"Hash Keys": [["k", "g"]]}, {"Sort Key": ["g"], "Group Keys": [["g"], []]}],
+        "Plans": [SEQ_SCAN],
+    }
+)
 PG_CAPTURED_FUNCTION = _postgres(
     {
         "Node Type": "Function Scan",
@@ -196,6 +230,8 @@ DUCKDB_RESERVOIR = json.dumps(
         ("redshift", REDSHIFT, "Sort Key: o_totalprice", "Sort Key: o_orderdate"),
         ("redshift", REDSHIFT, "5) DESC", "5)"),
         ("redshift", REDSHIFT, "Merge Key: o_totalprice", "Merge Key: o_orderdate"),
+        ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Partition: o_custkey", "Partition: o_orderkey"),
+        ("redshift", REDSHIFT_CONSTRUCTED_WINDOW, "Order: o_orderdate", "Order: o_orderdate DESC"),
         ("trino", TRINO_WINDOW, "rank()", "row_number()"),
         ("trino", TRINO_WINDOW, "[a]", "[c]"),
         ("trino", TRINO_WINDOW, "b ASC", "b DESC"),
@@ -214,6 +250,8 @@ DUCKDB_RESERVOIR = json.dumps(
         ("duckdb", DUCKDB_CAPTURED_WINDOW, "2 PRECEDING", "5 PRECEDING"),
         ("postgresql", PG_CAPTURED_FRAME, "'2'", "'5'"),
         ("postgresql", PG_CAPTURED_FUNCTION, "1, 10", "1, 20"),
+        ("postgresql", PG_GROUPING_SETS, '[["k", "g"]]', '[["k"]]'),
+        ("postgresql", PG_GROUPING_SETS, '[["g"], []]', '[["g"]]'),
         ("trino", TRINO_CAPTURED_FRAME, "bigint '2'", "bigint '5'"),
         ("trino", TRINO_CAPTURED_RANKING, "[k]", "[g]"),
         ("trino", TRINO_CAPTURED_RANKING, "ROW_NUMBER", "RANK"),
@@ -222,6 +260,10 @@ DUCKDB_RESERVOIR = json.dumps(
         ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, "[k]", "[g]"),
         ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, '"5"', '"9"'),
         ("trino", TRINO_CONSTRUCTED_SAMPLE, "0.1", "0.2"),
+        ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
+        ("trino", TRINO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
+        ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "[[5, 9]]", "[[5, 8]]"),
+        ("presto", PRESTO_CONSTRUCTED_PUSHDOWN, "v:bigint", "k:bigint"),
         ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "(k)", "(g)"),
         ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "limit = 5", "limit = 9"),
         ("presto", PRESTO_CAPTURED_RANKING, "(k)", "(g)"),

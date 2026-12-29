@@ -63,7 +63,8 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     )
 
     FILTER_PATTERN = re.compile(r"^\s*(?:Filter|Join Filter|Hash Cond|Merge Cond|Index Cond):\s*(.+)$")
-    SORT_KEY_PATTERN = re.compile(r"^\s*(?:Sort|Merge) Key:\s*(.+)$")
+    SORT_KEY_PATTERN = re.compile(r"^\s*(?:Sort Key|Merge Key|Order):\s*(.+)$")
+    PARTITION_PATTERN = re.compile(r"^\s*Partition:\s*(.+)$")
 
     def __init__(self):
         super().__init__("redshift")
@@ -114,6 +115,10 @@ class RedshiftQueryPlanParser(QueryPlanParser):
             if sort_match and current_node:
                 current_node["sort_keys"] = [sort_key(key) for key in split_top_level(sort_match.group(1))]
                 continue
+            partition_match = self.PARTITION_PATTERN.match(line)
+            if partition_match and current_node:
+                current_node["partition"] = split_top_level(partition_match.group(1))
+                continue
 
             op_match = self.OPERATOR_PATTERN.match(line)
             if op_match:
@@ -161,6 +166,8 @@ class RedshiftQueryPlanParser(QueryPlanParser):
 
         if node.get("sort_keys"):
             kwargs["sort_keys"] = node["sort_keys"]
+        if node.get("partition"):
+            kwargs["group_by_keys"] = node["partition"]
 
         if node.get("filters") and logical_type != LogicalOperatorType.JOIN:
             kwargs["filter_expressions"] = node["filters"]

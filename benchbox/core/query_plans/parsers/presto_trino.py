@@ -170,7 +170,7 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             kwargs = self._window_fields(node)
         elif name.lower() == "sample":
             kwargs["filter_expressions"] = [f"Sample: {self._node_details(node)}"]
-        if columns := self._printed_columns(node, name, logical_type):
+        if columns := self._printed_columns(node, logical_type):
             kwargs["projection_expressions"] = columns
 
         if name.lower().startswith(_RANKING_NAMES):
@@ -377,11 +377,11 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         return [expression for expression in cls._assigned_expressions(node) if "(" in expression]
 
     @classmethod
-    def _printed_columns(cls, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> list[str]:
+    def _printed_columns(cls, node: dict[str, Any], logical_type: LogicalOperatorType) -> list[str]:
         if logical_type not in (LogicalOperatorType.SCAN, LogicalOperatorType.FILTER, LogicalOperatorType.PROJECT):
             return []
         lines = [line for line in cls._detail_lines(node) if line]
-        return lines if name.lower() == "values" else [line for line in lines if ":=" in line]
+        return lines if logical_type == LogicalOperatorType.SCAN else [line for line in lines if ":=" in line]
 
     def _extract_join_condition(self, node: dict[str, Any], details: str) -> str | None:
         criteria = self._extract_descriptor_field(node, ("criteria", "on", "condition"))

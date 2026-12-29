@@ -329,6 +329,13 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         group_key = node.get("Group Key")
         if group_key:
             kwargs["group_by_keys"] = group_key if isinstance(group_key, list) else [group_key]
+        elif grouping_sets := node.get("Grouping Sets"):
+            kwargs["group_by_keys"] = sorted(
+                f"({', '.join(keys)})"
+                for group in grouping_sets
+                for name in ("Group Keys", "Hash Keys")
+                for keys in group.get(name) or []
+            )
         aggregates = [item for item in node.get("Output") or [] if self._AGGREGATE_CALL_RE.search(item)]
         if aggregates:
             kwargs["aggregation_functions"] = aggregates
