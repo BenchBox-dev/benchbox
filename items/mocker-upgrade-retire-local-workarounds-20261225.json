@@ -32,6 +32,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox session \"DRY: Update TODOs with decisions\" (01a276db-8743-7674-b7fd-06447e9168c3)",
       "text": "Yes. Upgrade mocker, and Apple container if needed, as soon as no session is using containers. It does not have to wait for 0.6.1."
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:20:51Z",
+      "session": "4ba202fdbdc646d99c42975420d290c3",
+      "source": "Owner message \"proceed with the mocker upgrade\", 2026-12-29, BenchBox session",
+      "text": "Proceed with the mocker upgrade now. This lifts the release coordinator's 2026-12-28 request to make no shared runtime change. The condition that no session is using containers still applies."
     }
   ],
   "description": "Problem: this Mac runs mocker 0.7.2 with Apple container 1.1.0. Upstream (github.com/us/mocker) is at 0.9.10. BenchBox carries workarounds for two defects that upstream reports as fixed:\n- `compose down --volumes` leaves named volumes: us/mocker#72, fixed in 0.8.0. BenchBox sweeps both volume stores instead (PR #5312).\n- compose ignores a service's `platform:`: us/mocker#106, shipped in 0.9.8. BenchBox routes Velox through its own launch path instead (PR #5333).\nTwo more faults were seen with 0.7.2 and have no upstream report that I found: `invalid tar header` when building from a full worktree (3 of 9 builds), and an empty build context under /tmp and /var/folders. BenchBox builds from a staged copy under ~/.benchbox/build-contexts because of them.\n\nOutcome: a recorded result for each fault on the new version, and removal of each workaround that is no longer needed; or a recorded reason to stay on 0.7.2.",
@@ -123,6 +132,14 @@
       "op": "update",
       "op_id": "93afc6e1e00a41b4adb3322502428491",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T13:20:51Z",
+      "client": "reconcile",
+      "op": "decide",
+      "op_id": "5316a7bdb44b40bb99e9aef58e078025",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
     }
   ]
 }
