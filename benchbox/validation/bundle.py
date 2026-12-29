@@ -4272,17 +4272,31 @@ def unanonymized_tuning_findings(data: Any) -> list[str]:
     return findings
 
 
+_PLAN_DIAGNOSTIC_KEYS = frozenset(
+    {"error", "errors", "error_message", "message", "diagnostic", "diagnostics", "exception", "traceback", "stderr"}
+)
+
+
+def _has_private_plan_diagnostics(value: dict[str, Any]) -> bool:
+    return any(key.lower() in _PLAN_DIAGNOSTIC_KEYS and field for key, field in value.items())
+
+
 def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]:
     if node is None:
         return []
     if not isinstance(node, dict):
         return [f"{where} contains an invalid plan operator"]
     findings: list[str] = []
+    if _has_private_plan_diagnostics(node):
+        findings.append(f"{where} contains private operator diagnostics")
     physical = node.get("physical_operator")
     if physical is not None and not isinstance(physical, dict):
         findings.append(f"{where} contains an invalid physical operator")
-    elif isinstance(physical, dict) and physical.get("platform_metadata"):
-        findings.append(f"{where} exposes unanonymized operator platform_metadata")
+    elif isinstance(physical, dict):
+        if physical.get("platform_metadata"):
+            findings.append(f"{where} exposes unanonymized operator platform_metadata")
+        if _has_private_plan_diagnostics(physical):
+            findings.append(f"{where} contains private physical operator diagnostics")
     children = node.get("children")
     if children is not None and not isinstance(children, list):
         findings.append(f"{where} contains invalid operator children")
@@ -4394,6 +4408,8 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dic
             if error not in (None, "", PUBLIC_PLAN_ERROR) or reason != public_plan_reason(reason):
                 return [f"{prefix}queries contains private plan capture diagnostics"]
     if payload is not primary:
+        if any(payload.get(key) for key in _PLAN_DIAGNOSTIC_KEYS if key != "errors"):
+            return [f"{prefix}plan contains private diagnostics"]
         if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
             return [f"{prefix}errors contains private plan capture diagnostics"]
         if queries is not None and not isinstance(queries, dict):
@@ -4439,17 +4455,23 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
             if not isinstance(entry, dict):
                 findings.append("plans.queries contains a non-object plan entry")
                 continue
-            plan = entry.get("plan")
-            findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
-            if not isinstance(plan, dict):
-                if plan is not None and not isinstance(plan, str):
-                    findings.append("plans.queries contains an invalid plan value")
-                continue
-            if plan.get("raw_explain_output") is not None:
-                findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")
-            findings.extend(
-                _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
-            )
+            findings.extend(_plan_entry_findings(query_id, entry))
+    return findings
+
+
+def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
+    plan = entry.get("plan")
+    if _has_private_plan_diagnostics(entry) or (isinstance(plan, dict) and _has_private_plan_diagnostics(plan)):
+        return ["plans.queries contains private engine diagnostics"]
+    findings = _unsafe_plan_text_findings(query_id, entry, plan)
+    if isinstance(plan, dict):
+        if plan.get("raw_explain_output") is not None:
+            findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")
+        findings.extend(
+            _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
+        )
+    elif plan is not None and not isinstance(plan, str):
+        findings.append("plans.queries contains an invalid plan value")
     return findings
 
 

@@ -193,6 +193,8 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"queries": {"q1": "private diagnostic"}}, "public diagnostic check"),
         ({"queries": {"q1": ["private diagnostic"]}}, "public diagnostic check"),
         ({"queries": "private diagnostic"}, "public diagnostic check"),
+        ({"queries": {"q1": {"error": "private diagnostic"}}}, "public diagnostic check"),
+        ({"queries": {"q1": {"plan": {"error": "private diagnostic"}}}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": ["private diagnostic"]}}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": {"logical_root": "private diagnostic"}}}}, "public diagnostic check"),
         ({"queries": [], "errors": {"q1": "synthetic diagnostic"}}, "public diagnostic check"),
@@ -217,6 +219,8 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
     [
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
         ({"plans": {"queries": "private diagnostic"}}, "public diagnostic check"),
+        ({"plans": {"queries": {"q1": {"error": "private diagnostic"}}}}, "public diagnostic check"),
+        ({"plans": {"queries": {"q1": {"plan": {"error": "private diagnostic"}}}}}, "public diagnostic check"),
         ({"plans": {"queries": {"q1": {"plan": ["private diagnostic"]}}}}, "public diagnostic check"),
         ({"metadata": {"/Users/synthetic-user/private/data.csv": 0}}, "public path check"),
     ],
@@ -363,6 +367,35 @@ def test_migration_does_not_follow_or_replace_json_links(tmp_path: Path, role, w
     assert link.is_symlink() and link.resolve() == target
     assert target.read_bytes() == original
     assert {path: path.read_bytes() for path in archive.glob("*.json")} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_matching_query_ids_do_not_prove_plan_companion_ownership(tmp_path: Path, write: bool) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    plans = {"run_id": "unrelated-run", "errors": {"q1": "private"}}
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(plans))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="companion run_id does not match"):
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+def test_inline_requested_tuning_matches_standalone_and_is_stable(tmp_path: Path) -> None:
+    bundle, companion, _ = _write_fixture(tmp_path)
+    data = json.loads(bundle.read_bytes())
+    requested = {"table_tunings": {"private_customer_catalog": {"clustering": ["private_customer_id"]}}}
+    data["platform"]["tuning"] = {"requested": requested}
+    bundle.write_bytes(canonical_json_bytes(data))
+    companion.write_bytes(canonical_json_bytes({"requested": requested}))
+    plans = {"run_id": data["run"]["id"], "errors": {"q1": "private"}}
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(plans))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    public = json.loads(bundle.read_bytes())["platform"]["tuning"]["requested"]
+    assert public == json.loads(companion.read_bytes())["requested"]
+    assert "private_customer" not in json.dumps(public)
+    assert public["table_tunings"]
+    preview = migrate(bundles_dir=tmp_path, write=False, manifest_path=tmp_path / "migration.manifest.json")
+    assert preview["summary"]["changed_bundles"] == 0
 
 
 def test_ambiguous_companions_are_not_migrated(tmp_path: Path) -> None:

@@ -83,6 +83,9 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
         "private synthetic diagnostic",
         ["private synthetic diagnostic"],
         {"plan": ["private synthetic diagnostic"]},
+        {"error": "private synthetic diagnostic"},
+        {"plan": {"error": "private synthetic diagnostic"}},
+        {"plan": {"logical_root": {"physical_operator": {"error": "private synthetic diagnostic"}}}},
         {"plan": {"logical_root": {"children": ["private synthetic diagnostic"]}}},
     ],
 )

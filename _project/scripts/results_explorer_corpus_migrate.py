@@ -99,11 +99,18 @@ def _check_public_result(path: Path, original: dict[str, Any], public: dict[str,
         raise ValueError(f"result failed the public diagnostic check: {path.name}")
 
 
-def _require_inline_applied_structure(data: dict[str, Any]) -> None:
+def _public_primary(data: dict[str, Any], manager: AnonymizationManager) -> dict[str, Any]:
     platform = data.get("platform")
     tuning = platform.get("tuning") if isinstance(platform, dict) else None
     if isinstance(tuning, dict) and tuning.get("applied") is not None:
         _require_applied_structure(tuning["applied"])
+    public = manager.anonymize_result_payload(data)
+    if isinstance(tuning, dict) and tuning.get("requested") is not None:
+        if not isinstance(tuning["requested"], dict):
+            raise ValueError("expected a requested tuning object")
+        requested = manager.anonymize_tuning_payload({"requested": tuning["requested"]})
+        public["platform"]["tuning"]["requested"] = requested["requested"]
+    return public
 
 
 def _require_applied_structure(applied: Any) -> None:
@@ -128,6 +135,10 @@ def _require_applied_structure(applied: Any) -> None:
 
 
 def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager, primary: dict[str, Any]) -> Any:
+    if isinstance(payload, dict) and "run_id" in payload:
+        run = primary.get("run")
+        if not isinstance(run, dict) or not run.get("id") or payload["run_id"] != run["id"]:
+            raise ValueError(f"companion run_id does not match the primary: {path.name}")
     name = path.name.lower()
     if not name.endswith(".plans.json"):
         if name.endswith(".tuning.json") and isinstance(payload, dict):
@@ -247,8 +258,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         data, raw = _load_json(bundle_path)
         if not isinstance(data, dict):
             raise ValueError(f"primary bundle must be an object: {bundle_path}")
-        _require_inline_applied_structure(data)
-        public_data = manager.anonymize_result_payload(data)
+        public_data = _public_primary(data, manager)
         if _semantic_signature(data) != _semantic_signature(public_data):
             raise ValueError(f"semantic fields changed during privacy migration: {bundle_path}")
         _check_public_result(bundle_path, data, public_data, public_data)
