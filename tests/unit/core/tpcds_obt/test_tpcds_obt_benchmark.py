@@ -56,7 +56,8 @@ def test_source_parts_match_default_parquet_rows_and_coverage(
     kwargs = {"scale_factor": 0.01, "dimension_mode": "minimal", "channels": ["store"]}
     plain = TPCDSOBT(output_dir=tmp_path / "default", **kwargs).generate_data()
     output_dir = tmp_path / "split"
-    split = TPCDSOBT(output_dir=output_dir, data_organization=DataOrganizationConfig(parts=3), **kwargs).generate_data()
+    layout = DataOrganizationConfig(parts=3, compression="none")
+    split = TPCDSOBT(output_dir=output_dir, data_organization=layout, **kwargs).generate_data()
 
     files = split["output_files"]
     names = [f"{OBT_TABLE_NAME}.{index}.parquet" for index in range(1, 4)]
@@ -64,7 +65,10 @@ def test_source_parts_match_default_parquet_rows_and_coverage(
     native = _manifest(output_dir)
     datagen = json.loads((output_dir / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert [entry["file"] for entry in native["output_files"]] == names
-    assert [entry["path"] for entry in datagen["tables"][OBT_TABLE_NAME]["formats"]["parquet"]] == names
+    entries = datagen["tables"][OBT_TABLE_NAME]["formats"]["parquet"]
+    assert [entry["path"] for entry in entries] == names
+    assert {entry["metadata"]["compression"] for entry in entries} == {"none"}
+    assert {pq.read_metadata(path).row_group(0).column(0).compression for path in files} == {"UNCOMPRESSED"}
     assert native["coverage"] == _manifest(tmp_path / "default")["coverage"]
     default_rows = pq.read_table(plain["output_files"])
     split_rows = pq.read_table(files)
@@ -76,7 +80,7 @@ def test_source_parts_match_default_parquet_rows_and_coverage(
         pytest.fail("valid split output should be reused")
 
     monkeypatch.setattr("benchbox.core.tpcds_obt.benchmark.write_native_obt", must_not_generate)
-    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts":3,"output_format":"parquet","compression":"zstd"}')
+    monkeypatch.setenv(DATA_ORGANIZATION_ENV, '{"parts":3,"output_format":"parquet","compression":"none"}')
     assert TPCDSOBT(output_dir=output_dir, **kwargs).generate_data() == split
 
 

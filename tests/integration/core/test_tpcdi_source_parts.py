@@ -48,7 +48,15 @@ def test_native_historical_parts_load_the_same_rows_at_sf3(tmp_path: Path) -> No
                 plain_rows = run_step(
                     connection, step, None, step_parameters(baseline.output_dir, step, 1), table_exists=False
                 ).rows
-                connection.execute(f"DROP TABLE {step.table}")
+                connection.execute(f"ALTER TABLE {step.table} RENAME TO unsplit")
                 assert run_step(connection, step, None, parameters, table_exists=False).rows == plain_rows > 0
+                assert (
+                    connection.execute("DESCRIBE unsplit").fetchall()
+                    == connection.execute(f"DESCRIBE {step.table}").fetchall()
+                )
+                difference = f"FROM unsplit EXCEPT ALL FROM {step.table}"
+                assert connection.execute(f"SELECT 1 FROM ({difference}) LIMIT 1").fetchone() is None, stem
+                connection.execute("DROP TABLE unsplit")
+                connection.execute(f"DROP TABLE {step.table}")
     finally:
         layout.remove()

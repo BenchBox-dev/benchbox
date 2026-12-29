@@ -334,6 +334,9 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         manifest.write()
 
     def _parquet_codec(self) -> str:
+        config = self._data_organization_config
+        if config is not None and config.compression is not None:
+            return config.compression
         return binding_plain_output(getattr(self, "datagen_binding", None))[1]
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
