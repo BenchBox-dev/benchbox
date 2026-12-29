@@ -30,6 +30,15 @@
       "op": "take",
       "op_id": "aba0ae044cd045c686db1eb839ea7d6d",
       "session_id": "b9b7663ea4a1471fba36357ca4c3b704"
+    },
+    {
+      "actor": "external-tables-native",
+      "at": "2026-12-29T13:55:14Z",
+      "client": "omp-coding-agent",
+      "generation": "2ddb0fc94dfc4883a01fcd0daa58d42c",
+      "op": "take",
+      "op_id": "fd0bd62d97f64948b6285c41c16967e1",
+      "session_id": "26d6d8d2d3df4987a34958196faa556c"
     }
   ]
 }
