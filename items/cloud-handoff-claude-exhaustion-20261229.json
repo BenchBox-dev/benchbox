@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Use supported, bounded read-only account evidence and explicit provider refusal. State exhausted versus unknown honestly. Stop before push/launch on confirmed exhaustion and explain the reset when available.",
-    "When a session is known pending preserve its link and receipt, avoid duplicate dispatch, do not treat silence or quota as a failed session. Allow a valid final report to win. Verify stale, missing, malformed, reset and mixed-window paths and prevent raw output leaks."
+    "When a session is known pending preserve its link and receipt, avoid duplicate dispatch, do not treat silence or quota as a failed session. Allow a valid final report to win. Verify stale, missing, malformed, reset and mixed-window paths and prevent raw output leaks.",
+    "Test the real launcher/wait command with deterministic proof, focused unit tests, docs and a reviewed PR without requiring use of the exhausted provider."
   ],
   "context": "ad901c8c3e7909d666f6e98898a12eee68362e99. Verified matching account shared 7d status exhausted. make cloud-handoff ACTION=wait SHA=dfb22c968611dcda7481181695ad13269278631c TIMEOUT=1 exited via stalled status 3 with 2026-12-29 07:00 UTC reset and original session URL. Receipt d0a39e61e0ff1a0506b5393b834301285e41049f unchanged. No retry. 111 tests and Ruff, ty, comment and docs checks passed.\n\nLocal make pr-preflight stopped at admission 76 after seven samples at pressure 2, before changed-file suite. Keep commit; use normal bounded admission. No new cloud attempt.\n\nRebased to fdfe960a5bea. 111 focused tests passed. After the usage reset the detector no longer reports exhaustion for the account. No pull request yet.\n\nCurrent head b9e82793b3ef on fix/cloud-handoff-usage-exhaustion; 111 tests passed after the rebase. Cloud preflight started.",
   "description": "Owner priority: cloud-handoff should detect exhausted usage instead of waiting 90 minutes after a launch returns a session link without a final report. Preserve Claude-only default; do not resubmit, switch providers, inspect secrets, use private endpoints or spend tokens to probe. Coordinate with #5521 and the existing usage-routing item.",
@@ -79,6 +80,14 @@
       "generation": "e4da14d5f36849ef83f4b273a014cc7e",
       "op": "take",
       "op_id": "b3856d6b38a2421289072d40c56a0567",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T22:02:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34ef9a6f9c2448139a385bc92a1f2cfe",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
