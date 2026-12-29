@@ -18,6 +18,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-28, BenchBox nightly remediation session",
       "text": "repair — Diagnose and fix the four remaining #5488 canary failures, and any confirmed BenchBox Trunk UAT failure, coordinating with existing owners. Verify through scheduled runs."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T01:51:25Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-29, original session status",
+      "text": "unknown — Keep the canary submission blocked and proceed with independent work. Owner: Claude is out of usage until tomorrow morning. Do not relaunch while the previous session remains unverified."
     }
   ],
   "description": "Response owner: joeharris76. Run 52205843935 has two Spark aggregation setup errors, Spark sampling failure and DuckLake write process termination. Trace JUnit and job logs, reproduce only when source insufficient; coordinate with owners of existing changes before editing. Guard against hiding errors, broad skips, retries or weakened budgets.",
@@ -139,6 +148,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "d5f794b256444c8b991bfc6fd642a8ff",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T01:51:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "dcdcf222dce64f07a3e55989893b4909",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
