@@ -7,7 +7,7 @@
     "No unmerged TPC-DI branch, draft PR or worktree remains without a tracker item that explains it.",
     "tpcdi-qualification-plan-20261216 and tpcdi-coverage-plan-v2-20261220 are finished, with the owner decisions they hold still readable."
   ],
-  "context": "Cloud engines and site work are out of scope. At closeout retire tpcdi-container-engines.yml once Doris and StarRocks have cells or are blocked, and docs/internal/tpcdi-engine-survey.md only if unused. Raise tpcdi-polars-tokio-thread-setting-probe-20261220 if still open. M4 needs a later quiet day.\n\nAfter #5411 and #5446 (adjacent scope rows), refresh scope_dispositions.json and regenerate quality/tpcdi-scope-table.md. At 0f99bc7342: 14 SQL + 5 DF, none unevaluated. Block SQL: Sail 0.8.0 lakehq/sail#3443 (tpcdi-27-platform-lakesail-20261120, outside hard needs), Presto missing rows prestodb/presto#28917 (tpcdi-26-platform-presto-20261120; no longer deferred), SingleStore licence and SQLite decimals (tpcdi-platform-{singlestore,sqlite}-20261223). Reconcile Firebolt date limit, QuestDB DDL/delete, InfluxDB DDL, Spark alias and paused pg-duckdb with family records.\n\nWorktrees: 55 finished and 21 reviewed older folders removed Dec 27; branches retained, see history. At 0f99bc7342, 167 distinct local/tracking branch names matching TPC-DI or spark-local-task-retries outside ancestry: 51 merged PR heads, 16 closed, 7 open, 93 without matching PR. Reconcile probes and successors before cleanup; no deletion authorized.",
+  "context": "Cloud engines and site work are out of scope. At closeout retire tpcdi-container-engines.yml once Doris and StarRocks have cells or are blocked, and docs/internal/tpcdi-engine-survey.md only if unused. Raise tpcdi-polars-tokio-thread-setting-probe-20261220 if still open. M4 needs a later quiet day.\n\nAfter #5411 and #5446 (adjacent scope rows), refresh scope_dispositions.json and regenerate quality/tpcdi-scope-table.md. At 0f99bc7342: 14 SQL + 5 DF, none unevaluated. Block SQL: Sail 0.8.0 lakehq/sail#3443 (tpcdi-27-platform-lakesail-20261120, outside hard needs), Presto missing rows prestodb/presto#28917 (tpcdi-26-platform-presto-20261120; no longer deferred), SingleStore licence and SQLite decimals (tpcdi-platform-{singlestore,sqlite}-20261223). Reconcile Firebolt date limit, QuestDB DDL/delete, InfluxDB DDL, Spark alias and paused pg-duckdb with family records.\n\n167 unmerged TPC-DI branch names at 0f99bc7342: 51 merged PR heads, 16 closed, 7 open, 93 without a PR. Reconcile probes and successors before cleanup; no deletion authorized.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:2b793d9f565f5b48fd470d48",
@@ -373,6 +373,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "16b2ab3e159d4b778b4ddf4a102d1dd4",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T13:33:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e2c6ba8313764275994fe58a3cf3313c",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
