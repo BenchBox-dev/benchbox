@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 RAW = json.dumps({"name": "EXPLAIN", "children": [{"name": "SCAN"}]}, indent=4) + "\n" + " " * 400
 
 
-def _write(tmp_path: Path) -> Path:
+def _write(tmp_path: Path, *, raw: bool = False) -> Path:
     bundle = tmp_path / "run.json"
     bundle.write_text("{}", encoding="utf-8")
     queries = {
@@ -23,7 +23,7 @@ def _write(tmp_path: Path) -> Path:
             "fingerprint": "f",
             "plan": {
                 "logical_root": {"operator_type": "scan", "operator_id": "s", "children": []},
-                "raw_explain_output": RAW,
+                **({"raw_explain_output": RAW} if raw else {}),
             },
         }
         for i in range(1, 6)
@@ -42,16 +42,16 @@ def test_public_plans_bytes_are_compact_and_within_the_cap(tmp_path: Path) -> No
     assert RAW_EXPLAIN_OMITTED_KEY not in json.loads(published)
 
 
-def test_public_plans_bytes_omit_raw_text_when_the_cap_is_lowered(
+def test_local_plans_bytes_omit_raw_text_when_the_cap_is_lowered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    anonymizer = AnonymizationManager(AnonymizationConfig())
-    bundle = _write(tmp_path)
-    full = _public_companion_bytes(bundle, ".plans.json", anonymizer)
-    assert full is not None
+    bundle = _write(tmp_path, raw=True)
+    source = json.loads(bundle.with_suffix(".plans.json").read_bytes())
+    full = plans_companion.plans_companion_text(source).encode()
+    assert "raw_explain_output" in json.loads(full)["queries"]["Q1#0:power"]["plan"]
     monkeypatch.setattr(plans_companion, "PLANS_COMPANION_BYTE_CAP", len(full) - 1)
 
-    capped = _public_companion_bytes(bundle, ".plans.json", anonymizer)
+    capped = plans_companion.plans_companion_text(source).encode()
 
     assert capped is not None and len(capped) < len(full)
     payload = json.loads(capped)

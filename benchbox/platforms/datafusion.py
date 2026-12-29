@@ -746,10 +746,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             requested_format=self.requested_table_format,
         )
         data_source = resolver.resolve(benchmark, data_dir)
+        deferred_staging = {name for name in self._table_schemas if self._is_primitive_staging_table(benchmark, name)}
 
         if not data_source or not data_source.tables:
             self.log_verbose(f"No data files found in {data_dir}; creating empty schema tables")
-            table_stats = self._create_empty_schema_tables(connection)
+            table_stats = self._create_empty_schema_tables(connection, skip=deferred_staging)
             return table_stats, 0.0, None
 
         if self.table_mode == "external":
@@ -817,7 +818,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
             self.log_verbose(f"Loaded table {table_name_lower}: {row_count:,} rows in {table_duration:.2f}s")
 
-        self._create_empty_schema_tables(connection, skip=set(table_stats))
+        self._create_empty_schema_tables(connection, skip=deferred_staging | table_stats.keys())
 
         total_duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())

@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import yaml
 
+from benchbox.core.primitives_benchmark_utils import quote_identifier_for_dialect
 from benchbox.core.tpch.schema import (
     CUSTOMER,
     LINEITEM,
@@ -125,7 +126,12 @@ def get_create_table_sql(table_name: str, dialect: str = "standard", if_not_exis
         columns.append(f"PRIMARY KEY ({pk_cols})")
 
     if_not_exists_clause = " IF NOT EXISTS" if if_not_exists else ""
-    sql = f"CREATE TABLE{if_not_exists_clause} {table['name']} (\n"
+    identifier = (
+        quote_identifier_for_dialect(table_name, dialect)
+        if if_not_exists and dialect.lower() == "bigquery"
+        else table["name"]
+    )
+    sql = f"CREATE TABLE{if_not_exists_clause} {identifier} (\n"
     sql += ",\n".join(f"  {col}" for col in columns)
     sql += "\n)"
     sql += staging_table_suffix(dialect, table)

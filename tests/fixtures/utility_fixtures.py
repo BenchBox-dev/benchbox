@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import subprocess
@@ -43,10 +44,15 @@ SPARK_RUNTIME_ENV_KEYS = ("JAVA_HOME", "PYSPARK_PYTHON", "SPARK_AUTH_SOCKET_TIME
 
 
 @pytest.fixture
-def spark_runtime_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+def spark_runtime_environment(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     from tests.utilities.session_isolation import own_environment
 
     own_environment(monkeypatch, SPARK_RUNTIME_ENV_KEYS)
+    formatters = [(handler, handler.formatter) for handler in logging.root.handlers]
+    yield
+    logging.root.manager.loggerDict.pop("SQLQueryContextLogger", None)
+    for handler, formatter in formatters:
+        handler.setFormatter(formatter)
 
 
 @pytest.fixture(scope="module")

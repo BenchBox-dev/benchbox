@@ -146,6 +146,7 @@ def test_reset_clears_and_repopulates_staging_tables_on_sqlite(sqlite_wp):
 
 def test_is_setup_does_not_rescan_source_tables_on_every_call(sqlite_wp):
     bench, conn = sqlite_wp
+    conn.commit()
     statements: list[str] = []
     conn.set_trace_callback(statements.append)
     for _ in range(3):
@@ -155,6 +156,78 @@ def test_is_setup_does_not_rescan_source_tables_on_every_call(sqlite_wp):
         scans = [sql for sql in statements if "COUNT(*)" in sql.upper() and source in sql]
         assert len(scans) <= 1
     assert not any("COUNT(*)" in sql.upper() and "update_ops_orders" in sql for sql in statements)
+
+
+def test_is_setup_rechecks_source_after_writes_and_rollback(sqlite_wp):
+    bench, conn = sqlite_wp
+    conn.commit()
+    assert bench.is_setup(conn)
+
+    conn.execute("DELETE FROM orders WHERE o_orderkey = 120")
+    assert not bench.is_setup(conn)
+    conn.rollback()
+    assert bench.is_setup(conn)
+
+    conn.execute("DELETE FROM orders WHERE o_orderkey = 120")
+    conn.commit()
+    assert not bench.is_setup(conn)
+
+
+def test_is_setup_rechecks_source_after_external_commit(sqlite_wp, tmp_path):
+    bench, conn = sqlite_wp
+    conn.commit()
+    path = tmp_path / "staged.sqlite"
+    with sqlite3.connect(path) as reader, sqlite3.connect(path) as writer:
+        conn.backup(reader)
+        assert bench.is_setup(reader)
+
+        writer.execute("DELETE FROM orders WHERE o_orderkey = 120")
+        writer.commit()
+
+        assert not bench.is_setup(reader)
+
+
+def test_interrupted_write_setup_refreshes_populated_staging_tables(sqlite_wp, monkeypatch):
+    bench, conn = sqlite_wp
+
+    def interrupt(*args):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(bench, "_write_staging_manifest", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            bench.setup(conn, force=True)
+
+    conn.execute("DELETE FROM orders WHERE o_orderkey = 120")
+    bench.load_data(conn, dialect="sqlite")
+
+    assert conn.execute("SELECT MAX(o_orderkey) FROM update_ops_orders").fetchone() == (119,)
+    assert bench.is_setup(conn)
+
+
+def test_partial_write_receipt_does_not_claim_an_uncreated_table(tmp_path):
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    foreign = "update_ops_orders"
+    with sqlite3.connect(":memory:") as conn:
+        _seed_tpch(conn)
+
+        def deny_create(action, name, *_):
+            return (
+                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_CREATE_TABLE and name == foreign else sqlite3.SQLITE_OK
+            )
+
+        conn.set_authorizer(deny_create)
+        with pytest.raises(RuntimeError, match=f"Failed to create {foreign}"):
+            bench.load_data(conn, dialect="sqlite")
+        conn.set_authorizer(None)
+        conn.execute(f"CREATE TABLE {foreign} (note TEXT)")
+        conn.execute(f"INSERT INTO {foreign} VALUES ('mine')")
+
+        with pytest.raises(RuntimeError, match=f"refusing to replace.*{foreign}"):
+            bench.load_data(conn, dialect="sqlite")
+        bench.teardown(conn)
+
+        assert conn.execute(f"SELECT note FROM {foreign}").fetchall() == [("mine",)]
 
 
 def test_is_setup_detects_emptied_staging_table(sqlite_wp):

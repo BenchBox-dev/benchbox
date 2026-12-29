@@ -477,7 +477,7 @@ def test_doris_verbose_projection_order_survives_public_export_and_comparison(tm
 def test_parser_reuse_does_not_declare_fields_for_another_engine(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
@@ -662,7 +662,7 @@ def test_warmup_executions_are_not_captured_or_saved(tmp_path):
 def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected, tmp_path):
     plan = _parse("duckdb", "filter")
     plan.platform = platform
-    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
 
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
