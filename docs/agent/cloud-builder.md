@@ -248,8 +248,13 @@ make cloud-handoff PROVIDER=codex
 - The ChatGPT Codex Connector GitHub App must be installed on the organization
   with access to the repository. Without it a session can still read this
   public repository, but every push gets HTTP 403.
-- Use `BENCHBOX_CODEX_ENV` if the account's default environment does not
-  select BenchBox. The session checks out the exact pushed branch and commit.
+- Set `BENCHBOX_CODEX_ENV` to the ID of the saved BenchBox environment. The
+  command refuses to start without it, because the account's default
+  environment has none of the variables or tools set up above. The ID has the
+  form `<uuid>~asenvcfg_<hex>`; a `ccarenv_` ID names a running environment and
+  is rejected. After changing the environment, republish it: new sessions
+  start from the published version.
+- The session checks out the exact pushed branch and commit.
 - The command stays attached until the session ends, so run it in the
   background and leave it running. Stopping it can stop the session. The
   command reserves the report branch before starting Codex. If it drops the

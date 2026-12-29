@@ -25,6 +25,7 @@ def _codex_stub(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str) -> P
     bin_dir = tmp_path / "codex-bin"
     bin_dir.mkdir()
     calls = tmp_path / "codex-args"
+    monkeypatch.setenv(handoff.CODEX_ENV, "configured-env")
     stub = bin_dir / "codex"
     stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{calls}"\n{body}\n', encoding="utf-8")
     stub.chmod(0o755)
@@ -42,10 +43,13 @@ def _codex_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
 
 def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, monkeypatch, capsys) -> None:
     repo, sha = _codex_repo(tmp_path, monkeypatch)
-    monkeypatch.setenv("BENCHBOX_CODEX_ENV", "configured-env")
     calls = _codex_stub(tmp_path, monkeypatch, f"echo not-json\n{STARTED}\n{COMPLETED}")
     assert handoff.main(["start", "--provider", "codex", "--effort", "medium"]) == 2
     assert "omit EFFORT" in capsys.readouterr().err
+    with monkeypatch.context() as unset:
+        unset.delenv(handoff.CODEX_ENV)
+        assert handoff.main(["start", "--provider", "codex"]) == 2
+    assert f"set {handoff.CODEX_ENV}" in capsys.readouterr().err
     assert not _git(repo, "ls-remote", "origin")
     assert not calls.exists()
 

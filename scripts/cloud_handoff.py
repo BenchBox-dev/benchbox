@@ -42,6 +42,7 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+CODEX_ENV = "BENCHBOX_CODEX_ENV"
 CODEX_THREAD = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CODEX_GH_VERSION = "2.83.2"
 CODEX_GH_ARCHIVE = f"gh_{CODEX_GH_VERSION}_linux_amd64"
@@ -267,9 +268,7 @@ def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
 
 
 def codex_command(prompt: str, model: str = "") -> list[str]:
-    command = ["codex", "exec", "--cloud", "--json"]
-    if environment := os.environ.get("BENCHBOX_CODEX_ENV"):
-        command += ["--env", environment]
+    command = ["codex", "exec", "--cloud", "--json", "--env", os.environ[CODEX_ENV]]
     if model:
         command += ["--model", model]
     return [*command, prompt]
@@ -481,6 +480,10 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
         return 0
     if provider == "codex" and shutil.which("codex") is None:
         raise HandoffError("the codex CLI is not on PATH")
+    if provider == "codex" and not os.environ.get(CODEX_ENV):
+        raise HandoffError(
+            f"set {CODEX_ENV} to the saved environment's ID; the account's default environment has no review credentials"
+        )
     if remote_head(REPORT_REF.format(sha=sha)) is not None:
         raise HandoffError(
             f"a report already exists for {sha}; do not start a second session. "
