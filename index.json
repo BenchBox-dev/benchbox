@@ -33454,6 +33454,13 @@
       "status": "done",
       "title": "Add proposal/spec-doc checks to the /code review checklist"
     },
+    "code-review-dispositions-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Record what was decided for each finding of the 29 December code review"
+    },
     "codex-apply-patch-skips-pretooluse-hook-20261117": {
       "claim": null,
       "needs": [],
