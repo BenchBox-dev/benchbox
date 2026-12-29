@@ -98,7 +98,7 @@ class TuningConfigMixin:
                     result = MetadataValidationResult()
                     if metadata_manager.last_load_error:
                         result.add_error(f"Failed to load tuning metadata: {metadata_manager.last_load_error}")
-                    elif (
+                    if (
                         existing_tunings is not None or self._has_tuned_run_marker(metadata_manager)
                     ) and metadata_manager.tuned_records_apply_to_this_benchmark():
                         result.add_warning("Database contains tuning metadata but no tunings expected")
@@ -161,7 +161,9 @@ class TuningConfigMixin:
             from benchbox.core.tuning.metadata import TuningMetadataManager
 
             metadata_manager = TuningMetadataManager(self, connection=connection)
-            return bool(metadata_manager.write_tuned_run_marker())
+            marked = metadata_manager.write_tuned_run_marker()
+            self._pending_tuning_generation = metadata_manager.pending_generation if marked else None
+            return bool(marked)
 
         except Exception as e:
             self.logger.error(f"Failed to write tuned-run marker: {e}")
@@ -179,15 +181,14 @@ class TuningConfigMixin:
             from benchbox.core.tuning.metadata import TuningMetadataManager
 
             metadata_manager = TuningMetadataManager(self, connection=connection)
+            metadata_manager.pending_generation = vars(self).pop("_pending_tuning_generation", None)
             saved = metadata_manager.save_unified_tunings(effective_config)
             self._tuning_marker_save_failed = bool(metadata_manager.marker_save_failed)
             if metadata_manager.marker_save_failed:
                 from benchbox.core.tuning.metadata import MetadataValidationResult
 
                 marker_result = MetadataValidationResult()
-                marker_result.add_warning(
-                    "Tuning metadata section markers were not saved; future drift checks will report reduced coverage"
-                )
+                marker_result.add_warning("Tuning metadata is incomplete; the database cannot be reused")
                 self._drift_validation_result = marker_result
             return saved
 

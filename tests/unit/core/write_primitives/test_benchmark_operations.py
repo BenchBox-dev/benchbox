@@ -124,16 +124,13 @@ class TestGetPopulationSql:
 
 class TestLoadData:
     def test_returns_dict(self, wp: WritePrimitivesBenchmark):
-        conn = MagicMock()
+        from tests.unit.core.transactional.test_staging_provenance import _minimal_tpch_conn
 
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setattr(
-                "benchbox.core.write_primitives.benchmark.table_exists",
-                lambda conn, name, *args, **kwargs: True,
-            )
-            conn.execute.return_value.fetchone.return_value = (100,)
+        with _minimal_tpch_conn() as conn:
             result = wp.load_data(conn)
             assert isinstance(result, dict)
+            assert result["success"]
+            assert result["table_row_counts"]["update_ops_orders"] == 3
 
 
 class TestOperationResultEdgeCases:

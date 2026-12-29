@@ -43,7 +43,6 @@ class TPCDIPlatformProfile:
     ddl_options: Mapping[str, Any] = field(default_factory=dict)
     type_map: Mapping[str, str] = field(default_factory=dict)
     flag_type_map: Mapping[str, str] = field(default_factory=dict)
-    rule_ids: tuple[str, ...] = ()
     execution_mode: str = EXECUTION_SQL
     companion_packages: Mapping[str, str] = field(default_factory=dict)
     largest_scale_passed: float | None = None
@@ -67,10 +66,6 @@ class TPCDIPlatformProfile:
     @property
     def native_ingest(self) -> bool:
         return self.strategies["ingest"] in NATIVE_INGEST_STRATEGIES
-
-    @property
-    def shadow_swap(self) -> bool:
-        return self.strategies["apply"] in SHADOW_APPLY_STRATEGIES
 
     @property
     def qualified_packages(self) -> dict[str, str]:

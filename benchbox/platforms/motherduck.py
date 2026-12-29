@@ -331,6 +331,7 @@ class MotherDuckAdapter(PlatformAdapter):
             statement = statement.strip()
             if statement:
                 connection.execute(statement)
+                self._record_primitive_ddl(benchmark, connection, statement)
 
         return time.perf_counter() - start_time
 

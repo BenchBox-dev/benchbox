@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A forced NYC Taxi re-download that is killed or fails while replacing the old file can now be retried. Earlier, every retry was refused until the intact old file was moved away."
+    }
+  ]
+}
