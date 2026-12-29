@@ -13,7 +13,7 @@
     "docs/agent/merge-authority.md states what an author should expect and when a manual dispatch is still needed.",
     "No production credential is copied to the disposable repository, and BenchBox policy is not changed for the exercise."
   ],
-  "context": "2026-12-25, note from the native data session: the owner dropped the same request on 2026-12-23 (review-refuses-when-policy-changes-while-queued-20261223: 'one line in the merge guide is enough'). Show the later cases (#5323, #5271) and ask whether to reopen it before doing more than measuring.\n\n26 Dec 2026: the sweep does not cover this refusal (cli.py _stateless_retry needs a failed or cancelled run, and a held run ends as success). Two holds on PR 5255 were on different heads, so one retry per head would have covered both.\n\n27 Dec: Theseus #214 shipped the one-replacement rule, refusal tests and same-head sweep tests (including sqlglot #282). BenchBox #5463 adopted it and updated docs/agent/merge-authority.md. A confirmed policy change leaves the gate pending and fails the job at Stop for a policy change; the next sweep retries once, unless a manual or active replacement already exists or the head changes. A second hold requires /review. No failed review-verdict runs since adoption at 16:00:38 UTC through 16:28 UTC, so no live proof yet.\n\n27 Dec 17:02 UTC: zero failed BenchBox review-verdict workflows since adoption at 16:00:38 UTC. A genuine confirmed refusal now fails the job. The release is installed and tested, but live proof of the next sweep dispatching a single replacement remains outstanding.",
+  "context": "History. 23 December: the owner first chose only a line in the merge guide. 26 December: reopened after more cases (PRs 5323, 5255, 5271); the sweep did not cover this refusal, because a held run ended as a success. One automatic retry per head approved. 27 December: Theseus PR 214 shipped the retry and its tests, including the benchbox-sqlglot PR 282 case; BenchBox PR 5463 adopted it and updated docs/agent/merge-authority.md.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
@@ -122,6 +122,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0ae5e6e95ca04d9a9b4b5a4b3e43fe92",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T14:20:09Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3fa78a437e57439d817328c1b56f743e",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
