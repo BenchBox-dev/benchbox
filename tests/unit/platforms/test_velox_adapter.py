@@ -12,6 +12,13 @@ pytestmark = [
 ]
 
 
+@pytest.fixture(autouse=True)
+def session_class_survives_an_import_without_pyspark(monkeypatch):
+    from benchbox.platforms import velox
+
+    monkeypatch.setattr(velox, "SparkSession", velox.SparkSession or MagicMock())
+
+
 class TestVeloxAdapterInit:
     @pytest.fixture
     def mock_pyspark(self):
