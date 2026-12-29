@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.\n\nDecision 1 on tpcdi-review-c-simplify-20261226: tpcdi-admit-lakesail-df-20261228 owns merged admission evidence for #5411. This item still requires all original checks and final publication after D. Local 5fb261c915 is not hosted approval; reconcile #5506 and current develop after the tag.",
+  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.\n\nDecision 1 on tpcdi-review-c-simplify-20261226: tpcdi-admit-lakesail-df-20261228 owns merged admission evidence for #5411. This item still requires all original checks and final publication after D. Local 5fb261c915 is not hosted approval; reconcile #5506 and current develop after the tag.\n\nNeed on tpcdi-review-d-performance-20261226 added: decision 5 on tpcdi-q-workstream-closeout-20261216 publishes the next results once, after Group D merges.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -84,6 +84,14 @@
       "op": "update",
       "op_id": "b0fb2c5b135d49be97ee2e0e24da4c19",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T13:10:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3d0502aaff294054bab98d4a811a5674",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
