@@ -135,7 +135,6 @@ def test_verify_parts_failure_names_the_defect_and_exits_nonzero(tmp_path: Path)
         (["--datagen-part", "5-6/4"], "Invalid --datagen-part"),
         (["--datagen-part", "1/1"], "part count must be at least 2"),
         (["--datagen-part", "1/4", "--datagen-backend", "legacy"], "requires the native datagen backend"),
-        (["--datagen-part", "1/4", "--format", "csv"], "omit --format"),
         (["--datagen-part", "1/4", "--seed", "3"], "not seeded"),
     ],
 )
@@ -229,23 +228,33 @@ def test_datagen_without_benchmark_still_reports_the_missing_option() -> None:
 
 
 @pytest.mark.parametrize(
-    ("extra", "message"),
+    ("suite", "option", "message"),
     [
-        (["--compression", "zstd"], "--compression is not supported with --datagen-part"),
-        (["--benchmark-option", "foo=1"], "--benchmark-option foo is not supported with --datagen-part"),
+        ("tpch", "foo=1", "Unknown benchmark option 'foo'"),
+        ("ssb", "foo=1", "does not accept benchmark-specific options"),
+        ("tpch", "tpch_refresh_functions=true", "is not supported with --datagen-part for tpch"),
+        ("tpch_skew", "skew_preset=sideways", "Invalid value 'sideways'"),
+        ("tsbs_devops", "interval_seconds=200000", "invalid tsbs_devops option interval_seconds"),
     ],
 )
-def test_datagen_part_refuses_compression_and_benchmark_options(tmp_path: Path, extra: list[str], message: str) -> None:
+def test_datagen_part_refuses_options_the_generator_cannot_honor(
+    tmp_path: Path, suite: str, option: str, message: str
+) -> None:
     out = tmp_path / "out"
-    result = CliRunner().invoke(
-        cli,
-        ["run", "--benchmark", "tpch", "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
-        + ["--output", str(out), *extra],
-    )
-    assert result.exit_code == ExitCode.USAGE
+    command = ["run", "--benchmark", suite, "--scale", "0.01", "--phases", "generate", "--datagen-part", "1/4"]
+    result = CliRunner().invoke(cli, [*command, "--output", str(out), "--benchmark-option", option])
+    assert result.exit_code == ExitCode.USAGE, result.output
     assert message in _flat(result)
-    assert "part mode does not support it yet" in _flat(result)
     assert not out.exists()
+
+
+def test_disabled_compression_applies_to_parts_as_it_does_to_ordinary_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
+    result = _part(tmp_path, "1/4", "--compression", "zstd")
+    assert result.exit_code == 0, result.output
+    assert list(tmp_path.rglob("orders.tbl.1")) and not list(tmp_path.rglob("*.zst"))
 
 
 def test_datagen_part_accepts_compression_none(tmp_path: Path) -> None:
@@ -285,9 +294,99 @@ def test_run_part_mode_refuses_table_formats_it_cannot_write(tmp_path: Path, val
     assert not out.exists()
 
 
-def test_table_format_without_parts_is_refused(tmp_path: Path) -> None:
-    result = _datagen("--benchmark", "tpch", "--scale", "0.01", "--format", "delta", "--output", str(tmp_path / "out"))
-    assert "requires --datagen-part" in _flat(result)
+ROUTES = {
+    "datagen": (["datagen"], "--format"),
+    "run": (["run", "--phases", "generate", "--non-interactive"], "--table-format"),
+}
+
+
+def _route(route: str, out: Path, table_format: str | None, *extra: str, benchmark: str = "amplab") -> Result:
+    command, flag = ROUTES[route]
+    requested = [flag, table_format] if table_format else []
+    common = ["--benchmark", benchmark, "--scale", "0.01", "--output", str(out)]
+    return CliRunner().invoke(cli, [*command, *common, *requested, *extra])
+
+
+@pytest.mark.parametrize(("table_format", "module"), [("delta", "deltalake"), ("iceberg", "pyiceberg")])
+def test_both_routes_write_ordinary_tables_without_a_worker_selection(
+    tmp_path: Path, table_format: str, module: str
+) -> None:
+    pytest.importorskip(module)
+    written = {}
+    for route in ROUTES:
+        result = _route(route, tmp_path / route, table_format, "--compression", "snappy")
+        assert result.exit_code == 0, result.output
+        (path,) = (tmp_path / route).rglob("_datagen_manifest.json")
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        written[route] = {
+            table: [
+                (entry["row_count"], entry["metadata"]["compression"]) for entry in recorded["formats"][table_format]
+            ]
+            for table, recorded in manifest["tables"].items()
+        }
+        assert not list(path.parent.rglob("*.tbl*"))
+    assert written["datagen"] == written["run"]
+
+
+@pytest.mark.parametrize("part", [[], ["--datagen-part", "1/2"]], ids=["ordinary", "part"])
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize(
+    ("table_format", "codec", "message"),
+    [
+        ("csv", None, "native delimited text"),
+        ("json", None, "native delimited text"),
+        ("delta", "bzip2", "Parquet compression 'bzip2' is not supported"),
+        ("iceberg", "zstd:3", "take no compression level"),
+        (None, "bzip2", "bzip2"),
+    ],
+)
+def test_both_routes_refuse_the_same_formats_and_codecs(
+    tmp_path: Path, route: str, part: list[str], table_format: str | None, codec: str | None, message: str
+) -> None:
+    out = tmp_path / "out"
+    result = _route(route, out, table_format, *(["--compression", codec] if codec else []), *part)
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert message in _flat(result)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize(
+    ("suite", "table_format", "codec", "message"),
+    [
+        ("amplab", None, "gzip", "uncompressed or with zstd, not gzip"),
+        ("amplab", "parquet", None, "delta or iceberg, not 'parquet'"),
+        ("nyctaxi", None, None, "downloads source files"),
+        ("tpcdi", None, "zstd", "cannot split tpcdi"),
+    ],
+)
+def test_both_routes_refuse_the_same_part_requests(
+    tmp_path: Path, route: str, suite: str, table_format: str | None, codec: str | None, message: str
+) -> None:
+    out = tmp_path / "out"
+    extra = ["--datagen-part", "1/2", *(["--compression", codec] if codec else [])]
+    result = _route(route, out, table_format, *extra, benchmark=suite)
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert message in _flat(result)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("route", ROUTES)
+def test_flightdata_parts_never_replace_downloads(tmp_path: Path, route: str) -> None:
+    command, _ = ROUTES[route]
+    out = tmp_path / "out"
+    request = ["--benchmark", "flightdata", "--scale", "0.1", "--datagen-part", "1/2", "--output", str(out)]
+    result = CliRunner().invoke(cli, [*command, *request])
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert "synthetic FlightData below scale 0.1, not BTS downloads" in _flat(result)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("table_format", ["parquet", "delta", "iceberg"])
+def test_tpcdi_datagen_refuses_every_table_format(tmp_path: Path, table_format: str) -> None:
+    result = _route("datagen", tmp_path / "out", table_format, benchmark="tpcdi")
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert f"does not take --format {table_format}" in _flat(result)
     assert not (tmp_path / "out").exists()
 
 
@@ -328,9 +427,9 @@ def test_table_parts_use_the_requested_codec(tmp_path: Path, codec: str | None, 
 @pytest.mark.parametrize(
     ("table_format", "codec", "message"),
     [
-        ("delta:snappy", "zstd", "Conflicting codecs"),
-        ("delta", "zstd:3", "takes no level"),
-        ("delta", "bzip2", "Unsupported delta codec"),
+        ("delta:snappy", "zstd", "Conflicting Parquet codecs"),
+        ("delta", "zstd:3", "take no compression level"),
+        ("delta", "bzip2", "Parquet compression 'bzip2' is not supported"),
     ],
 )
 def test_table_parts_refuse_codecs_they_cannot_honor(

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import types
+from collections.abc import Iterable
 from typing import Any
 
 import click
@@ -24,6 +26,7 @@ from benchbox.core.benchmark_registry import (
     get_presort_table_configs,
     presort_capable_benchmarks,
 )
+from benchbox.core.constants import NO_COMPRESSION_ENV_VAR
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
@@ -55,6 +58,20 @@ BENCHMARK_ALIASES: dict[str, str] = {
 def normalize_benchmark_name(name: str) -> str:
     normalized = name.lower()
     return BENCHMARK_ALIASES.get(normalized, normalized)
+
+
+def parse_benchmark_options(benchmark: str, pairs: Iterable[tuple[str, str]]) -> dict[str, Any]:
+    from benchbox.core.benchmark_loader import get_core_benchmark_class
+
+    try:
+        get_core_benchmark_class(benchmark)
+    except (ValueError, ImportError):
+        pass
+    return BenchmarkHookRegistry.parse_options(benchmark, pairs)
+
+
+def env_disables_compression() -> bool:
+    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
 
 
 def _reject_external_tuned(console: Any, logger: logging.Logger | None, ctx: click.Context) -> None:
@@ -193,13 +210,7 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
     s.parsed_benchmark_options = {}
     if s.benchmark and s.benchmark_option_pairs:
         try:
-            from benchbox.core.benchmark_loader import get_core_benchmark_class
-
-            get_core_benchmark_class(s.benchmark)
-        except (ValueError, ImportError):
-            pass
-        try:
-            s.parsed_benchmark_options = BenchmarkHookRegistry.parse_options(s.benchmark, s.benchmark_option_pairs)
+            s.parsed_benchmark_options = parse_benchmark_options(s.benchmark, s.benchmark_option_pairs)
         except BenchmarkOptionError as exc:
             console.print(f"[red]❌ {exc}[/red]")
             if s.logger:
