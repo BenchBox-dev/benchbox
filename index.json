@@ -37231,12 +37231,7 @@
       "title": "DataFrame loader parses a headered CSV's header row as data, then silently falls back to an untyped read"
     },
     "dataframe-loads-native-parquet-decimal-20261212": {
-      "claim": {
-        "expires_at": "2026-12-30T17:06:53Z",
-        "generation": "aba1442c1503406dafcfe418ec5c8ae2",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "native-no-digest-reuse-and-single-evaluator-20261226",
         "datafusion-preserve-decimal-quotients-in-aggregates-20261228",
@@ -37244,7 +37239,7 @@
         "adopt-benchbox-datagen-0-4-12-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "open",
       "title": "Keep money exact on Polars, DataFusion, PySpark and LakeSail DataFrames"
     },
     "dataframe-maintenance-operations": {
