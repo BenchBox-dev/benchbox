@@ -142,6 +142,28 @@ def test_privacy_migration_never_certifies_changed_source_bytes(tmp_path: Path, 
     assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize("remaining", ["manifest", "companion", "both"])
+def test_missing_primary_blocks_every_bundle_before_writes(tmp_path: Path, remaining: str, write: bool) -> None:
+    _write_fixture(tmp_path)
+    orphan = tmp_path / "orphan"
+    orphan.mkdir()
+    bundle, tuning, manifest = _write_fixture(orphan)
+    plans = bundle.with_suffix(".plans.json")
+    plans.write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    _bind_source(bundle, manifest, plans)
+    bundle.unlink()
+    tuning.unlink()
+    if remaining == "manifest":
+        plans.unlink()
+    if remaining == "companion":
+        manifest.unlink()
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*.json")}
+    with pytest.raises(ValueError, match="existing primary"):
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*.json")} == before
+
+
 def test_write_preserves_semantics_and_updates_manifest_hashes(tmp_path: Path) -> None:
     bundle, companion, manifest = _write_fixture(tmp_path)
     original = json.loads(bundle.read_text(encoding="utf-8"))
@@ -220,6 +242,8 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"queries": {"q1": {"error": "private diagnostic"}}}, "public diagnostic check"),
         ({"queries": {"q1": {"raw_explain_output": "private diagnostic"}}}, "public diagnostic check"),
         ({"Error": "private diagnostic"}, "public diagnostic check"),
+        ({"plans": {"plans": {"errors": {"Q1": "private"}}}}, "public diagnostic check"),
+        ({"queries": {"q1": {"Plan_Capture_Error": "private"}}}, "public diagnostic check"),
         ({"Errors": {"q1": "private diagnostic"}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": {"error": "private diagnostic"}}}}, "public diagnostic check"),
         ({"queries": {"q1": {"plan": ["private diagnostic"]}}}, "public diagnostic check"),
@@ -306,7 +330,7 @@ def test_plan_migration_requires_the_publisher_to_find_its_manifest(tmp_path: Pa
     if manifest.exists():
         pytest.skip("filesystem resolves both spellings")
     bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
-    with pytest.raises(ValueError, match="requires a submission manifest"):
+    with pytest.raises(ValueError, match="does not cover"):
         migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
 
 

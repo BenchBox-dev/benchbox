@@ -4277,6 +4277,16 @@ _PLAN_DIAGNOSTIC_KEYS = frozenset(
 )
 
 
+def _private_capture_field(name: str, value: Any) -> bool:
+    if name == "raw_explain_output":
+        return value is not None
+    if name == "plan_capture_error":
+        return value not in (None, "", PUBLIC_PLAN_ERROR)
+    if name == "plan_capture_reason":
+        return value != public_plan_reason(value)
+    return False
+
+
 def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False) -> bool:
     if isinstance(value, list):
         return any(_has_private_plan_diagnostics(item) for item in value)
@@ -4286,7 +4296,7 @@ def _has_private_plan_diagnostics(value: Any, *, envelope: bool = False) -> bool
         if envelope and key in ("errors", "queries", "plans"):
             continue
         name = key.casefold()
-        if name == "raw_explain_output" and field is not None:
+        if _private_capture_field(name, field):
             return True
         if name in _PLAN_DIAGNOSTIC_KEYS and field:
             return True
@@ -4413,9 +4423,7 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dic
         for row in queries.values() if isinstance(queries, dict) else queries:
             if not isinstance(row, dict):
                 continue
-            error = row.get("plan_capture_error")
-            reason = row.get("plan_capture_reason")
-            if error not in (None, "", PUBLIC_PLAN_ERROR) or reason != public_plan_reason(reason):
+            if any(_private_capture_field(key.casefold(), value) for key, value in row.items()):
                 return [f"{prefix}queries contains private plan capture diagnostics"]
     if payload is not primary:
         if _has_private_plan_diagnostics(payload, envelope=True):
@@ -4456,6 +4464,8 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
     if plans is not None and not isinstance(plans, dict):
         findings.append("plans must be an object")
     elif isinstance(plans, dict):
+        if "plans" in plans:
+            findings.append("unsupported nested plans envelope")
         findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
     for queries in query_sources:

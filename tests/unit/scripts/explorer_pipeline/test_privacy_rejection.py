@@ -84,6 +84,9 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
         ["private synthetic diagnostic"],
         {"plan": ["private synthetic diagnostic"]},
         {"error": "private synthetic diagnostic"},
+        {"Plan_Capture_Error": "private synthetic diagnostic"},
+        {"plan": {"logical_root": {"properties": {"plan_capture_error": "private synthetic diagnostic"}}}},
+        {"plan": {"logical_root": {"properties": {"plan_capture_reason": "private synthetic diagnostic"}}}},
         {"plan": {"error": "private synthetic diagnostic"}},
         {"plan": {"logical_root": {"physical_operator": {"error": "private synthetic diagnostic"}}}},
         {"plan": {"logical_root": {"properties": {"steps": [{"Error": "private synthetic diagnostic"}]}}}},
@@ -111,6 +114,7 @@ def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool
     [
         {"queries": "private synthetic diagnostic"},
         {"queries": {}, "Error": "private synthetic diagnostic"},
+        {"plans": {"plans": {"errors": {"Q1": "private synthetic diagnostic"}}}},
         {"queries": {}, "Errors": {"private_column": "private synthetic diagnostic"}},
     ],
 )

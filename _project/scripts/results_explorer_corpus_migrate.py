@@ -27,8 +27,8 @@ from benchbox.core.results.anonymization import (
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.validation.bundle import (
     _find_manifest_path,
-    discover_bundles,
     find_public_path_leaks,
+    is_primary_bundle_file,
     unanonymized_plans_findings,
     unanonymized_tuning_findings,
 )
@@ -36,6 +36,7 @@ from benchbox.validation.bundle import (
 BUNDLES_DIR = Path("results-data/bundles")
 DEFAULT_MANIFEST = BUNDLES_DIR / "path-privacy-migration.manifest.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json")
+MIGRATION = "results-explorer-public-path-privacy-v1"
 STRUCTURAL_MANIFEST_KEYS = frozenset({"bundle_file", "bundle_hash", "companion_hashes"})
 
 
@@ -157,18 +158,45 @@ def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationMa
     return public
 
 
-def _bundle_files(directory: Path) -> dict[str, Path]:
-    files: dict[str, Path] = {}
-    for path in directory.iterdir():
+def _archive_inputs(directory: Path) -> list[tuple[Path, dict[str, Path]]]:
+    directories: dict[Path, dict[str, Path]] = {}
+    bundles = []
+    for path in sorted(directory.rglob("*")):
         name = path.name.lower()
         if not name.endswith(".json"):
             continue
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"expected a regular non-symlink JSON file: {path.name}")
+        files = directories.setdefault(path.parent, {})
         if name in files:
             raise ValueError("ambiguous case-insensitive bundle filenames")
         files[name] = path
-    return files
+        if is_primary_bundle_file(path):
+            bundles.append((path, files))
+    for files in directories.values():
+        _check_archive_bindings(files)
+    return bundles
+
+
+def _check_archive_bindings(files: dict[str, Path]) -> None:
+    for name, path in files.items():
+        suffix = next((item for item in COMPANION_SUFFIXES if name.endswith(item)), None)
+        if suffix:
+            primary = files.get(name.removesuffix(suffix) + ".json")
+        elif name == "submission-manifest.json" or name.endswith(".manifest.json"):
+            manifest, _ = _load_json(path)
+            if not isinstance(manifest, dict):
+                raise ValueError(f"expected a manifest object: {path.name}")
+            if manifest.get("migration") == MIGRATION and "bundle_file" not in manifest:
+                continue
+            filename = manifest.get("bundle_file")
+            primary = files.get(filename.lower()) if isinstance(filename, str) else None
+            if primary and _manifest_path(primary) != path:
+                raise ValueError(f"submission manifest does not cover its primary: {path.name}")
+        else:
+            continue
+        if primary is None or not is_primary_bundle_file(primary):
+            raise ValueError(f"archive file does not cover an existing primary: {path.name}")
 
 
 def _companion_paths(bundle_path: Path, files: dict[str, Path]) -> list[Path]:
@@ -253,14 +281,9 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
     transformer = BundleTransformer()
     entries: list[dict[str, Any]] = []
     pending_writes: list[tuple[Path, bytes]] = []
-    directories: dict[Path, dict[str, Path]] = {}
-
     if bundles_dir.is_symlink() or manifest_path.is_symlink():
         raise ValueError("expected non-symlink archive and migration manifest paths")
-    for bundle_path in discover_bundles(bundles_dir):
-        if bundle_path.parent not in directories:
-            directories[bundle_path.parent] = _bundle_files(bundle_path.parent)
-        files = directories[bundle_path.parent]
+    for bundle_path, files in _archive_inputs(bundles_dir):
         data, raw = _load_json(bundle_path)
         if not isinstance(data, dict):
             raise ValueError(f"primary bundle must be an object: {bundle_path}")
@@ -334,7 +357,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
     changed = sum(1 for entry in entries if entry["changed"])
     manifest = {
         "schema_version": "1",
-        "migration": "results-explorer-public-path-privacy-v1",
+        "migration": MIGRATION,
         "bundles": entries,
         "summary": {
             "total_bundles": len(entries),
