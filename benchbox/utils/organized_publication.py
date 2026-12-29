@@ -913,7 +913,7 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
     shared: dict[str, Any] | None = None
     for table in manifest.get("tables", {}):
         for entry in get_table_files(manifest, table, table_format) or get_table_files(manifest, table):
-            path = (root / entry["path"].replace("\\", "/")).resolve()
+            path = _manifest_path(root, entry["path"])
             dataset = root
             if not path.is_relative_to(root):
                 generator = getattr(getattr(owner, "_impl", owner), "data_generator", None)
@@ -924,7 +924,9 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
                 if shared is None:
                     shared = _read_json(dataset / MANIFEST_FILENAME)
                 entries = get_table_files(shared, table, table_format) or get_table_files(shared, table)
-                if not any(dataset / _listed_path(dataset, item["path"]) == path for item in entries):
+                if not path.is_relative_to(dataset) or not any(
+                    _manifest_path(dataset, item["path"]) == path for item in entries
+                ):
                     raise ValueError(f"Manifest entry outside the declared source table: {path}")
             selected.add(path)
             generation = Path(*path.relative_to(dataset).parts[:4])
@@ -937,10 +939,17 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
     _hold_folders(owner, folders, selected, root)
 
 
-def _listed_path(root: Path, name: str) -> Path:
+def _manifest_path(root: Path, name: str) -> Path:
     if not isinstance(name, str) or not name:
         raise ValueError("the manifest does not list valid table paths")
-    return (root / name.replace("\\", "/")).resolve().relative_to(root)
+    return root.joinpath(name).resolve()
+
+
+def _listed_path(root: Path, name: str) -> Path:
+    path = _manifest_path(root, name)
+    if os.name != "nt" and "\\" in name and _manifest_path(root, name.replace("\\", "/")) != path:
+        raise ValueError(f"ambiguous manifest path: {name}")
+    return path.relative_to(root)
 
 
 def _local_paths(value: Any) -> Iterator[Path]:

@@ -1254,6 +1254,40 @@ def test_external_member_keeps_the_enclosing_reader_despite_nested_marker(tmp_pa
         assert publication._lock_generation(locks, folder, exclusive=True)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX literal backslashes")
+def test_manifest_uses_the_loader_path_for_literal_backslashes(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    folder = root / "organized/delta/generation/orders"
+    folder.mkdir(parents=True)
+    member = folder / "data.parquet"
+    member.write_bytes(b"live")
+    publication.record_generation(root, folder, [member.name])
+    alias = root / r"live\orders"
+    alias.symlink_to(folder)
+    (root / "live/orders").mkdir(parents=True)
+    manifest = {"tables": {"orders": [{"path": alias.name, "is_directory": True}]}}
+    manifest_path = root / MANIFEST_FILENAME
+    manifest_path.write_text(json.dumps(manifest))
+    publication.remove_superseded_tables(root)
+    assert member.read_bytes() == b"live"
+    reader = SimpleNamespace()
+    publication.hold_generations(reader, root, manifest)
+    manifest_path.write_text(json.dumps({"tables": {"orders": [{"path": "current.tbl"}]}}))
+    publication.remove_superseded_tables(root)
+    assert member.read_bytes() == b"live"
+    reader._generation_leases.close()
+    publication.remove_superseded_tables(root)
+    assert not folder.exists()
+    alias.unlink()
+    alias.symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="outside"):
+        publication.hold_generations(reader, root, manifest)
+
+
 @pytest.mark.parametrize("spelling", ["absolute", "relative", "linked"])
 def test_manifest_cannot_lease_an_unrelated_dataset(tmp_path: Path, spelling: str) -> None:
     from types import SimpleNamespace
