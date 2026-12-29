@@ -669,7 +669,7 @@ def test_submit_refuses_missing_mandatory_vendor_fields(
 
     assert result.exit_code == 1
     assert "plan_tier" in result.output
-    assert "vendor_notice" in result.output
+    assert ("vendor_notice" in result.output) == (platform == "snowflake")
     assert "self_run" in result.output
     assert not (out_dir / "tpch_duckdb.manifest.json").exists()
 

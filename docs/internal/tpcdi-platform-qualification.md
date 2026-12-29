@@ -90,7 +90,8 @@ missing or a committed row gone is not admitted.
 
 `reader` below is
 `tests/integration/core/test_tpcdi_concurrent_reader_visibility.py`. It fails if
-fewer than 20 reads overlap the write.
+fewer than 20 reads overlap the write, or if no single SELECT runs during a
+publication. Its reader does not take the BenchBox lock.
 
 | Guarantee | Clause | Test that fails when it is broken |
 | --- | --- | --- |
