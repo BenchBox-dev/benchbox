@@ -32412,15 +32412,10 @@
       "title": "Live-ClickHouse verification of the #1331 applied-ledger corroboration fixes"
     },
     "clickhouse-chdb-live-plan-capture-ci-20261203": {
-      "claim": {
-        "expires_at": "2026-12-30T02:12:32Z",
-        "generation": "d0875f2401ec4152ac1e6fcca0f4e627",
-        "renewals": 0,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Wire TestLiveChdbQueryPlanCapture (CHDB_LIVE=1) into Linux CI"
     },
     "clickhouse-cloud-deployment": {
