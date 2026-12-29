@@ -11,6 +11,17 @@
     "Named-parameter binding exists once, and the Doris replication setting goes through a registered DDL rule."
   ],
   "context": "Merged #5423 (24025d8339). One named-parameter binder with explicit escaping policies; Doris staging and CTAS now honor the configured replication through the registered DDL rule. Hosted review, both engine checks, all 18 SF3 comparisons and release acceptance passed. Other profile and shared DataFrame changes remain separate.\n\nLocal preparation only during the release pause: cf7f12076f (#5422) matches all 19 existing profiles, 69 tests passed. e95c006cde on the LakeSail parent removes duplicated hooks, checks the previous PCR, restores failed startup, and includes the declared schema in both families. 207 tests passed. Neither is a landed change. Combined source must generate and qualify every current digest; do not reuse intermediate catalogs.\n\nTimed joint Dask candidate b3ddb9b7a8 atop 9e222a236a, not landed. 64 focused tests passed serially: joint materialization, Decimal/NULL, timing, PySpark Arrow, pandas-family, cash/watches, four-engine canonical parity and failure cases. Needs final exact-money integration and hosted evidence.",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T01:35:50Z",
+      "session": "9573e02880b24f07888072e8d0e2c17a",
+      "source": "Owner choice dialog in TPC-DI session 01a2346d-393e-700b-99a2-9dcd31974fd7 on 2026-12-28 EST, selected split.",
+      "text": "Separate admission from publication. Group C waits for merged and qualified LakeSail DF; Velox waits for verified PySpark SQL admission. D depends on B and C. Keep the original engine items open until publication, require fresh evidence on the final implementation and preserve the StarRocks hold. Add two small admission milestones, not extra benchmark runs."
+    }
+  ],
   "description": "Fix group C of the outside review at e7ca1d287d, landed close together so the DataFrame digests are accepted once.",
   "sessions": [
     {
@@ -44,6 +55,14 @@
       "op": "update",
       "op_id": "e01ac7b9324347698d70f6ba5f06552e",
       "session_id": "83b519c03c99400cb4aa3f911ee5b35b"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-29T01:35:50Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "af2a8f30c12b46c2902cc9445d40c13a",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
 }
