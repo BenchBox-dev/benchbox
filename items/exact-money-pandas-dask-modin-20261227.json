@@ -63,7 +63,9 @@
       "from_item": "exact-money-pandas-dask-modin-20261227",
       "id": 1,
       "reason": "Not caused by exact decimals: develop has the same profile. It needs its own design, for example computing the grouped sales before the window steps.",
-      "resolution": "open",
+      "resolution": "dismissed",
+      "resolved_at": "2026-12-29T23:57:06Z",
+      "resolved_reason": "Resolved by 3eae5ceaff in #5506: Q47 takes 0.48 s and Q57 0.55 s at SF 0.01, against more than 120 s on develop.",
       "summary": "Dask TPC-DS Q47 and Q57 spend minutes in Dask query planning at SF 0.01, on develop too"
     }
   ],
@@ -211,6 +213,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9ba5a08eb54d44cfb904c88f1018a428",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T23:57:06Z",
+      "client": "omp-coding-agent",
+      "op": "dismiss",
+      "op_id": "135b9a4c8f9c408eba989662edcf911c",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
