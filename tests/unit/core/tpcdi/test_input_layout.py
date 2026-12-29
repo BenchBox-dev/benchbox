@@ -175,7 +175,10 @@ def contents(connection) -> dict[str, list[tuple]]:
     ids=["text", "parquet", "zstd"],
 )
 def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: Path, warehouse, output: dict) -> None:
-    layout = input_layout.prepare(staging, tmp_path, request(f"{LAYOUT},parts=3", **output))
+    settings = {**parse_file_layout(f"{LAYOUT},parts=3"), "output_format": "text", "compression": "none", **output}
+    exported = DataOrganizationConfig.from_dict(settings).to_dict()
+    replay = input_layout.request_from(DataOrganizationConfig.from_dict(exported))
+    layout = input_layout.prepare(staging, tmp_path, replay)
 
     plain = warehouse(staging, tmp_path / "plain")
     laid_out = warehouse(layout.directory, tmp_path / "laid_out")
