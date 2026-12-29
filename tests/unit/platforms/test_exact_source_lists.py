@@ -567,7 +567,8 @@ def _synapse(paths: list[Any]) -> Any:
         schema="dbo",
         container="c",
         storage_path="p",
-        _refuse_foreign_external_sources=lambda *_: None,
+        _refuse_foreign_external_sources=lambda *_: set(),
+        _remove_unused_external_objects=lambda *_: None,
         _setup_external_table_primitives=lambda cursor: (
             cursor.execute("CREATE EXTERNAL DATA SOURCE s") and ("source", "format")
         ),
