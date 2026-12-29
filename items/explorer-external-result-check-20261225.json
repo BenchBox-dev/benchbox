@@ -146,6 +146,15 @@
       "op": "update",
       "op_id": "6ca6b643bfeb4491b8a2622500330a14",
       "session_id": "df74724433f64ce08425baf59bcf66f1"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-29T13:56:11Z",
+      "client": "omp-coding-agent",
+      "generation": "9615721c95824754bffb1697424d82d8",
+      "op": "release",
+      "op_id": "cbb0b2c69d664f9ea1b9e5094b7a2d5f",
+      "session_id": "df74724433f64ce08425baf59bcf66f1"
     }
   ]
 }

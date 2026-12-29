@@ -43236,17 +43236,12 @@
       "title": "Extend explorer pipeline manifest and DuckDB schema with missing bundle fields"
     },
     "explorer-external-result-check-20261225": {
-      "claim": {
-        "expires_at": "2026-12-30T13:54:39Z",
-        "generation": "9615721c95824754bffb1697424d82d8",
-        "renewals": 0,
-        "worker": "external-tables-explorer"
-      },
+      "claim": null,
       "needs": [
         "result-identity-includes-table-mode-20261226"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "open",
       "title": "Rank external results separately in Explorer"
     },
     "explorer-facet-model-environment-contract-refactor": {
