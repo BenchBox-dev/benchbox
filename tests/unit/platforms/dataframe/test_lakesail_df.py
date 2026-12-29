@@ -14,7 +14,7 @@ from benchbox.core.dataframe.tuning import (
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.medium,
+    pytest.mark.fast,
     pytest.mark.skipif(sys.platform == "win32", reason="PySpark tests skipped on Windows"),
 ]
 

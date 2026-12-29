@@ -74,7 +74,6 @@ tests/unit/core/throughput/test_runner.py
 tests/unit/core/throughput/test_stream_numbering.py
 tests/unit/core/throughput/test_throughput_query_correctness.py
 tests/unit/core/tpcdi/test_input_layout.py
-tests/unit/core/tpcdi/test_lakesail_server_version.py
 tests/unit/core/tpcds/test_dsqgen_template_staging.py
 tests/unit/core/tpcds/test_parameter_consumption_inventory.py
 tests/unit/core/tpcds/test_qualification_limit_boundary.py
@@ -86,7 +85,6 @@ tests/unit/examples/test_examples_unified_runner.py
 tests/unit/mcp/test_mcp_stdout_isolation.py
 tests/unit/mcp/test_server_construction_state.py
 tests/unit/platforms/base/test_tuning_trust.py
-tests/unit/platforms/dataframe/test_lakesail_df.py
 tests/unit/platforms/test_clickhouse_user_settings.py
 tests/unit/platforms/test_gizmosql_lazy_import.py
 tests/unit/platforms/test_lakesail_adapter.py
