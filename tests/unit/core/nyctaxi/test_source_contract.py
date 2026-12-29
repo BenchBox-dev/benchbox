@@ -70,42 +70,24 @@ def test_source_provenance_is_remote_once_a_month_is_observed(tmp_path):
 
 
 def test_pinned_checksum_mismatch_is_not_synthetic_fallback(tmp_path, monkeypatch):
-    import csv
-    import io
-
     from benchbox.core.data_fetch.errors import ChecksumMismatchError
     from benchbox.core.nyctaxi import downloader as module
-
-    downloader = NYCTaxiDataDownloader(months=[1], output_dir=tmp_path)
-    url = downloader.source_contract()["urls"][0]
-    monkeypatch.setitem(module.PINNED_SOURCE_SHA256, url, "0" * 64)
-    monkeypatch.setattr(module, "download_to_file", lambda _url, path, **_kw: Path(path).write_bytes(b"drift"))
-
-    with pytest.raises(ChecksumMismatchError):
-        downloader._process_parquet_file(url, csv.writer(io.StringIO()), 0)
-    assert downloader._content_hashes == {}
-
-
-def test_checksum_abort_invalidates_output_and_sidecar(tmp_path, monkeypatch):
-    from benchbox.core.data_fetch.errors import ChecksumMismatchError
 
     downloader = NYCTaxiDataDownloader(months=[1], output_dir=tmp_path, force_redownload=True)
     output_path = tmp_path / downloader.get_compressed_filename("trips.csv")
     output_path.write_text("old data", encoding="utf-8")
     downloader._write_contract_sidecar(output_path)
-    monkeypatch.setattr(
-        downloader,
-        "_process_parquet_file",
-        lambda *_args: (_ for _ in ()).throw(
-            ChecksumMismatchError(path="source", expected_sha256="0" * 64, actual_sha256="1" * 64)
-        ),
-    )
+    sidecar = downloader._contract_sidecar_path(output_path).read_bytes()
+    url = downloader.source_contract()["urls"][0]
+    monkeypatch.setitem(module.PINNED_SOURCE_SHA256, url, "0" * 64)
+    monkeypatch.setattr(module, "download_to_file", lambda _url, path, **_kw: Path(path).write_bytes(b"drift"))
 
     with pytest.raises(ChecksumMismatchError):
         downloader._download_and_process_trips()
 
-    assert not output_path.exists()
-    assert not downloader._contract_sidecar_path(output_path).exists()
+    assert downloader._content_hashes == {}
+    assert output_path.read_text(encoding="utf-8") == "old data"
+    assert downloader._contract_sidecar_path(output_path).read_bytes() == sidecar
 
 
 def test_unparseable_download_raises_instead_of_being_recorded_as_ingested(tmp_path, monkeypatch):

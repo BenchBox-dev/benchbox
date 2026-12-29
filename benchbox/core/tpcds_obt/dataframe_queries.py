@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Callable
 
-from benchbox.core.dataframe.pandas_ops import aggregate_with_exact_means, mean
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, mean
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 if TYPE_CHECKING:
@@ -88,8 +88,12 @@ def _make_pandas_impl(spec: _ObtQuerySpec) -> Callable[[DataFrameContext], Any]:
             named_aggs = {
                 alias: (column, "nunique" if func == "n_unique" else func) for alias, column, func in spec.aggregations
             }
-            groups = table.groupby(list(spec.group_keys), as_index=False, dropna=False)
-            result = aggregate_with_exact_means(table, named_aggs, lambda named: groups.agg(**named))
+            keys = list(spec.group_keys)
+            result = aggregate_exactly(
+                table,
+                named_aggs,
+                lambda source, named: source.groupby(keys, as_index=False, dropna=False).agg(**named),
+            )
         else:
             result = pd.DataFrame(
                 {alias: [_pandas_scalar(table, column, func)] for alias, column, func in spec.aggregations}

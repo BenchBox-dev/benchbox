@@ -10,13 +10,23 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
+from benchbox.core.manifest.io import write_manifest
+from benchbox.core.manifest.models import ManifestV2
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.utils import generation_marker
 from benchbox.utils.datagen_backend import DatagenBackendError
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, REPLACED_FILES_FILENAME, DataGenerationManifest
+from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
+    REPLACED_FILES_FILENAME,
+    DataGenerationManifest,
+    write_generated_manifest,
+)
 from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.native_datagen import read_parquet_writer
 from benchbox.utils.organized_publication import STAGING_PREFIX
 
 pytestmark = [
@@ -36,15 +46,110 @@ from tests.unit.utils.test_never_replaces_user_files import WRITERS
 root, writer, placed = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 place, done = organized_publication._place_staged_file, []
 
-def stop(source, target):
+def stop(source, target, **kwargs):
     if len(done) == placed:
         os._exit(9)
-    place(source, target)
+    place(source, target, **kwargs)
     done.append(target)
 
 organized_publication._place_staged_file = stop
 WRITERS[writer][0](root)
 """
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX rename flags")
+@pytest.mark.parametrize("failure", ["unsupported", "full"])
+def test_publish_without_exclusive_rename(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    import errno
+
+    from benchbox.utils import organized_publication as publication
+
+    code = errno.ENOTSUP if failure == "unsupported" else errno.ENOSPC
+
+    def reject(*args):
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(publication, "_rename_exclusive", reject)
+    member = tmp_path / "orders/part.parquet"
+    name = member.relative_to(tmp_path).as_posix()
+
+    def publish(payload: bytes) -> None:
+        with publication.publishing_files(tmp_path, {"orders": [name]}) as work:
+            (work / "orders").mkdir()
+            (work / name).write_bytes(payload)
+
+    if failure == "full":
+        with pytest.raises(OSError) as error:
+            publish(b"first")
+        assert error.value.errno == errno.ENOSPC
+        assert not member.exists()
+        return
+    publish(b"first")
+    assert member.read_bytes() == b"first"
+    publish(b"second")
+    assert member.read_bytes() == b"second"
+    source = tmp_path / "source"
+    source.write_bytes(b"other")
+    assert not publication._move_exclusive(source, member)
+    assert source.read_bytes() == b"other"
+    assert member.read_bytes() == b"second"
+
+
+REPLACE = """
+import os, sys
+from pathlib import Path
+from benchbox.utils import organized_publication as publication
+
+root, name, when = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+move = publication._move_exclusive
+
+def stop(source, target, **kwargs):
+    moved = move(source, target, **kwargs)
+    if moved and target.name == when:
+        os._exit(9)
+    return moved
+
+publication._move_exclusive = stop
+with publication.publishing_files(root, {"orders": [name]}) as work:
+    file = work / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"new")
+"""
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders/key=1/part.parquet"])
+@pytest.mark.parametrize("installed", [False, True])
+@pytest.mark.parametrize("shared", [False, True])
+def test_retry_recovers_an_interrupted_staged_replacement(
+    tmp_path: Path, name: str, installed: bool, shared: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    if shared:
+        sibling = tmp_path / "tpch_sf001"
+        sibling.mkdir()
+        (sibling / "orders.tbl").write_bytes(b"source")
+        tmp_path = tmp_path / "derived"
+        tmp_path.mkdir()
+        manifest = {"tables": {"orders": [{"path": "../tpch_sf001/orders.tbl"}]}}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"original")
+    when = target.name if installed else "member"
+    killed = subprocess.run([sys.executable, "-c", REPLACE, str(tmp_path), name, when], timeout=180, check=False)
+    assert killed.returncode == 9
+    assert target.exists() == installed
+    with publication.publishing_files(tmp_path, {"orders": [name]}) as work:
+        assert target.read_bytes() == (b"new" if installed else b"original")
+        assert not list(tmp_path.glob(".benchbox-retiring-*"))
+        staged = work / name
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(b"retry")
+    assert target.read_bytes() == b"retry"
+    assert not list(tmp_path.rglob(".benchbox-retiring-*"))
+    if shared:
+        assert (tmp_path.parent / "tpch_sf001/orders.tbl").read_bytes() == b"source"
 
 
 GENERATE = """
@@ -371,3 +476,104 @@ def test_an_interrupted_manifest_write_keeps_the_old_manifest(tmp_path: Path, mo
         manifest.write()
 
     assert (tmp_path / MANIFEST_FILENAME).read_bytes() == before
+
+
+def _generator_manifest(root: Path) -> None:
+    DataGenerationManifest(output_dir=root, benchmark="ssb", scale_factor=0.01).write()
+
+
+def _versioned_manifest(root: Path) -> None:
+    write_manifest(ManifestV2(version=2, benchmark="ssb", scale_factor=0.01, tables={}), root / MANIFEST_FILENAME)
+
+
+def _generated_manifest(root: Path) -> None:
+    write_generated_manifest({"benchmark": "ssb", "scale_factor": 0.01, "tables": {}}, root)
+
+
+MANIFEST_WRITERS: dict[str, Callable[[Path], None]] = {
+    "generator manifest": _generator_manifest,
+    "versioned manifest": _versioned_manifest,
+    "generated manifest": _generated_manifest,
+}
+
+
+@pytest.mark.parametrize("writer", MANIFEST_WRITERS)
+@pytest.mark.parametrize("name", [f".{MANIFEST_FILENAME}.writing", MANIFEST_FILENAME])
+@pytest.mark.parametrize("link", [os.symlink, os.link], ids=["symlink", "hard link"])
+def test_writing_a_manifest_never_writes_into_another_file(
+    writer: str, name: str, link: Callable[[Path, Path], None], tmp_path: Path
+) -> None:
+    root, outside = tmp_path / "data", tmp_path / "outside"
+    root.mkdir()
+    outside.write_bytes(USER_BYTES)
+    link(outside, root / name)
+
+    MANIFEST_WRITERS[writer](root)
+
+    assert outside.read_bytes() == USER_BYTES
+    manifest = root / MANIFEST_FILENAME
+    assert not manifest.is_symlink()
+    assert json.loads(manifest.read_text(encoding="utf-8"))["benchmark"] == "ssb"
+    if name != MANIFEST_FILENAME:
+        assert (root / name).read_bytes() == USER_BYTES
+
+
+@pytest.mark.parametrize("writer", MANIFEST_WRITERS)
+def test_a_user_file_beside_the_manifest_survives(writer: str, tmp_path: Path) -> None:
+    beside = tmp_path / f".{MANIFEST_FILENAME}.writing"
+    beside.write_bytes(USER_BYTES)
+
+    MANIFEST_WRITERS[writer](tmp_path)
+
+    assert beside.read_bytes() == USER_BYTES
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted([beside.name, MANIFEST_FILENAME])
+
+
+@pytest.mark.parametrize("writer", MANIFEST_WRITERS)
+def test_an_interrupted_write_leaves_the_old_manifest_and_nothing_else(
+    writer: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    MANIFEST_WRITERS[writer](tmp_path)
+    before = (tmp_path / MANIFEST_FILENAME).read_bytes()
+
+    def interrupted(data: Any, stream: Any, **options: Any) -> None:
+        stream.write('{"half":')
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(json, "dump", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        MANIFEST_WRITERS[writer](tmp_path)
+
+    assert (tmp_path / MANIFEST_FILENAME).read_bytes() == before
+    assert [path.name for path in tmp_path.iterdir()] == [MANIFEST_FILENAME]
+
+
+@pytest.mark.parametrize("writer", ["parquet conversion", "native parquet"])
+def test_an_edited_copy_of_a_benchbox_parquet_file_is_not_replaced(writer: str, tmp_path: Path) -> None:
+    write, name = WRITERS[writer]
+    built, root = tmp_path / "built", tmp_path / "data"
+    write(built)
+    root.mkdir()
+    if "conversion" in writer:
+        _dataset(root)
+    source = pq.read_table(built / name)
+    edited = source.append_column("note_added_by_user", pa.array(["mine"] * source.num_rows))
+    footer = pq.read_metadata(built / name).metadata
+    kept = {key: value for key, value in footer.items() if key != b"ARROW:schema"}
+    pq.write_table(edited.replace_schema_metadata(kept), root / name)
+    assert read_parquet_writer(root / name) == read_parquet_writer(built / name)
+    before = (root / name).read_bytes()
+
+    with pytest.raises(DatagenBackendError, match=name):
+        write(root)
+
+    assert (root / name).read_bytes() == before
+
+
+def test_converting_again_into_another_folder_replaces_the_earlier_output(tmp_path: Path) -> None:
+    root, export = tmp_path / "data", tmp_path / "export"
+
+    _convert(root, "parquet", export)
+    _convert(root, "parquet", export)
+
+    assert pq.read_table(export / "orders.parquet").num_rows == 50

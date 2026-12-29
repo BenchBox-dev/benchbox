@@ -281,9 +281,10 @@ class IcebergConverter(BaseFormatConverter):
 
             _stage_first_version(source, work, iceberg_table_path)
 
-        output_size = sum(f.stat().st_size for f in iceberg_table_path.rglob("*") if f.is_file())
+        output_size = sum((iceberg_table_path / name).stat().st_size for name in written)
         metadata = self._build_iceberg_metadata(opts, combined_table, column_names, iceberg_table_path)
         metadata["directory_files"] = sorted(written)
+        metadata["size_from_members"] = True
 
         if progress_callback:
             progress_callback(f"Conversion complete: {row_count:,} rows", 1.0)

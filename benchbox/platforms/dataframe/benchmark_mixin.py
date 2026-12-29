@@ -257,11 +257,6 @@ def _describe_query_parameters(benchmark_config: Any) -> str | None:
     return describe_query_parameters(run_seed(benchmark_config), selected_query_numbers(benchmark_config))
 
 
-def _measurement_iterations(options: dict[str, Any]) -> int:
-    requested = options.get("power_iterations")
-    return GENERIC_POWER_DEFAULT_MEASUREMENT_ITERATIONS if requested is None else int(requested)
-
-
 def _run_config_input(benchmark_config: Any, options_map: dict[str, Any], execution_engine: Any) -> RunConfigInput:
     return RunConfigInput(
         compression_type=options_map.get("compression_type"),
@@ -570,7 +565,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
             platform=platform_info,
         )
         builder.mark_started()
-        host_load_start = ResultCaptureMixin._collect_resource_utilization()
+        host_load_start = self._start_run_facts()
         builder.set_timing_contract(self.timing_method)
         builder.set_validation_status("NOT_RUN")
         builder.set_system_profile(_client_host_profile(system_profile))
@@ -657,10 +652,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         {"error": str(load_err), "phase": "data_loading"},
                     )
                     builder.set_phase_status("data_loading", "FAILED")
-                    self._attach_applied_tuning_ledger(builder)
-                    self._stamp_host_load(builder, host_load_start)
-                    builder.mark_completed()
-                    self._finalize_engine_observation(platform_info)
+                    self._finish_measurement(builder, host_load_start, platform_info)
                     return builder.build()
             elif phases.load and skip_data_loading:
                 logger.info("Skipping DataFrame table loading for benchmark-managed workload")
@@ -762,8 +754,19 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
         self._attach_applied_tuning_ledger(builder)
         self._stamp_host_load(builder, host_load_start)
+        builder.set_failed_task_attempts(self.failed_task_attempts())
         builder.mark_completed()
         self._finalize_engine_observation(platform_info)
+
+    def _start_run_facts(self) -> dict[str, Any]:
+        self.begin_task_attempt_count()
+        return ResultCaptureMixin._collect_resource_utilization()
+
+    def begin_task_attempt_count(self) -> None:
+        pass
+
+    def failed_task_attempts(self) -> int | str | None:
+        return None
 
     def _record_paired_diagnostics(
         self,

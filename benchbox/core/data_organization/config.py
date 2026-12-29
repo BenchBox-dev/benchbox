@@ -202,7 +202,7 @@ class DataOrganizationConfig:
             result["cluster_by"] = list(self.cluster_by)
         if self.clustering_method != "z_order":
             result["clustering_method"] = self.clustering_method
-        if self.output_format != "parquet":
+        if self.output_format_chosen or self.output_format != "parquet":
             result["output_format"] = self.output_format
         if self.physical_partitioning:
             result["physical_partitioning"] = True

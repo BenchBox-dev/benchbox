@@ -561,8 +561,11 @@ class _StatefulCursor(_Cursor):
             self.rows.append(tuple(params))
         else:
             super().execute(sql, params)
+            self.writer_probe = sql.strip().upper().startswith("SELECT COLUMN_NAME FROM")
 
     def fetchall(self):
+        if self.writer_probe:
+            return [(row[2],) for row in self.rows if row[1] == "run_kind"]
         return sorted(self.rows)
 
     def fetchone(self):
@@ -628,6 +631,24 @@ def test_create_index_sql_skips_platforms_without_indexes():
     assert TuningMetadataManager(_Adapter("clickhouse"))._get_create_index_sql() is None
     assert TuningMetadataManager(_Adapter("bigquery"))._get_create_index_sql() is None
     assert "CREATE INDEX" in TuningMetadataManager(_Adapter("duckdb"))._get_create_index_sql()
+
+
+@pytest.mark.parametrize("probe", ["existence", "inventory", "records"])
+def test_inventory_timeout_cannot_look_like_an_untuned_database(probe):
+    class UnreadableConnection:
+        def execute(self, sql):
+            if probe == "inventory" and "COUNT(*)" in sql:
+                raise RuntimeError("no such table: benchbox_tuning_metadata")
+            raise TimeoutError()
+
+    adapter = _Adapter()
+    adapter._tuning_inventory_in_current_schema = True
+    manager = TuningMetadataManager(adapter, connection=UnreadableConnection())
+    if probe == "records":
+        manager._table_exists = True
+    result = manager.validate_tunings(BenchmarkTunings("tpch"))
+    assert not result.is_valid
+    assert any("TimeoutError" in error for error in result.errors)
 
 
 def test_table_exists_check_caches_true_result(monkeypatch):
@@ -798,7 +819,7 @@ def test_get_metadata_summary_formats_query_result(monkeypatch):
     monkeypatch.setattr(
         manager,
         "_fetch_one",
-        lambda _conn, _sql: (10, 2, 3, 1, datetime(2026, 1, 1), datetime(2026, 2, 1)),
+        lambda _conn, _sql, _columns: (10, 2, 3, 1, datetime(2026, 1, 1), datetime(2026, 2, 1)),
     )
 
     summary = manager.get_metadata_summary()
@@ -827,8 +848,8 @@ def test_execute_sql_prefers_platform_adapter_execute_query_path():
     assert rows == [("adapter",)]
 
 
-def test_save_tunings_builds_and_batches_records(monkeypatch):
-    manager = TuningMetadataManager(_Adapter("duckdb"))
+def test_save_tunings_preserves_both_column_tunings():
+    manager = TuningMetadataManager(_FakeAdapter("duckdb"))
     tunings = BenchmarkTunings("tpch")
     tunings.add_table_tuning(
         TableTuning(
@@ -838,18 +859,13 @@ def test_save_tunings_builds_and_batches_records(monkeypatch):
         )
     )
 
-    captured = {"records": None}
-    monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
-    monkeypatch.setattr(manager, "clear_tunings", lambda _bn=None: True)
-    monkeypatch.setattr(manager, "_batch_insert_records", lambda records: captured.__setitem__("records", records))
-
-    assert manager.save_tunings(tunings) is True
-    assert captured["records"] is not None
-    assert len(captured["records"]) == 2
-    assert {r.tuning_type for r in captured["records"]} == {
-        TuningType.PARTITIONING.value,
-        TuningType.SORTING.value,
-    }
+    assert manager.save_tunings(tunings)
+    loaded = manager.load_tunings()
+    assert loaded is not None
+    orders = loaded.table_tunings["orders"]
+    assert orders.partitioning and orders.sorting
+    assert [column.name for column in orders.partitioning] == ["o_orderdate"]
+    assert [column.name for column in orders.sorting] == ["o_orderkey"]
 
 
 def test_save_tunings_short_circuits_when_metadata_table_fails(monkeypatch):
@@ -858,10 +874,9 @@ def test_save_tunings_short_circuits_when_metadata_table_fails(monkeypatch):
     assert manager.save_tunings(BenchmarkTunings("tpch")) is False
 
 
-def test_save_unified_tunings_rejects_invalid_type(monkeypatch):
-    manager = TuningMetadataManager(_Adapter("duckdb"))
+def test_save_unified_tunings_rejects_invalid_type():
+    manager = TuningMetadataManager(_FakeAdapter())
     unified = UnifiedTuningConfiguration()
-    monkeypatch.setattr(manager, "save_tunings", lambda _bt: True)
     assert manager.save_unified_tunings(unified) is True
     assert manager.save_unified_tunings(object()) is False
 
@@ -873,13 +888,13 @@ def test_load_tunings_paths(monkeypatch):
     assert manager.load_tunings() is None
 
     monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
-    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql: [])
+    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql, _columns: [])
     assert manager.load_tunings() is None
 
     rows = [
         ("orders", TuningType.SORTING.value, "o_orderkey", 1, "h", datetime.now(), "duckdb"),
     ]
-    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql: rows)
+    monkeypatch.setattr(manager, "_fetch_all", lambda _conn, _sql, _columns: rows)
     loaded = manager.load_tunings("tpch")
     assert loaded is not None
     assert loaded.get_table_tuning("orders") is not None
@@ -903,7 +918,7 @@ def test_validate_tunings_reports_missing_and_success(monkeypatch):
 def test_get_metadata_summary_handles_no_data_and_errors(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
-    monkeypatch.setattr(manager, "_fetch_one", lambda _conn, _sql: None)
+    monkeypatch.setattr(manager, "_fetch_one", lambda _conn, _sql, _columns: None)
     assert manager.get_metadata_summary() == {"table_exists": True, "no_data": True}
 
     monkeypatch.setattr(manager, "_table_exists_check", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
@@ -969,19 +984,18 @@ def test_rebuild_tunings_from_records_skips_section_marker_rows():
     assert TuningMetadataManager._SECTION_MARKER_TABLE not in tunings.table_tunings
 
 
-def test_compare_section_hashes_warns_when_no_markers_found(monkeypatch):
+def test_compare_section_hashes_warns_when_no_markers_found():
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(manager, "_load_section_markers", dict)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(UnifiedTuningConfiguration(), result)
+    manager._compare_section_hashes(UnifiedTuningConfiguration(), result, {})
 
     assert result.is_valid is True
     assert not result.drifted_sections
     assert any("older BenchBox" in w for w in result.warnings)
 
 
-def test_compare_section_hashes_detects_platform_optimization_drift(monkeypatch):
+def test_compare_section_hashes_detects_platform_optimization_drift():
     manager = TuningMetadataManager(_Adapter("databricks"))
 
     saved = UnifiedTuningConfiguration()
@@ -990,19 +1004,18 @@ def test_compare_section_hashes_detects_platform_optimization_drift(monkeypatch)
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(saved, "databricks", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: saved_markers)
 
     drifted = UnifiedTuningConfiguration()
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(drifted, result)
+    manager._compare_section_hashes(drifted, result, saved_markers)
 
     assert result.is_valid is False
     assert result.drifted_sections == {TuningMetadataManager._PLATFORM_OPTIMIZATIONS_SECTION}
     assert any("Platform-optimization" in e for e in result.errors)
 
 
-def test_compare_section_hashes_detects_constraint_drift(monkeypatch):
+def test_compare_section_hashes_detects_constraint_drift():
     manager = TuningMetadataManager(_Adapter("duckdb"))
 
     saved = UnifiedTuningConfiguration()
@@ -1010,20 +1023,19 @@ def test_compare_section_hashes_detects_constraint_drift(monkeypatch):
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(saved, "duckdb", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: saved_markers)
 
     drifted = UnifiedTuningConfiguration()
     drifted.unique_constraints.enabled = False
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(drifted, result)
+    manager._compare_section_hashes(drifted, result, saved_markers)
 
     assert result.is_valid is False
     assert result.drifted_sections == {TuningMetadataManager._CONSTRAINTS_SECTION}
     assert any("constraint" in e.lower() for e in result.errors)
 
 
-def test_compare_section_hashes_no_drift_when_matching(monkeypatch):
+def test_compare_section_hashes_no_drift_when_matching():
     manager = TuningMetadataManager(_Adapter("duckdb"))
 
     config = UnifiedTuningConfiguration()
@@ -1031,10 +1043,9 @@ def test_compare_section_hashes_no_drift_when_matching(monkeypatch):
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(config, "duckdb", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(config, result)
+    manager._compare_section_hashes(config, result, markers)
 
     assert result.is_valid is True
     assert not result.drifted_sections
@@ -1064,7 +1075,7 @@ def test_table_attribute_hash_uses_declared_column_order():
         TuningMetadataManager._TUNING_TYPE_TABLE_ATTRIBUTES_HASH,
     ],
 )
-def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(monkeypatch, missing_marker):
+def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(missing_marker):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     config = UnifiedTuningConfiguration()
     markers = {
@@ -1072,10 +1083,9 @@ def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(
         for record in manager._build_section_marker_records(config, "duckdb", datetime.now())
     }
     markers.pop(missing_marker)
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(config, result)
+    manager._compare_section_hashes(config, result, markers)
 
     assert result.is_valid is False
     assert result.errors == [
@@ -1083,7 +1093,29 @@ def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(
     ]
 
 
-def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift(monkeypatch):
+@pytest.mark.parametrize(
+    ("marker", "value"),
+    [
+        ("schema_version", "2"),
+        ("constraints_hash", "legacy-hash"),
+        ("platform_optimizations_hash", "legacy-hash"),
+        ("table_attributes_hash", "legacy-hash"),
+        ("run_kind", "tuned"),
+    ],
+)
+def test_validate_unified_tunings_rejects_lone_legacy_section_marker(monkeypatch, marker, value):
+    manager = TuningMetadataManager(_Adapter("duckdb"))
+    monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
+    row = (manager._SECTION_MARKER_TABLE, marker, marker, 0, value, datetime.now(), "duckdb")
+    monkeypatch.setattr(manager, "_snapshot_records", lambda: [row])
+
+    result = manager.validate_unified_tunings(UnifiedTuningConfiguration())
+
+    assert not result.is_valid
+    assert any("Incomplete tuning metadata" in error for error in result.errors)
+
+
+def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift():
     manager = TuningMetadataManager(_Adapter("duckdb"))
     expected = UnifiedTuningConfiguration()
     expected.primary_keys.enabled = False
@@ -1096,26 +1128,21 @@ def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift(monkeyp
         manager._TUNING_TYPE_CONSTRAINTS_HASH: manager._hash_section(legacy_constraints),
         manager._TUNING_TYPE_PLATFORM_OPT_HASH: manager._hash_section(expected.platform_optimizations.to_dict()),
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(expected, result)
+    manager._compare_section_hashes(expected, result, markers)
 
     assert result.is_valid is True
     assert any("Legacy tuning metadata schema" in warning for warning in result.warnings)
 
 
 @pytest.mark.parametrize("schema_version", ["not-a-version", "999"])
-def test_compare_section_hashes_fails_closed_on_unreadable_or_future_version(monkeypatch, schema_version):
+def test_compare_section_hashes_fails_closed_on_unreadable_or_future_version(schema_version):
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(
-        manager,
-        "_load_section_markers",
-        lambda: {manager._TUNING_TYPE_SCHEMA_VERSION: schema_version},
-    )
+    markers = {manager._TUNING_TYPE_SCHEMA_VERSION: schema_version}
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(UnifiedTuningConfiguration(), result)
+    manager._compare_section_hashes(UnifiedTuningConfiguration(), result, markers)
 
     assert result.is_valid is False
     assert len(result.errors) == 1
@@ -1149,9 +1176,10 @@ def test_connection_kwargs_uses_database_under_validation():
     }
 
 
-def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
+def test_section_failure_cannot_report_saved_settings(monkeypatch):
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(manager, "save_tunings", lambda _config: True)
+    monkeypatch.setattr(manager, "_begin_tuned_generation", lambda: (1, "writer"))
+    monkeypatch.setattr(manager, "_fetch_all", lambda conn, query: [("writer",)])
     monkeypatch.setattr(manager, "create_metadata_table", lambda: True)
     monkeypatch.setattr(
         manager,
@@ -1159,7 +1187,7 @@ def test_marker_write_failure_is_nonfatal_but_observable(monkeypatch):
         lambda _records: (_ for _ in ()).throw(RuntimeError("marker write failed")),
     )
 
-    assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is True
+    assert manager.save_unified_tunings(UnifiedTuningConfiguration()) is False
     assert manager.marker_save_failed is True
 
 
@@ -1178,11 +1206,30 @@ class _FakeCursor:
         elif upper.startswith("INSERT INTO"):
             self._table.append(tuple(params))
             self._result = []
+        elif "FROM PG_CATALOG.PG_CLASS" in upper:
+            self._result = (True,)
         elif "SELECT COUNT(*)" in upper and "LIMIT 1" in upper:
             self._result = (1,)
-        elif "WHERE TABLE_NAME =" in upper:
+        elif upper.startswith("SELECT COLUMN_NAME FROM"):
+            self._result = [(row[2],) for row in self._table if row[1] == "run_kind"]
+        elif upper.startswith("SELECT COLUMN_NAME, COLUMN_ORDER"):
+            self._result = [(row[2], row[3], row[4]) for row in self._table if row[1] == "tuned_table"]
+        elif upper.startswith("SELECT TUNING_TYPE, CONFIGURATION_HASH"):
             marker_table = sql.split("'")[1]
-            self._result = [(row[1], row[4]) for row in self._table if row[0] == marker_table]
+            generation = int(sql.split("column_order = -")[1].split()[0]) if "column_order = -" in sql else 0
+            self._result = [
+                (row[1], row[4], row[3], row[2])
+                for row in self._table
+                if row[0] == marker_table
+                and row[1] != "tuned_table"
+                and (
+                    row[3] == -generation or (row[3] == generation and row[1] == "run_kind")
+                    if generation
+                    else row[3] >= 0
+                )
+            ]
+        elif "WHERE TABLE_NAME =" in upper:
+            self._result = [(1,)] if any(row[1] == "run_kind" for row in self._table) else []
         elif upper.startswith("SELECT TABLE_NAME"):
             self._result = list(self._table)
         else:
@@ -1442,14 +1489,16 @@ def test_format_literal_datetime_uses_space_separator():
     assert manager._format_literal("o'clock") == "'o''clock'"
 
 
-def test_batch_insert_inline_datetime_has_no_iso_t_separator():
-    adapter = _ExecuteQueryAdapter(platform_name="clickhouse-server")
+@pytest.mark.parametrize("dialect", ["clickhouse", "spark"])
+def test_batch_insert_inline_datetime_uses_target_dialect(dialect):
+    adapter = _ExecuteQueryAdapter(platform_name="glue" if dialect == "spark" else "clickhouse-server")
+    adapter.get_target_dialect = lambda: dialect
     connection = _NoCursorConn()
     manager = TuningMetadataManager(adapter, connection=connection)
 
-    record = manager._build_tuned_run_records("tuned", datetime(2026, 10, 6, 20, 56, 51, 252740))[0]
+    record = manager._build_tuned_run_records("fingerprint", datetime(2026, 10, 6, 20, 56, 51, 252740), 1)[0]
     manager._batch_insert_records([record])
 
     assert len(connection.executed) == 1
     assert "'2026-10-06 20:56:51'" in connection.executed[0]
-    assert "2026-10-06T20:56" not in connection.executed[0]
+    assert ("TIMESTAMP '2026-10-06 20:56:51'" in connection.executed[0]) is (dialect == "spark")

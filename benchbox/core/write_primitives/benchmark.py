@@ -7,6 +7,7 @@
 import importlib
 import re
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -349,6 +350,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         sql_override: str | None = None,
         connection: DatabaseConnection | None = None,
         platform_fallback_key: str | None = None,
+        bulk_inputs: ExitStack | None = None,
     ) -> tuple[str | None, str | None]:
         if getattr(operation, "aggregate_state", None) is not None:
             platform_label = platform_key or "SQL"
@@ -382,10 +384,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return None, f"Operation '{operation.id}' is unsupported on platform '{platform_key}'."
             platform_override_sql = override
 
-        if (missing_file := self._check_bulk_load_file_dependencies(operation)) is not None:
-            return None, (
-                f"Operation '{operation.id}' is skipped because required bulk-load files are missing: {missing_file}"
-            )
+        if (skip_reason := self._bulk_file_skip_reason(operation, bulk_inputs)) is not None:
+            return None, skip_reason
 
         if sql_override is not None:
             effective_sql = sql_override
@@ -415,34 +415,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     f"staging table '{table_name}' is empty (source data was unavailable at setup): {capability_note}"
                 )
         return None
-
-    def _check_bulk_load_file_dependencies(self, operation: Any) -> str | None:
-        dependencies = list(getattr(operation, "file_dependencies", []))
-        if not dependencies:
-            return None
-
-        files_dir = getattr(self.data_generator, "files_dir", None)
-        if files_dir is None:
-            return ", ".join(dependencies)
-
-        missing: list[str] = []
-        for filename in dependencies:
-            try:
-                if "*" in filename:
-                    matches = list(files_dir.glob(filename))
-                    if not matches:
-                        missing.append(filename)
-                else:
-                    dependency_path = files_dir / filename
-                    if not dependency_path.exists():
-                        missing.append(filename)
-            except Exception:
-                missing.append(filename)
-
-        if not missing:
-            return None
-
-        return ", ".join(missing)
 
     def _table_exists(self, connection: DatabaseConnection, table_name: str) -> bool:
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))
@@ -786,13 +758,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _prepare_operation(
         self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
     ) -> tuple[Any, Optional[str], Optional[str]]:
-        self._escape_file_paths = kwargs.get("escape_duckdb_paths", is_duckdb_connection(connection))
+        duckdb = is_duckdb_connection(connection)
+        self._escape_file_paths = kwargs.get("escape_duckdb_paths", duckdb)
+        if duckdb and not kwargs.get("platform_key"):
+            kwargs["platform_key"] = "duckdb"
         return super()._prepare_operation(operation_id, connection, **kwargs)
 
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "write_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
                 if self._escape_file_paths:
                     file_path = duckdb_path(file_path)
             else:
@@ -924,6 +899,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             operation_id, connection, **kwargs
         )
 
+        bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         try:
             effective_sql, skip_reason = self._get_effective_write_sql(
                 operation,
@@ -931,41 +907,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 sql_override=sql_override,
                 connection=connection,
                 platform_fallback_key=fallback_key,
+                bulk_inputs=bulk_inputs,
             )
             if skip_reason is not None:
-                self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                return OperationResult(
-                    operation_id=operation_id,
-                    success=True,
-                    write_duration_ms=0.0,
-                    rows_affected=0,
-                    validation_duration_ms=0.0,
-                    validation_passed=True,
-                    validation_results=[],
-                    cleanup_duration_ms=0.0,
-                    cleanup_success=True,
-                    status="SKIPPED",
-                    skip_reason=skip_reason,
-                )
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             if effective_sql is not None and (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 skip_reason = datasketches_skip_reason(effective_sql, bool(kwargs.get("allow_third_party_extensions")))
                 if skip_reason is not None:
                     skip_reason = f"Operation '{operation_id}' is skipped: {skip_reason}"
-                    self.log_verbose(skip_reason)
-                    return OperationResult(
-                        operation_id=operation_id,
-                        success=True,
-                        write_duration_ms=0.0,
-                        rows_affected=0,
-                        validation_duration_ms=0.0,
-                        validation_passed=True,
-                        validation_results=[],
-                        cleanup_duration_ms=0.0,
-                        cleanup_success=True,
-                        status="SKIPPED",
-                        skip_reason=skip_reason,
-                    )
+                    return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             self.log_verbose(f"Executing write operation: {operation_id}")
             if effective_sql is None:
@@ -1036,6 +987,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 error=error_msg,
                 cleanup_warning="Write operation failed during execution. Run reset() to ensure clean state.",
             )
+        finally:
+            if bulk_inputs is not None:
+                bulk_inputs.close()
 
     @staticmethod
     def _execute_summing_rowcounts(connection: DatabaseConnection, statements: list[str]) -> SimpleNamespace:

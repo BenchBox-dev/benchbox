@@ -125,12 +125,12 @@ def narrow_decimal(values: Any) -> Any:
     return values.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, values.dtype.pyarrow_dtype.scale)))
 
 
-def mean(values: Any) -> Any:
+def mean(values: Any, *, total: Any = None) -> Any:
     if not is_decimal(values):
         return values.mean()
     import pandas as pd
 
-    total, count = materialize(values.sum(), values.count())
+    total, count = materialize(values.sum() if total is None else total, values.count())
     return float(total) / count if count else pd.NA
 
 
@@ -146,23 +146,39 @@ def group_mean(groups: Any, *, transform: bool = False) -> Any:
     return _averages(groups.sum(), groups.count())
 
 
-def aggregate_with_exact_means(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[[Any], Any]) -> Any:
+def _deviations(totals: Any, squares: Any, counts: Any) -> Any:
+    enough = counts.where(counts > 1)
+    return (to_float(squares * counts - totals * totals) / enough / (enough - 1)) ** 0.5
+
+
+def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[[Any, Any], Any]) -> Any:
     if not all(isinstance(spec, str | tuple) for spec in agg_spec.values()):
-        return aggregate(agg_spec)
+        return aggregate(frame, agg_spec)
     named = {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
-    averaged = [name for name, (column, function) in named.items() if function == "mean" and is_decimal(frame[column])]
-    if not averaged:
-        return aggregate(agg_spec)
+    exact = {
+        name: (column, function)
+        for name, (column, function) in named.items()
+        if function in ("mean", "std") and is_decimal(frame[column])
+    }
+    if not exact:
+        return aggregate(frame, agg_spec)
     spec = dict(named)
-    counts = []
-    for name in averaged:
-        column = named[name][0]
+    for name, (column, function) in exact.items():
+        if function == "std":
+            wide = frame[column].astype(loaded_decimal(frame[column].dtype.pyarrow_dtype))
+            frame = frame.assign(**{f"__wide_{name}": wide, f"__square_{name}": wide * wide})
+            column = f"__wide_{name}"
+            spec[f"__square_{name}"] = (f"__square_{name}", "sum")
         spec[name] = (column, "sum")
-        counts.append(f"__count_{name}")
-        spec[counts[-1]] = (column, "count")
-    result = aggregate(spec)
-    averages = {name: _averages(result[name], result[count]) for name, count in zip(averaged, counts, strict=True)}
-    return result.assign(**averages).drop(columns=counts)
+        spec[f"__count_{name}"] = (column, "count")
+    result = aggregate(frame, spec)
+    values = {
+        name: _deviations(result[name], result[f"__square_{name}"], result[f"__count_{name}"])
+        if function == "std"
+        else _averages(result[name], result[f"__count_{name}"])
+        for name, (_, function) in exact.items()
+    }
+    return result.assign(**values).drop(columns=[name for name in spec if name not in named])
 
 
 def to_units(values: Any) -> Any:
@@ -205,7 +221,7 @@ def window_sums(values: Any, starts: Any) -> Any:
 
 
 def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:
-    return aggregate_with_exact_means(frame, aggregates, lambda spec: frame.groupby(keys, as_index=False).agg(**spec))
+    return aggregate_exactly(frame, aggregates, lambda source, spec: source.groupby(keys, as_index=False).agg(**spec))
 
 
 def loaded_decimal(kind: Any) -> Any:

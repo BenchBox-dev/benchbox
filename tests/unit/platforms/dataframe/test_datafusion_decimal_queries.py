@@ -15,7 +15,7 @@ from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapte
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-MONEY = "CAST({} AS {})"
+MONEY = "CAST({} AS DECIMAL(7,2))"
 
 TPCH_TABLES = {
     "nation": "SELECT i::BIGINT AS n_nationkey, ['GERMANY', 'FRANCE'][i + 1] AS n_name, 0::BIGINT AS n_regionkey "
@@ -186,25 +186,16 @@ TPCDS_CASES = {
 }
 
 
-def _money_type(layout: str, table: str) -> str:
-    return "DECIMAL(7,2)" if layout == "all_decimal" or table in {"store_sales", "lineitem"} else "DOUBLE"
-
-
 def _write_tables(directory: Path, tables: dict[str, str], layout: str) -> None:
-    connection = duckdb.connect()
-    for table, template in tables.items():
-        parts = template.split("{money:")
-        sql = parts[0]
-        for part in parts[1:]:
-            expression, rest = part.split("}", 1)
-            sql += MONEY.format(expression, _money_type(layout, table)) + rest
-        connection.execute(f"COPY ({sql}) TO '{directory / table}.parquet' (FORMAT parquet)")
-
-
-def _normalize(value: object) -> object:
-    if isinstance(value, (float, Decimal)):
-        return pytest.approx(float(value), rel=1e-12)
-    return value
+    order = " ORDER BY ALL" if layout == "sorted" else ""
+    with duckdb.connect() as connection:
+        for table, template in tables.items():
+            parts = template.split("{money:")
+            sql = parts[0]
+            for part in parts[1:]:
+                expression, rest = part.split("}", 1)
+                sql += MONEY.format(expression) + rest
+            connection.execute(f"COPY ({sql}{order}) TO '{directory / table}.parquet' (FORMAT parquet)")
 
 
 def _assert_matches_duckdb(
@@ -224,8 +215,14 @@ def _assert_matches_duckdb(
 
     assert expected
     assert len(actual) == len(expected)
-    for actual_row, expected_row in zip(actual, expected):
-        assert [float(v) if isinstance(v, Decimal) else v for v in actual_row] == [_normalize(v) for v in expected_row]
+    for actual_row, expected_row in zip(actual, expected, strict=True):
+        for value, reference in zip(actual_row, expected_row, strict=True):
+            if isinstance(reference, Decimal):
+                assert isinstance(value, Decimal)
+            if isinstance(reference, float):
+                assert value == pytest.approx(reference, rel=1e-12)
+            else:
+                assert value == reference
 
 
 @pytest.mark.parametrize("layout", ["all_decimal", "sorted"])
@@ -357,6 +354,11 @@ Q24_TABLES = {
     [
         pytest.param("0.07, 0.07, 0.08, 0.08, 0.06, 0.06, 5.39, 5.39", [(2, "0.08"), (4, "5.39")], id="tie"),
         pytest.param("-0.07, -0.07, -0.08, -0.08, NULL, NULL, -4.35, -4.35", [(1, "-0.07")], id="negative-fraction"),
+        pytest.param(
+            "99999.99, 99999.99, 0.01, 0.01, -99999.99, -99999.99, -0.01, -0.01",
+            [(1, "99999.99"), (2, "0.01")],
+            id="cancellation",
+        ),
         pytest.param(", ".join(["NULL"] * 8), [], id="null-threshold"),
     ],
 )
@@ -391,12 +393,12 @@ def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, ex
         ]
 
 
+@pytest.mark.parametrize("engine", ["pandas-df", "dask-df"])
 @pytest.mark.parametrize("base", ["10.00", "90071992547409.92"])
-def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
-) -> None:
+def test_tpcds_q25_computes_sample_deviations_from_decimal(tmp_path: Path, base: str, engine: str) -> None:
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
-    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
+    from benchbox.platforms import get_dataframe_adapter
 
     tables = {
         "store_sales": "SELECT 1::BIGINT ss_customer_sk, 1::BIGINT ss_item_sk, i::BIGINT ss_ticket_number, "
@@ -411,15 +413,20 @@ def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(
         "item": "SELECT 1::BIGINT i_item_sk, 'I' i_item_id, 'Item' i_item_desc",
     }
     _write_tables(tmp_path, tables, "all_decimal")
-    adapter = PandasDataFrameAdapter()
-    context = adapter.create_context()
-    for table in tables:
-        adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
-    monkeypatch.setattr(tpcds_queries, "get_parameters", lambda _: {"year": 1999, "agg": "stddev_samp"})
-
-    assert materialize_rows(tpcds_queries.q25_pandas_impl(context)) == [
-        ("I", "Item", "S", "Store", Decimal("0.01"), Decimal("2.8284271247461900976033774484193961571"), None),
-    ]
+    options = {"execution_engine": "threaded", "working_dir": tmp_path / "work"} if engine == "dask-df" else {}
+    adapter = get_dataframe_adapter(engine, **options)
+    try:
+        context = adapter.create_context()
+        for table in tables:
+            adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+        with parameter_overrides({25: {"year": 1999, "agg": "stddev_samp"}}):
+            rows = materialize_rows(tpcds_queries.q25_pandas_impl(context))
+    finally:
+        if engine == "dask-df":
+            adapter.close()
+    assert [row[:4] for row in rows] == [("I", "Item", "S", "Store")]
+    assert rows[0][4:6] == pytest.approx((0.01, 8**0.5), rel=1e-15)
+    assert rows[0][6] is None
 
 
 def _q24_sql(color: str) -> str:

@@ -32,7 +32,124 @@ queries:
 - {"id": "predicate_ordering_costs", "category": "predicate", "sql": "\nSELECT *\nFROM lineitem\nWHERE l_quantity > 45\n  AND l_extendedprice > 50000\n  AND l_discount < 0.05\n  AND l_shipinstruct = 'DELIVER IN PERSON'\n  AND l_shipmode IN ('AIR', 'AIR REG')\nLIMIT 100;\n"}
 - {"id": "predicate_ordering_subquery", "category": "predicate", "sql": "\nSELECT\n    o_orderkey,\n    o_totalprice\nFROM orders\nWHERE o_totalprice > 100000\n  AND o_orderdate >= DATE '1995-01-01'\n  AND o_custkey IN (\n    SELECT c_custkey\n    FROM customer\n    WHERE c_mktsegment = 'BUILDING'\n      AND c_nationkey = 1\n  );\n"}
 - {"id": "count_star", "category": "count", "sql": "\nSELECT COUNT(*) as total_lineitems\nFROM lineitem;\n"}
-- {"id": "decimal_arithmetic", "category": "decimal", "sql": "\nSELECT\n    l_orderkey,\n    l_extendedprice * (1 - l_discount) * (1 + l_tax) as final_price,\n    l_extendedprice / l_quantity as unit_price\nFROM lineitem\nWHERE l_quantity > 0\nLIMIT 1000;\n"}
+- id: decimal_arithmetic
+  category: decimal
+  skip_on: [cedardb, firebolt, pg-duckdb, pg-mooncake]
+  result_contract:
+    capability: exact_decimal_arithmetic
+    columns: [l_orderkey, final_price, unit_price]
+  sql: &decimal_arithmetic_postgres |
+    WITH operands AS (
+        SELECT l_orderkey,
+               l_extendedprice * (1 - l_discount) * (1 + l_tax) AS final_price,
+               l_extendedprice * 10000000000000000000000000 AS scaled_price,
+               l_quantity * 100 AS quantity_cents
+        FROM lineitem
+        WHERE l_quantity > 0
+    ), remainders AS (
+        SELECT *, MOD(scaled_price, quantity_cents) AS remainder_at_scale_23
+        FROM operands
+    )
+    SELECT l_orderkey, final_price,
+           CAST(CASE
+               WHEN remainder_at_scale_23 <> 0
+                    AND MOD(remainder_at_scale_23 * 100000000000000000000000000, quantity_cents) = 0
+               THEN CONCAT('Exact quotient exceeds scale 23: ', remainder_at_scale_23)::NUMERIC
+               ELSE pg_catalog.div(scaled_price, quantity_cents) * 0.00000000000000000000001
+           END AS DECIMAL(38,23)) AS unit_price
+    FROM remainders
+    LIMIT 1000;
+  variants:
+    postgres: *decimal_arithmetic_postgres
+    duckdb: |
+      WITH operands AS (
+          SELECT l_orderkey,
+                 CAST(l_extendedprice AS DECIMAL(19,2)) * (1 - l_discount) * (1 + l_tax) AS final_price,
+                 CAST(l_extendedprice * 100::DECIMAL(3,0) AS BIGINT) AS price_cents,
+                 CAST(l_quantity * 100::DECIMAL(3,0) AS BIGINT) AS quantity_cents
+          FROM lineitem
+          WHERE l_quantity > 0
+      ), reduced AS (
+          SELECT *, quantity_cents // GCD(ABS(price_cents), quantity_cents) AS reduced_denominator
+          FROM operands
+      )
+      SELECT l_orderkey, final_price,
+             CAST(CASE
+                 WHEN 268435456000000000000000000000 % reduced_denominator = 0
+                      AND 100000000000000000000000 % reduced_denominator <> 0
+                 THEN ERROR('Exact quotient exceeds scale 23')
+                 ELSE CAST((price_cents * 100000000000000000000000::HUGEINT) // quantity_cents AS DECIMAL(38,0))
+                      * 0.00000000000000000000001
+             END AS DECIMAL(38,23)) AS unit_price
+      FROM reduced
+      LIMIT 1000;
+    datafusion: |
+      WITH operands AS (
+          SELECT l_orderkey, l_extendedprice, l_quantity,
+                 l_extendedprice * (1 - l_discount) * (1 + l_tax) AS final_price,
+                 CAST(l_extendedprice * 100 AS BIGINT) AS price_cents,
+                 CAST(l_quantity * 100 AS BIGINT) AS quantity_cents
+          FROM lineitem
+          WHERE l_quantity > 0
+      ), reduced AS (
+          SELECT *, quantity_cents / GCD(ABS(price_cents), quantity_cents) AS reduced_denominator
+          FROM operands
+      )
+      SELECT l_orderkey, final_price,
+             CAST(CASE
+                 WHEN CAST('268435456000000000000000000000' AS DECIMAL(30,0)) % reduced_denominator = 0
+                      AND CAST('100000000000000000000000' AS DECIMAL(24,0)) % reduced_denominator <> 0
+                 THEN CAST(CONCAT('Exact quotient exceeds scale 23: ', CAST(reduced_denominator AS VARCHAR))
+                           AS DECIMAL(38,23))
+                 ELSE CAST(l_extendedprice AS DECIMAL(44,19)) / CAST(l_quantity AS DECIMAL(15,2))
+             END AS DECIMAL(38,23)) AS unit_price
+      FROM reduced
+      LIMIT 1000;
+    bigquery: |
+      WITH operands AS (
+          SELECT l_orderkey,
+                 l_extendedprice * (1 - l_discount) * (1 + l_tax) AS final_price,
+                 CAST(l_extendedprice AS BIGNUMERIC) * BIGNUMERIC '10000000000000000000000000' AS scaled_price,
+                 CAST(l_quantity AS BIGNUMERIC) * 100 AS quantity_cents
+          FROM lineitem
+          WHERE l_quantity > 0
+      ), remainders AS (
+          SELECT *, MOD(scaled_price, quantity_cents) AS remainder_at_scale_23
+          FROM operands
+      )
+      SELECT l_orderkey, final_price,
+             CASE
+                 WHEN remainder_at_scale_23 <> 0
+                      AND MOD(
+                          MOD(remainder_at_scale_23 * 10000000000000, quantity_cents) * 10000000000000,
+                          quantity_cents
+                      ) = 0
+                 THEN ERROR('Exact quotient exceeds scale 23')
+                 ELSE DIV(scaled_price, quantity_cents) * BIGNUMERIC '0.00000000000000000000001'
+             END AS unit_price
+      FROM remainders
+      LIMIT 1000;
+    clickhouse: |
+      WITH operands AS (
+          SELECT l_orderkey, l_extendedprice, l_quantity,
+                 CAST(l_extendedprice AS Decimal(19,2)) * (1 - l_discount) * (1 + l_tax) AS final_price,
+                 CAST(l_extendedprice * 100 AS Int64) AS price_cents,
+                 CAST(l_quantity * 100 AS Int64) AS quantity_cents
+          FROM lineitem
+          WHERE l_quantity > 0
+      ), reduced AS (
+          SELECT *, intDiv(quantity_cents, gcd(greatest(abs(price_cents), 1), quantity_cents)) AS reduced_denominator
+          FROM operands
+      )
+      SELECT l_orderkey, final_price,
+             CAST(divideDecimal(l_extendedprice, l_quantity, 23) +
+                  throwIf(price_cents != 0
+                          AND toInt128('268435456000000000000000000000') % reduced_denominator = 0
+                          AND toInt128('100000000000000000000000') % reduced_denominator != 0,
+                          'Exact quotient exceeds scale 23')
+                  AS Decimal(38,23)) AS unit_price
+      FROM reduced
+      LIMIT 1000;
 - {"id": "empty_build_join", "category": "empty", "sql": "\nSELECT l.*\nFROM lineitem l\nLEFT JOIN (\n    SELECT * FROM orders WHERE o_totalprice < 0\n) o ON l.l_orderkey = o.o_orderkey;\n"}
 - {"id": "exchange_broadcast", "category": "exchange", "sql": "\nSELECT /*+ BROADCAST(small_parts) */\n    l.l_orderkey,\n    SUM(l.l_quantity) as total_qty\nFROM lineitem l\nJOIN (\n    SELECT p_partkey\n    FROM part\n    WHERE p_size = 1\n) small_parts ON l.l_partkey = small_parts.p_partkey\nGROUP BY l.l_orderkey;\n"}
 - {"id": "exchange_merge", "category": "exchange", "sql": "\nSELECT\n    o.o_orderkey,\n    l.l_linenumber,\n    l.l_quantity\nFROM orders o\nJOIN lineitem l ON o.o_orderkey = l.l_orderkey\nORDER BY o.o_orderkey, l.l_linenumber;\n"}

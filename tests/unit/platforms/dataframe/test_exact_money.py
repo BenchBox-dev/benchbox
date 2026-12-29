@@ -72,17 +72,18 @@ with LocalCluster(
 ) as cluster:
     with Client(cluster) as user_client:
         before = shuffled(plain)
+        amounts = pd.array(
+            [Decimal("90071992547409.93"), Decimal("0.01"), Decimal("-90071992547409.93")],
+            dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
+        )
+        money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
+        original_money = shuffled(money)
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
         adapter = DaskDataFrameAdapter(
             working_dir=sys.argv[1], execution_engine="distributed", scheduler_address=cluster.scheduler_address
         )
         try:
-            amounts = pd.array(
-                [Decimal("90071992547409.93"), Decimal("0.01"), Decimal("-90071992547409.93")],
-                dtype=pd.ArrowDtype(pa.decimal128(18, 2)),
-            )
-            money = pd.DataFrame({"key": [2, 1, 2], "amount": amounts})
             received = shuffled(money)
             pd.testing.assert_frame_equal(received, money)
             print(received["amount"].sum())
@@ -91,6 +92,7 @@ with LocalCluster(
 
         with user_client.as_current():
             pd.testing.assert_frame_equal(shuffled(plain), before)
+            pd.testing.assert_frame_equal(shuffled(money), original_money)
 """
 
 
@@ -106,11 +108,51 @@ def test_dask_money_shuffle_preserves_unrelated_work_on_a_supplied_scheduler(tmp
     assert Decimal(result.stdout.strip()) == Decimal("0.01")
 
 
+_DASK_FRAME_OUTLIVES_ADAPTER = """\
+import gc
+import sys
+
+from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+frame = DaskDataFrameAdapter(working_dir=sys.argv[2], execution_engine="threaded").read_parquet(sys.argv[1])
+gc.collect()
+print(frame["amount"].sum().compute())
+"""
+
+
+def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_path):
+    pytest.importorskip("distributed")
+    path = tmp_path / "money.parquet"
+    amounts = pa.array([Decimal("90071992547409.93"), Decimal("0.01")], pa.decimal128(18, 2))
+    pq.write_table(pa.table({"amount": amounts}), path)
+    result = subprocess.run(
+        [sys.executable, "-c", _DASK_FRAME_OUTLIVES_ADAPTER, str(path), str(tmp_path / "work")],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+        timeout=45,
+    )
+    assert Decimal(result.stdout.strip()) == Decimal("90071992547409.94")
+
+
+_OPEN_ADAPTERS: list[Any] = []
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _close_adapters():
+    yield
+    while _OPEN_ADAPTERS:
+        _OPEN_ADAPTERS.pop().close()
+
+
 def _adapter(engine: str) -> Any:
     pytest.importorskip(engine)
     module, name = _ADAPTERS[engine]
-    adapter = getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)
-    return adapter(**_OPTIONS.get(engine, {}))
+    adapter_class = getattr(importlib.import_module(f"benchbox.platforms.dataframe.{module}"), name)
+    adapter = adapter_class(**_OPTIONS.get(engine, {}))
+    if hasattr(adapter, "close"):
+        _OPEN_ADAPTERS.append(adapter)
+    return adapter
 
 
 def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
@@ -125,6 +167,28 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
     return ctx
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_grouped_deviations_and_averages_start_from_exact_sums(engine: str, tmp_path: Path) -> None:
+    base = Decimal("90071992547409.92")
+    amounts = [base, base + Decimal("0.01"), base + Decimal("0.02"), Decimal("5.00"), None]
+    path = tmp_path / "amounts.parquet"
+    pq.write_table(pa.table({"k": [1, 1, 1, 2, 3], "v": pa.array(amounts, pa.decimal128(17, 2))}), path)
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    ctx.register_table("t", adapter.read_parquet(path))
+    grouped = ctx.get_table("t").groupby(["k"], as_index=False)
+
+    rows = materialize_rows(grouped.agg(spread=("v", "std"), average=("v", "mean"), total=("v", "max")))
+
+    spreads = {row[0]: row[1] for row in rows}
+    assert spreads[1] == pytest.approx(0.01, rel=1e-15)
+    assert spreads[2] is None and spreads[3] is None
+    averages = {row[0]: row[2] for row in rows}
+    assert averages[1] == pytest.approx(float(base + Decimal("0.01")), rel=1e-15)
+    assert averages[2] == 5.0 and averages[3] is None
+    assert {row[0]: row[3] for row in rows} == {1: base + Decimal("0.02"), 2: Decimal("5.00"), 3: None}
 
 
 @pytest.fixture(params=["polars", "datafusion"])

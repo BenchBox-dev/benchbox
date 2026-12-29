@@ -342,6 +342,8 @@ class TestLivePostgreSQLExistingDatabase:
         with _connect(user_database) as connection:
             connection.execute("CREATE TABLE spatial_ref_sys (srid integer)")
             connection.execute("ALTER EXTENSION plpgsql ADD TABLE spatial_ref_sys")
+            connection.execute("CREATE FUNCTION extension_func() RETURNS integer LANGUAGE sql AS 'SELECT 1'")
+            connection.execute("ALTER EXTENSION plpgsql ADD FUNCTION extension_func()")
         second = _run_tpch(user_database, tmp_path, *options)
         assert second.returncode == 0, (second.stdout + second.stderr)[-6000:]
         loaded = _row_counts(user_database)
@@ -359,6 +361,48 @@ class TestLivePostgreSQLExistingDatabase:
         assert refused.returncode != 0
         assert "belong to this benchmark (payroll)" in " ".join((refused.stdout + refused.stderr).split())
         assert _row_counts(user_database) == {**loaded, "payroll": 2, "payroll_1": 2}
+
+    @pytest.mark.parametrize(
+        ("ddl", "description", "probe", "expected"),
+        [
+            (
+                "CREATE SEQUENCE order_numbers START WITH 42",
+                "sequence public.order_numbers",
+                "SELECT nextval('order_numbers')",
+                (42,),
+            ),
+            (
+                "CREATE FUNCTION orders_view() RETURNS integer LANGUAGE sql AS 'SELECT 42'",
+                "function public.orders_view",
+                "SELECT orders_view()",
+                (42,),
+            ),
+            (
+                "CREATE PROCEDURE refresh() LANGUAGE plpgsql AS 'BEGIN NULL; END;'",
+                "procedure public.refresh",
+                "SELECT to_regprocedure('refresh()') IS NOT NULL",
+                (True,),
+            ),
+        ],
+        ids=["sequence", "function", "procedure"],
+    )
+    def test_forced_rerun_preserves_an_unrelated_standalone_object(
+        self, user_database, tmp_path, ddl, description, probe, expected
+    ):
+        first = _run_tpch(user_database, tmp_path)
+        assert first.returncode == 0, (first.stdout + first.stderr)[-6000:]
+        orders_id = _table_id(user_database, "orders")
+        with _connect(user_database) as connection:
+            connection.execute(ddl)
+
+        refused = _run_tpch(user_database, tmp_path, "--force", "datagen")
+
+        output = " ".join((refused.stdout + refused.stderr).split())
+        assert refused.returncode != 0, output[-6000:]
+        assert description in output
+        assert _table_id(user_database, "orders") == orders_id
+        with _connect(user_database) as connection:
+            assert connection.execute(probe).fetchone() == expected
 
     def test_incomplete_benchbox_database_is_rebuilt_without_force(self, user_database, tmp_path):
         first = _run_tpch(user_database, tmp_path)

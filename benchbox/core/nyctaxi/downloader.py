@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Union
@@ -28,7 +29,15 @@ from benchbox.core.nyctaxi.schema import (
     get_trips_columns,
 )
 from benchbox.utils.compression_mixin import CompressionMixin
+from benchbox.utils.datagen_manifest import file_entries, file_sha256, read_source_manifest, recorded_sha256
 from benchbox.utils.generation_marker import generation_in_progress
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    recover_staged_moves,
+    refuse_unlisted_files,
+)
+from benchbox.utils.part_publication import publish_json
 from benchbox.utils.tls import download_to_file
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
 
@@ -117,29 +126,181 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def _contract_sidecar_path(self, output_path: Path) -> Path:
-        return output_path.with_name(f"_{output_path.stem}_source_contract.json")
+        return output_path.with_name(f"_{output_path.name.removesuffix('.csv')}_source_contract.json")
+
+    def _pending_download_path(self, output_path: Path) -> Path:
+        sidecar = self._contract_sidecar_path(output_path)
+        return sidecar.with_suffix(".pending.json")
+
+    @staticmethod
+    def _file_identity(path: Path, *, across_rename: bool = False) -> list[int]:
+        stat = path.stat()
+        identity = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+        if not across_rename:
+            identity.append(stat.st_ctime_ns)
+        return identity
+
+    def _read_pending_download(self, output_path: Path) -> dict[str, Any]:
+        pending = self._read_receipt(output_path, self._pending_download_path(output_path))
+        identity = pending.get("incoming_identity")
+        if (
+            pending.get("replacement_pending") is True
+            and isinstance(identity, list)
+            and len(identity) == 4
+            and all(type(value) is int for value in identity)
+        ):
+            return pending
+        return {}
+
+    def check_pending_download(self, output_path: Path) -> None:
+        path = self._pending_download_path(output_path)
+        refuse_unlisted_files(
+            output_path.parent, [path.name], {path.name} if self._read_pending_download(output_path) else ()
+        )
+
+    def record_pending_download(
+        self, output_path: Path, staged: Path, digest: str, previous: str | None = None
+    ) -> dict[str, Any]:
+        self.check_pending_download(output_path)
+        pending = {
+            "output_name": output_path.name,
+            "output_sha256": digest,
+            "previous_sha256": previous,
+            "previous_identity": self._file_identity(output_path) if previous else None,
+            "incoming_identity": self._file_identity(staged, across_rename=True),
+            "replacement_pending": True,
+        }
+        publish_json(self._pending_download_path(output_path), pending)
+        return pending
+
+    def _refresh_pending_download(self, name: str, original: list[Any]) -> None:
+        output_path = self.output_dir / name
+        pending = self._read_pending_download(output_path)
+        previous = pending.get("previous_identity")
+        if isinstance(previous, list) and previous[1:] == [int(original[1]), *original[2:5]]:
+            publish_json(
+                self._pending_download_path(output_path),
+                {**pending, "previous_identity": self._file_identity(output_path)},
+            )
+
+    def clear_pending_download(self, output_path: Path, pending: dict[str, Any]) -> None:
+        if self._read_pending_download(output_path) == pending:
+            self._pending_download_path(output_path).unlink()
+
+    def _read_receipt(self, output_path: Path, sidecar: Path | None = None) -> dict[str, Any]:
+        if sidecar is None:
+            sidecar = self._contract_sidecar_path(output_path)
+        if sidecar.is_symlink():
+            return {}
+        try:
+            persisted = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(persisted, dict) or persisted.get("output_name") != output_path.name:
+            return {}
+        try:
+            digest = recorded_sha256({"path": sidecar.name, "sha256": persisted.get("output_sha256")})
+        except ValueError:
+            return {}
+        if not digest:
+            return {}
+        if persisted.get("replacement_pending") is True:
+            return persisted
+        if (
+            isinstance(persisted.get("source_contract_id"), str)
+            and isinstance(persisted.get("source_contract"), dict)
+            and isinstance(persisted.get("content_hashes"), dict)
+            and isinstance(persisted.get("output_size"), int)
+            and isinstance(persisted.get("output_mtime_ns"), int)
+        ):
+            return persisted
+        return {}
+
+    def output_digest(self, output_path: Path) -> str | None:
+        return self._read_receipt(output_path).get("output_sha256")
+
+    def verified_output_digest(self, output_path: Path, manifest: dict[str, Any]) -> str | None:
+        if output_path.is_symlink() or not output_path.is_file():
+            return None
+        pending = self._read_pending_download(output_path)
+        receipt = self._read_receipt(output_path)
+        digests: set[str] = set()
+        if pending:
+            identity = self._file_identity(output_path)
+            if identity == pending.get("previous_identity") and isinstance(
+                previous := pending.get("previous_sha256"), str
+            ):
+                digests.add(previous)
+            if identity[:-1] == pending["incoming_identity"]:
+                digests.add(pending["output_sha256"])
+        elif receipt.get("replacement_pending") is True:
+            if self._file_identity(output_path) == receipt.get("previous_identity"):
+                digests.add(receipt["output_sha256"])
+        else:
+            digests.update(
+                digest
+                for entry in file_entries(manifest, None)
+                if entry.get("path") == output_path.name and (digest := recorded_sha256(entry))
+            )
+            if digest := receipt.get("output_sha256"):
+                digests.add(digest)
+        if digests and (actual := file_sha256(output_path)) in digests:
+            return actual
+        return None
+
+    def check_contract_sidecar(self, output_path: Path) -> bool:
+        sidecar = self._contract_sidecar_path(output_path)
+        owned = bool(self._read_receipt(output_path))
+        refuse_unlisted_files(output_path.parent, [sidecar.name], {sidecar.name} if owned else ())
+        return owned
+
+    def invalidate_contract_sidecar(self, output_path: Path, digest: str) -> None:
+        self.check_contract_sidecar(output_path)
+        publish_json(
+            self._contract_sidecar_path(output_path),
+            {
+                "output_name": output_path.name,
+                "output_sha256": digest,
+                "previous_identity": self._file_identity(output_path),
+                "replacement_pending": True,
+            },
+        )
+
+    def discard_replaced_contract(self, output_path: Path, digest: str) -> None:
+        receipt = self._read_receipt(output_path)
+        if receipt.get("replacement_pending") is True and receipt["output_sha256"] == digest:
+            self._contract_sidecar_path(output_path).unlink()
+
+    def _owned_outputs(self) -> dict[str, set[str]]:
+        return owned_table_paths(self.output_dir, read_source_manifest(self.output_dir))
 
     def _read_persisted_contract_id(self, output_path: Path) -> str | None:
-        try:
-            persisted = json.loads(self._contract_sidecar_path(output_path).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        persisted = self._read_receipt(output_path)
+        if (
+            not persisted
+            or persisted.get("replacement_pending")
+            or persisted.get("synthetic_months")
+            or output_path.is_symlink()
+            or not output_path.is_file()
+        ):
             return None
-        if persisted.get("synthetic_months"):
+        stat = output_path.stat()
+        if (stat.st_size, stat.st_mtime_ns) != (persisted.get("output_size"), persisted.get("output_mtime_ns")):
             return None
-        contract_id = persisted.get("source_contract_id")
-        return contract_id if isinstance(contract_id, str) else None
+        return persisted["source_contract_id"]
 
     def _restore_persisted_provenance(self, output_path: Path) -> None:
-        try:
-            persisted = json.loads(self._contract_sidecar_path(output_path).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
-        hashes = persisted.get("content_hashes")
+        hashes = self._read_receipt(output_path).get("content_hashes")
         if isinstance(hashes, dict):
             self._content_hashes = {str(url): str(digest) for url, digest in hashes.items()}
 
     def _write_contract_sidecar(self, output_path: Path) -> None:
+        stat = output_path.stat()
         sidecar = {
+            "output_name": output_path.name,
+            "output_sha256": file_sha256(output_path),
+            "output_size": stat.st_size,
+            "output_mtime_ns": stat.st_mtime_ns,
             "source_contract": self.source_contract(),
             "source_contract_id": self.source_contract_id(),
             "content_hashes": dict(self._content_hashes),
@@ -147,16 +308,21 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         }
         self._contract_sidecar_path(output_path).write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
 
-    def download(self) -> Path:
+    def _prepare_output_dir(self) -> None:
         if generation_in_progress(self.output_dir):
             self.force_redownload = True
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        recover_staged_moves(self.output_dir, self._refresh_pending_download)
+
+    def download(self) -> Path:
+        self._prepare_output_dir()
         return self._download_and_process_trips()
 
     def _download_and_process_trips(self) -> Path:
         output_path = self.output_dir / self.get_compressed_filename(self._OUTPUT_FILENAME)
 
-        if output_path.exists() and not self.force_redownload:
+        self.check_pending_download(output_path)
+        if output_path.exists() and not self.force_redownload and not self._read_pending_download(output_path):
             persisted_id = self._read_persisted_contract_id(output_path)
             if persisted_id is None:
                 self.logger.warning("Existing %s has no source-contract evidence; regenerating.", output_path.name)
@@ -180,9 +346,35 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         output_columns = type(self)._COLUMN_PROVIDER()
         trip_id = 0
         total_rows = 0
+        sidecar = self._contract_sidecar_path(output_path).name
+        manifest = read_source_manifest(self.output_dir)
+        owned: dict[str, set[str]] = {}
+        if self.verified_output_digest(output_path, manifest):
+            owned.setdefault(self._TABLE_NAME, set()).add(output_path.name)
+        if self.check_contract_sidecar(output_path):
+            owned.setdefault(self._TABLE_NAME, set()).add(sidecar)
 
-        try:
-            with self.open_output_file(output_path, "wt") as outf:
+        pending = {}
+
+        def record_replacement(moves: Mapping[str, Path]) -> None:
+            nonlocal pending
+            staged = moves[output_path.name]
+            previous = (
+                self.verified_output_digest(output_path, manifest)
+                if output_path.name in owned.get(self._TABLE_NAME, ())
+                else None
+            )
+            refuse_unlisted_files(self.output_dir, [output_path.name], {output_path.name} if previous else ())
+            self.check_contract_sidecar(output_path)
+            pending = self.record_pending_download(
+                output_path, staged, self.output_digest(staged) or file_sha256(staged), previous
+            )
+
+        with publishing_files(
+            self.output_dir, owned, [output_path.name], companions=[sidecar], before_publish=record_replacement
+        ) as work:
+            staged = work / output_path.name
+            with self.open_output_file(staged, "wt") as outf:
                 writer = csv.writer(outf)
                 writer.writerow(["trip_id"] + output_columns)
 
@@ -193,16 +385,11 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
                     month_rows = self._process_parquet_file(url, writer, trip_id)
                     trip_id += month_rows
                     total_rows += month_rows
-        except (ChecksumMismatchError, TripSourceUnavailable):
-            with contextlib.suppress(OSError):
-                output_path.unlink()
-            with contextlib.suppress(OSError):
-                self._contract_sidecar_path(output_path).unlink()
-            raise
+            self._write_contract_sidecar(staged)
 
+        self.clear_pending_download(output_path, pending)
         self._table_row_counts[self._TABLE_NAME] = total_rows
         self.log_verbose(f"  {self._TABLE_NAME}: {total_rows} rows total")
-        self._write_contract_sidecar(output_path)
         return output_path
 
     def _fetch_month_frame(self, url: str) -> tuple[Any, str]:
@@ -393,10 +580,11 @@ class NYCTaxiDataDownloader(_TripDataDownloader):
     }
 
     def download(self) -> dict[str, Path]:
-        if generation_in_progress(self.output_dir):
-            self.force_redownload = True
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        return {"taxi_zones": self._generate_taxi_zones(), "trips": self._download_and_process_trips()}
+        self._prepare_output_dir()
+        tables = {"taxi_zones": self._generate_taxi_zones(), "trips": self._download_and_process_trips()}
+        listed = {name for names in self._owned_outputs().values() for name in names}
+        refuse_unlisted_files(self.output_dir, [tables["taxi_zones"].name], listed)
+        return tables
 
     def _generate_taxi_zones(self) -> Path:
         output_path = self.output_dir / self.get_compressed_filename("taxi_zones.csv")
@@ -407,7 +595,10 @@ class NYCTaxiDataDownloader(_TripDataDownloader):
 
         self.log_verbose("Generating taxi zones table")
 
-        with self.open_output_file(output_path, "wt") as f:
+        with (
+            publishing_files(self.output_dir, self._owned_outputs(), [output_path.name]) as work,
+            self.open_output_file(work / output_path.name, "wt") as f,
+        ):
             writer = csv.writer(f)
             writer.writerow(["location_id", "borough", "zone", "service_zone"])
             writer.writerows(TAXI_ZONES_DATA)

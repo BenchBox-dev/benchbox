@@ -3,6 +3,7 @@
 
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -48,6 +49,19 @@ def singlestore_adapter():
     )
     adapter.skip_database_management = True
     yield adapter
+
+
+@pytest.mark.parametrize("refresh_databases", [("parity",)], indirect=True)
+def test_parquet_load_matches_delimited_tpch(refresh_databases: dict, tmp_path: Path) -> None:
+    from benchbox import TPCH
+
+    from .open_table_parity import assert_parquet_matches_delimited
+
+    benchmark = TPCH(scale_factor=0.01, output_dir=tmp_path / "text")
+    benchmark.generate_data()
+    assert_parquet_matches_delimited(
+        refresh_databases["adapters"]["parity"], refresh_databases["connections"]["parity"], benchmark, tmp_path
+    )
 
 
 class TestLiveSingleStoreConnection:
@@ -200,7 +214,7 @@ class TestLiveSingleStoreDDL:
 
 
 @pytest.fixture
-def refresh_databases():
+def refresh_databases(request: pytest.FixtureRequest):
     import uuid
 
     import singlestoredb as s2
@@ -213,7 +227,7 @@ def refresh_databases():
     opened: list = []
     admin_cursor = admin.cursor()
     try:
-        for role in ("native", "values", "atomic"):
+        for role in getattr(request, "param", ("native", "values", "atomic")):
             database = f"rf1_{role}_{suffix}"
             admin_cursor.execute(f"CREATE DATABASE `{database}`")
             adapter = SingleStoreAdapter(

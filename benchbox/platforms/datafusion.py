@@ -197,6 +197,7 @@ class DataFusionConnectionCompat:
 
 
 class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
+    stores_load_layout = False
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True

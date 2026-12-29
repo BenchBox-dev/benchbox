@@ -476,7 +476,8 @@ class TestLoadDataRequestedFormat:
                 patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
                 patch.object(adapter, "_ensure_application_started"),
                 patch.object(adapter, "_wait_for_job_run"),
-                patch.object(adapter, "_submit_job_run", return_value="job-1") as submit,
+                patch.object(adapter, "_submit_job_run", return_value=("job-1", "results/run/")) as submit,
+                patch.object(adapter, "_retrieve_results", return_value=[]),
             ):
                 adapter.load_data(mock_benchmark, None, source_dir)
 

@@ -41,7 +41,7 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
-from .base.drop_scope import unlisted_postgres_relations
+from .base.drop_scope import unlisted_postgres_relations, unlisted_postgres_standalone_objects
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
@@ -175,7 +175,7 @@ def _add_postgres_compatible_arguments(
 
 
 def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: int = 5432) -> dict[str, Any]:
-    from benchbox.utils.scale_factor import format_benchmark_name
+    from benchbox.utils.database_naming import server_database_name
 
     result: dict[str, Any] = {
         "host": config.get("host", "localhost"),
@@ -197,8 +197,7 @@ def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: i
     if config.get("database"):
         result["database"] = config["database"]
     elif config.get("benchmark") and config.get("scale_factor") is not None:
-        benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-        result["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+        result["database"] = server_database_name(config)
     else:
         result["database"] = "benchbox"
 
@@ -458,7 +457,10 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         connection.rollback()
-        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        if self.supports_extensions:
+            objects.extend(unlisted_postgres_standalone_objects(connection))
+        return objects
 
     def drop_database(
         self,
@@ -573,6 +575,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         cursor.close()
 
         self.log_operation_complete("PostgreSQL connection", details=f"Applied: {', '.join(settings_applied)}")
+        conn.benchbox_platform = self.platform_name
         return conn
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
@@ -605,6 +608,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 self.configure_for_benchmark(conn, benchmark_type)
 
             conn.commit()
+            conn.benchbox_platform = self.platform_name
             return conn
         except Exception:
             conn.close()

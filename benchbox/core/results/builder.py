@@ -195,6 +195,7 @@ class ResultBuilder:
 
         self._validation_status: str = "PASSED"
         self._validation_details: dict[str, Any] | None = None
+        self._failed_task_attempts: int | str | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
         self._loaded_data: dict[str, str] = {}
@@ -275,6 +276,9 @@ class ResultBuilder:
 
     def mark_started(self) -> None:
         self._start_time = datetime.now()
+
+    def set_failed_task_attempts(self, attempts: int | str | None) -> None:
+        self._failed_task_attempts = attempts
 
     def mark_completed(self) -> None:
         self._end_time = datetime.now()
@@ -407,7 +411,6 @@ class ResultBuilder:
 
     def build(self) -> BenchmarkResults:
         duration_seconds = self._calculate_duration()
-
         measurement_results = [r for r in self._query_results if r.run_type == "measurement" and r.iteration > 0]
         results_for_stats = measurement_results if measurement_results else self._query_results
         successful_queries = [r for r in results_for_stats if r.status == "SUCCESS"]
@@ -483,6 +486,7 @@ class ResultBuilder:
                 self._validation_details = {"reason": rolled_reason, **(self._validation_details or {})}
 
         return BenchmarkResults(
+            failed_task_attempts=self._failed_task_attempts,
             benchmark_name=self._benchmark.display_name or self._benchmark.name,
             platform=format_platform_display_name(
                 self._platform.name,

@@ -3,6 +3,7 @@
 
 import pytest
 
+from benchbox import ReadPrimitives
 from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 
@@ -161,6 +162,26 @@ queries:
 
         query = manager.get_query("query_with_variant_and_skip", dialect="duckdb")
         assert query == "SELECT * FROM orders"
+
+
+@pytest.mark.parametrize("dialect", ["sqlite", "firebolt", "cedardb", "pg_duckdb", "pg_mooncake"])
+def test_decimal_arithmetic_refuses_unsupported_dialects(dialect, tmp_path):
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    with pytest.raises(QuerySkippedError, match="no exact DECIMAL"):
+        benchmark.translate_query("decimal_arithmetic", dialect)
+    queries = benchmark.get_queries(dialect=dialect)
+    assert "decimal_arithmetic" not in queries
+    assert "count_star" in queries
+
+
+@pytest.mark.parametrize("platform", ["CedarDB", "pg_duckdb", "pg_mooncake"])
+def test_postgres_dialect_does_not_bypass_exact_decimal_platform_gate(platform, tmp_path):
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    assert "decimal_arithmetic" in benchmark.get_queries(dialect="postgres")
+    assert "decimal_arithmetic" in benchmark.get_platform_skip_queries(platform)
+    assert "decimal_arithmetic" not in benchmark.get_platform_skip_queries("PostgreSQL")
 
 
 class TestQueryManagerVariantIntegration:

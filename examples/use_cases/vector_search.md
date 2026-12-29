@@ -28,6 +28,9 @@ Run these commands from a BenchBox checkout. Keep the files in a new directory,
 so that no existing database affects the result. The first command writes SQL
 without running it.
 
+Use native tables on DuckDB and MotherDuck. External CSV and Parquet views
+do not preserve the fixed-width vectors these queries require.
+
 ```bash
 work=$(mktemp -d)
 echo "$work"
@@ -115,6 +118,9 @@ Check first that recall meets your target. Then read these values from
 2. Subtract the Q5 median latency from the Q1 median. This is the saving per
    lookup.
 3. Divide the setup cost by the saving, and round up.
+
+PostgreSQL includes `ANALYZE` in `index_build_ms`. DuckDB stops the timer
+when the index is built. Use the setup cost for each engine separately.
 
 For example, 200 ms of setup and a saving of 0.5 ms per lookup break even after
 400 lookups. If Q5 is not faster, the index never pays for itself. That is

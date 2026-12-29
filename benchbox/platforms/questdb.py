@@ -11,7 +11,7 @@ import re
 import socket
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
@@ -278,6 +278,7 @@ def _http_post(url: str, **kwargs: Any) -> Any:
 
 class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
     marks_server_database = True
+    stores_load_layout = False
     resets_tables_in_place = True
     plan_capture_phase_eligible = True
     default_service_port = 8812
@@ -470,16 +471,18 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
         return {k: v for k, v in params.items() if v is not None}
 
+    def _open_connection(self) -> Any:
+        conn = psycopg.connect(**self._get_connection_params())
+        conn.autocommit = True
+        conn.prepare_threshold = None
+        return conn
+
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("QuestDB connection")
 
         self.handle_existing_database(**connection_config)
 
-        params = self._get_connection_params()
-        conn = psycopg.connect(**params)
-
-        conn.autocommit = True
-        conn.prepare_threshold = None
+        conn = self._open_connection()
 
         cursor = conn.cursor()
         cursor.execute("SELECT 1")
@@ -494,11 +497,8 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
         del connection
-        params = self._get_connection_params()
-        conn = psycopg.connect(**params)
+        conn = self._open_connection()
         try:
-            conn.autocommit = True
-            conn.prepare_threshold = None
             cursor = conn.cursor()
             try:
                 cursor.execute("SELECT 1")
@@ -522,9 +522,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             return False
 
         try:
-            params = self._get_connection_params()
-            test_conn = psycopg.connect(**params)
-            test_conn.autocommit = True
+            test_conn = self._open_connection()
 
             try:
                 benchmark = getattr(self, "benchmark", None) or getattr(self, "benchmark_instance", None)
@@ -616,6 +614,28 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         )
         return tables
 
+    def _replace_benchmark_tables(self, connection: Any, cursor: Any, tables: Sequence[str]) -> None:
+        existing = set(self._get_existing_tables(connection))
+        for table_name in tables:
+            self.log_notice(f'Dropping table if it exists: "{table_name}"')
+            cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
+
+        metadata = "benchbox_tuning_metadata"
+        if metadata in existing:
+            reset_tables = {table.lower() for table in tables}
+            for sql in self._clear_tuning_records_statements(metadata, existing, reset_tables=reset_tables):
+                cursor.execute(sql)
+
+    def _prepare_tuned_schema(self, benchmark: Any, connection: Any) -> float | None:
+        if not self.is_dry_run and not self.database_was_reused:
+            tables = sorted(table for table in self._tables_to_reset() if self._validate_identifier(table))
+            cursor = connection.cursor()
+            try:
+                self._replace_benchmark_tables(connection, cursor, tables)
+            finally:
+                cursor.close()
+        return super()._prepare_tuned_schema(benchmark, connection)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         self._table_column_cache.clear()
@@ -630,7 +650,11 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
         cursor = connection.cursor()
         critical_failures = []
         try:
-            if not self.is_dry_run and not getattr(self, "database_was_reused", False):
+            if (
+                not self.is_dry_run
+                and not self.database_was_reused
+                and not getattr(self, "_pending_tuning_generation", None)
+            ):
                 self.benchmark = self.benchmark_instance = benchmark
                 self.write_database_marker(connection)
                 benchmark_tables = getattr(benchmark, "tables", None)
@@ -642,16 +666,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                     )
                 )
                 if droppable:
-                    self.log_notice(
-                        f"Pre-dropping {len(droppable)} benchmark table(s) before schema creation: "
-                        f"{', '.join(droppable)}"
-                    )
-                for table_name in droppable:
-                    try:
-                        self.log_notice(f'Dropping table if it exists: "{table_name}"')
-                        cursor.execute(f'DROP TABLE IF EXISTS "{table_name}"')
-                    except Exception as drop_err:
-                        self.logger.warning(f"Pre-create DROP TABLE {table_name} skipped: {drop_err}")
+                    self._replace_benchmark_tables(connection, cursor, droppable)
 
             for stmt in statements:
                 stmt_upper = stmt.upper()
@@ -1357,9 +1372,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
 
     def check_database_exists(self, **connection_config) -> bool:
         try:
-            params = self._get_connection_params()
-            conn = psycopg.connect(**params)
-            conn.autocommit = True
+            conn = self._open_connection()
             cursor = conn.cursor()
             cursor.execute("SELECT 1")
             cursor.fetchone()

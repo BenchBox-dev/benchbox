@@ -8,10 +8,12 @@ import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from tempfile import mkdtemp
 from typing import Any
 from xml.etree import ElementTree
 
 from benchbox.core.tpcdi.compliance import validate_tpcdi_scale
+from benchbox.core.tpcdi.etl.ingest_spec import historical_part_table
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import (
     NATIVE_BACKEND_NAME,
@@ -21,7 +23,7 @@ from benchbox.utils.datagen_contract import cache_staleness, new_output_stamp
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, DataGenerationManifest, load_manifest
 from benchbox.utils.datagen_version import DATA_GENERATION_VERSION
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress, track_generation
-from benchbox.utils.native_datagen import load_benchbox_datagen
+from benchbox.utils.native_datagen import load_benchbox_datagen, supports_source_parts
 from benchbox.utils.run_deadline import current_run_deadline, run_child
 
 BENCHMARK_ID = "tpcdi"
@@ -262,7 +264,12 @@ def source_data_sha256(manifest: Mapping[str, Any]) -> str:
 def _provenance(source: Mapping[str, Any]) -> dict[str, Any]:
     provider = source.get("provider")
     if provider == NATIVE_PROVIDER:
-        return {"provider": provider, "library_version": source.get("library_version")}
+        parts = source.get("requested_parts", 1)
+        return {
+            "provider": provider,
+            "library_version": source.get("library_version"),
+            **({"requested_parts": parts} if parts != 1 else {}),
+        }
     return {key: source.get(key) for key in DOWNSAMPLED_IDENTITY_KEYS}
 
 
@@ -323,7 +330,7 @@ def write_manifest(
         relative = path.relative_to(output_dir)
         batch = relative.parts[0] if relative.parts[0].startswith("Batch") and len(relative.parts) > 1 else None
         manifest.add_entry(
-            _table_name(path.name),
+            historical_part_table(relative) or _table_name(path.name),
             path,
             row_count=records,
             size_bytes=size,
@@ -339,12 +346,14 @@ def write_staging_manifest(
     report: SourceReport,
     *,
     library_version: str,
+    requested_parts: int = 1,
 ) -> tuple[Path, str, int, int]:
     source: dict[str, Any] = {
         "data_generation_version": DATA_GENERATION_VERSION,
         "report_checksum_basis": "normalised",
         "provider": NATIVE_PROVIDER,
         "library_version": library_version,
+        "requested_parts": requested_parts,
         **new_output_stamp(BENCHMARK_ID, report.scale_factor),
     }
     return write_manifest(
@@ -449,7 +458,7 @@ def result_from_manifest(
     )
 
 
-def _reusable_staging(output_dir: Path, scale_factor: int) -> Mapping[str, Any] | None:
+def _reusable_staging(output_dir: Path, scale_factor: int, parts: int) -> Mapping[str, Any] | None:
     manifest_path = output_dir / MANIFEST_FILENAME
     if not manifest_path.is_file() or generation_in_progress(output_dir):
         return None
@@ -459,6 +468,8 @@ def _reusable_staging(output_dir: Path, scale_factor: int) -> Mapping[str, Any] 
             return None
         source = manifest.get("source")
         if not isinstance(source, Mapping) or source.get("data_generation_version") != DATA_GENERATION_VERSION:
+            return None
+        if source.get("requested_parts", 1) != parts:
             return None
         if source.get("provider") != NATIVE_PROVIDER or cache_staleness(
             BENCHMARK_ID,
@@ -564,21 +575,24 @@ def _read_report(output: Path, scale: int) -> SourceReport:
     return report
 
 
-def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
+def generate(scale_factor: Any, output_dir: Path | str, *, parts: int = 1) -> StagingResult:
     started = mono_time()
     scale = validate_tpcdi_scale(scale_factor)
     output = staging_directory(output_dir)
     module = load_benchbox_datagen()
     library_version = str(module.__version__)
-    reusable = _reusable_staging(output, scale)
+    reusable = _reusable_staging(output, scale, parts)
     if reusable is not None:
         return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
+    native_parts = parts if parts > 1 and supports_source_parts(module) else 1
     with track_generation(output):
         prepare_output_dir(output)
         _check_deadline()
+        destination = Path(mkdtemp(dir=output)) if native_parts > 1 else output
         deadline = current_run_deadline()
         if deadline is None:
-            module.write_source_files(BENCHMARK_ID, scale, str(output), threads=None)
+            options = {"parts": native_parts} if native_parts > 1 else {}
+            module.write_source_files(BENCHMARK_ID, scale, str(destination), threads=None, **options)
         else:
             assert module.__file__ is not None
             completed = run_child(
@@ -587,19 +601,21 @@ def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
                     "-I",
                     "-c",
                     "import importlib.util, sys\n"
-                    "module_path, benchmark, scale, output, version = sys.argv[1:]\n"
+                    "module_path, benchmark, scale, output, version, parts = sys.argv[1:]\n"
                     "spec = importlib.util.spec_from_file_location('benchbox_datagen', module_path)\n"
                     "datagen = importlib.util.module_from_spec(spec)\n"
                     "sys.modules[spec.name] = datagen\n"
                     "spec.loader.exec_module(datagen)\n"
                     "if str(datagen.__version__) != version:\n"
                     "    sys.exit('The native generator version in the child does not match the parent')\n"
-                    "datagen.write_source_files(benchmark, int(scale), output, threads=None)",
+                    "options = {'parts': int(parts)} if int(parts) > 1 else {}\n"
+                    "datagen.write_source_files(benchmark, int(scale), output, threads=None, **options)",
                     str(Path(module.__file__).resolve()),
                     BENCHMARK_ID,
                     str(scale),
-                    str(output),
+                    str(destination),
                     library_version,
+                    str(native_parts),
                 ],
                 tool=NATIVE_PROVIDER,
                 deadline=deadline,
@@ -610,9 +626,13 @@ def generate(scale_factor: Any, output_dir: Path | str) -> StagingResult:
                 tail = f"{completed.stdout or ''}{completed.stderr or ''}"[-OUTPUT_TAIL_CHARACTERS:]
                 raise StagingRunError(f"{NATIVE_PROVIDER} exited with status {completed.returncode}: {tail}")
         _check_deadline()
-        report = _read_report(output, scale)
+        report = _read_report(destination, scale)
+        if destination != output:
+            for entry in destination.iterdir():
+                entry.rename(output / entry.name)
+            destination.rmdir()
         manifest_path, manifest_hash, file_count, size_bytes = write_staging_manifest(
-            output, report, library_version=library_version
+            output, report, library_version=library_version, requested_parts=parts
         )
         verify_staging(output)
         _check_deadline()

@@ -4,6 +4,7 @@
 
 import argparse
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pyarrow as pa
@@ -11,7 +12,14 @@ import pyarrow.parquet as pq
 import pytest
 
 import benchbox.platforms.postgresql as postgresql_module
+from benchbox import ReadPrimitives
+from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.platforms.base.data_loading import DataSource
+from benchbox.platforms.cedardb import CedarDBAdapter
+from benchbox.platforms.citus import CitusAdapter
+from benchbox.platforms.paradedb import ParadeDBAdapter
+from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
+from benchbox.platforms.pg_mooncake import PgMooncakeAdapter
 from benchbox.platforms.postgresql import POSTGRES_DIALECT, PostgreSQLAdapter
 
 pytestmark = [
@@ -28,6 +36,59 @@ def postgres_stubs(monkeypatch):
     monkeypatch.setattr(postgresql_module, "psycopg", mock_psycopg)
 
     return mock_psycopg
+
+
+def test_read_primitives_refuses_unidentified_postgresql_protocol_connection(tmp_path):
+    connection = type("Connection", (SimpleNamespace,), {"__module__": "psycopg"})(dialect="postgres", execute=Mock())
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    with pytest.raises(QuerySkippedError, match="requires a BenchBox adapter connection"):
+        benchmark.execute_query("decimal_arithmetic", connection)
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("adapter_class", "denied"),
+    [(PostgreSQLAdapter, False), (CedarDBAdapter, True), (PgDuckDBAdapter, True), (PgMooncakeAdapter, True)],
+)
+@pytest.mark.parametrize("stream", [False, True])
+def test_read_primitives_exact_decimal_direct_dispatch(adapter_class, denied, stream, postgres_stubs, tmp_path):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = ("1",)
+    cursor.fetchall.return_value = []
+    connection = type("Connection", (SimpleNamespace,), {"__module__": "psycopg"})(
+        cursor=Mock(return_value=cursor), execute=Mock(return_value=cursor), commit=Mock(), rollback=Mock()
+    )
+    postgres_stubs.connect.return_value = connection
+    adapter = adapter_class()
+    with (
+        patch.object(adapter, "handle_existing_database"),
+        patch.object(adapter, "check_server_database_exists", return_value=True),
+    ):
+        direct = adapter.new_stream_connection(None) if stream else adapter.create_connection()
+    connection.cursor.reset_mock()
+
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+    query_id = "decimal_arithmetic"
+    if denied:
+        reason = f"dialect '{adapter.platform_name}': no exact DECIMAL"
+        with pytest.raises(QuerySkippedError, match=reason):
+            benchmark.execute_query(query_id, direct)
+        report = benchmark.run_benchmark(direct, [query_id])["queries"][query_id]
+        assert report["sql_text"] is None
+        assert not report["iterations"][0]["success"]
+        assert reason in report["iterations"][0]["error"]
+        connection.execute.assert_not_called()
+        connection.cursor.assert_not_called()
+    else:
+        expected_sql = benchmark.translate_query(query_id, "postgres")
+        benchmark.execute_query(query_id, direct)
+        connection.execute.assert_called_once_with(expected_sql)
+        connection.execute.reset_mock()
+        report = benchmark.run_benchmark(direct, [query_id])["queries"][query_id]
+        assert report["iterations"][0]["success"], report["iterations"]
+        assert report["sql_text"] == expected_sql
+        connection.execute.assert_called_once_with(expected_sql)
 
 
 class TestPostgreSQLAdapter:
@@ -438,6 +499,29 @@ class TestPostgreSQLAdapter:
         adapter = PostgreSQLAdapter()
 
         assert adapter.test_connection() is False
+
+    def test_shared_input_database_names_follow_the_run(self, postgres_stubs):
+        config = {"benchmark": "tpch", "scale_factor": 0.01}
+        workloads = ("tpch", "read_primitives", "write_primitives", "transaction_primitives", "tpchavoc")
+        targets = [
+            PostgreSQLAdapter.from_config(dict(config, run_benchmark_name=workload)).database for workload in workloads
+        ]
+        assert targets == [
+            "benchbox_tpch_sf001",
+            "benchbox_read_primitives_sf001",
+            "benchbox_write_primitives_sf001",
+            "benchbox_transaction_primitives_sf001",
+            "benchbox_tpchavoc_sf001",
+        ]
+        explicit = dict(config, run_benchmark_name="write_primitives", database="selected")
+        assert PostgreSQLAdapter.from_config(explicit).database == "selected"
+
+    @pytest.mark.parametrize("adapter_class", [CedarDBAdapter, CitusAdapter, ParadeDBAdapter, PgMooncakeAdapter])
+    def test_postgresql_family_database_names_follow_the_run(self, postgres_stubs, adapter_class):
+        config = {"benchmark": "tpch", "run_benchmark_name": "write_primitives", "scale_factor": 0.01}
+
+        assert adapter_class.from_config(config).database == "benchbox_write_primitives_sf001"
+        assert adapter_class.from_config(dict(config, database="selected")).database == "selected"
 
     def test_from_config_generates_database_name(self, postgres_stubs):
         config = {

@@ -346,7 +346,6 @@ def reconstruct_benchmark_results(
     summary_section = data.get("summary", {})
     execution_section = data.get("execution", {})
     provenance_section = data.get("provenance", {})
-
     timestamp = _parse_timestamp(run_section.get("timestamp", ""))
     query_results = _reconstruct_query_results(data.get("queries", []), data.get("errors", []), plans_data)
 
@@ -429,6 +428,7 @@ def reconstruct_benchmark_results(
         applied_tuning_ledger=_extract_applied_ledger(platform_section, applied_data),
         applied_ledger_hash=_extract_applied_ledger_hash(platform_section, applied_data),
         effective_session_config=platform_section.get("effective_session_config"),
+        failed_task_attempts=execution_section.get("failed_task_attempts"),
         **_plan_capture_fields(plans_data),
         cost_summary=cost_summary,
         execution_phases=execution_phases,
