@@ -775,7 +775,10 @@ def resolve_table_source_with_entries(
                 paths.append(candidate)
             if paths:
                 refuse_repeated_sources({table_name: paths})
-                is_source = Path.is_dir if fmt in {"delta", "iceberg"} else Path.is_file
+                directory_table = fmt in {"delta", "iceberg"}
+                if directory_table and len(paths) != 1:
+                    raise ValueError(f"Expected one {fmt} directory for table {table_name}, found {len(paths)}")
+                is_source = Path.is_dir if directory_table else Path.is_file
                 if not all(is_source(path) for path in paths):
                     return None
                 return fmt, paths, entries

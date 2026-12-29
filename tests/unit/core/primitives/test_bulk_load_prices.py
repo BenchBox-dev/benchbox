@@ -267,10 +267,11 @@ def test_bad_second_parquet_shard_does_not_stop_optional_bulk_preparation(tmp_pa
     pq.write_table(pa.table({"o_orderkey": [1]}), tmp_path / "orders.1.parquet")
     (tmp_path / "orders.2.parquet").write_bytes(b"invalid parquet")
     files = [{"path": f"orders.{n}.parquet"} for n in (1, 2)]
-    manifest = {"tables": {"orders": {"formats": {"parquet": files}}}}
+    manifest = {"scale_factor": gen.scale_factor, "tables": {"orders": {"formats": {"parquet": files}}}}
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
     gen.ensure_bulk_load_files()
     assert "Bulk load files unavailable" in caplog.text
+    assert "Could not read orders Parquet inputs" in caplog.text or "Parquet magic bytes" in caplog.text
     assert not gen.check_bulk_load_files_exist()
     assert not (gen.files_dir / ".bulk_load_metadata.json").exists()
 

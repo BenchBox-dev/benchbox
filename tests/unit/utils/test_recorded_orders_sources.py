@@ -115,6 +115,20 @@ def test_recorded_scale_and_size_must_match_for_reuse_and_regeneration(tmp_path:
         generator.generate_bulk_load_files()
 
 
+@pytest.mark.parametrize("fmt", ["delta", "iceberg"])
+def test_bulk_orders_reject_multiple_table_directories(tmp_path: Path, fmt: str):
+    generator = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    directories = [tmp_path / name for name in ("orders_a", "orders_b")]
+    for directory in directories:
+        directory.mkdir()
+    formats = {fmt: [{"path": directory.name} for directory in directories]}
+    manifest = {"scale_factor": 0.01, "tables": {"orders": {"formats": formats}}}
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(ValueError, match=f"Expected one {fmt} directory for table orders, found 2"):
+        generator.generate_bulk_load_files()
+    assert not generator.check_bulk_load_files_exist()
+
+
 def test_legacy_orders_without_digest_select_recorded_shards(tmp_path: Path):
     shards = [tmp_path / f"orders.tbl.{part}" for part in (2, 1)]
     for path in shards:
