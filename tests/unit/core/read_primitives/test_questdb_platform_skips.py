@@ -8,7 +8,8 @@ from benchbox.sql_compat.rules.execution_filter.questdb_read_primitives import Q
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-EXPECTED_SKIPS = {
+DECIMAL_ARRAY_QUERIES = {"array_slice", "array_min_max", "list_transform", "list_reduce"}
+EXPECTED_SKIPS = DECIMAL_ARRAY_QUERIES | {
     "approx_top_k_lineitem",
     "json_aggregates",
     "fulltext_simple_search",
@@ -53,7 +54,10 @@ def test_every_questdb_skip_is_registered_with_an_engine_error_reason(query_id):
     assert decision is not None
     assert decision.action == CompatAction.SKIP_QUERY
     assert decision.reason == reason
-    assert "QuestDB 10.0.1" in reason
+    if query_id in DECIMAL_ARRAY_QUERIES:
+        assert "ARRAY_AGG" in reason and "DECIMAL(15,2)" in reason
+    else:
+        assert "QuestDB 10.0.1" in reason
 
 
 def test_other_platforms_are_unaffected():
