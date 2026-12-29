@@ -55932,9 +55932,9 @@
     },
     "public-plan-diagnostic-migration-parity-20261228": {
       "claim": {
-        "expires_at": "2026-12-30T03:25:57Z",
+        "expires_at": "2026-12-30T05:36:26Z",
         "generation": "a938769f42dd475b95581b3c11739707",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
       },
       "needs": [
