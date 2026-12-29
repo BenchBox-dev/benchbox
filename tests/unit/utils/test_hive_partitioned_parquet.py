@@ -373,6 +373,28 @@ def test_foreign_files_block_replacement_without_changing_anything(tmp_path, lin
     assert not list(tmp_path.glob(".organized-*"))
 
 
+@pytest.mark.parametrize("relative", ["orders", "orders/o_orderstatus=F"])
+def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
+    import os
+    import subprocess
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    directory = root / relative
+    external = tmp_path / "external"
+    directory.rename(external)
+    if os.name == "nt":
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(directory), str(external)], check=True)
+    else:
+        directory.symlink_to(external, target_is_directory=True)
+    before = {path: path.read_bytes() for path in external.rglob("*.parquet")}
+    recorded = manifest(root)
+    with pytest.raises(DatagenBackendError):
+        generate(root, layout(compression="gzip"))
+    assert before and all(path.read_bytes() == contents for path, contents in before.items())
+    assert manifest(root) == recorded
+
+
 def interrupt_publication_after_two_files(monkeypatch) -> None:
     from benchbox.utils import organized_publication
 

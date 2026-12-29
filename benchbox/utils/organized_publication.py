@@ -95,10 +95,11 @@ def publishing_files(
         yield work
         moves = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
         with _publication(output_dir):
+            parents = _publication_parents(output_dir, moves)
             if before_publish is not None:
                 refuse_unlisted_files(output_dir, moves, listed)
                 before_publish(moves)
-            _place_files(staging, output_dir, moves, listed, companions)
+            _place_files(staging, output_dir, moves, listed, parents, companions)
 
 
 def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collection[str]) -> None:
@@ -108,11 +109,28 @@ def refuse_unlisted_files(output_dir: Path, names: Iterable[str], listed: Collec
             raise _unowned_file_error(target, unlisted=True)
 
 
+def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, tuple[int, int] | Path]:
+    parents = {}
+    for name in names:
+        relative = Path(name)
+        if relative.anchor or ".." in relative.parts:
+            raise _unowned_file_error(output_dir / name)
+        for parent in reversed(relative.parents):
+            if not parent.parts or parent in parents:
+                continue
+            directory = output_dir / parent
+            key = _path_key(directory)
+            _require_directory(directory, key)
+            parents[parent] = key
+    return parents
+
+
 def _place_files(
     staging: Path,
     output_dir: Path,
     moves: Mapping[str, Path],
     listed: Collection[str],
+    parents: dict[Path, tuple[int, int] | Path],
     companions: Collection[str] = (),
 ) -> None:
     refuse_unlisted_files(output_dir, moves, listed)
@@ -123,6 +141,14 @@ def _place_files(
     )
     try:
         for name in sorted(moves, key=lambda name: (name in companions, name)):
+            for parent in reversed(Path(name).parents):
+                if parent.parts:
+                    directory = output_dir / parent
+                    _require_directory(directory, parents[parent])
+                    if isinstance(parents[parent], Path):
+                        directory.mkdir(exist_ok=True)
+                        parents[parent] = _path_key(directory)
+                        _require_directory(directory, parents[parent])
             _place_staged_file(moves[name], output_dir / name)
     finally:
         _record_placed_files(output_dir)
@@ -205,6 +231,7 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
     if (replacing or interrupted) and not _lock_generation(locks, directory, exclusive=True):
         raise DatagenBackendError(f"Cannot replace table {directory} while in use. Retry later.")
     if interrupted:
+        _require_unlisted_quarantines(directory.parent)
         _restore_moves(directory)
         if _interrupted(directory):
             record = _read_generations(directory.parent) or {}
@@ -690,8 +717,10 @@ def _check_table_directory(output_dir: Path, table: str, targets: Mapping[str, A
     directory = output_dir / table
     if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
         raise DatagenBackendError(f"Refusing to write partition files through {directory}: not a regular directory")
+    _require_directory(directory, _path_key(directory))
     for path in directory.rglob("*") if directory.is_dir() else ():
         if path.is_dir() and not path.is_symlink():
+            _require_directory(path, _path_key(path))
             continue
         name = path.relative_to(output_dir).as_posix()
         staged = targets.get(name)
@@ -807,7 +836,6 @@ def remove_replaced_tables(
 
 
 def _place_staged_file(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
     os.replace(source, target)
 
 
@@ -827,6 +855,7 @@ def publish_staged_tables(
         for table, parts in tables.items()
     }
     with _publication(output_dir):
+        parents = _publication_parents(output_dir, (name for group in plan.values() for name in group))
         for table, targets in plan.items():
             if any("/" in name for name in targets):
                 _check_table_directory(output_dir, table, targets, owned.get(table, set()))
@@ -839,8 +868,10 @@ def publish_staged_tables(
                     moves[name] = part.path
         listed = {name for names in owned.values() for name in names}
         refuse_unlisted_files(output_dir, moves, listed)
+        for parent, key in parents.items():
+            _require_directory(output_dir / parent, key)
         retire_manifest(output_dir, owned)
-        _place_files(staging, output_dir, moves, listed)
+        _place_files(staging, output_dir, moves, listed, parents)
         for table, targets in plan.items():
             _remove_stale(
                 output_dir,
@@ -1307,6 +1338,16 @@ def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
         _finish_move(journal)
 
 
+def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | None = None) -> set[Path]:
+    root = output_dir.resolve()
+    if manifest is None:
+        manifest = _read_json(root / MANIFEST_FILENAME)
+    listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
+    if any(part.casefold().startswith(".benchbox-retiring-") for path in listed for part in path.parts):
+        raise _unowned_file_error(root / MANIFEST_FILENAME)
+    return listed
+
+
 def remove_superseded_tables(output_dir: Path) -> None:
     candidates = [
         folder for table_format in _GENERATION_FORMATS for folder in output_dir.glob(f"organized/{table_format}/*/*")
@@ -1322,11 +1363,9 @@ def remove_superseded_tables(output_dir: Path) -> None:
                 )
                 return
             root = output_dir.resolve()
-            listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
+            listed = _require_unlisted_quarantines(root, manifest)
             if not listed:
                 raise ValueError("the manifest does not list valid table paths")
-            if any(part.casefold().startswith(".benchbox-retiring-") for path in listed for part in path.parts):
-                raise ValueError("the manifest selects files in a retirement journal")
             protected = {_path_key(root.joinpath(*path.parts[:4])) for path in listed}
             record = _read_generations(output_dir)
             for folder in candidates:
@@ -1416,13 +1455,13 @@ def _remove_proven(output_dir: Path, folder: Path, entry: Any) -> bool:
         return True
     finally:
         if moved.exists() or moved.is_symlink():
-            if not _restore_directory(moved, folder):
+            if not _move_exclusive(moved, folder):
                 logger.warning("Keeping retired table in %s: cannot safely restore %s", moved, folder)
         if not any(quarantine.iterdir()):
             quarantine.rmdir()
 
 
-def _restore_directory(source: Path, target: Path) -> bool:
+def _move_exclusive(source: Path, target: Path, *, source_fd: int | None = None) -> bool:
     if os.name == "nt":
         try:
             source.rename(target)
@@ -1436,16 +1475,17 @@ def _restore_directory(source: Path, target: Path) -> bool:
     library = ctypes.CDLL(None)
     src, dst = os.fsencode(source), os.fsencode(target)
     if sys.platform == "darwin":
-        rename = getattr(library, "renamex_np", None)
-        return rename is not None and rename(src, dst, 0x4) == 0
+        rename = getattr(library, "renameatx_np", None)
+        return rename is not None and rename(-2 if source_fd is None else source_fd, src, -2, dst, 0x4) == 0
     if sys.platform.startswith("linux"):
         rename = getattr(library, "renameat2", None)
-        return rename is not None and rename(-100, src, -100, dst, 1) == 0
+        return rename is not None and rename(-100 if source_fd is None else source_fd, src, -100, dst, 1) == 0
     return False
 
 
 def _isolate_generation(folder: Path, destination: Path) -> None:
-    folder.rename(destination)
+    if not _move_exclusive(folder, destination):
+        raise _unowned_file_error(destination)
 
 
 def _retire_members(
@@ -1539,8 +1579,9 @@ def _remove_inventory(
                 for part in Path(name).parts[:-1]:
                     fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
                     handles.callback(os.close, fd)
-            source = member if fd is None else member.name
-            os.rename(source, discard, src_dir_fd=fd)
+            source = member if fd is None else Path(member.name)
+            if not _move_exclusive(source, discard, source_fd=fd):
+                return False
             _require_directory(folder, folder_key)
             _require_directory(discard.parent, quarantine_key)
             try:

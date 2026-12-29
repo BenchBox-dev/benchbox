@@ -616,14 +616,32 @@ def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str)
     assert member.read_bytes() == b"live"
 
 
+def test_retirement_never_overwrites_an_unexpected_quarantine_member(tmp_path: Path) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    directory = tmp_path / "orders"
+    directory.mkdir()
+    original = directory / "part.parquet"
+    original.write_bytes(b"original")
+
+    def collide(member: Path) -> None:
+        quarantine = next(member.parent.glob(".benchbox-retiring-*"))
+        (quarantine / "member").write_bytes(b"foreign")
+
+    with pytest.raises(DatagenBackendError):
+        publication.remove_replaced_files(tmp_path, "orders", ["orders/part.parquet"], [], before_unlink=collide)
+    assert original.read_bytes() == b"original"
+    assert next(directory.glob(".benchbox-retiring-*/member")).read_bytes() == b"foreign"
+
+
 def test_retirement_never_restores_over_a_replacement(tmp_path: Path) -> None:
-    from benchbox.utils.organized_publication import _restore_directory
+    from benchbox.utils.organized_publication import _move_exclusive
 
     old, replacement = tmp_path / "private", tmp_path / "replacement"
     old.mkdir()
     replacement.mkdir()
     (old / "staged").write_bytes(b"old")
-    assert not _restore_directory(old, replacement)
+    assert not _move_exclusive(old, replacement)
     assert not list(replacement.iterdir())
     assert (old / "staged").read_bytes() == b"old"
 
@@ -1261,6 +1279,17 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert saved.exists() and journal.exists() and not member.exists()
     entry["delta"][3] -= 1
     state_path.write_text(json.dumps(state))
+    if receipt:
+        path = tmp_path / MANIFEST_FILENAME
+        replacement = path.read_bytes()
+        for listed in (saved, journal):
+            path.write_text(json.dumps({"tables": {"customer": [{"path": str(listed)}]}}))
+            with pytest.raises(DatagenBackendError):
+                publication.owned_table_paths(tmp_path, _manifest(tmp_path))
+            with pytest.raises(DatagenBackendError), publication.converting_table(folder, "delta"):
+                pytest.fail("The current manifest refers to the interrupted move")
+            assert saved.exists() and journal.exists()
+        path.write_bytes(replacement)
     if relisted:
         path = tmp_path / MANIFEST_FILENAME
         replacement = path.read_bytes()
