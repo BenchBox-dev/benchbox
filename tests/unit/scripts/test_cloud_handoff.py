@@ -157,6 +157,21 @@ def test_explicit_quota_refusal_is_redacted(tmp_path, monkeypatch):
     assert "private-output" not in str(failure.value)
 
 
+@pytest.mark.parametrize(
+    ("output", "shown"),
+    [
+        ("You've hit your weekly limit", True),
+        ("\x1b[2K\x1b[1GYou've\x1b[1Chit\x1b[1Cyour\x1b[1Cweekly\x1b[1Climit\r\n", True),
+        ("Claude\x1b[8Gusage\x1b[14Glimit\x1b[20Greached", True),
+        ("\x1b[31mClaude usage\r\n  limit\x1b[0m reached", True),
+        ("Usage\x1b[1Climits\x1b[1Care\x1b[1Cshown\x1b[1Cin\x1b[1C/usage", False),
+        (CLI_OUTPUT, False),
+    ],
+)
+def test_usage_limit_is_recognized_however_the_terminal_draws_it(output: str, shown: bool) -> None:
+    assert handoff.usage_limit_shown(output) is shown
+
+
 def test_session_id_is_read_from_cli_output_with_terminal_codes() -> None:
     assert handoff.session_id(CLI_OUTPUT) == "session_01XSrqkCAFBrxRgXfAsDYfeZ"
 

@@ -43,6 +43,7 @@ STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 USAGE_TIMEOUT_SECONDS = 8
 USAGE_INTERVAL_SECONDS = 300
+CURSOR_COLUMN = re.compile(r"\x1b\[[0-9]*[CG]")
 USAGE_MAX_AGE_SECONDS = 900
 LIMIT_MESSAGE = re.compile(
     r"you['’]ve hit your (?:session |weekly |claude )?limit\b|"
@@ -136,6 +137,11 @@ def session_id(output: str) -> str | None:
 
 def trust_prompt_shown(output: str) -> bool:
     return TRUST_PROMPT in re.sub(r"\s+", "", ANSI.sub("", output))
+
+
+def usage_limit_shown(output: str) -> bool:
+    visible = ANSI.sub("", CURSOR_COLUMN.sub(" ", output))
+    return LIMIT_MESSAGE.search(" ".join(visible.split())) is not None
 
 
 def parse_report(message: str) -> tuple[str, str]:
@@ -320,7 +326,7 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
             found = session_id(output)
             if found:
                 return found
-            if LIMIT_MESSAGE.search(ANSI.sub("", output)):
+            if usage_limit_shown(output):
                 raise HandoffError(
                     "Claude reported a usage limit. Check /usage for the reset and https://claude.ai/code "
                     "for an existing session before retrying."
