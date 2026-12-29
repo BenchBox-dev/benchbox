@@ -42718,7 +42718,10 @@
       "needs": [
         "execution-canonical-result-boundaries-20261228",
         "execution-dataframe-skip-evidence-20261228",
-        "execution-tpc-measurement-boundaries-20261228"
+        "execution-tpc-measurement-boundaries-20261228",
+        "execution-lifecycle-conformance-20261228",
+        "execution-tpc-clock-cleanup-20261228",
+        "execution-power-stream-instrumentation-20261228"
       ],
       "priority": "medium-high",
       "status": "open",

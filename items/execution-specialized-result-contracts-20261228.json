@@ -1,11 +1,14 @@
 {
   "acceptance": [
-    "DataFrame family execution (ExpressionFamilyAdapter and PandasFamilyAdapter) retains its independent planning/collect profiling, memory tracking, lazy plan capture, and PySpark/LakeSail timing_method 1 semantics while sharing canonical QueryExecution result finalization.",
-    "TPC-H and TPC-DS power and throughput drivers retain specification-defined outer measurement ownership while using centralized exception-safe clock and receipt utilities (preserving core/result_receipt.py count-first semantics).",
-    "Transactional and operational benchmarks (write_primitives, transaction_primitives) and TPC-DI ETL/visibility/audit workloads declare explicit evidence contracts and retain truthful timing_method values without fabricating request_count or result_bytes."
+    "DataFrame family execution (ExpressionFamilyAdapter and PandasFamilyAdapter) retains its independent planning/collect profiling, memory tracking, lazy plan capture, engine observation, and PySpark/LakeSail timing_method 1 semantics while sharing canonical QueryExecution result finalization.",
+    "TPC-H and TPC-DS power and throughput drivers retain specification-defined outer measurement ownership, established generation-stream policy (power_stream_policy.py), and deferred timing resolution before connection closure/export while using centralized exception-safe clock and receipt utilities (preserving core/result_receipt.py count-first semantics).",
+    "Transactional and operational benchmarks (write_primitives, transaction_primitives) and TPC-DI ETL/visibility/audit workloads declare explicit evidence contracts preserving operation-specific validation duration, cleanup duration, skip reasons, publication evidence, and audit evidence, and retain truthful timing_method values without fabricating request_count or result_bytes; every migrated path passes behavioral characterization before each cutover without redefining monetary arithmetic, digest identity, or TPC measurement policy."
   ],
   "context": "Parent umbrella: execution-architecture-20261228. Coordinates with tpcdi-review-b-evidence-20261226, tpcdi-review-c-simplify-20261226, and tpcdi-review-d-performance-20261226 without duplicating their scope. Verified at origin/develop e03d26d4c9e8: expression_family.py:872-963, pandas_family.py:623-680, benchmark_mixin.py:1633-1665, base/execution.py:1349-1363, tpcdi/benchmark.py:249-294,340-357.",
   "description": "Align shared canonical result finalization and explicit evidence contracts across DataFrame families, TPC drivers, transactional primitives, and TPC-DI without forcing incompatible workloads into SQL execution machinery.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/docs/internal/tpc-measured-intervals.md"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
@@ -13,6 +16,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000017",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:26:20Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000119",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
