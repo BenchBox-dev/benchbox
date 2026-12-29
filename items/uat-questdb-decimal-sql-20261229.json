@@ -9,7 +9,7 @@
   "acceptance_met": [
     "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners."
   ],
-  "context": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.\n\nArtifact 18104589399: 30 mixed DOUBLE times DECIMAL quotients, one inverse mixed quotient, four >76-digit scales, three approximate percentile, five exact percentile/statistics, ten decimal IN, seven aggregate overloads, three assignment failures, one correlated projection. Also four conditional-update cleanup errors. No bulk ingest failure. #5538 DataFusion only. No blanket DOUBLE workaround.\n\n4cb4f5a929c314c52c4543fbe2fa87e7ea3ad72e: exact four QuestDB exclusions. Artifact 18104589399 rejects ARRAY_AGG(DECIMAL(15,2)); complete skip registry, dialect queries and caller suite 141 tests passed; Ruff, ty, comment policy and compatibility inventory clean. Shared-four follows #5506: owner confirms that it covers only two prices, not full before-image restoration. No pin until maintainer release.\n\nBenchBox-dev/benchbox-sqlglot#306 head 19ce3f81353650fc10277b97b71eefa04d62a486. All 101 focused tests, pinned Ruff and mypy clean and four real QuestDB 10.4.0 cases passed via heavy-run for nested ratios, wide averages and stats, nullable membership and both signs of final rounding with overflow. Not a pin or workload proof. Exact percentile weights and ARG_MAX variant routing still require attention. #5506 owner confirmed the shared-four delta follows that merge.\n\nbenchbox-sqlglot#306 is now at 0d29ed6bbef1. The first hosted run failed because two parity tests expected DOUBLE PRECISION; they now expect the native QuestDB DOUBLE spelling. All hosted checks pass on this head. It is still a draft and unmerged, so no release or pin yet.",
+  "context": "Owner decision: correction of QuestDB overloads requires external named rewrites in BenchBox-dev/benchbox-sqlglot, then a release and pin. Which boundary is authorized? No new skips or universal DOUBLE casts.\n\nArtifact 18104589399: 30 mixed DOUBLE times DECIMAL quotients, one inverse mixed quotient, four >76-digit scales, three approximate percentile, five exact percentile/statistics, ten decimal IN, seven aggregate overloads, three assignment failures, one correlated projection. Also four conditional-update cleanup errors. No bulk ingest failure. #5538 DataFusion only. No blanket DOUBLE workaround.\n\n4cb4f5a929c314c52c4543fbe2fa87e7ea3ad72e: exact four QuestDB exclusions. Artifact 18104589399 rejects ARRAY_AGG(DECIMAL(15,2)); complete skip registry, dialect queries and caller suite 141 tests passed; Ruff, ty, comment policy and compatibility inventory clean. Shared-four follows #5506: owner confirms that it covers only two prices, not full before-image restoration. No pin until maintainer release.\n\nBenchBox-dev/benchbox-sqlglot#306 head 19ce3f81353650fc10277b97b71eefa04d62a486. All 101 focused tests, pinned Ruff and mypy clean and four real QuestDB 10.4.0 cases passed via heavy-run for nested ratios, wide averages and stats, nullable membership and both signs of final rounding with overflow. Not a pin or workload proof. Exact percentile weights and ARG_MAX variant routing still require attention. #5506 owner confirmed the shared-four delta follows that merge.\n\nbenchbox-sqlglot#306 is now at 0d29ed6bbef1. The first hosted run failed because two parity tests expected DOUBLE PRECISION; they now expect the native QuestDB DOUBLE spelling. All hosted checks pass on this head. It is still a draft and unmerged, so no release or pin yet.\n\nRebased the four QuestDB exclusions to d0140a5f6c72; focused tests passed. benchbox-sqlglot#306 is ready for review at 0d29ed6bbef1 and its hosted review is queued.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -202,6 +202,14 @@
       "generation": "af33d7ae2ca040498b01a3e4b50992e0",
       "op": "release",
       "op_id": "f475515ea5994c9f8b1a7acb1c0a9214",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:48:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "abfbc9cfe8154d8bacbb1f6babbcf061",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
