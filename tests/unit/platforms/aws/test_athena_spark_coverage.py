@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import runpy
+import sys
+from datetime import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -419,26 +421,37 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
     spark = MagicMock()
     frame = spark.sql.return_value
     frame.columns = [] if case == "ddl" else ["z", "value", "text", "a"]
-    setting = "spark.sql.jsonGenerator.ignoreNullFields"
-    configuration = {setting: "true"}
-    spark.conf.get.side_effect = configuration.__getitem__
-    spark.conf.set.side_effect = configuration.__setitem__
+    functions = MagicMock()
+    functions.struct.side_effect = lambda field: field
+    functions.to_json.side_effect = lambda fields, options: (fields, options)
     value = Decimal("9007199254740992.17")
     text = "text'\"\\\u2028"
-    rows = [] if case == "empty" else [(None, value, text, None)] * 100 + [(None, None, None, None)]
+    times = [datetime(2026, 1, 1, microsecond=us) for us in (123001, 123999)]
+    rows = [] if case == "empty" else [(None, value, text, None)] * 100 + [(t, None, None, t) for t in times]
 
-    def generate_json():
-        for row in rows:
-            fields = (
-                json.dumps(name)
-                + ":"
-                + (str(cell) if isinstance(cell, Decimal) else json.dumps(cell, ensure_ascii=False))
-                for name, cell in zip(frame.columns, row, strict=True)
-                if cell is not None or configuration[setting] == "false"
-            )
-            yield "{" + ",".join(fields) + "}"
+    def select(projection):
+        fields, options = projection
+        assert fields == "*"
 
-    frame.toJSON.return_value.toLocalIterator.side_effect = generate_json
+        def encode(name, cell):
+            if isinstance(cell, datetime):
+                key = "timestampFormat" if name == "z" else "timestampNTZFormat"
+                precision = "microseconds" if "SSSSSS" in options.get(key, "") else "milliseconds"
+                return json.dumps(cell.isoformat(timespec=precision))
+            return str(cell) if isinstance(cell, Decimal) else json.dumps(cell, ensure_ascii=False)
+
+        def generate_json():
+            for row in rows:
+                fields = (
+                    json.dumps(name) + ":" + encode(name, cell)
+                    for name, cell in zip(frame.columns, row, strict=True)
+                    if cell is not None or options.get("ignoreNullFields") == "false"
+                )
+                yield ("{" + ",".join(fields) + "}",)
+
+        return SimpleNamespace(toLocalIterator=generate_json)
+
+    frame.select.side_effect = select
     athena.get_calculation_execution_status.return_value = {"Status": {"State": "COMPLETED"}}
     athena.get_calculation_execution.return_value = {
         "Result": {"StdOutS3Uri": "s3://bucket/stdout", "ResultS3Uri": "s3://bucket/summary"}
@@ -450,7 +463,8 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
     def start_calculation(**kwargs):
         script = tmp_path / "calculation.py"
         script.write_text(kwargs["CodeBlock"], encoding="utf-8")
-        runpy.run_path(str(script), init_globals={"spark": spark})
+        with patch.dict(sys.modules, {"pyspark.sql": SimpleNamespace(functions=functions)}):
+            runpy.run_path(str(script), init_globals={"spark": spark})
         return {"CalculationExecutionId": "calc-1", "State": "COMPLETED"}
 
     def get_object(**kwargs):
@@ -469,7 +483,6 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
         result = adapter.execute_query(None, query, "q1")
 
     assert [call.args for call in spark.sql.call_args_list] == [("USE `name'\"``\\💡`",), (query,)]
-    assert configuration[setting] == "true"
     if case == "read-denied":
         assert result["status"] == "FAILED"
         assert "stdout denied" in result["error"]
@@ -478,10 +491,20 @@ def test_execute_query_decodes_uploaded_calculation_stdout(case, capsys, tmp_pat
         assert "Missing Athena Spark stdout" in result["error"]
     else:
         assert result["status"] == "SUCCESS"
-        expected = [list(zip(frame.columns, row, strict=True)) for row in rows] if case == "rows" else []
+        expected = (
+            [
+                [
+                    (name, cell.isoformat() if isinstance(cell, datetime) else cell)
+                    for name, cell in zip(frame.columns, row, strict=True)
+                ]
+                for row in rows
+            ]
+            if case == "rows"
+            else []
+        )
         assert [list(row.items()) for row in result["results"]] == expected
     if case == "ddl":
-        frame.toJSON.assert_not_called()
+        frame.select.assert_not_called()
 
 
 def test_load_data_returns_counted_rows_and_uploaded_uris(tmp_path) -> None:

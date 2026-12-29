@@ -344,15 +344,15 @@ columns = result.columns
 if columns:
     print("BENCHBOX_SCHEMA " + json.dumps(columns))
     row_count = 0
-    setting = "spark.sql.jsonGenerator.ignoreNullFields"
-    previous = spark.conf.get(setting)
-    spark.conf.set(setting, "false")
-    try:
-        for row in result.toJSON().toLocalIterator():
-            print("BENCHBOX_ROW " + row)
-            row_count += 1
-    finally:
-        spark.conf.set(setting, previous)
+    from pyspark.sql import functions as F
+    options = {{
+        "ignoreNullFields": "false",
+        "timestampFormat": "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "timestampNTZFormat": "yyyy-MM-dd'T'HH:mm:ss.SSSSSS",
+    }}
+    for row in result.select(F.to_json(F.struct("*"), options)).toLocalIterator():
+        print("BENCHBOX_ROW " + row[0])
+        row_count += 1
     print("BENCHBOX_COMPLETE rows " + str(row_count))
 else:
     print("BENCHBOX_COMPLETE command")

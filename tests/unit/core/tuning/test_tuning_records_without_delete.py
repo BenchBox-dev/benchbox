@@ -83,6 +83,70 @@ def _sorted_settings(table: str, column: str, *, keys: bool = False) -> UnifiedT
     return settings
 
 
+@pytest.mark.parametrize("partial", [False, True])
+def test_column_validation_rejects_incomplete_saved_columns(manager, connection, partial):
+    connection.set_authorizer(None)
+    settings = _sorted_settings("orders", "price")
+    settings.table_tunings["orders"].sorting.append(TuningColumn(name="quantity", type="INT", order=2))
+    assert manager.save_unified_tunings(settings)
+    expected = _sorted_settings("orders", "price") if partial else UnifiedTuningConfiguration()
+    connection.execute(
+        "DELETE FROM benchbox_tuning_metadata WHERE configuration_hash = 'g:1' AND (? OR column_name = 'quantity')",
+        (not partial,),
+    )
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(expected)).is_valid
+    assert not manager.validate_unified_tunings(expected).is_valid
+
+
+def test_disjoint_generations_do_not_prove_empty_settings(manager):
+    assert manager.save_unified_tunings(_sorted_settings("orders", "price"))
+    manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(UnifiedTuningConfiguration())).is_valid
+    assert not manager.tuned_records_apply_to_this_benchmark()
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_legacy_refusal_cannot_borrow_complete_sections(manager, connection, ambiguous):
+    settings = _sorted_settings("orders", "price")
+    metadata = manager._build_section_marker_records(settings, "sqlite", datetime.now())
+    metadata.extend(manager._build_tuned_run_records("tuned", datetime.now(), 0))
+    if ambiguous:
+        metadata.extend(manager._build_tuned_run_records(manager._settings_fingerprint(settings), datetime.now(), 0))
+    assert manager.create_metadata_table()
+    manager._batch_insert_records(metadata)
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(UnifiedTuningConfiguration())).is_valid
+
+
+def test_scoped_reset_retains_complete_unscoped_generation(manager, connection):
+    connection.set_authorizer(None)
+    manager.platform_adapter.benchmark_instance = None
+    settings = _sorted_settings("orders", "price")
+    assert manager.save_unified_tunings(settings)
+    for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"sales"}, {"orders"}):
+        connection.execute(sql)
+    assert manager.validate_unified_tunings(settings).is_valid
+    manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert manager.tuned_records_apply_to_this_benchmark()
+
+
+def test_scoped_clear_refuses_to_discard_a_legacy_snapshot(manager, connection):
+    connection.set_authorizer(None)
+    orders = _sorted_settings("orders", "price")
+    assert manager.create_metadata_table()
+    manager._save_column_tunings(manager._as_benchmark_tunings(orders), "legacy")
+    manager._batch_insert_records(manager._build_section_marker_records(orders, "sqlite", datetime.now()))
+    manager._batch_insert_records(manager._build_tuned_run_records("tuned", datetime.now(), 0)[:1])
+    manager._batch_insert_records(
+        manager._build_tuned_run_records(manager._settings_fingerprint(orders), datetime.now(), 0)
+    )
+    manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert manager.save_unified_tunings(_sorted_settings("sales", "id"))
+    assert not manager.clear_tunings()
+    manager.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    assert manager.validate_unified_tunings(orders).is_valid
+
+
 @pytest.mark.parametrize("missing", ["completion", "table_records", "all_markers"])
 def test_empty_expectations_cannot_hide_an_incomplete_generation(manager, connection, missing):
     connection.set_authorizer(None)
