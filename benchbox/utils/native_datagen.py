@@ -586,8 +586,16 @@ def is_table_location(output_format: str, table_dir: Path) -> bool:
     metadata_file = resolve_iceberg_metadata_file(table_dir)
     if metadata_file is None:
         return False
+    from urllib.parse import urlsplit
+    from urllib.request import url2pathname
+
     location = str(json.loads(metadata_file.read_bytes()).get("location"))
-    return Path(location.removeprefix("file:///" if os.name == "nt" else "file://")) == table_dir.resolve()
+    if location.startswith("file:"):
+        uri = urlsplit(location)
+        if uri.netloc not in {"", "localhost"} or uri.query or uri.fragment:
+            return False
+        location = url2pathname(uri.path)
+    return Path(location) == table_dir.resolve()
 
 
 def _matches_recorded_size(path: Path, size_bytes: int) -> bool:
@@ -629,7 +637,7 @@ def _write_open_table(
     path = output_dir / table
     module = load_benchbox_datagen()
     path.mkdir(parents=True, exist_ok=True)
-    leases.hold(dataset_dir, path)
+    leases.hold(dataset_dir, path, creating=True)
     root = path.resolve()
     record_generation(dataset_dir, root)
     receipt = module.stage_table(

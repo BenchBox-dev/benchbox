@@ -36,7 +36,7 @@ _STAGING_OWNER = ".owner"
 _STAGING_MOVES = ".moves.json"
 _CONVERSION_RECORDS = {fmt: f".benchbox-{fmt}.json" for fmt in ("delta", "iceberg", "parquet", "ducklake")}
 _OPEN_TABLE_RECEIPTS = {_CONVERSION_RECORDS[fmt]: fmt for fmt in _GENERATION_FORMATS}
-_Stamp = tuple[int, int | str, int, int, int | str]
+_Stamp = tuple[int, int | str, int, int, int, str]
 
 
 def _publication(output_dir: Path) -> AbstractContextManager[None]:
@@ -179,14 +179,25 @@ def _conversion_files(
             raise _unowned_file_error(path)
         if stamps is not None:
             stamps[name] = _stamp(path)
-        current = file_sha256(path)
+            current = stamps[name][-1]
+        else:
+            current = file_sha256(path)
         if current != digest and current != previous.get(name):
             raise _unowned_file_error(path)
         verified[name] = current
     return verified
 
 
-def _recover_replacements(directory: Path) -> None:
+def _interrupted(directory: Path) -> bool:
+    return any(directory.glob(".benchbox-retiring-*/replacement.json"))
+
+
+def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool = False) -> None:
+    interrupted = _interrupted(directory)
+    if (replacing or interrupted) and not _lock_generation(locks, directory, exclusive=True):
+        raise DatagenBackendError(f"Cannot replace table {directory} while in use. Retry later.")
+    if not interrupted:
+        return
     for retired in directory.glob(".benchbox-retiring-*"):
         if retired.is_symlink() or not retired.is_dir():
             continue
@@ -213,8 +224,7 @@ def _recover_replacements(directory: Path) -> None:
 
 
 def _matches_moved(path: Path, original: Sequence[Any]) -> bool:
-    current = _stamp(path)
-    return current[:4] == tuple(original[:4]) and (os.name != "nt" or current[4] == original[4])
+    return _identity(path)[:4] == tuple(original[:4]) and file_sha256(path) == original[-1]
 
 
 @contextmanager
@@ -226,14 +236,9 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
             record = directory / _CONVERSION_RECORDS[table_format]
             if directory.is_symlink():
                 raise _unowned_file_error(directory)
-            _recover_replacements(directory)
-            if table_format in _GENERATION_FORMATS and record.exists():
-                if not _lock_generation(locks, directory, exclusive=True):
-                    raise DatagenBackendError(
-                        f"Cannot replace {table_format} table {directory} while in use. Retry later."
-                    )
-            stamps = {path.relative_to(directory).as_posix(): _stamp(path) for path in directory.rglob("*")}
-            files = _conversion_files(directory, table_format)
+            _recover_replacements(directory, locks, replacing=table_format in _GENERATION_FORMATS and record.exists())
+            stamps: dict[str, _Stamp] = {}
+            files = _conversion_files(directory, table_format, stamps=stamps)
             receipt = stamps.get(record.name)
             for path in directory.rglob("*"):
                 name = path.relative_to(directory).as_posix()
@@ -255,15 +260,18 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
             _publish_conversion(directory, table_format, work, files, stamps, written, receipt)
 
 
-def _stamp(path: Path) -> _Stamp:
+def _identity(path: Path) -> tuple[int, int | str, int, int, int]:
     info = path.lstat()
     inode = info.st_ino
-    evidence = file_sha256(path) if os.name == "nt" and path.is_file() and not path.is_symlink() else info.st_ctime_ns
-    return info.st_mode, inode if inode < 1 << 64 else str(inode), info.st_size, info.st_mtime_ns, evidence
+    return info.st_mode, inode if inode < 1 << 64 else str(inode), info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _stamp(path: Path) -> _Stamp:
+    return (*_identity(path), file_sha256(path))
 
 
 def _unchanged(path: Path, stamp: _Stamp | None) -> bool:
-    return path.is_file() and not path.is_symlink() and _stamp(path) == stamp
+    return stamp is not None and path.is_file() and not path.is_symlink() and _identity(path) == stamp[:5]
 
 
 def _publish_conversion(
@@ -302,8 +310,8 @@ def _publish_conversion(
         if receipt is None:
             _install_member(source, record)
         else:
-            _retire_members(directory, {record.name: receipt}, replacement=source)
-        receipt = _stamp(source)
+            _retire_members(directory, {record.name: receipt}, replacement=(source, file_sha256(source)))
+        receipt = _stamp(record)
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
@@ -312,7 +320,7 @@ def _publish_conversion(
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         if name in files:
-            _retire_members(directory, {name: stamps[name]}, replacement=outputs[name])
+            _retire_members(directory, {name: stamps[name]}, replacement=(outputs[name], incoming[name]))
         else:
             _install_member(outputs[name], target)
     if table_format == "delta":
@@ -406,9 +414,9 @@ def _include_conversions(output_dir: Path, table: str, names: set[str]) -> None:
     directory = output_dir / table
     if directory.is_symlink():
         raise _unowned_file_error(directory)
-    if any(directory.glob(".benchbox-retiring-*/replacement.json")):
-        with _publication(output_dir):
-            _recover_replacements(directory)
+    if _interrupted(directory):
+        with _publication(output_dir), ExitStack() as locks:
+            _recover_replacements(directory, locks)
     for fmt, record in _CONVERSION_RECORDS.items():
         if not (directory / record).exists():
             continue
@@ -550,6 +558,7 @@ def _remove_stale(
                 if records is None:
                     raise _unowned_file_error(output_dir / SUPERSEDED_TABLES_FILENAME)
                 publish_json(output_dir / SUPERSEDED_TABLES_FILENAME, {**records, **deferred})
+        independent = _unreplaced_table_paths(output_dir).get(table, set()) if formats and stale - {table} else set()
         for name in stale:
             if name == table:
                 continue
@@ -559,7 +568,7 @@ def _remove_stale(
             if not path.is_file():
                 continue
             if path.is_relative_to(directory):
-                if formats:
+                if formats and name not in independent:
                     raise _unowned_file_error(path)
                 verified[path.relative_to(directory).as_posix()] = _stamp(path)
             else:
@@ -718,22 +727,24 @@ class GenerationLeases:
         self._holds_converted = False
         return released
 
-    def hold(self, output_dir: Path, folder: Path) -> None:
+    def hold(self, output_dir: Path, folder: Path, *, creating: bool = False) -> None:
         relative = folder.relative_to(output_dir)
         if ".." in relative.parts or folder.resolve() != output_dir.resolve() / relative:
             raise DatagenBackendError(f"Refusing a linked table folder: {folder}")
         locks = self._locks if _is_generation_name(relative.as_posix()) else self._converted
         try:
             if _lock_generation(locks, folder, exclusive=False):
-                if locks is self._converted:
-                    if (folder / _CONVERSION_RECORDS["iceberg"]).is_file():
-                        from benchbox.utils.native_datagen import is_table_location
+                if _interrupted(folder):
+                    self.close()
+                    raise DatagenBackendError(f"Interrupted conversion in {folder}. Retry conversion before loading.")
+                direct_iceberg = not creating and locks is self._locks and relative.parts[1] == "iceberg"
+                if direct_iceberg or (folder / _CONVERSION_RECORDS["iceberg"]).is_file():
+                    from benchbox.utils.native_datagen import is_table_location
 
-                        if not is_table_location("iceberg", folder):
-                            self.close()
-                            raise DatagenBackendError(
-                                f"Iceberg metadata points outside {folder}. Regenerate the table."
-                            )
+                    if not is_table_location("iceberg", folder):
+                        self.close()
+                        raise DatagenBackendError(f"Iceberg metadata points outside {folder}. Regenerate the table.")
+                if locks is self._converted:
                     self._holds_converted = True
                 return
         except FileNotFoundError:
@@ -781,7 +792,7 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
                 break
         else:
             for directory in (path, *path.parents):
-                if any((directory / receipt).is_file() for receipt in _OPEN_TABLE_RECEIPTS):
+                if _interrupted(directory) or any((directory / receipt).is_file() for receipt in _OPEN_TABLE_RECEIPTS):
                     folders[directory] = directory.parent
                     break
     if folders:
@@ -852,7 +863,7 @@ def record_generation(
         ):
             raise DatagenBackendError(f"Cannot record ownership of generated file: {path}")
         members[relative] = _stamp(path)
-        if hashes is not None and relative in hashes and file_sha256(path) != hashes[relative]:
+        if hashes is not None and relative in hashes and members[relative][-1] != hashes[relative]:
             raise DatagenBackendError(f"Committed file changed before ownership was recorded: {path}")
     entry = {"files": members} if members else None
     with _publication(output_dir):
@@ -991,10 +1002,11 @@ def _valid_member(name: str, stamp: Any) -> bool:
         and "\\" not in name
         and path.as_posix() == name
         and isinstance(stamp, list)
-        and len(stamp) == 5
-        and all(type(stamp[index]) is int for index in (0, 2, 3))
+        and len(stamp) == 6
+        and all(type(stamp[index]) is int for index in (0, 2, 3, 4))
         and (type(stamp[1]) is int or (isinstance(stamp[1], str) and stamp[1].isdecimal()))
-        and (type(stamp[4]) is int or (isinstance(stamp[4], str) and len(stamp[4]) == 64))
+        and isinstance(stamp[5], str)
+        and len(stamp[5]) == 64
     )
 
 
@@ -1067,7 +1079,7 @@ def _retire_members(
     before_unlink: Callable[[Path], None] | None = None,
     *,
     remove_empty_folders: bool = True,
-    replacement: Path | None = None,
+    replacement: tuple[Path, str] | None = None,
 ) -> None:
     if not stamps:
         return
@@ -1083,9 +1095,9 @@ def _retire_members(
             name, original = next(iter(stamps.items()))
             publish_json(
                 quarantine / "replacement.json",
-                {"name": name, "original": original, "replacement": file_sha256(replacement)},
+                {"name": name, "original": original, "replacement": replacement[1]},
             )
-        if not _remove_inventory(directory, stamps, discard, before_unlink, replacement):
+        if not _remove_inventory(directory, stamps, discard, before_unlink, replacement[0] if replacement else None):
             raise _unowned_file_error(directory)
         if replacement is not None:
             (quarantine / "replacement.json").unlink()

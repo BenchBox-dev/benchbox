@@ -16,8 +16,9 @@ _FIRST_NUMBER = re.compile(r"(\d+)")
 
 
 def local_iceberg_location(path: str | Path) -> str:
-    local_path = Path(path)
-    return str(local_path.resolve()) if os.name == "nt" else local_path.as_uri()
+    local_path = Path(path).resolve()
+    uri = local_path.as_uri()
+    return str(local_path) if os.name == "nt" or "%" in uri else uri
 
 
 def local_iceberg_properties(metadata_file: Path) -> dict[str, str]:

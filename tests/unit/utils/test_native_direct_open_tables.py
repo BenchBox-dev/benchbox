@@ -946,7 +946,7 @@ def test_copied_iceberg_cannot_rely_on_the_original_snapshot(tmp_path: Path) -> 
     from benchbox.core.runner.runner import _validate_manifest_entry
     from benchbox.utils.organized_publication import hold_external_generations, hold_generations
 
-    source, copied = tmp_path / "source", tmp_path / "copy"
+    source, copied = tmp_path / "source 50% complete", tmp_path / "copy"
     config = _config("ssb")
     _generate(config, source)
     _convert("ssb", source, "iceberg")
@@ -954,6 +954,9 @@ def test_copied_iceberg_cannot_rely_on_the_original_snapshot(tmp_path: Path) -> 
     manifest = _manifest(copied)
     entry = manifest["tables"]["customer"]["formats"]["iceberg"][0]
     reader = _benchmark(config, copied)
+    assert _validate_manifest_entry(entry, source, "customer")
+    hold_generations(reader, source, manifest, "iceberg")
+    reader._generation_leases.close()
     assert not _validate_manifest_entry(entry, copied, "customer")
     with pytest.raises(DatagenBackendError, match="outside"):
         hold_generations(reader, copied, manifest, "iceberg")
@@ -963,8 +966,24 @@ def test_copied_iceberg_cannot_rely_on_the_original_snapshot(tmp_path: Path) -> 
     assert _read(source / "customer", "iceberg").num_rows == 300
 
 
+def test_copied_direct_iceberg_refuses_external_reader(tmp_path: Path) -> None:
+    from benchbox.utils.organized_publication import hold_external_generations
+
+    config = _config("ssb", "iceberg")
+    _generate(config, tmp_path)
+    folder = next(iter(_current(tmp_path, "iceberg")))
+    copy = tmp_path / "copy" / folder.relative_to(tmp_path)
+    shutil.copytree(folder, copy)
+    reader = _benchmark(config, tmp_path / "other")
+    with pytest.raises(DatagenBackendError, match="outside"):
+        hold_external_generations(reader, {folder.name: copy})
+
+
 @pytest.mark.parametrize("previous", ["delta", "iceberg"])
-def test_retired_conversion_can_share_a_partitioned_table_root(tmp_path: Path, previous: str) -> None:
+@pytest.mark.parametrize("switch_again", [False, True])
+def test_retired_conversion_can_share_a_partitioned_table_root(
+    tmp_path: Path, previous: str, switch_again: bool
+) -> None:
     from benchbox.utils.organized_publication import hold_generations, remove_superseded_tables
 
     config = _config("tpch")
@@ -977,11 +996,18 @@ def test_retired_conversion_can_share_a_partitioned_table_root(tmp_path: Path, p
     assert _read(tmp_path / "region", previous).num_rows == 5
     paths = [tmp_path / entry["path"] for entry in _manifest(tmp_path)["tables"]["region"]["formats"]["parquet"]]
     assert paths and all((tmp_path / "region") in path.parents for path in paths)
+    if switch_again:
+        _generate(config, tmp_path)
+        assert not any(path.exists() for path in paths)
+        assert _read(tmp_path / "region", previous).num_rows == 5
     reader._generation_leases.close()
     remove_superseded_tables(tmp_path)
     assert not (tmp_path / "region" / f".benchbox-{previous}.json").exists()
-    assert all(path.is_file() for path in paths)
-    assert not _generate(organized, tmp_path)[0]
+    if switch_again:
+        assert not _generate(config, tmp_path)[0]
+    else:
+        assert all(path.is_file() for path in paths)
+        assert not _generate(organized, tmp_path)[0]
 
 
 def test_restored_mtime_cannot_make_edited_native_data_disposable(tmp_path: Path) -> None:
@@ -1129,6 +1155,7 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     monkeypatch.setattr(organized_publication, "file_sha256", counted)
     publish("key=old", b"changed")
     assert hashes[directory / "key=old" / "part.parquet"] == 1
+    assert sum(count for path, count in hashes.items() if path.name == "part.parquet" and "output" in path.parts) == 1
     hashes.clear()
     foreign = directory / "keep"
     foreign.mkdir()
@@ -1139,8 +1166,9 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
 
 
 @pytest.mark.parametrize("operation", ["stale", "deferred", "replace"])
+@pytest.mark.parametrize("in_place", [False, True])
 def test_converted_member_substituted_after_verification_is_preserved(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, operation: str, in_place: bool
 ) -> None:
     from benchbox.utils import organized_publication as publication
 
@@ -1155,9 +1183,14 @@ def test_converted_member_substituted_after_verification_is_preserved(
     def swap_after_check(path: Path, stamp: Any) -> bool:
         valid = checked(path, stamp)
         if path == member:
-            other = tmp_path / "other"
-            other.write_bytes(b"new")
-            other.replace(member)
+            if in_place:
+                info = path.stat()
+                path.write_bytes(b"new")
+                os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+            else:
+                other = tmp_path / "other"
+                other.write_bytes(b"new")
+                other.replace(member)
         return valid
 
     monkeypatch.setattr(publication, "_unchanged", swap_after_check)

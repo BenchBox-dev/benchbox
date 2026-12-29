@@ -102,7 +102,14 @@ def test_failed_ducklake_conversion_allows_regeneration(
     assert (tmp_path / MANIFEST_FILENAME).is_file()
 
 
-def test_retry_recovers_a_receipt_interrupted_before_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("changed", [False, True])
+def test_retry_recovers_a_receipt_interrupted_before_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    import os
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+
     pytest.importorskip("deltalake")
     schema = _generate(tmp_path)
     _convert(tmp_path, schema, "delta")
@@ -120,7 +127,30 @@ def test_retry_recovers_a_receipt_interrupted_before_install(tmp_path: Path, mon
         with pytest.raises(KeyboardInterrupt):
             _convert(tmp_path, schema, "delta")
     assert not receipt.exists() and list(folder.glob("_delta_log/*.json"))
-    owned = organized_publication.owned_table_paths(tmp_path, json.loads((tmp_path / MANIFEST_FILENAME).read_bytes()))
+    saved = next(folder.glob(".benchbox-retiring-*/member"))
+    manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_bytes())
+    with pytest.raises(DatagenBackendError, match="Interrupted conversion"):
+        organized_publication.hold_external_generations(SimpleNamespace(), {"orders": folder})
+    with ExitStack() as locks:
+        assert organized_publication._lock_generation(locks, folder, exclusive=False)
+        with pytest.raises(DatagenBackendError, match="in use"):
+            organized_publication.owned_table_paths(tmp_path, manifest)
+        with (
+            pytest.raises(DatagenBackendError, match="in use"),
+            organized_publication.converting_table(folder, "iceberg"),
+        ):
+            pytest.fail("recovery cannot run with a reader")
+        assert saved.is_file() and not receipt.exists()
+    if changed:
+        info = saved.stat()
+        content = b"x" * info.st_size
+        saved.write_bytes(content)
+        os.utime(saved, ns=(info.st_atime_ns, info.st_mtime_ns))
+        with pytest.raises(DatagenBackendError):
+            organized_publication.owned_table_paths(tmp_path, manifest)
+        assert saved.read_bytes() == content and not receipt.exists()
+        return
+    owned = organized_publication.owned_table_paths(tmp_path, manifest)
     assert "orders/.benchbox-delta.json" in owned["orders"]
     _convert(tmp_path, schema, "delta")
     assert receipt.is_file() and not list(folder.glob(".benchbox-retiring-*"))
