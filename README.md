@@ -436,7 +436,11 @@ result; not comparable to TPC Benchmark Results."
   For Apache Doris, use `--platform doris` with, for the bundled
   `docker/doris/docker-compose.yml`, `--platform-option port=19031
   --platform-option http_port=18030 --platform-option be_http_port=18040`; TPC-DI
-  has run on Doris 4.0.3 only. For a Databend server you run yourself, use
+  has run on Doris 4.0.3 only. **Doris reader limitation:** During `INSERT
+  OVERWRITE`, a concurrent query can rarely fail with error 1105 (`errCode = 2`
+  with no detail). The failed query returned no rows. We observed no incorrect
+  results. BenchBox treats the read as a failure, not as an empty table.
+  For a Databend server you run yourself, use
   `--platform databend:self-hosted` with `--platform-option host=...` and its
   user and password (add `--platform-option ssl=false` for plain HTTP). A server
   on `localhost` is recorded as self-hosted without the suffix. Set
