@@ -42580,6 +42580,13 @@
       "status": "open",
       "title": "Add production-adapter value parity, fault-injection proof, rows.py fixes, and CI selection"
     },
+    "execution-public-entrypoints-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix public run_power_test entrypoints, caller-owned connections, and Read Primitives direct dialect translation"
+    },
     "execution-query-identity-20261228": {
       "claim": null,
       "needs": [],

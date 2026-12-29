@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "PlatformAdapter.run_power_test() works cleanly for both TPC-H and TPC-DS while preserving caller-owned live connections (without reconnecting or closing caller sessions) and using the dedicated power drivers rather than broken legacy methods.",
+    "The independent legacy TPC-DS power caller at benchbox/core/tpcds/benchmark/runner.py:699-709 uses accurate power timing and Power@Size calculation rather than timing dsqgen inside query latency or using an invalid formula.",
+    "ReadPrimitivesBenchmark direct execution translates dialect-specific SQL (fixing ILIKE syntax errors on SQLite) instead of sending raw untranslated queries.",
+    "Direct benchmark execution methods on BaseBenchmark and core benchmark classes (DataVault, CoffeeShop, ClickBench, SSB, AMPLab, H2ODB) are audited with explicit dialect-handling behavior or clear documentation of raw-SQL semantics."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: base/execution.py:1637-1650 passes dialect kwarg to TPCH.run_power_test (TypeError) and routes TPC-DS to legacy runner.py:891-1035 (times dsqgen, raw execute, wrong Power@Size); base/adapter.py:762 expects connection config not live connections; read_primitives/benchmark.py:137-155 sends raw ILIKE to SQLite (OperationalError).",
+  "description": "Repair public PlatformAdapter.run_power_test() entrypoints with caller-owned connection semantics, fix Read Primitives SQLite ILIKE translation, and audit direct benchmark execution entrypoints.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:58:43Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000012",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
