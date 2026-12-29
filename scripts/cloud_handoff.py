@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Sequence
 from contextlib import suppress
 from contextvars import ContextVar
@@ -42,6 +43,7 @@ PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+CODEX_TIMEOUT_SECONDS = 3 * 60 * 60.0
 CODEX_ENV = "BENCHBOX_CODEX_ENV"
 CODEX_THREAD = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 CODEX_GH_VERSION = "2.83.2"
@@ -82,7 +84,7 @@ PROMPT_PARTS = {
             "For an existing pull request, let make pr-open determine whether its review record can be reused. "
             "Report review findings without waiving them. "
             "Before preflight check `gh api --help` for `--slurp`. If absent, run exactly: "
-            f"`mkdir {CODEX_GH_DIR} && gh release download v{CODEX_GH_VERSION} --repo cli/cli "
+            f"`mkdir -p {CODEX_GH_DIR} && gh release download v{CODEX_GH_VERSION} --repo cli/cli --clobber "
             f"--dir {CODEX_GH_DIR} --pattern {CODEX_GH_ARCHIVE}.tar.gz "
             f"&& (cd {CODEX_GH_DIR} && printf '%s  %s\\n' {CODEX_GH_SHA256} {CODEX_GH_ARCHIVE}.tar.gz | sha256sum -c - "
             f"&& tar -xzf {CODEX_GH_ARCHIVE}.tar.gz)`."
@@ -274,11 +276,12 @@ def codex_command(prompt: str, model: str = "") -> list[str]:
     return [*command, prompt]
 
 
-def run_codex(command: Sequence[str], sha: str) -> None:
+def run_codex(command: Sequence[str], sha: str, timeout: float = CODEX_TIMEOUT_SECONDS) -> None:
     reservation = push_report(sha, "pending: starting Codex cloud session")
     thread = ""
     completed = False
     failed = False
+    expired = threading.Event()
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
         with subprocess.Popen(
             list(command),
@@ -287,34 +290,59 @@ def run_codex(command: Sequence[str], sha: str) -> None:
             stderr=errors,
             encoding="utf-8",
             errors="replace",
+            start_new_session=True,
         ) as proc:
             assert proc.stdout is not None
-            for line in proc.stdout:
-                try:
-                    event = json.loads(line)
-                except ValueError:
-                    continue
-                kind = event.get("type") if isinstance(event, dict) else None
-                if kind == "thread.started":
-                    candidate = event.get("thread_id")
-                    if not isinstance(candidate, str) or not CODEX_THREAD.fullmatch(candidate) or thread:
-                        failed = True
-                        continue
-                    thread = candidate
-                    print(f"cloud-handoff: Codex session {thread}; keep this command running until it ends", flush=True)
-                    print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
+
+            def stop() -> None:
+                from benchbox.utils.process_group import kill_process_group
+
+                expired.set()
+                kill_process_group(proc)
+
+            limit = threading.Timer(timeout, stop)
+            limit.daemon = True
+            limit.start()
+            try:
+                for line in proc.stdout:
                     try:
-                        push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}", reservation)
-                    except HandoffError as exc:
-                        print(f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True)
-                elif kind == "turn.completed":
-                    completed = bool(thread)
-                elif kind in ("turn.failed", "error"):
-                    failed = True
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    kind = event.get("type") if isinstance(event, dict) else None
+                    if kind == "thread.started":
+                        candidate = event.get("thread_id")
+                        if not isinstance(candidate, str) or not CODEX_THREAD.fullmatch(candidate) or thread:
+                            failed = True
+                            continue
+                        thread = candidate
+                        print(
+                            f"cloud-handoff: Codex session {thread}; keep this command running until it ends",
+                            flush=True,
+                        )
+                        print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
+                        try:
+                            push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}", reservation)
+                        except HandoffError as exc:
+                            print(
+                                f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True
+                            )
+                    elif kind == "turn.completed":
+                        completed = bool(thread)
+                    elif kind in ("turn.failed", "error"):
+                        failed = True
+                proc.wait()
+            except BaseException:
+                stop()
+                raise
+            finally:
+                limit.cancel()
         if not proc.returncode and completed and not failed:
             return
         errors.seek(0)
         detail = _redacted((errors.read().strip().splitlines() or ["no error text"])[-1], NOTE_LIMIT)
+        if expired.is_set():
+            detail = f"stopped after the {timeout / 60:g}-minute limit; {detail}"
     label = f"Codex session {thread}" if thread else "Codex (no session ID received)"
     raise HandoffError(
         f"{label} ended without a confirmed completion (exit {proc.returncode}): {detail}. It may still have "

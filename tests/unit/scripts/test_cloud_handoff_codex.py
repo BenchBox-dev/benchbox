@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -62,6 +63,8 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert "A new pull request needs a reachable gateway, pinned omp and a classifier key." in sent_prompt
     assert 'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap if its marker is absent' in sent_prompt
     assert f"printf '%s  %s\\n' {handoff.CODEX_GH_SHA256}" in sent_prompt
+    assert f"mkdir -p {handoff.CODEX_GH_DIR} && gh release download" in sent_prompt
+    assert "--clobber" in sent_prompt
     assert "CLAUDE_CODE_SESSION_ID" not in sent_prompt
     for target in ("pr-preflight", "pr-open"):
         assert f"BENCHBOX_EPHEMERAL_CLONE=1 BENCHBOX_HEAVY_MIN_FREE_DISK_GIB=5 make {target}" in sent_prompt
@@ -90,6 +93,22 @@ def test_codex_stream_fails_without_confirmed_completion(tmp_path: Path, monkeyp
     monkeypatch.setattr(handoff, "push_report", lambda *_args: SHA)
     with pytest.raises(handoff.HandoffError, match=f"ACTION=wait SHA={SHA} before starting another"):
         handoff.run_codex(handoff.codex_command("publish"), SHA)
+
+
+@pytest.mark.parametrize(
+    "hang",
+    [
+        pytest.param("sleep 30", id="child-holds-the-output-open"),
+        pytest.param("exec >&-\nsleep 30", id="output-closed-early"),
+    ],
+)
+def test_codex_run_stops_at_its_time_limit(tmp_path: Path, monkeypatch, hang: str) -> None:
+    _codex_stub(tmp_path, monkeypatch, f"{STARTED}\n{hang}\n{COMPLETED}")
+    monkeypatch.setattr(handoff, "push_report", lambda *_args: SHA)
+    started = time.monotonic()
+    with pytest.raises(handoff.HandoffError, match=f"{THREAD} ended.*-minute limit.*ACTION=wait SHA={SHA}"):
+        handoff.run_codex(handoff.codex_command("publish"), SHA, timeout=0.6)
+    assert time.monotonic() - started < 15
 
 
 def test_codex_start_keeps_reservation_after_an_unknown_outcome(tmp_path: Path, monkeypatch, capsys) -> None:

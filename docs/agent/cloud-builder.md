@@ -258,7 +258,8 @@ make cloud-handoff PROVIDER=codex
 - The command stays attached until the session ends, so run it in the
   background and leave it running. Stopping it can stop the session. The
   command reserves the report branch before starting Codex. If it drops the
-  connection, check `ACTION=wait` before starting another session.
+  connection, check `ACTION=wait` before starting another session. It stops
+  waiting after three hours; the cloud session may still finish and report.
 - `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
   `codex exec --cloud` accepts no effort setting.
 - Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
