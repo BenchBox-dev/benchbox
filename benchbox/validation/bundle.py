@@ -4303,6 +4303,10 @@ _PLAN_FAILURE_REASONS = frozenset(
 )
 
 
+def public_plan_reason(value: Any) -> str | None:
+    return value if isinstance(value, str) and value in _PLAN_FAILURE_REASONS else None
+
+
 def _public_plan_query_id(value: Any) -> bool:
     if type(value) is int:
         return True
@@ -4316,8 +4320,7 @@ def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
     query_id = record.get("query_id")
     if _public_plan_query_id(query_id):
         public["query_id"] = query_id
-    reason = record.get("reason")
-    if isinstance(reason, str) and reason in _PLAN_FAILURE_REASONS:
+    if reason := public_plan_reason(record.get("reason")):
         public["reason"] = reason
     for key in ("stream_id", "iteration", "run"):
         value = record.get(key)
@@ -4328,24 +4331,47 @@ def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
     return public
 
 
-def public_plan_errors(errors: Any) -> Any:
+def _verified_plan_error_key(key: str, query_ids: set[str]) -> bool:
+    if not _public_plan_query_id(key):
+        return False
+    if key in query_ids:
+        return True
+    for pattern in _COVERAGE_PREFIX_PATTERNS:
+        if match := pattern.match(key):
+            return key[match.end() :] in query_ids
+    return False
+
+
+def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) -> Any:
     if isinstance(errors, list):
         return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
-    if isinstance(errors, dict):
-        if not all(map(_public_plan_query_id, errors)):
-            return [_public_plan_error({"query_id": key}) for key in errors]
+    if isinstance(errors, dict) and errors:
+        rows = primary.get("queries") if primary else None
+        query_ids = {
+            str(row["id"]) for row in rows or () if isinstance(row, dict) and _public_plan_query_id(row.get("id"))
+        }
+        verified = {key for key in errors if _verified_plan_error_key(key, query_ids)}
+        if errors.keys() != verified:
+            return [
+                {"query_id": key, "error": PUBLIC_PLAN_ERROR} if key in verified else {"error": PUBLIC_PLAN_ERROR}
+                for key in errors
+            ]
         return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
     return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
 
 
-def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, *, primary_result: bool = False) -> list[str]:
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:
     queries = payload.get("queries")
-    if isinstance(queries, list) and any(
-        isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR) for row in queries
-    ):
-        return [f"{prefix}queries contains private plan capture diagnostics"]
-    if not primary_result:
-        if (errors := payload.get("errors")) and errors != public_plan_errors(errors):
+    if isinstance(queries, list):
+        for row in queries:
+            if not isinstance(row, dict):
+                continue
+            error = row.get("plan_capture_error")
+            reason = row.get("plan_capture_reason")
+            if error not in (None, "", PUBLIC_PLAN_ERROR) or reason != public_plan_reason(reason):
+                return [f"{prefix}queries contains private plan capture diagnostics"]
+    if payload is not primary:
+        if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
             return [f"{prefix}errors contains private plan capture diagnostics"]
         if isinstance(queries, list):
             return [f"{prefix}plan queries must be an object"]
@@ -4372,14 +4398,14 @@ def contains_raw_plan_text(data: dict[str, Any]) -> bool:
     return False
 
 
-def unanonymized_plans_findings(data: Any, *, primary_result: bool = False) -> list[str]:
+def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = None) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings = _plan_diagnostic_findings(data, "", primary_result=primary_result)
+    findings = _plan_diagnostic_findings(data, "", primary)
     query_sources = [data.get("queries")]
     plans = data.get("plans")
     if isinstance(plans, dict):
-        findings.extend(_plan_diagnostic_findings(plans, "plans."))
+        findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
     for queries in query_sources:
         if not isinstance(queries, dict):
@@ -4452,7 +4478,7 @@ def export_anonymized_errors(payload: Any) -> list[str]:
     findings: list[str] = []
     for leak in sorted(set(find_public_path_leaks(payload))):
         findings.append(f"Corpus bundle contains unanonymized private path leak at {leak}")
-    for finding in unanonymized_plans_findings(payload, primary_result=True):
+    for finding in unanonymized_plans_findings(payload, primary=payload):
         findings.append(f"Corpus bundle contains unanonymized plans diagnostics: {finding}")
     for finding in unanonymized_tuning_findings(payload):
         findings.append(f"Corpus bundle contains unanonymized tuning diagnostics: {finding}")
@@ -4684,7 +4710,7 @@ def validate_bundles(
                     if not isinstance(plans_payload, dict):
                         vr.error(f"Plans companion {companion.name} must contain a JSON object")
                         continue
-                    for finding in unanonymized_plans_findings(plans_payload):
+                    for finding in unanonymized_plans_findings(plans_payload, primary=data):
                         vr.error(
                             f"Public privacy contract rejects unanonymized plans diagnostics in {companion.name}: {finding}"
                         )

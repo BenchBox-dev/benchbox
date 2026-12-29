@@ -75,7 +75,6 @@ from benchbox.validation.bundle import (
     combined_evidence_defects,
     manifest_cpu_attestation,
     manifest_known_defect_reason,
-    public_plan_errors,
     resolve_translator_version,
     throughput_stream_defects,
 )
@@ -264,6 +263,7 @@ def _public_companion_bytes(
     bundle_path: Path,
     suffix: str,
     anonymizer: AnonymizationManager,
+    primary: dict[str, Any] | None = None,
 ) -> bytes | None:
     if suffix not in COMPANION_SUFFIXES:
         raise ValueError(f"unsupported explorer companion suffix: {suffix}")
@@ -276,10 +276,10 @@ def _public_companion_bytes(
         public_payload = anonymizer.anonymize_tuning_payload(payload)
     elif suffix == ".applied.json":
         public_payload = _sanitize_applied_companion(anonymizer.anonymize_result_payload(payload))
+    elif suffix == ".plans.json":
+        public_payload = anonymizer.anonymize_result_payload(payload, plan_primary=primary or {})
     else:
         public_payload = anonymizer.anonymize_result_payload(payload)
-        if suffix == ".plans.json" and "errors" in public_payload:
-            public_payload["errors"] = public_plan_errors(public_payload["errors"])
 
     leaks = find_public_path_leaks(public_payload)
     if leaks:

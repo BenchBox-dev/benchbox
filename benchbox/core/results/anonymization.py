@@ -34,6 +34,7 @@ from benchbox.validation.bundle import (
     find_public_path_leaks,
     local_path_detector,
     public_plan_errors,
+    public_plan_reason,
 )
 
 is_secret_option_key = _platform_options.is_secret_option_key
@@ -507,15 +508,24 @@ class AnonymizationManager:
         logger.debug(f"Generated anonymous machine ID: {anonymous_id}")
         return anonymous_id
 
-    def anonymize_result_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def anonymize_result_payload(
+        self, payload: dict[str, Any], *, plan_primary: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         anonymized = self._anonymize_public_value(payload, ())
         if isinstance(anonymized, dict):
-            _redact_plan_errors(anonymized.get("plans"))
+            if plan_primary is not None:
+                _redact_plan_errors(anonymized, plan_primary)
+            _redact_plan_errors(anonymized.get("plans"), plan_primary if plan_primary is not None else anonymized)
             rows = anonymized.get("queries")
             if isinstance(rows, list):
                 for row in rows:
-                    if isinstance(row, dict) and row.get("plan_capture_error"):
+                    if not isinstance(row, dict):
+                        continue
+                    if row.get("plan_capture_error"):
                         row["plan_capture_error"] = PUBLIC_PLAN_ERROR
+                    reason = row.get("plan_capture_reason")
+                    if reason is not None and not public_plan_reason(reason):
+                        del row["plan_capture_reason"]
         platform_block = anonymized.get("platform") if isinstance(anonymized, dict) else None
         tuning_block = platform_block.get("tuning") if isinstance(platform_block, dict) else None
         if isinstance(tuning_block, dict) and isinstance(tuning_block.get("applied"), dict):
@@ -956,16 +966,18 @@ def _redact_plan_text_fields(container: dict[str, Any], detector: LocalPathDetec
             container[key] = detector.redact_value(container[key])
 
 
-def _redact_plan_errors(plans: Any) -> None:
+def _redact_plan_errors(plans: Any, primary: dict[str, Any] | None) -> None:
     if isinstance(plans, dict) and "errors" in plans:
-        plans["errors"] = public_plan_errors(plans["errors"])
+        plans["errors"] = public_plan_errors(plans["errors"], primary=primary)
 
 
-def anonymize_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
+def anonymize_plans_payload(
+    plans_payload: dict[str, Any], roots: Iterable[str | Path] = (), *, primary: dict[str, Any] | None = None
+) -> dict[str, Any]:
     sanitized = copy.deepcopy(plans_payload)
     detector = local_path_detector(roots)
-    _redact_plan_errors(sanitized)
-    _redact_plan_errors(sanitized.get("plans"))
+    _redact_plan_errors(sanitized, primary)
+    _redact_plan_errors(sanitized.get("plans"), primary)
     queries = sanitized.get("queries")
     if not isinstance(queries, dict):
         return sanitized
@@ -991,8 +1003,10 @@ def is_unstructured_plan(entry: dict[str, Any]) -> bool:
     return entry.get("plan_format") == "text" or not isinstance(plan, dict) or not plan.get("logical_root")
 
 
-def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
-    sanitized = anonymize_plans_payload(plans_payload, roots)
+def public_plans_payload(
+    plans_payload: dict[str, Any], roots: Iterable[str | Path] = (), *, primary: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    sanitized = anonymize_plans_payload(plans_payload, roots, primary=primary)
     _withhold_raw_text_plans(sanitized)
     return sanitized
 

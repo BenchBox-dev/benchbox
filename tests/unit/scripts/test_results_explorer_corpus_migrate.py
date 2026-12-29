@@ -187,6 +187,7 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"errors": {"/Users/synthetic-user/private/data.csv": "failure"}}, "unsafe query ID"),
         ({"errors": {"Authorization: Bearer synthetic-example": "failure"}}, "unsafe query ID"),
         ({"errors": {"synthetic-private-column": "failure"}}, "unsafe query ID"),
+        ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
         ({"errors": {"192.0.2.1": "failure"}}, "unsafe query ID"),
         ({"queries": {"q1": {"plan": {"raw_explain_output": "synthetic diagnostic"}}}}, "public diagnostic check"),
         ({"queries": [], "errors": {"q1": "synthetic diagnostic"}}, "public diagnostic check"),
@@ -203,6 +204,47 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
         migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
     assert "synthetic" not in str(caught.value)
     assert {path: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
+        ({"metadata": {"/Users/synthetic-user/private/data.csv": 0}}, "public path check"),
+    ],
+)
+def test_unsafe_primary_refuses_migration_before_any_write(tmp_path: Path, write, extra, reason) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    bundle.write_bytes(canonical_json_bytes(json.loads(bundle.read_bytes()) | extra))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match=reason) as caught:
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert "synthetic" not in str(caught.value)
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+def test_plan_rewrite_requires_submission_manifest(tmp_path: Path, write: bool) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    manifest.unlink()
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="requires a submission manifest"):
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+def test_unknown_capture_reason_is_not_a_public_diagnostic(tmp_path: Path) -> None:
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    bundle, _, _ = _write_fixture(tmp_path)
+    data = json.loads(bundle.read_bytes())
+    data["queries"][0]["plan_capture_reason"] = "unknown column synthetic_private_column"
+    assert unanonymized_plans_findings(data, primary=data)
+    bundle.write_bytes(canonical_json_bytes(data))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert "plan_capture_reason" not in json.loads(bundle.read_bytes())["queries"][0]
 
 
 def test_migration_does_not_restore_private_diagnostic_scope(tmp_path: Path) -> None:

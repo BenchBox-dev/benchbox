@@ -819,7 +819,9 @@ class ExplorerPipeline:
                     detail.plans_published = False
                     for suffix in PUBLISHED_COMPANION_SUFFIXES:
                         try:
-                            public_companion = _public_companion_bytes(bundle_path, suffix, public_anonymizer)
+                            public_companion = _public_companion_bytes(
+                                bundle_path, suffix, public_anonymizer, public_bundle
+                            )
                         except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
                             raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
                         if public_companion is None:

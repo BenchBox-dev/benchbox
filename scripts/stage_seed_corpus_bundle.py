@@ -105,7 +105,7 @@ def anonymize_bundle(payload: dict[str, Any], manager: AnonymizationManager) -> 
     return anonymized
 
 
-def _anonymized_companion(path: Path, manager: AnonymizationManager) -> dict[str, Any]:
+def _anonymized_companion(path: Path, manager: AnonymizationManager, primary: dict[str, Any]) -> dict[str, Any]:
     payload: Any = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
         raise StagingError(f"{path.name} is not a JSON object")
@@ -114,9 +114,9 @@ def _anonymized_companion(path: Path, manager: AnonymizationManager) -> dict[str
     else:
         payload = manager.anonymize_result_payload(payload)
         if path.name.endswith(PLANS_SUFFIX):
-            payload = anonymize_plans_payload(payload)
+            payload = anonymize_plans_payload(payload, primary=primary)
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(payload)))]
-    findings += unanonymized_plans_findings(payload) + unanonymized_tuning_findings(payload)
+    findings += unanonymized_plans_findings(payload, primary=primary) + unanonymized_tuning_findings(payload)
     if findings:
         raise StagingError(f"{path.name}: " + "; ".join(findings))
     return payload
@@ -145,7 +145,7 @@ def stage_seed_bundle(result_file: Path, destination: Path, *, producer: str = D
     for suffix in (PLANS_SUFFIX, TUNING_SUFFIX):
         companion = Path(f"{stem}{suffix}")
         if companion.is_file():
-            staged[companion.name] = _anonymized_companion(companion, manager)
+            staged[companion.name] = _anonymized_companion(companion, manager, public)
 
     texts = {name: canonical_companion_text(name, content) for name, content in staged.items()}
     plans_name = f"{stem.name}{PLANS_SUFFIX}"

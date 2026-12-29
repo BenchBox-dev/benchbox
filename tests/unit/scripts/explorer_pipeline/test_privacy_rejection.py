@@ -65,6 +65,15 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
     assert error == {"query_id": "Q1", "reason": "parse_error", "error": "Plan capture failed; details withheld."}
     assert public["queries"][0]["plan_capture_error"] == error["error"]
 
+    plans = {"plans": {"errors": {"Q1": "private", "synthetic-private-column": "failure"}}}
+    bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
+    exported = _public_companion_bytes(bundle, ".plans.json", manager, public)
+    assert exported is not None
+    assert json.loads(exported)["plans"]["errors"] == [
+        {"query_id": "Q1", "error": error["error"]},
+        {"error": error["error"]},
+    ]
+
 
 def test_privacy_rejection_in_a_plans_companion_fails_the_build(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"

@@ -89,7 +89,7 @@ def test_legacy_plans_companion_is_sanitized_before_publication(tmp_path: Path) 
     assert payload["queries"]["Q1"]["plan_fingerprint"] == "f" * 16
     assert payload["queries"]["Q1"]["plan"]["plan_fingerprint"] == "f" * 16
     assert set(payload["queries"]) == {"Q1", "Q2"}
-    assert set(payload["errors"]) == {"Q3"}
+    assert payload["errors"] == [{"error": "Plan capture failed; details withheld."}]
     assert (source.parent / (source.stem + ".plans.json")).read_bytes() == original
 
 
@@ -148,7 +148,7 @@ def test_residual_leak_publishes_nothing_and_diagnostic_is_redacted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = _source(tmp_path, _plans_payload())
-    monkeypatch.setattr(publish_mod, "public_plans_payload", lambda payload, roots=(): payload)
+    monkeypatch.setattr(publish_mod, "public_plans_payload", lambda payload, roots=(), primary=None: payload)
     printed: list[str] = []
     monkeypatch.setattr(publish_mod.console, "print", lambda *a, **_k: printed.append(str(a[0])))
     target = tmp_path / "published"
@@ -194,17 +194,20 @@ def test_companion_errors_cannot_hide_behind_primary_query_rows() -> None:
 
     payload = {"queries": [], "errors": {"Q1": "private diagnostic"}}
     assert unanonymized_plans_findings(payload) == ["errors contains private plan capture diagnostics"]
-    assert unanonymized_plans_findings(payload, primary_result=True) == []
+    assert unanonymized_plans_findings(payload, primary=payload) == []
     assert unanonymized_plans_findings({"errors": {"192.0.2.1": "Plan capture failed; details withheld."}})
 
 
 def test_publication_withholds_unsafe_error_keys_without_losing_failures(tmp_path: Path) -> None:
     from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
 
-    errors = dict.fromkeys(["Q14a", "Authorization: Bearer synthetic-example", "private diagnostic"], PUBLIC_PLAN_ERROR)
+    errors = dict.fromkeys(
+        ["Q1", "Authorization: Bearer synthetic-example", "synthetic-private-column"], PUBLIC_PLAN_ERROR
+    )
     plans = {"queries": {}, "errors": errors, "capture_failures": 3}
-    assert unanonymized_plans_findings(plans)
     source = _source(tmp_path, plans)
+    primary = json.loads(source.read_bytes())
+    assert unanonymized_plans_findings(plans, primary=primary)
     target = tmp_path / "published"
 
     assert publish_bundle(source, target=str(target), label="local", quiet=True) is not None
@@ -212,7 +215,7 @@ def test_publication_withholds_unsafe_error_keys_without_losing_failures(tmp_pat
     published = json.loads((target / (source.stem + ".plans.json")).read_bytes())
     assert published["capture_failures"] == 3
     assert published["errors"] == [
-        {"query_id": "Q14a", "error": PUBLIC_PLAN_ERROR},
+        {"query_id": "Q1", "error": PUBLIC_PLAN_ERROR},
         {"error": PUBLIC_PLAN_ERROR},
         {"error": PUBLIC_PLAN_ERROR},
     ]
@@ -229,7 +232,7 @@ def test_errors_only_leak_is_redacted_before_publication(tmp_path: Path) -> None
 
     published = json.loads((target / (source.stem + ".plans.json")).read_text(encoding="utf-8"))
     assert "synthetic" not in json.dumps(published)
-    assert published["errors"]["Q3"] == "Plan capture failed; details withheld."
+    assert published["errors"] == [{"error": "Plan capture failed; details withheld."}]
     assert find_public_path_leaks(published) == []
 
 
@@ -380,7 +383,7 @@ def test_stream_keyed_plans_companion_with_unremovable_leak_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = _source(tmp_path, _keyed_plans_payload(), "power")
-    monkeypatch.setattr(publish_mod, "public_plans_payload", lambda payload, roots=(): payload)
+    monkeypatch.setattr(publish_mod, "public_plans_payload", lambda payload, roots=(), primary=None: payload)
     target = tmp_path / "published"
 
     assert publish_bundle(source, target=str(target), label="local", quiet=True) is None
