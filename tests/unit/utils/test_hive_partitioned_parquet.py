@@ -395,16 +395,44 @@ def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
     assert manifest(root) == recorded
 
 
+def test_partition_parent_cannot_redirect_an_inflight_replacement(tmp_path, monkeypatch):
+    import os
+
+    from benchbox.utils import organized_publication
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    place = organized_publication._place_staged_file
+    external = tmp_path / "external"
+    external.mkdir()
+    victim = None
+
+    def redirect(source, target, **kwargs):
+        nonlocal victim
+        if target.parent.parent == root / "orders" and victim is None:
+            victim = external / target.name
+            victim.write_bytes(b"mine")
+            target.parent.rename(tmp_path / "original")
+            if os.name != "nt":
+                target.parent.symlink_to(external, target_is_directory=True)
+        place(source, target, **kwargs)
+
+    monkeypatch.setattr(organized_publication, "_place_staged_file", redirect)
+    with pytest.raises((DatagenBackendError, PermissionError)):
+        generate(root, layout(compression="gzip"))
+    assert victim is not None and victim.read_bytes() == b"mine"
+
+
 def interrupt_publication_after_two_files(monkeypatch) -> None:
     from benchbox.utils import organized_publication
 
     place, placed = organized_publication._place_staged_file, []
 
-    def place_two_files(source, target):
+    def place_two_files(source, target, **kwargs):
         if len(placed) == 2:
             raise OSError("disk detached")
         placed.append(target)
-        place(source, target)
+        place(source, target, **kwargs)
 
     monkeypatch.setattr(organized_publication, "_place_staged_file", place_two_files)
 

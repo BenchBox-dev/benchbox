@@ -46,10 +46,10 @@ from tests.unit.utils.test_never_replaces_user_files import WRITERS
 root, writer, placed = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 place, done = organized_publication._place_staged_file, []
 
-def stop(source, target):
+def stop(source, target, **kwargs):
     if len(done) == placed:
         os._exit(9)
-    place(source, target)
+    place(source, target, **kwargs)
     done.append(target)
 
 organized_publication._place_staged_file = stop

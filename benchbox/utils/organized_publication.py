@@ -125,6 +125,45 @@ def _publication_parents(output_dir: Path, names: Iterable[str]) -> dict[Path, t
     return parents
 
 
+@contextmanager
+def _pin_parents(root: Path, relative: Path, parents: dict[Path, tuple[int, int] | Path]) -> Iterator[int | None]:
+    with ExitStack() as handles:
+        fd = None
+        if os.name != "nt":
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+            fd = os.open(root.resolve(), flags)
+            handles.callback(os.close, fd)
+        for parent in reversed(relative.parents):
+            if not parent.parts:
+                continue
+            directory = root / parent
+            _require_directory(directory, parents[parent])
+            if isinstance(parents[parent], Path):
+                try:
+                    os.mkdir(directory if fd is None else parent.name, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            if os.name == "nt":
+                from _winapi import CloseHandle, CreateFile
+
+                share_read_write = 3
+                open_existing = 3
+                open_directory = 0x02000000 | 0x00200000
+                handle = CreateFile(str(directory), 1, share_read_write, 0, open_existing, open_directory, 0)
+                handles.callback(CloseHandle, handle)
+            else:
+                fd = os.open(parent.name, flags, dir_fd=fd)
+                handles.callback(os.close, fd)
+                if not os.path.samestat(os.fstat(fd), directory.lstat()):
+                    raise _unowned_file_error(directory)
+            _require_directory(directory, parents[parent])
+            parents[parent] = _path_key(directory)
+        yield fd
+        for parent in relative.parents:
+            if parent.parts:
+                _require_directory(root / parent, parents[parent])
+
+
 def _place_files(
     staging: Path,
     output_dir: Path,
@@ -141,15 +180,12 @@ def _place_files(
     )
     try:
         for name in sorted(moves, key=lambda name: (name in companions, name)):
-            for parent in reversed(Path(name).parents):
-                if parent.parts:
-                    directory = output_dir / parent
-                    _require_directory(directory, parents[parent])
-                    if isinstance(parents[parent], Path):
-                        directory.mkdir(exist_ok=True)
-                        parents[parent] = _path_key(directory)
-                        _require_directory(directory, parents[parent])
-            _place_staged_file(moves[name], output_dir / name)
+            relative = Path(name)
+            if not relative.parent.parts:
+                _place_staged_file(moves[name], output_dir / relative)
+            else:
+                with _pin_parents(output_dir, relative, parents) as fd:
+                    _place_staged_file(moves[name], output_dir / relative, parent_fd=fd)
     finally:
         _record_placed_files(output_dir)
 
@@ -835,8 +871,8 @@ def remove_replaced_tables(
     forget_replaced_files(output_dir, manifest)
 
 
-def _place_staged_file(source: Path, target: Path) -> None:
-    os.replace(source, target)
+def _place_staged_file(source: Path, target: Path, *, parent_fd: int | None = None) -> None:
+    os.replace(source, target if parent_fd is None else target.name, dst_dir_fd=parent_fd)
 
 
 def publish_staged_tables(
@@ -1340,11 +1376,20 @@ def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
 
 def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | None = None) -> set[Path]:
     root = output_dir.resolve()
+    path = root / MANIFEST_FILENAME
     if manifest is None:
-        manifest = _read_json(root / MANIFEST_FILENAME)
-    listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
-    if any(part.casefold().startswith(".benchbox-retiring-") for path in listed for part in path.parts):
-        raise _unowned_file_error(root / MANIFEST_FILENAME)
+        if not path.exists() and not path.is_symlink():
+            return set()
+        manifest = _read_json(path)
+    if not isinstance(manifest.get("tables"), dict) or not manifest["tables"]:
+        raise _unowned_file_error(path)
+    listed = set()
+    for entry in file_entries(manifest, None):
+        listed.add(_listed_path(root, entry["path"]))
+        if (entry.get("metadata") or {}).get("directory_files") is not None:
+            listed.update(_listed_path(root, member) for member in recorded_entry_files(entry))
+    if not listed or any(part.casefold().startswith(".benchbox-retiring-") for item in listed for part in item.parts):
+        raise _unowned_file_error(path)
     return listed
 
 
@@ -1364,8 +1409,6 @@ def remove_superseded_tables(output_dir: Path) -> None:
                 return
             root = output_dir.resolve()
             listed = _require_unlisted_quarantines(root, manifest)
-            if not listed:
-                raise ValueError("the manifest does not list valid table paths")
             protected = {_path_key(root.joinpath(*path.parts[:4])) for path in listed}
             record = _read_generations(output_dir)
             for folder in candidates:

@@ -1225,7 +1225,7 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
 
 
 @pytest.mark.parametrize("receipt", [False, True])
-@pytest.mark.parametrize("relisted", [None, "member", "table", "incomplete"])
+@pytest.mark.parametrize("relisted", [None, "member", "inventory", "table", "incomplete"])
 def test_deferred_cleanup_recovers_its_own_interruption(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool, relisted: str | None
 ) -> None:
@@ -1283,18 +1283,28 @@ def test_deferred_cleanup_recovers_its_own_interruption(
         path = tmp_path / MANIFEST_FILENAME
         replacement = path.read_bytes()
         for listed in (saved, journal):
-            path.write_text(json.dumps({"tables": {"customer": [{"path": str(listed)}]}}))
+            metadata = {"directory_files": [listed.relative_to(folder).as_posix()]}
+            directory_entry = {"path": "customer", "is_directory": True, "metadata": metadata}
+            path.write_text(json.dumps({"tables": {"customer": [directory_entry]}}))
             with pytest.raises(DatagenBackendError):
                 publication.owned_table_paths(tmp_path, _manifest(tmp_path))
             with pytest.raises(DatagenBackendError), publication.converting_table(folder, "delta"):
                 pytest.fail("The current manifest refers to the interrupted move")
             assert saved.exists() and journal.exists()
+        path.write_bytes(b"{")
+        with pytest.raises(DatagenBackendError), publication.converting_table(folder, "delta"):
+            pytest.fail("Unreadable inventory must not authorize recovery")
+        assert saved.exists() and journal.exists()
         path.write_bytes(replacement)
     if relisted:
         path = tmp_path / MANIFEST_FILENAME
         replacement = path.read_bytes()
         if relisted == "member":
             manifest = {"tables": {"customer": [{"path": str(member)}]}}
+        elif relisted == "inventory":
+            metadata = {"directory_files": [member.relative_to(folder).as_posix()]}
+            member_record = {"path": "customer", "is_directory": True, "metadata": metadata}
+            manifest = {"tables": {"customer": {"formats": {"parquet": [member_record]}}}}
         else:
             manifest["tables"] = {"customer": manifest["tables"]["customer"]}
         path.write_text(json.dumps(manifest))
