@@ -231,14 +231,15 @@ def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exi
         lambda _: str(tmp_path / "output.txt"),
         _plan_capture_step(_load_workflow(), service)["run"],
     )
-    script = 'set -e\npython3() { "$TEST_PYTHON" "$@"; }\n' + step_script
+    script = 'set -e\nuv() { /bin/sh "$TEST_UV" "$@"; }\npython3() { "$TEST_PYTHON" "$@"; }\n' + step_script
 
     result = run_posix_shell(
         script,
         env={
-            **os.environ,
-            "PATH": str(shim.parent) + os.pathsep + os.environ["PATH"],
+            "PATH": "/usr/bin:/bin",
+            "TEST_UV": shim.as_posix(),
             "TEST_PYTHON": Path(sys.executable).as_posix(),
+            **{key: os.environ[key] for key in ("SYSTEMROOT", "TEMP", "TMP") if key in os.environ},
         },
         capture_output=True,
         text=True,
@@ -444,9 +445,9 @@ LOCK += '\n[[package]]\nname = "chdb-core"\nversion = "1.0.0"\n'
 LOCK += '\n[[package]]\nname = "chdb-core"\nversion = "2.0.0"\n'
 
 
-def _commit_changes(repo: Path, files: dict[str, str]) -> None:
+def _commit_changes(repo: Path, files: dict[str, str], project: str) -> None:
     base = {
-        "pyproject.toml": PYPROJECT,
+        "pyproject.toml": project,
         "uv.lock": LOCK,
         "benchbox/platforms/gizmosql.py": "a\n",
         "benchbox/platforms/hardcharger.py": "a\n",
@@ -473,12 +474,13 @@ def _selection(
     event: str = "pull_request",
     schedule: str = "",
     services: str = "",
+    project: str = PYPROJECT,
 ) -> dict[str, str]:
     skip_without_posix_shell()
     repo = tmp_path / "repo"
     repo.mkdir(parents=True)
     if files is not None:
-        _commit_changes(repo, files)
+        _commit_changes(repo, files, project)
     output = tmp_path / "output.txt"
     output.write_text("", encoding="utf-8")
     result = run_posix_shell(
@@ -565,6 +567,14 @@ def test_pull_request_selects_live_platforms_only_for_their_adapter_tests_or_pin
     tmp_path: Path, files: dict[str, str], expected: set[str]
 ) -> None:
     assert _running(_selection(tmp_path, files)) == expected
+
+
+def test_live_selection_tracks_transitive_chdb_dependencies_of_dev(tmp_path: Path) -> None:
+    include = '    {include-group = "embedded"},'
+    original = PYPROJECT.replace('    "chdb>=4.5.0",', include)
+    original += 'embedded = [{include-group = "chdb_local"}]\nchdb-local = ["chdb>=4.5.0"]\n'
+    changed = original.replace(include, "")
+    assert _running(_selection(tmp_path, {"pyproject.toml": changed}, project=original)) == {"clickhouse"}
 
 
 def test_scheduled_runs_split_daily_services_from_weekly_live_platforms(tmp_path: Path) -> None:
