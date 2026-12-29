@@ -53611,7 +53611,7 @@
         "query-plan-windows-selection-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Retain printed operations and fields in nested and cloud engine plans"
     },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
