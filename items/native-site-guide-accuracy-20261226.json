@@ -22,6 +22,15 @@
       "session": "b666214c8eae4093bcf4a67b18f70a3c",
       "source": "Owner choice dialogs on multipart generation, 2026-12-28 UTC.",
       "text": "Update BenchBox-dev/benchbox-site by PR to next after the corresponding code has merged; leave main, deployments and PR 340 alone."
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:14:22Z",
+      "session": "624ffc2b23294aeaaae6413a0aea32cc",
+      "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
+      "text": "Build all three file-splitting features first (native-part-zstd-20261228, native-part-generator-options-20261228, native-part-cli-formats-20261228), then finish the guide. The owner accepts that the guide may miss 0.6.1."
     }
   ],
   "description": "Problem: benchbox-site next (after #502/#505) omits four direct-Parquet benchmarks from docs/reference/cli/datagen.md, and docs/usage/organized-data-generation.md will be inaccurate once reuse drops SHA-256 checks (native-no-digest-reuse-and-single-evaluator-20261226), sorted Delta/Iceberg writes unsorted tables directly (native-open-table-atomic-publication-20261226), and PySpark/Polars/pandas Parquet support updates (#5396 and dataframe-loads-native-parquet-decimal-20261212).\nOutcome: one focused benchbox-site PR targeting next brings datagen.md, organized-data-generation.md, and data-organization-strategies.md into exact parity with BenchBox develop.\nDecision gates: (1) Verify every documented platform, format, CLI flag, and error message directly against BenchBox develop HEAD before opening the site PR. (2) Do not merge into main unless separately authorized; target next only.\nGuardrails: preflighted worktree of BenchBox-dev/benchbox-site under ~/Developer/worktrees/ from origin/next; human commit identity; site build/test checks green; no changes to published Explorer results; required CI and hosted review before merge.\n\n## Verification rubric\nPass: every statement is checked against merged BenchBox code or a command run on it. Fail: a page describes planned behaviour, or the hold on site pull request 340 is lifted.",
@@ -199,6 +208,14 @@
       "op": "update",
       "op_id": "a415107496924f468f4bd0f3a2bd28d6",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T16:14:22Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d69e7f910dfd4ffeac619ac475f2bb97",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
 }
