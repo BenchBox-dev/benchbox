@@ -46,6 +46,16 @@
       "text": "Carry the resolved changes to a clean branch from current develop, reconcile the seven overlapping files, retest and land it. Leave the original merge intact."
     }
   ],
+  "deferrals": [
+    {
+      "created_at": "2026-12-29T18:11:36Z",
+      "from_item": "direct-load-calls-replace-user-tables-20261226",
+      "id": 1,
+      "reason": "Separate from table ownership; needs a change to how execute_query handles statements without rows. Shown with the real redshift_connector cursor code, not a live cluster.",
+      "resolution": "open",
+      "summary": "Primitives setup cannot run on Redshift: execute_query fetches rows after DDL, so the first CREATE TABLE is reported as failed. Same before #5564."
+    }
+  ],
   "description": "Python code can call the loading steps by hand, without run_benchmark. Those calls do not pass the check that protects a user's tables in a server or local database. Reproduced with fakes and real DuckDB on 2026-12-26; develop behaves the same.\n\n1. adapter.create_connection() then adapter.create_schema(benchmark, connection) replaces an unmarked user table such as orders on Trino, Redshift and Firebolt Core. PostgreSQL and StarRocks stop with an error. Databend was not settled.\n2. load_data(connection) on Transaction Primitives and Write Primitives replaces a user's txn_orders or update_ops_orders on real DuckDB.\n3. The PostgreSQL helper in benchbox/core/tpchavoc/equivalence.py drops the eight TPC-H tables in the configured database on purpose.\n\nThe command line, the MCP server, run_benchmark and open_loaded_database are protected.\n\n## Verification rubric\nPass: each call stops and names the table, and interrupted BenchBox setups rebuild. Fail: ownership is guessed from a table name.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -275,6 +285,14 @@
       "op": "update",
       "op_id": "f9fbf0615878e272b4be3ae5f895c155",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T18:11:36Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "970047f9be024e2ab95f581c9def63cb",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
