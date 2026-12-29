@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Two plans that differ only in projected columns are reported as different, or the comparison is refused as incomplete (test).",
+    "Identical plans still compare as identical."
+  ],
+  "description": "The ClickHouse plan parser records only that an Actions section exists, not what it computes (query_plans/parsers/clickhouse.py), so two plans that project different columns compare as identical. Checked with hand-written plan text on PR 5520; same code on develop at 0d8d65568. PRs 5551 and 5552 change nearby plan comparison code: check them first.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5520"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:59:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "5bae32dd14f24656ad2d9980a1ad2c95",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    }
+  ]
+}

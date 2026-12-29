@@ -32640,6 +32640,13 @@
       "status": "done",
       "title": "ClickHouse: never emit a PRIMARY KEY that is not a prefix of the tuned sort key; validator rejects it"
     },
+    "clickhouse-plan-compare-ignores-projections-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "ClickHouse: plans with different projected columns compare as identical"
+    },
     "clickhouse-primary-key-order-evidence-20261017": {
       "claim": null,
       "needs": [],
