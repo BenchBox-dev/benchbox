@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "PostgreSQL, pg_duckdb, TimescaleDB, Doris and SingleStore now generate database names from the benchmark being run. Benchmarks that share TPC-H input files no longer collide with each other's staging tables. The first run may load a separate database. Existing databases and explicit database settings are unchanged."
+      "text": "PostgreSQL, pg_duckdb, TimescaleDB, Doris, SingleStore and StarRocks now generate database names from the benchmark being run. Benchmarks that share TPC-H input files no longer collide with each other's staging tables. The first run may load a separate database. Existing databases and explicit database settings are unchanged."
     }
   ]
 }
