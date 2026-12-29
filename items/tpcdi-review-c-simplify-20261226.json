@@ -5,12 +5,13 @@
     "An incremental phase refuses to start without the completion record of the previous batch, in SQL and DataFrame modes.",
     "A failed DataFrame start restores the environment and closes what it opened.",
     "Named-parameter binding exists once, and the Doris replication setting goes through a registered DDL rule.",
-    "Production lines go down overall."
+    "Production lines go down overall.",
+    "DataFusion TPC-DI publication resolves the active catalog and schema rather than assuming the default catalog and public schema. A non-default catalog/schema fixture proves successful publication, preservation of declared table definitions, and rollback after an injected post-swap failure. The previous reader-visible state is restored, unrelated schemas remain unchanged, and the caller-owned connection remains usable. Existing default-catalog behavior remains covered."
   ],
   "acceptance_met": [
     "Named-parameter binding exists once, and the Doris replication setting goes through a registered DDL rule."
   ],
-  "context": "Merged #5423 (24025d8339). One named-parameter binder with explicit escaping policies; Doris staging and CTAS now honor the configured replication through the registered DDL rule. Hosted review, both engine checks, all 18 SF3 comparisons and release acceptance passed. Other profile and shared DataFrame changes remain separate.\n\nLocal preparation only during the release pause: cf7f12076f (#5422) matches all 19 existing profiles, 69 tests passed. e95c006cde on the LakeSail parent removes duplicated hooks, checks the previous PCR, restores failed startup, and includes the declared schema in both families. 207 tests passed. Neither is a landed change. Combined source must generate and qualify every current digest; do not reuse intermediate catalogs.\n\nTimed joint Dask candidate b3ddb9b7a8 atop 9e222a236a, not landed. 64 focused tests passed serially: joint materialization, Decimal/NULL, timing, PySpark Arrow, pandas-family, cash/watches, four-engine canonical parity and failure cases. Needs final exact-money integration and hosted evidence.\n\nDecision 1: depend on qualified LakeSail DF, not its published score. Keep the original engine item open through the final campaign.",
+  "context": "Merged #5423 (24025d8339). One named-parameter binder with explicit escaping policies; Doris staging and CTAS now honor the configured replication through the registered DDL rule. Hosted review, both engine checks, all 18 SF3 comparisons and release acceptance passed. Other profile and shared DataFrame changes remain separate.\n\nLocal preparation only during the release pause: cf7f12076f (#5422) matches all 19 existing profiles, 69 tests passed. e95c006cde on the LakeSail parent removes duplicated hooks, checks the previous PCR, restores failed startup, and includes the declared schema in both families. 207 tests passed. Neither is a landed change. Combined source must generate and qualify every current digest; do not reuse intermediate catalogs.\n\nTimed joint Dask candidate b3ddb9b7a8 atop 9e222a236a, not landed. 64 focused tests passed serially: joint materialization, Decimal/NULL, timing, PySpark Arrow, pandas-family, cash/watches, four-engine canonical parity and failure cases. Needs final exact-money integration and hosted evidence.\n\nDecision 1: depend on qualified LakeSail DF, not its published score. Keep the original engine item open through the final campaign.\n\nPublication correctness identified by execution-architecture-20261228. Coordinate with #5506's DataFusion session changes and Group B visibility evidence. This is separate from audit-only settings and audit-session isolation.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -23,6 +24,9 @@
     }
   ],
   "description": "Fix group C of the outside review at e7ca1d287d, landed close together so the DataFrame digests are accepted once.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5506"
+  ],
   "sessions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -71,6 +75,14 @@
       "op": "update",
       "op_id": "494a19b51ebf44fdab352cad2c2bedb8",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:23:49Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000101",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
 }
