@@ -4273,14 +4273,20 @@ def unanonymized_tuning_findings(data: Any) -> list[str]:
 
 
 def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]:
-    if not isinstance(node, dict):
+    if node is None:
         return []
+    if not isinstance(node, dict):
+        return [f"{where} contains an invalid plan operator"]
     findings: list[str] = []
     physical = node.get("physical_operator")
-    if isinstance(physical, dict) and physical.get("platform_metadata"):
+    if physical is not None and not isinstance(physical, dict):
+        findings.append(f"{where} contains an invalid physical operator")
+    elif isinstance(physical, dict) and physical.get("platform_metadata"):
         findings.append(f"{where} exposes unanonymized operator platform_metadata")
     children = node.get("children")
-    if isinstance(children, list):
+    if children is not None and not isinstance(children, list):
+        findings.append(f"{where} contains invalid operator children")
+    elif isinstance(children, list):
         for child in children:
             findings.extend(_unanonymized_operator_metadata_findings(child, where))
     return findings
@@ -4390,7 +4396,7 @@ def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dic
     if payload is not primary:
         if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
             return [f"{prefix}errors contains private plan capture diagnostics"]
-        if isinstance(queries, list):
+        if queries is not None and not isinstance(queries, dict):
             return [f"{prefix}plan queries must be an object"]
     return []
 
@@ -4421,7 +4427,9 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
     findings = _plan_diagnostic_findings(data, "", primary)
     query_sources = [data.get("queries")]
     plans = data.get("plans")
-    if isinstance(plans, dict):
+    if plans is not None and not isinstance(plans, dict):
+        findings.append("plans must be an object")
+    elif isinstance(plans, dict):
         findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
     for queries in query_sources:
@@ -4434,6 +4442,8 @@ def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = N
             plan = entry.get("plan")
             findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
             if not isinstance(plan, dict):
+                if plan is not None and not isinstance(plan, str):
+                    findings.append("plans.queries contains an invalid plan value")
                 continue
             if plan.get("raw_explain_output") is not None:
                 findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")

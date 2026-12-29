@@ -192,6 +192,9 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
         ({"queries": {"q1": {"plan": {"raw_explain_output": "synthetic diagnostic"}}}}, "public diagnostic check"),
         ({"queries": {"q1": "private diagnostic"}}, "public diagnostic check"),
         ({"queries": {"q1": ["private diagnostic"]}}, "public diagnostic check"),
+        ({"queries": "private diagnostic"}, "public diagnostic check"),
+        ({"queries": {"q1": {"plan": ["private diagnostic"]}}}, "public diagnostic check"),
+        ({"queries": {"q1": {"plan": {"logical_root": "private diagnostic"}}}}, "public diagnostic check"),
         ({"queries": [], "errors": {"q1": "synthetic diagnostic"}}, "public diagnostic check"),
         ([{"error": "unknown column synthetic-example"}], "expected a plan companion object"),
         ({"timings": {"/Users/synthetic-user/private/data.csv": 1}}, "public path check"),
@@ -213,6 +216,8 @@ def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path
     ("extra", "reason"),
     [
         ({"plans": {"errors": {"synthetic-private-column": "failure"}}}, "unsafe query ID"),
+        ({"plans": {"queries": "private diagnostic"}}, "public diagnostic check"),
+        ({"plans": {"queries": {"q1": {"plan": ["private diagnostic"]}}}}, "public diagnostic check"),
         ({"metadata": {"/Users/synthetic-user/private/data.csv": 0}}, "public path check"),
     ],
 )
@@ -324,6 +329,40 @@ def test_malformed_applied_records_never_reach_the_archive(tmp_path: Path, malfo
         migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
     assert "private_customer_catalog" not in str(caught.value)
     assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize("receipt", ["private_customer_catalog", {"observed": ["private_customer_catalog"]}])
+def test_inline_applied_receipts_use_the_same_shape_checks(tmp_path: Path, write, receipt) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    data = json.loads(bundle.read_bytes())
+    data["platform"]["tuning"] = {"applied": {"receipt": receipt}}
+    bundle.write_bytes(canonical_json_bytes(data))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="expected") as caught:
+        migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
+    assert "private_customer_catalog" not in str(caught.value)
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize("role", ["primary", "plans", "manifest"])
+def test_migration_does_not_follow_or_replace_json_links(tmp_path: Path, role, write) -> None:
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    bundle, _, manifest = _write_fixture(archive)
+    link = {"primary": bundle, "plans": bundle.with_suffix(".plans.json"), "manifest": manifest}[role]
+    target = tmp_path / "external.json"
+    target.write_bytes(link.read_bytes() if link.is_file() else b'{"errors":{"q1":"private"}}')
+    original = target.read_bytes()
+    link.unlink(missing_ok=True)
+    link.symlink_to(target)
+    before = {path: path.read_bytes() for path in archive.glob("*.json")}
+    with pytest.raises(ValueError, match="non-symlink"):
+        migrate(bundles_dir=archive, write=write, manifest_path=archive / "migration.manifest.json")
+    assert link.is_symlink() and link.resolve() == target
+    assert target.read_bytes() == original
+    assert {path: path.read_bytes() for path in archive.glob("*.json")} == before
 
 
 def test_ambiguous_companions_are_not_migrated(tmp_path: Path) -> None:

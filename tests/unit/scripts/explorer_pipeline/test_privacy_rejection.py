@@ -82,12 +82,28 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
         {"plan": {"raw_explain_output": "private synthetic diagnostic"}},
         "private synthetic diagnostic",
         ["private synthetic diagnostic"],
+        {"plan": ["private synthetic diagnostic"]},
+        {"plan": {"logical_root": {"children": ["private synthetic diagnostic"]}}},
     ],
 )
 def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool, entry) -> None:
     data_dir = tmp_path / "data"
     bundle = _write_bundle(data_dir / "bundles", "clean.json")
     plans = {"queries": {"Q1": entry}}
+    if inline:
+        bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
+    else:
+        bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
+    with pytest.raises(PrivacyRejectionError, match="diagnostic check") as caught:
+        ExplorerPipeline().run(data_dir, tmp_path / "out")
+    assert "private synthetic" not in str(caught.value)
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_explorer_rejects_diagnostic_instead_of_a_plan_query_map(tmp_path: Path, inline: bool) -> None:
+    data_dir = tmp_path / "data"
+    bundle = _write_bundle(data_dir / "bundles", "clean.json")
+    plans = {"queries": "private synthetic diagnostic"}
     if inline:
         bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
     else:

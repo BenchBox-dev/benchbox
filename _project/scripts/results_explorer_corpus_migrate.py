@@ -99,7 +99,16 @@ def _check_public_result(path: Path, original: dict[str, Any], public: dict[str,
         raise ValueError(f"result failed the public diagnostic check: {path.name}")
 
 
-def _require_applied_structure(applied: dict[str, Any]) -> None:
+def _require_inline_applied_structure(data: dict[str, Any]) -> None:
+    platform = data.get("platform")
+    tuning = platform.get("tuning") if isinstance(platform, dict) else None
+    if isinstance(tuning, dict) and tuning.get("applied") is not None:
+        _require_applied_structure(tuning["applied"])
+
+
+def _require_applied_structure(applied: Any) -> None:
+    if not isinstance(applied, dict):
+        raise ValueError("expected an applied tuning object")
     receipt = applied.get("receipt")
     if receipt is not None and not isinstance(receipt, dict):
         raise ValueError("expected an applied receipt object")
@@ -141,8 +150,10 @@ def _bundle_files(directory: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
     for path in directory.iterdir():
         name = path.name.lower()
-        if not name.endswith(".json") or not path.is_file():
+        if not name.endswith(".json"):
             continue
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"expected a regular non-symlink JSON file: {path.name}")
         if name in files:
             raise ValueError("ambiguous case-insensitive bundle filenames")
         files[name] = path
@@ -227,6 +238,8 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
     pending_writes: list[tuple[Path, bytes]] = []
     directories: dict[Path, dict[str, Path]] = {}
 
+    if bundles_dir.is_symlink() or manifest_path.is_symlink():
+        raise ValueError("expected non-symlink archive and migration manifest paths")
     for bundle_path in discover_bundles(bundles_dir):
         if bundle_path.parent not in directories:
             directories[bundle_path.parent] = _bundle_files(bundle_path.parent)
@@ -234,6 +247,7 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         data, raw = _load_json(bundle_path)
         if not isinstance(data, dict):
             raise ValueError(f"primary bundle must be an object: {bundle_path}")
+        _require_inline_applied_structure(data)
         public_data = manager.anonymize_result_payload(data)
         if _semantic_signature(data) != _semantic_signature(public_data):
             raise ValueError(f"semantic fields changed during privacy migration: {bundle_path}")
