@@ -54,6 +54,15 @@
       "session": "72e173e3b8fb48deb73d82c269773b35",
       "source": "Owner choice dialog, Codex probe readiness, 2026-12-29",
       "text": "Yes, all three are confirmed. Run the probe. (Policy: tag:review-ci reaches only the review gateway on TCP 4000, with tests denying port 22 and other machines. Key: reusable, ephemeral, pre-approved, tagged tag:review-ci. Codex: install script saved.)"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T21:42:42Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, Codex VPN integration",
+      "text": "Use Codex’s built-in VPN. Owner configures it in the private environment; adapt BenchBox to support it, keeping Claude unchanged. Preserve TCP 4000-only policy."
     }
   ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
@@ -169,6 +178,14 @@
       "op": "decide",
       "op_id": "821eee15ea51af94be245182df480d9d",
       "session_id": "72e173e3b8fb48deb73d82c269773b35"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:42:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "360d6c5ad97184cb0e75e5cbb0d2b058",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
