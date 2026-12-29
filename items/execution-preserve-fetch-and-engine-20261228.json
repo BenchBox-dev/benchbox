@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "QueryResultInput.__init__ and QueryResultInput.from_execution preserve fetch_mode and execution_engine without breaking existing positional or keyword callers.",
+    "DuckDB CLI JSON exports in rows, arrow, and mixed modes retain per-query fetch_mode and run.fetch_mode through export and reload, and comparison mode checks reject incompatible rows-vs-arrow bundles.",
+    "Polars ordinary and profiled runs preserve per-query execution_engine through normalization and export.",
+    "Existing legacy reader behavior for historical bundles without fetch_mode remains unchanged and no historical bundles are rewritten."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/core/results/query_normalizer.py:65-153 omits fetch_mode and execution_engine; result_factory.py:195-196 normalizes every query through QueryResultInput, causing schema.py:382-384 and 629-633 to omit run.fetch_mode and comparison_modes.py:39-53 to fall back to rows. 93 retained DataFusion bundles lack run.fetch_mode; do not rewrite historical bundles or infer their engine.",
+  "description": "Preserve fetch_mode and execution_engine through QueryResultInput normalization so exported JSON results retain fetch-mode comparability metadata and comparison guards reject incompatible rows-versus-Arrow runs.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:57:13Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000001",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
