@@ -6,6 +6,7 @@ import os
 import shutil
 import tempfile
 import time
+from itertools import islice
 from pathlib import Path
 
 import pytest
@@ -40,7 +41,7 @@ def _write_mock_tpch_data(directory: Path) -> None:
     with open(orders_path, "w", encoding="utf-8") as f:
         for order_key in range(1, 30_001):
             row = (
-                f"{order_key}|{order_key}|O|{1000.0 + order_key:.2f}|1995-01-01|"
+                f"{order_key}|{order_key}|O|{1000 + order_key}.00|1995-01-01|"
                 f"1-URGENT|Clerk#000000001|0|sample order {order_key}|\n"
             )
             f.write(row)
@@ -81,13 +82,12 @@ def mock_tpch_generator(shared_tpch_seed_dir: Path, monkeypatch: pytest.MonkeyPa
             source = shared_tpch_seed_dir / filename
             target = output_dir / filename
             if filename == "orders.tbl":
-                from itertools import islice
-
                 with source.open("rb") as rows, target.open("wb") as output:
                     output.writelines(islice(rows, self._expected_row_count("orders")))
             else:
                 shutil.copy2(source, target)
             table_paths[filename.removesuffix(".tbl")] = target
+        self._write_manifest(output_dir, table_paths)
         return table_paths
 
     monkeypatch.setattr(TPCHDataGenerator, "generate", _mock_generate)
@@ -246,34 +246,26 @@ class TestScaleFactorValidation:
 
             assert test_file.stat().st_mtime == frozen_mtime
 
-    def test_files_regenerated_when_scale_factor_changes(self):
+    def test_files_regenerated_when_scale_factor_changes(self, tmp_path: Path):
+        metadata = tmp_path / "write_primitives_auxiliary" / ".bulk_load_metadata.json"
+        for scale, expected_orders in ((0.01, 15_000), (0.02, 30_000)):
+            generator = WritePrimitivesDataGenerator(scale_factor=scale, output_dir=tmp_path, verbose=False)
+            tables = generator.generate()
+            assert json.loads(metadata.read_bytes())["scale_factor"] == scale
+            with tables["orders_stage"].open("rb") as orders:
+                assert sum(1 for _ in orders) == expected_orders
+            assert generator.check_bulk_load_files_exist()
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_dir = Path(tmpdir)
+    def test_scale_change_cannot_reclaim_staging_files_after_independent_tpch_publication(self, tmp_path: Path):
+        first = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+        stage = first.generate()["orders_stage"]
+        original = stage.read_bytes()
+        TPCHDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True).generate()
 
-            tpch_gen1 = TPCHDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            tpch_gen1.generate()
-
-            gen1 = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            gen1.generate()
-
-            metadata_file = output_dir / "write_primitives_auxiliary" / ".bulk_load_metadata.json"
-            assert metadata_file.exists()
-            with open(metadata_file, encoding="utf-8") as f:
-                metadata = json.load(f)
-            assert metadata["scale_factor"] == 0.01
-
-            tpch_gen2 = TPCHDataGenerator(
-                scale_factor=0.02, output_dir=output_dir, verbose=False, force_regenerate=True
-            )
-            tpch_gen2.generate()
-
-            gen2 = WritePrimitivesDataGenerator(scale_factor=0.02, output_dir=output_dir, verbose=False)
-            gen2.generate()
-
-            with open(metadata_file, encoding="utf-8") as f:
-                metadata = json.load(f)
-            assert metadata["scale_factor"] == 0.02
+        second = WritePrimitivesDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True)
+        with pytest.raises(DatagenBackendError, match=r"orders_stage\.tbl: .*manifest does not list it"):
+            second.generate()
+        assert stage.read_bytes() == original
 
     def test_metadata_file_written_correctly(self):
 
