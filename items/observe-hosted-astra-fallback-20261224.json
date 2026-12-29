@@ -6,6 +6,13 @@
     "Compare Claude and Astra on known defects and clean changes: defects found and missed, false findings, completion, retries, time and cost. Tell the owner if Astra missed a real defect.",
     "Record what this does not prove about hosted runs."
   ],
+  "acceptance_met": [
+    "Injected failures only: do not exhaust real quota, change the chains, or touch the live gateway.",
+    "With the pinned omp 19.8.9 and hosted settings, record the answering model from the captured stream for: Claude refused for quota (Astra answers); Claude and Astra refused (Sol answers); every provider refused (no verdict, never a pass); Claude available again (Claude answers).",
+    "A quota block that ends while the backup is reviewing does not discard the backup verdict. Show the same case failing on 0.3.14.",
+    "Compare Claude and Astra on known defects and clean changes: defects found and missed, false findings, completion, retries, time and cost. Tell the owner if Astra missed a real defect.",
+    "Record what this does not prove about hosted runs."
+  ],
   "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
   "decisions": [
     {
@@ -54,6 +61,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dece11e3d3034142bca665ca0dc0328c",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T14:09:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "db7c0ccb6cd742b9876a130bbfa5d161",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
     }
   ]
