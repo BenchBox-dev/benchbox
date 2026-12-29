@@ -70588,7 +70588,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "TPC-DI on PySpark SQL: a reader failed with \"Block rdd does not exist\" during a publication"
     },
     "tpcdi-pyspark-remote-master-ntz-20261225": {
