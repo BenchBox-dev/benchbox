@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "AthenaAdapter.execute_query and SnowparkConnectAdapter.execute_query return dictionaries that pass strict QueryExecution normalization in _create_standard_execution_phase without weakening LEGACY_QUERY_FIELDS validation.",
+    "Athena retains nested resource_usage evidence (bytes scanned and execution ID) without emitting unregistered top-level legacy keys.",
+    "SnowparkConnectAdapter executes row-count validation when validate_row_count is enabled rather than recording an unused validation_enabled flag.",
+    "FabricWarehouseAdapter.execute_query accepts benchmark_type, scale_factor, and validate_row_count and executes through _execute_single_query without raising TypeError."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/platforms/athena.py:1191-1193 writes unregistered data_scanned_bytes and query_execution_id; snowpark_connect.py:315,349-351 writes unregistered benchmark_type, scale_factor, and validation_enabled while skipping QueryValidator; fabric_warehouse.py:457-464 omits benchmark_type, scale_factor, and validate_row_count from its signature.",
+  "description": "Fix adapter result-contract and signature failures on Athena, Snowpark Connect, and Fabric Warehouse so their query results pass strict QueryExecution normalization and row-count validation.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:57:22Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000003",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
