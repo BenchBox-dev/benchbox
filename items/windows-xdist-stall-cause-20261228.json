@@ -5,7 +5,7 @@
     "Run the affected Windows selection without filtering, check CI and record PR, review and merge evidence. No repeated full dispatches just to induce a failure."
   ],
   "blocked_reason": "The instrumented full selection passed. Await a failing instrumented job with worker evidence; do not speculate or change unrelated code.",
-  "context": "Post-#5512 check through job 162162745858: 63 nonempty instrumented Windows PR jobs (52 successes, 6 failures, 5 early cancellations), no Still running reports or repeat 45-minute stall. Same branch job 161806892801 passed 9,114, skipped 26. Distinct job 162142982341 (run 52416704731) shows a psutil 7.2.2 open_files access violation at result_capture.py:373; xdist replaced the worker and finished in 135 s. This is not evidence of the stalled node. Keep blocked until instrumented recurrence, no induced rerun.",
+  "context": "Post-#5512 check through job 162162745858: 63 nonempty instrumented Windows PR jobs (52 successes, 6 failures, 5 early cancellations), no Still running reports or repeat 45-minute stall. Same branch job 161806892801 passed 9,114, skipped 26. Distinct job 162142982341 (run 52416704731) shows a psutil 7.2.2 open_files access violation at result_capture.py:373; xdist replaced the worker and finished in 135 s. This is not evidence of the stalled node. Keep blocked until instrumented recurrence, no induced rerun.\n\nRecurred 2026-12-29 on PR #5552 at 414937e37d: CI run 52624161405, job 162874953485 (windows-tests, py3.12, runner GitHub Actions 1000527813). Tests reached 97% at 23:06:30 UTC, then printed nothing until the 45-minute job limit at 23:47. The 120 s per-test timeout did not fire, and no JUnit file was written, so the stalled test is unknown. Two python processes were still alive at cleanup (pids 9760 and 6712). Versions: pytest-xdist 3.8.0, pytest-timeout 2.4.0, timeout method thread.",
   "description": "No reproducible failure remains after the integrated Windows run. Do not claim a root cause. Prior jobs 161552076815 and 161574121841 timed out at 95%, without a traceback. Controller monitoring merged in #5512. On the next recurrence, retain the redacted node name and worker evidence, distinguish native lock contention from child processes and teardown, and address the proved cause only.",
   "links": [
     "query-plan-windows-selection-20261228",
@@ -35,6 +35,14 @@
       "op": "update",
       "op_id": "62d3dd0c9c40d1ff19a297f36c47eafb",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T23:51:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e98f5bdd07f9429c85c10666cb8cf77a",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
 }
