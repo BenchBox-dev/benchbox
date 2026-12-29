@@ -207,7 +207,7 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
         _restore_moves(directory)
 
 
-def _restore_moves(directory: Path) -> None:
+def _restore_moves(directory: Path, authorized: Mapping[str, str] | None = None) -> None:
     for retired in directory.glob(".benchbox-retiring-*"):
         if retired.is_symlink() or not retired.is_dir():
             continue
@@ -215,6 +215,10 @@ def _restore_moves(directory: Path) -> None:
         move = _read_json(journal)
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
+            continue
+        if authorized is not None and (
+            move.get("replacement") is not None or authorized.get(name) != move["original"][-1]
+        ):
             continue
         target = directory / name
         saved = retired / "member"
@@ -267,7 +271,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
             yield work, written
             if record.is_symlink() or (_stamp(record) if record.is_file() else None) != receipt:
                 raise _unowned_file_error(record)
-            _publish_conversion(directory, table_format, work, files, stamps, written, receipt)
+            _publish_conversion(directory, table_format, work, files, stamps, written, receipt, locks)
 
 
 def _identity(path: Path) -> tuple[int, int | str, int, int, int]:
@@ -292,13 +296,14 @@ def _publish_conversion(
     stamps: Mapping[str, _Stamp],
     written: set[str],
     receipt: _Stamp | None,
+    locks: ExitStack,
 ) -> None:
     pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
     record = directory / _CONVERSION_RECORDS[table_format]
     if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
         raise _unowned_file_error(directory / "metadata.ducklake.wal")
     outputs = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
-    staged_files = {name: _stamp(path) for name, path in outputs.items()}
+    staged_files = {name: _stage_stamp(path, locks) for name, path in outputs.items()}
     incoming = {name: stamp[-1] for name, stamp in staged_files.items()}
     for name in outputs:
         target = directory / name
@@ -311,7 +316,7 @@ def _publish_conversion(
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
     if not directory.exists():
-        staged_files[record.name] = _stamp(publish_json(work / record.name, document))
+        staged_files[record.name] = _stage_stamp(publish_json(work / record.name, document), locks)
         work.rename(directory)
         _check_snapshot(directory, staged_files)
         written.update(incoming)
@@ -319,18 +324,16 @@ def _publish_conversion(
         return
     previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
 
+    installed: dict[str, _Stamp] = {}
+
     def publish_receipt(name: str, payload: dict[str, Any]) -> None:
         nonlocal receipt
         source = publish_json(work.parent / name, payload)
-        staged = _stamp(source)
-        if receipt is None:
-            _install_member(source, record)
-        else:
-            _retire_members(directory, {record.name: receipt}, replacement=(source, staged))
-        receipt = _verify_installed(source, record, staged)
+        staged = _stage_stamp(source, locks)
+        receipt = _publish_member(directory, record.name, source, staged, receipt)
+        installed[record.name] = receipt
 
     publish_receipt("pending.json", {**document, "previous": previous} if previous else document)
-    installed: dict[str, _Stamp] = {}
     for name in sorted(outputs, key=lambda n: n == pointer or n.startswith("_delta_log/")):
         if name == pointer or name.startswith("_delta_log/"):
             _check_snapshot(directory, installed)
@@ -339,11 +342,7 @@ def _publish_conversion(
             installed[name] = stamps[name]
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
-        if name in files:
-            _retire_members(directory, {name: stamps[name]}, replacement=(outputs[name], staged_files[name]))
-        else:
-            _install_member(outputs[name], target)
-        installed[name] = _verify_installed(outputs[name], target, staged_files[name])
+        installed[name] = _publish_member(directory, name, outputs[name], staged_files[name], stamps.get(name))
     _check_snapshot(directory, installed)
     if table_format == "delta":
         if previous:
@@ -358,24 +357,47 @@ def _publish_conversion(
     written.add(record.name)
 
 
+def _stage_stamp(path: Path, locks: ExitStack) -> _Stamp:
+    if os.name == "nt":
+        from _winapi import CloseHandle, CreateFile
+
+        share_read_delete = 5
+        open_existing = 3
+        handle = CreateFile(str(path), 0, share_read_delete, 0, open_existing, 0, 0)
+        locks.callback(CloseHandle, handle)
+    return _stamp(path)
+
+
 def _check_snapshot(directory: Path, members: Mapping[str, _Stamp]) -> None:
     for name, stamp in members.items():
         path = directory / name
-        if not _unchanged(path, stamp) or (os.name == "nt" and file_sha256(path) != stamp[-1]):
+        if not _unchanged(path, stamp):
             raise _unowned_file_error(path)
 
 
-def _verify_installed(source: Path, target: Path, staged: _Stamp) -> _Stamp:
-    if target.is_symlink() or not target.is_file() or not source.samefile(target):
-        raise _unowned_file_error(target)
-    installed = _identity(target)
-    if installed[:4] != staged[:4] or (os.name == "nt" and file_sha256(target) != staged[-1]):
-        raise _unowned_file_error(target)
-    return (*installed, staged[-1])
+def _publish_member(directory: Path, name: str, source: Path, staged: _Stamp, prior: _Stamp | None) -> _Stamp:
+    target = directory / name
+    if prior is None:
+        return _link_verified(source, target, staged)
+    installation: dict[str, _Stamp] = {}
+    _retire_members(directory, {name: prior}, replacement=(source, staged, installation))
+    return installation[name]
 
 
-def _install_member(source: Path, target: Path, *, directory_fd: int | None = None) -> None:
+def _link_verified(source: Path, target: Path, staged: _Stamp, *, directory_fd: int | None = None) -> _Stamp:
+    if not _unchanged(source, staged):
+        raise _unowned_file_error(source)
+    linked = _install_member(source, target if directory_fd is None else Path(target.name), directory_fd=directory_fd)
+    if not linked or linked[:4] != staged[:4] or not _unchanged(target, (*linked, staged[-1])):
+        raise _unowned_file_error(target)
+    return (*linked, staged[-1])
+
+
+def _install_member(
+    source: Path, target: Path, *, directory_fd: int | None = None
+) -> tuple[int, int | str, int, int, int]:
     os.link(source, target, dst_dir_fd=directory_fd, follow_symlinks=False)
+    return _identity(source)
 
 
 def _remove_stale_conversion_files(
@@ -852,13 +874,12 @@ def hold_external_generations(owner: Any, tables: Mapping[str, Any]) -> None:
         for folder in (path, *path.parents):
             if not folder.is_dir():
                 continue
-            if _external_table_root(folder):
-                folders[folder] = folder.parent
-                if _interrupted(folder) or any((folder / name).is_file() for name in _OPEN_TABLE_RECEIPTS):
-                    break
+            if not _external_table_root(folder):
+                continue
             if len(folder.parts) >= 5 and _is_generation_name(Path(*folder.parts[-4:]).as_posix()):
                 folders[folder] = folder.parents[3]
-                break
+            else:
+                folders[folder] = folder.parent
     if folders:
         leases = GenerationLeases()
         for folder, root in folders.items():
@@ -981,11 +1002,15 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
         with ExitStack() as locks:
             if directory.is_symlink() or not _lock_generation(locks, directory, exclusive=True):
                 continue
-            if _interrupted(directory):
-                _restore_moves(directory)
             expected = entry.get(fmt)
-            if not receipt.is_file() or receipt.is_symlink() or not _valid_member(marker.name, expected):
-                del record[name]
+            if not _valid_member(marker.name, expected) or receipt.is_symlink():
+                logger.warning("Keeping %s: invalid deferred ownership evidence", directory)
+                continue
+            if _interrupted(directory):
+                _recover_retirement(receipt, expected)
+            if not receipt.is_file():
+                if not _interrupted(directory):
+                    del record[name]
                 continue
             stamps: dict[str, _Stamp] = {}
             missing: set[Path] = set()
@@ -1004,6 +1029,18 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 if not any(directory.iterdir()):
                     directory.rmdir()
                 del record[name]
+
+
+def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
+    directory = receipt.parent
+    if not receipt.exists():
+        _restore_moves(directory, {receipt.name: expected[-1]})
+    if not receipt.is_file() or receipt.is_symlink() or not _matches_moved(receipt, expected):
+        return
+    document = _read_json(receipt)
+    files = document.get("files")
+    if document.get("table") == directory.name and isinstance(files, dict):
+        _restore_moves(directory, files)
 
 
 def remove_superseded_tables(output_dir: Path) -> None:
@@ -1151,7 +1188,7 @@ def _retire_members(
     before_unlink: Callable[[Path], None] | None = None,
     *,
     remove_empty_folders: bool = True,
-    replacement: tuple[Path, _Stamp] | None = None,
+    replacement: tuple[Path, _Stamp, dict[str, _Stamp]] | None = None,
 ) -> None:
     if not stamps:
         return
@@ -1194,7 +1231,7 @@ def _remove_inventory(
     files: dict[str, Any],
     discard: Path,
     before_unlink: Callable[[Path], None] | None = None,
-    replacement: tuple[Path, _Stamp] | None = None,
+    replacement: tuple[Path, _Stamp, dict[str, _Stamp]] | None = None,
 ) -> bool:
     root = folder.resolve()
     for name in sorted(files, key=lambda name: name in _CONVERSION_RECORDS.values()):
@@ -1218,8 +1255,7 @@ def _remove_inventory(
                 if not discard.is_file() or discard.is_symlink() or not _matches_moved(discard, stamp):
                     raise _unowned_file_error(member)
                 if replacement is not None:
-                    _install_member(replacement[0], Path(source), directory_fd=fd)
-                    _verify_installed(replacement[0], member, replacement[1])
+                    replacement[2][name] = _link_verified(replacement[0], member, replacement[1], directory_fd=fd)
             except (DatagenBackendError, OSError):
                 try:
                     os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)
