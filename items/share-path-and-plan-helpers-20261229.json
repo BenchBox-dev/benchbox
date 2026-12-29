@@ -5,6 +5,7 @@
     "Existing tests for backslashes, symlinks and public plans pass unchanged.",
     "The change removes more lines than it adds."
   ],
+  "context": "Include generator_base._open_tbl_binary, which still uses detect_compression instead of shard_compression. No current caller is affected.",
   "description": "## Problem\nA review found the same small checks written several times: safe relative paths and symlink-safe JSON reads; part-number and compression suffix parsing; and tests for whether a query plan holds only raw text. The copies already differ in small ways. For example, _discover_table_source does not recognise table.1.parquet.\n\n## Limits\n- Share helpers only. Do not build one framework for file ownership: TPC-DI staging and organized tables follow different rules on purpose.\n- Keep the different public-plan policies: export withholds, publish and submit refuse, and migration also checks hashes and ownership.\n- Some backslash differences are deliberate and tested.\n- Do not merge the PostgreSQL platform sets; they answer different questions.",
   "links": [
     "benchbox/utils/datagen_manifest.py",
@@ -18,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "5701c6d01ba994d872508f4cf160aca8",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-29T21:45:32Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ed96ce51b68e08205c2e4bf435147d40",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
