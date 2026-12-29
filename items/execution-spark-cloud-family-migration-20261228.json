@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "SparkQueryExecutionMixin (Spark, PySpark SQL, LakeSail, Velox) and Snowpark Connect are migrated onto the shared SQL execution lifecycle while preserving Arrow converters, cache clearing, and engine observation.",
-    "The 8 remote Cloud Spark adapters (Athena Spark, EMR Serverless, AWS Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless, Quanton) are migrated incrementally in independently reviewable family PRs; extract any shared polling/cancellation helper only after two real migrations demonstrate a common contract.",
-    "All migrated Spark and Cloud Spark adapters execute row-count validation, materialized-result validation where rows are retrieved, cancellation ownership, and failure propagation without swallowing polling or retrieval errors."
+    "SparkQueryExecutionMixin (Spark, PySpark SQL, LakeSail, Velox) and Snowpark Connect are migrated first onto the shared SQL execution lifecycle and canonical result finalization while preserving Arrow converters, cache clearing, and engine observation.",
+    "The 8 remote Cloud Spark adapters (Athena Spark, EMR Serverless, AWS Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless, Quanton) are migrated second in independently reviewable family PRs; extract any shared polling/cancellation helper only after two real migrations demonstrate a common contract.",
+    "Every migrated Spark and Cloud Spark adapter passes behavioral characterization before each cutover, emits strict canonical QueryExecution normalization, executes capability-aware row-count and materialized-result validation without forcing unnecessary row materialization, preserves cancellation ownership, deferred timing resolution, and polling/retrieval error propagation, and does not redefine monetary arithmetic, digest identity, or TPC measurement policy."
   ],
   "context": "Parent umbrella: execution-architecture-20261228. Covers 13 Spark/Cloud Spark adapters verified at origin/develop e03d26d4c9e8. Defer abstracting a generic cloud-job polling strategy until two real Cloud Spark migrations prove the common polling and cancellation contract.",
   "description": "Migrate SparkQueryExecutionMixin, Snowpark Connect, and the eight remote Cloud Spark adapters incrementally onto the shared execution lifecycle while preserving cancellation, polling, and retrieval error semantics.",
@@ -13,6 +13,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000020",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:26:16Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000118",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
