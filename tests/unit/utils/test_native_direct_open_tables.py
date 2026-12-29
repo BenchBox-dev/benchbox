@@ -2004,10 +2004,11 @@ def test_only_a_sharing_violation_is_reported_as_a_table_in_use(
 ) -> None:
     from benchbox.utils import organized_publication as publication
 
+    class Refused(PermissionError):
+        winerror = code
+
     def refuse(*_: object, **__: object) -> None:
-        error = PermissionError("refused")
-        error.__dict__["winerror"] = code
-        raise error
+        raise Refused("refused")
 
     source = tmp_path / "source"
     source.write_text("new", encoding="utf-8")
