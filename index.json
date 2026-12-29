@@ -27461,7 +27461,8 @@
     "adopt-datagen-source-file-parts-20261229": {
       "claim": null,
       "needs": [
-        "adopt-benchbox-datagen-0-4-12-20261228"
+        "adopt-benchbox-datagen-0-4-12-20261228",
+        "datagen-file-parts-handling-20261229"
       ],
       "priority": "medium",
       "status": "open",
