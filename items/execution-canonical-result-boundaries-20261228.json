@@ -6,6 +6,10 @@
   ],
   "context": "Parent umbrella: execution-architecture-20261228. Builds on canonical-query-execution-result-contract-20260808 (done) and coordinates with result-digest-decimal-identity-20261228. Verified at origin/develop e03d26d4c9e8: normalize_platform_timing (query_execution.py:339-345) returns dict(value), detaching in-place DeferredPlatformTiming resolution (timing_contract.py:125-126); query plans belong in the dedicated redacted companion (exporter.py:343-350), not arbitrary dict passthrough.",
   "description": "Consolidate internal QueryExecution and phase-transformation boundaries with explicit serialization contracts and deferred-timing handle preservation while keeping public compatibility constructors intact.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/benchbox/core/results/power_stream_policy.py",
+    "https://github.com/BenchBox-dev/BenchBox/blob/develop/benchbox/platforms/base/timing_contract.py"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
@@ -13,6 +17,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000015",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:37Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000113",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
