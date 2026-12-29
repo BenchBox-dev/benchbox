@@ -113,6 +113,10 @@ class PhysicalOperator:
     properties: dict[str, Any] = field(default_factory=dict)
     platform_metadata: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def nested_plan_omitted(self) -> bool:
+        return bool(self.properties.get("nested_plan_omitted", self.operator_type.startswith("Custom Scan")))
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "operator_type": self.operator_type,

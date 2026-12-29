@@ -336,9 +336,8 @@ class TPCDSOBTBenchmark(BaseBenchmark):
 
     def _parquet_codec(self) -> str:
         config = self._data_organization_config
-        if config is not None and config.compression is not None:
-            return config.compression
-        return binding_plain_output(getattr(self, "datagen_binding", None))[1]
+        chosen = config.compression if config is not None and config.compression_chosen else None
+        return chosen or binding_plain_output(getattr(self, "datagen_binding", None))[1]
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if str(manifest.get("dimension_mode", "")).lower() != self.dimension_mode.lower():
@@ -527,9 +526,9 @@ class TPCDSOBTBenchmark(BaseBenchmark):
     def _translation_rewrites(target: str, resolved: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
         if target in _DERIVED_TABLE_ALIAS_DIALECTS:
             return [("add_derived_table_aliases", {})]
-        from benchbox.core.tpcds.queries import sales_total_rewrites
+        from benchbox.core.tpcds.queries import exact_arithmetic_rewrites
 
-        rewrites = sales_total_rewrites(target, resolved, query_id)
+        rewrites = exact_arithmetic_rewrites(target, resolved, query_id)
         if resolved == "spark":
             if query_id in _SPARK_ALIAS_ORDER_QUERY_IDS:
                 rewrites.append(("inline_order_by_aliases", {}))

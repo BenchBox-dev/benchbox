@@ -2,7 +2,18 @@
 
 # Generating a dataset in multiple files
 
-To split large tables and load them in one run, set the file count:
+To split large tables and load them in one run, set the file count.
+
+TPC-DS OBT and TPC-DI have an extra requirement: their source files are split during generation
+only if the installed `benchbox-datagen` accepts `parts` in `write_source_files`. Without that
+support, a TPC-DS OBT run that requests two or more parts stops with this error:
+
+```text
+Splitting TPC-DS OBT requires a benchbox-datagen build with write_source_files(parts=...). Install a compatible build or omit the parts setting.
+```
+
+TPC-DI reports no error. It generates its source files whole and can still split inputs when it
+prepares them for loading. The TPC-H example below does not depend on this support.
 
 ```bash
 benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,load \
@@ -34,10 +45,6 @@ At supported whole-number scales starting at 3, the native generator can split s
 BenchBox prepares the remaining layout at load time. Incremental batches stay whole.
 If you generate and load separately, specify the same layout both times. A TPC-DI run with
 an input layout is not a standard result.
-
-Native source splitting requires a `benchbox-datagen` build that accepts `parts` in
-`write_source_files`. With older builds, omit `parts` for TPC-DS OBT. TPC-DI can still
-split inputs when it prepares them for loading.
 
 ## Independent workers
 
