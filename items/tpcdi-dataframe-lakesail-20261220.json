@@ -7,7 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "README, changelog and scope table updated with the version that ran; SF3 result published, its seed cell on, and the recorded largest passing scale updated."
   ],
-  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.",
+  "context": "State 2026-12-23: no full run recorded. Follows PySpark because it inherits that adapter.\n\nDecision 1 on tpcdi-review-c-simplify-20261226: tpcdi-admit-lakesail-df-20261228 owns merged admission evidence for #5411. This item still requires all original checks and final publication after D. Local 5fb261c915 is not hosted approval; reconcile #5506 and current develop after the tag.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -76,6 +76,14 @@
       "op": "update",
       "op_id": "53ee113921e245e38d4213a6f26c74ea",
       "session_id": "7e73da9fc6bc497babd391f863b8f2fc"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-29T01:36:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b0fb2c5b135d49be97ee2e0e24da4c19",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
 }

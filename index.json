@@ -69734,7 +69734,8 @@
     "tpcdi-dataframe-lakesail-20261220": {
       "claim": null,
       "needs": [
-        "tpcdi-dataframe-pyspark-20261220"
+        "tpcdi-dataframe-pyspark-20261220",
+        "tpcdi-admit-lakesail-df-20261228"
       ],
       "priority": "medium",
       "status": "open",
