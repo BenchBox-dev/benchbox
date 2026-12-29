@@ -241,6 +241,15 @@
       "op": "take",
       "op_id": "6f4ce0939dcc4708a10365aa35d65b3f",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T14:16:57Z",
+      "client": "omp-coding-agent",
+      "generation": "39fb1588c4924a07a7de81ac7b958923",
+      "op": "release",
+      "op_id": "1de13454a28c46f8abd0181a97eb4aab",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
