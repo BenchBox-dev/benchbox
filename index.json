@@ -67182,17 +67182,12 @@
       "title": "Apply the two remaining publish-path admin protections: v* tag-creation ruleset and pypi environment required reviewers"
     },
     "taxi-retained-download-identity-20261228": {
-      "claim": {
-        "expires_at": "2026-12-30T02:26:55Z",
-        "generation": "e87a107a60584bbca14396765200e46c",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "manifest-and-file-ownership-evidence-20261228"
       ],
       "priority": "critical",
-      "status": "active",
+      "status": "open",
       "title": "Protect a retained Taxi file when a pending download’s inode is reused"
     },
     "tco-calculator-cost-forecasting": {
