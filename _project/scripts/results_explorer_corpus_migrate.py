@@ -76,12 +76,18 @@ def _load_json(path: Path) -> tuple[Any, bytes]:
 def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager) -> Any:
     if path.name.endswith(".tuning.json") and isinstance(payload, dict):
         return manager.anonymize_tuning_payload(payload)
+    if not path.name.endswith(".plans.json"):
+        return manager.anonymize_result_payload(payload)
+    if not isinstance(payload, dict):
+        raise ValueError(f"expected a plan companion object: {path.name}")
     public = manager.anonymize_result_payload(payload)
-    if path.name.endswith(".plans.json"):
-        if isinstance(public, dict) and "errors" in public:
-            public["errors"] = public_plan_errors(public["errors"])
-        if find_public_path_leaks(public):
-            raise ValueError(f"plan companion failed the public path check: {path.name}")
+    if "errors" in payload:
+        errors = public_plan_errors(payload["errors"])
+        if isinstance(payload["errors"], dict) and not isinstance(errors, dict):
+            raise ValueError(f"unsafe query ID in plan error map: {path.name}")
+        public["errors"] = errors
+    if find_public_path_leaks(public):
+        raise ValueError(f"plan companion failed the public path check: {path.name}")
     return public
 
 

@@ -4298,10 +4298,14 @@ _PLAN_FAILURE_REASONS = frozenset(
 )
 
 
+def _public_plan_query_id(value: Any) -> bool:
+    return type(value) is int or (isinstance(value, str) and re.fullmatch(r"[\w.:-]+", value) is not None)
+
+
 def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
     public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
     query_id = record.get("query_id")
-    if type(query_id) is int or (isinstance(query_id, str) and re.fullmatch(r"[\w.:-]+", query_id)):
+    if _public_plan_query_id(query_id):
         public["query_id"] = query_id
     reason = record.get("reason")
     if isinstance(reason, str) and reason in _PLAN_FAILURE_REASONS:
@@ -4319,6 +4323,8 @@ def public_plan_errors(errors: Any) -> Any:
     if isinstance(errors, list):
         return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
     if isinstance(errors, dict):
+        if not all(map(_public_plan_query_id, errors)):
+            return [_public_plan_error({"query_id": key}) for key in errors]
         return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
     return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
 

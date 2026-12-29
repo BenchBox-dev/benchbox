@@ -181,16 +181,33 @@ def test_migration_withholds_plan_diagnostics_even_on_marked_bundles(tmp_path: P
 
 
 @pytest.mark.parametrize("write", [False, True])
-def test_private_plan_error_key_refuses_migration_before_any_write(tmp_path: Path, write: bool) -> None:
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [
+        ({"errors": {"/Users/synthetic-user/private/data.csv": "failure"}}, "unsafe query ID"),
+        ({"errors": {"Authorization: Bearer synthetic-example": "failure"}}, "unsafe query ID"),
+        ([{"error": "unknown column synthetic-example"}], "expected a plan companion object"),
+        ({"timings": {"/Users/synthetic-user/private/data.csv": 1}}, "public path check"),
+    ],
+)
+def test_unsafe_plan_companion_refuses_migration_before_any_write(tmp_path: Path, write, payload, reason) -> None:
     bundle, _, _ = _write_fixture(tmp_path)
-    private = "/Users/synthetic-user/private/data.csv"
-    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes({"errors": {private: "engine failure"}}))
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes(payload))
     before = {path: path.read_bytes() for path in tmp_path.iterdir()}
 
-    with pytest.raises(ValueError, match="plan companion failed the public path check") as caught:
+    with pytest.raises(ValueError, match=reason) as caught:
         migrate(bundles_dir=tmp_path, write=write, manifest_path=tmp_path / "migration.manifest.json")
-    assert private not in str(caught.value)
+    assert "synthetic" not in str(caught.value)
     assert {path: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+def test_legacy_plan_error_map_keeps_valid_query_ids(tmp_path: Path) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    plans = bundle.with_suffix(".plans.json")
+    plans.write_bytes(canonical_json_bytes({"errors": {"Q14a": "private", "Q1.2": "private"}}))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    expected = dict.fromkeys(["Q14a", "Q1.2"], "Plan capture failed; details withheld.")
+    assert json.loads(plans.read_bytes())["errors"] == expected
 
 
 def test_second_dry_run_is_a_noop_after_write(tmp_path: Path) -> None:

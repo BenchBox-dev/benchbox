@@ -61,8 +61,9 @@ Public results withhold engine diagnostics in both query rows and plan
 companions. They keep failure counts, execution scope and recognized reasons.
 Re-stage older bundles from the original local run into a fresh `OUT` even if
 they are marked anonymized. Validate the new manifest before submission.
-The offline privacy migration also withholds these diagnostics. If a plan
-still contains a private path, migration stops before writing any files.
+The offline privacy migration also withholds these diagnostics. Migration
+stops before writing any files if a plan companion is not a JSON object,
+an error map has unsafe query IDs or a private path remains.
 Re-stage from the original instead of editing a fingerprinted plan.
 Do not rewrite published files.
 

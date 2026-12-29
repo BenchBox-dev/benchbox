@@ -189,6 +189,27 @@ def test_publish_withholds_missing_root_and_private_diagnostics(tmp_path: Path, 
             scratch.cleanup()
 
 
+def test_publication_withholds_unsafe_error_keys_without_losing_failures(tmp_path: Path) -> None:
+    from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
+
+    errors = dict.fromkeys(["Q14a", "Authorization: Bearer synthetic-example", "private diagnostic"], PUBLIC_PLAN_ERROR)
+    plans = {"queries": {}, "errors": errors, "capture_failures": 3}
+    assert unanonymized_plans_findings(plans)
+    source = _source(tmp_path, plans)
+    target = tmp_path / "published"
+
+    assert publish_bundle(source, target=str(target), label="local", quiet=True) is not None
+
+    published = json.loads((target / (source.stem + ".plans.json")).read_bytes())
+    assert published["capture_failures"] == 3
+    assert published["errors"] == [
+        {"query_id": "Q14a", "error": PUBLIC_PLAN_ERROR},
+        {"error": PUBLIC_PLAN_ERROR},
+        {"error": PUBLIC_PLAN_ERROR},
+    ]
+    assert not unanonymized_plans_findings(published)
+
+
 def test_errors_only_leak_is_redacted_before_publication(tmp_path: Path) -> None:
     plans = _plans_payload()
     plans["errors"]["Q3"] = LEAK_ERROR
