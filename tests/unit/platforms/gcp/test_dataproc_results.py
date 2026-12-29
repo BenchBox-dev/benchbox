@@ -6,7 +6,7 @@ import pytest
 
 from benchbox.platforms.gcp import dataproc_adapter, dataproc_serverless_adapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 class LocalDataproc:

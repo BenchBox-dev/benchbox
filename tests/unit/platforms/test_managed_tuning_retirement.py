@@ -10,7 +10,7 @@ from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.gizmosql import GizmoSQLAdapter
 from benchbox.platforms.hardcharger import HardchargerAdapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 class Benchmark:

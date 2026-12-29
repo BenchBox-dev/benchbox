@@ -14,7 +14,7 @@ from benchbox.platforms.sqlite import SQLiteAdapter
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
 
 REFUSAL = "Refusing to reuse a tuned database for a notuning run"

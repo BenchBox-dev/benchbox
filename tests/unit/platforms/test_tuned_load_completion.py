@@ -9,7 +9,7 @@ from benchbox.core.tuning.interface import TableTuning, TuningColumn, UnifiedTun
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.sqlite import SQLiteAdapter
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 @pytest.mark.parametrize("mode", ["external", "initializer", "load_only"])
