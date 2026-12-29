@@ -17,6 +17,15 @@
       "session": "6682330c23634dce8ed306962a6055fa",
       "source": "Owner choice dialog in query-plan session 2026-12-28, following the 85% status report",
       "text": "Supersedes the previous wait for a replacement cut: #5465 and #5500 may merge before the v0.6.1 cut once green through normal review and CI. Send both merge SHAs to the release lead for fresh qualification. No release authorization or bypass."
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:00:19Z",
+      "session": "56bf06f8bf2a43648ffaa71432238518",
+      "source": "Owner selected capped in the query-plan takeover BigQuery choice dialog, 2026-12-28.",
+      "text": "Authorized up to three US BigQuery SELECTs only on the public Shakespeare sample: grouped filtered scan, identical repeat, then change only the filter. Owner confirms on-demand pricing. 10 MiB maximum bytes billed per statement, disabled result cache, no retries, no provisioning or publication, no other live cloud engine. Under $0.00018 total query compute at $6.25/TiB."
     }
   ],
   "description": "At 8ad17e63b9 the shared PostgreSQL parser reads Plans but not embedded pg_duckdb or Citus worker plans. Velox codegen prefixes, Firebolt documented operations, and multiple cloud expression fields do not match our parsers. Evidence is partial; do not change a grammar from a guess. Validate real or attributed recorded samples first. Distinguish SQL command/driver issues from parsing and public field loss. No cloud runs, new fingerprint version, changed acquisition statement or official seed expansion without owner approval. Keep raw plans private and do not synthesize missing structure.",
@@ -129,6 +138,14 @@
       "generation": "92cbf3cddba6417baa551aa026136f20",
       "op": "take",
       "op_id": "88e947e549284de92e0a0b8b989ce42c",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:00:19Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "e3011b33aa4f2b4128bb64962aa60e05",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
