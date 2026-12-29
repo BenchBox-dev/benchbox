@@ -8,8 +8,9 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile, gettempdir
+from tempfile import gettempdir
 from typing import IO, Any
+from uuid import uuid4
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
@@ -92,19 +93,24 @@ def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
             unlock(lock.fileno())
 
 
-def publish_json(path: Path, data: dict[str, Any]) -> Path:
-    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
-            stream.write("\n")
+def publish_json(
+    path: Path, data: dict[str, Any], *, sort_keys: bool = True, allow_nan: bool = False, end: str = "\n"
+) -> Path:
+    def dump(stream: IO[str]) -> None:
+        json.dump(data, stream, indent=2, sort_keys=sort_keys, allow_nan=allow_nan)
+        stream.write(end)
+
+    if not isinstance(path, Path):
+        with path.open("w", encoding="utf-8") as stream:
+            dump(stream)
+        return path
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    stream = temporary.open("x", encoding="utf-8")
+    try:
+        with stream:
+            dump(stream)
             stream.flush()
             os.fsync(stream.fileno())
-        except (OSError, TypeError, ValueError):
-            stream.close()
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

@@ -6,6 +6,10 @@ from __future__ import annotations
 
 import re
 
+from benchbox.core.write_primitives.schema import TABLES
+
+_CSV_SCHEMA = ", ".join(f"{column['name']} {column['type']}" for column in TABLES["bulk_load_ops_target"]["columns"])
+
 
 def transform_write_sql(
     operation_id: str,
@@ -27,7 +31,7 @@ def _rewrite_multi_file(ext_base: str, files: list[str]) -> str:
         file_path = f"{{file_path}}/{file_name}"
         stmts.append(
             f"DROP TABLE IF EXISTS {ext_name};\n"
-            f"CREATE EXTERNAL TABLE {ext_name} STORED AS CSV LOCATION '{file_path}' "
+            f"CREATE EXTERNAL TABLE {ext_name} ({_CSV_SCHEMA}) STORED AS CSV LOCATION '{file_path}' "
             "OPTIONS ('has_header' 'true')"
         )
         selects.append(f"SELECT * FROM {ext_name}")
@@ -52,10 +56,11 @@ def _rewrite_copy_based(ext_base: str, remaining_sql: str) -> str | None:
     if fmt == "CSV":
         _collect_csv_options(option_parts, source_path, opts)
 
+    column_sql = f" ({_CSV_SCHEMA})" if fmt == "CSV" else ""
     options_sql = f" OPTIONS ({', '.join(option_parts)})" if option_parts else ""
     return (
         f"DROP TABLE IF EXISTS {ext_base};\n"
-        f"CREATE EXTERNAL TABLE {ext_base} STORED AS {fmt} LOCATION '{source_path}'{options_sql};\n"
+        f"CREATE EXTERNAL TABLE {ext_base}{column_sql} STORED AS {fmt} LOCATION '{source_path}'{options_sql};\n"
         f"INSERT INTO bulk_load_ops_target SELECT * FROM {ext_base}"
     )
 
@@ -98,7 +103,7 @@ def _rewrite_csv_auto(ext_base: str, remaining_sql: str) -> str | None:
     stmts_list = [stmt for stmt in stmts_list if not stmt.upper().startswith("TRUNCATE TABLE")]
     return (
         f"DROP TABLE IF EXISTS {ext_base};\n"
-        f"CREATE EXTERNAL TABLE {ext_base} STORED AS CSV LOCATION '{source_path}' "
+        f"CREATE EXTERNAL TABLE {ext_base} ({_CSV_SCHEMA}) STORED AS CSV LOCATION '{source_path}' "
         f"OPTIONS ('has_header' 'true');\n" + ";\n".join(stmts_list)
     )
 

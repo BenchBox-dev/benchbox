@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import select
 import shutil
 import subprocess
@@ -20,7 +21,7 @@ import pytest
 import yaml
 
 from _project.scripts import measure_datagen_organized as harness, organized_datagen_cases as cases
-from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, build_library_layout
+from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -127,7 +128,7 @@ def test_one_sample_is_fully_validated_and_later_ones_must_repeat_its_files(
     monkeypatch.setattr(harness, "_bounded_validation", validate)
     args = argparse.Namespace(runs=3, timeout=1, validation_timeout=1)
     samples: list[dict[str, Any]] = []
-    harness._run_cell("ssb", 0.01, args, None, tmp_path, tmp_path, samples, {}, lambda: None)
+    harness._run_cell("ssb", 0.01, args, None, tmp_path, tmp_path, samples, lambda: None)
 
     assert harness.judge(samples, (5.0, 100), 3)[0] == verdict
     assert len(validations) == full_validations
@@ -185,10 +186,24 @@ def test_layout_modes_cover_the_committed_spread() -> None:
 
 
 @pytest.mark.parametrize("name", sorted(cases.CASES))
-def test_expected_row_groups_match_what_benchbox_requests(name: str) -> None:
+def test_footer_contract_matches_the_committed_case(name: str) -> None:
     case = cases.CASES[name]
-    requested = build_library_layout(case.config(), [case.table])[case.table]
-    assert case.layout_spec().get("parquet") == requested.get("parquet")
+    expected = {"version": 1}
+    if name != "vector_search":
+        expected["parquet"] = {"row_group_rows": cases.PARQUET_ROW_GROUP_ROWS}
+    if case.partition:
+        expected["partition_by"] = [{"column": column, "transform": "identity"} for column in case.partition]
+        expected["hive_partitioning"] = True
+        expected["drop_partition_columns"] = True
+    if case.sort:
+        expected["sort"] = [{"column": column, "direction": "asc", "nulls": "last"} for column in case.sort]
+    if case.cluster:
+        expected["clustering"] = {
+            "method": {"z_order": "zorder", "hilbert": "hilbert"}[case.mode],
+            "columns": list(case.cluster),
+            "bits_per_column": 64,
+        }
+    assert case.layout_spec() == expected
 
 
 def test_workflow_offers_exactly_the_committed_cases_and_scales() -> None:
@@ -231,7 +246,7 @@ def test_real_command_line_smoke_validates_without_certifying(tmp_path: Path) ->
     assert result["verdict"] == "missing budget", result["detail"]
     organized = next(sample for sample in result["samples"] if sample["arm"] == "organized")
     assert organized["validation"]["table_rows"]["uservisits"] > 0
-    assert organized["validation"]["memory_limit_mib"] > 0
+    assert report["settings"]["validation_memory_limit_mib"] > 0
     assert organized["validation"]["spill_directory"]
 
 
@@ -563,6 +578,7 @@ def _qualified_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *selected: s
             "columns": {},
             "backend_version": wheel["version"],
             "backend_module": wheel["module"],
+            "cpu_scope": {"available_cpus": 4},
         }
 
     monkeypatch.setattr(harness, "_sample", sample)
@@ -581,10 +597,21 @@ def test_only_a_qualified_run_can_pass(
     report = _qualified_run(tmp_path, monkeypatch, "ssb")
     monkeypatch.setattr(harness, "_approved_scratch", lambda *args: approved)
     assert harness.main() == (0 if approved else 1)
-    result = json.loads(report.read_text(encoding="utf-8"))["results"][0]
+    saved = json.loads(report.read_text(encoding="utf-8"))
+    result = saved["results"][0]
     assert result["verdict"] == verdict
     assert [sample["arm"] for sample in result["samples"]][:4] == ["plain", "organized", "organized", "plain"]
-    assert result["samples"][0]["evidence"]["wheel"]["sha256"] == "a" * 64
+    expanded = saved["evidence"] | {"workers": result["samples"][0]["cpu_scope"]["available_cpus"]}
+    assert expanded == {
+        "wheel": {"archive": "w.whl", "sha256": "a" * 64, "version": "0.4.9"},
+        "source_revision": harness._checkout_head(),
+        "source_dirty": harness._checkout_dirty(),
+        "hostname": platform.node(),
+        "cpu_model": harness._cpu_model(),
+        "workers": 4,
+    }
+    assert saved["settings"]["clock"] == "benchbox.utils.clock.mono_time"
+    assert saved["settings"]["validation_memory_limit_mib"] == harness._validation_memory_mib()
 
 
 @posix_only

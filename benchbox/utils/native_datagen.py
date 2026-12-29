@@ -5,7 +5,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -227,6 +227,8 @@ class NativeLibraryRequest:
     seed: int | None = None
     table_format: str = "tbl"
     compression: str | Mapping[str, Any] | None = None
+    before_publish: Callable[[Mapping[str, Path]], None] | None = None
+    before_unlink: Callable[[Path], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -445,7 +447,7 @@ def publish_native_tables(
     expected: Iterable[str] = (),
 ) -> NativeGeneration:
     require_writable_dataset(output_dir)
-    with publishing_files(output_dir, owned, expected) as work:
+    with publishing_files(output_dir, owned, expected, before_publish=request.before_publish) as work:
         generation = write_native_tables(request, work, tables=tables, parts=parts)
     return replace(generation, files={table: moved_file(file, output_dir) for table, file in generation.files.items()})
 
@@ -505,16 +507,6 @@ def read_parquet_writer(path: Path) -> str:
     if value is None:
         raise DatagenBackendError(f"{path} does not record its Parquet writer ({PARQUET_WRITER_METADATA_KEY.decode()})")
     return value.decode("utf-8")
-
-
-def written_by_benchbox(path: Path) -> bool:
-    if path.is_symlink() or not path.is_file():
-        return False
-    try:
-        read_parquet_writer(path)
-    except (DatagenBackendError, OSError, ValueError):
-        return False
-    return True
 
 
 def build_library_layout(config: Any, tables: Iterable[str]) -> dict[str, dict[str, Any]]:
@@ -840,7 +832,11 @@ def _write_organized_parquet(
             ).files
             _require_unambiguous_keys(benchmark_key, scale_factor, staged, options)
         published = publish_staged_tables(
-            staging, output_dir, {table: file.parts for table, file in staged.items()}, owned
+            staging,
+            output_dir,
+            {table: file.parts for table, file in staged.items()},
+            owned,
+            before_unlink=request.before_unlink,
         )
     for table, paths in published.items():
         files[table] = _table_of(
@@ -901,7 +897,13 @@ def _complete_native_tables(
             f"at scale factor {request.scale_factor:g}"
         )
     for table, file in generated.items():
-        remove_replaced_files(output_dir, table, owned.get(table, ()), [part.path for part in file.parts])
+        remove_replaced_files(
+            output_dir,
+            table,
+            owned.get(table, ()),
+            [part.path for part in file.parts],
+            before_unlink=request.before_unlink,
+        )
 
 
 def _write_plain_organization(
@@ -913,7 +915,7 @@ def _write_plain_organization(
     owned: Mapping[str, set[str]],
     requested: Sequence[str],
 ) -> tuple[NativeGeneration, dict[str, Path | list[Path]]]:
-    kept = retire_tables(output_dir, owned, requested)
+    kept = retire_tables(output_dir, owned, requested, before_unlink=request.before_unlink)
     generation = publish_native_tables(request, output_dir, kept, tables=tables, parts=parts)
     _complete_native_tables(request, output_dir, kept, generation.files, requested)
     return generation, {table: file.part_paths for table, file in generation.files.items()}
@@ -940,9 +942,6 @@ def write_native_organized_tables(
     parquet_tables = plain_targets if request.table_format == "parquet" else []
     if config is not None and config.output_format == "parquet":
         parquet_tables = [*parquet_tables, *library_layout]
-    for table in parquet_tables:
-        if written_by_benchbox(output_dir / f"{table}.parquet"):
-            owned.setdefault(table, set()).add(f"{table}.parquet")
     refuse_unowned_files(output_dir, target_tables, owned, parquet_tables=parquet_tables)
     if request.table_format != "parquet":
         extension = DELIMITED_EXTENSIONS[request.benchmark.strip().lower()]
@@ -982,7 +981,7 @@ def write_native_organized_tables(
     combined_files = dict(organized.files)
     if plain_targets:
         owned = owned_table_paths(output_dir, _load_previous_manifest(output_dir))
-        owned = retire_tables(output_dir, owned, plain_targets)
+        owned = retire_tables(output_dir, owned, plain_targets, before_unlink=request.before_unlink)
         plain = publish_native_tables(request, output_dir, owned, tables=plain_targets, parts=parts)
         combined_files.update(plain.files)
     _complete_native_tables(request, output_dir, owned, combined_files, target_tables)
@@ -1491,6 +1490,8 @@ def generate_native_benchmark_tables(
                     seed,
                     generator.native_table_format(),
                     generator.native_compression(),
+                    before_publish=getattr(generator, "native_before_publish", None),
+                    before_unlink=getattr(generator, "native_before_unlink", None),
                 ),
                 output_dir,
                 config=config,
