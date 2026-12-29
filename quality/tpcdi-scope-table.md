@@ -11,7 +11,7 @@ A platform with no recorded disposition is `not evaluated`.
 | `athena-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `bigquery` | SQL | SQL | blocked | cloud spend; tpcdi-28-platform-bigquery-20261120 |
 | `cedardb` | SQL | SQL | supported | admitted profile, SQL mode, server v2026-12-02 |
-| `citus` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
+| `citus` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)) |
 | `clickhouse` | SQL | SQL | family | reuses the clickhouse-local profile; tpcdi-local-family-coverage-20261220 |
 | `clickhouse-cloud` | SQL | SQL | blocked | cloud spend |
 | `clickhouse-local` | SQL | SQL | supported | admitted profile, SQL mode, chdb 4.5.0 |
@@ -48,9 +48,9 @@ A platform with no recorded disposition is `not evaluated`.
 | `lakesail` | SQL | SQL, DataFrame | planned | tpcdi-27-platform-lakesail-20261120 |
 | `motherduck` | SQL | SQL | blocked | cloud spend |
 | `pandas` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, pandas 3.0.5 |
-| `paradedb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
+| `paradedb` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)) |
 | `pg-duckdb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
-| `pg-mooncake` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
+| `pg-mooncake` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)) |
 | `polars` | DataFrame | DataFrame | supported | admitted profile, DataFrame mode, polars 2.1.0 |
 | `postgresql` | SQL | SQL | supported | admitted profile, SQL mode, server 18.6 |
 | `presto` | SQL | SQL | planned | tpcdi-26-platform-presto-20261120; deferred by owner |
@@ -71,6 +71,6 @@ A platform with no recorded disposition is `not evaluated`.
 | `synapse` | SQL | SQL | blocked | cloud spend |
 | `synapse-spark` | DataFrame | SQL, DataFrame | blocked | cloud spend |
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
-| `timescaledb` | SQL | SQL | family | reuses the postgresql profile; tpcdi-local-family-coverage-20261220 |
+| `timescaledb` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)) |
 | `trino` | SQL | SQL | supported | admitted profile, SQL mode, server 484 |
 | `velox` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |

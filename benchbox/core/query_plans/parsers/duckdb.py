@@ -96,29 +96,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
 
         logical_root = self._parse_json_node(root_node)
 
-        estimated_cost = None
-        estimated_rows = None
-        if "timing" in data:
-            estimated_cost = data["timing"]
-        elif data.get("latency"):
-            estimated_cost = data["latency"]
-        if "cardinality" in data:
-            try:
-                estimated_rows = int(data["cardinality"])
-            except (ValueError, TypeError):
-                pass
-        elif "rows_returned" in data:
-            try:
-                estimated_rows = int(data["rows_returned"])
-            except (ValueError, TypeError):
-                pass
-
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=logical_root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 
@@ -172,14 +153,16 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if operator_type == LogicalOperatorType.SCAN:
             kwargs = self._scan_fields(raw_extra, extra_info)
         elif operator_type == LogicalOperatorType.FILTER:
-            if logical_extra:
-                kwargs = {"filter_expressions": [logical_extra]}
+            filters = self._declared_expressions(raw_extra, logical_extra, "Expression")
+            if filters:
+                kwargs = {"filter_expressions": filters}
         elif operator_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
                 operator_name
             )
-            if logical_extra:
-                kwargs["join_conditions"] = [logical_extra]
+            conditions = self._declared_expressions(raw_extra, logical_extra, "Conditions", "Condition")
+            if conditions:
+                kwargs["join_conditions"] = conditions
         elif operator_type == LogicalOperatorType.AGGREGATE:
             kwargs = self._aggregate_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.SORT:
@@ -271,6 +254,15 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return []
         return [entry.strip() for entry in declared if isinstance(entry, str) and entry.strip()]
 
+    @classmethod
+    def _declared_expressions(cls, raw_extra: Any, logical_extra: str, *keys: str) -> list[str]:
+        if isinstance(raw_extra, dict):
+            for key in keys:
+                declared = cls._declared_list(raw_extra.get(key))
+                if declared:
+                    return declared
+        return [logical_extra] if logical_extra else []
+
     @staticmethod
     def _declared_sort_keys(raw_extra: Any) -> list[dict[str, str]]:
         if not isinstance(raw_extra, dict):
@@ -340,14 +332,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             query_id,
         )
 
-        estimated_cost, estimated_rows = self._extract_estimates_from_output(explain_output)
-
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 
@@ -520,7 +508,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return LogicalOperatorType.FILTER
 
         if any(
-            join_type in normalized for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN"]
+            join_type in normalized
+            for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN", "CROSS_PRODUCT"]
         ):
             return LogicalOperatorType.JOIN
 
@@ -572,9 +561,6 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return "cross"
         else:
             return "inner"
-
-    def _extract_estimates_from_output(self, explain_output: str) -> tuple[float | None, int | None]:
-        return None, None
 
     def _create_fallback_operator(self) -> LogicalOperator:
         return self._create_logical_operator(

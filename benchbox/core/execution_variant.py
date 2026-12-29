@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import Any
 
 from benchbox.core.platform_manifest import (
     DEFAULT_EXECUTION_ENGINE,
@@ -9,9 +10,19 @@ from benchbox.core.platform_manifest import (
     get_platform_manifest_entry,
 )
 
-VARIANT_SEPARATORS = ("~", "+", "@", "^")
+VARIANT_SEPARATORS = ("~", "+", "@", "!", "^")
 NO_GATEWAY = "native"
 NATIVE_EXECUTION_CLASS = "native"
+NATIVE_TABLE_MODE = "native"
+_EXTERNAL_FORMAT_LABELS = {
+    "csv": "CSV",
+    "dat": "DAT",
+    "delta": "Delta Lake",
+    "ducklake": "DuckLake",
+    "mixed": "mixed formats",
+    "orc": "ORC",
+    "tbl": "TBL",
+}
 
 
 class VariantIdError(ValueError):
@@ -20,8 +31,25 @@ class VariantIdError(ValueError):
 
 def _variant_part(label: str, value: str) -> str:
     if not value or any(separator in value for separator in VARIANT_SEPARATORS):
-        raise VariantIdError(f"Variant {label} {value!r} must be non-empty and must not contain '~', '+', '@' or '^'")
+        raise VariantIdError(
+            f"Variant {label} {value!r} must be non-empty and must not contain '~', '+', '@', '!' or '^'"
+        )
     return value
+
+
+def table_mode_tag(table_mode: str | None, external_format: str | None = None) -> str | None:
+    if not table_mode or table_mode == NATIVE_TABLE_MODE:
+        return None
+    return f"{table_mode}-{external_format}" if external_format else table_mode
+
+
+def table_mode_label(tag: str | None) -> str:
+    if not tag:
+        return NATIVE_TABLE_MODE
+    table_mode, _, external_format = tag.partition("-")
+    if not external_format:
+        return table_mode
+    return f"{table_mode} {_EXTERNAL_FORMAT_LABELS.get(external_format, external_format.capitalize())}"
 
 
 def manifest_default_deployment(platform: str | None) -> str | None:
@@ -37,6 +65,7 @@ def append_variant_suffix(
     requested_engine: str | None = DEFAULT_EXECUTION_ENGINE,
     gateway: str | None = None,
     execution_class: str | None = None,
+    table_tag: str | None = None,
 ) -> str:
     variant = _variant_part("platform", base)
     default = manifest_default_deployment(platform)
@@ -46,6 +75,8 @@ def append_variant_suffix(
         variant += "+" + _variant_part("execution engine", requested_engine)
     if gateway and gateway != NO_GATEWAY:
         variant += "@" + _variant_part("gateway", gateway)
+    if table_tag:
+        variant += "!" + _variant_part("table mode", table_tag)
     if execution_class and execution_class != NATIVE_EXECUTION_CLASS:
         variant += "^" + _variant_part("execution class", execution_class)
     return variant
@@ -61,24 +92,40 @@ def derive_variant_id(
     return append_variant_suffix(platform, platform, deployment, requested_engine, gateway, execution_class)
 
 
+def _manifest_entry(token: str) -> Any:
+    entry = get_platform_manifest_entry(get_all_platform_aliases().get(token, token))
+    if entry is not None:
+        return entry
+    return next(
+        (
+            item
+            for item in PLATFORM_MANIFEST
+            if str(item.metadata.get("display_name", "")).lower().replace(" ", "-") == token
+        ),
+        None,
+    )
+
+
+def without_sql_mode_suffix(token: str) -> str:
+    base = token.removesuffix("-sql")
+    if base == token or _manifest_entry(token) is not None or _manifest_entry(base) is None:
+        return token
+    return base
+
+
+def platform_name_without_sql_mode(name: str) -> str:
+    slug = name.lower().replace(" ", "-")
+    return name[: -len(" SQL")] if without_sql_mode_suffix(slug) != slug else name
+
+
 def resolve_variant_platform_id(candidates: Iterable[str | None], execution_mode: str | None = None) -> str | None:
     tokens = [
         candidate.strip().lower().removesuffix(" (dataframe)").removesuffix(" (sql)").replace(" ", "-")
         for candidate in candidates
         if candidate
     ]
-    aliases = get_all_platform_aliases()
-    for token in tokens:
-        entry = get_platform_manifest_entry(aliases.get(token, token))
-        if entry is None:
-            entry = next(
-                (
-                    item
-                    for item in PLATFORM_MANIFEST
-                    if str(item.metadata.get("display_name", "")).lower().replace(" ", "-") == token
-                ),
-                None,
-            )
+    for token in map(without_sql_mode_suffix, tokens):
+        entry = _manifest_entry(token)
         if entry is not None:
             for alias in entry.aliases:
                 if alias.implied_mode and (

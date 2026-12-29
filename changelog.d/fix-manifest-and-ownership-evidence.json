@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Writing a dataset manifest no longer overwrites another file through a link or a temporary file name, and an interrupted write keeps the previous manifest."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "A Parquet file that no dataset manifest or replacement record lists is now kept, even if BenchBox wrote it, and the run stops and names it. This includes converting again into a `benchbox convert --output` folder filled by 0.6.0: delete that folder or choose an empty one."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "NYC Taxi no longer overwrites or deletes a trip file it cannot match to a recorded checksum, and a failed download keeps the earlier one. Synthetic fallback no longer leaves a replaced file marked as a TLC download. If BenchBox refuses a legacy source receipt, move the named receipt aside and retry with the dataset manifest intact. If the data file itself is refused, move it aside or use an empty folder."
+    }
+  ]
+}

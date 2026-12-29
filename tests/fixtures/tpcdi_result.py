@@ -284,7 +284,9 @@ def build_complete_payload(
         corrections=(),
         dvalues_not_stored=(),
         appendix_sha256=stored_sha256("audit"),
-        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["executed_sql_sha256_by_platform"]["duckdb:sql"][-1],
+        executed_sql_sha256=corpus_rule.load_data()["tpcdi_audit"]["accepted_audit_receipts"]["duckdb:sql"][-1][
+            "sql_sha256"
+        ],
         pre_steps=_audit_pre_steps(),
         latest_batch=FINAL_BATCH,
     )
@@ -345,5 +347,5 @@ def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
     etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
     audit["engine"] = "duckdb-export"
     audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
-    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1]
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"]
     return payload

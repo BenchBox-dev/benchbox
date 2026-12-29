@@ -10,15 +10,13 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 REVENUE = "l_extendedprice * (1 - l_discount)"
 
 
-def test_revenue_subquery_equal_to_max_of_revenue_uses_tolerance():
+def test_revenue_subquery_equal_to_max_of_revenue_uses_exact_equality():
     sql = (
         f"SELECT s FROM t WHERE (SELECT SUM({REVENUE}) FROM lineitem WHERE l_suppkey = t.k) = "
         f"(SELECT MAX(r.v) FROM (SELECT l_suppkey, SUM({REVENUE}) AS v FROM lineitem GROUP BY l_suppkey) AS r)"
     )
     rewritten = rewrite_query(sql)
-    assert f"ABS((SELECT SUM({REVENUE})" in rewritten
-    assert "<= 0.000001" in rewritten
-    assert ") = (" not in rewritten
+    assert ") = (SELECT MAX(r.v)" in rewritten
 
 
 @pytest.mark.parametrize(
@@ -73,63 +71,42 @@ def test_equality_without_summed_subqueries_is_left_alone():
     assert "ABS" not in rewrite_query(sql)
 
 
-def test_tpchavoc_q15_scalar_subquery_variant_has_no_float_equality():
-    rewritten = rewrite_query(Q15_VARIANTS[1]._sql)
-    assert "ABS(" in rewritten
-    assert "<= 0.000001" in rewritten
-
-
-REVENUE_NAMES = {"total_revenue", "_col_0", "max_revenue", "max_total_revenue", "_qx_agg_1"}
-
-
-def _float_revenue_equalities(sql: str) -> list[str]:
-    from benchbox._vendor import sqlglot
-    from benchbox.platforms.questdb_rewrites import exp
-
-    tree = sqlglot.parse_one(sql, read="postgres")
-    return [
-        node.sql()
-        for node in tree.find_all(exp.EQ)
-        if not isinstance(node.expression, exp.Literal)
-        and any(column.name.lower() in REVENUE_NAMES for column in node.find_all(exp.Column))
-    ]
-
-
 @pytest.mark.parametrize("variant_id", [1, 2, 3, 4, 5, 6, 7, 8, 10])
-def test_tpchavoc_q15_variants_have_no_float_revenue_equality(variant_id):
+def test_tpchavoc_q15_variants_keep_exact_revenue_comparisons(variant_id):
     rewritten = rewrite_query(Q15_VARIANTS[variant_id]._sql)
-    assert _float_revenue_equalities(rewritten) == []
-    assert "ABS(" in rewritten or ">=" in rewritten
+    assert "0.000001" not in rewritten and "ABS(" not in rewritten.upper()
+    assert ">=" in rewritten if variant_id == 2 else " = " in rewritten
 
 
-def test_cte_alias_joined_to_max_cte_uses_tolerance():
+def test_cte_alias_joined_to_max_cte_uses_exact_equality():
     sql = (
         f"WITH rev AS (SELECT l_suppkey, SUM({REVENUE}) AS total FROM lineitem GROUP BY l_suppkey), "
         "mx AS (SELECT MAX(total) AS top FROM rev) "
         "SELECT r.l_suppkey FROM rev AS r JOIN mx AS m ON r.total = m.top"
     )
     rewritten = rewrite_query(sql)
-    assert "ABS(r.total - m.top) <= 0.000001" in rewritten
-    assert "r.total = m.top" not in rewritten
+    assert "r.total = m.top" in rewritten
 
 
-def test_column_equal_to_windowed_max_of_revenue_uses_tolerance():
+def test_column_equal_to_windowed_max_of_revenue_uses_exact_equality():
     sql = (
         f"WITH rev AS (SELECT l_suppkey, SUM({REVENUE}) AS total FROM lineitem GROUP BY l_suppkey) "
         "SELECT r.l_suppkey FROM (SELECT total, l_suppkey, MAX(total) OVER () AS peak FROM rev) AS r "
         "WHERE r.total = r.peak"
     )
     rewritten = rewrite_query(sql)
-    assert "ABS(r.total - r.peak) <= 0.000001" in rewritten
+    assert "r.total = r.peak" in rewritten
 
 
-def test_revenue_in_having_compared_to_max_of_revenue_gets_tolerance_floor():
+def test_revenue_in_having_compared_to_max_of_revenue_keeps_exact_floor():
     sql = (
         f"SELECT l_suppkey, SUM({REVENUE}) AS total FROM lineitem CROSS JOIN "
         f"(SELECT MAX(x.total) AS top FROM (SELECT SUM({REVENUE}) AS total FROM lineitem GROUP BY l_suppkey) AS x) "
         f"AS m GROUP BY l_suppkey HAVING SUM({REVENUE}) >= MAX(m.top)"
     )
-    assert "- 0.000001)" in rewrite_query(sql)
+    rewritten = rewrite_query(sql)
+    assert "MAX(m.top)" in rewritten
+    assert ">=" in rewritten and "0.000001" not in rewritten
 
 
 def test_max_equality_without_sums_is_left_alone():

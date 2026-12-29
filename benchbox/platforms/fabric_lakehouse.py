@@ -165,6 +165,11 @@ class FabricLakehouseAdapter(PlatformAdapter):
         return struct.pack("=i", len(token_utf16)) + token_utf16
 
     def create_connection(self, **connection_config) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Fabric Lakehouse",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         if pyodbc is None:
             raise ImportError("pyodbc is required for Fabric Lakehouse platform")
 

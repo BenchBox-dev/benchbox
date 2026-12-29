@@ -502,6 +502,34 @@ jobs:
             --cells-glob "$HOME/Developer/benchmark_runs/logs/uat_fullspec_cedardb_tpcds_nightly_*/cells.jsonl" \
             --platform cedardb --benchmark tpcds --scale 1 --streams 4
 
+      - name: Stage sanitized CedarDB validation failures
+        id: stage-cedardb-failures
+        if: failure()
+        run: |
+          uv run --no-sync -- python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from benchbox.core.results.platform_options import sanitize_platform_options
+          from benchbox.mcp.errors import scrub_secret_material
+
+          def scrub(value):
+              if isinstance(value, str):
+                  return scrub_secret_material(value)
+              if isinstance(value, list):
+                  return [scrub(item) for item in value]
+              if isinstance(value, dict):
+                  return {key: scrub(item) for key, item in value.items()}
+              return value
+
+          results = Path.home() / "Developer/benchmark_runs/results"
+          for source in (results / "failed").glob("tpcds_sf1_cedardb_sql_*.failed.json"):
+              payload = sanitize_platform_options(json.loads(source.read_text(encoding="utf-8")))
+              target = results / "diagnostics" / source.name
+              target.parent.mkdir(exist_ok=True)
+              target.write_text(json.dumps(scrub(payload)), encoding="utf-8")
+          PY
+
       - name: Upload CedarDB full-specification UAT logs and results
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -510,6 +538,7 @@ jobs:
           path: |
             ~/Developer/benchmark_runs/logs/uat_fullspec_cedardb_*
             ~/Developer/benchmark_runs/results/tpcds_sf1_*.json
+            ~/Developer/benchmark_runs/results/diagnostics/tpcds_sf1_cedardb_sql_*.failed.json
           if-no-files-found: warn
           retention-days: 14
 

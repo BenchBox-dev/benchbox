@@ -196,6 +196,11 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         }
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Athena Spark",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         client = self._get_athena_client()
 
         try:

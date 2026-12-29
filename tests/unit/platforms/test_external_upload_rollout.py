@@ -129,6 +129,7 @@ def _clickhouse(scheme):
         from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 
         adapter = ClickHouseCloudAdapter(host="h", password="p", **{_STAGING[scheme]: f"{scheme}://stage/bench/"})
+        adapter.table_mode = "external"
         storage = SimpleNamespace(Client=lambda: store)
         modules = {
             "boto3": SimpleNamespace(client=lambda *_, **__: store),
@@ -510,6 +511,7 @@ def test_clickhouse_replaces_only_views_of_its_uploads_or_the_supplied_files(que
     from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
+    adapter.table_mode = "external"
     connection = MagicMock()
     connection.execute.side_effect = lambda sql: [("orders", query)] if "as_select" in sql else [("orders", "View")]
 

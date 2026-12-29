@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -11,8 +10,6 @@ from benchbox.platforms.starrocks.stream_load import file_chunks
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
-
-_CREATE_AS = re.compile(r"\A(\s*CREATE (?:TEMPORARY )?TABLE [\w`.]+) AS\s", re.IGNORECASE)
 
 
 class DorisTPCDIHooks(MySqlWireTPCDIHooks):
@@ -25,8 +22,8 @@ class DorisTPCDIHooks(MySqlWireTPCDIHooks):
         return adapter._wrap_database_connection(adapter._connect_database())
 
     def _run(self, raw: Any, sql: str, parameters: Mapping[str, Any] | None) -> Any:
-        sql = _CREATE_AS.sub(rf'\1 PROPERTIES ("replication_num" = "{self.replication_num}") AS ', sql, count=1)
-        return super()._run(raw, sql, parameters)
+        adapter: Any = self._adapter
+        return super()._run(raw, adapter.add_ctas_replication(sql), parameters)
 
     def stream_load(self, relation: str, headers: Mapping[str, str], path: str) -> None:
         adapter: Any = self._adapter

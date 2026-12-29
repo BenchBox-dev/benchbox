@@ -419,7 +419,7 @@ def _retained_result(root: Path, filename: object) -> str | None:
     return None
 
 
-def _uat_queries(benchmark: str) -> set[str]:
+def _uat_queries(benchmark: str, platform: str) -> set[str]:
     if benchmark == "tpch":
         return {str(i) for i in range(1, 23)}
     if benchmark == "datavault":
@@ -427,14 +427,14 @@ def _uat_queries(benchmark: str) -> set[str]:
 
         return {str(query) for query in DataVaultQueryManager.QUERY_TEMPLATES}
 
+    from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
     from benchbox.core.tpchavoc.queries import TPCHavocQueryManager
-    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
 
     return {
         f"{query}_v{variant}"
         for query, variants in TPCHavocQueryManager().variant_generators.items()
         for variant in variants
-    } - CLICKHOUSE_TPCHAVOC_SKIPS.keys()
+    } - set(object.__new__(TPCHavocBenchmark).get_platform_skip_queries(platform))
 
 
 def _check_power_rows(rows: list[dict[str, Any]], queries: set[str], label: str) -> list[str]:
@@ -505,7 +505,7 @@ def check_uat_cell(directory: Path, cell: str) -> tuple[dict[str, Any], list[str
     if not rows:
         problems.append(f"{cell}: no query records in a matching retained result bundle")
     else:
-        problems.extend(_check_power_rows(rows, _uat_queries(benchmark), cell))
+        problems.extend(_check_power_rows(rows, _uat_queries(benchmark, platform), cell))
     if problems and row["status"] == "passed":
         row["status"] = "invalid"
     return row, problems

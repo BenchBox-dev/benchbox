@@ -111,11 +111,15 @@ def test_accepted_values_load_as_duckdb_reads_them(loader, tmp_path):
 
 
 @pytest.mark.parametrize("name", REJECTED)
-def test_a_value_that_cannot_be_converted_fails_the_load(loader, tmp_path, name):
+def test_a_value_that_cannot_be_converted_fails_the_load(loader, tmp_path, name, request):
     hooks, connection = loader
     column, row = REJECTED[name]
 
-    with pytest.raises(RuntimeError, match=rf"column {column} in {name}\.txt|too many filtered rows"):
+    named = rf"column {column} in {name}\.txt"
+    if name == "over_long_decimal" or request.node.callspec.params["loader"] is not starrocks_adapter:
+        named += "|too many filtered rows"
+
+    with pytest.raises(RuntimeError, match=named):
         load(loader, tmp_path, name, [GOOD, row])
 
     assert hooks.execute(connection, f"SELECT count(*) FROM {name}").fetchall()[0][0] == 0

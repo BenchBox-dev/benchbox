@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DI audit recounts and downsampling no longer flag a trade's charge or commission as invalid when it equals the exact trade value."
+    }
+  ]
+}
