@@ -122,6 +122,15 @@
       "op": "update",
       "op_id": "5dc3d23a6b88484c90ab833d837f2ada",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T16:32:19Z",
+      "client": "omp-coding-agent",
+      "generation": "2a99dd03dbc2497288eeaa1c92643495",
+      "op": "release",
+      "op_id": "f0ed4b8482a94ab9b3b773e6fba34f0b",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
