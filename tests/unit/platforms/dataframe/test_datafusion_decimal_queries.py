@@ -354,6 +354,11 @@ Q24_TABLES = {
     [
         pytest.param("0.07, 0.07, 0.08, 0.08, 0.06, 0.06, 5.39, 5.39", [(2, "0.08"), (4, "5.39")], id="tie"),
         pytest.param("-0.07, -0.07, -0.08, -0.08, NULL, NULL, -4.35, -4.35", [(1, "-0.07")], id="negative-fraction"),
+        pytest.param(
+            "99999.99, 99999.99, 0.01, 0.01, -99999.99, -99999.99, -0.01, -0.01",
+            [(1, "99999.99"), (2, "0.01")],
+            id="cancellation",
+        ),
         pytest.param(", ".join(["NULL"] * 8), [], id="null-threshold"),
     ],
 )
@@ -389,10 +394,9 @@ def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, ex
 
 
 @pytest.mark.parametrize("base", ["10.00", "90071992547409.92"])
-def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, base: str
-) -> None:
+def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(tmp_path: Path, base: str) -> None:
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
     tables = {
@@ -412,11 +416,10 @@ def test_tpcds_q25_pandas_computes_sample_deviations_from_decimal(
     context = adapter.create_context()
     for table in tables:
         adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
-    monkeypatch.setattr(tpcds_queries, "get_parameters", lambda _: {"year": 1999, "agg": "stddev_samp"})
-
-    assert materialize_rows(tpcds_queries.q25_pandas_impl(context)) == [
-        ("I", "Item", "S", "Store", Decimal("0.01"), Decimal("2.8284271247461900976033774484193961571"), None),
-    ]
+    with parameter_overrides({25: {"year": 1999, "agg": "stddev_samp"}}):
+        assert materialize_rows(tpcds_queries.q25_pandas_impl(context)) == [
+            ("I", "Item", "S", "Store", Decimal("0.01"), Decimal("2.8284271247461900976033774484193961571"), None),
+        ]
 
 
 def _q24_sql(color: str) -> str:
