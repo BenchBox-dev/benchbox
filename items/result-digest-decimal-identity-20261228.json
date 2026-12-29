@@ -4,7 +4,7 @@
     "Verify version and exact identity through export, reload and re-export, reject incompatible digest versions in comparisons, and leave historical bundles unchanged.",
     "Merge only after independent review and required current-head CI."
   ],
-  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.",
+  "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nLocal 82e99ff899 evidence: 221 passed across the query contract, DuckDB Arrow materialization, identity, format and variant, historical money cohorts and correctness oracle, including adjacent cents above 2^53, signed zero, equivalent scales and incompatible versions. The final integrated producer on #5501 is still required.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -41,6 +41,14 @@
       "op": "update",
       "op_id": "848cec990abe45cf8622dc02d6982f5b",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T12:59:37Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4c76ef4dbe0b4f90a1ed863ea00e85e0",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
