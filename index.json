@@ -66283,9 +66283,9 @@
     },
     "sqlglot-presto-trino-typed-decimal-literal-scale-20261228": {
       "claim": {
-        "expires_at": "2026-12-30T15:06:12Z",
-        "generation": "0d742eb9eee247d7aaa0e261f698b8c4",
-        "renewals": 0,
+        "expires_at": "2026-12-30T17:44:25Z",
+        "generation": "09e61a85af9241f68cc19c31bae622d2",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4"
       },
       "needs": [],
