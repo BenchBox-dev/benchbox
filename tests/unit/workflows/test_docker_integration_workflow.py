@@ -224,18 +224,22 @@ def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exi
     shim = tmp_path / "bin" / "uv"
     shim.parent.mkdir()
     redirect = 'for arg; do case "$arg" in --junitxml=*) exec > "${arg#--junitxml=}" ;; esac; done'
-    shim.write_text(f"#!/bin/sh\n{redirect}\necho '{output}'\nexit {pytest_exit}\n", encoding="utf-8")
+    shim.write_text(f"#!/bin/sh\n{redirect}\necho '{output}'\nexit {pytest_exit}\n", encoding="utf-8", newline="\n")
     shim.chmod(0o755)
     step_script = re.sub(
         r"/tmp/\w+_plan_capture_output\.txt",
         lambda _: str(tmp_path / "output.txt"),
         _plan_capture_step(_load_workflow(), service)["run"],
     )
-    script = f"set -e\n{step_script}"
+    script = 'set -e\npython3() { "$TEST_PYTHON" "$@"; }\n' + step_script
 
     result = run_posix_shell(
         script,
-        env={"PATH": f"{shim.parent}:{Path(sys.executable).parent}:/usr/bin:/bin"},
+        env={
+            **os.environ,
+            "PATH": str(shim.parent) + os.pathsep + os.environ["PATH"],
+            "TEST_PYTHON": Path(sys.executable).as_posix(),
+        },
         capture_output=True,
         text=True,
         encoding="utf-8",
