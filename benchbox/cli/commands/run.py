@@ -61,6 +61,7 @@ from benchbox.cli.run_platform_resolution import (
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
     _requested_table_codec,
+    _resolve_file_compression,
     _resolve_input_layout,
     _resolve_platform_mode,
     _resolve_table_format_compression,
@@ -468,14 +469,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    if s.compression is not None and s.compression.type == "snappy":
-        s.compression = None
-    comp_config = s.compression or CompressionConfig()
-    s.comp_config = comp_config
-    s.compression_cli_set = s.compression is not None
-    s.no_compression = not comp_config.enabled
-    s.compression_type = comp_config.type
-    s.compression_level = comp_config.level
+    _resolve_file_compression(s)
 
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
@@ -922,11 +916,15 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 
 
 def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    layout = s.data_organization_payload
+    splits_only = (
+        layout is not None and "parts" in layout and layout.keys() <= {"parts", "output_format", "compression"}
+    )
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
+        data_organization=layout is not None and not splits_only,
         benchmark_options=getattr(s, "parsed_benchmark_options", None),
     )
 
@@ -953,9 +951,9 @@ def _resolve_run_request(
         _apply_benchmark_default_scale(s)
         s.requested_compression = s.compression
         _resolve_table_format_compression(s)
-    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
+    _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
     _parse_queries_list(s)
@@ -1800,8 +1798,9 @@ def _data_or_load_handle_result(
         "datagen: regenerates the local data files and deletes the existing target database before the run, "
         "the same as --platform-option force_recreate=true: a local database file or directory is deleted; on a "
         "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
-        "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
-        "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
+        "platforms that cannot drop a database refuse. Visible unrelated tables stop a drop unless "
+        "--platform-option drop_unrelated_tables=true is set. A restricted login can miss hidden tables. "
+        "Use a dedicated target containing only disposable data. "
         "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )
@@ -1915,7 +1914,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (split eligible native delimited or Parquet tables in one run), max-partitions=N (default 1024). "
+    "parts=N (split eligible delimited or Parquet tables, including TPC-DS OBT), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )

@@ -155,7 +155,7 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
 
 def _missing_nested_plan(node: LogicalOperator) -> bool:
     physical = node.physical_operator
-    if physical and physical.properties.get("nested_plan_omitted", physical.operator_type.startswith("Custom Scan")):
+    if physical and physical.nested_plan_omitted:
         return True
     return any(_missing_nested_plan(child) for child in node.children)
 

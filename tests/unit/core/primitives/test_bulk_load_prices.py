@@ -169,8 +169,8 @@ def test_retry_after_first_bulk_file_is_published(tmp_path: Path, monkeypatch: p
     write_price("1.05")
     move = organized_publication._place_staged_file
 
-    def stop_after_move(source: Path, target: Path):
-        move(source, target)
+    def stop_after_move(source: Path, target: Path, **kwargs):
+        move(source, target, **kwargs)
         raise RuntimeError("interrupted during publication")
 
     with monkeypatch.context() as patch:
@@ -205,8 +205,8 @@ from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerato
 from benchbox.utils import organized_publication
 
 move = organized_publication._place_staged_file
-def interrupt(source, target):
-    move(source, target)
+def interrupt(source, target, **kwargs):
+    move(source, target, **kwargs)
     os._exit(9)
 
 organized_publication._place_staged_file = interrupt
@@ -412,9 +412,9 @@ def test_bulk_receipt_and_output_moves_share_publication_lock(tmp_path: Path, mo
             assert_busy()
         return real_publish(path, data)
 
-    def move(source: Path, target: Path):
+    def move(source: Path, target: Path, **kwargs):
         assert_busy()
-        return real_move(source, target)
+        return real_move(source, target, **kwargs)
 
     monkeypatch.setattr(generator_base, "publish_json", publish)
     monkeypatch.setattr(organized_publication, "_place_staged_file", move)

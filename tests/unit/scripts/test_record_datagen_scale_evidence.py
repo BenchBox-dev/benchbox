@@ -27,7 +27,7 @@ def test_script_runs_by_path_outside_the_repository(tmp_path: Path) -> None:
 def test_check_accepts_a_release_with_every_scale(capsys: pytest.CaptureFixture[str]) -> None:
     from _project.scripts.record_datagen_scale_evidence import main
 
-    assert main(["--release", "0.4.11", "--check"]) == 0
+    assert main(["--release", "0.5.0", "--check"]) == 0
     assert capsys.readouterr().err == ""
 
 
