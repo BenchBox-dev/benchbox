@@ -5,6 +5,8 @@
     "Record site PR, review and merge. Avoid private paths, credentials, unpublished claims and manual deployment. If upstream behavior changes, update the evidence before claiming verification."
   ],
   "acceptance_met": [
+    "Reconcile the public reference against the platform/mode inventory, parser matrix, primary adapter code and source provenance. State the evidence level for each route or explicit group, including supported-but-unverified derivatives and unsupported modes.",
+    "Correct Fabric SHOWPLAN_TEXT and avoid implying general live Redshift, MotherDuck or other derivative validation. Preserve version-specific behavior. Verify examples, rendered page, links and project docs gates.",
     "Record site PR, review and merge. Avoid private paths, credentials, unpublished claims and manual deployment. If upstream behavior changes, update the evidence before claiming verification."
   ],
   "closing_note": "https://github.com/BenchBox-dev/benchbox-site/pull/562 merged into next as 1077f409c737b403456df0f2562a3d37fb1b4423. Reviewed guide at c1845c342c against #5520 and local PySpark SQL/DataFrame and DuckLake probes. All 11 hosted checks passed including visual, Explorer and site browser acceptance. Desktop/mobile, CLI links, example load/compare, unsupported vs unverified and privacy checked. Historical blog untouched; no manual deployment. Evidence is pinned to that revision, not later BigQuery changes.",
@@ -116,6 +118,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "99186cf518b9ea119980ccc8429de013",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T03:51:36Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ec101ae00ebc652d5f3afdde81be4369",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
