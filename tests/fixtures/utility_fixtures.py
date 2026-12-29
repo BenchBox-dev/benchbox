@@ -46,8 +46,11 @@ def spark_runtime_environment(monkeypatch: pytest.MonkeyPatch) -> Generator[None
     from tests.utilities.session_isolation import own_environment
 
     own_environment(monkeypatch, SPARK_RUNTIME_ENV_KEYS)
+    formatters = [(handler, handler.formatter) for handler in logging.root.handlers]
     yield
     logging.root.manager.loggerDict.pop("SQLQueryContextLogger", None)
+    for handler, formatter in formatters:
+        handler.setFormatter(formatter)
 
 
 @pytest.fixture
