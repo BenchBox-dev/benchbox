@@ -797,7 +797,9 @@ class TestExplorerPipelineRun:
         bundle_path = bundles_dir / "community_result.json"
         bundle_path.write_text(json.dumps(MINIMAL_BUNDLE), encoding="utf-8")
         (bundles_dir / SUBMISSION_MANIFEST_FILENAME).write_text(
-            json.dumps({"bundle_hash": "abc123", "bundle_file": "community_result.json"}),
+            json.dumps(
+                {"bundle_hash": hashlib.sha256(bundle_path.read_bytes()).hexdigest(), "bundle_file": bundle_path.name}
+            ),
             encoding="utf-8",
         )
 
@@ -865,7 +867,9 @@ class TestExplorerPipelineRun:
         bundle_path = bundles_dir / "community_result.json"
         bundle_path.write_text(json.dumps(MINIMAL_BUNDLE), encoding="utf-8")
         (bundles_dir / "community_result.manifest.json").write_text(
-            json.dumps({"bundle_hash": "abc123", "bundle_file": "community_result.json"}),
+            json.dumps(
+                {"bundle_hash": hashlib.sha256(bundle_path.read_bytes()).hexdigest(), "bundle_file": bundle_path.name}
+            ),
             encoding="utf-8",
         )
 
