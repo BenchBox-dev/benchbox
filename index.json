@@ -50379,9 +50379,9 @@
     },
     "native-part-source-integration-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T19:08:47Z",
-        "generation": "e49740c1038c4725af05813eb07f162a",
-        "renewals": 0,
+        "expires_at": "2026-12-30T00:47:13Z",
+        "generation": "8670e31ebf144fea8429c7d19819597d",
+        "renewals": 1,
         "worker": "parq-layout-reload-20261228"
       },
       "needs": [
