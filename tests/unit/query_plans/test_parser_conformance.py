@@ -13,7 +13,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from benchbox.core.dataframe.profiling import QueryPlan
 from benchbox.core.execution_engine import unmeasured_statements
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform, get_parser_registry
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
@@ -23,26 +25,31 @@ from benchbox.platforms.base.adapter import PlatformAdapter
 from benchbox.platforms.base.result_capture import _run_explain
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
-from scripts.verify_seed_intake import check_plans
+from scripts.verify_seed_intake import Refusal, check_plans
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 CASE_ROOT = Path(__file__).with_name("parser_conformance")
 
+CAPTURED = CASE_ROOT.parents[2] / "fixtures" / "query_plans"
+RECORDED_SHAPES = {
+    "clickhouse-local": "clickhouse_chdb",
+    "clickhouse-server": "clickhouse",
+    "databend": "databend",
+    "doris": "doris",
+    "lakesail": "lakesail",
+    "presto": "presto",
+    "singlestore": "singlestore",
+    "spark": "spark",
+    "trino": "trino",
+}
 UNVERIFIED_PARSERS = {
     "AzureSynapseQueryPlanParser",
     "BigQueryQueryPlanParser",
-    "ClickHouseQueryPlanParser",
-    "DatabendQueryPlanParser",
-    "DorisQueryPlanParser",
     "FabricWarehouseQueryPlanParser",
     "FireboltQueryPlanParser",
-    "PolarsQueryPlanParser",
-    "PrestoTrinoQueryPlanParser",
     "RedshiftQueryPlanParser",
-    "SingleStoreQueryPlanParser",
     "SnowflakeQueryPlanParser",
-    "SparkQueryPlanParser",
 }
 
 FIELDS = (
@@ -156,6 +163,7 @@ def test_every_registered_parser_has_real_output_or_is_listed_unverified():
         name for platform in registry.get_all_platforms() for _, name in registry.get_parser_versions(platform)
     }
     covered = {case["parser"] for case in CASES.values()}
+    covered.update(type(get_parser_for_platform(name)).__name__ for name in (*RECORDED_SHAPES, "polars"))
 
     assert covered.isdisjoint(UNVERIFIED_PARSERS)
     assert registered == covered | UNVERIFIED_PARSERS
@@ -228,7 +236,9 @@ def _row(query_id: str, **extra) -> dict:
     }
 
 
-def _export(directory: Path, platform: str, rows: list[dict], stats: tuple) -> tuple[dict, dict, BenchmarkResults]:
+def _export(
+    directory: Path, platform: str, rows: list[dict], stats: tuple, mode: str = "sql"
+) -> tuple[dict, dict, BenchmarkResults]:
     captured, failures, errors = stats
     result = BenchmarkResults(
         benchmark_name="conformance",
@@ -241,6 +251,7 @@ def _export(directory: Path, platform: str, rows: list[dict], stats: tuple) -> t
         successful_queries=len(rows),
         failed_queries=0,
         query_results=rows,
+        platform_info={"execution_mode": mode},
         query_plans_captured=captured,
         plan_capture_failures=failures,
         plan_capture_errors=errors,
@@ -278,6 +289,172 @@ def test_entry_survives_save_public_export_and_reload(engine, tmp_path):
         assert _fields(row["query_plan"]) == _fields(_parse(engine, entry["plan"]["query_id"])), key
 
 
+ENGINE_ROUTES = {
+    "clickhouse-local": ("clickhouse_local.ClickHouseLocalAdapter", "clickhouse-local", "clickhouse-server"),
+    "clickhouse-server": ("clickhouse_server.ClickHouseServerAdapter", "clickhouse-server", "clickhouse-local"),
+    "clickhouse-cloud": ("clickhouse_cloud.ClickHouseCloudAdapter", "clickhouse-server", "clickhouse-server"),
+    "clickhouse-deployment-local": ("clickhouse.adapter.ClickHouseAdapter", "clickhouse-local", "clickhouse-server"),
+    "databend": ("databend.adapter.DatabendAdapter", "databend", "snowflake"),
+    "doris": ("doris.DorisAdapter", "doris", "starrocks"),
+    "lakesail": ("lakesail.LakeSailAdapter", "lakesail", "spark"),
+    "lakesail-df": ("dataframe.lakesail_df.LakeSailDataFrameAdapter", "lakesail", "pyspark"),
+    "spark": ("spark.SparkAdapter", "spark", "databricks"),
+    "pyspark": ("pyspark.sql_adapter.PySparkSQLAdapter", "spark", "spark"),
+    "pyspark-df": ("dataframe.pyspark_df.PySparkDataFrameAdapter", "spark", "lakesail"),
+    "databricks": ("databricks.adapter.DatabricksAdapter", "spark", "spark"),
+    "velox": ("velox.VeloxAdapter", "spark", "spark"),
+    "presto": ("presto.PrestoAdapter", "presto", "trino"),
+    "trino": ("trino.TrinoAdapter", "trino", "presto"),
+    "athena": ("athena.AthenaAdapter", "trino", "trino"),
+    "starburst": ("starburst.StarburstAdapter", "trino", "trino"),
+    "singlestore": ("singlestore.SingleStoreAdapter", "singlestore", "doris"),
+    "motherduck": ("motherduck.MotherDuckAdapter", "duckdb", "duckdb"),
+    "gizmosql": ("gizmosql.GizmoSQLAdapter", "duckdb", "duckdb"),
+    "hardcharger": ("hardcharger.HardchargerAdapter", "duckdb", "duckdb"),
+    "ducklake": ("ducklake.DuckLakeAdapter", "duckdb", "duckdb"),
+    "cedardb": ("cedardb.CedarDBAdapter", "cedardb", "postgresql"),
+    "citus": ("citus.CitusAdapter", "postgresql", "postgresql"),
+    "timescaledb": ("timescaledb.TimescaleDBAdapter", "postgresql", "postgresql"),
+    "paradedb": ("paradedb.ParadeDBAdapter", "postgresql", "postgresql"),
+    "pg-duckdb": ("pg_duckdb.PgDuckDBAdapter", "postgresql", "postgresql"),
+    "pg-mooncake": ("pg_mooncake.PgMooncakeAdapter", "postgresql", "postgresql"),
+    "fabric-warehouse": ("fabric_warehouse.FabricWarehouseAdapter", "fabric_warehouse", "synapse"),
+    "synapse": ("azure_synapse.AzureSynapseAdapter", "azure_synapse", "fabric-warehouse"),
+    "datafusion-df": ("dataframe.datafusion_df.DataFusionDataFrameAdapter", "datafusion", "duckdb"),
+    "polars-df": ("dataframe.polars_df.PolarsDataFrameAdapter", "polars", "datafusion"),
+}
+DECLARED_FIELDS = {
+    "cedardb": [],
+    "datafusion-df": [],
+    "doris": ["aggregates", "group_keys", "limit", "sort_keys"],
+}
+SAMPLES = {
+    "azure_synapse": "azure_synapse_explain_sample.xml",
+    "fabric_warehouse": "fabric_warehouse_showplan_sample.txt",
+}
+
+
+def _engine_texts(source: str) -> list[str]:
+    if source == "polars":
+        import polars as pl
+
+        frame = pl.LazyFrame({"v": [1, 2, 3]})
+        return [frame.filter(pl.col("v") > bound).explain() for bound in (1, 2)]
+    if source in RECORDED_SHAPES:
+        stem = RECORDED_SHAPES[source]
+        extension = "json" if source in {"trino", "presto"} else "txt"
+        return [
+            (CAPTURED / f"{stem}_captured_{shape}.{extension}").read_text(encoding="utf-8")
+            for shape in ("scan_filter", "join", "aggregate", "union")
+        ]
+    if source in SAMPLES:
+        return [(CAPTURED / SAMPLES[source]).read_text(encoding="utf-8")]
+    return [_raw(source, shape) for shape in ("filter", "inner", "group_two_aggregates", "union")]
+
+
+def _adapter(dotted: str):
+    module, name = dotted.rsplit(".", 1)
+    adapter_class = getattr(importlib.import_module(f"benchbox.platforms.{module}"), name)
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.logger = logging.getLogger(__name__)
+    adapter.query_plans_captured = 0
+    adapter.deployment_mode = "local"
+    return adapter
+
+
+@pytest.mark.parametrize("route", ENGINE_ROUTES)
+def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp_path):
+    dotted, source, sibling = ENGINE_ROUTES[route]
+    adapter = _adapter(dotted)
+    mode = "dataframe" if route.endswith("-df") else "sql"
+    plans = []
+    for number, text in enumerate(_engine_texts(source), 1):
+        if mode == "dataframe":
+            captured = QueryPlan(platform=source, plan_type="logical", plan_text=text)
+            plan = adapter._structure_dataframe_plan(captured, str(number))
+            plan.raw_explain_output = None
+        else:
+            plan, _ = adapter._parse_captured_plan(str(number), text, 0.0)
+        plans.append(plan)
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint) for plan in plans]
+    primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (len(rows), 0, []), mode=mode)
+
+    check_plans(primary, companion)
+    assert companion["fields_not_printed"] == DECLARED_FIELDS.get(route)
+    restored = {row["query_id"]: row["query_plan"] for row in loaded.query_results}
+    for plan in plans:
+        saved = restored[plan.query_id]
+        assert saved.platform == plan.platform
+        assert saved.raw_explain_output is None
+        assert _fields(saved) == _fields(plan)
+        comparison = compare_query_plans(plan, saved)
+        if source in {"clickhouse-local", "clickhouse-server"}:
+            assert not comparison.comparable and not comparison.plans_identical
+            assert "actions=1" in comparison.summary
+        else:
+            assert comparison.fingerprints_match
+    if len(plans) > 1:
+        assert not compare_query_plans(restored["1"], restored["2"]).plans_identical
+
+    next(iter(companion["queries"].values()))["plan"]["platform"] = sibling
+    with pytest.raises(Refusal, match="no matching logical plan"):
+        check_plans(primary, companion)
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [("postgres", ["limit"]), ("postgresql", ["limit"]), ("duckdb", []), ("motherduck", None), ("gizmosql", None)],
+)
+def test_parser_reuse_does_not_declare_fields_for_another_engine(platform, expected, tmp_path):
+    plan = _parse("duckdb", "filter")
+    plan.platform = platform
+    rows = [_row("1", query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+
+    _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
+
+    assert companion["fields_not_printed"] == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "platform", "accepted"),
+    [
+        ("sql", "lakesail", True),
+        ("sql", "lakesail-sql", True),
+        ("sql", "lakesail-df", False),
+        ("dataframe", "lakesail", True),
+        ("dataframe", "lakesail-df", True),
+        ("dataframe", "lakesail-sql", False),
+    ],
+)
+def test_plan_platform_naming_a_mode_must_match_the_run_mode(mode, platform, accepted, tmp_path):
+    plan = _parse("duckdb", "filter")
+    plan.platform = platform
+    rows = [_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint)]
+    primary, companion, _ = _export(tmp_path, "LakeSail", rows, (1, 0, []), mode=mode)
+
+    if accepted:
+        check_plans(primary, companion)
+    else:
+        with pytest.raises(Refusal, match="no matching logical plan"):
+            check_plans(primary, companion)
+
+
+def test_firebolt_sort_order_survives_public_intake(tmp_path):
+    parser = get_parser_for_platform("firebolt")
+    rows = []
+    for placement in ("First", "Last"):
+        text = f'[0] [Sort] OrderBy: [v Descending {placement}]\n \\_[1] [StoredTable] Name: "orders"'
+        plan = parser.parse_explain_output(placement, text)
+        rows.append(_row(placement, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+    primary, companion, loaded = _export(tmp_path, "Firebolt", rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    first, last = [row["query_plan"] for row in loaded.query_results]
+    assert first.logical_root.sort_keys == [{"expr": "v NULLS FIRST", "direction": "DESC"}]
+    assert last.logical_root.sort_keys == [{"expr": "v NULLS LAST", "direction": "DESC"}]
+    assert not compare_query_plans(first, last).plans_identical
+
+
 def _with_null_order(engine: str, placement: str):
     text = _raw(engine, "order_by")
     if engine == "cedardb":
@@ -302,9 +479,7 @@ def test_null_order_changes_the_fingerprint_and_passes_seed_intake(engine, tmp_p
 
 
 def test_cedardb_string_literals_are_normalized_in_filters_and_lists():
-    raw = (CASE_ROOT.parents[2] / "fixtures" / "query_plans" / "cedardb_captured_tpcds41.txt").read_text(
-        encoding="utf-8"
-    )
+    raw = (CAPTURED / "cedardb_captured_tpcds41.txt").read_text(encoding="utf-8")
     parser = get_parser_for_platform("cedardb")
     before = parser.parse_explain_output("q", raw)
     after = parser.parse_explain_output("q", raw.replace('"petite"', '"it\'s"').replace('"Men"', '"Women"'))
@@ -343,7 +518,7 @@ def _capture(
 
 @pytest.mark.parametrize("after_measurement", [False, True], ids=["per-query", "after-measurement"])
 @pytest.mark.parametrize("engine", [_duckdb, _sqlite], ids=["duckdb", "sqlite"])
-def test_capture_saves_plans_and_the_real_explain_failure(engine, after_measurement, tmp_path):
+def test_public_capture_saves_plans_and_withholds_engine_diagnostics(engine, after_measurement, tmp_path):
     adapter, connection = engine()
     connection.execute("CREATE TABLE orders(o_id INTEGER)")
 
@@ -356,7 +531,8 @@ def test_capture_saves_plans_and_the_real_explain_failure(engine, after_measurem
     (error,) = companion["errors"]
     assert error["query_id"] == "2"
     assert error["reason"] == "explain_failed"
-    assert "absent_table" in error["error"]
+    assert "absent_table" not in json.dumps(companion)
+    assert error["error"] == "Plan capture failed; details withheld."
 
 
 class _NoPlanCapture(DuckDBAdapter):
@@ -377,7 +553,7 @@ def test_platform_without_plan_capture_records_not_supported(calls_capture, tmp_
     assert companion["queries"] == {}
     (error,) = companion["errors"]
     assert error["reason"] == "not_supported"
-    assert error["error"].startswith("not supported")
+    assert error["error"] == "Plan capture failed; details withheld."
 
 
 def test_warmup_executions_are_not_captured_or_saved(tmp_path):
@@ -424,19 +600,20 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
     assert companion["fields_not_printed"] == expected
 
 
-def test_text_plan_entry_has_kind_text_and_no_version(tmp_path):
+def test_public_text_plan_is_withheld_and_failure_survives_reload(tmp_path):
     text = "FILTER [(col(o_total)) > (10)]"
     plan = {"platform": "polars", "plan_type": "optimized", "plan_text": text, "optimization_hints": []}
     fingerprint = hashlib.sha256(text.encode("utf-8")).hexdigest()
     rows = [_row("1", query_plan=plan, plan_fingerprint=fingerprint)]
 
-    primary, companion, _ = _export(tmp_path, "Polars", rows, (1, 0, []))
+    primary, companion, loaded = _export(tmp_path, "Polars", rows, (1, 0, []))
 
     check_plans(primary, companion)
-    assert companion["fields_not_printed"] is None
-    (entry,) = companion["queries"].values()
-    assert entry["fingerprint_kind"] == "text"
-    assert [name for name in ENTRY_FIELDS if name not in entry] == ["fingerprint_version"]
+    assert companion["queries"] == {}
+    assert text not in json.dumps(companion)
+    assert fingerprint not in json.dumps(companion)
+    assert loaded.plan_capture_errors[0]["reason"] == "raw_plan_withheld"
+    assert loaded.plan_capture_errors[0]["query_id"] == "1"
 
 
 class _FailingEngine:
@@ -498,6 +675,7 @@ def test_adapter_keeps_the_engine_error_when_explain_fails(module, name, monkeyp
         dataset_id=None,
         maximum_bytes_billed=None,
         _table_columns={},
+        _decimal_columns=frozenset(),
         _redact=lambda text: text,
         _rows=lambda connection, sql: connection.execute(sql),
         bind_external_query=lambda query: query,

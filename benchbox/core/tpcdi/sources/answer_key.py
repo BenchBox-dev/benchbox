@@ -5,8 +5,10 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Context, Decimal, Inexact, InvalidOperation
 from pathlib import Path
 
+from benchbox.core.tpcdi.etl.ingest_spec import historical_text_paths
 from benchbox.core.tpcdi.sources import recount
 from benchbox.core.tpcdi.sources.recount import BATCH_IDS, RecountError, batch_dir, check_deadline, read_batch_date
 
@@ -55,6 +57,8 @@ PROSPECT_AGENCY_COLUMN = 0
 PROSPECT_MATCH_COLUMNS = (2, 1, 5, 6, 7)
 FINWIRE_TYPE_OFFSET = 15
 MAX_TRADE_ID = 1 << 31
+TRADE_VALUE_CONTEXT = Context(prec=MAX_PREC, Emin=MIN_EMIN, Emax=MAX_EMAX, traps=[Inexact])
+MISPLACED_NUMERIC_SEPARATOR = re.compile(r"(?<!\d)_|_(?!\d)")
 
 ONE_DAY_MS = 86_400_000
 ONE_QUARTER_MS = 7_889_400_000
@@ -179,31 +183,34 @@ def _count_row(data_set: str, batch: int, attribute: str, count: int) -> AuditRo
 
 def _source(directory: Path, name: str) -> Path:
     path = directory / name
-    if not path.is_file():
+    if not historical_text_paths(path)[0].is_file():
         raise RecountError(f"{path} does not exist")
     return path
 
 
 def _count_records(path: Path) -> int:
     total = 0
-    last = b"\n"
-    with path.open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            total += chunk.count(b"\n")
-            last = chunk[-1:]
-            check_deadline()
-    return total + (last != b"\n")
+    for member in historical_text_paths(path):
+        last = b"\n"
+        with member.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                total += chunk.count(b"\n")
+                last = chunk[-1:]
+                check_deadline()
+        total += last != b"\n"
+    return total
 
 
 def _fields(path: Path, minimum: int, delimiter: str = "|") -> Iterator[list[str]]:
-    with path.open("r", encoding="utf-8", newline="") as handle:
-        for number, line in enumerate(handle, start=1):
-            fields = line.rstrip("\r\n").split(delimiter)
-            if len(fields) < minimum:
-                raise RecountError(f"{path} line {number} has {len(fields)} fields, expected at least {minimum}")
-            yield fields
-            if number % recount.CHECK_EVERY_RECORDS == 0:
-                check_deadline()
+    for member in historical_text_paths(path):
+        with member.open("r", encoding="utf-8", newline="") as handle:
+            for number, line in enumerate(handle, start=1):
+                fields = line.rstrip("\r\n").split(delimiter)
+                if len(fields) < minimum:
+                    raise RecountError(f"{member} line {number} has {len(fields)} fields, expected at least {minimum}")
+                yield fields
+                if number % recount.CHECK_EVERY_RECORDS == 0:
+                    check_deadline()
 
 
 def _integer(text: str, path: Path, what: str) -> int:
@@ -213,11 +220,16 @@ def _integer(text: str, path: Path, what: str) -> int:
         raise RecountError(f"{path} holds {text!r} where {what} must be an integer") from None
 
 
-def _decimal(text: str, path: Path, what: str) -> float:
-    try:
-        return float(text)
-    except ValueError:
-        raise RecountError(f"{path} holds {text!r} where {what} must be a number") from None
+def _decimal(text: str, path: Path, what: str) -> Decimal:
+    if "_" not in text or not MISPLACED_NUMERIC_SEPARATOR.search(text):
+        try:
+            value = Decimal(text)
+        except InvalidOperation:
+            pass
+        else:
+            if not value.is_nan() or text.strip().lstrip("+-").lower() == "nan":
+                return value
+    raise RecountError(f"{path} holds {text!r} where {what} must be a number") from None
 
 
 def _trade_type_code(trade_type: str, path: Path) -> int:
@@ -239,10 +251,17 @@ def trade_flags(fields: list[str], offset: int, path: Path) -> tuple[bool, bool,
     price = fields[TRADE_PRICE_COLUMN + offset]
     if not price:
         return canceled, False, False
-    value = _decimal(price, path, "T_TRADE_PRICE") * _integer(fields[TRADE_QUANTITY_COLUMN + offset], path, "T_QTY")
-    commission = _decimal(fields[TRADE_COMMISSION_COLUMN + offset], path, "T_COMM") > value
-    charge = _decimal(fields[TRADE_CHARGE_COLUMN + offset], path, "T_CHRG") > value
-    return canceled, commission, charge
+    exact_price = _decimal(price, path, "T_TRADE_PRICE")
+    quantity = _integer(fields[TRADE_QUANTITY_COLUMN + offset], path, "T_QTY")
+    try:
+        value = TRADE_VALUE_CONTEXT.multiply(exact_price, quantity)
+    except Inexact:
+        raise RecountError(f"{path} holds a trade value outside the decimal range") from None
+    commission = _decimal(fields[TRADE_COMMISSION_COLUMN + offset], path, "T_COMM")
+    charge = _decimal(fields[TRADE_CHARGE_COLUMN + offset], path, "T_CHRG")
+    if value.is_nan():
+        return canceled, False, False
+    return canceled, not commission.is_nan() and commission > value, not charge.is_nan() and charge > value
 
 
 def _trade_rows(path: Path, batch: int, codes: bytearray | None) -> tuple[AuditRow, ...]:

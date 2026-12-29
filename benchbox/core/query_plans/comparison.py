@@ -11,7 +11,6 @@ from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
-    LogicalOperatorType,
     QueryPlanDAG,
     get_join_type_str,
     get_operator_type_str,
@@ -23,88 +22,6 @@ from benchbox.core.results.query_workload_policy import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-BACKBONE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.SCAN.value,
-        LogicalOperatorType.JOIN.value,
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-        LogicalOperatorType.LIMIT.value,
-        LogicalOperatorType.UNION.value,
-        LogicalOperatorType.INTERSECT.value,
-        LogicalOperatorType.EXCEPT.value,
-        LogicalOperatorType.WINDOW.value,
-    }
-)
-
-COLLAPSIBLE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-    }
-)
-
-TRANSPARENT_WRAPPER_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.OTHER.value,
-    }
-)
-
-
-def _backbone_type(node: LogicalOperator) -> str | None:
-    type_str = get_operator_type_str(node.operator_type, warn_unknown=False)
-    return type_str if type_str in BACKBONE_OPERATOR_TYPES else None
-
-
-def structural_backbone_counts(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> dict[str, int]:
-    if only is not None and not only:
-        raise ValueError("`only` must be a non-empty set of operator types, or None to include all")
-
-    counts: dict[str, int] = {}
-
-    def walk(node: LogicalOperator, collapsing_type: str | None) -> None:
-        backbone = _backbone_type(node)
-        if backbone is None:
-            wrapper_type = get_operator_type_str(node.operator_type, warn_unknown=False)
-            child_collapsing = collapsing_type if wrapper_type in TRANSPARENT_WRAPPER_TYPES else None
-            for child in node.children:
-                walk(child, child_collapsing)
-            return
-        if not (backbone in COLLAPSIBLE_OPERATOR_TYPES and backbone == collapsing_type):
-            counts[backbone] = counts.get(backbone, 0) + 1
-        next_collapsing = backbone if backbone in COLLAPSIBLE_OPERATOR_TYPES else None
-        for child in node.children:
-            walk(child, next_collapsing)
-
-    walk(root, None)
-
-    if only is not None:
-        return {key: counts.get(key, 0) for key in only}
-    return counts
-
-
-def comparable_subset_signature(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> str:
-    counts = structural_backbone_counts(root, only=only)
-    return "|".join(f"{op_type}:{counts[op_type]}" for op_type in sorted(counts))
-
-
-def structural_backbones_match(
-    left: LogicalOperator,
-    right: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> bool:
-    return structural_backbone_counts(left, only=only) == structural_backbone_counts(right, only=only)
 
 
 @dataclass
@@ -239,11 +156,70 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
     )
 
 
-def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str:
-    return (
-        f"Plans are not comparable: fingerprint version {getattr(plan_left, 'fingerprint_version', None)} "
-        f"vs {getattr(plan_right, 'fingerprint_version', None)}; capture both runs with the same BenchBox version"
-    )
+def _missing_nested_plan(node: LogicalOperator) -> bool:
+    physical = node.physical_operator
+    if physical and physical.properties.get("nested_plan_omitted", physical.operator_type.startswith("Custom Scan")):
+        return True
+    return any(_missing_nested_plan(child) for child in node.children)
+
+
+def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
+    if root.properties.get("clickhouse_actions_present"):
+        return False
+    pending = [root]
+    needs_actions = False
+    while pending:
+        node = pending.pop()
+        if (
+            node.filter_expressions
+            or node.join_type
+            or node.join_conditions
+            or node.group_by_keys
+            or node.aggregation_functions
+            or node.projection_expressions
+            or node.sort_keys
+            or node.limit_count is not None
+            or node.offset_count is not None
+        ):
+            return False
+        if node.operator_type in {"Project", "Filter", "Join", "Aggregate", "Window", "Sort", "Limit"}:
+            needs_actions = True
+        pending.extend(node.children)
+    return needs_actions
+
+
+def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
+    if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
+        return None
+    if plan.logical_root.properties.get("spark_filters_truncated"):
+        return "Plans are not comparable: Spark truncated scan filters; recapture with a larger metadata limit"
+    if plan.logical_root.properties.get("spark_fields_truncated"):
+        return "Plans are not comparable: Spark truncated a field list; increase spark.sql.debug.maxToStringFields"
+    platform = plan.platform.lower().replace("-", "_")
+    if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
+        return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
+    if platform in {
+        "postgresql",
+        "postgres",
+        "pg_duckdb",
+        "pg_mooncake",
+        "citus",
+        "paradedb",
+        "timescaledb",
+    } and _missing_nested_plan(plan.logical_root):
+        return "Plans are not comparable: a PostgreSQL custom scan may omit nested execution steps"
+    return None
+
+
+def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str | None:
+    left = getattr(plan_left, "fingerprint_version", None)
+    right = getattr(plan_right, "fingerprint_version", None)
+    if left != right:
+        return (
+            f"Plans are not comparable: fingerprint version {left} vs {right}; "
+            "capture both runs with the same BenchBox version"
+        )
+    return incomplete_plan_reason(plan_left) or incomplete_plan_reason(plan_right)
 
 
 def _root_operator_id(plan: QueryPlanDAG) -> str:
@@ -257,8 +233,8 @@ class QueryPlanComparator:
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
     ) -> PlanComparison:
-        if getattr(plan_left, "fingerprint_version", None) != getattr(plan_right, "fingerprint_version", None):
-            return self._create_incomparable_comparison(plan_left, plan_right)
+        if reason := _not_comparable_reason(plan_left, plan_right):
+            return self._create_incomparable_comparison(plan_left, plan_right, reason)
 
         left_trusted = plan_left.is_fingerprint_trusted()
         right_trusted = plan_right.is_fingerprint_trusted()
@@ -316,6 +292,7 @@ class QueryPlanComparator:
         self,
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
+        reason: str,
     ) -> PlanComparison:
         similarity = SimilarityScore(
             overall_similarity=0.0,
@@ -336,7 +313,7 @@ class QueryPlanComparator:
             plans_identical=False,
             fingerprints_match=False,
             similarity=similarity,
-            summary=_not_comparable_reason(plan_left, plan_right),
+            summary=reason,
             comparable=False,
         )
 
@@ -750,14 +727,14 @@ def generate_plan_comparison_summary(
         if not baseline_plan or not current_plan:
             continue
 
-        if getattr(baseline_plan, "fingerprint_version", None) != getattr(current_plan, "fingerprint_version", None):
+        if reason := _not_comparable_reason(baseline_plan, current_plan):
             plans_not_comparable += 1
             structural_differences.append(
                 QueryPlanChange(
                     query_id=query_id,
                     change_type="not_comparable",
                     similarity=None,
-                    details=_not_comparable_reason(baseline_plan, current_plan),
+                    details=reason,
                 )
             )
             continue
@@ -796,10 +773,7 @@ def generate_plan_comparison_summary(
         performance_correlations.append(correlation)
 
     if plans_not_comparable:
-        logger.warning(
-            "%d query plans are not comparable: the runs use different plan fingerprint versions",
-            plans_not_comparable,
-        )
+        logger.warning("%d query plans are not comparable", plans_not_comparable)
 
     return PlanComparisonSummary(
         plans_not_comparable=plans_not_comparable,

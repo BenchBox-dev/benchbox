@@ -128,6 +128,7 @@ def test_unexpected_top_level_key_fails() -> None:
 def test_ann_evidence_requires_2_13_and_valid_recall() -> None:
     data = _current_bundle()
     data["benchmark"]["id"] = "vector_search"
+    data["platform"]["name"] = "DuckDB"
     data["benchmark"]["vector_search"] = {
         "query_id": "Q5",
         "operator": "HNSW_INDEX_SCAN",

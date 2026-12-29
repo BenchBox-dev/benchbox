@@ -28,6 +28,9 @@ Run these commands from a BenchBox checkout. Keep the files in a new directory,
 so that no existing database affects the result. The first command writes SQL
 without running it.
 
+Use native tables on DuckDB and MotherDuck. External CSV and Parquet views
+do not preserve the fixed-width vectors these queries require.
+
 ```bash
 work=$(mktemp -d)
 echo "$work"
@@ -116,6 +119,9 @@ Check first that recall meets your target. Then read these values from
    lookup.
 3. Divide the setup cost by the saving, and round up.
 
+PostgreSQL includes `ANALYZE` in `index_build_ms`. DuckDB stops the timer
+when the index is built. Use the setup cost for each engine separately.
+
 For example, 200 ms of setup and a saving of 0.5 ms per lookup break even after
 400 lookups. If Q5 is not faster, the index never pays for itself. That is
 common on small data, where an exact scan can beat the index.
@@ -142,12 +148,15 @@ platform_optimizations:
 
 | Setting | Effect | DuckDB range | PostgreSQL range |
 | --- | --- | --- | --- |
-| `ef_search` | Candidates examined per search | 1 to 10,000 | 1 to 1,000 |
+| `ef_search` | Candidates examined per search | 1 to 10,000 | 10 to 1,000 |
 | `m` | Links per vector in the index | 2 to 100 | 2 to 100 |
 | `ef_construction` | Candidates examined while building | 1 to 10,000 | 4 to 1,000, and at least twice `m` |
 
-Higher values usually raise recall and cost time. Set only the values you want
-to change; the engine keeps its default for the rest. Keep primary keys disabled
+PostgreSQL needs `ef_search` of at least 10 to return Q5's ten neighbors.
+When you omit it, BenchBox uses the engine default, not a session override.
+BenchBox restores the prior setting after Q5.
+
+Higher values usually raise recall and cost time. Keep primary keys disabled
 as shown, because a tuning file otherwise enables them and changes Q1 to Q4 and
 Q6 as well.
 

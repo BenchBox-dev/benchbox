@@ -16,6 +16,7 @@ from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
 from benchbox.platforms.base.dataset_upload import is_upload_location, table_source_files, upload_dataset
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -368,12 +369,12 @@ def test_parquet_beside_another_file_type_is_refused(tmp_path):
 
 @pytest.mark.parametrize("file_format", ["delta", "iceberg"])
 def test_a_table_folder_listed_with_its_own_files_is_read_once(tmp_path, file_format):
-    folder = _table_folder(tmp_path / "orders", file_format)
-    found, files, directory = table_source_files("orders", [folder, folder / "part-0.parquet"])
+    folder, data_file = write_open_table(tmp_path / "orders", file_format)
+    found, files, directory = table_source_files("orders", [folder, data_file])
     assert (found, directory) == (file_format, folder)
-    assert sorted(name for _, name in files) == sorted(
-        path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()
-    )
+    names = [name for _, name in files]
+    assert names.count(data_file.relative_to(folder).as_posix()) == 1
+    assert len(set(names)) == len(names)
 
 
 def test_parquet_shards_are_all_kept(tmp_path):

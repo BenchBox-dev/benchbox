@@ -313,7 +313,9 @@ class DataFrameBenchmarkSuite:
         from benchbox.platforms import list_available_dataframe_platforms
 
         available = list_available_dataframe_platforms()
-        return [name for name, is_available in available.items() if is_available]
+        from benchbox.core.run_service import decimal_refusal
+
+        return [name for name, installed in available.items() if installed and not decimal_refusal(name, "tpch")]
 
     def get_platform_capability(self, platform_name: str) -> PlatformCapability | None:
         return PLATFORM_CAPABILITIES.get(platform_name)
@@ -331,6 +333,10 @@ class DataFrameBenchmarkSuite:
         platforms: list[str],
         data_dir: str | Path,
     ) -> list[PlatformBenchmarkResult]:
+        from benchbox.core.run_service import refuse_unsupported_run
+
+        for platform in platforms:
+            refuse_unsupported_run("tpch", platform=platform)
         data_path = Path(data_dir)
         if not data_path.exists():
             raise ValueError(f"Data directory not found: {data_dir}")
@@ -760,6 +766,10 @@ class SQLVsDataFrameBenchmark:
         df_platform: str,
         data_dir: str | Path,
     ) -> SQLVsDataFrameSummary:
+        from benchbox.core.run_service import refuse_unsupported_run
+
+        for platform in (sql_platform, df_platform):
+            refuse_unsupported_run("tpch", platform=platform)
         data_path = Path(data_dir)
 
         query_ids = self.config.query_ids or self._query_registry.get_query_ids()
@@ -816,24 +826,21 @@ class SQLVsDataFrameBenchmark:
         sql_platform: str,
         data_path: Path,
     ) -> tuple[float, int]:
-        from benchbox.core.tpch.queries import TPCHQuery
+        from benchbox.core.tpch.benchmark import TPCHBenchmark
 
+        if sql_platform != "duckdb":
+            raise ValueError(f"Unsupported SQL platform: {sql_platform}")
         query_num = int(query_id.replace("Q", ""))
-        tpch_query = TPCHQuery.get_query(query_num, dialect=sql_platform)
+        tpch_query = TPCHBenchmark(scale_factor=self.config.scale_factor).get_query(query_num, dialect=sql_platform)
 
         parquet_dir = data_path / "parquet"
         if not parquet_dir.exists():
             parquet_dir = data_path
 
-        if sql_platform == "duckdb":
-            conn = self._connect_duckdb(parquet_dir)
-        elif sql_platform == "sqlite":
-            conn = self._connect_sqlite(parquet_dir)
-        else:
-            raise ValueError(f"Unsupported SQL platform: {sql_platform}")
+        conn = self._connect_duckdb(parquet_dir)
 
         try:
-            return self._warmup_and_benchmark(conn, tpch_query.sql)
+            return self._warmup_and_benchmark(conn, tpch_query)
         finally:
             conn.close()
 
@@ -849,22 +856,6 @@ class SQLVsDataFrameBenchmark:
                 conn.execute(
                     f"CREATE TABLE {table} AS SELECT * FROM read_parquet(?, hive_partitioning=false)",
                     [[duckdb_path(path) for path in table_paths]],
-                )
-        return conn
-
-    @staticmethod
-    def _connect_sqlite(parquet_dir: Path) -> Any:
-        import sqlite3
-
-        import pandas as pd
-
-        conn = sqlite3.connect(":memory:")
-        tables = ["lineitem", "orders", "customer", "supplier", "part", "partsupp", "nation", "region"]
-        for table in tables:
-            table_paths = resolve_table_paths(parquet_dir, table)
-            for index, path in enumerate(table_paths):
-                pd.read_parquet(str(path)).to_sql(
-                    table, conn, index=False, if_exists="replace" if index == 0 else "append"
                 )
         return conn
 

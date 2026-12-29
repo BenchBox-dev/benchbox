@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "ClickHouse Local TPC-DI rankings at scale factor 3 no longer mix results from two different market history queries. The three earlier results remain available."
+    }
+  ]
+}

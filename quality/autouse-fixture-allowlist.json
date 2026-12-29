@@ -10,6 +10,13 @@
       "expiry": "2027-04-30"
     },
     {
+      "name": "tests/conftest.py::refuse_real_container_commands",
+      "scope": "session",
+      "owner": "CI maintainer",
+      "rationale": "Prevent ordinary tests from running host container commands through PATH or the UAT runner. Install three refusing commands and wrap the runner once per worker, not once per test.",
+      "expiry": "2027-04-30"
+    },
+    {
       "name": "tests/utilities/module_state_guard.py::_process_state_unchanged_after_module",
       "scope": "module",
       "owner": "CI maintainer",

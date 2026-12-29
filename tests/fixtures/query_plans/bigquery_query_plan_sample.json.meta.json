@@ -1,0 +1,5 @@
+{
+  "provenance": "synthetic",
+  "models": "BigQuery query job execution stages and substeps",
+  "validated_against_live": false
+}

@@ -642,6 +642,21 @@ def _handle_execute(args: argparse.Namespace) -> int:
 
 
 def _handle_docker_cleanup(args: argparse.Namespace) -> int:
+    if args.confirm_max and not (args.engine == "container" and args.mode == "max" and args.apply):
+        print("--confirm-max requires --engine container --mode max --apply", file=sys.stderr)
+        return 2
+    if args.mode == "max" and args.apply:
+        if args.engine != "container":
+            print("Applying max cleanup requires --engine container and --confirm-max", file=sys.stderr)
+            return 2
+        if not args.confirm_max and sys.stdin.isatty():
+            print(
+                "This removes unrelated and in-use containers, volumes, networks and images, "
+                "prunes the host and deletes the image builder. Type DELETE ALL to confirm:",
+                file=sys.stderr,
+                flush=True,
+            )
+            args.confirm_max = sys.stdin.readline().rstrip("\r\n") == "DELETE ALL"
     if args.engine == "container":
         return _handle_container_cleanup(args)
 
@@ -667,6 +682,7 @@ def _handle_container_cleanup(args: argparse.Namespace) -> int:
             project_prefix=args.prefix,
             mode=args.mode,
             apply=args.apply,
+            confirm_max=args.confirm_max,
         )
     except container_cleanup.ContainerCleanupError as exc:
         print(f"[uat-docker-cleanup] ERROR: {exc}", file=sys.stderr)
@@ -792,7 +808,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _set_handler(execute, _handle_execute)
 
     docker = subparsers.add_parser(
-        "docker-cleanup", help="report or remove abandoned UAT-owned Docker / Apple container resources"
+        "docker-cleanup", allow_abbrev=False, help="report or remove Docker / Apple container resources"
     )
     from tests.uat import container_cleanup, docker_cleanup
 
@@ -816,7 +832,12 @@ def _build_parser() -> argparse.ArgumentParser:
     docker.add_argument(
         "--apply",
         action="store_true",
-        help="Remove owned resources. Without this flag the command only reports the plan.",
+        help="Remove the resources selected by the mode. Otherwise only report the plan.",
+    )
+    docker.add_argument(
+        "--confirm-max",
+        action="store_true",
+        help="Confirm removal of unrelated and in-use resources, global pruning and deletion of the image builder.",
     )
     _set_handler(docker, _handle_docker_cleanup)
 

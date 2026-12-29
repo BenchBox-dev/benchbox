@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -420,7 +421,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "transaction_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
             else:
                 file_path = ""
 
@@ -465,6 +466,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         )
         platform_name = str(kwargs.get("platform_name") or "").lower()
 
+        bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         try:
             platform_operation_skips = {
                 "bigquery": BIGQUERY_TRANSACTION_PRIMITIVES_OPERATION_SKIPS,
@@ -482,20 +484,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             if operation_id in platform_operation_skips.get(platform_name, {}):
                 skip_details = platform_operation_skips[platform_name][operation_id]
                 skip_reason = f"Operation '{operation_id}' is skipped on {platform_name}: {skip_details}"
-                self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                return OperationResult(
-                    operation_id=operation_id,
-                    success=True,
-                    write_duration_ms=0.0,
-                    rows_affected=0,
-                    validation_duration_ms=0.0,
-                    validation_passed=True,
-                    validation_results=[],
-                    cleanup_duration_ms=0.0,
-                    cleanup_success=True,
-                    status="SKIPPED",
-                    skip_reason=skip_reason,
-                )
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             found_override, override = self._lookup_platform_override(
                 getattr(operation, "platform_overrides", None), platform_key, fallback_key
@@ -505,23 +494,13 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             elif found_override:
                 if override is None:
                     skip_reason = f"Operation '{operation_id}' is unsupported on platform '{platform_key}'."
-                    self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                    return OperationResult(
-                        operation_id=operation_id,
-                        success=True,
-                        write_duration_ms=0.0,
-                        rows_affected=0,
-                        validation_duration_ms=0.0,
-                        validation_passed=True,
-                        validation_results=[],
-                        cleanup_duration_ms=0.0,
-                        cleanup_success=True,
-                        status="SKIPPED",
-                        skip_reason=skip_reason,
-                    )
+                    return self._skipped_operation(OperationResult, operation_id, skip_reason)
                 write_sql_raw = override
             else:
                 write_sql_raw = operation.write_sql
+
+            if (skip_reason := self._bulk_file_skip_reason(operation, bulk_inputs)) is not None:
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             self.log_verbose(f"Executing transaction operation: {operation_id}")
             write_sql_raw = self._rewrite_transactional_sql_for_platform(write_sql_raw, platform_key)
@@ -653,6 +632,9 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 error=error_msg,
                 cleanup_warning=cleanup_warning,
             )
+        finally:
+            if bulk_inputs is not None:
+                bulk_inputs.close()
 
     def supports_dataframe_mode(self, platform_name: str) -> bool:
         from benchbox.core.transaction_primitives.dataframe_operations import (

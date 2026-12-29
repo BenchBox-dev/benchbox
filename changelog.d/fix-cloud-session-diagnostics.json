@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "text": "When cloud handoff receives no session ID, it reports the client status without exposing terminal output and tells you where to check for a session before retrying.",
+      "breaking": false
+    }
+  ]
+}

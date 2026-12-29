@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Vector Search now rejects external tables on DuckDB and MotherDuck before generating data. Use --table-mode native to preserve fixed-width embeddings. The example also clarifies that PostgreSQL's index build time includes ANALYZE."
+    }
+  ]
+}

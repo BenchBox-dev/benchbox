@@ -13,8 +13,10 @@ from typing import Any, NamedTuple, Protocol
 
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
+from benchbox.utils.open_table_files import live_table_files
 
 logger = logging.getLogger(__name__)
 
@@ -247,13 +249,56 @@ def _is_readable_source(path: Path) -> bool:
     return stat.S_ISDIR(found.st_mode) or found.st_size > 0
 
 
+def _verified_empty_shards(table: str, directory: Path) -> set[Path]:
+    from benchbox.core.part_guard import verified_part_set_in
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+    from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
+
+    if (directory / MANIFEST_FILENAME).is_symlink():
+        return set()
+    manifest = read_source_manifest(directory)
+    if "part_set" in manifest:
+        if not verified_part_set_in(directory, manifest=manifest):
+            return set()
+    else:
+        parts = manifest.get("native_parts")
+        if manifest.get("generator_backend") != NATIVE_BACKEND_NAME or not isinstance(parts, int) or parts <= 1:
+            return set()
+    empty_digest = hashlib.sha256(b"").hexdigest()
+    empty = set()
+    for entry in get_table_files(manifest, table, "tbl"):
+        if entry.get("row_count") == 0 and entry.get("size_bytes") == 0 and entry.get("sha256") == empty_digest:
+            path = directory / entry["path"]
+            if path.is_file() and not path.is_symlink():
+                empty.add(path)
+    return empty
+
+
 def require_source_files(table: str, paths: Sequence[Path]) -> None:
-    unusable = [str(path) for path in paths if not _is_readable_source(path)]
+    unusable = [path for path in paths if not _is_readable_source(path)]
+    if not unusable:
+        return
+    for directory in {path.parent for path in unusable}:
+        if empty := _verified_empty_shards(table, directory):
+            unusable = [path for path in unusable if path not in empty]
     if unusable:
         raise ConfigurationError(
             f"Table '{table}' lists {len(unusable)} source file(s) that are missing or empty: "
-            f"{', '.join(unusable[:5])}. Generate the data again, or remove them from the list."
+            f"{', '.join(map(str, unusable[:5]))}. Generate the data again, or remove them from the list."
         )
+
+
+def require_native_sources(
+    table: str, listed: Any, *, platform: str, loads_cloud_files: bool, remedy: str = "List local files instead."
+) -> None:
+    paths = listed if isinstance(listed, list) else [listed]
+    cloud = [str(path) for path in paths if is_cloud_path(path)]
+    if cloud and not loads_cloud_files:
+        raise ConfigurationError(
+            f"Table '{table}' lists {len(cloud)} cloud file(s) that this {platform} run cannot load: "
+            f"{', '.join(cloud[:5])}. {remedy}"
+        )
+    require_source_files(table, [Path(path) for path in paths if not is_cloud_path(path)])
 
 
 def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tuple[Path, str]], Path | None]:
@@ -265,14 +310,11 @@ def table_source_files(table: str, paths: Sequence[Path]) -> tuple[str, list[tup
         ignored = [path for path in paths if path.suffix.lower() != ".parquet"] if files else []
     else:
         file_format = "delta" if (directory / "_delta_log").is_dir() else "iceberg"
-        files = directory_files(directory)
         ignored = [path for path in paths if not path.is_relative_to(directory)]
     refuse_ignored_sources(table, file_format, ignored)
+    if directory is not None:
+        files = live_table_files(directory, file_format)
     return file_format, files, directory
-
-
-def directory_files(directory: Path) -> list[tuple[Path, str]]:
-    return [(path, path.relative_to(directory).as_posix()) for path in directory.rglob("*") if path.is_file()]
 
 
 def upload_benchmark_tables(
