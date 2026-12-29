@@ -9,7 +9,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nMeasured against DuckDB with the strict decimal check: pandas TPC-H 22 of 22, TPC-DS 103 of 103, TPC-H Skew 22 and NYC Taxi 25 with no difference. Dask from Parquet: TPC-DS Q14, 18, 28 and 53 fixed and equal; Q47 did not finish in 900 s and is being compared with develop. Modin is not run yet.\n\nQ47 and Q57 on Dask are not a regression: on 2026-12-28 develop and this change both passed the 120 s limit on Q47 at SF 0.01 with the same profile. The time is spent in Dask expression planning (dask/_expr.py _substitute and dask/tokenize.py), not in decimal arithmetic.\n\nDask integration 3eae5ceaff: Q47/Q57 shuffle monthly groups instead of planning two self joins. Eligibility and order use exact totals and deviations; only the final average is converted. All 16 focused tests passed, including both nonempty DuckDB comparisons. This is not a complete Dask workload proof.\n\n2026-12-29, criterion 7 (process-wide decimal support): the change is uncommitted in BenchBox.wt-fix-exact-money-dataframes (dask_decimals.py, dask_df.py, test_exact_money.py, test_dask_df_coverage.py). Static checks passed; the cluster tests have not run because host admission refused them. Do not count it as evidence. Deferral 1 (Q47/Q57 planning time) is still open: 3eae5ceaff changes that plan, but its effect on the time has not been measured. Modin has not run.",
+  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nMeasured against DuckDB with the strict decimal check: pandas TPC-H 22 of 22, TPC-DS 103 of 103, TPC-H Skew 22 and NYC Taxi 25 with no difference. Dask from Parquet: TPC-DS Q14, 18, 28 and 53 fixed and equal; Q47 did not finish in 900 s and is being compared with develop. Modin is not run yet.\n\nQ47 and Q57 on Dask are not a regression: on 2026-12-28 develop and this change both passed the 120 s limit on Q47 at SF 0.01 with the same profile. The time is spent in Dask expression planning (dask/_expr.py _substitute and dask/tokenize.py), not in decimal arithmetic.\n\nDask integration 3eae5ceaff: Q47/Q57 shuffle monthly groups instead of planning two self joins. Eligibility and order use exact totals and deviations; only the final average is converted. All 16 focused tests passed, including both nonempty DuckDB comparisons. This is not a complete Dask workload proof.\n\n2026-12-29, criterion 7 (process-wide decimal support): 45813b99c6 (local, unpushed) removes the decimal hooks on close, from this process and a supplied scheduler. If an adapter is garbage collected without close, the hooks stay in this process so its money frames still compute. 27 light tests passed; the cluster test on this commit is still waiting for host admission, so do not count this criterion as met. Deferral 1 (Q47/Q57 planning time) is still open: 3eae5ceaff changes that plan, but its effect on the time has not been measured. Modin has not run.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -120,6 +120,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e5d34168fc1d4eefa54d5dbf9e6c2ebb",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T13:36:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a62be737f704a11864eebdf4cf76334",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
