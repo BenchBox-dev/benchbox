@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from functools import cache
 
-from benchbox.platforms.questdb_rewrites import exp
+from benchbox.platforms.questdb_rewrites import QUESTDB_DIALECT, exp
 from benchbox.platforms.questdb_rewrites.count_distinct_decimal import _decimal_columns
-from benchbox.utils.dialect_utils import sql_query_scopes
+from benchbox.utils.dialect_utils import apply_rewrite, sql_query_scopes
 
 ORDER = 303
 
@@ -115,13 +115,21 @@ def _rewrite(node: exp.Expr) -> exp.Expr:
 
 
 @cache
-def _staging_columns() -> dict[str, tuple[str, ...]]:
+def _staging_types() -> dict[str, dict[str, str]]:
     from benchbox.core.transaction_primitives.schema import STAGING_TABLES as transactions
     from benchbox.core.write_primitives.schema import STAGING_TABLES as writes
 
     return {
-        name: tuple(column["name"] if column["type"].startswith("DECIMAL") else "" for column in table["columns"])
+        name.lower(): {column["name"].lower(): column["type"] for column in table["columns"]}
         for name, table in (transactions | writes).items()
+    }
+
+
+@cache
+def _staging_columns() -> dict[str, tuple[str, ...]]:
+    return {
+        name: tuple(column if kind.startswith("DECIMAL") else "" for column, kind in types.items())
+        for name, types in _staging_types().items()
     }
 
 
@@ -143,7 +151,7 @@ def _rewrite_insert(insert: exp.Insert) -> None:
 
 
 def transform(expression: exp.Expr) -> exp.Expr:
-    if not expression.find(exp.Avg, exp.Div) and not any(
+    if not expression.find(exp.AggFunc, exp.Anonymous, exp.Div, exp.In) and not any(
         _fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)
     ):
         return expression
@@ -167,10 +175,12 @@ def transform(expression: exp.Expr) -> exp.Expr:
                 if item.alias_or_name and _is_decimal(item)
             }
     expression = expression.transform(_rewrite)
-    for node in list(expression.find_all(exp.Div, exp.Avg)):
-        if isinstance(node, exp.Avg) and _is_decimal(node.this):
-            node.replace(exp.AnonymousAggFunc(this="AVG", expressions=[node.this, exp.Literal.number(18)]))
-        elif isinstance(node, exp.Div) and (_is_decimal(node.this) or _is_decimal(node.expression)):
-            product = exp.Mul(this=exp.Paren(this=node.this), expression=exp.Literal.number("1.000000000000000000m"))
-            node.set("this", exp.Paren(this=product))
+    decimal_columns = {column.name for column in expression.find_all(exp.Column) if _is_decimal(column)}
+    for name, args in (
+        ("questdb_decimal_assignments", {"columns": _staging_types()}),
+        ("questdb_decimal_in_filters", {"decimal_columns": decimal_columns}),
+        ("questdb_decimal_division", {"is_decimal": _is_decimal}),
+        ("questdb_decimal_aggregates", {"is_decimal": _is_decimal}),
+    ):
+        expression = apply_rewrite(name, expression, QUESTDB_DIALECT, copy=False, **args)
     return expression
