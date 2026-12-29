@@ -5,7 +5,12 @@
     "Bundles without the new field stay valid under the result schema, and the published corpus validates as before.",
     "The change is merged through normal review with a changelog entry and an updated terms record."
   ],
-  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve minimum reproducibility checks and a compatibility strategy for results that cannot be recreated? Current campaign query records contain IDs and metrics, not query text.\n\n2026-12-29 proof, all three private BigQuery TPC-Havoc results against the SQL BigQuery ran (table qualifiers and identifier case ignored). Source commit 07cd1c13fe: 219 of 219 match at each scale. Release 0.6.0, the only BenchBox version the bundles record: 214 of 219; 1_v7 is absent and 7_v8, 12_v8, 13_v8 and 18_v4 differ. The bundles do record the SQL translator build (30.41.0.9; release 0.6.0 pins 30.40.0.9), generator version and data hash. They record no source commit. 0 of 416 published bundles carry query text.",
+  "acceptance_met": [
+    "An index install is recorded as a release. An editable install, a local wheel, a source tree on the import path and a missing distribution are recorded as development. Each case has a test.",
+    "BigQuery, Snowflake and Databricks submissions dated after the vendor cutoff are refused when the build is development or not recorded. Results labelled pre_policy, and other platforms, are unaffected.",
+    "Bundles without the new field stay valid under the result schema, and the published corpus validates as before."
+  ],
+  "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve minimum reproducibility checks and a compatibility strategy for results that cannot be recreated? Current campaign query records contain IDs and metrics, not query text.\n\n2026-12-29 proof, all three private BigQuery TPC-Havoc results against the SQL BigQuery ran (table qualifiers and identifier case ignored). Source commit 07cd1c13fe: 219 of 219 match at each scale. Release 0.6.0, the only BenchBox version the bundles record: 214 of 219; 1_v7 is absent and 7_v8, 12_v8, 13_v8 and 18_v4 differ. The bundles do record the SQL translator build (30.41.0.9; release 0.6.0 pins 30.40.0.9), generator version and data hash. They record no source commit. 0 of 416 published bundles carry query text.\n\n2026-12-29: implemented on branch feat/record-release-build, stacked on PR #5562. Real installs classified correctly: worktree and editable install as development, 0.6.0 from the package index as release. A value forged in the manifest is ignored, and the published corpus classification is unchanged. Remaining: PR, review and merge after #5562.",
   "description": "Vendor clauses ask for all information needed to repeat a test. A bundle records benchbox_version, but a development build carries the same number as a release, so the version does not say which code ran. For the private BigQuery results, release 0.6.0 regenerates 214 of 219 queries and the commit actually used regenerates all 219.\n\nOutcome: a new result records whether it came from a released build, and BigQuery, Snowflake and Databricks submissions from anything else are refused with a clear reason. See decisions 10 and 11 on vendor-publication-decisions-20261227.\n\nLimits: no query text in bundles, no paid rerun, no change to results already published. The three private BigQuery results are handled on tpchavoc-bigquery-republish-20261226 after 0.6.1.",
   "links": [
     "benchbox/validation/bundle.py",
@@ -53,6 +58,14 @@
       "generation": "032814128d53425faaa0b538891ca71c",
       "op": "take",
       "op_id": "5466dc922c454f8589fb8fa3411807fb",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T17:56:06Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "49decbea834e42a3ab42e49fb3ba0fdc",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
