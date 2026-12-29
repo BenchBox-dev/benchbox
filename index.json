@@ -53797,12 +53797,17 @@
       "title": "Keep public plan exports free of raw fallback text without losing legacy readability"
     },
     "plan-nested-and-cloud-fields-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T03:06:06Z",
+        "generation": "0fbfdcb9296e4f06b92b0b5ce07a0a21",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [
         "query-plan-windows-selection-20261228"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Retain printed operations and fields in nested and cloud engine plans"
     },
     "plan-parsers-drop-or-mislabel-published-plan-content-20261224": {
