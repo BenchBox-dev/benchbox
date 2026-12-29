@@ -76168,6 +76168,13 @@
       "status": "done",
       "title": "Keep PR-followups mock-runner tests independent of installed Codex"
     },
+    "windows-psutil-open-files-worker-crash-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Isolate Windows psutil access violation in result capture"
+    },
     "windows-pytest-xdist-teardown-hang-20261009": {
       "claim": null,
       "needs": [],

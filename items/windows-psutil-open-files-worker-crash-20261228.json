@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Identify a bounded Windows reproducer or exact attributable upstream fix; distinguish worker exit from timeout.",
+    "Demonstrate successful completion of the affected Windows selection at the verified revision, preserving supported telemetry and checking unavailable measurements explicitly."
+  ],
+  "context": "Checkout 79aace80476400e1a550457a50b1bf78172e5a65. tests/unit/platforms/dataframe/test_benchmark_mixin.py:662. gw3 replaced, selection finished in 135 s. Distinct from windows-xdist-stall-cause-20261228.",
+  "description": "The Windows xdist worker died in psutil 7.2.2 _pswindows.open_files during result capture, not an observed stall. Determine whether the optional file metric needs platform scoping or an upstream version fix. Do not relax Windows gates or infer the cause of the historic 95% wait.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52416704731/job/162142982341",
+    "benchbox/platforms/base/result_capture.py:373"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T02:18:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "efefdc5bccef1edc2bd07d8c334b9014",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    }
+  ]
+}
