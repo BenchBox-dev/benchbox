@@ -29,7 +29,6 @@ class DockerUsageResource:
     project: str | None = None
     status: str = ""
     size: str = ""
-    volume_store: str | None = None
 
     @property
     def display_name(self) -> str:
@@ -40,7 +39,7 @@ class DockerUsageResource:
         if self.kind == "container":
             return (cli, "rm", "-f", self.identifier)
         if self.kind == "volume":
-            return (self.volume_store or cli, "volume", "rm", self.identifier)
+            return (cli, "volume", "rm", self.identifier)
         if self.kind == "network":
             return (cli, "network", "rm", self.identifier)
         return (cli, "image", "rm", self.identifier)
@@ -95,8 +94,7 @@ def recover_abandoned_uat_docker_usage(
         inventory_note = (
             f"container/image/network inventory is not available on engine {cli!r} "
             "(non-Docker-compatible --format json output); only named-volume "
-            "inventory ran for both mocker and Apple container. Use `make uat-docker-cleanup ENGINE=container` for full "
-            "native inventory on macOS."
+            "inventory ran. Use `make uat-docker-cleanup ENGINE=container` for full native inventory on macOS."
         )
     uat_owned = tuple(r for r in resources if _is_uat_owned(r, project_prefix))
     non_uat = tuple(r for r in resources if not _is_uat_owned(r, project_prefix))
@@ -124,17 +122,13 @@ def recover_abandoned_uat_docker_usage(
 
 
 def _mocker_volume_resources(run: DockerRunner, project_prefix: str) -> list[DockerUsageResource]:
-    stores = docker_assets.mocker_volume_stores(run)
-    projects = _volume_projects(stores, project_prefix)
-    return [
-        DockerUsageResource("volume", name, name, "", projects.get(name), status=f"store={store}", volume_store=store)
-        for store, names in stores.items()
-        for name in sorted(names)
-    ]
+    names = docker_assets.mocker_volume_names(run)
+    projects = _volume_projects(names, project_prefix)
+    return [DockerUsageResource("volume", name, name, "", projects.get(name)) for name in sorted(names)]
 
 
-def _volume_projects(stores: dict[str, set[str]], prefix: str) -> dict[str, str]:
-    candidates = {name for names in stores.values() for name in names if prefix and name.startswith(f"{prefix}-")}
+def _volume_projects(names: set[str], prefix: str) -> dict[str, str]:
+    candidates = {name for name in names if prefix and name.startswith(f"{prefix}-")}
     if not candidates:
         return {}
     registered = set()
@@ -190,7 +184,7 @@ def format_cleanup_report(report: DockerCleanupReport) -> str:
 
     if report.non_uat:
         lines.append("Non-UAT Docker resources were NOT cleaned automatically:")
-        lines.extend(_format_resource_lines(report.non_uat, include_cleanup=True))
+        lines.extend(_format_resource_lines(report.non_uat, include_cleanup=report.engine != "mocker"))
     else:
         lines.append("No non-UAT Docker resources found.")
     return "\n".join(lines)
@@ -206,7 +200,7 @@ def _format_resource_lines(resources: tuple[DockerUsageResource, ...], *, includ
         lines.append(
             f"  - {item.kind} {item.display_name} id={item.identifier}{project} created={created}{status}{size}"
         )
-        if include_cleanup and not item.volume_store:
+        if include_cleanup:
             lines.append(f"    cleanup: {item.cleanup_command_text()}")
     return lines
 
@@ -225,12 +219,9 @@ def _cleanup_commands_for(resources: tuple[DockerUsageResource, ...], cli: str) 
         ("network", (cli, "network", "rm")),
         ("image", (cli, "image", "rm")),
     ):
-        grouped: dict[str, dict[str, None]] = {}
-        for resource in resources:
-            if resource.kind == kind:
-                grouped.setdefault(resource.volume_store or cli, {})[resource.identifier] = None
-        for engine, ids in grouped.items():
-            commands.append((engine, *base[1:], *ids))
+        ids = dict.fromkeys(resource.identifier for resource in resources if resource.kind == kind)
+        if ids:
+            commands.append((*base, *ids))
     return commands
 
 

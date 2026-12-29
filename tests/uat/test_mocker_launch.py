@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import subprocess
 from pathlib import Path
@@ -470,9 +469,9 @@ def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, caps
 @pytest.mark.parametrize(
     ("platform", "volume"), [("doris", "doris-fe-meta"), ("singlestore", None), ("postgresql", "postgresql18-data")]
 )
-@pytest.mark.parametrize("apple_removal_works", [True, False])
-def test_bring_down_with_volumes_clears_both_stores_or_fails(
-    apple_removal_works, platform, volume, mocker_cli, monkeypatch, capsys
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_bring_down_with_volumes_removes_the_volume_or_fails(
+    removal_works, platform, volume, mocker_cli, monkeypatch, capsys
 ):
     module = _load_bring_up_module()
     spec = docker_assets.docker_platform_spec(platform)
@@ -481,21 +480,18 @@ def test_bring_down_with_volumes_clears_both_stores_or_fails(
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        stdout = ""
+        stdout = "0.9.10\n" if argv == ["mocker", "--version"] else ""
         if argv[:3] == ["mocker", "volume", "ls"]:
-            stdout = f"local {name}\n"
-        elif argv[:3] == ["container", "volume", "ls"]:
-            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
-        failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
+            stdout = f"{name}\nother-{name}\n"
+        failed = argv[:3] == ["mocker", "volume", "rm"] and not removal_works
         return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 
     monkeypatch.setattr(module.docker_assets, "run_docker_command", fake_run)
     code = module.main(["--platform", platform, "--project-name", "p", "--down", "--remove-volumes"])
 
-    assert [call[0] for call in calls if call[1:] == ["volume", "rm", name]] == ["mocker", "container"]
-    assert not any(f"other-{name}" in call for call in calls)
+    assert [call for call in calls if call[1:3] == ["volume", "rm"]] == [["mocker", "volume", "rm", name]]
     captured = capsys.readouterr()
-    if apple_removal_works:
+    if removal_works:
         assert code == 0
     else:
         assert code == 1

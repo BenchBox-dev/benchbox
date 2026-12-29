@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "UAT cleanup on macOS now inventories named volumes in both mocker and Apple container before removing any. It reports failed listings and unreadable Compose files instead of claiming teardown succeeded."
+      "text": "UAT cleanup on macOS now requires mocker 0.9.10 or newer, whose volume list covers both mocker and Apple container. It reports an older mocker, failed listings and unreadable Compose files instead of claiming teardown succeeded."
     }
   ]
 }
