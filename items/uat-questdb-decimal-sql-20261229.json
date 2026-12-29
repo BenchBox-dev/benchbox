@@ -16,6 +16,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-29, QuestDB authorization",
       "text": "upstream-pr — Implement the necessary corrections by PR in BenchBox-dev/benchbox-sqlglot and BenchBox. Verify exact monetary values, overflow, NULLs, cleanup and supported engine behavior. Wait for a maintainer release before adopting a new pin; no production publication authorized."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:53:03Z",
+      "session": "1936ff7bfb034249a27fe1dbbbcae61a",
+      "source": "Owner choice dialog, 2026-12-29, QuestDB arrays and cleanup",
+      "text": "native — Require native exact decimal arrays, not a decoder or approximation. Owner asks whether a platform-specific exclusion is warranted. restore — Prefer restoring original write values by key outside timed SQL and verifying the result; owner requested more context before proceeding."
     }
   ],
   "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Classify Q8 and Q14 DOUBLE times DECIMAL(19,18), precision overflow, percentile, update and other SQL failures. Separate #5506, #5538 and SQLGlot upstream. No broad cast, skip, SQL text substitution, custom dialect forks or weaker validation.",
@@ -62,6 +71,14 @@
       "generation": "cc335c5d00b145c2892bb185318a69c0",
       "op": "take",
       "op_id": "1e1f3b3fbc754628863733f72c36bced",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:53:03Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f77c21b6b92c4c08a0a3f6ab184782f5",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]
