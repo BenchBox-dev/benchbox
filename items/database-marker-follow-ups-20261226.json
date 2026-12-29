@@ -476,6 +476,15 @@
       "op": "release",
       "op_id": "6b12775ff39d45dcbf04e7422dfb4d5a",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T12:37:39Z",
+      "client": "omp-coding-agent",
+      "generation": "3f9ddc52ac1a455e8a521bf42fe63557",
+      "op": "take",
+      "op_id": "88b74034fae14079991d4a06ab2bb4b3",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
