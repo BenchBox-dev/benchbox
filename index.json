@@ -72460,6 +72460,13 @@
       "status": "done",
       "title": "Trino Platform Adapter"
     },
+    "trino-presto-load-continues-after-schema-error-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Trino and Presto: a Parquet schema mismatch is logged and the run continues with 0 rows"
+    },
     "trino-presto-load-delta-iceberg-20261225": {
       "claim": null,
       "needs": [],

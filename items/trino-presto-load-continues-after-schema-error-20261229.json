@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A mismatched shard stops load_data with an error that names the table (test through load_data, not load_file_batches).",
+    "Rows already inserted from earlier shards are not left behind as a usable table, or the error says so.",
+    "The changelog text matches the behaviour."
+  ],
+  "description": "PR 5499 makes a mismatched Parquet shard raise an error, and its changelog says the load stops. load_data in presto_trino_adapter_base.py catches the error for ordinary files, records 0 rows and returns normally, so a benchmark can run on a partly loaded table. Checked by a probe: one good and one bad shard sent one insert, recorded 0 rows and returned. Still on develop at 0d8d65568. Decide first whether other load errors that are swallowed the same way should also stop.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5499"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
+      "at": "2026-12-29T13:59:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "191dd7b4b72444b39bd288c792131649",
+      "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    }
+  ]
+}
