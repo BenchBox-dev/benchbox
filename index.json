@@ -55965,12 +55965,17 @@
       "title": "Extend public drop list to alias path/host keys still empty-salt hashed"
     },
     "public-plan-diagnostic-migration-parity-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T13:40:09Z",
+        "generation": "a3bb4f01433a465d912588776066099f",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [
         "public-plan-diagnostics-20261228"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Align offline corpus migration with public plan diagnostic handling"
     },
     "public-plan-diagnostics-20261228": {
