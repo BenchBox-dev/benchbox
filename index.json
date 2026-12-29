@@ -42538,6 +42538,13 @@
       "status": "done",
       "title": "Extend capability-based power-harness dispatch to throughput, maintenance, and combined tests"
     },
+    "execution-power-stream-instrumentation-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Separate generation stream identity from instrumentation eligibility and preserve TPC-DS digests"
+    },
     "execution-preserve-fetch-and-engine-20261228": {
       "claim": null,
       "needs": [],
