@@ -68,7 +68,6 @@ def _compare_scan(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
     if left.table_name != right.table_name:
         diffs["table_name"] = {"left": left.table_name, "right": right.table_name}
     _compare_set_diff(left, right, diffs, "filter_expressions")
-    _compare_project(left, right, diffs)
 
 
 def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
@@ -78,7 +77,6 @@ def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
             "right": get_join_type_str(right.join_type),
         }
     _compare_set_diff(left, right, diffs, "join_conditions")
-    _compare_project(left, right, diffs)
 
 
 def _compare_set_diff(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any], attr: str) -> None:
@@ -123,7 +121,6 @@ _OPERATOR_COMPARATORS: dict[str, Callable[[LogicalOperator, LogicalOperator, dic
     "Filter": lambda l, r, d: _compare_set_diff(l, r, d, "filter_expressions"),
     "Aggregate": _compare_aggregate,
     "Sort": _compare_sort,
-    "Project": _compare_project,
 }
 
 
@@ -442,6 +439,7 @@ class QueryPlanComparator:
         if comparator:
             comparator(left, right, diffs)
         _compare_limit(left, right, diffs)
+        _compare_project(left, right, diffs)
 
         left_props = left.properties or {}
         right_props = right.properties or {}
