@@ -59,6 +59,15 @@
       "session": "4fc88eba72d7441eb4682e57b6a6eca1",
       "source": "Joe Harris, choice dialog on vendor publication policy, 2026-12-29",
       "text": "Managed services without a review (for example Fabric, Synapse, Firebolt, EMR, Glue, Dataproc): leave them unchecked. The existing refusal of Redshift, Athena, ClickHouse Cloud, MotherDuck and Starburst (D5) is unchanged."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T15:09:23Z",
+      "session": "4fc88eba72d7441eb4682e57b6a6eca1",
+      "source": "Joe Harris, choice dialog on vendor publication policy, 2026-12-29",
+      "text": "Replication: check automatically that a bundle contains the settings, versions, data recipe and query text. No paid second run is required."
     }
   ],
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
@@ -133,6 +142,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e6485bc4f16c477c9a27d6118e662ee6",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T15:09:23Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7dde433cd1214307a0ce8cb7ceb397f3",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
