@@ -65,6 +65,26 @@ def test_clickhouse_marker_vouches_only_for_its_own_database(tmp_path: Path) -> 
         adapter.close_connection(connection)
 
 
+def test_clickhouse_does_not_claim_a_table_its_create_statement_skipped(tmp_path: Path) -> None:
+    pytest.importorskip("chdb")
+    adapter = ClickHouseLocalAdapter(database_path=str(tmp_path / "chdb"))
+    benchmark = _benchmark(tmp_path, "CREATE TABLE IF NOT EXISTS orders (id INTEGER)")
+    benchmark.get_schema = dict
+    connection = adapter.create_connection()
+    try:
+        connection.execute("CREATE DATABASE mine")
+        connection.execute("USE mine")
+        connection.execute("CREATE TABLE orders (id Int32) ENGINE = Memory")
+        adapter.create_schema(benchmark, connection)
+
+        with pytest.raises(RuntimeError, match=r"table\(s\) orders .*add rows"):
+            adapter.load_data(benchmark, connection, tmp_path)
+
+        assert connection.execute("SELECT count(*) FROM mine.orders")[0][0] == 0
+    finally:
+        adapter.close_connection(connection)
+
+
 @pytest.fixture()
 def spark(tmp_path: Path, pyspark_test_environment: Any, spark_runtime_environment: Any) -> Any:
     from pyspark.sql import SparkSession

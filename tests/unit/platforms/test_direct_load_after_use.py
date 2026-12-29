@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import duckdb
 import pytest
@@ -252,6 +253,44 @@ def test_redshift_quotes_the_schema_it_inserts_into(tmp_path: Path) -> None:
     adapter._load_table_via_insert(server, "orders", [_benchmark(tmp_path).tables["orders"]], _benchmark(tmp_path))
 
     assert any(sql.startswith('INSERT INTO "my-schema".orders ') for sql in server.statements)
+
+
+class _PostgresRelations(_Server):
+    def __init__(self, tables: list[str], relations: list[str]) -> None:
+        super().__init__("bench", {"bench": tables})
+        self.relations = relations
+        self.copied: list[str] = []
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        super().execute(sql, params)
+        if "c.relname = ANY(%s)" in sql:
+            self._rows = [(name,) for name in self.relations if name in params[1]]
+
+    def copy(self, sql: str) -> Any:
+        self.copied.append(sql)
+        return MagicMock()
+
+
+@pytest.mark.parametrize("tables", [[], [DATABASE_MARKER]], ids=["looks-empty", "marked"])
+def test_postgresql_does_not_load_into_a_relation_missing_from_its_table_list(
+    tables: list[str], tmp_path: Path
+) -> None:
+    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(tables, ["orders", "unrelated_view"])
+
+    with pytest.raises(RuntimeError, match=r"refusing to load table\(s\) orders because .*foreign table"):
+        adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert server.copied == []
+
+
+def test_postgresql_loads_the_tables_it_can_list(tmp_path: Path) -> None:
+    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(["orders", DATABASE_MARKER], ["orders"])
+
+    adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert len(server.copied) == 1
 
 
 def test_postgresql_keeps_the_server_search_path_behind_public() -> None:

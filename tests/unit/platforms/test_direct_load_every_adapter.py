@@ -148,6 +148,7 @@ def _adapter(cls: type, attributes: dict[str, Any], monkeypatch: pytest.MonkeyPa
         "dry_run_mode": False,
         "table_mode": "native",
         "platform_config": {},
+        "schema": "bench",
         "requested_table_format": None,
         "tuning_enabled": False,
         "database_marker_replaceable_sql": None,

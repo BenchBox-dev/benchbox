@@ -292,6 +292,12 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
+_RELATIONS_BY_NAME = """
+SELECT c.relname
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = %s AND c.relname = ANY(%s) AND c.relkind IN ('r', 'p', 'f', 'v', 'm')
+"""
+
 _TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
 SELECT t.table_name
 FROM information_schema.tables t
@@ -448,6 +454,22 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             return [row[0].lower() for row in cursor.fetchall()]
         finally:
             cursor.close()
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+        if not self.supports_extensions:
+            return
+        cursor = connection.cursor()
+        try:
+            cursor.execute(_RELATIONS_BY_NAME, (self.schema, sorted(names)))
+            found = {row[0].lower() for row in cursor.fetchall()}
+        finally:
+            cursor.close()
+        if found:
+            self._refuse_elsewhere(
+                found - set(self._get_existing_tables(connection)),
+                f"schema '{self.schema}' holds each as a foreign table, view, partition or extension table, "
+                "or as a table this user cannot read; use another schema or rename them",
+            )
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         try:
