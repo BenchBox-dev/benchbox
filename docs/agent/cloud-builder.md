@@ -33,6 +33,13 @@ visible to every command and Git hook in the session. `TS_AUTHKEY`,
 `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are credentials: never
 print, log, commit or paste their values anywhere.
 
+Check `command -v tailscale` and `command -v tailscaled` in a new task in the
+published environment. If the image has no `sudo`, use the
+[official static Linux binaries](https://pkgs.tailscale.com/stable/) for the
+machine's architecture. Verify the archive's SHA-256 before extraction and put
+both binaries in a user-owned directory on the task's `PATH`. An `export`
+in the install script alone need not persist into new tasks.
+
 In Codex Cloud, leave the environment's own Tailscale VPN setting off.
 `scripts/cloud_gateway.sh` starts its own `tailscaled` from `TS_AUTHKEY`, so
 the setting would add a second tailnet connection that the script does not use.
