@@ -14,8 +14,8 @@ if str(CHECKOUT_ROOT) not in sys.path:
 
 from benchbox.validation.bundle import (
     BUNDLE_RUN_TIMESTAMP_KEY,
-    MANDATORY_VENDOR_FIELDS,
     MANDATORY_VENDOR_PLATFORMS,
+    VENDOR_CONDITION_FIELDS,
     VENDOR_CONDITIONS_MANDATORY_FROM,
     VENDOR_STATUS_EVIDENCE_BACKED,
     VENDOR_STATUS_PRE_POLICY,
@@ -76,7 +76,7 @@ def classify_corpus(bundles_dir: Path, withdrawn: frozenset[str]) -> list[dict[s
             continue
         if vendor_platform_key(platform_name) not in MANDATORY_VENDOR_PLATFORMS:
             continue
-        present = [field for field in MANDATORY_VENDOR_FIELDS if manifest.get(field) is not None]
+        present = [field for field in VENDOR_CONDITION_FIELDS if manifest.get(field) is not None]
         evidence = sorted(_bundle_evidence_keys(bundle))
         status = bundle_vendor_publication_status(manifest, bundle_path)
         errors, _ = evaluate_vendor_conditions(merged)

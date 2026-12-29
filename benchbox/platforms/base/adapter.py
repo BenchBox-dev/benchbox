@@ -554,6 +554,21 @@ class PlatformAdapter(
 
         pass
 
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        pass
+
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        return None
+
+    def _adopt_run_connection(self, connection: Any) -> None:
+        self.connection = connection
+        self.begin_task_attempt_count(connection)
+
+    def _record_session_facts(self, result: Any, connection: Any) -> Any:
+        result.effective_session_config = self.effective_session_config_payload()
+        result.failed_task_attempts = self.failed_task_attempts(connection)
+        return result
+
     def close_connection(self, connection: Any) -> None:
         if connection and hasattr(connection, "close"):
             connection.close()
@@ -767,7 +782,7 @@ class PlatformAdapter(
             self.benchmark = self.benchmark_instance = benchmark
             self._drift_validation_result = None
             connection = self.create_connection(**run_config.get("connection", {}))
-            self.connection = connection
+            self._adopt_run_connection(connection)
             self.log_very_verbose(f"database_was_reused flag AFTER connection: {self.database_was_reused}")
 
             self._start_applied_tuning_ledger()
@@ -826,7 +841,7 @@ class PlatformAdapter(
                     per_table_timings=getattr(self, "_last_per_table_timings", None),
                 )
                 self._attach_applied_ledger_payload(failed_result, tuning_validation_status)
-                return failed_result
+                return self._record_session_facts(failed_result, connection)
 
             quiet_console.print("✅ Data validation passed")
 
@@ -962,7 +977,7 @@ class PlatformAdapter(
                 throughput_at_size=throughput_at_size,
                 test_execution_type=execution_type,
             )
-            result.effective_session_config = self.effective_session_config_payload()
+            self._record_session_facts(result, connection)
             self.stamp_timing_contract(result)
             return result
 
