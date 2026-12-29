@@ -62,6 +62,15 @@
       "session": "83b519c03c99400cb4aa3f911ee5b35b",
       "source": "Owner dialog, 2026-12-27",
       "text": "Keep the current StarRocks TPC-DI support and ranking temporarily with explicit disclosure, hold new publication and require a fresh disposition before final sign-off."
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T02:06:52Z",
+      "session": "16ae8c5232d5444f966e498c2fbde915",
+      "source": "Owner, TPC-DI workstream takeover decision form, 2026-12-28",
+      "text": "Retain existing StarRocks support and ranking with disclosure as a final exception for this closeout. Keep new publication barred until a verified fix."
     }
   ],
   "description": "Check and close the TPC-DI platform workstream.\n\n## Steps and items\n1. Shared code: tpcdi-mode-identity (#5261), tpcdi-sql-candidate-profiles (#5192).\n2. Close engines: tpcdi-21 PostgreSQL (#5258), tpcdi-24 CedarDB (#5265), tpcdi-dataframe-datafusion.\n3. tpcdi-digest-acceptance, tpcdi-qualification-doc-refresh.\n4. tpcdi-scale-evidence-and-limits, tpcdi-scale-limit-warning.\n5. tpcdi-pandas-adapter-review, tpcdi-dataframe-pandas-family, -dask, -pyspark, -lakesail.\n6. tpcdi-atomic-replacement-probe, then tpcdi-23 StarRocks, tpcdi-22 Doris, tpcdi-25 Trino, tpcdi-27 LakeSail, tpcdi-platform-pyspark-sql; tpcdi-local-family-coverage.\n7. tpcdi-ranking-host-mix.\n8. tpcdi-independent-comparison.\n9. This item.\nWork in different steps may run in parallel when their needs allow.\n\n## Decision gates\n- An engine blocked under its own gates leaves this item's needs in the same update, with the reason and link recorded here. It never holds the closeout, except while it waits for an owner answer.\n- An engine marked done without published results or a green hosted cell reopens that engine's item.\n- If the canonical ETL changed after the independent comparison, repeat the comparison first.\n\n## Guardrails\n- Own worktree under ~/Developer/worktrees; the primary clone is read-only. Commit as the configured human identity, no trailers, no comments or docstrings.\n- Admit one engine and mode per PR, and keep one engine-admission PR open to merge at a time. No SQL text per engine; gaps are named rules in benchbox-sqlglot.\n- Heavy local work only through make heavy-run. Prefer hosted Linux. No memory-check override, paid cloud service, hosted macOS job, stand-in review or force-push.\n- Never weaken a test, comparison or audit to pass. Report the comparison's exit status with every match claim.\n- A failed gate is reported and recorded here, never re-scoped.",
@@ -331,6 +340,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "aa43882015f84da0b75828f8c4f403ac",
+      "session_id": "16ae8c5232d5444f966e498c2fbde915"
+    },
+    {
+      "actor": "tpcdi-successor-881401dc-b412-49d6-b6ec-8790d101fdec",
+      "at": "2026-12-29T02:06:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "38203f34ba144efea736eacf0cba8983",
       "session_id": "16ae8c5232d5444f966e498c2fbde915"
     }
   ]
