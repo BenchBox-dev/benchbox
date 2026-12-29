@@ -37865,6 +37865,13 @@
       "status": "done",
       "title": "Record scale evidence for benchbox-datagen 0.4.11 and require it after every library release"
     },
+    "datagen-file-parts-handling-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix codec, cleanup and format handling before file parts can be used"
+    },
     "datagen-lib-amplab-memory-growth": {
       "claim": null,
       "needs": [
