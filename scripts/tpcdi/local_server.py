@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from benchbox.core.tpcdi.ci_cells import CI_PLATFORM_OPTIONS
+from benchbox.core.tpcdi.platform_profile import profile_for
 
 LOCAL_SERVERS = ("gizmosql", "hardcharger", "lakesail-df")
 SAIL_PORT = 50051
@@ -44,6 +45,9 @@ def serve(engine: str, log: str) -> int:
 def start(engine: str, log: str = "local-server.log") -> int:
     if engine not in LOCAL_SERVERS:
         return 0
+    if engine == "lakesail-df":
+        version = profile_for("lakesail", "dataframe").qualified_version
+        subprocess.run(["uv", "pip", "install", f"pysail=={version}"], check=True)
     child = os.fork()
     if child == 0:
         os.setsid()
