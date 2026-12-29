@@ -215,6 +215,15 @@
       "op": "update",
       "op_id": "8f699cba0fd546b19d7a5a2935bd0049",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T12:35:17Z",
+      "client": "omp-coding-agent",
+      "generation": "de01096d002543759024e99784dbf6b5",
+      "op": "release",
+      "op_id": "f3896aa596c447c9a395c70282b2d695",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
 }
