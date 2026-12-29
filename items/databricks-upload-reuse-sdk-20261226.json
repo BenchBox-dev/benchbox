@@ -9,6 +9,7 @@
     "Changed, missing or unreadable files cause a new upload.",
     "Tests use the real SDK method names and response types."
   ],
+  "closing_note": "Closed by PR #5414, merged as 6687489abc189c92b8e214480d9fcc34d2e5909e. An unchanged dataset in a UC Volume is reused after comparing file names, sizes and digests, without downloading data files. Changed, missing or unreadable files, or a remote manifest without digests, cause a new upload. The old manifest is deleted before new data is written, so an interrupted upload is never reused. Covered by tests/unit/platforms/test_databricks_upload_reuse.py, using the installed SDK's method names and response types. Not proven: nothing here has run against a live Databricks workspace. How Databricks external mode should register tables is still open in external-tables-combined-delivery-deferral-1.",
   "context": "2026-12-29: PR 5414 merged with develop locally (6118d55505, not pushed). Push and arm only after fix/direct-load-replacement-ownership merges; the release session set this order.\n\n2026-12-29: the wait for table-ownership protection is over; #5564 merged as 13c04fe09a. Creating tables now checks ownership first, and the BenchBox marker is written after the schema succeeds. When updating #5409, #5413 or #5414, recheck benchbox/platforms/redshift.py and azure_synapse.py even if Git reports no conflict. Conflicts seen: #5409 in azure_synapse.py; #5414 in base/dataset_upload.py and databricks/adapter.py; #5413 none. A follow-up for direct-loads-add-rows-to-user-tables-20261228 also changes redshift.py and azure_synapse.py, so check whether it has merged first.",
   "description": "## Problem\nWith databricks-sdk 0.139.0 the files client has no `get`, and `download` returns an object without `read`, so reuse never happens. Fixing only that would raise KeyError: 0 in `_get_remote_file_uris_from_manifest`, because every generated manifest is version 2 (confirmed with a generated TPC-H manifest). `compare_manifests` ignores file names, and the size check downloads every file.\n\n## Change\nUse get_metadata(...).content_length for existence and size, read only the manifest through `.contents`, list files with the shared manifest reader, and compare file names. Fix all of it in one PR.\n\n## Decision gates\n- Decided by the owner: fix (limit 7).\n- This is about native uploads only. Do not change or decide the Databricks external-table design.\n- Unreadable metadata means upload again, never reuse.\n\n## Verification rubric\nPass: tests built on the real SDK classes show reuse for an unchanged dataset with no data file downloaded, and a new upload for a changed name, a changed size, a missing file or unreadable metadata; versions 1 and 2 both work.\nFail: a test double offers a method the SDK lacks, or a changed dataset is reused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
@@ -78,6 +79,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9e8dc066bde5484883c948f634b32aca",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-29T23:47:47Z",
+      "client": "omp-coding-agent",
+      "generation": "57fca3fc66744203be54e6d71d843056",
+      "op": "finish",
+      "op_id": "30f760245c82444fa22f54837d528c91",
       "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]
