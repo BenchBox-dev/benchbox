@@ -7,7 +7,7 @@ from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.platforms import velox_native_share as share
 from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence, tpcdi_velox_problems
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
 def execution(identifier, *nodes, plan="", status="COMPLETED"):
