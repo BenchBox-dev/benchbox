@@ -11,7 +11,13 @@
   ],
   "acceptance_met": [
     "Decision gate 1: the owner approves the upgrade before anything is installed. It is host-wide and affects every session that uses containers. Upstream checked #106 on container 1.5.0, so container may need upgrading too.",
-    "Decision gate 2: read the 0.8.0 to 0.9.10 release notes first. 0.8.0 changes how project names are resolved, so older containers and volumes stop matching; 0.9.4 moves named volumes to native container volumes. If either could orphan or delete existing data, stop and ask the owner."
+    "Decision gate 2: read the 0.8.0 to 0.9.10 release notes first. 0.8.0 changes how project names are resolved, so older containers and volumes stop matching; 0.9.4 moves named volumes to native container volumes. If either could orphan or delete existing data, stop and ask the owner.",
+    "Pass: with no other session using containers, record before and after versions, then test each fault on its own: compose down --volumes leaves nothing in either store; compose build and up honor linux/amd64; three builds from a full worktree succeed; a build under /tmp receives its files; compose up --wait waits for a healthcheck that fails and then passes.",
+    "Pass: remove a workaround only when its own test passes without it. Doris and SingleStore restart under the same project name, and make uat-bring-up PLATFORM=velox succeeds and answers one query, after the removal.",
+    "Fail: a workaround is removed on the strength of release notes alone, a fault that still occurs is not recorded, or an unrelated volume, network or image is changed.",
+    "Guardrails: back up the volume mcp-local-state-96d1 and confirm its checksum before the upgrade; its owner is unknown. Never run a global prune. Keep the previous version installable and record how to go back. Post an upstream issue only with the owner's approval.",
+    "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
+    "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
   "context": "Approved by the owner on 2026-12-26 and again on 2026-12-29 (decisions above). Upstream releases 0.8.0 to 0.9.10 were reviewed before installing. Earlier planning notes are replaced by the closing note.\n\n2026-12-27: finding F18 of the external Vector Search review concerns the staged build copy in tests/uat/mocker_launch.py. It copies the whole checkout (18,072 files, 271 MiB when counted on 2026-12-26), and after a hard kill the copy is removed by age and not by checking its owner. Preferred result here: delete staging. If the build tests show that it is still needed, file an item to copy only what the Velox image needs; docker/velox/Dockerfile runs COPY . /opt/benchbox, so it must change too. Do not optimize staging before this upgrade.",
   "decisions": [
@@ -172,6 +178,14 @@
       "client": "reconcile",
       "op": "update",
       "op_id": "758147168b814e70b171fc0d08e73f52",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T20:52:18Z",
+      "client": "reconcile",
+      "op": "update",
+      "op_id": "008fe89992ba42328718eb93e1be535b",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
     }
   ]
