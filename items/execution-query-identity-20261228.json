@@ -1,12 +1,15 @@
 {
   "acceptance": [
-    "TPC-H and TPC-DS qualification receipts record distinct specification SQL hashes and actual submitted SQL hashes (after adapter preparation) without altering specification verification semantics.",
-    "Multi-statement scripts of the form CREATE VIEW; SELECT ...; DROP VIEW return the SELECT rows on DuckdbEngine, DatafusionEngine, and ClickHouseAdapter (rows and arrow modes) instead of empty results.",
-    "Query identity is preserved end-to-end: DataFusion TPC-H rewrites run only when benchmark_type is tpch, TPC-DS stream translation passes variant, TPC-DS OBT includes clickhouse-cloud, TPC-DS power query_subset handles split multipart queries (e.g., 14a/14b), and emit.py separates CedarDB from PostgreSQL using tpcds_query_target.",
-    "Dead post-measurement _extract_query_definitions() call at adapter.py:682 is either removed or wired to persistence without redundant full-suite translation."
+    "TPC-H and TPC-DS qualification receipts record specification SQL hashes and actual submitted SQL hashes (after adapter preparation) in separate fields without altering specification verification semantics; the two hashes may be equal when preparation leaves SQL unchanged.",
+    "Multi-statement scripts of the form CREATE VIEW; SELECT ...; DROP VIEW return the SELECT rows on DuckdbEngine and DatafusionEngine (list[tuple] execution) and on ClickHouseAdapter in both rows and arrow fetch modes instead of empty results.",
+    "Query identity is preserved end-to-end: DataFusion TPC-H rewrites run only when benchmark_type is tpch, TPC-DS stream translation passes variant, TPC-DS OBT includes clickhouse-cloud, TPC-DS power query_subset handles split multipart queries (e.g., 14a/14b), and emit.py separates CedarDB from PostgreSQL by reusing the merged tpcds_query_target() resolver.",
+    "Dead post-measurement _extract_query_definitions() call and its unused preceding full-suite _get_dialect_queries() invocation at adapter.py:673-691 are eliminated when diagnostics do not need the query mapping, while preserving paired diagnostic consumers."
   ],
-  "context": "Parent umbrella: execution-architecture-20261228. Coordinate CedarDB qualification target changes with exact-division-clickhouse-cedardb-20261228 (unmerged consumer commit 21c9fce7e4) so work is not duplicated. Verified at origin/develop e03d26d4c9e8: tpch/qualification.py:158-162 and tpcds/qualification/library.py:705-712 hash pre-prepared SQL; scripts/sql_execution_gate/engines.py:153-165,204-216 and clickhouse/workload.py:761-779 return empty results on CREATE VIEW; SELECT 42; DROP VIEW; datafusion.py:1395-1403 fires TPC-H rewrites when benchmark_type is None; tpcds/streams.py:440 omits variant; tpcds_obt/benchmark.py:558 omits clickhouse-cloud; emit.py:58-65 collapses cedardb into postgresql; adapter.py:682 discards _extract_query_definitions().",
+  "context": "Parent umbrella: execution-architecture-20261228. Coordinate CedarDB target resolution with exact-division-clickhouse-cedardb-20261228 and PR #5546: reuse the merged tpcds_query_target() resolver once #5546 lands rather than introducing a second resolver or building on another agent's unmerged branch; all non-CedarDB parts of this item can proceed independently. Verified at origin/develop e03d26d4c9e8: tpch/qualification.py:158-162 and tpcds/qualification/library.py:705-712 hash pre-prepared SQL; scripts/sql_execution_gate/engines.py:153-165,204-216 and clickhouse/workload.py:761-779 return empty results on CREATE VIEW; SELECT 42; DROP VIEW; datafusion.py:1395-1403 fires TPC-H rewrites when benchmark_type is None; tpcds/streams.py:440 omits variant; tpcds_obt/benchmark.py:558 omits clickhouse-cloud; emit.py:58-65 collapses cedardb into postgresql; adapter.py:673-691 runs _get_dialect_queries() and discards _extract_query_definitions().",
   "description": "Preserve query identity and submitted-SQL provenance across qualification receipts, stream translation, emit grouping, and multi-statement execution, and remove the dead post-measurement query-definition extraction call.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5546"
+  ],
   "sessions": [
     {
       "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
@@ -14,6 +17,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000009",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:04Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000108",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
