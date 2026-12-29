@@ -10,6 +10,13 @@ pytestmark = [
 ]
 
 
+def test_plan_errors_do_not_cross_phases_or_runs():
+    row = {"query_id": "Q1", "iteration": 1, "stream_id": 0, "test_type": "power", "run": 2, "status": "SUCCESS"}
+    failed = {**row, "reason": "timeout"}
+    errors = [{**failed, "test_type": "throughput"}, {**failed, "run": 1}, failed]
+    assert compute_plan_capture_stats([row], True, existing_errors=errors) == (0, 1, [failed])
+
+
 def test_compute_plan_capture_stats_uses_measurement_when_present() -> None:
     query_results = [
         {"query_id": "Q1", "status": "SUCCESS", "run_type": "warmup", "query_plan": {"p": 1}},

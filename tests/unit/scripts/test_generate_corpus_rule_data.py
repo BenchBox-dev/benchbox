@@ -16,9 +16,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 @pytest.fixture
 def committed_audit_receipts(monkeypatch: pytest.MonkeyPatch) -> None:
     committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
-    receipts = committed["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+    receipts = committed["tpcdi_audit"]["accepted_audit_receipts"]
     monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: (f"{platform}:{mode}",))
-    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: receipts[statements[0]][-1])
+    monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: receipts[statements[0]][-1]["sql_sha256"])
 
 
 def test_committed_data_file_matches_the_scale_registry_and_tpc_spec() -> None:
@@ -57,17 +57,19 @@ def test_regeneration_appends_a_changed_render_and_keeps_every_earlier_entry(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     committed = json.loads(script.DATA_PATH.read_text(encoding="utf-8"))
-    receipts = committed["tpcdi_audit"]["executed_sql_sha256_by_platform"]
-    receipts["datafusion:sql"].insert(0, "0" * 64)
+    receipts = committed["tpcdi_audit"]["accepted_audit_receipts"]
+    receipts["datafusion:sql"].insert(0, {"sql_sha256": "0" * 64, "modifications": []})
     previous = tmp_path / "corpus_rule_data.json"
     previous.write_text(script.render(committed), encoding="utf-8")
     monkeypatch.setattr(script, "_audit_statements", lambda platform, mode: ())
     monkeypatch.setattr(script, "receipt_sha256", lambda statements, profile: "f" * 64)
 
-    regenerated = script.build_data(previous)["tpcdi_audit"]["executed_sql_sha256_by_platform"]
+    regenerated = script.build_data(previous)["tpcdi_audit"]["accepted_audit_receipts"]
 
-    assert regenerated["datafusion:sql"] == [*receipts["datafusion:sql"], "f" * 64]
-    assert regenerated["duckdb:sql"] == [*receipts["duckdb:sql"], "f" * 64]
+    for key in ("datafusion:sql", "duckdb:sql"):
+        *earlier, added = regenerated[key]
+        assert earlier == receipts[key]
+        assert added["sql_sha256"] == "f" * 64
 
 
 def test_a_missing_data_file_fails(tmp_path) -> None:

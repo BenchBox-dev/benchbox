@@ -8,10 +8,13 @@ from typing import Any
 
 from benchbox.core.execution_variant import (
     NATIVE_EXECUTION_CLASS,
+    NATIVE_TABLE_MODE,
     NO_GATEWAY,
     append_variant_suffix,
     manifest_default_deployment,
     resolve_variant_platform_id,
+    table_mode_label,
+    table_mode_tag,
 )
 from benchbox.core.platform_manifest import (
     DEFAULT_EXECUTION_ENGINE,
@@ -200,6 +203,15 @@ def non_default_execution_mode(bundle: Mapping[str, Any]) -> str | None:
     return mode if mode in MODE_VARIANT_SUFFIXES and default and mode != default else None
 
 
+def read_table_mode(bundle: Mapping[str, Any]) -> tuple[str, str | None]:
+    config = _mapping(bundle.get("config"))
+    table_mode = str(config.get("table_mode") or NATIVE_TABLE_MODE).strip().lower()
+    external_format = config.get("external_format")
+    if table_mode == NATIVE_TABLE_MODE or not external_format:
+        return table_mode, None
+    return table_mode, str(external_format).strip().lower()
+
+
 def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path | None = None) -> str:
     mode = non_default_execution_mode(bundle)
     return append_variant_suffix(
@@ -207,6 +219,7 @@ def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path
         _variant_platform_id(bundle),
         *read_requested_variant(bundle),
         read_execution_class(bundle, bundle_path),
+        table_mode_tag(*read_table_mode(bundle)),
     )
 
 
@@ -217,13 +230,19 @@ class ExecutionVariant:
     execution_engine: str
     gateway: str
     execution_class: str = NATIVE_EXECUTION_CLASS
+    table_mode: str = NATIVE_TABLE_MODE
+    external_format: str | None = None
 
     @property
     def deployment_choice(self) -> str | None:
         return None if self.deployment == self.default_deployment else self.deployment
 
-    def comparison_key(self) -> tuple[str | None, str, str, str]:
-        return (self.deployment_choice, self.execution_engine, self.gateway, self.execution_class)
+    @property
+    def table_tag(self) -> str | None:
+        return table_mode_tag(self.table_mode, self.external_format)
+
+    def comparison_key(self) -> tuple[str | None, str, str, str, str | None]:
+        return (self.deployment_choice, self.execution_engine, self.gateway, self.execution_class, self.table_tag)
 
     def describe(self) -> str:
         description = (
@@ -232,6 +251,8 @@ class ExecutionVariant:
         )
         if self.execution_class != NATIVE_EXECUTION_CLASS:
             description += f", execution class={self.execution_class}"
+        if self.table_tag:
+            description += f", table mode={table_mode_label(self.table_tag)}"
         return description
 
 
@@ -254,6 +275,7 @@ def read_execution_variant(bundle: Mapping[str, Any]) -> ExecutionVariant:
         engine,
         gateway or NO_GATEWAY,
         read_recorded_execution_class(bundle) or NATIVE_EXECUTION_CLASS,
+        *read_table_mode(bundle),
     )
 
 
@@ -301,16 +323,18 @@ def variant_differences(baseline: ExecutionVariant, current: ExecutionVariant) -
             baseline.execution_class,
             current.execution_class,
         ),
+        (
+            "table mode",
+            baseline.table_tag != current.table_tag,
+            table_mode_label(baseline.table_tag),
+            table_mode_label(current.table_tag),
+        ),
     )
     return [f"{label} differs ({left} vs {right})" for label, differs, left, right in parts if differs]
 
 
 def bundle_variant_differences(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> list[str]:
-    differences = variant_differences(read_execution_variant(baseline), read_execution_variant(current))
-    modes = [_mapping(bundle.get("config")).get("table_mode") or "native" for bundle in (baseline, current)]
-    if modes[0] != modes[1]:
-        differences.append(f"table mode differs ({modes[0]} vs {modes[1]})")
-    return differences
+    return variant_differences(read_execution_variant(baseline), read_execution_variant(current))
 
 
 def variants_comparable(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> bool:

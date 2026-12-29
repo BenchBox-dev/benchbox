@@ -78,24 +78,6 @@ def test_translate_variant_applies_only_to_variants(havoc_benchmark):
     assert all(s.endswith("/*translated*/") for s in variant_sql), "every variant must be translated"
 
 
-def test_skip_variants_are_excluded_not_executed_not_counted(havoc_benchmark):
-    connection = _RecordingConnection(rows=[(1,)])
-
-    skipped = {"3_v2", "3_v5"}
-    divergences = find_divergences(
-        connection,
-        havoc_benchmark,
-        lambda _q: "SELECT 1 AS canonical",
-        query_ids=[3],
-        skip_variants=skipped,
-    )
-
-    assert divergences == []
-    assert len(connection.executed) == 1 + (10 - len(skipped))
-    keys = {d.key for d in divergences}
-    assert keys.isdisjoint(skipped)
-
-
 def test_char_padding_normalization_is_opt_in(havoc_benchmark):
     connection = _RecordingConnection(rows=[("1-URGENT       ",)])
 

@@ -2,10 +2,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from functools import partial
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
-from benchbox.core.tpcdi.database_hooks import FILENAME_COLUMN, DatabaseAPIHooks, HookSession, sql_literal, unwrap
+from benchbox.core.tpcdi.database_hooks import (
+    FILENAME_COLUMN,
+    DatabaseAPIHooks,
+    HookSession,
+    bind_named_parameters,
+    sql_literal,
+    unwrap,
+)
+from benchbox.core.tpcdi.hooks import clean_up_after
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
 
 if TYPE_CHECKING:
@@ -14,22 +23,6 @@ if TYPE_CHECKING:
 PREVIOUS_SUFFIX = "__previous"
 SOURCE_COLUMN_PREFIX = "src_"
 _SCHEMA_DDL = re.compile(r"^\s*CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\b", re.IGNORECASE)
-_NAMED_PARAMETER = re.compile(r"(?<![:\w]):([A-Za-z_]\w*)")
-_STRING_LITERAL = re.compile(r"'(?:[^'\\]|''|\\.)*'")
-
-
-def bind_named_parameters(sql: str, parameters: Mapping[str, Any]) -> str:
-    def bind(segment: str) -> str:
-        return _NAMED_PARAMETER.sub(lambda match: sql_literal(parameters[match[1]]), segment)
-
-    pieces = []
-    position = 0
-    for literal in _STRING_LITERAL.finditer(sql):
-        pieces.append(bind(sql[position : literal.start()]))
-        pieces.append(literal.group())
-        position = literal.end()
-    pieces.append(bind(sql[position:]))
-    return "".join(pieces)
 
 
 class VisibilitySession(HookSession):
@@ -42,7 +35,6 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
     text_type = "VARCHAR(65533)"
     skip_header_header = "skip_lines"
     overwrite_clause = "INSERT OVERWRITE"
-    replication_num = 1
     column_types: Mapping[str, str] = {"VARCHAR": "VARCHAR(65533)", "TIME": "VARCHAR(16)", "TIMESTAMP": "DATETIME(6)"}
 
     def __init__(self, adapter: Any) -> None:
@@ -63,11 +55,15 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         if _SCHEMA_DDL.match(sql):
             return raw.execute(sql)
         cursor = raw.cursor()
-        cursor.execute(bind_named_parameters(sql, parameters) if parameters else sql)
+        cursor.execute(bind_named_parameters(sql, parameters, backslash_escapes=True) if parameters else sql)
         return cursor
 
     def staging_columns(self, spec: IngestSpec) -> list[tuple[str, str]]:
         return [(name, self.column_types.get(kind.upper(), kind)) for name, kind in super().staging_columns(spec)]
+
+    @property
+    def replication_num(self) -> int:
+        return getattr(self._adapter, "replication_num", 1)
 
     def staging_suffix(self, columns: Sequence[str]) -> str:
         key = self.quoted(columns[0])
@@ -130,11 +126,22 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
         columns = ", ".join(self.quoted(row[0]) for row in rows)
         return f"{self.overwrite_clause} {table} ({columns}) SELECT {columns} FROM {source}"
 
+    def discard_copy(self, connection: Any, table: str, copy: str, *, restore: bool) -> None:
+        if restore:
+            self.execute(connection, self.overwrite_statement(connection, table, copy))
+        self.drop_table(connection, copy)
+
     def publish(self, connection: Any, swaps: Mapping[str, str]) -> None:
         targets = {table: clone for table, clone in swaps.items() if table.lower() != SHARED_APPEND_TABLE}
         previous = {table: f"{table}{PREVIOUS_SUFFIX}" for table in targets}
-        for table, saved in previous.items():
-            self.clone_table(connection, table, saved)
+        copies: list[str] = []
+        try:
+            for table, saved in previous.items():
+                copies.append(saved)
+                self.clone_table(connection, table, saved)
+        except BaseException as error:
+            clean_up_after(error, {f"drop {copy}": partial(self.drop_table, connection, copy) for copy in copies})
+            raise
         with self._visibility_lock:
             written: list[str] = []
             try:
@@ -145,11 +152,14 @@ class MySqlWireTPCDIHooks(DatabaseAPIHooks):
                 for table, clone in swaps.items():
                     if table.lower() == SHARED_APPEND_TABLE:
                         self.execute(connection, f"INSERT INTO {table} SELECT * FROM {clone}")
-            except BaseException:
-                for table in written:
-                    self.execute(connection, self.overwrite_statement(connection, table, previous[table]))
-                for saved in previous.values():
-                    self.drop_table(connection, saved)
+            except BaseException as error:
+                clean_up_after(
+                    error,
+                    {
+                        f"discard {copy}": partial(self.discard_copy, connection, table, copy, restore=table in written)
+                        for table, copy in previous.items()
+                    },
+                )
                 raise
             for relation in (*swaps.values(), *previous.values()):
                 self.drop_table(connection, relation)

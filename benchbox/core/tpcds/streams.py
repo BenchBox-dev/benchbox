@@ -431,7 +431,11 @@ def translate_stream_query_sql(benchmark: Any, stream_query: StreamQuery, target
     translate_fn = getattr(benchmark, "translate_query_text", None)
     if not callable(translate_fn) and implementation is not None:
         translate_fn = getattr(implementation, "translate_query_text", None)
-    translated = translate_fn(stream_query.sql, "netezza", target) if callable(translate_fn) else stream_query.sql
+    translated = stream_query.sql
+    if translated is None:
+        raise DSQGenStreamsError(f"TPC-DS query {stream_query.query_id} has no generated SQL")
+    if callable(translate_fn):
+        translated = translate_fn(translated, "netezza", target, query_id=stream_query.query_id)
 
     override_fn = getattr(benchmark, "_apply_target_dialect_overrides", None)
     if not callable(override_fn) and implementation is not None:

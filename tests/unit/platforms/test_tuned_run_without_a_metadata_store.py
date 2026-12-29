@@ -84,15 +84,18 @@ def test_a_run_with_a_store_records_no_exemption(tmp_path):
     assert "metadata_store" not in adapter._applied_tuning_ledger.to_payload(status="applied_unverified")
 
 
-@pytest.mark.parametrize("tuned", [True, False])
-def test_a_database_without_a_store_is_refused_for_reuse(tmp_path, tuned):
+@pytest.mark.parametrize(
+    ("tuned", "table_mode", "reusable"),
+    [(False, "native", True), (True, "native", False), (False, "external", False)],
+)
+def test_only_an_untuned_native_run_may_reuse_a_database_without_a_store(tmp_path, tuned, table_mode, reusable):
     adapter = _adapter(tmp_path, "athena", tuned=tuned)
+    adapter.table_mode = table_mode
 
     result = adapter._validate_database_tunings(database_path=str(tmp_path / "store.db"))
 
-    assert result.is_valid is False
-    assert "recreated instead of reused" in result.errors[0]
-    assert "Athena" in result.errors[0]
+    assert result.is_valid is reusable
+    assert "cannot tell whether this database was tuned" in (result.warnings if reusable else result.errors)[0]
 
 
 def test_the_failure_to_write_a_marker_where_a_store_exists_still_aborts_the_run(tmp_path):

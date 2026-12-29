@@ -9,6 +9,7 @@ import pytest
 from benchbox.core.results import exporter as exporter_module
 from benchbox.core.results.anonymization import anonymize_plans_payload, find_public_path_leaks
 from benchbox.core.results.exporter import ResultExporter
+from benchbox.validation.bundle import unanonymized_plans_findings
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -68,7 +69,7 @@ def test_anonymize_plans_payload_sanitizes_text_fields_on_a_copy():
     assert "PROJECT 2/16" in q1["plan"]["plan_text"]
     assert list(q1["plan"]["plan_data"]) == ["optimized_plan", "logical_plan"]
     assert sanitized["queries"]["Q2"]["plan"] == "SCAN <redacted>"
-    assert sanitized["errors"] == before["errors"]
+    assert sanitized["errors"] == [{"query_id": "Q3", "error": "Plan capture failed; details withheld."}]
 
 
 def test_anonymize_plans_payload_leaves_clean_plan_text_unchanged():
@@ -103,6 +104,42 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
     assert Path(tmp_path).as_posix() not in text
 
 
+def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_path):
+    payload = _payload()
+    payload["capture_failures"] = 1
+    payload["queries"]["Q1"].update(stream=2, iteration=3)
+    payload["queries"]["Q1#2:power:2"] = payload["queries"].pop("Q1")
+    payload["errors"] = [
+        {
+            "query_id": "Q3",
+            "error": "open postgresql://u:pw@h/db token=abc Bearer abcdefgh12345678 token=Bearer 10.0.0.1-tailsecret",
+        }
+    ]
+    monkeypatch.setattr(exporter_module, "build_plans_payload", lambda _result: payload)
+    result = make_benchmark_results(benchmark_id="tpch", platform="polars-df", query_plans_captured=2)
+
+    public = ResultExporter(output_dir=tmp_path / "public", anonymize=True).export_result(result, formats=["json"])
+    text = public["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
+    companion = json.loads(text)
+    local = ResultExporter(output_dir=tmp_path / "local", anonymize=False).export_result(result, formats=["json"])
+
+    assert companion["queries"] == {}
+    assert (companion["plans_captured"], companion["capture_failures"]) == (0, 3)
+    assert companion["errors"][2] == {
+        "query_id": "Q1",
+        "error": "Plan capture failed; details withheld.",
+        "reason": "raw_plan_withheld",
+        "stream_id": 2,
+        "iteration": 3,
+        "test_type": "power",
+        "run": 2,
+    }
+    for secret in ("u:pw", "token=abc", "abcdefgh12345678", "tailsecret", "PROJECT 2/16", "legacy.parquet"):
+        assert secret not in text
+    assert unanonymized_plans_findings(companion) == []
+    assert "PROJECT 2/16" in local["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
+
+
 CUSTOM_HOME = "/srv/synthetic-home-xyz"
 
 
@@ -123,10 +160,9 @@ def test_anonymize_plans_payload_redacts_top_level_errors(monkeypatch):
 
     assert find_public_path_leaks(sanitized) == []
     assert CUSTOM_HOME not in str(sanitized["errors"])
-    assert "<redacted>" in sanitized["errors"][0]["error"]
-    assert sanitized["errors"][0]["query_id"] == "Q3"
-    assert sanitized["errors"][0]["detail"] == ["x", 3, None]
-    assert sanitized["errors"][1:] == ["plain", 7]
+    assert sanitized["errors"][0] == {"query_id": "Q3", "error": "Plan capture failed; details withheld."}
+    assert sanitized["errors"][1:] == ["Plan capture failed; details withheld."] * 2
+    assert anonymize_plans_payload(sanitized) == sanitized
 
 
 def test_anonymize_plans_payload_redacts_errors_mapping_and_string(monkeypatch):

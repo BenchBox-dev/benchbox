@@ -113,6 +113,47 @@ def test_workers_never_commit_and_the_verified_set_reads_back_exactly(tmp_path: 
         assert _rows(actual) == _source(table)
 
 
+def test_verify_digests_checks_table_parts_without_republishing(tmp_path: Path, table_format: str) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+
+    directory = _build(tmp_path / "tpch", table_format)
+    verify_part_set(directory)
+    part = _files(directory, "orders")[0]
+    os.utime(part, ns=(1, 1))
+    before = _mtimes(directory)
+    command = ["datagen", "--verify-digests", str(directory)]
+    result = CliRunner().invoke(cli, command)
+    assert result.exit_code == 0, result.output
+    assert _mtimes(directory) == before
+    part.write_bytes(b"x" * part.stat().st_size)
+    result = CliRunner().invoke(cli, command)
+    assert result.exit_code != 0 and part.name in result.output
+
+
+def test_table_part_load_trusts_sizes_but_not_missing_receipts(
+    tmp_path: Path, table_format: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directory = _build(tmp_path / "tpch", table_format)
+    verify_part_set(directory)
+    part = _files(directory, "orders")[0]
+    os.utime(part, ns=(1, 1))
+    original = Path.open
+
+    def checked(path, *args, **kwargs):
+        if path.suffix == ".parquet":
+            pytest.fail(f"Unexpected data file read: {path}")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", checked)
+    monkeypatch.setattr("benchbox.utils.organized_publication.file_sha256", lambda p: pytest.fail(f"hashed {p}"))
+    assert require_verified_part_set(directory)
+    (part.parent / ".receipt-sha256").unlink()
+    with pytest.raises(PartSetError, match="write receipt"):
+        require_verified_part_set(directory)
+
+
 def test_a_verified_set_is_left_alone_when_nothing_changed(tmp_path: Path, table_format: str) -> None:
     directory = _build(tmp_path / "tpch", table_format)
     verify_part_set(directory)
@@ -162,7 +203,10 @@ def test_repair_replaces_only_the_damaged_part_and_keeps_history(
         os.utime(victim, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     else:
         os.utime(victim, ns=(stat.st_atime_ns, stat.st_mtime_ns - 10**10))
-    with pytest.raises(PartSetError):
+    if damage == "missing":
+        with pytest.raises(PartSetError):
+            require_verified_part_set(directory)
+    else:
         require_verified_part_set(directory)
     with pytest.raises(PartSetError, match="failed verification"):
         verify_part_set(directory)

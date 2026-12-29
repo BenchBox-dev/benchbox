@@ -161,6 +161,7 @@ POSTGRES_ID_SETS = (
 )
 CONTROL_ID = "2_v1"
 BIGQUERY_ORDER_ID = "3_v9"
+BIGQUERY_FROMLESS_IDS = frozenset({"7_v8", "12_v8", "13_v8", "18_v4"})
 
 
 @lru_cache(maxsize=1)
@@ -189,7 +190,7 @@ def _fork(sql: str, dialect: str, *steps: tuple[str, dict]) -> str:
 
 def _variant_ids(target: str) -> list[str]:
     if target == "bigquery":
-        ids = set(cloud_compat.BIGQUERY_FILTER_IDS) | set(cloud_compat._BIGQUERY_FROMLESS_IDS)
+        ids = set(cloud_compat.BIGQUERY_FILTER_IDS) | BIGQUERY_FROMLESS_IDS
         ids |= set(cloud_compat._BIGQUERY_HAVING_COLUMNS) | {BIGQUERY_ORDER_ID}
     elif target == "databricks":
         ids = set(dialect_compat.SPARK_VARIANT_IDS)

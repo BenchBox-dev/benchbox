@@ -108,7 +108,12 @@ class DryRunExecutor:
     ) -> DryRunResult:
         platform_type = database_config.type if database_config else None
         execution_mode = self._resolve_execution_mode(database_config)
-        refuse_unsupported_run(benchmark_config.name, platform=platform_type, mode=execution_mode)
+        refuse_unsupported_run(
+            benchmark_config.name,
+            platform=platform_type,
+            mode=execution_mode,
+            table_mode=(benchmark_config.options or {}).get("table_mode"),
+        )
         try:
             benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
         except Exception as exc:
@@ -912,6 +917,11 @@ class DryRunExecutor:
                 "materialized_views": unified_config.platform_optimizations.materialized_views_enabled,
             },
         }
+
+        if unified_config.platform_optimizations.hnsw_settings:
+            tuning_dict["platform_optimizations"]["hnsw_settings"] = dict(
+                unified_config.platform_optimizations.hnsw_settings
+            )
 
         for field_name, owning_platform in DryRunExecutor._PLATFORM_SPECIFIC_OPTIMIZATION_FIELDS.items():
             if platform_key == owning_platform:

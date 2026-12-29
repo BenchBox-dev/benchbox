@@ -207,8 +207,10 @@ def _normalize(value: object) -> object:
     return value
 
 
-def _assert_matches_duckdb(directory: Path, tables: dict[str, str], implementation, reference_sql: str) -> None:
-    adapter = DataFusionDataFrameAdapter()
+def _assert_matches_duckdb(
+    directory: Path, tables: dict[str, str], implementation, reference_sql: str, adapter=None
+) -> None:
+    adapter = adapter or DataFusionDataFrameAdapter()
     context = adapter.create_context()
     connection = duckdb.connect()
     for table in tables:
@@ -217,6 +219,7 @@ def _assert_matches_duckdb(directory: Path, tables: dict[str, str], implementati
         connection.execute(f"CREATE VIEW {table} AS SELECT * FROM '{path}'")
     expected = connection.execute(reference_sql).fetchall()
     result = implementation(context).collect()
+    result = result.toArrow() if hasattr(result, "toArrow") else result
     actual = list(zip(*(result.column(index).to_pylist() for index in range(result.num_columns))))
 
     assert expected
@@ -230,6 +233,23 @@ def _assert_matches_duckdb(directory: Path, tables: dict[str, str], implementati
 def test_tpch_decimal_parquet_matches_duckdb(tmp_path: Path, query_id: str, layout: str) -> None:
     _write_tables(tmp_path, TPCH_TABLES, layout)
     _assert_matches_duckdb(tmp_path, TPCH_TABLES, *TPCH_CASES[query_id])
+
+
+@pytest.fixture(scope="module")
+def pyspark_adapter(pyspark_test_environment):
+    from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
+
+    adapter = PySparkDataFrameAdapter(master="local[1]", shuffle_partitions=1)
+    adapter.create_context()
+    yield adapter
+    adapter.close()
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("query_id", TPCH_CASES)
+def test_tpch_decimal_parquet_matches_duckdb_on_pyspark(tmp_path: Path, query_id: str, pyspark_adapter) -> None:
+    _write_tables(tmp_path, TPCH_TABLES, "sorted")
+    _assert_matches_duckdb(tmp_path, TPCH_TABLES, *TPCH_CASES[query_id], adapter=pyspark_adapter)
 
 
 @pytest.mark.parametrize("layout", ["all_decimal", "sorted"])

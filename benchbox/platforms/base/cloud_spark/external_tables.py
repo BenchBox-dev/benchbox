@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -17,6 +17,7 @@ from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_fil
 from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.phase_tracking import _resolve_benchmark_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.file_format import get_data_extension
 from benchbox.utils.iceberg_layout import is_iceberg_directory
 
 logger = logging.getLogger(__name__)
@@ -27,15 +28,28 @@ _ALLOWED_STAGING_SCHEMES = ("s3://", "s3a://", "gs://", "abfss://", "file://")
 
 _ICEBERG_REFUSAL = (
     "Iceberg tables are not supported on managed Spark platforms: BenchBox cannot register an existing "
-    "Iceberg folder there without changing it. Use Parquet or Delta sources instead."
+    "Iceberg folder there without changing it."
 )
 
-_SOURCE_FORMAT_BY_EXTENSION = {
-    ".parquet": "parquet",
-    ".csv": "csv",
-    ".tbl": "tbl",
-    ".json": "json",
-}
+_REGISTRABLE_FORMATS = frozenset({member.value for member in SparkTableFormat} | {"csv"})
+
+
+def _source_formats(sources: Iterable[Path]) -> set[str]:
+    formats: set[str] = set()
+    for source in sources:
+        if (source / "_delta_log").is_dir():
+            formats.add("delta")
+        elif (source / ".hoodie").is_dir():
+            formats.add("hudi")
+        elif is_iceberg_directory(source):
+            formats.add("iceberg")
+        else:
+            formats.update(
+                (get_data_extension(path) or path.suffix.lower()).lstrip(".") or "unrecognized"
+                for path in (source.rglob("*") if source.is_dir() else [source])
+                if not path.is_dir() and not path.name.startswith((".", "_"))
+            )
+    return formats
 
 
 def _text_lines(value: Any) -> Iterator[str]:
@@ -82,7 +96,8 @@ class SparkTableRegistrationMixin:
         table_uris, _ = self.stage_and_register_tables(
             benchmark, connection, source_path, tables, file_format, table_format
         )
-        return dict.fromkeys(tables, 0), elapsed_seconds(start_time), {"table_uris": table_uris}
+        table_stats = self._count_registered_tables(connection, tables)
+        return table_stats, elapsed_seconds(start_time), {"table_uris": table_uris}
 
     def stage_and_register_tables(
         self,
@@ -96,7 +111,7 @@ class SparkTableRegistrationMixin:
     ) -> tuple[dict[str, str], dict[str, Any]]:
         if not tables:
             return {}, {}
-        self._refuse_iceberg_sources(source_dir, tables, file_format, data_files)
+        self._refuse_unreadable_sources(source_dir, tables, file_format, table_format.lower(), data_files)
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
@@ -110,20 +125,39 @@ class SparkTableRegistrationMixin:
         return table_uris, self.register_spark_tables(connection, table_uris, table_format)
 
     @staticmethod
-    def _refuse_iceberg_sources(
+    def _table_source_formats(
+        source_dir: Path,
+        table: str,
+        file_format: str,
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> set[str]:
+        if data_files is None:
+            return _source_formats(resolve_table_source_files(source_dir, table, file_format))
+        entry = data_files.get(table) or []
+        return _source_formats(map(Path, [entry] if isinstance(entry, (str, Path)) else entry))
+
+    def _refuse_unreadable_sources(
+        self,
         source_dir: Path,
         tables: list[str],
         file_format: str,
+        table_format: str,
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
     ) -> None:
         for table in tables:
-            entry = (
-                resolve_table_source_files(source_dir, table, file_format)
-                if data_files is None
-                else data_files.get(table) or []
+            found = self._table_source_formats(source_dir, table, file_format, data_files)
+            if not found or (found == {table_format} and table_format in _REGISTRABLE_FORMATS - {"iceberg"}):
+                continue
+            advice = f"Nothing was uploaded. Run again with {self._readable_format_options(table_format)}."
+            if "iceberg" in found:
+                raise ConfigurationError(f"{_ICEBERG_REFUSAL} Table '{table}' is an Iceberg folder. {advice}")
+            raise ConfigurationError(
+                f"Cannot load table '{table}' on {self.platform_name}: its data is in {' and '.join(sorted(found))} "
+                f"format, but the table would be created as {table_format}, which cannot read it. {advice}"
             )
-            if any(is_iceberg_directory(path) for path in ([entry] if isinstance(entry, (str, Path)) else entry)):
-                raise ConfigurationError(_ICEBERG_REFUSAL)
+
+    def _readable_format_options(self, table_format: str) -> str:
+        return "--table-format delta" if table_format == "delta" else "--table-format parquet"
 
     def _require_staging(self) -> Any:
         staging = getattr(self, "_staging", None)
@@ -203,6 +237,72 @@ class SparkTableRegistrationMixin:
             raise RuntimeError(result.get("error") or result.get("status"))
         return result.get("results") or []
 
+    def _count_registered_tables(self, connection: Any, tables: list[str]) -> dict[str, int]:
+        table_stats: dict[str, int] = {}
+        for table in tables:
+            table_stats[table] = self._count_external_table_rows(connection, table)
+            logger.info(f"Registered external table '{table}' ({table_stats[table]:,} rows)")
+        return table_stats
+
+    def _external_count_sql(self, table_name: str) -> str:
+        database = self._registration_database()
+        self._validate_external_identifier(table_name, "table name")
+        if database:
+            self._validate_external_identifier(database, "database name")
+            qualified = f"{database}.{table_name}"
+        else:
+            qualified = table_name
+        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
+
+    def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
+        result = self.execute_query(
+            connection,
+            self._external_count_sql(table_name),
+            query_id=f"external-count-{table_name}",
+        )
+        if result.get("status") != "SUCCESS":
+            raise RuntimeError(
+                f"External table row count failed for '{table_name}': {result.get('error') or result.get('status')}"
+            )
+        return result.get("results") or []
+
+    def _count_external_table_rows(self, connection: Any, table_name: str) -> int:
+        rows = self._external_count_rows(connection, table_name)
+        if not rows:
+            raise RuntimeError(f"External table row count returned no rows for '{table_name}'")
+        for row in rows:
+            if isinstance(row, dict):
+                values = list(row.values())
+            elif isinstance(row, (list, tuple)):
+                values = list(row)
+            else:
+                values = [row]
+            if not values:
+                raise RuntimeError(f"External table row count returned an empty row for '{table_name}'")
+            for value in values:
+                if value is None:
+                    continue
+                if isinstance(value, bool):
+                    continue
+                if isinstance(value, int):
+                    return value
+                if isinstance(value, float):
+                    if value.is_integer():
+                        return int(value)
+                    continue
+                text = str(value).strip().replace(",", "")
+                if not text:
+                    continue
+                candidates = [text] if "|" not in text else [part.strip() for part in text.split("|")]
+                for candidate in candidates:
+                    if not candidate:
+                        continue
+                    try:
+                        return int(candidate)
+                    except (ValueError, TypeError):
+                        continue
+        raise RuntimeError(f"External table row count returned no parseable integer for '{table_name}': {rows!r}")
+
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
         return f"CREATE TABLE {qualified_name} USING {file_format.upper()} LOCATION '{location}'"
 
@@ -251,35 +351,19 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
         requested = getattr(self, "requested_table_format", None)
         configured = getattr(self, "table_format", None)
         file_format = str(requested or configured or "parquet").lower()
-        allowed = {member.value for member in SparkTableFormat} | {"csv"}
-        if file_format not in allowed:
+        if file_format not in _REGISTRABLE_FORMATS:
             raise ConfigurationError(
-                f"Unsupported external table format {file_format!r}: expected one of {sorted(allowed)}."
+                f"Unsupported external table format {file_format!r}: expected one of {sorted(_REGISTRABLE_FORMATS)}."
             )
         return file_format
 
     @staticmethod
     def _detect_table_source_format(source_dir: Path, table: str) -> str | None:
-        candidates = [c for c in resolve_table_source_files(source_dir, table) if c.is_file() or c.is_dir()]
-        if not candidates:
-            return None
-        for candidate in candidates:
-            if candidate.is_dir():
-                if (candidate / "_delta_log").is_dir():
-                    return "delta"
-                metadata_dir = candidate / "metadata"
-                if metadata_dir.is_dir() and (
-                    (metadata_dir / "version-hint.text").exists() or list(metadata_dir.glob("*.metadata.json"))
-                ):
-                    return "iceberg"
-        recognized = {
-            _SOURCE_FORMAT_BY_EXTENSION[candidate.suffix.lower()]
-            for candidate in candidates
-            if candidate.is_file() and candidate.suffix.lower() in _SOURCE_FORMAT_BY_EXTENSION
-        }
-        if len(recognized) == 1:
-            return next(iter(recognized))
-        return None
+        formats = _source_formats(resolve_table_source_files(source_dir, table))
+        table_folders = formats & {"delta", "iceberg"}
+        if table_folders:
+            return min(table_folders)
+        return next(iter(formats)) if len(formats) == 1 else None
 
     def _resolve_external_source_format(self, source_dir: Path, tables: list[str]) -> str:
         requested = getattr(self, "requested_table_format", None)
@@ -316,57 +400,6 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             "stage Parquet/CSV/Delta sources instead."
         )
 
-    def _external_count_sql(self, table_name: str) -> str:
-        database = getattr(self, "database", "") or ""
-        self._validate_external_identifier(table_name, "table name")
-        if database:
-            self._validate_external_identifier(database, "database name")
-            qualified = f"{database}.{table_name}"
-        else:
-            qualified = table_name
-        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
-
-    def _count_external_table_rows(self, connection: Any, table_name: str) -> int:
-        result = self.execute_query(
-            connection,
-            self._external_count_sql(table_name),
-            query_id=f"external-count-{table_name}",
-        )
-        if result.get("status") != "SUCCESS":
-            raise RuntimeError(
-                f"External table row count failed for '{table_name}': {result.get('error') or result.get('status')}"
-            )
-        rows = result.get("results") or []
-        if not rows:
-            raise RuntimeError(f"External table row count returned no rows for '{table_name}'")
-        for row in rows:
-            values = list(row.values()) if isinstance(row, dict) else [row]
-            if not values:
-                raise RuntimeError(f"External table row count returned an empty row for '{table_name}'")
-            for value in values:
-                if value is None:
-                    continue
-                if isinstance(value, bool):
-                    continue
-                if isinstance(value, int):
-                    return value
-                if isinstance(value, float):
-                    if value.is_integer():
-                        return int(value)
-                    continue
-                text = str(value).strip().replace(",", "")
-                if not text:
-                    continue
-                candidates = [text] if "|" not in text else [part.strip() for part in text.split("|")]
-                for candidate in candidates:
-                    if not candidate:
-                        continue
-                    try:
-                        return int(candidate)
-                    except (ValueError, TypeError):
-                        continue
-        raise RuntimeError(f"External table row count returned no parseable integer for '{table_name}': {rows!r}")
-
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -380,7 +413,7 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             raise ConfigurationError(f"Source directory not found: {data_dir}")
         file_format = self._resolve_external_source_format(source_path, tables)
         if file_format == "iceberg":
-            raise ConfigurationError(_ICEBERG_REFUSAL)
+            raise ConfigurationError(f"{_ICEBERG_REFUSAL} Run again with {self._readable_format_options('parquet')}.")
         self.external_format = file_format
 
         self._require_staging()
@@ -389,9 +422,5 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
             benchmark, connection, source_path, tables, file_format, file_format
         )
 
-        table_stats: dict[str, int] = {}
-        for table in tables:
-            table_stats[table] = self._count_external_table_rows(connection, table)
-            logger.info(f"Registered external table '{table}' ({table_stats[table]:,} rows)")
-
+        table_stats = self._count_registered_tables(connection, tables)
         return table_stats, elapsed_seconds(start_time), {"table_uris": table_uris}

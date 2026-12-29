@@ -6,12 +6,15 @@ import os
 import shutil
 import tempfile
 import time
+from itertools import islice
 from pathlib import Path
 
 import pytest
 
 from benchbox.core.tpch.generator import TPCHDataGenerator
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.datagen_manifest import REPLACED_FILES_FILENAME
 
 pytestmark = [
     pytest.mark.unit,
@@ -36,9 +39,9 @@ def _write_mock_tpch_data(directory: Path) -> None:
 
     orders_path = directory / "orders.tbl"
     with open(orders_path, "w", encoding="utf-8") as f:
-        for order_key in range(1, 4001):
+        for order_key in range(1, 30_001):
             row = (
-                f"{order_key}|{order_key}|O|{1000.0 + order_key:.2f}|1995-01-01|"
+                f"{order_key}|{order_key}|O|{1000 + order_key}.00|1995-01-01|"
                 f"1-URGENT|Clerk#000000001|0|sample order {order_key}|\n"
             )
             f.write(row)
@@ -78,8 +81,13 @@ def mock_tpch_generator(shared_tpch_seed_dir: Path, monkeypatch: pytest.MonkeyPa
         for filename in _TPCH_TABLE_FILES:
             source = shared_tpch_seed_dir / filename
             target = output_dir / filename
-            shutil.copy2(source, target)
+            if filename == "orders.tbl":
+                with source.open("rb") as rows, target.open("wb") as output:
+                    output.writelines(islice(rows, self._expected_row_count("orders")))
+            else:
+                shutil.copy2(source, target)
             table_paths[filename.removesuffix(".tbl")] = target
+        self._write_manifest(output_dir, table_paths)
         return table_paths
 
     monkeypatch.setattr(TPCHDataGenerator, "generate", _mock_generate)
@@ -153,7 +161,7 @@ class TestFileLocking:
                 lock_file = output_dir / "write_primitives_auxiliary" / ".bulk_load_generation.lock"
                 assert lock_file.exists()
 
-                content = lock_file.read_text()
+                content = lock_file.read_text(encoding="utf-8")
                 assert content.startswith("pid:")
 
                 pid = int(content.split(":")[1])
@@ -238,34 +246,26 @@ class TestScaleFactorValidation:
 
             assert test_file.stat().st_mtime == frozen_mtime
 
-    def test_files_regenerated_when_scale_factor_changes(self):
+    def test_files_regenerated_when_scale_factor_changes(self, tmp_path: Path):
+        metadata = tmp_path / "write_primitives_auxiliary" / ".bulk_load_metadata.json"
+        for scale, expected_orders in ((0.01, 15_000), (0.02, 30_000)):
+            generator = WritePrimitivesDataGenerator(scale_factor=scale, output_dir=tmp_path, verbose=False)
+            tables = generator.generate()
+            assert json.loads(metadata.read_bytes())["scale_factor"] == scale
+            with tables["orders_stage"].open("rb") as orders:
+                assert sum(1 for _ in orders) == expected_orders
+            assert generator.check_bulk_load_files_exist()
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_dir = Path(tmpdir)
+    def test_scale_change_cannot_reclaim_staging_files_after_independent_tpch_publication(self, tmp_path: Path):
+        first = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path)
+        stage = first.generate()["orders_stage"]
+        original = stage.read_bytes()
+        TPCHDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True).generate()
 
-            tpch_gen1 = TPCHDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            tpch_gen1.generate()
-
-            gen1 = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            gen1.generate()
-
-            metadata_file = output_dir / "write_primitives_auxiliary" / ".bulk_load_metadata.json"
-            assert metadata_file.exists()
-            with open(metadata_file, encoding="utf-8") as f:
-                metadata = json.load(f)
-            assert metadata["scale_factor"] == 0.01
-
-            tpch_gen2 = TPCHDataGenerator(
-                scale_factor=0.02, output_dir=output_dir, verbose=False, force_regenerate=True
-            )
-            tpch_gen2.generate()
-
-            gen2 = WritePrimitivesDataGenerator(scale_factor=0.02, output_dir=output_dir, verbose=False)
-            gen2.generate()
-
-            with open(metadata_file, encoding="utf-8") as f:
-                metadata = json.load(f)
-            assert metadata["scale_factor"] == 0.02
+        second = WritePrimitivesDataGenerator(scale_factor=0.02, output_dir=tmp_path, force_regenerate=True)
+        with pytest.raises(DatagenBackendError, match=r"orders_stage\.tbl: .*manifest does not list it"):
+            second.generate()
+        assert stage.read_bytes() == original
 
     def test_metadata_file_written_correctly(self):
 
@@ -284,11 +284,15 @@ class TestScaleFactorValidation:
             with open(metadata_file, encoding="utf-8") as f:
                 metadata = json.load(f)
 
-            assert "scale_factor" in metadata
             assert metadata["scale_factor"] == 0.01
-            assert "generated_at" in metadata
-            assert "file_count" in metadata
-            assert metadata["file_count"] > 0
+            payloads = {path.name for path in metadata_file.parent.iterdir()} - {
+                metadata_file.name,
+                ".bulk_load_pending.json",
+                REPLACED_FILES_FILENAME,
+            }
+            assert "csv_small_1k.csv" in payloads
+            assert metadata["files"].keys() == payloads
+            assert gen.check_bulk_load_files_exist()
 
     def test_check_bulk_load_files_exist_validates_scale_factor(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -431,7 +435,35 @@ class TestConcurrentGeneration:
 
 
 class TestErrorHandling:
-    def test_corrupted_metadata_file_handled_gracefully(self):
+    def test_unreadable_bulk_move_keeps_base_manifest(self, tmp_path, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+        stage = gen.files_dir / ".organized-abandoned"
+        stage.mkdir(parents=True)
+        (stage / ".owner").touch()
+        moves = stage / ".moves.json"
+        moves.write_text('{"csv_custom_dates.csv":null}')
+        tables = gen.generate()
+        assert "orders" in tables and "orders_stage" in tables
+        assert (tmp_path / "_datagen_manifest.json").is_file()
+        assert "Invalid file path in publication record" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
+        with pytest.raises(DatagenBackendError, match="Invalid file path"):
+            gen.generate_bulk_load_files()
+
+    def test_incomplete_bulk_output_does_not_prevent_base_manifest(self, tmp_path, monkeypatch, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+        monkeypatch.setattr(type(gen), "_materialize_bulk_load_files", lambda self, resolved: {})
+
+        tables = gen.generate()
+
+        assert "orders" in tables
+        assert (tmp_path / "_datagen_manifest.json").is_file()
+        assert "Bulk load generation did not produce every expected file" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
+        with pytest.raises(ValueError, match="did not produce every expected file"):
+            gen.generate_bulk_load_files()
+
+    def test_corrupted_metadata_is_not_authority_to_replace_bulk_files(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir)
@@ -439,15 +471,22 @@ class TestErrorHandling:
             files_dir.mkdir(parents=True, exist_ok=True)
 
             metadata_file = files_dir / ".bulk_load_metadata.json"
-            metadata_file.write_text("{ corrupted json")
+            metadata_file.write_bytes(b"{ corrupted json")
+            foreign = files_dir / "csv_small_1k.csv"
+            foreign.write_bytes(b"not a benchmark file")
 
             tpch_gen = TPCHDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
             tpch_gen.generate()
 
             gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            gen.generate()
-
-            assert (files_dir / "csv_small_1k.csv").exists()
+            tables = gen.generate()
+            assert "orders" in tables
+            assert (output_dir / "_datagen_manifest.json").is_file()
+            assert not gen.check_bulk_load_files_exist()
+            with pytest.raises(DatagenBackendError, match="Refusing to replace"):
+                gen.generate_bulk_load_files()
+            assert metadata_file.read_bytes() == b"{ corrupted json"
+            assert foreign.read_bytes() == b"not a benchmark file"
 
     def test_missing_metadata_file_handled_gracefully(self):
 
@@ -464,18 +503,13 @@ class TestErrorHandling:
             metadata_file.unlink()
 
             gen2 = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            result = gen2.check_bulk_load_files_exist()
-            assert isinstance(result, bool)
+            assert not gen2.check_bulk_load_files_exist()
 
-    def test_no_tpch_data_skips_bulk_load_generation(self):
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            output_dir = Path(tmpdir)
-
-            gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=output_dir, verbose=False)
-            files = gen.generate_bulk_load_files()
-
-            assert files == {}
+    def test_missing_orders_warns_and_leaves_bulk_unavailable(self, tmp_path, caplog):
+        gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, verbose=False)
+        gen.ensure_bulk_load_files()
+        assert "No TPC-H orders" in caplog.text
+        assert not gen.check_bulk_load_files_exist()
 
     def test_lock_timeout_returns_false(self):
 

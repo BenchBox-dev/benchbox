@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Primitives bulk loads preserve exact order totals and verify their inputs before use. BenchBox skips fixed-size loads when too few rows are available. Bzip2 workloads read bzip2 files instead of gzip, or skip on unsupported engines. If BenchBox cannot verify older bulk files, move them aside or generate into a fresh directory."
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -50,7 +51,7 @@ class FireboltQueryPlanParser(QueryPlanParser):
         if not parsed:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed)
+        root = self._tree_from_last_root(parsed, "depth", self._convert)
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -69,33 +70,21 @@ class FireboltQueryPlanParser(QueryPlanParser):
             content = _INDEX_PREFIX_RE.sub("", raw[depth:].strip())
             if not content:
                 continue
-            operator = content.split(maxsplit=1)[0].strip("[]():")
+            if content.startswith("Recurring Node -->"):
+                raise ValueError("Recurring Firebolt subplans require a reference-aware plan")
+            name, _, body = content.partition(" ")
+            operator = name.strip("[]():")
             if not operator:
                 continue
-            details = [
-                (match.group(1) if match.group(1) is not None else match.group(2)).strip()
-                for match in _DETAIL_RE.finditer(content)
-            ]
-            parsed.append({"depth": depth, "operator": operator, "details": details, "raw": content})
-        return parsed
-
-    def _build_tree(self, parsed: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed:
-            operator = self._convert(node)
-            while stack and stack[-1][0] >= node["depth"]:
-                stack.pop()
-            if not stack:
-                root = operator
+            if name.startswith("["):
+                details = [body.strip()]
             else:
-                stack[-1][1].children.append(operator)
-            stack.append((node["depth"], operator))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
+                details = [
+                    (match.group(1) if match.group(1) is not None else match.group(2)).strip()
+                    for match in _DETAIL_RE.finditer(body)
+                ]
+            parsed.append({"depth": depth, "operator": operator, "details": details})
+        return parsed
 
     def _convert(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
@@ -104,14 +93,31 @@ class FireboltQueryPlanParser(QueryPlanParser):
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_detail(details, ("table",))
+            table = self._extract_detail(details, ("table", "name"))
             if table:
-                kwargs["table_name"] = table
+                kwargs["table_name"] = table.strip('"')
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(details)
-            condition = self._extract_detail(details, ("condition", "on", "keys"))
+            mode = self._extract_detail(details, ("type", "mode")) or ""
+            kwargs["join_type"] = self._classify_join_type(mode.partition("[")[0])
+            condition = self._extract_detail(details, ("condition", "on", "keys")) or bracket_content(mode)
             if condition:
-                kwargs["join_conditions"] = [condition]
+                kwargs["join_conditions"] = split_top_level(condition)
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            groups = self._extract_detail(details, ("groupby",))
+            aggs = self._extract_detail(details, ("aggs", "aggregates"))
+            if groups and groups.startswith("["):
+                groups, _, aggs = groups.partition(" Aggregates:")
+            if groups:
+                kwargs["group_by_keys"] = split_top_level(bracketed(groups))
+            if aggs:
+                kwargs["aggregation_functions"] = split_top_level(bracketed(aggs))
+        elif details and logical_type == LogicalOperatorType.PROJECT:
+            kwargs["projection_expressions"] = split_top_level(details[0])
+        elif details and logical_type == LogicalOperatorType.FILTER:
+            kwargs["filter_expressions"] = split_top_level(details[0])
+        elif details and logical_type == LogicalOperatorType.SORT:
+            order = self._extract_detail(details, ("orderby",)) or details[0]
+            kwargs["sort_keys"] = [self._sort_key(item) for item in split_top_level(bracketed(order))]
 
         physical_op = self._create_physical_operator(
             operator_str,
@@ -143,18 +149,24 @@ class FireboltQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(details: list[str]) -> JoinType:
-        haystack = " ".join(details).lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+    def _sort_key(text: str) -> dict[str, str]:
+        match = re.fullmatch(r"(.+) (Ascending|Descending) (First|Last)", text)
+        if not match:
+            return sort_key(text)
+        direction = "ASC" if match[2] == "Ascending" else "DESC"
+        return sort_key(f"{match[1]} {direction} NULLS {match[3].upper()}")
+
+    @staticmethod
+    def _classify_join_type(mode: str) -> JoinType:
+        declared = mode.lower()
         for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER

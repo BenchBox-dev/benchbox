@@ -449,6 +449,7 @@ class TestPlatformAdapter:
             "2": "SELECT TOP 50 * FROM table2",
         }
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
 
@@ -502,6 +503,7 @@ class TestPlatformAdapter:
         mock_benchmark = Mock()
         mock_benchmark.get_queries.return_value = {"1": "SELECT TOP 100 * FROM table1"}
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
         run_config = {"benchmark_name": "tpch"}
@@ -522,6 +524,7 @@ class TestPlatformAdapter:
         mock_benchmark = Mock()
         mock_benchmark.get_queries.return_value = {"1": "SELECT * FROM table1"}
         mock_benchmark.get_platform_skip_queries.return_value = []
+        mock_benchmark.get_platform_query_rewrites.return_value = {}
 
         mock_connection = Mock()
         run_config = {"benchmark_name": "tpch"}
@@ -649,6 +652,7 @@ def mock_benchmark():
     benchmark.get_queries = Mock(return_value={"q1": "SELECT 1", "q2": "SELECT 2"})
     benchmark.get_create_tables_sql = Mock(return_value="CREATE TABLE test (id INT)")
     benchmark.get_platform_skip_queries = Mock(return_value=[])
+    benchmark.get_platform_query_rewrites.return_value = {}
     benchmark.tables = None
     benchmark._impl = None
     benchmark.create_enhanced_benchmark_result = Mock()
@@ -1767,7 +1771,8 @@ class TestCalculateDataSize:
         convert(tmp_path / "twice")
         convert(tmp_path / "twice")
 
-        assert len(list((tmp_path / "twice" / "orders").rglob("*.parquet"))) == 2
+        member = next((tmp_path / "twice" / "orders").rglob("*.parquet"))
+        member.with_name("unreferenced.parquet").write_bytes(member.read_bytes())
         assert data_size(tmp_path / "twice") == data_size(tmp_path / "once") > 0
 
     def test_calculate_data_size_nonexistent_path(self):

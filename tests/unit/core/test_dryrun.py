@@ -768,8 +768,18 @@ class TestExtractUnifiedTuningPlatformOptimizations:
         tuning.platform_optimizations.auto_optimize_enabled = False
         tuning.platform_optimizations.bloom_filters_enabled = False
         tuning.platform_optimizations.materialized_views_enabled = False
+        tuning.platform_optimizations.hnsw_settings = {}
         tuning.table_tunings = {}
         return tuning
+
+    def test_hnsw_settings_shown_only_when_requested(self):
+        unified_config = self._make_unified_config()
+        untuned = self.executor._extract_unified_tuning(unified_config, "duckdb")
+        assert "hnsw_settings" not in untuned["platform_optimizations"]
+
+        unified_config.platform_optimizations.hnsw_settings = {"ef_search": 512}
+        tuned = self.executor._extract_unified_tuning(unified_config, "duckdb")
+        assert tuned["platform_optimizations"]["hnsw_settings"] == {"ef_search": 512}
 
     def test_databricks_clustering_strategy_hidden_for_duckdb(self):
         unified_config = self._make_unified_config()

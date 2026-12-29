@@ -27,7 +27,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -99,6 +98,12 @@ def _is_local_jar_path(jar: str) -> bool:
 
 
 class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
+    manual_drop_hint = (
+        "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
+        "in Spark SQL against the warehouse, or remove its warehouse directory)"
+    )
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     default_service_port = 50051
@@ -420,10 +425,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.fail_closed_on_force_recreate(
             platform_label="Velox",
             database=connection_config.get("database", self.database),
-            manual_hint=(
-                "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
-                "in Spark SQL against the warehouse, or remove its warehouse directory)"
-            ),
+            manual_hint=self.manual_drop_hint,
         )
         super().handle_existing_database(**connection_config)
 
@@ -519,7 +521,6 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
             )
             self.logger.info("Velox schema created")
         except Exception as e:

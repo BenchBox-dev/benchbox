@@ -170,7 +170,8 @@ class TestAnalyticsHelperFunctions:
 
 
 def test_plan_variant_selection_separates_first_and_second_run():
-    from benchbox.mcp.tools.analytics import _find_variant_execution, _select_plan_variant, _split_variant_key
+    from benchbox.core.results.loader import _index_plan_entries
+    from benchbox.mcp.tools.analytics import _plan_runtime_ms, _select_plan_variant
 
     bucket = {"0:power": {"plan": "first"}, "0:power:2": {"plan": "second"}}
     rows = [
@@ -179,12 +180,15 @@ def test_plan_variant_selection_separates_first_and_second_run():
     ]
     data = {"queries": rows}
 
+    entries = _index_plan_entries({"queries": {f"Q1#{key}": value for key, value in bucket.items()}})
+    bucket = entries["1"]
+
     entry, matches = _select_plan_variant(bucket, "0", "power", data, "1")
     assert entry == {"plan": "first"}
-    assert _find_variant_execution(data, "1", *_split_variant_key(matches[0]))["ms"] == 1.0
+    assert _plan_runtime_ms(data, entries, entry, None) == 1.0
     entry, matches = _select_plan_variant(bucket, "0", "power:2", data, "1")
     assert entry == {"plan": "second"}
-    assert _find_variant_execution(data, "1", *_split_variant_key(matches[0]))["ms"] == 2.0
+    assert _plan_runtime_ms(data, entries, entry, None) == 2.0
     entry, matches = _select_plan_variant(bucket, "0", None, data, "1")
     assert entry is None and sorted(matches) == sorted(bucket)
 

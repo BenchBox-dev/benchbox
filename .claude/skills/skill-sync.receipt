@@ -3,12 +3,12 @@
 # carries no hashes and attests nothing about the current contents.
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = d4f0afb0a5804dd97799e264323ed05782f7d940
+rev = e212c39b8470f19d066c016c9da01d79dcd10f92
 dir = skills
 skill = benchbox
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = d4f0afb0a5804dd97799e264323ed05782f7d940
+rev = e212c39b8470f19d066c016c9da01d79dcd10f92
 dir = skills
 skill = blog
 skill = code
@@ -20,7 +20,7 @@ skill = test
 skill = todo
 
 source = https://github.com/joeharris76/skill-sync-skills.git
-rev = d4f0afb0a5804dd97799e264323ed05782f7d940
+rev = e212c39b8470f19d066c016c9da01d79dcd10f92
 dir = skills
 skill = shared-agent-execution
 
@@ -73,6 +73,8 @@ file = shared-investigation-framework/SKILL.md
 file = shared-investigation-framework/skill.yaml
 file = shared-review-protocol/SKILL.md
 file = shared-review-protocol/references/adversarial-review.md
+file = shared-review-protocol/references/blind-spots.md
+file = shared-review-protocol/references/challenge.md
 file = shared-review-protocol/references/review-response.md
 file = shared-review-protocol/skill.yaml
 file = skill-sync/SKILL.md
@@ -86,11 +88,14 @@ file = todo/SKILL.md
 file = todo/references/batch.md
 file = todo/references/bootstrap.md
 file = todo/references/closeout.md
+file = todo/references/deliver.md
 file = todo/references/handoff.md
 file = todo/references/ideate.md
 file = todo/references/implement.md
 file = todo/references/prioritize.md
+file = todo/references/progress.md
 file = todo/references/queries.md
+file = todo/references/reconcile.md
 file = todo/references/recovery.md
 file = todo/references/review.md
 file = todo/references/spec.md

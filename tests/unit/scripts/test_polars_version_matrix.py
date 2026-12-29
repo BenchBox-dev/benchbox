@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from benchbox.utils.resource_limits import AdmissionPolicy, AdmissionResult, HostPressure
 from scripts import (
     analyze_polars_version_matrix as analyzer,
     analyze_version_matrix,
@@ -502,6 +503,139 @@ def test_a_resumed_matrix_retries_a_stopped_configuration_once_then_records_it(
     assert (manifest["records"][2].get("outcome") == "stopped-outside-runner") is recorded_stop
     assert "in_flight" not in manifest
     assert manifest["complete"] is True
+    assert [(stop["position"], stop["reason"]) for stop in manifest["stops"]] == [(3, "stopped outside the runner")]
+
+
+def test_a_pin_change_after_a_cell_is_recorded_as_a_stop(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    pins = iter([dict(PINS), {**PINS, "pyarrow": "changed"}])
+    monkeypatch.setattr(run_version_matrix, "current_pins", lambda *args: next(pins))
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(RuntimeError, match="pyarrow"):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+        )
+
+    manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert len(ran) == len(manifest["records"]) == 1
+    (stop,) = manifest["stops"]
+    assert stop["position"] == 1
+    assert stop["reason"].startswith("after the cell: RuntimeError")
+
+
+def test_quiet_host_waits_do_not_count_against_the_cell_deadline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    clock = [0.0]
+    monkeypatch.setattr(run_version_matrix, "mono_time", lambda: clock[0])
+    monkeypatch.setattr(run_version_matrix, "elapsed_seconds", lambda start: clock[0] - start)
+
+    def admit(spec: Any) -> dict[str, Any]:
+        clock[0] += 1000.0
+        return {"admitted": True}
+
+    monkeypatch.setattr(run_version_matrix, "admit_quiet_host", admit)
+
+    manifest = run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=tmp_path / "out",
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=2,
+        qualification=qualification,
+        deadline_s=100.0,
+    )
+
+    assert manifest["complete"] is True
+    assert len(ran) == 2 * len(spec.cells())
+    assert manifest["timing"] == {"setup_s": 0.0, "quiet_wait_s": 2000.0, "cells_s": 0.0}
+
+
+def test_dataset_layout_records_parquet_row_groups_compression_and_manifest_digests(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    table_dir = tmp_path / "tpch_sf10" / "lineitem"
+    table_dir.mkdir(parents=True)
+    pq.write_table(pa.table({"a": list(range(10))}), table_dir / "part-1.parquet", row_group_size=4, compression="zstd")
+    (table_dir / "part-2.tbl").write_bytes(b"1|\n")
+    manifest = tmp_path / "tpch_sf10" / "_datagen_manifest.json"
+    manifest.write_bytes(b"{}")
+
+    layout = {entry["path"]: entry for entry in run_version_matrix.dataset_layout(tmp_path)}
+
+    assert set(layout) == {
+        "tpch_sf10/_datagen_manifest.json",
+        "tpch_sf10/lineitem/part-1.parquet",
+        "tpch_sf10/lineitem/part-2.tbl",
+    }
+    parquet = layout["tpch_sf10/lineitem/part-1.parquet"]
+    assert (parquet["rows"], parquet["row_groups"], parquet["compression"]) == (10, 3, "ZSTD")
+    assert layout["tpch_sf10/_datagen_manifest.json"]["sha256"] == hashlib.sha256(b"{}").hexdigest()
+    assert layout["tpch_sf10/lineitem/part-2.tbl"]["bytes"] == 3
+
+
+def test_the_quiet_host_gate_runs_once_per_round_not_per_invocation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    admissions: list[int] = []
+
+    def admit(spec: Any) -> dict[str, Any]:
+        admissions.append(len(ran))
+        return {"admitted": True}
+
+    monkeypatch.setattr(run_version_matrix, "admit_quiet_host", admit)
+
+    run_version_matrix.run_polars_matrix(
+        spec,
+        output_dir=tmp_path / "out",
+        repo_root=tmp_path / "repo",
+        shuffle_seed=7,
+        first_round=1,
+        rounds=2,
+        qualification=qualification,
+    )
+
+    per_round = len(spec.cells())
+    assert admissions == [0, per_round]
+    assert len(ran) == 2 * per_round
+
+
+def _pressure(level: int, available_gib: float) -> HostPressure:
+    return HostPressure(
+        total_gib=16.0,
+        available_gib=available_gib,
+        swap_used_percent=0.0,
+        pressure_level=level,
+        memorystatus_level=None,
+        disks=(),
+        vms=None,
+        load_average_5m=9.0,
+        cpu_count=10,
+    )
+
+
+@pytest.mark.parametrize(("level", "available_gib", "passed"), [(1, 9.0, True), (2, 9.0, False), (1, 4.0, False)])
+def test_each_invocation_checks_pressure_and_memory_but_not_load(
+    level: int, available_gib: float, passed: bool
+) -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(need_gib=8.0, max_load_ratio=0.2))
+
+    check = run_version_matrix.check_invocation(spec, lambda: _pressure(level, available_gib))
+
+    assert check is not None
+    assert check["passed"] is passed
+    assert run_version_matrix.check_invocation(_small_spec(), lambda: _pressure(level, available_gib)) is None
 
 
 def test_a_configuration_that_fails_inside_the_runner_is_not_left_in_flight(
@@ -529,6 +663,95 @@ def test_a_configuration_that_fails_inside_the_runner_is_not_left_in_flight(
     manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
     assert "in_flight" not in manifest
     assert manifest["records"] == []
+    assert [stop["reason"] for stop in manifest["stops"]] == ["RuntimeError: could not install polars"]
+
+
+def test_a_matrix_past_its_deadline_records_where_it_stopped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    spec, qualification, ran = _resumable(monkeypatch, tmp_path)
+    output_dir = tmp_path / "out"
+
+    with pytest.raises(run_version_matrix.MatrixDeadlineReached):
+        run_version_matrix.run_polars_matrix(
+            spec,
+            output_dir=output_dir,
+            repo_root=tmp_path / "repo",
+            shuffle_seed=7,
+            first_round=1,
+            rounds=1,
+            qualification=qualification,
+            deadline_s=0.0,
+        )
+
+    manifest = json.loads((output_dir / run_version_matrix.MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert ran == []
+    assert manifest["complete"] is False
+    (stop,) = manifest["stops"]
+    assert (stop["round"], stop["position"]) == (1, 1)
+    assert stop["reason"].startswith("MatrixDeadlineReached")
+
+
+def _admission(admitted: bool) -> AdmissionResult:
+    pressure = HostPressure(
+        total_gib=16.0,
+        available_gib=9.0,
+        swap_used_percent=0.0,
+        pressure_level=1,
+        memorystatus_level=None,
+        disks=(),
+        vms=None,
+        load_average_5m=1.0,
+    )
+    return AdmissionResult(admitted, () if admitted else ("5-minute load average 9.0 above 0.1 x 20 CPUs",), pressure)
+
+
+def test_a_quiet_host_study_waits_for_admission_and_records_it() -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(need_gib=8.0), quiet_wait_s=60.0)
+    calls: list[float] = []
+
+    def admit(
+        policy: AdmissionPolicy, *, retry_window_seconds: float, retry_interval_seconds: float
+    ) -> AdmissionResult:
+        calls.append(retry_window_seconds)
+        assert retry_interval_seconds == 15.0
+        return _admission(True)
+
+    admission = run_version_matrix.admit_quiet_host(spec, admit)
+
+    assert calls == [60.0]
+    assert admission is not None
+    assert admission["admitted"] is True
+    assert admission["load_average_5m"] == 1.0
+    assert run_version_matrix.admit_quiet_host(_small_spec(), admit) is None
+
+
+def test_a_quiet_host_study_stops_when_the_host_stays_busy() -> None:
+    spec = replace(_small_spec(), quiet_host=AdmissionPolicy(), quiet_wait_s=60.0)
+
+    with pytest.raises(run_version_matrix.QuietHostRefused, match="load average"):
+        run_version_matrix.admit_quiet_host(spec, lambda policy, **kwargs: _admission(False))
+
+
+def test_rounds_without_quiet_host_admission_do_not_qualify(tmp_path: Path) -> None:
+    qualification_path = _qualification(tmp_path)
+    spec = replace(
+        _small_spec(hashlib.sha256(qualification_path.read_bytes()).hexdigest()), quiet_host=AdmissionPolicy()
+    )
+    records = _full_records(TIMINGS)
+    for record in records:
+        cell = (record["version"], record["setup"])
+        if cell != ("2.0.0", "C"):
+            record["round_admission"] = {"admitted": True}
+        record["invocation_check"] = {"passed": cell != ("2.0.0", "B")}
+
+    result = analyzer.analyze(spec, [_write_manifest(tmp_path, spec, records)], qualification_path)
+
+    assert _cell(result, "2.0.0", "A")["qualified"] is True
+    unadmitted = _cell(result, "2.0.0", "C")
+    assert unadmitted["qualified"] is False
+    assert "the round started without quiet-host admission" in json.dumps(unadmitted["reasons"])
+    failed_check = _cell(result, "2.0.0", "B")
+    assert failed_check["qualified"] is False
+    assert "failed the pressure or memory check" in json.dumps(failed_check["reasons"])
 
 
 @pytest.mark.parametrize(
@@ -920,15 +1143,31 @@ def test_comparisons_include_the_adjacent_previous_version() -> None:
     comparisons = analyze_version_matrix.compare_cells(POLARS_22, cells)
 
     frames = {(item["version"], item["baseline_frame"]): item for item in comparisons}
-    assert set(frames) == {
-        ("2.1.0", "oldest"),
-        ("2.1.0", "reference"),
-        ("2.2.0", "oldest"),
-        ("2.2.0", "reference"),
-        ("2.2.0", "previous"),
-    }
+    assert set(frames) == {("2.1.0", "oldest"), ("2.2.0", "oldest"), ("2.2.0", "previous")}
     assert frames[("2.2.0", "previous")]["baseline_version"] == "2.1.0"
     assert frames[("2.2.0", "previous")]["speedup"] == pytest.approx(100.0 / 80.0)
+
+
+def test_cross_engine_fallbacks_are_never_candidate_movers_and_previous_never_falls_back() -> None:
+    def cell(version: str, setup: str, median: float) -> dict[str, Any]:
+        timing = {"median": median, "min": median - 1, "max": median + 1}
+        return {
+            "benchmark": "tpch",
+            "version": version,
+            "setup": setup,
+            "qualified": True,
+            "headline": {"common_ms": timing},
+        }
+
+    cells = [cell("1.44.2", "A", 200.0), cell("2.1.0", "A", 100.0), cell("2.2.0", "B", 50.0)]
+
+    comparisons = analyze_version_matrix.compare_cells(POLARS_22, cells)
+
+    by_frame = {item["baseline_frame"]: item for item in comparisons if item["version"] == "2.2.0"}
+    assert set(by_frame) == {"oldest"}
+    assert by_frame["oldest"]["baseline_setup"] == "A"
+    assert by_frame["oldest"]["ranges_overlap"] is False
+    assert by_frame["oldest"]["candidate_mover"] is False
 
 
 def test_analyzer_refuses_a_qualification_file_that_differs_from_the_spec(tmp_path: Path) -> None:

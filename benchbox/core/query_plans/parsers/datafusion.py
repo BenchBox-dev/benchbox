@@ -132,13 +132,16 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if not plan_lines:
             raise ValueError("No plan found in EXPLAIN output")
 
+        if plan_lines[0].lstrip().startswith(("Error:", "DataFusion error:", "Failed to get query plan")):
+            raise ValueError("DataFusion returned a planning error")
+
         parsed_nodes = self._parse_lines(plan_lines)
 
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
         self._name_file_scans(parsed_nodes, logical_lines)
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
         estimated_rows = None
@@ -351,33 +354,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         skip_match = re.search(r"\bskip=(\d+)", details)
         if skip_match and int(skip_match.group(1)):
             node["offset_count"] = int(skip_match.group(1))
-
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        if not parsed_nodes:
-            raise ValueError("No nodes to build tree from")
-
-        stack: list[tuple[int, LogicalOperator]] = []
-
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-
-            if not stack:
-                root = logical_op
-            else:
-                parent_indent, parent_op = stack[-1]
-                parent_op.children.append(logical_op)
-
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-
-        return root
 
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]

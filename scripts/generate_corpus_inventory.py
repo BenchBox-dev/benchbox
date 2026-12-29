@@ -22,6 +22,7 @@ CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 if str(CHECKOUT_ROOT) not in sys.path:
     sys.path.insert(0, str(CHECKOUT_ROOT))
 
+from benchbox.core.execution_variant import platform_name_without_sql_mode
 from benchbox.core.results.execution_variant import non_default_execution_mode
 from benchbox.validation.bundle import discover_bundles as discover_primary_bundles
 
@@ -80,6 +81,7 @@ def _cohort_phase_suffix(bundle_path: Path) -> str:
 
 def _cohort_member(bundle_path: Path, platform: str) -> str:
     mode = non_default_execution_mode(json.loads(bundle_path.read_text(encoding="utf-8")))
+    platform = platform_name_without_sql_mode(platform)
     return f"{platform} ({MODE_LABELS[mode]})" if mode else platform
 
 
