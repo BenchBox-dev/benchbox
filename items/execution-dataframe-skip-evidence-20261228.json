@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Aggregate DataFrame skip summaries are stored in non-query metadata rather than as synthetic SUCCESS rows inside queries.",
+    "Mixed completed-plus-skipped DataFrame runs on timing method 2 retain timing_method 2 and pass required_timing_problems without fabricating request_count or result_bytes.",
+    "All-skipped DataFrame runs report zero successful queries while preserving individual skipped query entries and summary details."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/platforms/dataframe/benchmark_mixin.py:1439-1455,1757-1779 emits synthetic DF_SKIP_SUMMARY with status=SUCCESS and no request_count/result_bytes, which causes effective_timing_method (timer_scope.py:47-55) to downgrade timing_method from 2 to 1 and causes all-skipped Polars runs to report 1 successful query. required_timing_problems (timing_fields.py:183-204) rejects method-2 runs containing synthetic SUCCESS query rows without request/byte counts.",
+  "description": "Move the aggregate DataFrame skip summary out of query rows so skipped DataFrame runs do not fabricate a successful query or downgrade timing_method from 2 to 1.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:57:27Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000004",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
