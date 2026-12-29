@@ -7,6 +7,17 @@
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
   "context": "2026-12-25: a private PostgreSQL 18 with 6 GB ran out of memory in the plain SF 1 run, so no layout was compared. Largest finished runs: DuckDB SF 1, ClickHouse Local SF 0.1, others SF 0.01. Preparation code: benchbox/core/tpcdi/sources/input_layout.py (_typed, _lines, _split_xml).",
+  "decisions": [
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:22:35Z",
+      "session": "774d5b8ac38f4bc8897ed395c2d3c8a6",
+      "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-29",
+      "text": "Block it until tpcdi-q-workstream-closeout-20261216 is finished."
+    }
+  ],
   "description": "Problem: sorted, clustered, split, Parquet and Zstandard TPC-DI inputs are offered only where they were run for real: DuckDB, DataFusion, ClickHouse Local, Polars and pandas, mostly at SF 0.01. Other engines refuse them, larger scales and Linux are untested, and preparing a file reads it fully into memory. Outcome: each further engine is offered on evidence, or refused with a recorded reason.\nDecision gates: one engine at a time. Offer it only if all 20 warehouse tables match the plain run and the 258 audit rows pass. If preparation at SF 10 needs more memory than the plain load, make it read in batches or set a documented scale limit. Results stay non-standard: never ranked or published as official.\nGuardrails: preflighted worktree from current develop. Write the failing test first and record that it fails on develop. No digest checks on reuse of local files (owner decision 3 on native-organized-delivery). No change to published results, budgets or tolerances. Heavy work only under the lock; no live cloud spend without owner approval. Merge only with required CI and hosted review. The generated source tree and ordinary runs stay byte-identical.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "op": "create",
       "op_id": "29d068def76646da923f13db1d756689",
       "session_id": "fde84fab0b2f40749fa575198c281dfc"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T13:22:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "435469168a804e78ab50e0d603427f28",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
 }
