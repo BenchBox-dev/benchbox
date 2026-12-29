@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "First: test_publication_refuses_redirected_partition_ancestors[orders/o_orderstatus=F] creates its junction and passes on Windows, proving that publication refuses a redirected partition subfolder. If it shows a real fault, fix the product. The [orders] case already passes there.",
+    "The other 16 tests pass on Windows with their checks intact, and still pass on Linux. The 12 Iceberg tests use the BenchBox reader or give PyIceberg a path it can open on Windows.",
+    "A scheduled Windows job runs these medium tests, its report shows they ran, and a failure raises the existing nightly Windows incident. State the added run time before choosing how much to include."
+  ],
+  "context": "Causes. mklink: the test passes a path containing = to cmd.exe unquoted, which is the likely reason the command fails; not proven. Iceberg (12): plain PyIceberg cannot open file:///C:/ paths; benchbox/utils/iceberg_layout.py handles them. test_converted_iceberg_data_is_reused_unchanged hashes the writer lock file, which Windows locks. DuckLake test_convert_single_file expects an empty data folder. test_session_isolation compares / with \\ in paths. test_run_deadline refers to os.killpg. Files: test_organized_table_repair.py (8), test_native_organization_all_benchmarks.py (5), test_session_isolation.py, test_ducklake_converter.py, test_hive_partitioned_parquet.py, test_run_deadline.py (1 each).",
+  "description": "17 medium tests fail on Windows and no scheduled job shows it: the nightly Windows job runs only fast tests, and a pull request runs medium tests on Windows only when it selects them. Evidence: run 52628274451 on tests/unit/utils and tests/unit/test_session_isolation.py gave 3,454 passed, 146 skipped and 17 failed. No product fault was found. Start after the 0.6.1 release. Do not skip, delete or weaken a test to make it pass.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T22:58:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8e28905e7f664009ab0ebb67546643ce",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}
