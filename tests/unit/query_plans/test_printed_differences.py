@@ -103,6 +103,25 @@ TRINO_CAPTURED_RANKING = json.dumps(
         "children": [{"id": "0", "name": "TableScan", "descriptor": {"table": "memory:default.t"}, "children": []}],
     }
 )
+
+
+def _constructed(name, **node):
+    scan = {"id": "0", "name": "TableScan", "descriptor": {"table": "memory:default.t"}, "children": []}
+    return json.dumps({"id": "1", "name": name, "children": [scan], **node})
+
+
+TRINO_CONSTRUCTED_ROW_NUMBER = _constructed(
+    "RowNumber", descriptor={"partitionBy": "[k]", "limit": "5"}, details=["row_number := row_number()"]
+)
+TRINO_CONSTRUCTED_SAMPLE = _constructed("Sample", descriptor={"type": "BERNOULLI", "ratio": "0.1"}, details=[])
+PRESTO_CONSTRUCTED_ROW_NUMBER = _constructed(
+    "RowNumberPartial", identifier="[partition by (k), limit = 5]", details="row_number := row_number() (1:9)\n"
+)
+PRESTO_CAPTURED_RANKING = _constructed(
+    "TopNRowNumber",
+    identifier="[partition by (k), order by (v ASC_NULLS_LAST) limit 5][$hashvalue]",
+    details="row_number := row_number() \n",
+)
 TRINO_CONSTRUCTED_COLUMN = json.dumps(
     {
         "id": "1",
@@ -197,6 +216,17 @@ DUCKDB_RESERVOIR = json.dumps(
         ("postgresql", PG_CAPTURED_FUNCTION, "1, 10", "1, 20"),
         ("trino", TRINO_CAPTURED_FRAME, "bigint '2'", "bigint '5'"),
         ("trino", TRINO_CAPTURED_RANKING, "[k]", "[g]"),
+        ("trino", TRINO_CAPTURED_RANKING, "ROW_NUMBER", "RANK"),
+        ("trino", TRINO_CAPTURED_RANKING, "v ASC", "v DESC"),
+        ("trino", TRINO_CAPTURED_RANKING, '"5"', '"9"'),
+        ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, "[k]", "[g]"),
+        ("trino", TRINO_CONSTRUCTED_ROW_NUMBER, '"5"', '"9"'),
+        ("trino", TRINO_CONSTRUCTED_SAMPLE, "0.1", "0.2"),
+        ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "(k)", "(g)"),
+        ("presto", PRESTO_CONSTRUCTED_ROW_NUMBER, "limit = 5", "limit = 9"),
+        ("presto", PRESTO_CAPTURED_RANKING, "(k)", "(g)"),
+        ("presto", PRESTO_CAPTURED_RANKING, "v ASC", "v DESC"),
+        ("presto", PRESTO_CAPTURED_RANKING, "limit 5", "limit 9"),
         ("trino", TRINO_CAPTURED_VALUES, "integer '2'", "integer '3'"),
         ("trino", TRINO_CONSTRUCTED_COLUMN, "bigint '1'", "bigint '2'"),
         ("presto", PRESTO_CAPTURED_SAMPLE, "0.1", "0.2"),

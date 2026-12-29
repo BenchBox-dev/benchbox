@@ -2068,7 +2068,7 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             prop_str = str(prop_diff) if prop_diff > 0 else "-"
 
             lines.append(
-                f"{query_id:10s} {similarity:11.1%} {type_str:>8s} {prop_str:>8s} {perf_str:>10s}  {status:20s}"
+                f"{query_id:10s} {format_similarity(similarity):>11s} {type_str:>8s} {prop_str:>8s} {perf_str:>10s}  {status:20s}"
             )
 
         lines.append("")

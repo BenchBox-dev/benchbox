@@ -17,6 +17,7 @@ from benchbox.core.results.query_plan_models import (
 logger = logging.getLogger(__name__)
 
 _JOINED_ORDER_RE = re.compile(r"[ _](?:ASC|DESC)(?:[ _]NULLS[ _](?:FIRST|LAST))?$")
+_RANKING_NAMES = ("topnranking", "topnrownumber", "rownumber")
 
 
 class PrestoTrinoQueryPlanParser(QueryPlanParser):
@@ -167,14 +168,14 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
                 kwargs["group_by_keys"] = split_top_level(bracketed(keys))
         elif logical_type == LogicalOperatorType.WINDOW:
             kwargs = self._window_fields(node)
-        elif name.lower() == "sample" and isinstance(node.get("identifier"), str):
-            kwargs["filter_expressions"] = [f"Sample: {bracketed(node['identifier'])}"]
-        elif partition := self._extract_descriptor_field(node, ("partitionBy",)):
-            kwargs["group_by_keys"] = split_top_level(bracketed(partition))
+        elif name.lower() == "sample":
+            kwargs["filter_expressions"] = [f"Sample: {self._node_details(node)}"]
         if columns := self._printed_columns(node, name, logical_type):
             kwargs["projection_expressions"] = columns
 
-        if logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
+        if name.lower().startswith(_RANKING_NAMES):
+            kwargs = self._ranking_fields(node)
+        elif logical_type in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT) or name.lower() == "offset":
             kwargs.update(self._extract_ordering(node, name, logical_type))
 
         physical_op = self._create_physical_operator(
@@ -223,6 +224,15 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
             "sort_keys": self._sort_keys(self._window_clause(node, "orderBy", "order by")),
         }
         return {key: value for key, value in fields.items() if value}
+
+    def _ranking_fields(self, node: dict[str, Any]) -> dict[str, Any]:
+        fields = self._window_fields(node)
+        if functions := self._assigned_expressions(node):
+            fields["aggregation_functions"] = functions
+        printed = re.search(r"\blimit\s*=?\s*(\d+)", self._node_details(node))
+        if printed:
+            fields["limit_count"] = int(printed.group(1))
+        return fields
 
     @classmethod
     def _window_clause(cls, node: dict[str, Any], field: str, label: str) -> str | None:
@@ -358,10 +368,13 @@ class PrestoTrinoQueryPlanParser(QueryPlanParser):
         return [re.sub(r"\s*\(\d+:\d+\)\s*$", "", str(line)).strip() for line in lines]
 
     @classmethod
-    def _extract_aggregate_functions(cls, node: dict[str, Any]) -> list[str]:
+    def _assigned_expressions(cls, node: dict[str, Any]) -> list[str]:
         assigned = (line.split(":=", 1) for line in cls._detail_lines(node))
-        expressions = (parts[1].strip() for parts in assigned if len(parts) == 2)
-        return [expression for expression in expressions if "(" in expression]
+        return [parts[1].strip() for parts in assigned if len(parts) == 2]
+
+    @classmethod
+    def _extract_aggregate_functions(cls, node: dict[str, Any]) -> list[str]:
+        return [expression for expression in cls._assigned_expressions(node) if "(" in expression]
 
     @classmethod
     def _printed_columns(cls, node: dict[str, Any], name: str, logical_type: LogicalOperatorType) -> list[str]:

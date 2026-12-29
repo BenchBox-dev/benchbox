@@ -180,7 +180,7 @@ def _output_text(comparisons: list, single_query: bool, return_string: bool = Fa
             lines.append(f"{query_id}  -  -  -  -  Not comparable")
             continue
         lines.append(
-            f"{query_id}  {sim.overall_similarity:.1%}  "
+            f"{query_id}  {format_similarity(sim.overall_similarity)}  "
             f"{sim.type_mismatches or '-'}  {sim.property_mismatches or '-'}  "
             f"{sim.structure_mismatches or '-'}  {_status_label(sim.overall_similarity)}"
         )
