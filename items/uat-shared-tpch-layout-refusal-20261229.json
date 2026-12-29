@@ -3,6 +3,8 @@
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing.",
     "Require tests for matching, mismatched, missing and interrupted layout evidence. No implicit destructive reload. Verify a reviewed correction and fresh scheduled evidence on all ten cells."
   ],
+  "blocked_reason": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.",
+  "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.",
   "description": "Natural run 52420010292 tested 5a37ef1a2397. Artifacts 18105695576 and 18105066877: all 10 PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore write_primitives and tpchavoc cells refused benchbox_tpch_sf001 reuse before queries. Coordinate with #5537 and direct-load owners. Do not bypass layout or ownership refusal.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/actions/runs/52420010292"
@@ -14,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "365b56470b44481ea8957c586917939f",
+      "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T02:02:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "adc8484274134e16b5adc69bdc1fd770",
       "session_id": "1936ff7bfb034249a27fe1dbbbcae61a"
     }
   ]

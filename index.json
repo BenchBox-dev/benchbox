@@ -74241,7 +74241,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Restore TPC-H evidence for shared write and Havoc UAT workloads"
     },
     "uat-single-connection-registry": {
