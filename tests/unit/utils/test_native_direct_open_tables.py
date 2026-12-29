@@ -567,7 +567,7 @@ def test_external_reader_keeps_its_snapshot_without_a_local_manifest(
     assert not folder.exists()
 
 
-@pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member"])
+@pytest.mark.parametrize("spelling", ["relative", "absolute", "windows", "ancestor", "member", "case", "case-member"])
 def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str) -> None:
     from benchbox.utils.organized_publication import record_generation, remove_superseded_tables
 
@@ -577,12 +577,16 @@ def test_cleanup_protects_equivalent_listed_paths(tmp_path: Path, spelling: str)
     member.write_bytes(b"live")
     record_generation(tmp_path, folder, [member.name])
     relative = folder.relative_to(tmp_path).as_posix()
+    if spelling.startswith("case") and not (tmp_path / relative.upper()).is_dir():
+        pytest.skip("requires a case-insensitive filesystem")
     path = {
         "relative": f"./{relative}",
         "absolute": str(folder),
         "windows": relative.replace("/", "\\"),
         "ancestor": str(folder.parent),
         "member": str(member),
+        "case": relative.upper(),
+        "case-member": f"{relative}/{member.name}".upper(),
     }[spelling]
     manifest = {"tables": {"orders": [{"path": path}]}}
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
@@ -882,7 +886,8 @@ def test_reuse_keeps_the_validated_generation_when_the_manifest_changes(
     assert all(path.is_dir() for path in expected)
 
 
-def test_deferred_conversion_retains_a_directory_listed_under_an_alias(tmp_path: Path) -> None:
+@pytest.mark.parametrize("alias", ["customer", "CUSTOMER"])
+def test_deferred_conversion_retains_a_directory_listed_under_an_alias(tmp_path: Path, alias: str) -> None:
     from benchbox.utils.organized_publication import (
         hold_generations,
         owned_table_paths,
@@ -899,7 +904,10 @@ def test_deferred_conversion_retains_a_directory_listed_under_an_alias(tmp_path:
     paths = owned_table_paths(tmp_path, manifest)["customer"]
     members = {name for name in paths if name.startswith("customer/")}
     remove_replaced_files(tmp_path, "customer", members, [])
+    if not (tmp_path / alias).is_dir():
+        pytest.skip("requires a case-insensitive filesystem")
     manifest["tables"]["alias"] = manifest["tables"].pop("customer")
+    manifest["tables"]["alias"]["formats"]["delta"][0]["path"] = alias
     (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
     del reader
     remove_superseded_tables(tmp_path)
@@ -1224,6 +1232,27 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert saved.exists() and journal.exists() and not member.exists()
     entry["delta"][3] -= 1
     state_path.write_text(json.dumps(state))
+    publication.remove_superseded_tables(tmp_path)
+    assert not folder.exists()
+
+
+def test_external_path_like_reader_protects_its_generation(tmp_path: Path) -> None:
+    from pathlib import PurePath
+    from types import SimpleNamespace
+
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "organized/delta/run/customer"
+    member = folder / "_delta_log/00.json"
+    member.parent.mkdir(parents=True)
+    member.write_bytes(b"live")
+    publication.record_generation(tmp_path, folder, ["_delta_log/00.json"])
+    reader = SimpleNamespace()
+    publication.hold_external_generations(reader, {"customer": [PurePath(folder)]})
+    (tmp_path / MANIFEST_FILENAME).write_text(json.dumps({"tables": {"customer": [{"path": "new.tbl"}]}}))
+    publication.remove_superseded_tables(tmp_path)
+    assert member.read_bytes() == b"live"
+    reader._generation_leases.close()
     publication.remove_superseded_tables(tmp_path)
     assert not folder.exists()
 

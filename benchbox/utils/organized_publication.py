@@ -959,8 +959,10 @@ def _local_paths(value: Any) -> Iterator[Path]:
     elif isinstance(value, (list, tuple, set)):
         for item in value:
             yield from _local_paths(item)
-    elif isinstance(value, (str, Path)) and "://" not in str(value):
-        yield Path(value).resolve()
+    elif isinstance(value, (str, os.PathLike)):
+        name = os.fspath(value)
+        if isinstance(name, str) and "://" not in name:
+            yield Path(name).resolve()
 
 
 def _has_iceberg_metadata(folder: Path) -> bool:
@@ -1106,7 +1108,20 @@ def deferred_converted_table(directory: Path) -> bool:
     )
 
 
+def _path_key(path: Path) -> tuple[int, int] | Path:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path
+    if not info.st_ino:
+        raise ValueError(f"cannot identify {path}")
+    return info.st_dev, info.st_ino
+
+
 def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Path], manifest: dict[str, Any]) -> None:
+    root = output_dir.resolve()
+    listed_keys = {_path_key(root / path) for path in listed}
+    enclosing = {_path_key(root / path.parts[0]) for path in listed if len(path.parts) > 1 and (root / path).is_dir()}
     for name, entry in tuple(record.items()):
         marker = Path(name)
         fmt = _OPEN_TABLE_RECEIPTS.get(marker.name)
@@ -1114,9 +1129,9 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             continue
         directory = output_dir / marker.parent
         receipt = output_dir / marker
-        root = output_dir.resolve()
+        table_key = _path_key(root / marker.parent)
         current = any(
-            _listed_path(root, item["path"]) == marker.parent
+            _path_key(root / _listed_path(root, item["path"])) == table_key
             for table in manifest["tables"]
             for item in get_table_files(manifest, table, fmt)
         )
@@ -1145,11 +1160,8 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             if not observed or list(observed[:4]) != expected[:4] or observed[-1] != expected[-1]:
                 del record[name]
                 continue
-            protected = any(
-                path in marker.parent.parents or (marker.parent in path.parents and (output_dir / path).is_dir())
-                for path in listed
-            )
-            if not protected and listed.isdisjoint(marker.parent / member for member in stamps):
+            protected = table_key in enclosing or _path_key(root) in listed_keys
+            if not protected and listed_keys.isdisjoint(_path_key(directory / member) for member in stamps):
                 _retire_members(directory, stamps, retirement=expected)
                 _remove_empty_directories(directory, missing)
                 if not any(directory.iterdir()):
@@ -1187,11 +1199,11 @@ def remove_superseded_tables(output_dir: Path) -> None:
             listed = {_listed_path(root, entry["path"]) for entry in file_entries(manifest, None)}
             if not listed:
                 raise ValueError("the manifest does not list valid table paths")
-            protected = {Path(*path.parts[:4]) for path in listed}
+            protected = {_path_key(root.joinpath(*path.parts[:4])) for path in listed}
             record = _read_generations(output_dir)
             for folder in candidates:
                 relative = folder.relative_to(output_dir)
-                if relative in protected or any(parent in listed for parent in relative.parents):
+                if any(_path_key(root / part) in protected for part in (relative, *relative.parents)):
                     continue
                 name = relative.as_posix()
                 with ExitStack() as locks:
