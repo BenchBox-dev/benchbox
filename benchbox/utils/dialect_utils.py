@@ -1247,6 +1247,40 @@ def placeholder_names(sql: str, dialect: str) -> list[str]:
     )
 
 
+_TSQL_SIZED_TEXT = {
+    "VARCHAR": ("VARCHAR", 8000),
+    "CHAR": ("VARCHAR", 8000),
+    "NVARCHAR": ("NVARCHAR", 4000),
+    "NCHAR": ("NVARCHAR", 4000),
+}
+
+
+@cache
+def _text_sizing_parser(parser_class: type) -> type:
+    from benchbox._vendor.sqlglot import exp
+
+    class TextSizingParser(parser_class):
+        def parse(self, raw_tokens, sql=None):
+            statements = super().parse(raw_tokens, sql)
+            for statement in statements:
+                for column in statement.find_all(exp.ColumnDef) if statement is not None else ():
+                    kind = column.args.get("kind")
+                    if isinstance(kind, exp.DataType) and kind.this.name in _TSQL_SIZED_TEXT and not kind.expressions:
+                        name, length = _TSQL_SIZED_TEXT[kind.this.name]
+                        kind.replace(exp.DataType.build(f"{name}({length})", dialect="tsql"))
+            return statements
+
+    return TextSizingParser
+
+
+def _tsql_source_dialect(read: str):
+    from benchbox._vendor.sqlglot.dialects.dialect import Dialect
+
+    dialect = Dialect.get_or_raise(read)
+    dialect.parser_class = _text_sizing_parser(dialect.parser_class)
+    return dialect
+
+
 def translate_ddl(
     ddl: str,
     target_dialect: str,
@@ -1311,7 +1345,7 @@ def translate_ddl(
     try:
         statements = ddl_module.transpile_ddl(
             ddl,
-            read=read,
+            read=_tsql_source_dialect(read) if write == "tsql" else read,
             write=target,
             options=ddl_module.DdlOptions(**options),
             identify=identify and write not in NO_IDENTIFY_DIALECTS,

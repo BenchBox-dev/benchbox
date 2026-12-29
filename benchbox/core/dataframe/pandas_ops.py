@@ -125,12 +125,12 @@ def narrow_decimal(values: Any) -> Any:
     return values.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, values.dtype.pyarrow_dtype.scale)))
 
 
-def mean(values: Any) -> Any:
+def mean(values: Any, *, total: Any = None) -> Any:
     if not is_decimal(values):
         return values.mean()
     import pandas as pd
 
-    total, count = materialize(values.sum(), values.count())
+    total, count = materialize(values.sum() if total is None else total, values.count())
     return float(total) / count if count else pd.NA
 
 

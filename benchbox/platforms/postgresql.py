@@ -41,7 +41,7 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
-from .base.drop_scope import unlisted_postgres_relations
+from .base.drop_scope import unlisted_postgres_relations, unlisted_postgres_standalone_objects
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
@@ -451,7 +451,10 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         connection.rollback()
-        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        if self.supports_extensions:
+            objects.extend(unlisted_postgres_standalone_objects(connection))
+        return objects
 
     def drop_database(
         self,

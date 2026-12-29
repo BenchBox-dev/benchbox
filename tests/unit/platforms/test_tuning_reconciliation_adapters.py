@@ -110,6 +110,7 @@ def _status(adapter: PlatformAdapter) -> str:
 
 class FakeMetadataManager:
     marker_save_failed = False
+    pending_generation = (1, "writer")
 
     def __init__(self, adapter, **_kwargs):
         pass

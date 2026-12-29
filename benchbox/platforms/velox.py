@@ -27,7 +27,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -157,7 +156,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.6.0"
+        self.gluten_version = config.get("gluten_version") or "unknown"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
@@ -247,6 +246,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
         )
 
+    def _server_gluten_version(self, spark: Any) -> str | None:
+        try:
+            if self.deployment == "remote":
+                return spark.conf.get("spark.benchbox.gluten.version", None)
+            return str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+        except Exception as e:
+            self.logger.debug(f"Could not read Gluten version: {e}")
+            return None
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
             "platform_type": "velox",
@@ -286,6 +294,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
+            platform_info["gluten_version"] = self._server_gluten_version(spark) or self.gluten_version
 
         else:
             platform_info["platform_version"] = None
@@ -498,15 +507,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
-    def _create_database_container(self, connection: Any) -> None:
-        purge_orphaned_warehouse_directory(connection, logger=self.logger)
-
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         spark = connection
 
         try:
-            self._create_database_container(spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(

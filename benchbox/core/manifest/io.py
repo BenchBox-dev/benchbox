@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +14,7 @@ from benchbox.core.manifest.models import (
 )
 from benchbox.utils.datagen_manifest import forget_replaced_files, recorded_sha256
 from benchbox.utils.file_format import is_csv_format, is_parquet_format, is_tpc_format
+from benchbox.utils.part_publication import publish_json
 
 
 def detect_version(manifest_dict: dict[str, Any]) -> int:
@@ -197,10 +197,7 @@ def write_manifest(manifest: ManifestV1 | ManifestV2, path: Path) -> None:
     else:
         data = _manifest_v2_to_dict(manifest)
 
-    temporary = Path(path).with_name(f".{Path(path).name}.writing")
-    with open(temporary, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-    os.replace(temporary, path)
+    publish_json(Path(path), data, sort_keys=False, allow_nan=True, end="")
     forget_replaced_files(Path(path).parent, data)
 
 

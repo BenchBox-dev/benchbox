@@ -127,8 +127,8 @@ def test_a_downloaded_file_from_before_decimal_money_is_regenerated(downloader_c
     old_contract = {key: value for key, value in downloader.source_contract().items() if key != "money_type"}
     monkeypatch.setattr(downloader, "source_contract", lambda: old_contract)
     old_id = downloader.source_contract_id()
+    downloader._write_contract_sidecar(output)
     monkeypatch.undo()
-    downloader._contract_sidecar_path(output).write_text(json.dumps({"source_contract_id": old_id}))
     monkeypatch.setattr(downloader, "_process_parquet_file", lambda _url, _writer, _start: 0)
 
     downloader._download_and_process_trips()

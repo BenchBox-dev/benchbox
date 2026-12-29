@@ -387,13 +387,57 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         assert saved.platform == plan.platform
         assert saved.raw_explain_output is None
         assert _fields(saved) == _fields(plan)
-        assert compare_query_plans(plan, saved).fingerprints_match
+        comparison = compare_query_plans(plan, saved)
+        if source in {"clickhouse-local", "clickhouse-server"}:
+            assert not comparison.comparable and not comparison.plans_identical
+            assert "actions=1" in comparison.summary
+        else:
+            assert comparison.fingerprints_match
     if len(plans) > 1:
         assert not compare_query_plans(restored["1"], restored["2"]).plans_identical
 
     next(iter(companion["queries"].values()))["plan"]["platform"] = sibling
     with pytest.raises(Refusal, match="no matching logical plan"):
         check_plans(primary, companion)
+
+
+@pytest.mark.parametrize("route", ["pg-mooncake", "pg-duckdb"])
+def test_duckdbscan_preserves_the_embedded_plan_across_public_reload(route, tmp_path):
+    adapter = _adapter(ENGINE_ROUTES[route][0])
+    rows = []
+    for i, (table, predicate, profile) in enumerate(
+        [("items", "v>1", False), ("items", "v>1", True), ("items", "v>2", False), ("other", "v>1", False)], 1
+    ):
+        fields = {"Table": table, "Filters": predicate, "Projections": ["v", "k"]}
+        scan = {"name": "MOONCAKE_SCAN " if route == "pg-mooncake" else "SEQ_SCAN", "extra_info": fields}
+        nested = [scan]
+        if profile:
+            scan["operator_name"] = scan.pop("name")
+            scan["operator_rows_scanned"] = 20
+            nested = {
+                "query_name": "private synthetic SQL",
+                "latency": 0.1,
+                "children": [{"operator_name": "EXPLAIN_ANALYZE", "children": [scan]}],
+            }
+        wrapper = {"Node Type": "Custom Scan", "Custom Plan Provider": "DuckDBScan", "DuckDB Execution Plan": nested}
+        plan, _ = adapter._parse_captured_plan(str(i), json.dumps([{"Plan": wrapper}]), 0.0)
+        rows.append(_row(plan.query_id, query_plan=plan, plan_fingerprint=plan.plan_fingerprint))
+
+    primary, companion, loaded = _export(tmp_path, adapter.platform_name, rows, (4, 0, []))
+    check_plans(primary, companion)
+    assert "private synthetic SQL" not in json.dumps(companion)
+    first, profile, filtered, renamed = (row["query_plan"] for row in loaded.query_results)
+    assert profile.platform == route
+    (child,) = profile.logical_root.children
+    assert child.table_name == "items"
+    assert child.filter_expressions == ["v>1"]
+    assert child.projection_expressions == ["v", "k"]
+    assert child.physical_operator.properties["rows_scanned"] == 20
+    assert compare_query_plans(first, profile).plans_identical
+    for change in (filtered, renamed):
+        assert change.plan_fingerprint != first.plan_fingerprint
+        comparison = compare_query_plans(first, change)
+        assert comparison.comparable and not comparison.plans_identical
 
 
 @pytest.mark.parametrize(

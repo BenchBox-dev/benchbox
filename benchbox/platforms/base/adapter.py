@@ -178,6 +178,12 @@ class PlatformAdapter(
         if isinstance(declared, classmethod) and not getattr(declared.__func__, "rejects_removed_keywords", False):
             cls.from_config = classmethod(_rejecting_removed_keywords(declared.__func__))
 
+    load_file_layout: str | None = None
+    load_layout_requested = False
+    load_layout_checked = True
+    stores_load_layout = True
+    schema_is_namespace_only = False
+
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)
         self.platform_config = config
@@ -258,6 +264,7 @@ class PlatformAdapter(
 
     def _reset_run_scoped_state(self) -> None:
         self.database_was_reused = False
+        self._pending_tuning_generation = None
         self._existing_db_decided = False
         self._load_source = None
         self._last_power_test_result = None
@@ -700,7 +707,9 @@ class PlatformAdapter(
         if get_benchmark_id_for_class_name(type(benchmark).__name__) == "vector_search":
             from benchbox.core.run_service import refuse_unsupported_run
 
-            refuse_unsupported_run("vector_search", platform=self.canonical_platform_type, mode="sql")
+            refuse_unsupported_run(
+                "vector_search", platform=self.canonical_platform_type, mode="sql", table_mode=self.table_mode
+            )
 
     def _run_queries_and_diagnostics(
         self, benchmark: Any, connection: Any, run_config: dict[str, Any], paired: bool, benchmark_id: str
@@ -1173,27 +1182,30 @@ class PlatformAdapter(
     def _benchmark_schema_loader(self, benchmark: Any) -> Callable[[Any], dict[str, int]] | None:
         return None
 
-    def _setup_fresh_external_phases(
-        self, benchmark, connection: Any, effective_tuning_config, data_dir: Path
-    ) -> tuple:
-        if self.tuning_enabled and effective_tuning_config and not self.ensure_tuned_run_marker(connection):
-            raise RuntimeError(
-                "Failed to write the tuned-run marker; refusing to proceed with a tuned run "
-                "rather than leave a database with no notuning-reuse refusal evidence"
-            )
+    def _prepare_tuned_schema(self, benchmark: Any, connection: Any) -> float | None:
+        duration = self.create_schema(benchmark, connection) if self.schema_is_namespace_only else None
+        if not self.ensure_tuned_run_marker(connection):
+            raise RuntimeError("Failed to write the tuned-run marker; refusing to proceed with a tuned run")
+        return duration
 
-        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, 0.0)
-        schema_creation_phase.status = "SKIPPED"
+    def _register_external_tables(self, benchmark, connection: Any, schema_time: float | None, data_dir: Path) -> tuple:
+        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time or 0.0)
+        if schema_time is None:
+            schema_creation_phase.status = "SKIPPED"
 
         attaches = getattr(self, "attaches_external_tables", False) is True
         quiet_console.print("Attaching external tables..." if attaches else "Creating external tables...")
-        table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
+        options = {"namespace_ready": True} if schema_time is not None else {}
+        table_stats, loading_time, per_table_timings = self.create_external_tables(
+            benchmark, connection, data_dir, **options
+        )
+        require_loaded_tables(benchmark, table_stats)
         _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
         verb = "attached" if attaches else "created"
         quiet_console.print(f"✅ External tables {verb} in {loading_time:.2f}s{_fmt_tag}")
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
         self._last_per_table_timings = per_table_timings
-        return 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+        return schema_time or 0.0, schema_creation_phase, loading_time, table_stats, data_loading_phase
 
     def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
         return DataSourceResolver(
@@ -1242,10 +1254,13 @@ class PlatformAdapter(
         data_dir = self._load_directory(benchmark)
 
         self.write_database_marker(connection)
+        tuned = self.tuning_enabled and effective_tuning_config
+        schema_time = self._prepare_tuned_schema(benchmark, connection) if tuned else None
 
         if self.table_mode == "external":
             with loading_from(checked_source):
-                return self._setup_fresh_external_phases(benchmark, connection, effective_tuning_config, data_dir)
+                phases = self._register_external_tables(benchmark, connection, schema_time, data_dir)
+            return (*phases, self._complete_tuned_load(connection) if tuned else False)
 
         quiet_console.print("Creating database schema...")
         benchmark_schema_stats = None
@@ -1253,8 +1268,8 @@ class PlatformAdapter(
             schema_start = mono_time()
             benchmark_schema_stats = benchmark_schema_loader(connection)
             schema_time = elapsed_seconds(schema_start)
-        else:
-            schema_records_ddl = bool(self.tuning_enabled and effective_tuning_config) and not any(
+        elif schema_time is None:
+            schema_records_ddl = bool(tuned) and not any(
                 callable(getattr(self, method_name, None))
                 for method_name in ("_record_tuned_sort_key_op", "_record_starrocks_tuning_to_ledger")
             )
@@ -1270,58 +1285,55 @@ class PlatformAdapter(
             schema_time = self.create_schema(benchmark, schema_connection)
         schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
 
-        tuning_metadata_saved = False
-        if self.tuning_enabled and effective_tuning_config:
+        if tuned:
             quiet_console.print("Applying unified tuning configuration...")
-            if not self.ensure_tuned_run_marker(connection):
-                raise RuntimeError(
-                    "Failed to write the tuned-run marker; refusing to apply tuning "
-                    "rather than leave a database with no notuning-reuse refusal evidence"
-                )
             apply_ledger = self._applied_tuning_ledger or AppliedTuningLedger()
             ledger_before_apply = apply_ledger.snapshot()
             self.apply_unified_tuning(effective_tuning_config, connection)
             quiet_console.print(apply_ledger.describe_apply_step(ledger_before_apply))
 
-            quiet_console.print("Saving tuning metadata...")
-            tuning_metadata_saved = self.save_tuning_metadata(connection)
-            if not tuning_metadata_saved and self.tuning_metadata_unsupported_reason() is not None:
-                quiet_console.print(
-                    "⚠️ Tuning metadata is not stored on this platform; tuned runs cannot reuse databases"
-                )
-            elif not tuning_metadata_saved:
-                quiet_console.print("⚠️ Failed to save tuning metadata")
-            elif self._tuning_marker_save_failed:
-                quiet_console.print(
-                    "⚠️ Tuning metadata saved without section markers; drift checks have reduced coverage"
-                )
-            else:
-                quiet_console.print("✅ Tuning metadata saved")
-
-        if benchmark_schema_stats is not None or is_data_loading_skipped(benchmark):
+        skip_load = benchmark_schema_stats is not None or is_data_loading_skipped(benchmark)
+        if skip_load:
             quiet_console.print("Benchmark uses schema only; skipping data loading")
             if benchmark_schema_stats is not None:
-                schema_only_stats = benchmark_schema_stats
+                table_stats = benchmark_schema_stats
+                require_loaded_tables(benchmark, table_stats)
             else:
                 run_skipped_load = getattr(type(benchmark), "run_skipped_data_load", None)
                 if callable(run_skipped_load):
-                    schema_only_stats = run_skipped_load(benchmark, self, connection)
+                    table_stats = run_skipped_load(benchmark, self, connection)
                 else:
-                    schema_only_stats = self.materialize_schema_only_tables(benchmark, connection)
-            data_loading_phase = self._create_enhanced_data_loading_phase(schema_only_stats, 0.0, {})
-            data_loading_phase.status = "SKIPPED"
-            self._last_per_table_timings = {}
-            return schema_time, schema_creation_phase, 0.0, schema_only_stats, data_loading_phase, tuning_metadata_saved
+                    table_stats = self.materialize_schema_only_tables(benchmark, connection)
+            loading_time, per_table_timings = 0.0, {}
+        else:
+            quiet_console.print("Loading benchmark data...")
+            with loading_from(checked_source):
+                table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
+            require_loaded_tables(benchmark, table_stats)
+            loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
+            quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
 
-        quiet_console.print("Loading benchmark data...")
-        with loading_from(checked_source):
-            table_stats, loading_time, per_table_timings = self.load_data(benchmark, connection, data_dir)
-        require_loaded_tables(benchmark, table_stats)
-        loading_time, per_table_timings = self.exclude_post_load_maintenance(loading_time, per_table_timings)
-        quiet_console.print(f"✅ Data loading completed in {loading_time:.2f}s")
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
+        if skip_load:
+            data_loading_phase.status = "SKIPPED"
         self._last_per_table_timings = per_table_timings
-        return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, tuning_metadata_saved
+        self.record_loaded_file_layout(connection)
+
+        saved = self._complete_tuned_load(connection) if tuned else False
+        return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, saved
+
+    def _complete_tuned_load(self, connection: Any) -> bool:
+        quiet_console.print("Saving tuning metadata...")
+        saved = self.save_tuning_metadata(connection)
+        if not saved and self.tuning_metadata_unsupported_reason() is not None:
+            quiet_console.print("⚠️ Tuning metadata is not stored on this platform; tuned runs cannot reuse databases")
+        elif self._tuning_marker_save_failed:
+            quiet_console.print("Tuning metadata is incomplete; the database cannot be reused")
+        elif not saved:
+            quiet_console.print("⚠️ Failed to save tuning metadata")
+        else:
+            quiet_console.print("✅ Tuning metadata saved")
+        return saved
 
     def cancel_remote_work(self) -> None:
         return None

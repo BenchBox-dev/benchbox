@@ -28,7 +28,7 @@ def resolve_tpcdi_input_layout(
     )
     s.table_format_value = None
     if payload is not None and not {"load", "power"} & set(s.phases_to_run):
-        console.print("The load phase writes the input layout; this command writes the generated files only.")
+        console.print("The load phase writes the input layout. Use the same layout when loading.")
     return payload
 
 

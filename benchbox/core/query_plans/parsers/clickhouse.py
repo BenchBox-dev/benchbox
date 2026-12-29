@@ -87,6 +87,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in EXPLAIN output")
 
         root = self._tree_under_first_root(parsed_nodes, "indent", self._convert_to_logical_operator)
+        if any(node["fields"].get("Actions") for node in parsed_nodes):
+            root.properties["clickhouse_actions_present"] = True
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,

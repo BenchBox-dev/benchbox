@@ -145,7 +145,9 @@ class TpcdsSql:
         if key not in self._translated:
             statements: dict[str, str] = {}
             for stream_query in self._stream_set(draw.seed, group_streams)[draw.stream]:
-                translated = self.benchmark.translate_query_text(stream_query.sql, "netezza", dialect)
+                translated = self.benchmark.translate_query_text(
+                    stream_query.sql, "netezza", dialect, query_id=stream_query.query_id
+                )
                 query_id = f"{stream_query.query_id}{stream_query.variant or ''}"
                 statements[query_id] = self.benchmark._apply_target_dialect_overrides(
                     int(stream_query.query_id), translated, dialect, variant=stream_query.variant
