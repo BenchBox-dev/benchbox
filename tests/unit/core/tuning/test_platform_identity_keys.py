@@ -275,7 +275,7 @@ class TestMetadataPersistsCanonicalKey:
 
         records = []
         manager.create_metadata_table = lambda: True
-        manager._tuned_table_states = dict
+        manager._snapshot_records = list
         manager._batch_insert_records = records.extend
         manager._fetch_all = lambda conn, query: [(r.column_name,) for r in records if r.tuning_type == "run_kind"]
 

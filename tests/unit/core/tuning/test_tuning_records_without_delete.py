@@ -145,6 +145,52 @@ def test_legacy_unscoped_attempt_cannot_borrow_an_earlier_completion(manager):
     assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
 
 
+def test_validation_cannot_combine_two_different_saves(manager, connection, monkeypatch):
+    previous = _sorted_settings("orders", "price")
+    current = _sorted_settings("orders", "price")
+    current.unique_constraints.enabled = not previous.unique_constraints.enabled
+    assert manager.save_unified_tunings(previous)
+    writer = TuningMetadataManager(SQLiteAdapter(database_path=":memory:"), connection=connection)
+    writer.platform_adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
+    connection.execute(
+        "CREATE TRIGGER interrupt_completion BEFORE INSERT ON benchbox_tuning_metadata "
+        "WHEN NEW.tuning_type = 'tuned_table' AND NEW.column_name = 'sales' AND NEW.configuration_hash <> 'tuned' "
+        "BEGIN SELECT RAISE(IGNORE); END"
+    )
+    read = manager._snapshot_records
+
+    def start_next_save():
+        rows = read()
+        assert writer.save_unified_tunings(current)
+        return rows
+
+    with monkeypatch.context() as patch:
+        patch.setattr(manager, "_snapshot_records", start_next_save)
+        result = manager.validate_unified_tunings(current)
+        assert result.drifted_sections == {manager._CONSTRAINTS_SECTION}
+        assert not result.is_valid
+    assert not manager.validate_unified_tunings(current).is_valid
+
+
+@pytest.mark.parametrize("when", ["during", "after"])
+@pytest.mark.parametrize("prior", [False, True])
+def test_later_legacy_refusal_invalidates_numbered_completion(manager, when, prior):
+    settings = _sorted_settings("orders", "price")
+    assert manager.create_metadata_table()
+    refusal = manager._build_tuned_run_records("tuned", datetime(2026, 1, 1), 0)
+    if prior:
+        manager._batch_insert_records(refusal)
+    assert manager.write_tuned_run_marker()
+    if when == "during":
+        manager._batch_insert_records(refusal)
+    assert manager.save_unified_tunings(settings)
+    if when == "after":
+        assert manager.validate_unified_tunings(settings).is_valid
+        manager._batch_insert_records(refusal)
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(settings)).is_valid
+
+
 def test_superseded_legacy_markers_do_not_poison_new_settings(manager):
     settings = _sorted_settings("orders", "price")
     assert manager.create_metadata_table()
@@ -433,7 +479,7 @@ def test_an_interrupted_writer_cannot_borrow_another_completion(
     assert manager.write_tuned_run_marker()
     if same_generation:
         with monkeypatch.context() as patch:
-            patch.setattr(other, "_tuned_table_states", dict)
+            patch.setattr(other, "_snapshot_records", list)
             assert not other.write_tuned_run_marker()
     else:
         assert not other.write_tuned_run_marker()
@@ -450,7 +496,7 @@ def test_delayed_writer_cannot_claim_a_superseded_generation(
     assert manager.save_unified_tunings(settings)
     assert manager.save_unified_tunings(settings)
     stale = TuningMetadataManager(manager.platform_adapter, connection=connection)
-    monkeypatch.setattr(stale, "_tuned_table_states", dict)
+    monkeypatch.setattr(stale, "_snapshot_records", list)
     assert not stale.write_tuned_run_marker()
     assert manager.validate_unified_tunings(settings).is_valid
 

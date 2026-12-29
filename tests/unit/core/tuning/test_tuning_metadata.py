@@ -984,19 +984,18 @@ def test_rebuild_tunings_from_records_skips_section_marker_rows():
     assert TuningMetadataManager._SECTION_MARKER_TABLE not in tunings.table_tunings
 
 
-def test_compare_section_hashes_warns_when_no_markers_found(monkeypatch):
+def test_compare_section_hashes_warns_when_no_markers_found():
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(manager, "_load_section_markers", dict)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(UnifiedTuningConfiguration(), result)
+    manager._compare_section_hashes(UnifiedTuningConfiguration(), result, {})
 
     assert result.is_valid is True
     assert not result.drifted_sections
     assert any("older BenchBox" in w for w in result.warnings)
 
 
-def test_compare_section_hashes_detects_platform_optimization_drift(monkeypatch):
+def test_compare_section_hashes_detects_platform_optimization_drift():
     manager = TuningMetadataManager(_Adapter("databricks"))
 
     saved = UnifiedTuningConfiguration()
@@ -1005,19 +1004,18 @@ def test_compare_section_hashes_detects_platform_optimization_drift(monkeypatch)
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(saved, "databricks", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: saved_markers)
 
     drifted = UnifiedTuningConfiguration()
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(drifted, result)
+    manager._compare_section_hashes(drifted, result, saved_markers)
 
     assert result.is_valid is False
     assert result.drifted_sections == {TuningMetadataManager._PLATFORM_OPTIMIZATIONS_SECTION}
     assert any("Platform-optimization" in e for e in result.errors)
 
 
-def test_compare_section_hashes_detects_constraint_drift(monkeypatch):
+def test_compare_section_hashes_detects_constraint_drift():
     manager = TuningMetadataManager(_Adapter("duckdb"))
 
     saved = UnifiedTuningConfiguration()
@@ -1025,20 +1023,19 @@ def test_compare_section_hashes_detects_constraint_drift(monkeypatch):
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(saved, "duckdb", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: saved_markers)
 
     drifted = UnifiedTuningConfiguration()
     drifted.unique_constraints.enabled = False
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(drifted, result)
+    manager._compare_section_hashes(drifted, result, saved_markers)
 
     assert result.is_valid is False
     assert result.drifted_sections == {TuningMetadataManager._CONSTRAINTS_SECTION}
     assert any("constraint" in e.lower() for e in result.errors)
 
 
-def test_compare_section_hashes_no_drift_when_matching(monkeypatch):
+def test_compare_section_hashes_no_drift_when_matching():
     manager = TuningMetadataManager(_Adapter("duckdb"))
 
     config = UnifiedTuningConfiguration()
@@ -1046,10 +1043,9 @@ def test_compare_section_hashes_no_drift_when_matching(monkeypatch):
         record.tuning_type: record.configuration_hash
         for record in manager._build_section_marker_records(config, "duckdb", datetime.now())
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(config, result)
+    manager._compare_section_hashes(config, result, markers)
 
     assert result.is_valid is True
     assert not result.drifted_sections
@@ -1079,7 +1075,7 @@ def test_table_attribute_hash_uses_declared_column_order():
         TuningMetadataManager._TUNING_TYPE_TABLE_ATTRIBUTES_HASH,
     ],
 )
-def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(monkeypatch, missing_marker):
+def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(missing_marker):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     config = UnifiedTuningConfiguration()
     markers = {
@@ -1087,10 +1083,9 @@ def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(
         for record in manager._build_section_marker_records(config, "duckdb", datetime.now())
     }
     markers.pop(missing_marker)
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(config, result)
+    manager._compare_section_hashes(config, result, markers)
 
     assert result.is_valid is False
     assert result.errors == [
@@ -1111,8 +1106,8 @@ def test_compare_section_hashes_v3_fails_closed_when_required_marker_is_missing(
 def test_validate_unified_tunings_rejects_lone_legacy_section_marker(monkeypatch, marker, value):
     manager = TuningMetadataManager(_Adapter("duckdb"))
     monkeypatch.setattr(manager, "_table_exists_check", lambda: True)
-    monkeypatch.setattr(manager, "load_tunings", lambda *_: BenchmarkTunings(benchmark_name="legacy"))
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: {marker: value})
+    row = (manager._SECTION_MARKER_TABLE, marker, marker, 0, value, datetime.now(), "duckdb")
+    monkeypatch.setattr(manager, "_snapshot_records", lambda: [row])
 
     result = manager.validate_unified_tunings(UnifiedTuningConfiguration())
 
@@ -1120,7 +1115,7 @@ def test_validate_unified_tunings_rejects_lone_legacy_section_marker(monkeypatch
     assert any("Incomplete tuning metadata" in error for error in result.errors)
 
 
-def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift(monkeypatch):
+def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift():
     manager = TuningMetadataManager(_Adapter("duckdb"))
     expected = UnifiedTuningConfiguration()
     expected.primary_keys.enabled = False
@@ -1133,26 +1128,21 @@ def test_compare_section_hashes_v2_uses_legacy_shape_without_false_drift(monkeyp
         manager._TUNING_TYPE_CONSTRAINTS_HASH: manager._hash_section(legacy_constraints),
         manager._TUNING_TYPE_PLATFORM_OPT_HASH: manager._hash_section(expected.platform_optimizations.to_dict()),
     }
-    monkeypatch.setattr(manager, "_load_section_markers", lambda: markers)
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(expected, result)
+    manager._compare_section_hashes(expected, result, markers)
 
     assert result.is_valid is True
     assert any("Legacy tuning metadata schema" in warning for warning in result.warnings)
 
 
 @pytest.mark.parametrize("schema_version", ["not-a-version", "999"])
-def test_compare_section_hashes_fails_closed_on_unreadable_or_future_version(monkeypatch, schema_version):
+def test_compare_section_hashes_fails_closed_on_unreadable_or_future_version(schema_version):
     manager = TuningMetadataManager(_Adapter("duckdb"))
-    monkeypatch.setattr(
-        manager,
-        "_load_section_markers",
-        lambda: {manager._TUNING_TYPE_SCHEMA_VERSION: schema_version},
-    )
+    markers = {manager._TUNING_TYPE_SCHEMA_VERSION: schema_version}
 
     result = MetadataValidationResult()
-    manager._compare_section_hashes(UnifiedTuningConfiguration(), result)
+    manager._compare_section_hashes(UnifiedTuningConfiguration(), result, markers)
 
     assert result.is_valid is False
     assert len(result.errors) == 1
