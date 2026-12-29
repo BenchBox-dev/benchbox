@@ -106,7 +106,9 @@ def resolve_paths(value: str | Sequence[str]) -> list[str]:
 
 
 def prepared_paths(path: Path) -> list[str]:
-    if path.is_file():
+    historical = path.parent.name == "Batch1" and path.suffix == ".txt" and path.stem in HISTORICAL_PART_TABLES
+    plain = path.is_file()
+    if plain and not historical:
         return []
     stem = "FINWIRE" if path.name == FINWIRE_PATTERN else path.stem
     suffix = re.escape(path.suffix)
@@ -116,7 +118,13 @@ def prepared_paths(path: Path) -> list[str]:
         for member in path.parent.glob(f"{stem}*")
         if (match := name.fullmatch(member.name)) and member.is_file()
     ]
-    return [member for _, member in sorted(matches)]
+    matches.sort()
+    if historical and matches:
+        if plain or (len(matches) > 1 and matches[0][0] == -1):
+            raise IngestSpecError(f"Ambiguous plain and split historical sources for {path}")
+        if matches[0][0] >= 0 and any(number != index for index, (number, _) in enumerate(matches)):
+            raise IngestSpecError(f"Expected consecutive historical parts from 00 without duplicates for {path}")
+    return [member for _, member in matches]
 
 
 def historical_text_paths(path: Path) -> list[Path]:

@@ -73,6 +73,20 @@ def test_obt_parts_load_the_unsplit_table(tmp_path: Path) -> None:
     _assert_same_tables(plain, split, (table,))
 
 
+@pytest.mark.parametrize("codec", ["none", "snappy", "gzip", "zstd"])
+@pytest.mark.parametrize("options", [(), ("--table-format", "parquet")])
+def test_obt_parts_use_the_requested_parquet_codec(tmp_path: Path, options: tuple[str, ...], codec: str) -> None:
+    if not native_datagen.supports_source_parts(native_datagen.load_benchbox_datagen()):
+        pytest.skip("This benchbox-datagen build does not split source files")
+
+    result = _invoke(tmp_path, "tpcds_obt", *options, "--file-layout", "parts=2", "--compression", codec)
+    assert result.exit_code == 0, result.output
+    files = sorted(tmp_path.rglob("tpcds_sales_returns_obt.*.parquet"))
+    assert [file.name for file in files] == [f"tpcds_sales_returns_obt.{index}.parquet" for index in (1, 2)]
+    expected = "UNCOMPRESSED" if codec == "none" else codec.upper()
+    assert {pq.read_metadata(file).row_group(0).column(0).compression for file in files} == {expected}
+
+
 def test_plain_parquet_parts_load_the_unsplit_data(tmp_path: Path) -> None:
     plain, split = tmp_path / "plain", tmp_path / "split"
     _run(plain, "--table-format", "parquet")

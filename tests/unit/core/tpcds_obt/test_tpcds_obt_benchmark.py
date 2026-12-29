@@ -168,6 +168,18 @@ def test_split_identity_rejects_bad_manifest_members(tmp_path: Path, native_sour
     result = benchmark.generate_data()
     datagen = json.loads((tmp_path / "_datagen_manifest.json").read_text(encoding="utf-8"))
     assert benchmark.manifest_matches_datagen_identity(datagen)
+    changed = TPCDSOBTBenchmark(
+        scale_factor=0.01,
+        output_dir=tmp_path,
+        dimension_mode="minimal",
+        channels=["store"],
+        output_format="dat",
+        data_organization={"parts": 3},
+    )
+    relabeled = {**datagen, "native_parts": 3}
+    assert not changed.manifest_matches_datagen_identity(relabeled)
+    (tmp_path / "_datagen_manifest.json").write_text(json.dumps(relabeled))
+    assert not changed._existing_obt("dat", 3)
     native = _manifest(tmp_path)
     first, second = native["output_files"]
     for entries in ([first], [first, first], [first, None], [second, first]):

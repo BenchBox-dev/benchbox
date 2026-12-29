@@ -308,6 +308,7 @@ class TPCDSOBTBenchmark(BaseBenchmark):
         }
         if parts > 1:
             extra_metadata["native_parts"] = parts
+            extra_metadata["native_part_layout"] = {"requested": parts, "written": len(generation.files)}
         if is_parquet:
             extra_metadata["parquet_data_generation_identity_hash"] = identity_hash
 
@@ -443,6 +444,10 @@ class TPCDSOBTBenchmark(BaseBenchmark):
             formats = tables[OBT_TABLE_NAME]["formats"]
             entries = formats[output_format]
             if not listed or not isinstance(listed, list) or not isinstance(entries, list):
+                return None
+            if parts > 1 and datagen_manifest.get("native_part_layout") != {"requested": parts, "written": len(listed)}:
+                return None
+            if parts == 1 and "native_part_layout" in datagen_manifest:
                 return None
             if output_format == "parquet" and not manifest_matches_plain_output(
                 datagen_manifest, output_format, self._parquet_codec()

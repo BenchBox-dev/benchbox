@@ -468,6 +468,11 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
+    if s.benchmark and normalize_benchmark_name(s.benchmark) == "tpcds_obt":
+        if s.table_format is None and (getattr(s, "file_layout", None) or s.compression is not None):
+            s.table_format = TableFormatConfig()
+        if s.table_format is not None and s.table_format.format == "parquet":
+            s.compression = None
     if s.compression is not None and s.compression.type == "snappy":
         s.compression = None
     comp_config = s.compression or CompressionConfig()

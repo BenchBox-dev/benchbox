@@ -21,7 +21,13 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import platform_power, xml_client
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe import power
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import (
+    FINWIRE_PATTERN,
+    IngestSpecError,
+    historical_text_paths,
+    parse_ingest_spec,
+    resolve_paths,
+)
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
@@ -58,6 +64,28 @@ def lines(path: Path) -> list[bytes]:
 def staging(tmp_path_factory) -> Path:
     output = tmp_path_factory.mktemp("tpcdi_layout_source") / format_benchmark_name("tpcdi", 0.01)
     return Path(TPCDIBenchmark(scale_factor=0.01, output_dir=output).generate_source_data().output_dir)
+
+
+def test_historical_part_order_across_a_digit_boundary(tmp_path: Path) -> None:
+    batch = tmp_path / "Batch1"
+    batch.mkdir()
+    for index in reversed(range(101)):
+        (batch / f"DailyMarket_{index:02}.txt").write_text(str(index), encoding="utf-8")
+    path = batch / "DailyMarket.txt"
+    assert [int(part.read_bytes()) for part in historical_text_paths(path)] == list(range(101))
+
+
+@pytest.mark.parametrize("suffixes", [("_00", "_02"), ("_01",), ("_00", "_01", "_001"), ("", "_00")])
+def test_recount_and_ingest_reject_ambiguous_historical_parts(tmp_path: Path, suffixes: tuple[str, ...]) -> None:
+    batch = tmp_path / "Batch1"
+    batch.mkdir()
+    for suffix in suffixes:
+        (batch / f"DailyMarket{suffix}.txt").write_bytes(b"row\n")
+    path = batch / "DailyMarket.txt"
+    with pytest.raises(IngestSpecError, match="historical"):
+        historical_text_paths(path)
+    with pytest.raises(IngestSpecError, match="historical"):
+        resolve_paths(str(path))
 
 
 def test_every_row_is_kept_in_the_requested_order_and_parts(staging: Path, tmp_path: Path) -> None:

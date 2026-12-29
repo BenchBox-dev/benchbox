@@ -175,8 +175,8 @@ def test_source_parts_are_requested_and_reused_without_a_second_split(tmp_path, 
     template = fake_staging_output(tmp_path / "template", 3, writer.__version__)
     batch = template / "Batch1"
     (batch / "DailyMarket.txt").unlink()
-    (batch / "DailyMarket_99.txt").write_bytes(b"first\nsecond\n")
-    (batch / "DailyMarket_100.txt").write_bytes(b"third\n")
+    (batch / "DailyMarket_00.txt").write_bytes(b"first\nsecond\n")
+    (batch / "DailyMarket_01.txt").write_bytes(b"third\n")
     worker = tmp_path / "worker.py"
     worker.write_text(
         f"from pathlib import Path\nfrom shutil import copytree\n__version__ = {writer.__version__!r}\n"
@@ -221,7 +221,7 @@ def test_source_parts_are_requested_and_reused_without_a_second_split(tmp_path, 
             b"first\nsecond\n",
             b"third\n",
         ]
-        assert (batch / "DailyMarket_99.txt").samefile(root / "Batch1" / "DailyMarket_99.txt")
+        assert (batch / "DailyMarket_00.txt").samefile(root / "Batch1" / "DailyMarket_00.txt")
     finally:
         layout.remove()
 
