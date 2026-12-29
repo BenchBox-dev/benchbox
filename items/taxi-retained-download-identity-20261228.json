@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-29T00:59:58Z",
       "session": "54242fcbe9c64422b44a6f91bebb6a92",
       "text": "Can the owner free enough memory for guarded local preflight, or should publication remain paused until normal host admission returns?"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T01:08:39Z",
+      "session": "54242fcbe9c64422b44a6f91bebb6a92",
+      "source": "Owner response to the host capacity question in the native programme recovery session, 2026-12-28.",
+      "text": "Keep waiting for normal admission and continue independent work."
     }
   ],
   "description": "A same-byte copy with a restored modification time must not inherit ownership from a previous NYC Taxi download after interruption. Extend the existing pending receipt check, retaining support for staging-file rename. First red trunk run 52387603378 surfaced the #5522 regression; the later live loader change did not change Taxi.",
@@ -71,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e62dbaa5fde0482cbdd8c0714e2485c7",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T01:08:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1754241dcba24591afaa44a3a71ff355",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]
