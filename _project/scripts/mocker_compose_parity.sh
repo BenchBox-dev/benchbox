@@ -29,9 +29,7 @@ port_serves() {
 
 check_volumes() {
   local listing name
-  if [ "$ENGINE" = mocker ]; then
-    listing="$(cd "$ROOT" && uv run --no-sync -- python -m _project.scripts.mocker_volume_inventory)" || return 1
-  elif ! listing="$("$ENGINE" volume ls -q)"; then
+  if ! listing="$("$ENGINE" volume ls -q)"; then
     echo "  FAIL: $ENGINE volume ls failed"
     return 1
   fi
