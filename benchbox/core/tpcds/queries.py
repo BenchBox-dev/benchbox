@@ -20,7 +20,9 @@ def tpcds_query_target(adapter: Any) -> str:
     return getattr(type(adapter), "tpcds_query_target", None) or adapter.get_target_dialect()
 
 
-def sales_total_rewrites(target: str, resolved: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
+def exact_arithmetic_rewrites(target: str, resolved: str, query_id: int | None) -> list[tuple[str, dict[str, Any]]]:
+    if query_id == 49 and target == "datafusion":
+        return [("datafusion_refund_ranks", {})]
     if query_id in {4, 66} and (target == "cedardb" or resolved == "clickhouse"):
         return [("exact_sales_totals", {})]
     return []

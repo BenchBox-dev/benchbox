@@ -514,7 +514,7 @@ def receipt_generator(identity: dict[str, Any]) -> dict[str, Any]:
 def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tuple[dict[str, str], dict[str, str]]:
     from benchbox.core.equivalence.cross_surface import output_projection_names
     from benchbox.core.tpcds.dataframe_queries.parameter_adapters import dsqgen_for_backend
-    from benchbox.core.tpcds.queries import sales_total_rewrites
+    from benchbox.core.tpcds.queries import exact_arithmetic_rewrites
     from benchbox.tpcds import TPCDS
     from benchbox.utils.dialect_utils import resolve_sql_dialect
 
@@ -528,7 +528,7 @@ def render_statements(values: dict[str, Any], dialect: str, backend: str) -> tup
         raw = dsqgen.generate_with_parameters(query, values[str(number)], scale_factor=1.0, seed=1)
         specification = implementation.translate_query_text(raw, "netezza", dialect)
         translated = specification
-        if sales_total_rewrites(dialect.lower(), resolved, number):
+        if exact_arithmetic_rewrites(dialect.lower(), resolved, number):
             translated = implementation.translate_query_text(raw, "netezza", dialect, query_id=number)
         executed = implementation._apply_target_dialect_overrides(
             number, translated, dialect, variant="b" if query.endswith("b") else None
