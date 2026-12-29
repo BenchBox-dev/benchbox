@@ -70229,7 +70229,7 @@
         "tpcdi-organized-output-port"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Test TPC-DI input options on more engines, formats and scales, then offer them there"
     },
     "tpcdi-interval-visibility-real-evidence-20261204": {

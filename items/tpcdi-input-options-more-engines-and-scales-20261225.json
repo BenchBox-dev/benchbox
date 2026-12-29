@@ -6,6 +6,7 @@
     "A repository test compares all 20 tables on every offered engine; today only DuckDB and Polars have one.",
     "Pull request merged with required CI and hosted review, with a changelog fragment for each user-visible change."
   ],
+  "blocked_reason": "Owner decision 2026-12-29: wait until tpcdi-q-workstream-closeout-20261216 is finished. Reopen then.",
   "context": "2026-12-25: a private PostgreSQL 18 with 6 GB ran out of memory in the plain SF 1 run, so no layout was compared. Largest finished runs: DuckDB SF 1, ClickHouse Local SF 0.1, others SF 0.01. Preparation code: benchbox/core/tpcdi/sources/input_layout.py (_typed, _lines, _split_xml).",
   "decisions": [
     {
@@ -34,6 +35,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "435469168a804e78ab50e0d603427f28",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-29T13:22:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "84814f0a3a7e4f8084a237c7b9bbcf93",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
