@@ -12,7 +12,7 @@ from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources.staging import StagingTamperedError
 from benchbox.platforms.dataframe.lakesail_df_tpcdi import LakeSailDataFrameTPCDIHooks
 
-pytestmark = [pytest.mark.fast, pytest.mark.unit, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.medium, pytest.mark.unit, pytest.mark.tpcdi]
 
 ROOT = Path(__file__).resolve().parents[4]
 
