@@ -74,6 +74,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         r"_(?:U?Int\d+|Float\d+|String|Decimal\d*|Nullable\((?:[^()]|\([^()]*\))*\))"
     )
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")
+    _COMPUTED_ACTION = re.compile(r"^(?:COLUMN|FUNCTION|ALIAS|ARRAY JOIN)\b")
+    _ACTION_SLOT = re.compile(r" ::? \d+(?=[,)\s]|$)")
 
     def __init__(self):
         super().__init__("clickhouse")
@@ -119,6 +121,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     continue
                 aggregates_indent = None
             if self._ACTION_LINE.match(content):
+                if parsed:
+                    parsed[-1]["actions"].append(content)
                 continue
             detail = self._DETAIL_LINE.match(content)
             if detail and parsed:
@@ -131,6 +135,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 elif key:
                     value = detail.group("value") or detail.group("count") or ""
                     parsed[-1]["fields"].setdefault(key, value.strip())
+                    if key == "Actions":
+                        parsed[-1]["actions"].append(value.strip())
                 continue
 
             paren = re.match(r"^\((?P<inner>[A-Za-z][\w]*)\)$", content)
@@ -146,7 +152,15 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     name = head.group(0) if head else content.split()[0]
                     details = content[len(name) :].strip()
             parsed.append(
-                {"indent": indent, "name": name, "details": details, "fields": {}, "aggregates": [], "functions": []}
+                {
+                    "indent": indent,
+                    "name": name,
+                    "details": details,
+                    "fields": {},
+                    "actions": [],
+                    "aggregates": [],
+                    "functions": [],
+                }
             )
         return parsed
 
@@ -187,6 +201,14 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         ]
         if filters:
             kwargs["filter_expressions"] = filters
+        if logical_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.FILTER):
+            computed = [
+                cls._RUNTIME_FILTER_ID.sub("_runtime_filter", cls._ACTION_SLOT.sub("", action))
+                for action in node["actions"]
+                if cls._COMPUTED_ACTION.match(action)
+            ]
+            if computed:
+                kwargs["projection_expressions"] = computed
 
         if logical_type == LogicalOperatorType.JOIN:
             join_type = fields.get("Type")

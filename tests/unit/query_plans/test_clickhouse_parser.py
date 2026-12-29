@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 from benchbox.core.results.query_plan_models import LogicalOperator, LogicalOperatorType
@@ -61,10 +62,60 @@ class TestClickHouseExplainPlan:
         assert LogicalOperatorType.SCAN in types
 
 
+CAPTURED_PROJECTION = """Expression ((Project names + Projection))
+Actions: INPUT : 0 -> sum(__table1.v) Int64 : 0
+         INPUT : 1 -> __table1.k Int64 : 1
+         COLUMN Const(UInt8) -> 2_UInt8 UInt8 : 2
+         ALIAS __table1.k :: 1 -> k Int64 : 3
+         FUNCTION multiply(sum(__table1.v) :: 0, 2_UInt8 :: 2) -> multiply(sum(__table1.v), 2_UInt8) Int64 : 1
+         ALIAS multiply(sum(__table1.v), 2_UInt8) :: 1 -> x Int64 : 2
+Positions: 3 2
+  Aggregating
+  Keys: __table1.k
+  Aggregates:
+      sum(__table1.v)
+        Function: sum(Int64) → Int64
+        Arguments: __table1.v
+  Skip merging: 0
+    Expression ((Before GROUP BY + Change column names to column identifiers))
+    Actions: INPUT : 0 -> k Int64 : 0
+             INPUT : 1 -> v Int64 : 1
+             ALIAS k :: 0 -> __table1.k Int64 : 2
+             ALIAS v :: 1 -> __table1.v Int64 : 0
+    Positions: 2 0
+      ReadFromMergeTree (d.t)
+      ReadType: Default
+      Parts: 1
+      Granules: 1
+"""
+
+
+class TestClickHouseProjections:
+    def test_changed_columns_and_calculations_are_reported(self, parser):
+        original = parser.parse_explain_output("q", CAPTURED_PROJECTION)
+        for old, new in (
+            ("2_UInt8", "3_UInt8"),
+            ("multiply", "divide"),
+            ("ALIAS __table1.k :: 1 -> k", "ALIAS __table1.g :: 1 -> g"),
+            ("-> x Int64", "-> y Int64"),
+            ("ALIAS v :: 1", "ALIAS id :: 1"),
+        ):
+            changed = parser.parse_explain_output("q", CAPTURED_PROJECTION.replace(old, new))
+            result = compare_query_plans(original, changed)
+            assert result.comparable, new
+            assert not result.plans_identical, new
+            assert result.similarity.property_mismatches == 1, new
+
+    def test_slots_parts_and_runtime_filter_ids_do_not_matter(self, parser):
+        text = CAPTURED_PROJECTION.replace("k Int64 : 3", "_runtime_filter_12 Int64 : 3")
+        original = parser.parse_explain_output("q", text)
+        rerun = text.replace(":: 1 ->", ":: 7 ->").replace("Parts: 1", "Parts: 4").replace("filter_12", "filter_98")
+        assert compare_query_plans(original, parser.parse_explain_output("q", rerun)).plans_identical
+
+
 class TestClickHouseOperatorNormalization:
-    @pytest.mark.parametrize(
-        ("name", "expected"),
-        [
+    def test_map_operator_type(self):
+        cases = [
             ("ReadFromMergeTree", LogicalOperatorType.SCAN),
             ("ReadFromMemoryStorage", LogicalOperatorType.SCAN),
             ("ReadFromPreparedSource", LogicalOperatorType.SCAN),
@@ -84,24 +135,19 @@ class TestClickHouseOperatorNormalization:
             ("Union", LogicalOperatorType.UNION),
             ("Window", LogicalOperatorType.WINDOW),
             ("Distinct", LogicalOperatorType.OTHER),
-        ],
-    )
-    def test_map_operator_type(self, name, expected):
-        assert ClickHouseQueryPlanParser._map_operator_type(name) == expected
+        ]
+        assert [(name, ClickHouseQueryPlanParser._map_operator_type(name)) for name, _ in cases] == cases
 
-    @pytest.mark.parametrize(
-        ("details", "expected"),
-        [
+    def test_extract_table(self):
+        cases = [
             ("default.lineitem", "default.lineitem"),
             ("default.lineitem (columns: a, b)", "default.lineitem"),
             ("lineitem", "lineitem"),
             ("Sorting for ORDER BY", None),
             ("WHERE x > 1", None),
             ("", None),
-        ],
-    )
-    def test_extract_table(self, details, expected):
-        assert ClickHouseQueryPlanParser._extract_table(details) == expected
+        ]
+        assert [(details, ClickHouseQueryPlanParser._extract_table(details)) for details, _ in cases] == cases
 
 
 class TestClickHouseErrorRecovery:
