@@ -14,11 +14,12 @@ from pathlib import Path
 
 import yaml
 
+from benchbox.core.data_fetch.locking import interprocess_lock
+from benchbox.utils.host_lock import lock_exclusive, try_lock
 from tests.uat import docker_assets
 
 MOCKER_CLI = "mocker"
 BUILD_CONTEXT_ROOT = Path.home() / ".benchbox" / "build-contexts"
-ABANDONED_BUILD_CONTEXT_AGE_S = 24 * 3600
 MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "pg-duckdb", "pg-mooncake", "singlestore", "velox"})
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
@@ -177,9 +178,21 @@ def _build_arguments(raw: object, env: Mapping[str, str]) -> tuple[str, ...]:
     return ("-f", _expand(raw["dockerfile"], env), *arguments)
 
 
-def stage_build_context(target: Path) -> None:
-    listed = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+def _copied_sources(dockerfile: str) -> list[str]:
+    sources: list[str] = []
+    for line in dockerfile.replace("\\\n", " ").splitlines():
+        words = line.split()
+        if not words or words[0].upper() != "COPY" or any(word.startswith("--from=") for word in words):
+            continue
+        sources += [word.lstrip("/") or "." for word in words[1:-1] if not word.startswith("--")]
+    return sources
+
+
+def stage_build_context(target: Path, dockerfile: str) -> None:
     try:
+        copied = _copied_sources((docker_assets.REPO_ROOT / dockerfile).read_text(encoding="utf-8"))
+        listed = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"]
+        listed += [dockerfile, ".dockerignore", *copied]
         names = subprocess.run(listed, cwd=docker_assets.REPO_ROOT, check=True, capture_output=True, text=True).stdout
         for name in filter(None, names.split("\0")):
             source = docker_assets.REPO_ROOT / name
@@ -191,15 +204,33 @@ def stage_build_context(target: Path) -> None:
         raise docker_assets.DockerAssetError(f"cannot stage the image build context: {reason}") from exc
 
 
+def _remove_abandoned_contexts() -> None:
+    for context in BUILD_CONTEXT_ROOT.glob("build-*"):
+        try:
+            owner = os.open(context, os.O_RDONLY)
+        except FileNotFoundError:
+            continue
+        try:
+            if try_lock(owner):
+                shutil.rmtree(context, ignore_errors=True)
+        finally:
+            os.close(owner)
+
+
 @contextmanager
-def _staged_checkout() -> Iterator[Path]:
+def _staged_checkout(dockerfile: str) -> Iterator[Path]:
     BUILD_CONTEXT_ROOT.mkdir(parents=True, exist_ok=True)
-    for abandoned in BUILD_CONTEXT_ROOT.glob("build-*"):
-        if time.time() - abandoned.stat().st_mtime > ABANDONED_BUILD_CONTEXT_AGE_S:
-            shutil.rmtree(abandoned, ignore_errors=True)
-    with tempfile.TemporaryDirectory(prefix="build-", dir=BUILD_CONTEXT_ROOT) as staged:
-        stage_build_context(Path(staged))
-        yield Path(staged)
+    with interprocess_lock(BUILD_CONTEXT_ROOT):
+        _remove_abandoned_contexts()
+        staged = Path(tempfile.mkdtemp(prefix="build-", dir=BUILD_CONTEXT_ROOT))
+        owner = os.open(staged, os.O_RDONLY)
+        lock_exclusive(owner)
+    try:
+        stage_build_context(staged, dockerfile)
+        yield staged
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
+        os.close(owner)
 
 
 def build_images(
@@ -215,13 +246,14 @@ def build_images(
     if not services:
         return None
     result = None
-    with nullcontext(docker_assets.REPO_ROOT) if dry_run else _staged_checkout() as context:
-        for service in services:
-            platform = ("--platform", service.platform) if service.platform else ()
-            argv = [MOCKER_CLI, "build", *platform, *service.build, "-t", service.image, "."]
+    for service in services:
+        platform = ("--platform", service.platform) if service.platform else ()
+        argv = [MOCKER_CLI, "build", *platform, *service.build, "-t", service.image, "."]
+        dockerfile = service.build[1]
+        with nullcontext(docker_assets.REPO_ROOT) if dry_run else _staged_checkout(dockerfile) as context:
             result = runner(argv, dry_run=dry_run, timeout_s=timeout_s, cwd=context, env=dict(env) if env else None)
-            if not result.succeeded:
-                return _failure(result, f"mocker build of {service.image} failed")
+        if not result.succeeded:
+            return _failure(result, f"mocker build of {service.image} failed")
     return result
 
 
