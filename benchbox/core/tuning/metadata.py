@@ -237,6 +237,7 @@ class TuningMetadataManager:
     _REFRESHED_VALUE = "refreshed"
     _ANY_TABLE_REFRESHED = "refresh_state"
     _TUNING_TYPE_LOAD_LAYOUT = "load_layout"
+    _TUNING_TYPE_GLOBAL_LAYOUT = "global_layout"
     _ALL_TABLES_LOADED = "__all_tables__"
     UNRECORDED_LOAD_LAYOUT = "unrecorded"
 
@@ -601,20 +602,21 @@ class TuningMetadataManager:
         if not self.create_metadata_table():
             return False
         refreshed = self._refreshed_tables()
-        if self._ANY_TABLE_REFRESHED in refreshed:
+        if None in refreshed:
             return True
+        tables = self._benchmark_tables()
         created_at = datetime.now()
         records = [
             TuningMetadata(
                 table_name=self._REFRESH_STATE_TABLE,
                 tuning_type=self._TUNING_TYPE_REFRESH_STATE,
                 column_name=table,
-                column_order=0,
+                column_order=int(bool(tables)),
                 configuration_hash=self._REFRESHED_VALUE,
                 created_at=created_at,
                 platform=self._platform_key(),
             )
-            for table in sorted((self._benchmark_tables() or {self._ANY_TABLE_REFRESHED}) - refreshed)
+            for table in (sorted(tables - refreshed) if tables else [self._ANY_TABLE_REFRESHED])
         ]
         if records:
             self._batch_insert_records(records)
@@ -627,13 +629,21 @@ class TuningMetadataManager:
         current_benchmark = getattr(self.platform_adapter, "_current_benchmark", None)
         return created_table_names(current_benchmark()) if callable(current_benchmark) else set()
 
+    def _global_refresh_sql(self, prefix: str = "") -> str:
+        return f"({prefix}column_order = 0 AND {prefix}column_name = '{self._ANY_TABLE_REFRESHED}')"
+
     def clear_refresh_marker(self) -> bool:
         if not self._table_exists_check():
             return True
-        delete_sql = f"DELETE FROM {self._metadata_table_name} WHERE table_name = '{self._REFRESH_STATE_TABLE}'"
+        delete_sql = (
+            f"DELETE FROM {self._metadata_table_name} WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
+            f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}'"
+        )
         if tables := self._benchmark_tables():
-            names = ", ".join(self._format_literal(table) for table in sorted({*tables, self._ANY_TABLE_REFRESHED}))
-            delete_sql += f" AND column_name IN ({names})"
+            names = ", ".join(self._format_literal(table) for table in sorted(tables))
+            delete_sql += f" AND column_name IN ({names}) AND NOT {self._global_refresh_sql()}"
+        else:
+            delete_sql += f" AND {self._global_refresh_sql()}"
         with self._managed_connection() as conn:
             self._execute_sql(conn, delete_sql)
             commit = getattr(conn, "commit", None)
@@ -696,11 +706,11 @@ class TuningMetadataManager:
         kept = self._names_sql(kept_tables)
         name_the_refreshed_tables = (
             f"INSERT INTO {qualified_name} "
-            "SELECT state.table_name, state.tuning_type, kept.name, state.column_order, state.configuration_hash, "
+            "SELECT state.table_name, state.tuning_type, kept.name, 1, state.configuration_hash, "
             f"state.created_at, state.platform FROM {qualified_name} state CROSS JOIN ({kept}) kept "
             f"WHERE state.table_name = '{self._REFRESH_STATE_TABLE}' "
             f"AND state.tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
-            f"AND state.column_name = '{self._ANY_TABLE_REFRESHED}'"
+            f"AND {self._global_refresh_sql('state.')}"
         )
         reset = ", ".join(self._format_literal(table) for table in sorted(reset_tables))
         retire = (
@@ -710,10 +720,10 @@ class TuningMetadataManager:
         )
         forget = (
             f"{retire} WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND ((tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
-            f"AND column_name IN ({reset}, '{self._ANY_TABLE_REFRESHED}')) OR "
-            f"(tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}' "
-            f"AND column_name IN ({reset}, '{self._ALL_TABLES_LOADED}')))"
+            f"AND ((tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_LOAD_LAYOUT}') "
+            f"AND column_name IN ({reset})) OR "
+            f"(tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' AND {self._global_refresh_sql()}) OR "
+            f"tuning_type = '{self._TUNING_TYPE_GLOBAL_LAYOUT}')"
         )
         return [
             name_the_refreshed_tables,
@@ -731,23 +741,19 @@ class TuningMetadataManager:
 
     def has_refresh_marker(self) -> bool:
         refreshed = self._refreshed_tables()
-        if not refreshed or self._ANY_TABLE_REFRESHED in refreshed:
+        if not refreshed or None in refreshed:
             return bool(refreshed)
         tables = self._benchmark_tables()
         return not tables or not refreshed.isdisjoint(tables)
 
     def loaded_layouts(self) -> set[str]:
         records = self._load_layout_records()
-        return {
-            records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))[1]
-            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
-        }
+        return {records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))[1] for table in self._benchmark_tables() or {None}}
 
     def write_load_layout(self, layout: str) -> bool:
         records = self._load_layout_records()
         stale = {
-            table: records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT))
-            for table in self._benchmark_tables() or {self._ALL_TABLES_LOADED}
+            table: records.get(table, (0, self.UNRECORDED_LOAD_LAYOUT)) for table in self._benchmark_tables() or {None}
         }
         stale = {table: record for table, record in stale.items() if record[1] != layout}
         if not stale:
@@ -759,52 +765,56 @@ class TuningMetadataManager:
             [
                 TuningMetadata(
                     table_name=self._REFRESH_STATE_TABLE,
-                    tuning_type=self._TUNING_TYPE_LOAD_LAYOUT,
-                    column_name=table,
+                    tuning_type=self._TUNING_TYPE_LOAD_LAYOUT if table is not None else self._TUNING_TYPE_GLOBAL_LAYOUT,
+                    column_name=table if table is not None else self._ALL_TABLES_LOADED,
                     column_order=sequence + 1,
                     configuration_hash=layout,
                     created_at=created_at,
                     platform=self._platform_key(),
                 )
-                for table, (sequence, _) in sorted(stale.items())
+                for table, (sequence, _) in stale.items()
             ]
         )
         self._table_exists = True
         return True
 
-    def _load_layout_records(self) -> dict[str, tuple[int, str]]:
+    def _load_layout_records(self) -> dict[str | None, tuple[int, str]]:
         self.last_load_error = None
         if not self._table_exists_check():
             if self.last_load_error:
                 raise RuntimeError(f"Could not read the loaded file layout: {self.last_load_error}")
             return {}
         query_sql = (
-            f"SELECT column_name, column_order, configuration_hash FROM {self._metadata_table_name} "
+            f"SELECT column_name, column_order, configuration_hash, tuning_type FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND tuning_type = '{self._TUNING_TYPE_LOAD_LAYOUT}'"
+            f"AND tuning_type IN ('{self._TUNING_TYPE_LOAD_LAYOUT}', '{self._TUNING_TYPE_GLOBAL_LAYOUT}')"
         )
-        records: dict[str, tuple[int, str]] = {}
+        records: dict[str | None, tuple[int, str]] = {}
         with self._managed_connection() as conn:
-            for row in self._fetch_all(conn, query_sql, _TABLE_STATE_COLUMNS):
-                table, sequence, layout = str(row[0]).lower(), int(row[1]), str(row[2])
+            for row in self._fetch_all(conn, query_sql, (*_TABLE_STATE_COLUMNS, "tuning_type")):
+                table = None if row[3] == self._TUNING_TYPE_GLOBAL_LAYOUT else str(row[0]).lower()
+                sequence, layout = int(row[1]), str(row[2])
                 if table not in records or sequence > records[table][0]:
                     records[table] = (sequence, layout)
         return records
 
-    def _refreshed_tables(self) -> set[str]:
+    def _refreshed_tables(self) -> set[str | None]:
         self.last_load_error = None
         if not self._table_exists_check():
             if self.last_load_error:
                 raise RuntimeError(f"Could not read the refresh marker: {self.last_load_error}")
             return set()
         query_sql = (
-            f"SELECT column_name FROM {self._metadata_table_name} "
+            f"SELECT column_name, column_order FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
             f"AND tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' "
             f"AND configuration_hash = '{self._REFRESHED_VALUE}'"
         )
         with self._managed_connection() as conn:
-            return {str(_first_column(row)).lower() for row in self._fetch_all(conn, query_sql)}
+            return {
+                None if name == self._ANY_TABLE_REFRESHED and int(order) == 0 else str(name).lower()
+                for name, order in self._fetch_all(conn, query_sql, ("column_name", "column_order"))
+            }
 
     def _load_section_markers(self) -> dict[str, str]:
         if not self._table_exists_check():
