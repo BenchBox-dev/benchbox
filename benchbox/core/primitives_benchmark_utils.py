@@ -93,8 +93,11 @@ _MISSING_TABLE_PHRASES = (
 
 def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | None = None) -> bool:
     quoted_table = quote_identifier_for_dialect(table_name, dialect)
-    by_catalog = (dialect or "").lower() in _CATALOG_PROBE_DIALECTS
-    if by_catalog:
+    has_to_regclass = (dialect or "").lower() in _CATALOG_PROBE_DIALECTS and getattr(
+        getattr(connection, "platform_adapter", None), "has_to_regclass", True
+    )
+    by_catalog = has_to_regclass
+    if has_to_regclass:
         probe = (
             "SELECT n.nspname = current_schema() FROM pg_catalog.pg_class AS c "
             "JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace "
@@ -117,7 +120,7 @@ def probe_table(connection: DatabaseConnection, table_name: str, dialect: str | 
         if not by_catalog:
             return True
         row = cursor.fetchone()
-        if (dialect or "").lower() in _CATALOG_PROBE_DIALECTS and row and not row[0]:
+        if has_to_regclass and row and not row[0]:
             raise RuntimeError(f"Table {table_name} resolves outside the current schema")
         return bool(row and row[0])
     except Exception as exc:

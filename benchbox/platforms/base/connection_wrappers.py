@@ -224,14 +224,15 @@ class PlatformAdapterConnection:
         from benchbox.core.tuning.metadata import TuningMetadataManager
 
         native = self.connection
-        if callable(execute := getattr(native, "execute", None)):
-            result = execute(query)
+        cursor_is_another_session = self.platform_adapter.get_target_dialect() in ("duckdb", "ducklake")
+        if cursor_is_another_session and hasattr(native, "execute"):
+            result = native.execute(query)
             if (error := failed_platform_error(result)) is not None:
                 raise RuntimeError(error)
             return [tuple(row) for row in (result if isinstance(result, list) else result.fetchall())]
         manager = TuningMetadataManager(self.platform_adapter, connection=native)
         if (
-            any(callable(getattr(native, verb, None)) for verb in ("cursor", "query"))
+            any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
             or manager._is_spark_session(native)
             or callable(getattr(self.platform_adapter, "fetch_rows", None))
         ):

@@ -38,6 +38,7 @@ except ImportError:
 
 
 class FabricWarehouseAdapter(PlatformAdapter):
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 

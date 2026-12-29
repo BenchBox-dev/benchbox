@@ -101,7 +101,10 @@ class SchemaValidator(BaseValidator):
                 return result
 
             existing_tables = self._get_existing_tables(connection)
-            result.holds_tables = bool(existing_tables - {DATABASE_MARKER})
+            interrupted_before_tables = existing_tables <= BOOKKEEPING_TABLES - {DATABASE_MARKER} and not getattr(
+                self.adapter, "resets_tables_in_place", False
+            )
+            result.holds_tables = not interrupted_before_tables and bool(existing_tables - {DATABASE_MARKER})
 
             missing_tables = expected_tables - existing_tables
             extra_tables = existing_tables - expected_tables

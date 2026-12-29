@@ -137,6 +137,7 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
+    has_to_regclass = False
     marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY

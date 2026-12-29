@@ -6,10 +6,10 @@
       "breaking": false,
       "text": "Loading steps called by hand from Python no longer replace your own tables. create_schema on a server platform, load_data on Athena, BigQuery, Snowflake and Databend, and setup, load_data, reset and teardown of Transaction Primitives and Write Primitives, now stop and name a table BenchBox cannot show it made. The TPC-Havoc PostgreSQL equivalence check loads into its own temporary schema instead of dropping TPC-H tables in the default schema.",
       "details": [
-        "A database or schema without the BenchBox marker table that already holds benchmark-named tables is refused by create_schema; use another name, or set force_recreate to replace them.",
+        "A database or schema without the BenchBox marker table that already holds benchmark-named tables is refused by create_schema; use another name. A full benchmark run can replace them with --force.",
         "Primitives can resume from confirmed table creation records. Without a valid record, BenchBox keeps the affected tables. Rename them or explicitly recover them with setup(force=True).",
         "Direct loads on BigQuery, Snowflake, Databend and Fabric Warehouse refuse unowned tables, even if empty. In a shared database without a BenchBox marker, use the same adapter instance to create and load the tables.",
-        "BenchBox marks server databases after successful schema setup. If setup stops before then and ownership is unclear, use a new database or schema name, or inspect the remaining tables before explicitly forcing recovery."
+        "A full benchmark run marks a server database after its schema is set up. If setup stops before then and ownership is unclear, use a new database or schema name, or inspect the remaining tables before explicitly forcing recovery."
       ]
     }
   ]

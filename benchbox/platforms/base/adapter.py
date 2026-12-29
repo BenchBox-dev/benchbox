@@ -211,7 +211,7 @@ class PlatformAdapter(
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 
         target = getattr(benchmark, "_impl", benchmark)
-        if table_name is not None and isinstance(target, TransactionalBenchmarkBase):
+        if table_name is not None and self.stores_staging_ownership and isinstance(target, TransactionalBenchmarkBase):
             wrapped = PlatformAdapterConnection(self._raw_schema_connection(connection), self)
             target.record_created_staging_table(wrapped, table_name.lower())
 
@@ -219,10 +219,12 @@ class PlatformAdapter(
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 
         target = getattr(benchmark, "_impl", benchmark)
-        if not isinstance(target, TransactionalBenchmarkBase) or self.is_dry_run:
+        if not isinstance(target, TransactionalBenchmarkBase) or self.is_dry_run or self.schema_is_namespace_only:
             return
         connection = self._raw_schema_connection(connection)
         self.claim_database_for_schema(benchmark, connection, commit_marker=False)
+        if not self.stores_staging_ownership:
+            return
         wrapped = PlatformAdapterConnection(connection, self)
         dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
 
@@ -251,6 +253,7 @@ class PlatformAdapter(
     load_layout_checked = True
     stores_load_layout = True
     schema_is_namespace_only = False
+    stores_staging_ownership = True
 
     def __init__(self, **config):
         reject_removed_adapter_keywords(type(self), config)

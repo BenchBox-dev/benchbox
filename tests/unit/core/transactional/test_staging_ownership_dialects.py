@@ -6,9 +6,16 @@ from typing import Any
 
 import pytest
 
+from benchbox.core.primitives_benchmark_utils import probe_table
 from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
+from benchbox.platforms.athena import AthenaAdapter
+from benchbox.platforms.aws.glue_adapter import AWSGlueAdapter
+from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
+from benchbox.platforms.firebolt import FireboltAdapter
+from benchbox.platforms.redshift import RedshiftAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -52,6 +59,45 @@ def test_spark_records_ownership_and_refuses_a_users_staging_table(spark, benchm
     spark.sql(f"CREATE TABLE {table} (note STRING) USING PARQUET")
 
     assert not benchmark_class(scale_factor=0.01).record_staging_ownership(connection, "spark")
+
+
+@pytest.mark.parametrize("benchmark_class", _BENCHMARKS)
+@pytest.mark.parametrize(
+    "adapter_class",
+    [AthenaAdapter, AWSGlueAdapter, AzureSynapseAdapter, FabricWarehouseAdapter, RedshiftAdapter],
+)
+def test_schema_creation_runs_no_ownership_sql_where_it_cannot_be_stored(adapter_class, benchmark_class, monkeypatch):
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.dry_run_mode = False
+    adapter.force_recreate = False
+    monkeypatch.setattr(adapter, "database", "warehouse", raising=False)
+    claimed: list[Any] = []
+
+    def execute_query(*_: Any, **__: Any) -> None:
+        raise AssertionError("the ownership check ran a query")
+
+    monkeypatch.setattr(adapter, "execute_query", execute_query)
+    monkeypatch.setattr(adapter, "claim_database_for_schema", lambda *args, **_: claimed.append(args))
+    benchmark = benchmark_class(scale_factor=0.01)
+
+    adapter._staging_ownership_claim(benchmark, object())
+    adapter._record_primitive_table_created(benchmark, object(), benchmark._STAGING_TABLE_NAMES[0])
+
+    assert bool(claimed) is not adapter.schema_is_namespace_only
+
+
+def test_firebolt_looks_for_staging_tables_without_to_regclass():
+    statements: list[str] = []
+
+    class Connection:
+        platform_adapter = SimpleNamespace(has_to_regclass=FireboltAdapter.has_to_regclass)
+
+        def execute(self, sql: str) -> Any:
+            statements.append(sql)
+            raise RuntimeError('relation "txn_orders" does not exist')
+
+    assert not probe_table(Connection(), "txn_orders", "postgres")
+    assert statements == ['SELECT 1 FROM "txn_orders" LIMIT 0']
 
 
 class _TsqlConnection:

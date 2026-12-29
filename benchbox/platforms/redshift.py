@@ -134,6 +134,7 @@ class ExternalTable(NamedTuple):
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "database")
+    stores_staging_ownership = False
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True

@@ -85,6 +85,7 @@ def _is_earlier_upload(location: str, uri: str, table: str) -> bool:
 
 class SparkTableRegistrationMixin:
     schema_is_namespace_only = True
+    stores_staging_ownership = False
 
     def _load_staged_tables(
         self, benchmark: Any, connection: Any, data_dir: Path, file_format: str, table_format: str

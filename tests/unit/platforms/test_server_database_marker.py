@@ -23,6 +23,7 @@ from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
+from tests.unit.platforms.test_snowflake_shared_database import _ExistingTablesAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -588,6 +589,39 @@ def test_a_platform_that_cannot_store_the_marker_warns_and_then_refuses(
         adapter.create_connection()
 
     assert adapter.drop_calls == []
+
+
+@pytest.mark.parametrize(
+    ("existing", "resets_in_place", "holds_tables"),
+    [
+        (["benchbox_tuning_metadata"], False, False),
+        (["benchbox_tuning_metadata"], True, True),
+        (["benchbox_tuning_metadata", "benchbox_database_marker"], False, True),
+        (["benchbox_tuning_metadata", "users_table"], False, True),
+    ],
+)
+def test_only_unmarked_bookkeeping_is_kept_and_loaded_into(
+    existing: list[str], resets_in_place: bool, holds_tables: bool
+) -> None:
+    from benchbox.platforms.base.validation import SchemaValidator
+
+    adapter = _ExistingTablesAdapter(existing, ["orders"])
+    adapter.resets_tables_in_place = resets_in_place
+
+    assert SchemaValidator(adapter, {}).validate(MagicMock()).holds_tables is holds_tables
+
+
+def test_a_tuned_load_that_stopped_before_its_first_table_loads_again(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+
+    def reused(*, marked: bool) -> bool:
+        return _reused(storage, "orders", tuned=True, marked=marked, adapter_class=_ServerAdapter)
+
+    assert reused(marked=False) is False
+    _sql(storage, "DROP TABLE orders")
+
+    assert reused(marked=True) is False
+    assert reused(marked=True) is True
 
 
 def test_doris_gets_a_table_definition_it_accepts() -> None:
