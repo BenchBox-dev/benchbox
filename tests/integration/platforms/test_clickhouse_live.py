@@ -47,6 +47,16 @@ class TestLiveClickHouseConnection:
 
 
 class TestLiveClickHouseQueryExecution:
+    @pytest.mark.parametrize("obt", [False, True])
+    def test_decimal_sales_totals(self, clickhouse_adapter, obt):
+        from .sales_totals import assert_sales_totals
+
+        connection = clickhouse_adapter.create_connection()
+        try:
+            assert_sales_totals(clickhouse_adapter, connection, "(SELECT number AS n FROM numbers(1, 30002)) AS t", obt)
+        finally:
+            clickhouse_adapter.close_connection(connection)
+
     def test_create_schema(self, clickhouse_adapter):
 
         connection = clickhouse_adapter.create_connection()

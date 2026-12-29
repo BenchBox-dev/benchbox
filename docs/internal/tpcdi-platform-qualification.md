@@ -209,7 +209,16 @@ engine in qualification and leave the reader assertion unchanged. The
 [isolated reproduction](https://github.com/BenchBox-dev/BenchBox/actions/runs/52149314651)
 returned a new count with an old maximum batch ID during an append, even
 though all final tables were correct. A successful retry does not clear the
-hold. Obtain a new owner decision before publishing or signing off on TPC-DI.
+hold. The existing score is an exception, not evidence that the issue is
+fixed. Before publishing a new score, verify the fix with the same
+`COUNT(*)` and `MAX(batchid)` query during repeated concurrent appends.
+
+**Doris 4.0.3:** A [concurrent read](https://github.com/BenchBox-dev/BenchBox/actions/runs/52218165712/job/161478599562)
+failed with error 1105 (`errCode = 2` with no detail) during `INSERT OVERWRITE`.
+The frontend reported a `NereidsException`, but the underlying cause is unknown.
+Keep the failed run and the frontend diagnostics. Match the statement and
+query ID to the preceding planner warning on the same worker. Do not retry
+the read or accept a failed run. This limitation does not cover other errors.
 
 ## Reference warehouses
 

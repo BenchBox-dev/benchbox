@@ -373,8 +373,11 @@ def plan_work(query_results: Iterable[Mapping[str, Any]]) -> dict[str, PlanWork]
         pending = [plan.logical_root]
         while pending:
             node = pending.pop()
-            pending.extend(node.children or ())
             physical = node.physical_operator
+            if physical and physical.nested_plan_omitted:
+                scans.append(None)
+                continue
+            pending.extend(node.children or ())
             name = physical.operator_type if physical else ""
             properties = physical.properties if physical else {}
             operator = max(operator, _limit_operator(node, name, properties), key=lambda found: found[0])

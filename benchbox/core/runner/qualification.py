@@ -214,10 +214,16 @@ def qualify_sql(
     failure = None
     try:
         connection = adapter.open_loaded_database(benchmark, **connection_config)
+        if benchmark_id == "tpcds":
+            from benchbox.core.tpcds.queries import tpcds_query_target
+
+            target = tpcds_query_target(adapter)
+        else:
+            target = adapter.get_target_dialect()
         return _qualify(
             benchmark_id,
             cursor_executor(connection, getattr(adapter, "prepare_sql_for_execution", None)),
-            adapter.get_target_dialect(),
+            target,
             database,
             {"execution": "sql"},
             generator,

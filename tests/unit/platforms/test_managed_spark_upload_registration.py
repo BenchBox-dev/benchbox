@@ -151,10 +151,12 @@ def _fake_engine(platform: str, adapter: Any, monkeypatch: pytest.MonkeyPatch) -
     fake("create_schema", lambda *args: 0.0)
     if platform == "athena-spark":
         fake("_submit_calculation", submit(("calculation", "COMPLETED")))
+        fake("_get_calculation_result", lambda *_args: [])
     elif platform == "emr-serverless":
         fake("_ensure_application_started", lambda: None)
-        fake("_submit_job_run", submit("job"))
+        fake("_submit_job_run", submit(("job", "prefix")))
         fake("_wait_for_job_run", lambda job_id: ("SUCCESS", {}))
+        fake("_retrieve_results", lambda *_args: [])
     elif platform == "glue":
         client_error = pytest.importorskip("botocore.exceptions").ClientError
         glue = MagicMock()
