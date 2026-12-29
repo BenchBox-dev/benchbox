@@ -17,6 +17,16 @@
       "recorded_at": "2026-12-29T16:42:29Z",
       "session": "159b793e6a824c849b924add78cd8a29",
       "text": "For 0.6.1, is it acceptable that on Windows a converted table cannot be converted to another format, or appended to by another tool, while a live BenchBox run is reading it? Recommended: accept it, give a clear error instead of WinError 32, and make the tests expect the refusal."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T17:44:18Z",
+      "session": "159b793e6a824c849b924add78cd8a29",
+      "source": "Owner answer in the blocking decision form, 29 December 2026",
+      "text": "Accept the restriction on Windows for 0.6.1. Show a clear error in place of the raw Windows one, and correct the tests, before the 0.6.1 tag."
     }
   ],
   "description": "## Problem\ntests/unit/utils/test_native_direct_open_tables.py is marked medium, but the Windows CI jobs select only fast tests. Its Windows-only tests, which cover directory locks and junctions, have therefore never run on Windows. The code merged in #5523 is new in 0.6.1.\n\n## Outcome\nThe file runs on windows-latest with the medium marker against current develop, and any failure is fixed or reported before the tag.\n\n## Limits\n- One hosted run is enough. Do not add a permanent job or change markers, thresholds or time limits without a separate decision.\n- This is not a release, UAT or canary run.",
@@ -56,6 +66,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "dc71cdd74dc14a768b460acb9d9d19fa",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T17:44:18Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "be68b31486e141798323ba23d24cebb2",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
