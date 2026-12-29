@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import re
+import sqlite3
+from contextlib import closing
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -39,7 +42,10 @@ class _Server:
         self.rowcount = 0
         self.unlisted: set[str] = set()
         self.folded_schema: str | None = None
-        self.catalog = SimpleNamespace(listTables=self._spark_tables, clearCache=lambda: None)
+        self.functions: list[Any] = []
+        self.catalog = SimpleNamespace(
+            listTables=self._spark_tables, listFunctions=lambda: self.functions, clearCache=lambda: None
+        )
 
     def dataset(self, *_: Any, **__: Any) -> None:
         return None
@@ -207,6 +213,36 @@ def test_a_run_that_marks_before_creating_is_not_refused(adapter: Any, already_t
 
     assert {"lineitem", "orders"} <= set(server.tables)
     assert (DATABASE_MARKER in server.tables) is not bool(already_there)
+
+
+@pytest.mark.parametrize("adapter", ["lakesail", "spark", "velox"], indirect=True)
+@pytest.mark.parametrize("temporary", [False, True])
+def test_a_users_spark_function_prevents_the_ownership_marker(adapter: Any, temporary: bool) -> None:
+    server = _Server()
+    server.functions = [SimpleNamespace(name="users_function", isTemporary=temporary)]
+
+    adapter.create_schema(_BENCHMARK, server)
+
+    assert (DATABASE_MARKER in server.tables) is temporary
+
+
+def test_postgresql_commits_the_marker_with_the_tables(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("benchbox.platforms.postgresql.psycopg", MagicMock(__version__="3.1.0"))
+    adapter = PostgreSQLAdapter()
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: "CREATE TABLE orders (id INT)")
+    monkeypatch.setattr(adapter, "_marker_table_schema", lambda: None)
+    path = tmp_path / "schema.sqlite"
+    with closing(sqlite3.connect(path)) as connection, closing(sqlite3.connect(path)) as reader:
+        adapter._new_marker_connection = connection
+        adapter._new_marker_namespace = adapter._creation_target(connection)
+        adapter._deferred_marker = True
+        adapter._pending_marker_commit = False
+        connection.execute("BEGIN")
+
+        adapter.create_schema(object(), connection)
+
+        committed = reader.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
+    assert committed == [(DATABASE_MARKER,), ("orders",)]
 
 
 def test_external_table_mode_does_not_skip_the_check(adapter: Any) -> None:

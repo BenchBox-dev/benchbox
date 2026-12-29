@@ -2339,6 +2339,9 @@ class _LakeSailStubCatalog:
     def listTables(self, dbName: str | None = None) -> list[Any]:
         return [_LakeSailStubRow(name=t) for t in self._state.tables]
 
+    def listFunctions(self) -> list[Any]:
+        return []
+
     def clearCache(self) -> None:
         pass
 

@@ -229,29 +229,6 @@ def spark_format_strips_constraints(table_format: str) -> bool:
     return (table_format or "parquet").lower() in {"parquet", "orc"}
 
 
-def purge_orphaned_warehouse_directory(spark: Any, *, logger: logging.Logger) -> None:
-    try:
-        existing = list(spark.catalog.listTables())
-    except Exception as exc:
-        logger.debug(f"Warehouse purge skipped (catalog probe failed): {exc}")
-        return
-    if existing:
-        return
-    try:
-        rows = spark.sql("SELECT current_database()").collect()
-        if not rows:
-            return
-        current_db = rows[0][0]
-        if not validate_spark_identifier(current_db):
-            return
-        spark.sql(f"DROP DATABASE IF EXISTS `{current_db}` CASCADE")
-        spark.sql(f"CREATE DATABASE IF NOT EXISTS `{current_db}`")
-        spark.sql(f"USE `{current_db}`")
-        logger.info(f"Purged potentially-orphaned warehouse directory for database '{current_db}'")
-    except Exception as exc:
-        logger.debug(f"Warehouse purge aborted mid-cycle: {exc}")
-
-
 def _spark_plan_children(node: Any) -> list[Any]:
     name = node.nodeName()
     if name.startswith("AdaptiveSparkPlan"):
@@ -285,6 +262,11 @@ class SparkLikeAdapterMixin:
     ledger_execute_verbs = ("sql",)
     handles_spark_session_config = True
     _borrowed_session_count = 0
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return [
+            f"function {function.name}" for function in connection.catalog.listFunctions() if not function.isTemporary
+        ]
 
     def _session_to_borrow(self) -> Any | None:
         return self._spark_session if getattr(self, "_validating_database", False) else None

@@ -106,11 +106,12 @@ class DeltaConverter(BaseFormatConverter):
                     table_name=table_name,
                 )
 
-        output_size = sum(f.stat().st_size for f in delta_table_path.rglob("*") if f.is_file())
+        output_size = sum((delta_table_path / name).stat().st_size for name in written)
 
         metadata = {
             "format": "delta",
             "directory_files": sorted(written),
+            "size_from_members": True,
             "partition_cols": opts.partition_cols if opts.partition_cols else [],
             "num_columns": len(column_names),
             "table_path": str(delta_table_path),

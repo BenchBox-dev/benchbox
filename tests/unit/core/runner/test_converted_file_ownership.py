@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -49,15 +48,15 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     note = directory / "mine.txt"
     note.write_bytes(b"keep")
     source.write_bytes(b"3|west|\n")
-    replace = os.replace
+    install = organized_publication._install_member
 
-    def interrupt(src, dst):
-        if Path(dst).suffix == ".parquet":
+    def interrupt(src, dst, **kwargs):
+        install(src, dst, **kwargs)
+        if dst.suffix == ".parquet":
             raise KeyboardInterrupt
-        replace(src, dst)
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "replace", interrupt)
+        patch.setattr(organized_publication, "_install_member", interrupt)
         with pytest.raises(KeyboardInterrupt):
             converter.convert([source], "orders", schema, options)
     result = converter.convert([source], "orders", schema, options)
@@ -65,6 +64,8 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     assert [p.parent.name for p in directory.rglob("*.parquet")] == ["region=west"]
     assert note.read_bytes() == b"keep"
     member = next(directory.rglob("*.parquet"))
+    assert {p for p in directory.rglob("*") if p.is_file()} == {member, note, directory / ".benchbox-parquet.json"}
+    assert not list(directory.glob(".benchbox-retiring-*"))
     member.write_bytes(b"x" * member.stat().st_size)
     with pytest.raises(DatagenBackendError, match=member.name):
         converter.convert([source], "orders", schema, options)
@@ -99,6 +100,88 @@ def test_failed_ducklake_conversion_allows_regeneration(
     assert not (tmp_path / "orders").exists()
     _generate(tmp_path, force=True)
     assert (tmp_path / MANIFEST_FILENAME).is_file()
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_retry_recovers_a_receipt_interrupted_before_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    import os
+    from contextlib import ExitStack
+    from types import SimpleNamespace
+
+    pytest.importorskip("deltalake")
+    schema = _generate(tmp_path)
+    _convert(tmp_path, schema, "delta")
+    folder = tmp_path / "orders"
+    receipt = folder / ".benchbox-delta.json"
+    install = organized_publication._install_member
+
+    def interrupt(src, dst, **kwargs):
+        if dst.name == receipt.name:
+            raise KeyboardInterrupt
+        install(src, dst, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_install_member", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            _convert(tmp_path, schema, "delta")
+    assert not receipt.exists() and list(folder.glob("_delta_log/*.json"))
+    saved = next(folder.glob(".benchbox-retiring-*/member"))
+    manifest = json.loads((tmp_path / MANIFEST_FILENAME).read_bytes())
+    with pytest.raises(DatagenBackendError, match="Interrupted conversion"):
+        organized_publication.hold_external_generations(SimpleNamespace(), {"orders": folder})
+    with ExitStack() as locks:
+        assert organized_publication._lock_generation(locks, folder, exclusive=False)
+        with pytest.raises(DatagenBackendError, match="in use"):
+            organized_publication.owned_table_paths(tmp_path, manifest)
+        with (
+            pytest.raises(DatagenBackendError, match="in use"),
+            organized_publication.converting_table(folder, "iceberg"),
+        ):
+            pytest.fail("recovery cannot run with a reader")
+        assert saved.is_file() and not receipt.exists()
+    if changed:
+        info = saved.stat()
+        content = b"x" * info.st_size
+        saved.write_bytes(content)
+        os.utime(saved, ns=(info.st_atime_ns, info.st_mtime_ns))
+        with pytest.raises(DatagenBackendError):
+            organized_publication.owned_table_paths(tmp_path, manifest)
+        assert saved.read_bytes() == content and not receipt.exists()
+        return
+    owned = organized_publication.owned_table_paths(tmp_path, manifest)
+    assert "orders/.benchbox-delta.json" in owned["orders"]
+    _convert(tmp_path, schema, "delta")
+    assert receipt.is_file() and not list(folder.glob(".benchbox-retiring-*"))
+
+
+def test_interrupted_stale_move_recovers_before_conversion_and_regeneration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("pyiceberg")
+    schema = _generate(tmp_path)
+    _convert(tmp_path, schema, "iceberg")
+    folder = tmp_path / "orders"
+    old = set(folder.rglob("*.parquet"))
+    check = organized_publication._matches_moved
+
+    def interrupt(path, stamp):
+        if path.name == "member" and stamp[-1] in old_hashes:
+            raise KeyboardInterrupt
+        return check(path, stamp)
+
+    old_hashes = {organized_publication.file_sha256(path) for path in old}
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_matches_moved", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            _convert(tmp_path, schema, "iceberg")
+    assert old and list(folder.glob(".benchbox-retiring-*/member"))
+    _convert(tmp_path, schema, "iceberg")
+    assert not list(folder.glob(".benchbox-retiring-*"))
+    assert set(folder.rglob("*.parquet")).isdisjoint(old)
+    _generate(tmp_path, force=True)
+    assert not folder.exists()
 
 
 def test_regeneration_preserves_unlisted_file_in_legacy_folder(tmp_path: Path) -> None:
