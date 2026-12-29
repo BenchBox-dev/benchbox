@@ -960,8 +960,10 @@ def _local_paths(value: Any) -> Iterator[Path]:
         for item in value:
             yield from _local_paths(item)
     elif isinstance(value, (str, os.PathLike)):
+        from benchbox.utils.cloud_storage import is_cloud_path
+
         name = os.fspath(value)
-        if isinstance(name, str) and "://" not in name:
+        if isinstance(name, str) and not is_cloud_path(name):
             yield Path(name).resolve()
 
 
@@ -1120,7 +1122,7 @@ def _path_key(path: Path) -> tuple[int, int] | Path:
 
 def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Path], manifest: dict[str, Any]) -> None:
     root = output_dir.resolve()
-    listed_keys = {_path_key(root / path) for path in listed}
+    listed_keys = None
     enclosing = {_path_key(root / path.parts[0]) for path in listed if len(path.parts) > 1 and (root / path).is_dir()}
     for name, entry in tuple(record.items()):
         marker = Path(name)
@@ -1147,6 +1149,7 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 continue
             if _interrupted(directory):
                 _recover_retirement(receipt, expected)
+                listed_keys = None
                 if _interrupted(directory):
                     logger.warning("Keeping %s: unresolved publication journal", directory)
                     continue
@@ -1160,6 +1163,8 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             if not observed or list(observed[:4]) != expected[:4] or observed[-1] != expected[-1]:
                 del record[name]
                 continue
+            if listed_keys is None:
+                listed_keys = {_path_key(root / path) for path in listed}
             protected = table_key in enclosing or _path_key(root) in listed_keys
             if not protected and listed_keys.isdisjoint(_path_key(directory / member) for member in stamps):
                 _retire_members(directory, stamps, retirement=expected)

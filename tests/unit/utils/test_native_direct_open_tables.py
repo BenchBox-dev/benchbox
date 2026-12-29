@@ -522,7 +522,14 @@ def test_shared_converted_table_validates_before_and_after_cleanup(tmp_path: Pat
 
 
 @pytest.mark.parametrize("separate_root", [False, True])
-def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: Path, separate_root: bool) -> None:
+@pytest.mark.parametrize("colon", [False, True])
+def test_external_reader_protects_an_older_generation_before_cleanup(
+    tmp_path: Path, separate_root: bool, colon: bool
+) -> None:
+    if colon and os.name == "nt":
+        pytest.skip("requires POSIX directory names")
+    alias = tmp_path / "local:"
+    tmp_path = tmp_path / "dataset"
     config = _config("ssb", "delta")
     original = _benchmark(config, tmp_path)
     _ensure_data_generated(original, config)
@@ -532,10 +539,12 @@ def test_external_reader_protects_an_older_generation_before_cleanup(tmp_path: P
 
     config.options["table_mode"] = "external"
     reader = _benchmark(config, tmp_path / "caller" if separate_root else tmp_path)
-    reader.tables = {folder.name: folder for folder in old}
+    if colon:
+        alias.symlink_to(tmp_path, target_is_directory=True)
+    reader.tables = {folder.name: f"{alias}//{folder.relative_to(tmp_path)}" if colon else folder for folder in old}
     assert _ensure_data_generated(reader, config) == (False, False)
     _generate(_config("ssb", "iceberg"), tmp_path)
-    assert _read(reader.tables["customer"], "delta").num_rows == 300
+    assert _read(Path(reader.tables["customer"]), "delta").num_rows == 300
     del reader
     _generate(_config("ssb", "iceberg"), tmp_path)
     assert not old & _generations(tmp_path)
@@ -1184,9 +1193,9 @@ def test_repeat_conversion_replaces_without_accumulating_or_rehashing(
     assert hashes[(directory / "key=new" / "part.parquet").stat().st_ino] == 1
 
 
-@pytest.mark.parametrize("receipt", [True, False])
+@pytest.mark.parametrize(("receipt", "relisted"), [(True, False), (False, False), (False, True)])
 def test_deferred_cleanup_recovers_its_own_interruption(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool, relisted: bool
 ) -> None:
     from benchbox.utils import organized_publication as publication
 
@@ -1232,6 +1241,13 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert saved.exists() and journal.exists() and not member.exists()
     entry["delta"][3] -= 1
     state_path.write_text(json.dumps(state))
+    if relisted:
+        path = tmp_path / MANIFEST_FILENAME
+        replacement = path.read_bytes()
+        path.write_text(json.dumps({"tables": {"customer": [{"path": str(member)}]}}))
+        publication.remove_superseded_tables(tmp_path)
+        assert not journal.exists() and publication.file_sha256(member) == original[-1]
+        path.write_bytes(replacement)
     publication.remove_superseded_tables(tmp_path)
     assert not folder.exists()
 
