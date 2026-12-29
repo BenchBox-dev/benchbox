@@ -42524,6 +42524,16 @@
       "status": "open",
       "title": "Fix ClickHouse direct dry-run, Athena Spark error swallowing, and adapter SQL literal corruption"
     },
+    "execution-canonical-result-boundaries-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-preserve-fetch-and-engine-20261228",
+        "execution-phase-result-fidelity-20261228"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Consolidate canonical QueryExecution result boundaries and preserve deferred timing resolution"
+    },
     "execution-comparison-integrity-20261228": {
       "claim": null,
       "needs": [],
