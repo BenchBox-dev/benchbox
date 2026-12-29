@@ -75,6 +75,35 @@ def test_postgres_missing_layout_does_not_abort_validation_or_first_write(transa
     assert TuningMetadataManager(adapter, connection=connection).loaded_layouts() == {"new-layout"}
 
 
+def test_legacy_global_layout_remains_distinct_from_a_table_named_all_tables():
+    from types import SimpleNamespace
+
+    adapter = SQLiteAdapter(database_path=":memory:")
+    with closing(sqlite3.connect(":memory:")) as connection:
+        manager = TuningMetadataManager(adapter, connection=connection)
+        assert manager.create_metadata_table()
+        connection.execute(
+            "INSERT INTO benchbox_tuning_metadata VALUES "
+            "('__benchbox_refresh_state__', 'load_layout', '__all_tables__', 1, 'sharded', "
+            "'2026-11-17 00:00:00', 'sqlite')"
+        )
+        adapter.load_file_layout = "plain"
+        with pytest.raises(RuntimeError, match="current file layout"):
+            adapter.require_loaded_file_layout(connection)
+        adapter.load_layout_requested = True
+        adapter.load_file_layout = "sharded"
+        adapter.require_loaded_file_layout(connection)
+        adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"__all_tables__": {}})
+        assert manager.write_load_layout("sorted")
+        assert manager.loaded_layouts() == {"sorted"}
+        adapter.benchmark_instance = None
+        assert manager.loaded_layouts() == {"sharded"}
+        assert manager.write_load_layout("plain")
+        assert manager.loaded_layouts() == {"plain"}
+        adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"__all_tables__": {}})
+        assert manager.loaded_layouts() == {"sorted"}
+
+
 def test_firebolt_uses_its_metadata_table_without_postgres_catalog_functions():
     adapter = SQLiteAdapter(database_path=":memory:")
     adapter.platform_config = {"type": "firebolt"}

@@ -236,7 +236,8 @@ class TuningMetadataManager:
     _TUNING_TYPE_REFRESH_STATE = "refresh_state"
     _REFRESHED_VALUE = "refreshed"
     _ANY_TABLE_REFRESHED = "refresh_state"
-    _TUNING_TYPE_LOAD_LAYOUT = "load_layout"
+    _LEGACY_LAYOUT = "load_layout"
+    _TUNING_TYPE_LOAD_LAYOUT = "table_layout"
     _TUNING_TYPE_GLOBAL_LAYOUT = "global_layout"
     _ALL_TABLES_LOADED = "__all_tables__"
     UNRECORDED_LOAD_LAYOUT = "unrecorded"
@@ -723,7 +724,8 @@ class TuningMetadataManager:
             f"AND ((tuning_type IN ('{self._TUNING_TYPE_REFRESH_STATE}', '{self._TUNING_TYPE_LOAD_LAYOUT}') "
             f"AND column_name IN ({reset})) OR "
             f"(tuning_type = '{self._TUNING_TYPE_REFRESH_STATE}' AND {self._global_refresh_sql()}) OR "
-            f"tuning_type = '{self._TUNING_TYPE_GLOBAL_LAYOUT}')"
+            f"tuning_type = '{self._TUNING_TYPE_GLOBAL_LAYOUT}' OR "
+            f"(tuning_type = '{self._LEGACY_LAYOUT}' AND column_name IN ({reset}, '{self._ALL_TABLES_LOADED}')))"
         )
         return [
             name_the_refreshed_tables,
@@ -787,15 +789,21 @@ class TuningMetadataManager:
         query_sql = (
             f"SELECT column_name, column_order, configuration_hash, tuning_type FROM {self._metadata_table_name} "
             f"WHERE table_name = '{self._REFRESH_STATE_TABLE}' "
-            f"AND tuning_type IN ('{self._TUNING_TYPE_LOAD_LAYOUT}', '{self._TUNING_TYPE_GLOBAL_LAYOUT}')"
+            f"AND tuning_type IN ('{self._LEGACY_LAYOUT}', '{self._TUNING_TYPE_LOAD_LAYOUT}', "
+            f"'{self._TUNING_TYPE_GLOBAL_LAYOUT}')"
         )
         records: dict[str | None, tuple[int, str]] = {}
         with self._managed_connection() as conn:
             for row in self._fetch_all(conn, query_sql, (*_TABLE_STATE_COLUMNS, "tuning_type")):
-                table = None if row[3] == self._TUNING_TYPE_GLOBAL_LAYOUT else str(row[0]).lower()
-                sequence, layout = int(row[1]), str(row[2])
+                name, sequence, layout, kind = str(row[0]).lower(), int(row[1]), str(row[2]), row[3]
+                unscoped = kind == self._TUNING_TYPE_GLOBAL_LAYOUT or (
+                    kind == self._LEGACY_LAYOUT and name == self._ALL_TABLES_LOADED
+                )
+                table = None if unscoped else name
                 if table not in records or sequence > records[table][0]:
                     records[table] = (sequence, layout)
+                elif sequence == records[table][0] and layout != records[table][1]:
+                    raise ValueError("Conflicting file layouts; database reuse is unsafe")
         return records
 
     def _refreshed_tables(self) -> set[str | None]:
@@ -1192,8 +1200,26 @@ class TuningMetadataManager:
             sections.add(self._TUNING_TYPE_TABLE_ATTRIBUTES_HASH)
         return sections
 
-    def _check_snapshot_evidence(self, rows: list[tuple], generation: int) -> str | None:
+    def _require_recorded_scopes(
+        self, tables: dict[int, set[str]], writers: dict[int, set[str]], snapshots: set[int]
+    ) -> None:
+        if tables.keys() != writers.keys() or not snapshots.issubset(tables):
+            raise ValueError("Missing table or writer records for a tuned generation; database reuse is unsafe")
+        for generation, names in tables.items():
+            if writers[generation] != {self._hash_section({"tables": sorted(names)})}:
+                raise ValueError("Incomplete tuning table membership; database reuse is unsafe")
+
+    def _require_completed_members(self, members: dict[str, list[str]], settings: str) -> None:
+        for values in members.values():
+            if len(values) != 2 or (
+                values != [self._RETIRED_VALUE, self._RETIRED_VALUE]
+                and (self._TUNED_RUN_VALUE not in values or settings not in values)
+            ):
+                raise ValueError("Incomplete tuning generation; database reuse is unsafe")
+
+    def _check_snapshot_evidence(self, rows: list[tuple], generation: int, settings: str = "") -> str | None:
         tables: dict[int, set[str]] = {}
+        members: dict[str, list[str]] = {}
         writers: dict[int, set[str]] = {}
         snapshots = set()
         legacy = {}
@@ -1208,6 +1234,8 @@ class TuningMetadataManager:
             elif kind == self._TUNING_TYPE_TUNED_TABLE:
                 if order > 0:
                     tables.setdefault(order, set()).add(name)
+                    if order == generation:
+                        members.setdefault(name, []).append(value)
                 else:
                     legacy_scope = True
             elif kind == self._TUNING_TYPE_RUN_KIND and order > 0:
@@ -1228,9 +1256,8 @@ class TuningMetadataManager:
                 if kind in legacy:
                     raise ValueError("Ambiguous legacy tuning metadata; database reuse is unsafe")
                 legacy[kind] = value
-        scopes = {number: {self._hash_section({"tables": sorted(names)})} for number, names in tables.items()}
-        if scopes != writers or not snapshots.issubset(tables):
-            raise ValueError("Missing table or writer records for a tuned generation; database reuse is unsafe")
+        self._require_recorded_scopes(tables, writers, snapshots)
+        self._require_completed_members(members, settings)
         if generation and (
             sections.get(self._TUNING_TYPE_SCHEMA_VERSION) != writer
             or sections.get(self._TUNING_TYPE_COLUMNS_HASH) != writer
@@ -1289,7 +1316,7 @@ class TuningMetadataManager:
             )
             active = self._active_states(states)
             generation, settings = self._applicable_tuned_state(active)
-            columns_hash = self._check_snapshot_evidence(results, generation)
+            columns_hash = self._check_snapshot_evidence(results, generation, settings)
             if states and not active:
                 return None
             if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):

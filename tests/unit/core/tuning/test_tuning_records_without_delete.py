@@ -318,6 +318,29 @@ def test_scoped_removal_keeps_a_legacy_snapshot(manager, connection, operation):
     assert manager.validate_unified_tunings(orders).is_valid
 
 
+def test_partial_completion_cannot_certify_an_earlier_table_in_the_same_batch(manager, connection, monkeypatch):
+    adapter = manager.platform_adapter
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
+    settings = _sorted_settings("orders", "price")
+    insert = manager._batch_insert_records
+
+    def interrupt_completion(records):
+        if records[0].tuning_type == "tuned_table" and records[0].configuration_hash != "tuned":
+            insert(records[:1])
+            raise KeyboardInterrupt
+        insert(records)
+
+    monkeypatch.setattr(manager, "_batch_insert_records", interrupt_completion)
+    with pytest.raises(KeyboardInterrupt):
+        manager.save_unified_tunings(settings)
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    fresh = TuningMetadataManager(adapter, connection=connection)
+    assert not fresh.validate_tunings(fresh._as_benchmark_tunings(settings)).is_valid
+    assert not fresh.validate_unified_tunings(settings).is_valid
+    assert fresh.save_unified_tunings(settings)
+    assert fresh.validate_unified_tunings(settings).is_valid
+
+
 @pytest.mark.parametrize("missing", ["completion", "table_records", "all_markers"])
 def test_empty_expectations_cannot_hide_an_incomplete_generation(manager, connection, missing):
     connection.set_authorizer(None)
