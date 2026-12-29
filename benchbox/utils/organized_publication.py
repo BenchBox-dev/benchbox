@@ -205,6 +205,14 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
         raise DatagenBackendError(f"Cannot replace table {directory} while in use. Retry later.")
     if interrupted:
         _restore_moves(directory)
+        if _interrupted(directory):
+            record = _read_generations(directory.parent) or {}
+            for name, fmt in _OPEN_TABLE_RECEIPTS.items():
+                entry = record.get(f"{directory.name}/{name}")
+                if isinstance(entry, dict) and _valid_member(name, entry.get(fmt)):
+                    _recover_retirement(directory / name, entry[fmt])
+            if _interrupted(directory):
+                raise _unowned_file_error(directory)
 
 
 def _restore_moves(
@@ -218,10 +226,14 @@ def _restore_moves(
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
             continue
+        if move.get("retirement") != retirement:
+            continue
         if retirement is not None:
-            if move.get("retirement") != retirement or move.get("replacement") is not None:
-                continue
-            if authorized is None or authorized.get(name) != move["original"][-1]:
+            if (
+                move.get("replacement") is not None
+                or authorized is None
+                or authorized.get(name) != move["original"][-1]
+            ):
                 continue
             if name in _OPEN_TABLE_RECEIPTS and move["original"] != retirement:
                 continue
@@ -308,10 +320,7 @@ def _publish_conversion(
     if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
         raise _unowned_file_error(directory / "metadata.ducklake.wal")
     outputs = {path.relative_to(work).as_posix(): path for path in work.rglob("*") if path.is_file()}
-    first_install = not directory.exists()
-    staged_files = {
-        name: _stamp(path) if first_install else _stage_stamp(path, locks) for name, path in outputs.items()
-    }
+    staged_files = {name: _stage_stamp(path, locks) for name, path in outputs.items()}
     incoming = {name: stamp[-1] for name, stamp in staged_files.items()}
     for name in outputs:
         target = directory / name
@@ -323,17 +332,15 @@ def _publish_conversion(
         elif target.exists():
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
-    if first_install:
-        staged_files[record.name] = _stamp(publish_json(work / record.name, document))
-        work.rename(directory)
-        if os.name == "nt":
-            for name, stamp in staged_files.items():
-                if _stage_stamp(directory / name, locks) != stamp:
-                    raise _unowned_file_error(directory / name)
-        _check_snapshot(directory, staged_files)
-        written.update(incoming)
-        written.add(record.name)
-        return
+    if not directory.exists():
+        if os.name != "nt":
+            staged_files[record.name] = _stamp(publish_json(work / record.name, document))
+            work.rename(directory)
+            _check_snapshot(directory, staged_files)
+            written.update(incoming)
+            written.add(record.name)
+            return
+        directory.mkdir()
     previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
 
     installed: dict[str, _Stamp] = {}
@@ -414,19 +421,22 @@ def _guard_link_writes(source: Path, staged: _Stamp) -> Iterator[None]:
             if fd < 0:
                 raise OSError(ctypes.get_errno(), "Cannot monitor staged file", source)
             locks.callback(os.close, fd)
-            in_modify = 2
-            if libc.inotify_add_watch(fd, os.fsencode(source), in_modify) < 0:
+            in_modify, in_close_write, in_open = 2, 8, 32
+            if libc.inotify_add_watch(fd, os.fsencode(source), in_modify | in_close_write | in_open) < 0:
                 raise OSError(ctypes.get_errno(), "Cannot monitor staged file", source)
             poll = select.poll()
             poll.register(fd, select.POLLIN)
             yield
-            changed = bool(poll.poll(0))
+            changed = bool(poll.poll(0)) and file_sha256(source) != staged[-1]
         elif hasattr(select, "kqueue"):
             file = locks.enter_context(source.open("rb"))
             queue = select.kqueue()
             locks.callback(queue.close)
             event = select.kevent(
-                file.fileno(), filter=select.KQ_FILTER_VNODE, flags=select.KQ_EV_ADD, fflags=select.KQ_NOTE_WRITE
+                file.fileno(),
+                filter=select.KQ_FILTER_VNODE,
+                flags=select.KQ_EV_ADD,
+                fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_ATTRIB,
             )
             queue.control([event], 0, 0)
             yield
@@ -442,19 +452,15 @@ def _link_verified(source: Path, target: Path, staged: _Stamp, *, directory_fd: 
     with _guard_link_writes(source, staged):
         if not _unchanged(source, staged):
             raise _unowned_file_error(source)
-        linked = _install_member(
-            source, target if directory_fd is None else Path(target.name), directory_fd=directory_fd
-        )
-    if not linked or linked[:4] != staged[:4] or not _unchanged(target, (*linked, staged[-1])):
+        _install_member(source, target if directory_fd is None else Path(target.name), directory_fd=directory_fd)
+        linked = _identity(source)
+    if linked[:4] != staged[:4] or not _unchanged(target, (*linked, staged[-1])):
         raise _unowned_file_error(target)
     return (*linked, staged[-1])
 
 
-def _install_member(
-    source: Path, target: Path, *, directory_fd: int | None = None
-) -> tuple[int, int | str, int, int, int]:
+def _install_member(source: Path, target: Path, *, directory_fd: int | None = None) -> None:
     os.link(source, target, dst_dir_fd=directory_fd, follow_symlinks=False)
-    return _identity(source)
 
 
 def _remove_stale_conversion_files(
@@ -888,15 +894,15 @@ def hold_generations(owner: Any, output_dir: Path, manifest: dict[str, Any], tab
             generation = Path(*relative.parts[:4])
             if _is_generation_name(generation.as_posix()):
                 folders[root / generation] = root
-            elif len(relative.parts) > 1:
-                folder = root / relative.parts[0]
-                if any((folder / record).is_file() for record in _OPEN_TABLE_RECEIPTS) or _interrupted(folder):
-                    folders[folder] = root
             if entry.get("is_directory"):
                 folder = root / relative
                 selected.add(folder)
                 members = (entry.get("metadata") or {}).get("directory_files", ())
-                if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members):
+                if not _OPEN_TABLE_RECEIPTS.keys().isdisjoint(members) or _external_table_root(folder):
+                    folders[folder] = root
+            elif len(relative.parts) > 1 and not _is_generation_name(generation.as_posix()):
+                folder = root / relative.parts[0]
+                if any((folder / record).is_file() for record in _OPEN_TABLE_RECEIPTS) or _interrupted(folder):
                     folders[folder] = root
     _hold_folders(owner, folders, selected)
 

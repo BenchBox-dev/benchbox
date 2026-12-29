@@ -51,10 +51,9 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     install = organized_publication._install_member
 
     def interrupt(src, dst, **kwargs):
-        linked = install(src, dst, **kwargs)
+        install(src, dst, **kwargs)
         if dst.suffix == ".parquet":
             raise KeyboardInterrupt
-        return linked
 
     with monkeypatch.context() as patch:
         patch.setattr(organized_publication, "_install_member", interrupt)
@@ -121,7 +120,7 @@ def test_retry_recovers_a_receipt_interrupted_before_install(
     def interrupt(src, dst, **kwargs):
         if dst.name == receipt.name:
             raise KeyboardInterrupt
-        return install(src, dst, **kwargs)
+        install(src, dst, **kwargs)
 
     with monkeypatch.context() as patch:
         patch.setattr(organized_publication, "_install_member", interrupt)
