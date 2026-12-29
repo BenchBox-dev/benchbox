@@ -80,18 +80,27 @@ class TestManifestProvenance:
         assert not vr.ok
         assert any("written permission" in e for e in vr.errors)
 
-    def test_preview_with_permission_ok(self):
-        vr = self._run(
+    @pytest.mark.parametrize("build", ["release", "development"])
+    def test_preview_with_permission_needs_a_released_build_recorded_in_the_bundle(self, tmp_path, build):
+        bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(
+            json.dumps({"platform": {"name": "Snowflake"}, "execution": {"benchbox_build": build}}), encoding="utf-8"
+        )
+        vr = ValidationResult("test")
+        _validate_manifest_provenance(
             {
-                "platform": "snowflake",
                 "plan_tier": "paid",
                 "preview_features": ["hybrid tables"],
                 "vendor_permission": "approval 2026-11-01",
                 "vendor_notice": {"sent_on": "2026-11-01", "reference": "ticket"},
                 "self_run": True,
-            }
+                "bundle_benchbox_build": "release",
+            },
+            bundle,
+            vr,
         )
-        assert vr.ok
+        assert vr.ok == (build == "release")
         assert vr.warnings == []
 
     def test_mandatory_platform_without_fields_refused_after_cutoff(self):
