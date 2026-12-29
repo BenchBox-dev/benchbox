@@ -37495,7 +37495,9 @@
     },
     "datafusion-preserve-decimal-quotients-in-aggregates-20261228": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "exact-division-clickhouse-cedardb-20261228"
+      ],
       "priority": "high",
       "status": "open",
       "title": "Stop DataFusion SQL losing cents by converting divisions inside aggregates to double"
