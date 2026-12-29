@@ -222,10 +222,16 @@ def _restore_moves(
     authorized: Mapping[str, str] | None = None,
     recovered: list[Path] | None = None,
 ) -> None:
+    directory_key = _path_key(directory)
+    _require_directory(directory, directory_key)
     for retired in directory.glob(".benchbox-retiring-*"):
-        if retired.is_symlink() or not retired.is_dir():
+        if not retired.is_dir():
             continue
+        quarantine_key = _path_key(retired)
+        _require_directory(retired, quarantine_key)
         journal = retired / "replacement.json"
+        if journal.is_symlink():
+            raise _unowned_file_error(journal)
         move = _read_json(journal)
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
@@ -248,10 +254,14 @@ def _restore_moves(
         if saved.exists():
             if not saved.is_file() or not _matches_moved(saved, move["original"]):
                 raise _unowned_file_error(saved)
+            _require_directory(directory, directory_key)
+            _require_directory(retired, quarantine_key)
             if not target.exists():
                 _install_member(saved, target)
             elif not saved.samefile(target) and file_sha256(target) != move.get("replacement"):
                 raise _unowned_file_error(target)
+            _require_directory(directory, directory_key)
+            _require_directory(retired, quarantine_key)
             saved.unlink()
         if recovered is not None:
             recovered.append(journal)
@@ -260,6 +270,9 @@ def _restore_moves(
 
 
 def _finish_move(journal: Path) -> None:
+    _require_directory(journal.parent, _path_key(journal.parent))
+    if journal.is_symlink():
+        raise _unowned_file_error(journal)
     journal.unlink()
     if not any(journal.parent.iterdir()):
         journal.parent.rmdir()
@@ -276,8 +289,8 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
         work.mkdir()
         with _publication(directory.parent), ExitStack() as locks:
             record = directory / _CONVERSION_RECORDS[table_format]
-            if directory.is_symlink():
-                raise _unowned_file_error(directory)
+            directory_key = _path_key(directory)
+            _require_directory(directory, directory_key)
             _recover_replacements(directory, locks, replacing=table_format in _GENERATION_FORMATS and record.exists())
             stamps: dict[str, _Stamp] = {}
             files = _conversion_files(directory, table_format, stamps=stamps)
@@ -297,6 +310,7 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
                     shutil.copyfile(path, work / name)
             written: set[str] = set()
             yield work, written
+            _require_directory(directory, directory_key)
             if record.is_symlink() or (_stamp(record) if record.is_file() else None) != receipt:
                 raise _unowned_file_error(record)
             _publish_conversion(directory, table_format, work, files, stamps, written, receipt, locks)
@@ -326,6 +340,8 @@ def _publish_conversion(
     receipt: _Stamp | None,
     locks: ExitStack,
 ) -> None:
+    directory_key = _path_key(directory)
+    _require_directory(directory, directory_key)
     pointer = "metadata.ducklake" if table_format == "ducklake" else "metadata/v1.metadata.json"
     record = directory / _CONVERSION_RECORDS[table_format]
     if table_format == "ducklake" and (directory / "metadata.ducklake.wal").exists():
@@ -343,6 +359,7 @@ def _publish_conversion(
         elif target.exists():
             raise _unowned_file_error(target)
     document = {"table": directory.name, "files": {**files, **incoming}}
+    _require_directory(directory, directory_key)
     if not directory.exists():
         if os.name != "nt":
             staged_files[record.name] = _stamp(publish_json(work / record.name, document))
@@ -352,6 +369,7 @@ def _publish_conversion(
             written.add(record.name)
             return
         directory.mkdir()
+        directory_key = _path_key(directory)
     previous = {name: files[name] for name in incoming.keys() & files.keys() if files[name] != incoming[name]}
 
     installed: dict[str, _Stamp] = {}
@@ -360,6 +378,7 @@ def _publish_conversion(
         nonlocal receipt
         source = publish_json(work.parent / name, payload)
         staged = _stage_stamp(source, locks)
+        _require_directory(directory, directory_key)
         receipt = _publish_member(directory, record.name, source, staged, receipt)
         installed[record.name] = receipt
 
@@ -372,6 +391,7 @@ def _publish_conversion(
         if files.get(name) == incoming[name]:
             installed[name] = stamps[name]
             continue
+        _require_directory(directory, directory_key)
         target.parent.mkdir(parents=True, exist_ok=True)
         installed[name] = _publish_member(
             directory, name, outputs[name], staged_files[name], stamps.get(name), snapshot=installed if commit else None
@@ -383,6 +403,7 @@ def _publish_conversion(
             _check_snapshot(directory, installed)
         written.update(files)
     else:
+        _require_directory(directory, directory_key)
         _remove_stale_conversion_files(directory, files.keys() - incoming.keys(), stamps, table_format == "iceberg")
         publish_receipt("complete.json", {"table": directory.name, "files": incoming})
         _check_snapshot(directory, installed)
@@ -1167,7 +1188,7 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 if (
                     current
                     or entry.get("directory") != list(table_key)
-                    or any(not path.parts or _path_key(root / path.parts[0]) == table_key for path in listed)
+                    or _listed_retirement_members(root, table_key, listed, entry["committed"])
                 ):
                     continue
                 _finish_retirement(directory, table_key, entry["committed"], expected)
@@ -1204,11 +1225,25 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 del record[name]
 
 
-def _require_directory(directory: Path, identity: tuple[int, int]) -> None:
+def _listed_retirement_members(
+    root: Path, table_key: tuple[int, int], listed: set[Path], moves: dict[str, Any]
+) -> bool:
+    members = {Path(move["name"]) for move in moves.values()}
+    for path in listed:
+        if not path.parts:
+            return True
+        if len(path.parts) > 1 and _path_key(root / path.parts[0]) == table_key:
+            relative = Path(*path.parts[1:])
+            if relative in members or any(relative in member.parents for member in members):
+                return True
+    return False
+
+
+def _require_directory(directory: Path, identity: tuple[int, int] | Path) -> None:
     if (
         directory.is_symlink()
         or directory.resolve() != directory.parent.resolve() / directory.name
-        or _path_key(directory) != identity
+        or (isinstance(identity, tuple) and _path_key(directory) != identity)
     ):
         raise _unowned_file_error(directory)
 

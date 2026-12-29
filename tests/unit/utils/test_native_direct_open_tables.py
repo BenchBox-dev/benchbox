@@ -476,8 +476,11 @@ def test_format_switch_keeps_converted_iceberg_until_the_reader_exits(tmp_path: 
 
 
 @pytest.mark.parametrize(("previous", "target"), [("iceberg", "delta"), ("delta", "iceberg")])
-def test_shared_converted_table_validates_before_and_after_cleanup(tmp_path: Path, previous: str, target: str) -> None:
+def test_shared_converted_table_validates_before_and_after_cleanup(
+    tmp_path: Path, previous: str, target: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from benchbox.core.runner.runner import _validate_manifest_entry
+    from benchbox.utils import organized_publication as publication
     from benchbox.utils.data_validation import BenchmarkDataValidator
     from benchbox.utils.organized_publication import (
         hold_generations,
@@ -512,7 +515,17 @@ def test_shared_converted_table_validates_before_and_after_cleanup(tmp_path: Pat
     assert _read(folder, previous).num_rows == 300
     check_target()
     del reader
+
+    def interrupt(journal: Path) -> None:
+        assert not journal.with_name("member").exists()
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_finish_move", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            remove_superseded_tables(tmp_path)
     remove_superseded_tables(tmp_path)
+    assert not publication._interrupted(folder)
     assert not any((tmp_path / name).exists() for name in retired)
     check_target()
     next(folder.rglob("*.parquet")).unlink()
@@ -1318,10 +1331,15 @@ def test_committed_retirement_finishes_after_interrupted_deletion(
     assert "customer/.benchbox-delta.json" not in json.loads((tmp_path / SUPERSEDED_TABLES_FILENAME).read_bytes())
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows directory junction")
-def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) -> None:
+def _junction(folder: Path, elsewhere: Path) -> None:
     import subprocess
 
+    folder.rename(elsewhere)
+    subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(folder), str(elsewhere)], check=True)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junction")
+def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) -> None:
     from benchbox.utils import organized_publication as publication
 
     root = tmp_path / "dataset"
@@ -1334,12 +1352,56 @@ def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) ->
     reader._generation_leases.close()
     folder = root / "customer"
     elsewhere = tmp_path / "elsewhere"
-    folder.rename(elsewhere)
-    subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(folder), str(elsewhere)], check=True)
+    _junction(folder, elsewhere)
     before = _read(elsewhere, "delta")
+    with pytest.raises(DatagenBackendError), publication.converting_table(folder, "delta"):
+        pytest.fail("Publication must not follow a redirected table directory")
     publication.remove_superseded_tables(root)
     assert (elsewhere / ".benchbox-delta.json").is_file()
     assert _read(elsewhere, "delta").equals(before)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junction")
+@pytest.mark.parametrize("deferred", [False, True])
+def test_move_recovery_leaves_redirected_quarantine_intact(
+    tmp_path: Path, deferred: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    folder = tmp_path / "orders"
+    with publication.converting_table(folder, "iceberg") as (work, _):
+        (work / "part.parquet").write_bytes(b"old")
+    receipt = folder / ".benchbox-iceberg.json"
+    expected = list(publication._stamp(receipt))
+    member = folder / "part.parquet"
+
+    def stop(path: Path, stamp: Any) -> bool:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_matches_moved", stop)
+        with pytest.raises(KeyboardInterrupt):
+            if deferred:
+                marker = f"orders/{receipt.name}"
+                key = folder.stat().st_dev, folder.stat().st_ino
+                publication._retire_members(
+                    folder,
+                    {member.name: publication._stamp(member)},
+                    deferred=({marker: {"iceberg": expected}}, marker, key, expected),
+                )
+            else:
+                with publication.converting_table(folder, "iceberg") as (work, _):
+                    (work / "part.parquet").write_bytes(b"new")
+    quarantine = next(folder.glob(".benchbox-retiring-*"))
+    external = tmp_path / "moved"
+    _junction(quarantine, external)
+    original = {file.name: file.read_bytes() for file in external.iterdir()}
+    with pytest.raises(DatagenBackendError):
+        if deferred:
+            publication._recover_retirement(receipt, expected)
+        else:
+            publication._restore_moves(folder)
+    assert {file.name: file.read_bytes() for file in external.iterdir()} == original
 
 
 @pytest.mark.parametrize("relative", [None, "path", "embedded"])
