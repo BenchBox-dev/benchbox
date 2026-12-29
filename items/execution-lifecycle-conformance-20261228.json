@@ -1,8 +1,8 @@
 {
   "acceptance": [
-    "A behavioral characterization and conformance test suite exercises execution contracts across registered SQL adapters, DataFrame families, and benchmark harnesses without relying solely on class inheritance or import checks.",
+    "A registry-derived behavioral characterization and conformance test suite exercises execution contracts across registered SQL adapters, DataFrame families, and benchmark harnesses without relying solely on class inheritance or import checks, distinguishing supported, unsupported, and legacy capabilities while characterizing correct behavior without freezing known defects.",
     "Characterization tests lock down required behavioral seams before migration: MySQL-wire module-level helper injection (base/mysql_wire.py:140-145), PgMooncake retry/implicit-BEGIN/4-request accounting (pg_mooncake.py:387-419), PostgreSQL vector search Q5 scoring (postgresql.py:952-984), BigQuery native dry-run estimation and client-config reset (bigquery.py:1380-1391,1475-1481), Databricks SQL vs callable DataFrame execution (databricks/dataframe_adapter.py:284-313), and cloud job cancellation/polling/retrieval failure handling.",
-    "Conformance checks verify timer exclusion, request_count, result_bytes, fetch_mode, validation, deferred timing resolution, and strict QueryExecution normalization across tested adapters."
+    "Conformance checks verify timer exclusion, request_count, result_bytes, fetch_mode, validation, deferred timing resolution through export, and strict QueryExecution normalization across tested adapters, respecting declared platform capabilities."
   ],
   "context": "Parent umbrella: execution-architecture-20261228. Starts immediately alongside the first correctness fixes so behavioral conformance precedes every adapter migration. Registry baseline at origin/develop e03d26d4c9e8: 54 manifest entries, 51 PlatformAdapter classes, 49 active SQL adapter keys (38 distinct execute_query implementations: 14 execute_sql_query, 21 independent exec + shared result builder, 14 bespoke), 8 concrete DataFrame adapter classes (7 family + databricks-df), 24 benchmarks.",
   "description": "Build behavioral characterization and conformance tests covering execution contracts and tricky platform seams across registered platforms, modes, and benchmark families before migrating adapters.",
@@ -13,6 +13,14 @@
       "client": "antigravity-client",
       "op": "create",
       "op_id": "ea202612280000000000000000000014",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T04:25:41Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "ea202612280000000000000000000114",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
     }
   ]
