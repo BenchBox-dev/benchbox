@@ -42335,10 +42335,15 @@
       "title": "Stop Fabric Warehouse, QuestDB and Snowpark Connect replacing a user's tables on every run"
     },
     "exact-division-clickhouse-cedardb-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T14:17:01Z",
+        "generation": "c90abfc729c64f2fa464cf72bcfd7a8c",
+        "renewals": 0,
+        "worker": "load-safety-20261229"
+      },
       "needs": [],
       "priority": "critical",
-      "status": "open",
+      "status": "active",
       "title": "Keep money exact when ClickHouse and CedarDB divide inside a total"
     },
     "exact-money-everywhere-20261227": {
