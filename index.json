@@ -58155,9 +58155,9 @@
     },
     "redshift-offline-evidence-gaps-20261225": {
       "claim": {
-        "expires_at": "2026-12-30T13:54:56Z",
-        "generation": "e2235ab7c23f468eaca9b7237d1bed1e",
-        "renewals": 0,
+        "expires_at": "2026-12-30T23:03:38Z",
+        "generation": "08de87643b1e423980dc016aba5c400a",
+        "renewals": 1,
         "worker": "external-tables-redshift"
       },
       "needs": [],
