@@ -42559,6 +42559,13 @@
       "status": "done",
       "title": "Extend capability-based power-harness dispatch to throughput, maintenance, and combined tests"
     },
+    "execution-lifecycle-conformance-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Build behavioral execution-lifecycle characterization and conformance tests across platform seams"
+    },
     "execution-phase-result-fidelity-20261228": {
       "claim": null,
       "needs": [],
