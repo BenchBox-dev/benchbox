@@ -4294,6 +4294,7 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parse_error",
         "serialization_error",
         "raw_plan_withheld",
+        "private_path_withheld",
     }
 )
 

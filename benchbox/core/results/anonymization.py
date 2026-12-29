@@ -997,12 +997,13 @@ def is_unstructured_plan(entry: dict[str, Any]) -> bool:
 
 
 def public_plans_payload(plans_payload: dict[str, Any], roots: Iterable[str | Path] = ()) -> dict[str, Any]:
+    roots = tuple(roots)
     sanitized = anonymize_plans_payload(plans_payload, roots)
-    _withhold_raw_text_plans(sanitized)
+    _withhold_private_plans(sanitized, local_path_detector(roots))
     return sanitized
 
 
-def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
+def _withhold_private_plans(payload: dict[str, Any], detector: LocalPathDetector) -> None:
     queries = payload.get("queries")
     if not isinstance(queries, dict):
         return
@@ -1011,11 +1012,13 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
         if not isinstance(entry, dict):
             continue
         if is_unstructured_plan(entry):
-            withheld[key] = entry
+            withheld[key] = RAW_PLAN_WITHHELD_REASON
             continue
         for container in (entry, entry["plan"]):
             container.pop("plan_text", None)
             container.pop("plan_data", None)
+        if detector.find_leaks(entry["plan"]["logical_root"]):
+            withheld[key] = "private_path_withheld"
     if not withheld:
         return
     errors = payload.get("errors") or []
@@ -1025,8 +1028,8 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
         errors = [PUBLIC_PLAN_ERROR]
     failed = {error.get("query_id") for error in errors if isinstance(error, dict)}
     newly_failed: set[str] = set()
-    for key, entry in withheld.items():
-        del queries[key]
+    for key, reason in withheld.items():
+        entry = queries.pop(key)
         base, separator, segment = key.rpartition("#")
         query_id = base if separator else key
         _, _, phase_run = segment.partition(":") if separator else ("", "", "")
@@ -1037,7 +1040,7 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
             {
                 "query_id": query_id,
                 "error": PUBLIC_PLAN_ERROR,
-                "reason": RAW_PLAN_WITHHELD_REASON,
+                "reason": reason,
                 **({"stream_id": entry["stream"]} if "stream" in entry else {}),
                 **({"iteration": entry["iteration"]} if "iteration" in entry else {}),
                 **({"test_type": phase, "run": 2 if run == "2" else 1} if phase else {}),

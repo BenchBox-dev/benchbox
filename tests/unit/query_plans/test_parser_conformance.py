@@ -601,6 +601,34 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
     assert companion["fields_not_printed"] == expected
 
 
+@pytest.mark.parametrize(
+    ("platform", "payload"),
+    [
+        ("bigquery", [{"id": 0, "steps": [{"kind": "READ", "substeps": ["FROM t", "WHERE equal($1, 'PATH')"]}]}]),
+        ("snowflake", {"Operations": [[{"id": 0, "operation": "Result", "expressions": ["'PATH'"]}]]}),
+    ],
+)
+def test_public_export_withholds_private_expressions_without_rewriting_fingerprints(platform, payload, tmp_path):
+    parser = get_parser_for_platform(platform)
+    text = json.dumps(payload)
+    path = "/Users/synthetic-user/private/file.csv"
+    private = parser.parse_explain_output("1", text.replace("PATH", path))
+    public = parser.parse_explain_output("2", text.replace("PATH", "safe"))
+    rows = [_row(p.query_id, query_plan=p, plan_fingerprint=p.plan_fingerprint) for p in (private, public)]
+
+    primary, companion, loaded = _export(tmp_path, platform, rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    assert path not in json.dumps([primary, companion])
+    assert path in private.logical_root.get_structural_signature()
+    assert (companion["plans_captured"], companion["capture_failures"]) == (1, 1)
+    (failure,) = loaded.plan_capture_errors
+    assert (failure["query_id"], failure["reason"]) == ("1", "private_path_withheld")
+    first, second = loaded.query_results
+    assert not first.get("query_plan")
+    assert second["query_plan"].plan_fingerprint == public.plan_fingerprint
+
+
 def test_public_text_plan_is_withheld_and_failure_survives_reload(tmp_path):
     text = "FILTER [(col(o_total)) > (10)]"
     plan = {"platform": "polars", "plan_type": "optimized", "plan_text": text, "optimization_hints": []}

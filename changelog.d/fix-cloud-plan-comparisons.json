@@ -1,4 +1,4 @@
 {
   "type": "fixed",
-  "summary": "Query plan comparisons now account for BigQuery substeps and Snowflake projections and filters. Firebolt type annotations no longer appear as extra operators. Synapse distributed plans remain viewable but no longer imply that local execution steps matched."
+  "summary": "Query plan comparisons now account for BigQuery substeps and Snowflake projections and filters. Firebolt type annotations no longer appear as extra operators. Synapse distributed plans remain viewable but no longer imply that local execution steps matched. Public exports withhold plans containing private paths."
 }
