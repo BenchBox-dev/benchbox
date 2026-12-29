@@ -481,10 +481,17 @@ jobs:
             tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture \
             -n 0 --tb=short -v --color=no -p no:cacheprovider \
             | tee /tmp/chdb_plan_capture_output.txt
+          output=/tmp/chdb_plan_capture_output.txt
+          collected=$(sed -nE 's/^.*collected ([0-9]+) items?.*/\1/p' "$output")
+          passed=$(awk '/::TestLiveChdbQueryPlanCapture::.* PASSED( |$)/ { n++ } END { print n+0 }' "$output")
+          if [ "$passed" = 0 ] || [ "$collected" != "$passed" ]; then
+            echo "::error::Expected every collected chDB case to pass; collected=${collected:-unknown}, passed=$passed"
+            exit 1
+          fi
           for mode in plan pipeline; do
             for shape in scan_filter join aggregate union; do
               case_id="TestLiveChdbQueryPlanCapture::test_live_${mode}_semantics[$shape]"
-              if ! grep -Fq "::$case_id PASSED" /tmp/chdb_plan_capture_output.txt; then
+              if ! grep -Fq "::$case_id PASSED" "$output"; then
                 echo "::error::Missing successful live capture: $case_id"
                 exit 1
               fi

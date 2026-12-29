@@ -191,23 +191,29 @@ def test_plan_capture_step_fails_unless_a_live_test_passes(
 
 
 @pytest.mark.parametrize(
-    ("passed", "summary", "exit_code", "expected"),
+    ("required", "additional", "exit_code", "expected"),
     [
-        (8, "8 passed", 0, 0),
-        (8, "8 passed", 1, 1),
-        (4, "4 passed, 4 skipped", 0, 1),
-        (7, "7 passed", 0, 1),
-        (0, "8 skipped", 0, 1),
-        (0, "", 0, 1),
+        (8, [], 0, 0),
+        (8, ["PASSED"], 0, 0),
+        (8, ["SKIPPED"], 0, 1),
+        (8, ["XFAIL"], 0, 1),
+        (8, [], 1, 1),
+        (4, ["SKIPPED"] * 4, 0, 1),
+        (7, ["PASSED"], 0, 1),
+        (0, ["SKIPPED"] * 8, 0, 1),
+        (0, [], 0, 1),
     ],
 )
-def test_embedded_capture_requires_both_modes_and_all_shapes(tmp_path, passed, summary, exit_code, expected):
+def test_embedded_capture_requires_both_modes_and_all_shapes(tmp_path, required, additional, exit_code, expected):
+    prefix = "file.py::TestLiveChdbQueryPlanCapture::test_live_"
     cases = [
-        f"file.py::TestLiveChdbQueryPlanCapture::test_live_{mode}_semantics[{shape}] PASSED"
+        f"{prefix}{mode}_semantics[{shape}] PASSED"
         for mode in ("plan", "pipeline")
         for shape in ("scan_filter", "join", "aggregate", "union")
-    ]
-    _run_plan_capture_step(tmp_path, "chdb", "\n".join([*cases[:passed], summary]), exit_code, expected)
+    ][:required]
+    cases.extend(f"{prefix}plan_semantics[extra{i}] {status}" for i, status in enumerate(additional))
+    output = "\n".join([f"collecting ... collected {len(cases)} items", *cases])
+    _run_plan_capture_step(tmp_path, "chdb", output, exit_code, expected)
 
 
 def _run_plan_capture_step(tmp_path: Path, service: str, output: str, pytest_exit: int, step_exit: int) -> None:
