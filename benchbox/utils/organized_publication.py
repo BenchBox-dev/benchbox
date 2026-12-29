@@ -49,6 +49,10 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
 
     output_dir.mkdir(parents=True, exist_ok=True)
     with _publication(output_dir):
+        root = output_dir.resolve()
+        if _interrupted(root):
+            _require_unlisted_quarantines(root)
+            _restore_moves(root, staged=True)
         _remove_abandoned_staging(output_dir)
         work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
         owner = (Path(work.name) / _STAGING_OWNER).open("a+b")
@@ -187,7 +191,7 @@ def _place_files(
         for name in sorted(moves, key=lambda name: (name in companions, name)):
             relative = Path(name)
             with _pin_parents(root, relative, parents) as fd:
-                _place_staged_file(moves[name], root / relative, parent_fd=fd, previous=prior.get(name))
+                _place_staged_file(moves[name], root / relative, root=root, parent_fd=fd, previous=prior.get(name))
     finally:
         _record_placed_files(output_dir)
 
@@ -287,6 +291,7 @@ def _restore_moves(
     retirement: list[Any] | None = None,
     authorized: Mapping[str, str] | None = None,
     recovered: list[Path] | None = None,
+    staged: bool = False,
 ) -> None:
     directory_key = _path_key(directory)
     _require_directory(directory, directory_key)
@@ -302,7 +307,7 @@ def _restore_moves(
         name = move.get("name")
         if not isinstance(name, str) or not _valid_member(name, move.get("original")):
             continue
-        if move.get("retirement") != retirement:
+        if move.get("staged", False) != staged or move.get("retirement") != retirement:
             continue
         if retirement is not None:
             if (
@@ -919,23 +924,37 @@ def remove_replaced_tables(
 
 
 def _place_staged_file(
-    source: Path, target: Path, *, parent_fd: int | None, previous: tuple[int, int | str, int, int, int] | None
+    source: Path,
+    target: Path,
+    *,
+    root: Path,
+    parent_fd: int | None,
+    previous: tuple[int, int | str, int, int, int] | None,
 ) -> None:
     leaf = target if parent_fd is None else Path(target.name)
     if previous is None:
         if not _move_exclusive(source, leaf, target_fd=parent_fd):
             raise _unowned_file_error(target, unlisted=True)
         return
-    if _identity(target) != previous:
+    original = _stamp(target)
+    if original[:5] != previous:
         raise _unowned_file_error(target)
-    retired = Path(mkdtemp(prefix=".benchbox-retiring-", dir=target.parent))
+    move = {
+        "name": target.relative_to(root).as_posix(),
+        "original": original,
+        "replacement": file_sha256(source),
+        "staged": True,
+    }
+    retired = Path(mkdtemp(prefix=".benchbox-retiring-", dir=root))
     saved = retired / "member"
+    journal = retired / "replacement.json"
+    publish_json(journal, move)
+    installed = False
     try:
         with _pin_parents(retired, Path(saved.name), {Path(): _path_key(retired)}) as fd:
             parked = saved if fd is None else Path(saved.name)
             if not _move_exclusive(leaf, parked, source_fd=parent_fd, target_fd=fd):
                 raise _unowned_file_error(target)
-            installed = False
             try:
                 info = _verify_moved_identity(parked, fd, previous)
                 installed = _move_exclusive(source, leaf, target_fd=parent_fd)
@@ -948,8 +967,8 @@ def _place_staged_file(
                 raise _unowned_file_error(saved)
             os.unlink(parked, dir_fd=fd)
     finally:
-        if not any(retired.iterdir()):
-            retired.rmdir()
+        if not saved.exists() and not saved.is_symlink() and (installed or _completed_move(target, move)):
+            _finish_move(journal)
 
 
 def publish_staged_tables(

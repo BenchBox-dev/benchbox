@@ -57,6 +57,50 @@ WRITERS[writer][0](root)
 """
 
 
+REPLACE = """
+import os, sys
+from pathlib import Path
+from benchbox.utils import organized_publication as publication
+
+root, name, when = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+move = publication._move_exclusive
+
+def stop(source, target, **kwargs):
+    moved = move(source, target, **kwargs)
+    if moved and target.name == when:
+        os._exit(9)
+    return moved
+
+publication._move_exclusive = stop
+with publication.publishing_files(root, {"orders": [name]}) as work:
+    file = work / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"new")
+"""
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders/key=1/part.parquet"])
+@pytest.mark.parametrize("installed", [False, True])
+def test_retry_recovers_an_interrupted_staged_replacement(tmp_path: Path, name: str, installed: bool) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"original")
+    when = target.name if installed else "member"
+    killed = subprocess.run([sys.executable, "-c", REPLACE, str(tmp_path), name, when], timeout=180, check=False)
+    assert killed.returncode == 9
+    assert target.exists() == installed
+    with publication.publishing_files(tmp_path, {"orders": [name]}) as work:
+        assert target.read_bytes() == (b"new" if installed else b"original")
+        assert not list(tmp_path.glob(".benchbox-retiring-*"))
+        staged = work / name
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(b"retry")
+    assert target.read_bytes() == b"retry"
+    assert not list(tmp_path.rglob(".benchbox-retiring-*"))
+
+
 GENERATE = """
 import sys
 from pathlib import Path
