@@ -124,7 +124,10 @@ def _reject_links(root: Path) -> None:
 def _reject_attempts(root: Path) -> None:
     attempts = sorted(root.glob(ATTEMPT_GLOB))
     if attempts:
-        raise PartSetError(f"Part staging is in progress in {root}: {attempts[0].name}")
+        raise PartSetError(
+            f"Part staging found in {root}: {attempts[0].name}. Stop all workers on every host before "
+            "moving a confirmed abandoned attempt outside the dataset. Do not move published files."
+        )
 
 
 def _manifest_sha256(root: Path) -> str:

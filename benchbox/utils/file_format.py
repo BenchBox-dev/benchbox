@@ -68,6 +68,12 @@ def detect_compression(path: Union[str, Path]) -> str | None:
     return _COMPRESSION_NAMES.get(suffix)
 
 
+def shard_compression(path: Path) -> str | None:
+    if path.suffix[1:].isdecimal():
+        path = path.with_suffix("")
+    return detect_compression(path)
+
+
 def detect_data_format(path: Union[str, Path]) -> str:
     path = Path(path)
     suffixes = [s.lower() for s in path.suffixes]
@@ -166,7 +172,7 @@ def has_trailing_delimiter(
 
 
 def _check_first_nonempty_line(path: Path, checker, CompressionError, CompressionManager) -> bool:
-    compression_type = detect_compression(path)
+    compression_type = shard_compression(path)
     if compression_type:
         manager = CompressionManager()
         compressor = manager.get_compressor(compression_type)

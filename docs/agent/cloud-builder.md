@@ -167,11 +167,11 @@ HTTPS_PROXY=http://127.0.0.1:1055 "$(cat "$(git rev-parse --git-dir)/benchbox-cl
 ```
 
 `make cloud-gateway` repeats the setup idempotently: a live daemon and a
-verified install are reused, never duplicated. A restarted or resumed session
-loses the daemon, but the marker can still read `gateway=reachable`, so check
-that the proxy port answers rather than trusting the marker, and run
-`make cloud-gateway` when it does not. `make cloud-gateway ACTION=stop` stops
-the daemon and `ACTION=status` prints the recorded state.
+verified install are reused, never duplicated. After a restart or resume, run
+`make cloud-gateway ACTION=status`. It checks the daemon and recorded local
+proxy before reporting `gateway=reachable`. If either is down, it records
+`gateway=unreachable`; run `make cloud-gateway` to reconnect and verify the
+remote service. `make cloud-gateway ACTION=stop` stops the daemon.
 
 Codex Cloud is not yet enabled for the gateway: the same variables are set on
 its environments, but the path has not been tested there and the owner has
@@ -237,6 +237,17 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
+If a report already exists for this commit, a new handoff refuses to start.
+Run the printed `ACTION=wait` command to follow the existing session or
+read its final result. Retry only after the old report is gone. If the session
+stopped without a final report, confirm it has ended before submitting a new
+commit. A stale pending report is never automatically deleted.
+
+If no session ID appears, check the client status and the number of bytes
+received. The diagnostic omits terminal contents because they can contain
+private information. Even if the client exited, check https://claude.ai/code
+for an existing session before trying again.
+
 The target prints the session link and the wait command as soon as the session
 exists. If it then exits 2 because the first report could not be pushed, the
 session is still running: do not start another one. `ACTION=wait` still finds
@@ -253,8 +264,15 @@ refuses commit-status writes, while pushes work; no workflow runs on these
 branches.
 
 Run `make cloud-handoff ACTION=wait` from the branch that started the handoff.
-It polls the report branch, prints the final report, deletes the report branch,
-and exits 0 for success, 1 for failure, or 3 when no final report arrives
+It prints the commit before polling. If the branch is missing for five minutes,
+check the SHA and whether another wait already consumed the result. A failed
+read is not a missing branch. Each poll has up to 30 seconds, with up to
+15 seconds reserved for the last read. If the first report push failed, open the
+session link and repeat the wait rather than starting another session.
+
+The wait prints the final report and removes it only if the branch still
+points at that report. A failed removal warns without changing the result.
+The command exits 0 for success, 1 for failure, or 3 when no final report arrives
 within `TIMEOUT` minutes (default 90). On `success`, it reads the reported pull
 request and exits 1 if its branch or commit does not match, or if its title
 or body carries agent or service attribution. The cloud session must not edit
@@ -262,8 +280,9 @@ the title or body after `make pr-open`.
 
 `make pr-arm`, `make pr-arm-remote` and `make pr-landing-ready ARM=1` refuse to
 arm a pull request whose live title or body carries attribution. The
-`pr-attribution` workflow runs only trusted base-branch code with read-only
-permissions. It reports late edits but does not stop an already-armed or manual
+`pr-attribution` workflow checks out its own trusted revision (`github.workflow_sha`)
+with read-only permissions, even for a results-only target branch.
+It reports late edits but does not stop an already-armed or manual
 merge. To inspect a timed-out handoff, open the linked cloud session. Do not use
 `claude --teleport`: it moves the session to the local machine.
 
@@ -311,6 +330,10 @@ again.
    ```bash
    make cloud-verify LEVEL=tests > /tmp/cloud-verify.log 2>&1
    ```
+
+   Share the summary table and sanitized failure IDs, not entire logs.
+   The verifier filters known secret values and credential patterns before
+   writing each step log. Check excerpts for sensitive data before reporting.
 
    `LEVEL=static` runs the comment policy, duplicate-code delta, and type
    checks. `LEVEL=tests` adds `pr-preflight`, the fast lane, and the

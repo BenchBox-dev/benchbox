@@ -25,7 +25,7 @@ from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.platforms.base.external_objects import DUCKDB_VIEWS_SQL, TABLE, VIEW
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.dialect_utils import split_sql_statements
-from benchbox.utils.iceberg_layout import is_iceberg_directory
+from benchbox.utils.iceberg_layout import is_iceberg_directory, open_iceberg_directory
 from benchbox.utils.run_deadline import limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
@@ -37,7 +37,6 @@ from .base.data_loading import (
     escape_sql_string_literal,
     is_delta_table_dir,
     open_delta_table,
-    open_iceberg_table,
     resolve_csv_dialect,
     validate_sql_identifier,
 )
@@ -172,13 +171,12 @@ class HardchargerIngestHandler(FileFormatHandler):
                     mode="append",
                 )
             if len(file_paths) == 1 and is_iceberg_directory(root):
-                with open_iceberg_table(root, validate_sql_identifier(name=table, context="table name")) as iceberg:
-                    source = iceberg.scan().to_arrow_batch_reader()
-                    return cursor.adbc_ingest(
-                        table_name=table,
-                        data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
-                        mode="append",
-                    )
+                source = open_iceberg_directory(root).scan().to_arrow_batch_reader()
+                return cursor.adbc_ingest(
+                    table_name=table,
+                    data=stream_reader(schema, conform_batches(source, schema, f"Iceberg table {root.name}")),
+                    mode="append",
+                )
             batches = (
                 batch
                 for path in file_paths
@@ -422,11 +420,13 @@ class HardchargerAdapter(PlatformAdapter):
                 "WHERE catalog_name = current_database() AND schema_name = ?",
                 parameters=(self.schema,),
             ):
+                self._check_pending_load()
                 self._rows(connection=connection, sql=f"CREATE SCHEMA IF NOT EXISTS {_quoted(name=self.schema)}")
         if not self._existing_db_decided:
             self._existing_db_decided = True
             self.handle_existing_database(**connection_config)
             if self.force_recreate:
+                self._check_pending_load()
                 self._drop_benchmark_tables()
         connection = self._connect(schema=self.schema)
         self.log_operation_complete(
@@ -523,16 +523,17 @@ class HardchargerAdapter(PlatformAdapter):
         ((rows,),) = self._rows(connection=connection, sql=f"SELECT count(*) FROM {_quoted(name=table)}")
         return int(rows)
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return exact_local_sources(
+            tables, platform="hardcharger", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"}
+        )
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         start = mono_time()
         source = resolve_external_data_source(benchmark, Path(data_dir), platform_name="hardcharger", adapter=self)
-        table_sources = exact_local_sources(
-            source.tables if source else {},
-            platform="hardcharger",
-            formats=FILE_FORMATS | TABLE_FOLDER_FORMATS | {"ducklake"},
-        )
+        table_sources = self._select_external_sources(benchmark, source.tables if source else {})
         if not table_sources:
             raise RuntimeError(f"No external source files found under {data_dir}")
         order = (

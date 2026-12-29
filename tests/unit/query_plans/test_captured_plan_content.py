@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.clickhouse import ClickHouseQueryPlanParser
 from benchbox.core.query_plans.parsers.databend import DatabendQueryPlanParser
 from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
@@ -96,6 +97,27 @@ def test_printed_step_details_are_stored(engine, condition, predicate, group_key
     assert [aggregate] in _values(engine, "base", "aggregation_functions")
     assert [{"expr": sort_expr, "direction": "ASC"}] in _values(engine, "base", "sort_keys")
     assert 5 in _values(engine, "base", "limit_count")
+
+
+def test_clickhouse_projection_actions_are_distinct_from_an_omitted_action_list():
+    parser = ClickHouseQueryPlanParser()
+    text = "Expression (Project names)\n  ReadFromMergeTree (default.orders)"
+    actions = "Actions: INPUT : 0 -> __table1.amount UInt32 : 0\nPositions: 0\n"
+    detailed = parser.parse_explain_output("1", text.replace("  Read", actions + "  Read"))
+    saved = QueryPlanDAG.from_dict(detailed.to_dict())
+    assert compare_query_plans(detailed, saved).plans_identical
+    bare = parser.parse_explain_output("1", text)
+    for left, right in ((saved, bare), (bare, saved)):
+        result = compare_query_plans(left, right)
+        assert not result.comparable and not result.plans_identical
+
+
+def test_clickhouse_action_plans_stay_comparable_after_reload():
+    plan = _parse("clickhouse", "base")
+    restored = QueryPlanDAG.from_dict(plan.to_dict())
+    assert compare_query_plans(plan, restored).plans_identical
+    changed = compare_query_plans(restored, _parse("clickhouse", "filter"))
+    assert changed.comparable and not changed.plans_identical
 
 
 def test_every_clickhouse_tpch_plan_has_a_scan():
@@ -219,6 +241,63 @@ def test_clickhouse_literals_are_stored_without_type_suffixes():
     assert any("greater(__table1.o_totalprice, 100)" in text for text in filters)
     literal_free = {_parse("clickhouse", shape).normalized_fingerprint for shape in ("base", "filter")}
     assert len(literal_free) == 1
+
+
+def test_spark_truncated_filters_prevent_false_matches_after_reload():
+    parser = SparkQueryPlanParser()
+    scan = "PhotonProject [id#5]\n+- PhotonScan parquet db.orders[id#5] DataFilters: [{}], Format: parquet"
+    filtered = parser.parse_explain_output("1", scan.format("isnotnull(id#5..."))
+    saved = QueryPlanDAG.from_dict(filtered.to_dict())
+    assert saved.logical_root.children[0].filter_expressions == ["..."]
+    changed = parser.parse_explain_output("1", scan.format("(id#5 > 10..."))
+    unfiltered = parser.parse_explain_output("1", scan.format(""))
+    for left, right in ((changed, saved), (saved, unfiltered), (unfiltered, saved)):
+        comparison = compare_query_plans(left, right)
+        assert not comparison.comparable and not comparison.plans_identical
+        assert "truncated scan filters" in comparison.summary
+    assert compare_query_plans(unfiltered, unfiltered).plans_identical
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        "PhotonProject [k#1, ... 2 more fields]",
+        "PhotonGroupingAgg(keys=[k#1, ... 1 more field], functions=[sum(v#2)])",
+        "PhotonAgg(keys=[], functions=[sum(v#2), ... 4 more fields])",
+        "Project [concat(a#1, b#2, ... 5 more fields) AS label#3]",
+        "Filter k#1 INSET 1, 2, ... 376 more fields",
+        "Filter (k#1 INSET 1, 2, ... 376 more fields AND v#2 > 3)",
+        "Filter k#1 INSET ... 2 more fields",
+    ],
+)
+def test_shortened_spark_field_lists_cannot_establish_equality(step):
+    parser = SparkQueryPlanParser()
+    plan = parser.parse_explain_output("1", f"PhotonResultStage\n+- {step}")
+    saved = QueryPlanDAG.from_dict(plan.to_dict())
+    comparison = compare_query_plans(plan, saved)
+    assert not comparison.comparable and not comparison.plans_identical
+    assert "spark.sql.debug.maxToStringFields" in comparison.summary
+
+
+def test_photon_global_aggregate_keeps_its_function():
+    parser = SparkQueryPlanParser()
+    text = "PhotonAgg(keys=[], functions=[sum(v#2)])\n+- PhotonScan parquet db.t[v#2]"
+    total = parser.parse_explain_output("1", text)
+    mean = parser.parse_explain_output("1", text.replace("sum", "avg"))
+    assert total.logical_root.operator_type == LogicalOperatorType.AGGREGATE
+    assert total.logical_root.aggregation_functions == ["sum(v)"]
+    assert total.plan_fingerprint != mean.plan_fingerprint
+    comparison = compare_query_plans(total, mean)
+    assert comparison.comparable and not comparison.plans_identical
+
+
+def test_spark_plan_from_released_v2_cannot_match_v3_after_reload():
+    plan = _parse("spark", "base")
+    stored = plan.to_dict()
+    stored["fingerprint_version"] = 2
+    legacy = QueryPlanDAG.from_dict(stored)
+    result = compare_query_plans(legacy, plan)
+    assert not result.comparable and "version 2 vs 3" in result.summary
 
 
 def test_spark_truncated_scan_metadata_does_not_depend_on_column_ids():

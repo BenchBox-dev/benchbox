@@ -165,6 +165,7 @@ class AppliedStatement:
     mechanism: str | None = None
     table: str | None = None
     error: str | None = None
+    live_readback: dict[str, int] | None = None
 
     @property
     def is_tuning(self) -> bool:

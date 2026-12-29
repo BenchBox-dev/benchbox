@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Removed four undocumented, unused names from benchbox.core.query_plans: analyze_plan, detect_antipatterns, PlanInsight and PlanAnalysisResult."
+    }
+  ]
+}

@@ -222,10 +222,10 @@ class TestExecuteAndClose:
         assert adapter._session_id == 5
 
     def test_configure_ssb_and_unknown(self, adapter):
-        adapter.configure_for_benchmark("ssb")
+        adapter.configure_for_benchmark(None, "ssb")
         assert adapter._benchmark_type == "ssb"
         assert adapter._spark_config
-        adapter.configure_for_benchmark("weird-bench")
+        adapter.configure_for_benchmark(None, "weird-bench")
         assert adapter._benchmark_type == "weird-bench"
         assert adapter._spark_config
 

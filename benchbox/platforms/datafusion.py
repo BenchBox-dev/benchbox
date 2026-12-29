@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -55,7 +55,7 @@ from benchbox.utils.file_format import (
     get_data_extension,
     has_trailing_delimiter,
 )
-from benchbox.utils.iceberg_layout import open_static_iceberg_table, resolve_iceberg_metadata_file
+from benchbox.utils.iceberg_layout import open_iceberg_directory
 
 logger = logging.getLogger(__name__)
 
@@ -196,6 +196,7 @@ class DataFusionConnectionCompat:
 
 
 class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
+    stores_load_layout = False
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
@@ -752,9 +753,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             return table_stats, 0.0, None
 
         if self.table_mode == "external":
-            data_source.tables = exact_local_sources(
-                data_source.tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS
-            )
+            data_source.tables = self._select_external_sources(benchmark, data_source.tables)
 
         table_stats = {}
         per_table_timings = {}
@@ -830,6 +829,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         )
 
         return table_stats, total_duration, per_table_timings
+
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[Path]]:
+        return exact_local_sources(tables, platform="datafusion", formats=FILE_FORMATS | TABLE_FOLDER_FORMATS)
 
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
@@ -1127,13 +1129,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
     def _load_table_iceberg(self, connection: Any, table_name: str, table_path: Path) -> int:
         self.log_very_verbose(f"Loading Iceberg table for {table_name}: {table_path}")
-        try:
-            table = open_static_iceberg_table(resolve_iceberg_metadata_file(table_path))
-        except ImportError as e:
-            raise RuntimeError(
-                "Iceberg support requires the 'pyiceberg' package. "
-                "Install it with: uv add pyiceberg --optional table-formats"
-            ) from e
+        table = open_iceberg_directory(table_path)
         return self._register_arrow_table(connection, table_name, table.scan().to_arrow())
 
     def _register_arrow_table(self, connection: Any, table_name: str, arrow_table: Any) -> int:

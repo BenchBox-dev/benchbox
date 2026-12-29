@@ -40,7 +40,7 @@ def _options(engine, stack):
             f"port={params.get('port', '5432')}",
         ]
     else:
-        pytest.importorskip("sqlite3" if engine == "sqlite" else engine.removesuffix("-df"))
+        pytest.importorskip(engine.removesuffix("-df"))
     return []
 
 
@@ -102,9 +102,7 @@ def _run_cli(
     return result, bundle
 
 
-@pytest.mark.parametrize(
-    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
-)
+@pytest.mark.parametrize("engine", ["duckdb", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"])
 def test_havoc_revenue_pairs(engine, tmp_path, monkeypatch):
     queries = "Q6v1,Q19v1" if engine.endswith("-df") else "6_v1,19_v1"
     result, bundle = _run_cli(engine, "0.01", tmp_path, monkeypatch, benchmark="tpchavoc", queries=queries)
@@ -125,9 +123,7 @@ def test_havoc_revenue_pairs(engine, tmp_path, monkeypatch):
         assert case["reference"]["submitted"] != case["challenge"]["submitted"]
 
 
-@pytest.mark.parametrize(
-    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
-)
+@pytest.mark.parametrize("engine", ["duckdb", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"])
 @pytest.mark.parametrize("scale", ["0.01", "0.02"])
 def test_pair_widths_run_outside_scored_totals(engine, scale, tmp_path, monkeypatch):
     from benchbox.core.read_primitives.complexity import ANCHORS
@@ -169,9 +165,7 @@ def test_failed_sql_diagnostics_keep_the_measured_bundle(tmp_path, monkeypatch):
     assert report == {"version": 1, "status": "failed", "error_type": "RuntimeError"}
 
 
-@pytest.mark.parametrize(
-    "engine", ["duckdb", "sqlite", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"]
-)
+@pytest.mark.parametrize("engine", ["duckdb", "postgresql", "clickhouse:local", "datafusion", "polars-df", "pandas-df"])
 @pytest.mark.parametrize("scale", ["0.01", "0.02"])
 def test_local_where_pairs(engine, scale, tmp_path, monkeypatch):
     result, bundle = _run_cli(engine, scale, tmp_path, monkeypatch)

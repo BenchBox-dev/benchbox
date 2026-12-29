@@ -351,7 +351,7 @@ def test_greybeam_query_only_missing_database_never_writes(snowflake_dependencie
         patch.object(adapter, "load_data") as load,
         pytest.raises(ConfigurationError, match="replica"),
     ):
-        adapter.run_benchmark(Mock(), test_execution_type="power", options={"requested_phases": ["power"]})
+        adapter.run_benchmark(Mock(spec=[]), test_execution_type="power", options={"requested_phases": ["power"]})
     admin.assert_not_called()
     schema.assert_not_called()
     load.assert_not_called()

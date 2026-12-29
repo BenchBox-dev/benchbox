@@ -5,7 +5,7 @@ import os
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
+from functools import cache, partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -27,13 +27,59 @@ class RunRefusedError(RuntimeError):
     pass
 
 
-def require_vector_search_route(platform: str, mode: str | None = None) -> VectorSearchAdmission:
+def require_vector_search_route(
+    platform: str, mode: str | None = None, *, table_mode: str | None = None
+) -> VectorSearchAdmission:
     from benchbox.sql_compat.rules.benchmark_gate.vector_search_gate import vector_search_admission
 
-    admission = vector_search_admission(platform, mode)
+    admission = vector_search_admission(platform, mode, table_mode=table_mode)
     if not admission.executable:
         raise RunRefusedError(f"vector_search is unavailable on {admission.platform}: {admission.reason}")
     return admission
+
+
+_DECIMAL_TYPE = re.compile(r"\b(?:DECIMAL|NUMERIC|MONEY|NUMBER)\b", re.I)
+
+
+def _schema_declares_decimals(schema: Any) -> bool:
+    from benchbox.core.dataframe.schema_utils import column_sql_type, iter_schema_columns
+
+    if isinstance(schema, str):
+        return bool(_DECIMAL_TYPE.search(schema))
+    tables = schema.values() if isinstance(schema, Mapping) else schema
+    return any(
+        _DECIMAL_TYPE.match(column_sql_type(column)) for table in tables for column in iter_schema_columns(table)
+    )
+
+
+@cache
+def _registered_decimal_schema(key: str) -> bool:
+    from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark_ids
+
+    benchmark_id = next((name for name in list_benchmark_ids() if normalize_tpc_benchmark_id(name) == key), None)
+    if benchmark_id is None:
+        return False
+    if benchmark_id == "tpcdi":
+        from benchbox.core.tpcdi.schema import TABLES
+
+        return _schema_declares_decimals(TABLES)
+    return _schema_declares_decimals(get_benchmark_class(benchmark_id)(output_dir=Path.cwd()).get_schema())
+
+
+def decimal_refusal(platform: str | None, benchmark: Any) -> str | None:
+    selector = str(platform or "").lower().removesuffix("-df")
+    if selector not in {"sqlite", "sqlite3", "cudf"}:
+        return None
+    if callable(getattr(benchmark, "get_schema", None)):
+        declares = _schema_declares_decimals(benchmark.get_schema())
+    else:
+        declares = _registered_decimal_schema(normalize_tpc_benchmark_id(benchmark))
+    if not declares:
+        return None
+    reason = (
+        "SQLite has no exact decimal type" if selector != "cudf" else "cuDF has no verified exact decimal arithmetic"
+    )
+    return f"{reason} for DECIMAL columns. Use DuckDB instead (--platform duckdb)."
 
 
 def refuse_unsupported_run(
@@ -44,17 +90,19 @@ def refuse_unsupported_run(
     iterations: int | None = None,
     official: bool = False,
     mode: str | None = None,
+    table_mode: str | None = None,
 ) -> None:
     key = normalize_tpc_benchmark_id(benchmark_id)
     if key == "vectorsearch" and platform:
-        require_vector_search_route(platform, mode)
-    if key != "tpcdi":
-        return
-    from benchbox.core.tpcdi.run_gate import tpcdi_refusal
+        require_vector_search_route(platform, mode, table_mode=table_mode)
+    message = None
+    if key == "tpcdi":
+        from benchbox.core.tpcdi.run_gate import tpcdi_refusal
 
-    message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
-    if message is not None:
-        raise RunRefusedError(message)
+        message = tpcdi_refusal(platform=platform, phases=phases, iterations=iterations, official=official, mode=mode)
+    reason = decimal_refusal(platform, benchmark_id) or message
+    if reason:
+        raise RunRefusedError(reason)
 
 
 _INEXACT_DECIMAL_DATAFRAMES = {"polars": "Polars", "pandas": "Pandas"}
@@ -109,16 +157,28 @@ def refuse_unsupported_pgvector_input(
 
 
 def _declares_decimals(benchmark: Any) -> bool:
-    return re.search(r"\b(DECIMAL|NUMERIC)\b", repr(benchmark.get_schema())) is not None
+    return _schema_declares_decimals(benchmark.get_schema())
 
 
 def _organization_requested(benchmark: Any) -> bool:
-    from benchbox.utils.native_datagen import data_organization_in_effect
+    from benchbox.core.data_organization.config import DataOrganizationConfig
+    from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV, native_organization_configs
 
-    return any(
-        data_organization_in_effect(target) or getattr(target, "__dict__", {}).get("_data_organization") is not None
-        for target in (benchmark, getattr(benchmark, "_impl", benchmark))
-    )
+    def ordered(config: Any) -> bool:
+        if isinstance(config, dict):
+            config = DataOrganizationConfig.from_dict(config)
+        return config is not None and config.has_sorting
+
+    for target in (benchmark, getattr(benchmark, "_impl", None)):
+        if ordered(getattr(target, "__dict__", {}).get("_data_organization")):
+            return True
+        if any(ordered(config) for config in native_organization_configs(target)):
+            return True
+    if payload := os.getenv(DATA_ORGANIZATION_ENV):
+        import json
+
+        return ordered(json.loads(payload))
+    return False
 
 
 def _holds_decimal_parquet(data_paths: Iterable[object]) -> bool:
@@ -491,6 +551,7 @@ def execute_run(
         platform=getattr(database_config, "type", None),
         phases=phases_to_run,
         mode=getattr(database_config, "execution_mode", None),
+        table_mode=(config.options or {}).get("table_mode"),
     )
     run = partial(
         _execute_run,
@@ -731,6 +792,7 @@ def map_phases_to_execution_type(phases: list[str]) -> str:
 
 __all__ = [
     "RunRefusedError",
+    "decimal_refusal",
     "refuse_unsupported_run",
     "refuse_organized_parquet",
     "refuse_unsupported_pgvector_input",
