@@ -50206,17 +50206,12 @@
       "title": "Audit function-local imports in the files mirrored to published-results"
     },
     "mocker-compose-up-wait-ignores-healthcheck-20261205": {
-      "claim": {
-        "expires_at": "2026-12-30T21:02:16Z",
-        "generation": "80b320f859a743e588837ae2d235dbb1",
-        "renewals": 0,
-        "worker": "reconcile-550d9e4a9f4e4397a64da31ffa494a4b"
-      },
+      "claim": null,
       "needs": [
         "mocker-upgrade-retire-local-workarounds-20261225"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Local mocker compose bring-up reports OK before the stack is healthy"
     },
     "mocker-doris-singlestore-stacks-start-20261107": {

@@ -7,6 +7,7 @@
     "Compose bring-up under mocker waits for service healthchecks before reporting OK.",
     "Unit tests cover the wait and the timeout; a live Presto bring-up answers its first query."
   ],
+  "closing_note": "BenchBox #5577 merged (4caa953eb4). When mocker compose starts a stack, make uat-bring-up and UAT runs now run each service's healthcheck until it passes or the existing start timeout ends. They share the polling loop of the mocker launch path; Docker still waits by itself. Timeouts and engine limits are unchanged.\nTests cover a check that fails and then passes, the timeout, a failed compose up, Docker, dry run, and a bring-up that must not print OK.\nLive on mocker 0.9.10: Presto and Trino answered their first query right after bring-up. ClickHouse, PostgreSQL, TimescaleDB, CedarDB, QuestDB, InfluxDB, Databend and StarRocks also passed their healthchecks and shut down cleanly.\nNot covered: make test-docker-up-<platform> still relies on compose up --wait alone.",
   "context": "2026-12-25: still open; the compose path is unchanged. Velox no longer uses it on mocker: PR #5333 moved Velox to mocker_launch.py, which polls healthchecks. The Mac still has mocker 0.7.2 and upstream is at 0.9.10. mocker-upgrade-retire-local-workarounds-20261225 tests --wait on the new version. If the owner approves that upgrade soon, do it first, because this change may then be unnecessary.\n\n2026-12-26: the owner approved the mocker upgrade. Do mocker-upgrade-retire-local-workarounds-20261225 first. If compose up --wait honors healthchecks on the new version, record that here and close without a code change.\n\n2026-12-29: added the mocker upgrade as a dependency. The 2026-12-26 note already said to do it first, but this item was still listed as ready. The upgrade is on hold, so nothing has been tested on a newer version yet.\n\n2026-12-29: tested on mocker 0.9.10 with Apple container 1.1.0; the fault remains. `compose up -d --wait` returned 0 after 0-1 s for a service whose healthcheck passes only after 20 s, and also for one that never becomes healthy (with --wait-timeout 25). The upgrade does not remove the need for this change.",
   "description": "## Problem\nmocker 0.7.2 `compose up -d --wait` returns before compose healthchecks pass. scripts/uat-bring-up/uat_bring_up.py then reports `UAT bring-up OK` from a TCP probe alone: on 2026-12-05 Trino reported OK seconds before its coordinator exited, and Presto reported OK while its first query failed with SERVER_STARTING_UP. Every cell that follows such a bring-up fails for a reason unrelated to the benchmark. tests/uat/mocker_launch.py already polls healthchecks for its own launch path (doris, lakesail, singlestore); the compose path used by Trino, Presto and ClickHouse does not.\n\n## Change\nWhen the resolved CLI is mocker, make compose bring-up (uat_bring_up and the UAT orchestrator) poll each service healthcheck (for example `mocker compose exec <service> <healthcheck>`) until it passes or the existing start timeout ends, reusing the mocker_launch polling.\n\n## Decision gate\nNone; do not change start timeouts or engine limits.\n\n## Verification rubric\nPass: unit tests show compose bring-up under mocker waits for a failing-then-passing healthcheck and fails after the timeout; a live local Presto bring-up answers its first query. Fail: a longer timeout instead of a health wait.\n\n## Guardrails\nLinked worktree; heavy work via make heavy-run; no test skips; no agent attribution; close out with make pr-open, exact-head benchbox-review SHIP, make pr-arm.",
   "links": [
@@ -70,6 +71,15 @@
       "client": "reconcile",
       "op": "update",
       "op_id": "cd6aa372c55d4e528fca65481cd6bcd8",
+      "session_id": "88fe1a6f97534474a16ce1cca63d6d6a"
+    },
+    {
+      "actor": "reconcile-550d9e4a9f4e4397a64da31ffa494a4b",
+      "at": "2026-12-29T22:23:58Z",
+      "client": "reconcile",
+      "generation": "80b320f859a743e588837ae2d235dbb1",
+      "op": "finish",
+      "op_id": "80fde39ded1649d3adee0cbd74f52124",
       "session_id": "88fe1a6f97534474a16ce1cca63d6d6a"
     }
   ]
