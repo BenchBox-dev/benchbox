@@ -70625,7 +70625,8 @@
     "tpcdi-review-d-performance-20261226": {
       "claim": null,
       "needs": [
-        "tpcdi-review-b-evidence-20261226"
+        "tpcdi-review-b-evidence-20261226",
+        "tpcdi-review-c-simplify-20261226"
       ],
       "priority": "medium",
       "status": "open",
