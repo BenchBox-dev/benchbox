@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "DataFusionAdapter.execute_query implements distinct, genuine rows-mode receipt (materializing Python rows inside the measured receipt interval) while retaining Arrow as the default fetch_mode.",
+    "Rows-versus-Arrow parity tests verify both independent fetch implementations and identical returned values/digests across TPC-H queries rather than testing two identical ArrowRows paths.",
+    "Timing evidence and changelog documentation record the rows-mode semantics cleanly without invalidating existing default Arrow-mode DataFusion measurements."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: benchbox/platforms/datafusion.py:1428-1437 returns lazy ArrowRows in both fetch_mode=rows and fetch_mode=arrow, and base/arrow_result.py:48-60 charges lazy Arrow-to-Python conversion to ConversionClock; tests/unit/platforms/test_arrow_fetch_native_drivers_medium.py:22-49 compares results from identical ArrowRows paths rather than independent fetch modes.",
+  "description": "Implement genuine rows-mode receipt in DataFusionAdapter distinct from the default Arrow path, backed by independent rows-versus-Arrow parity and timing evidence.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:58:48Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000013",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}

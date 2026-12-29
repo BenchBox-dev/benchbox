@@ -42538,6 +42538,13 @@
       "status": "open",
       "title": "Record DataFrame skip summaries outside query rows to preserve timing_method 2 and success counts"
     },
+    "execution-datafusion-fetch-representation-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Implement distinct DataFusion rows-mode receipt with independent rows-versus-Arrow parity tests"
+    },
     "execution-engine-default-override-cancels-saved-engine-20261014": {
       "claim": null,
       "needs": [],
