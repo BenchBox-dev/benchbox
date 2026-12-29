@@ -4,7 +4,7 @@
     "Exercise Google direct, reseller, Dataproc; direct vs Azure Databricks; Snowflake and Snowpark Connect; AWS Athena, Redshift, EMR and Glue. Include negative controls for Fabric/Synapse, SingleStore competitive-use consent, Firebolt monitoring restrictions, Onehouse, Starburst, InfluxDB, Tiger Data and Databend Cloud; review remaining managed routes, do not silently approve them.",
     "Store rule provenance: clause, applicable service/tier and route, URL, read date, unresolved issues and owner. Review before each minor release, terms change and first unsettled submission. Missing or conflicting rights go to the owner, not an inferred email."
   ],
-  "blocked_reason": "2026-12-27: owner requested the tracker plan only; policy decisions and implementation approval are outstanding.",
+  "blocked_reason": "Owner decision 6 on vendor-publication-decisions-20261227 (2026-12-29) leaves managed services without a review unchecked, so this item has no approved work. The owner decides whether to drop it.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve default refusal for unreviewed managed routes and an explicit route selector? An unknown route is not proof a standard direct contract applies.",
   "description": "Extend the platform manifest and standalone validator with the approved service classifications. A single product name does not identify a contract. Separate local/self-managed, reviewed managed route and held/unreviewed. Do not add a runtime dependency or second inconsistent registry. Require positive evidence before relaxing D5. Keep previously published historical handling stable until the migration is proven.",
   "links": [
@@ -31,6 +31,14 @@
       "op": "update",
       "op_id": "549f134c8bcd4faab08948e374bbbb5b",
       "session_id": "6fe0a120caa549a79fd95a337149a005"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T16:20:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "98cd7eb338634ce78c77b317c15ebf15",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
 }
