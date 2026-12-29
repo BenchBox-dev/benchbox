@@ -5,7 +5,7 @@
     "A withdrawn bundle still fails closed when re-added, and a digest mismatch fails results-data",
     "Data PRs no longer need a ledger re-cut step; SEED_CORPUS_SPEC and contributor docs are updated"
   ],
-  "blocked_reason": "Inventory-only derivation fails the lossless replay gate. Keep the seed pending a decision on preserving source-pinned acceptance and withdrawal evidence.",
+  "blocked_reason": "Owner retained the seed pending a separate lossless design. Require parity for accepted source bytes, overlays, reviewed exceptions and withdrawals before cutover.",
   "context": "2026-12-26 review: this item survives and absorbs retire-publication-ledger-seed-20261223. Carry over its gates: list every reader including benchbox-site, keep withdrawal and digest refusal, stop if a result must be left out on purpose. Measured: 684 entries, 18 legacy overlay. scripts/site_inputs.py requires the file. Start after the release fixes.\n\nAt e03d26d4c9 the 684 paths agree, but six #5440 LakeSail digests differ from accepted source 60b88df6a3. The 18 overlays are #5381 additions. At 52ea6c7a2f, #5179 deliberately kept withdrawn Polars 3d7d3e84 as published_only while inventory omitted it. Nonpublic benchmarks are filtered. Generator/materializer, make/tests.mk, seed workflow, trusted intake ancestry/recut, review routing, corpus bijection and site_inputs require preserved evidence. Site next 5bc9aa8e checks the attestation, not seed bytes. Decide whether to keep the current seed or authorize an alternative preserving source-pinned replay and explicit exceptions. No recut or deletion.",
   "decisions": [
     {
@@ -73,6 +73,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b9ee6c2ebd831358a6c4a50cf6474249",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T01:36:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e1b7fa88ada52e7ebb4deb14858b6073",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
