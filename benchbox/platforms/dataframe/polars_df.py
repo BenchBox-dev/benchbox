@@ -336,7 +336,7 @@ class PolarsDataFrameAdapter(ExpressionFamilyAdapter[PolarsDF, PolarsLazyDF, Pol
 
         if column_names:
             scan_kwargs["new_columns"] = column_names
-        overrides: dict[str, Any] = dict.fromkeys(decimal_columns, pl.String)
+        overrides: dict[str, Any] = dict.fromkeys([*decimal_columns, *(string_columns or [])], pl.String)
         for name, normalized_type in (temporal_columns or {}).items():
             overrides[name] = pl.Date if normalized_type == "date32" else pl.Datetime("us")
         if overrides:

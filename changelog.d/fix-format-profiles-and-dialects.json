@@ -9,7 +9,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of CSV and TBL files stay lazy, honor the configured null marker, keep leading zeros and empty strings in string columns, and read DECIMAL(p,s) columns as exact decimals."
+      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of CSV and TBL files stay lazy, honor the configured null marker, keep leading zeros and empty strings in string columns, and read DECIMAL(p,s) columns as exact decimals. Polars DataFrame loads of these files keep leading zeros in string columns too."
     },
     {
       "category": "fixed",

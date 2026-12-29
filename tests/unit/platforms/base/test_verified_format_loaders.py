@@ -196,3 +196,16 @@ def test_datafusion_text_reads_stay_lazy_and_keep_values(tmp_path, name):
     assert table.column("note").to_pylist() == ["", "x", ""]
     assert table.schema.field("amount").type == pa.decimal128(16, 2)
     assert table.column("amount").to_pylist() == [Decimal("12345678901234.56"), None, Decimal("0.10")]
+
+
+def test_polars_keeps_leading_zeros_in_declared_text(tmp_path):
+    pytest.importorskip("polars")
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    path = tmp_path / "address.csv"
+    path.write_text("1,00501\n2,30059\n", encoding="utf-8")
+    adapter = PolarsDataFrameAdapter()
+
+    frame = adapter.read_csv(path, has_header=False, column_names=["id", "zip"], string_columns=["zip"])
+
+    assert adapter.collect(frame).to_dict(as_series=False) == {"id": [1, 2], "zip": ["00501", "30059"]}

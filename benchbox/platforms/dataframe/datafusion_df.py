@@ -320,15 +320,22 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
 
         declared_names = list(column_names or [])
         names = declared_names[: len(inferred)] + inferred.names[len(declared_names) :]
-        text = self.session_ctx.read_csv(uri, schema=pa.schema([(name, pa.string()) for name in names]), **options)
-
         strings = set(string_columns or [])
         declared_types = column_types or {}
+        targets = [
+            pa.string() if name in strings or pa.types.is_null(field.type) else declared_types.get(name, field.type)
+            for name, field in zip(names, inferred)
+        ]
+        read_as_text = [bool(null_marker) or pa.types.is_decimal(target) for target in targets]
+        schema = pa.schema(
+            [(name, pa.string() if text else target) for name, target, text in zip(names, targets, read_as_text)]
+        )
+        source = self.session_ctx.read_csv(uri, schema=schema, **options)
+
         preserve_empty_strings = dialect_preserves_empty_strings(null_marker)
         columns = []
-        for name, field in zip(names[: len(declared_names) or None], inferred):
+        for name, target, text in zip(names[: len(declared_names) or None], targets, read_as_text):
             value = col(name)
-            target = pa.string() if name in strings else declared_types.get(name, field.type)
             if preserve_empty_strings and name in strings:
                 value = f.coalesce(value, lit(""))
             if null_marker:
@@ -337,10 +344,10 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
                 accepted = f.regexp_like(value, lit(decimal_text_pattern(target.scale)))
                 refused = f.concat(lit("invalid decimal: "), value)
                 value = f.when(~accepted, refused).otherwise(value)
-            if not (pa.types.is_null(target) or pa.types.is_string(target)):
+            if text and not pa.types.is_string(target):
                 value = value.cast(target)
             columns.append(value.alias(name))
-        return text.select(*columns)
+        return source.select(*columns)
 
     def read_parquet(self, path: Path) -> DataFusionLazyDF:
         return self.session_ctx.read_parquet(path.absolute().as_uri(), file_extension="")
