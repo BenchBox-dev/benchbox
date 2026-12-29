@@ -16,6 +16,15 @@
       "op": "create",
       "op_id": "7fc43dcf6fb54496b62f3dcc1d8ce959",
       "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T01:49:55Z",
+      "client": "omp-coding-agent",
+      "generation": "aaec4024541e4e01a99f1a86a14e882f",
+      "op": "take",
+      "op_id": "51034095a996eabea300afc976ce08d7",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
 }
