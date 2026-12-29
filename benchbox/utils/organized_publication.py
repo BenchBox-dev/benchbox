@@ -1017,7 +1017,7 @@ def publish_staged_tables(
     return {table: tuple(output_dir / name for name in targets) for table, targets in plan.items()}
 
 
-def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool:
+def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool, creating: bool = False) -> bool:
     if os.name == "nt":
         from _winapi import CloseHandle, CreateFile
 
@@ -1034,14 +1034,15 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
         delete_on_close = 0x04000000
         with ExitStack() as acquired:
             try:
-                if exclusive:
+                if exclusive or creating:
                     guard = folder.with_name(f".benchbox-writer-{info.st_ino}.lock")
                     writer = CreateFile(str(guard), delete_access, 0, 0, create_new, delete_on_close, 0)
                     acquired.callback(CloseHandle, writer)
+                sharing = share_read_write if creating else share_read
                 handle = CreateFile(
                     str(folder),
                     add_file if exclusive else list_directory,
-                    share_read_write | share_delete if exclusive else share_read,
+                    share_read_write | share_delete if exclusive else sharing,
                     0,
                     open_existing,
                     backup_semantics,
@@ -1091,7 +1092,7 @@ class GenerationLeases:
             raise DatagenBackendError(f"Refusing a linked table folder: {folder}")
         locks = self._locks if _is_generation_name(relative.as_posix()) else self._converted
         try:
-            if _lock_generation(locks, folder, exclusive=False):
+            if _lock_generation(locks, folder, exclusive=False, creating=creating):
                 if _interrupted(folder):
                     self.close()
                     raise DatagenBackendError(f"Interrupted conversion in {folder}. Retry conversion before loading.")
