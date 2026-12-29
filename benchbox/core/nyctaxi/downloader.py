@@ -125,9 +125,12 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         return sidecar.with_suffix(".pending.json")
 
     @staticmethod
-    def _file_identity(path: Path) -> list[int]:
+    def _file_identity(path: Path, *, across_rename: bool = False) -> list[int]:
         stat = path.stat()
-        return [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+        identity = [stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns]
+        if not across_rename:
+            identity.append(stat.st_ctime_ns)
+        return identity
 
     def _read_pending_download(self, output_path: Path) -> dict[str, Any]:
         pending = self._read_receipt(output_path, self._pending_download_path(output_path))
@@ -156,7 +159,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             "output_sha256": digest,
             "previous_sha256": previous,
             "previous_identity": self._file_identity(output_path) if previous else None,
-            "incoming_identity": self._file_identity(staged),
+            "incoming_identity": self._file_identity(staged, across_rename=True),
             "replacement_pending": True,
         }
         publish_json(self._pending_download_path(output_path), pending)
@@ -210,7 +213,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
                 previous := pending.get("previous_sha256"), str
             ):
                 digests.add(previous)
-            if identity == pending["incoming_identity"]:
+            if identity[:-1] == pending["incoming_identity"]:
                 digests.add(pending["output_sha256"])
         elif receipt.get("replacement_pending") is True:
             if self._file_identity(output_path) == receipt.get("previous_identity"):

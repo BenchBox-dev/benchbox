@@ -4,15 +4,19 @@
 
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
 from benchbox.utils.iceberg_layout import (
     is_iceberg_directory,
     local_iceberg_location,
+    open_iceberg_directory,
     read_iceberg_current_files,
     relocate_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.open_table_files import live_table_files
 from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
@@ -148,6 +152,50 @@ def test_relocate_refuses_live_delete_files(content, tmp_path):
         relocate_iceberg_table(table_dir, "s3://bucket/prefix", tmp_path / "staging")
 
     assert not (tmp_path / "staging").exists()
+
+
+def test_live_iceberg_scan_requires_local_manifest_list(tmp_path):
+    original, data_file = write_open_table(tmp_path / "original", "iceberg", rows=[[1, 2]])
+    copied = tmp_path / "copied"
+    shutil.copytree(original, copied)
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    copied_data = copied / data_file.relative_to(original)
+    pq.write_table(pa.table({"id": pa.array([3, 4], type=pa.int64())}), copied_data)
+
+    assert data_file in {path for path, _ in live_table_files(original, "iceberg", require_local_scan=True)}
+    assert copied_data in {path for path, _ in live_table_files(copied, "iceberg")}
+    assert open_iceberg_directory(copied).scan().to_arrow().column("id").to_pylist() == [1, 2]
+    with pytest.raises(ValueError, match="outside its verified graph"):
+        live_table_files(copied, "iceberg", require_local_scan=True)
+
+
+def test_live_iceberg_scan_rejects_mismatched_data(tmp_path):
+    table_dir, data_file = write_open_table(tmp_path / "orders", "iceberg", rows=[[1, 2]])
+    _, other_data = write_open_table(tmp_path / "other", "iceberg", rows=[[3, 4]])
+    from pyiceberg.io.pyarrow import PyArrowFileIO
+    from pyiceberg.manifest import write_manifest
+
+    current = read_iceberg_current_files(table_dir)
+    [(relative, manifest, entries)] = current.manifests
+    with write_manifest(
+        current.metadata.format_version,
+        current.metadata.specs()[manifest.partition_spec_id],
+        current.metadata.schema(),
+        PyArrowFileIO().new_output(str(table_dir / relative)),
+        current.snapshot.snapshot_id,
+        "null",
+    ) as writer:
+        for entry in entries:
+            entry.data_file[1] = local_iceberg_location(other_data)
+            writer.add(entry)
+
+    assert data_file.is_file()
+    assert open_iceberg_directory(table_dir).scan().to_arrow().column("id").to_pylist() == [3, 4]
+    with pytest.raises(ValueError, match="data file it does not contain"):
+        live_table_files(table_dir, "iceberg", require_local_scan=True)
 
 
 def test_relocate_rejects_non_table(tmp_path):

@@ -48,7 +48,9 @@ TABLE_RESET = re.compile(
     + r")(?:\s+(?:CASCADE|PURGE|RESTRICT)|\s+WHERE\s+.*)?",
     re.IGNORECASE,
 )
-UNLISTED_OBJECTS = re.compile(r"FROM (pg_class c|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE)
+UNLISTED_OBJECTS = re.compile(
+    r"FROM (pg_class c|pg_catalog\.pg_proc p|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE
+)
 TABLE_CREATE = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:\w+\s+){0,3}?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(" + QUALIFIED_NAME + ")",
     re.IGNORECASE,
