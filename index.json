@@ -75772,10 +75772,15 @@
       "title": "Gate vendor-supplied bundles: reject non-maintainer vendor/ additions on published-results"
     },
     "vendor-publication-decisions-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T17:44:37Z",
+        "generation": "5a5bc03e7c444cc58a566461f70f9240",
+        "renewals": 0,
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Decide which benchmark disclosures BenchBox requires and who may publish"
     },
     "vendor-publication-disclosure-20261227": {
