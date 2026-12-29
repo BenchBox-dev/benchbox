@@ -14,7 +14,8 @@
     "0.5.0 is published and its hash is recorded here.",
     "Plain, sorted and partitioned synthetic NYC Taxi data hold decimal(10,2) in all 26 columns, from the published wheel (tests on real files).",
     "The refusal and its changelog entry are gone.",
-    "The full hosted run on the published wheel meets every approved limit, apart from misses decision 2 allows; the run and each miss are recorded here."
+    "The full hosted run on the published wheel meets every approved limit, apart from misses decision 2 allows; the run and each miss are recorded here.",
+    "The adoption pull request is merged with required CI and hosted review, and TPC-DI identities are confirmed."
   ],
   "context": "Owner decision of 2026-12-28 is on exact-money-nyctaxi-20261227. This is a 0.6.1 gate. Tell the release session and PARQ before the version bump, because both use the generator pin.\n\nMerged BenchBox-dev/benchbox-datagen#126 at 7457ee06ce3054cb2a15f5b45396cb3b7ada2ebf after independent SHIP, hosted SHIP 52316297618, required Rust/Python/MSRV/licensing checks and TPC-DI goldens. The reviewed tree 3d54b1c63400e11b6cc098bfee06d52c092dda0f and squash tree match. Text bytes matched in 392 cases, 26 decimal(10,2) fields across three tables. Verified remote v0.5.0 resolves to this commit without #125.\n\nPyPI publication confirmed: run 52322722155 job 161833752387 passed on v0.5.0; PyPI version endpoint lists eight wheels plus sdist, not yanked.\n\nIndependent tiny installed 0.5.0 macOS arm64 PyPI wheel verification: sha256 de55abe07d13626d71a90e1df836fd910f933a674311c53a488e34f36800510f matched PyPI, all four installed package payload files match wheel. SF 1e-7, seed 42, one thread, PyArrow 27.0.0. Plain, descending-key and Hive-partitioned Parquet each matched text parsed directly as Decimal on 3465 keys from 5 tables and 25,000 monetary values (75,000 comparisons, no null amounts in sample), all 26 fields decimal(10,2), order and partition membership verified. This is a library proof, not BenchBox adoption or hosted performance evidence.\n\nPre-adoption 0254354d7f02ddf9a754721c8ecd7efd3920fb3c (0.4.11), base 3cf238258082ae32139e88a0a35cc309d71cd8ce and adoption ecbdda189d875e2ba5134719c82ffa4225ede0ee have identical rejected pre-release TPC-DI DF digests: Dask 701b18d9, DataFusion 72ae9eab, Polars a8548192, PySpark c06dc6f3. No new hash accepted here. Review gate passes. Release gate belongs on the final combined #5506 with fresh SF3 and the release owner. The lock, registry and 54 targeted file checks passed.\n\n52356855682 floor passed parity/structure for 0.5.0: TPC-H SF1/10 and TPC-DS SF0.009/0.05/0.25/0.5/10. Replayed 44 of 44 main checks against pinned BenchBox limits (the raw generator reports 5 narrower upstream targets not used for adoption). All 3 option groups passed.\n\nBenchBox consumer 31a04ffec7 is in preflight; it retains the verified floor receipt from 52356855682. 0.5.0 published-wheel money and layout checks passed on the combined consumer with the forthcoming #5506 changes (67 passed including sorted and partitioned data). Only #5506 removes its temporary refusal. The full 44/44 budget and 3 option-group results are from 52355459922; do not dispatch another budget run.\n\nDecision 3 controls: adopt 0.5.0 before #5506; the measured wheel is not #125. Partition labels use two decimals. #5506 owns the refusal removal, final combined value checks and release-owner TPC-DI gate.\n\n#5548 merged 5b969b46b7 from c047fd2c1b. Locks match PyPI 0.5.0; five artifact digests, 75k comparisons, 44/44 budgets, OBT SF0.1 checksum and 465 counts passed. Polars Q9-Q11 fixed by owner decision.",
   "decisions": [
@@ -489,6 +490,14 @@
       "generation": "728ad6d2fb7f4ceb8a3de4e737699817",
       "op": "take",
       "op_id": "a6b959ea6f834802b2ae60abae983991",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T17:06:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "125b49e7bb344c028cd31f9b88d1372d",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
