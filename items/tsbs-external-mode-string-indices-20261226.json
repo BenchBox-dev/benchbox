@@ -3,6 +3,7 @@
     "TSBS DevOps runs in external mode on DuckDB with correct row counts.",
     "A test covers every benchmark schema shape."
   ],
+  "closing_note": "Delivered by PR 5424 (012d339c7427387e6dc69670f82c816800784bb9). External column names are now read through the shared schema reader. tests/unit/platforms/test_external_column_names.py checks every benchmark schema shape and that TSBS DevOps external views load every row on DuckDB.",
   "description": "## Problem\nTSBS DevOps with --table-mode external stopped every time on DuckDB with 'string indices must be integers' (seen on develop 0fdb0f5cdc, 2026-12-26). The likely place is get_benchmark_column_names in benchbox/platforms/base/external_scan.py; not confirmed.\n\n## Change\nReproduce at a small scale, find the cause, and read the benchmark's schema through the existing shared reader.\n\n## Decision gates\n- Check which other benchmarks return the same schema shape before choosing the fix.\n- If it does not reproduce, record that and close.\n\n## Verification rubric\nPass: a real DuckDB external run of TSBS DevOps loads the right row counts, and every benchmark that supports external mode still resolves its columns.\nFail: the error is caught and hidden, or columns are guessed.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -20,6 +21,15 @@
       "generation": "13cf8ac70d674cdaa1fa91fc8af764c2",
       "op": "take",
       "op_id": "3564d81f66c54e1c94dfc3ed53ff7a1d",
+      "session_id": "530143375e664a0e9991575826c51bd9"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-29T13:55:37Z",
+      "client": "omp-coding-agent",
+      "generation": "13cf8ac70d674cdaa1fa91fc8af764c2",
+      "op": "finish",
+      "op_id": "5856a1727bf0407c94c2e262c1b9bdee",
       "session_id": "530143375e664a0e9991575826c51bd9"
     }
   ]
