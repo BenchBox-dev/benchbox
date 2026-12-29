@@ -160,6 +160,7 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
     triggers = _triggers(workflow)
     assert {
         "benchbox/core/query_plans/parsers/clickhouse.py",
+        "tests/integration/_live_plan_shapes.py",
         "tests/integration/test_plan_capture_synthetic_parsers_live.py",
     } <= set(triggers["pull_request"]["paths"])
     plan_step = _plan_capture_step(workflow, "clickhouse")
@@ -169,6 +170,9 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
     embedded = _plan_capture_step(workflow, "chdb")
     assert embedded["env"]["CHDB_LIVE"] == "1"
     assert "-n 0" in embedded["run"]
+    steps = workflow["jobs"]["clickhouse"]["steps"]
+    startup = next(step for step in steps if "docker/clickhouse/docker-compose.yml up" in step.get("run", ""))
+    assert steps.index(embedded) < steps.index(startup) < steps.index(plan_step)
 
 
 @pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES.keys() - {"chdb"}))
@@ -505,6 +509,10 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ({"tests/integration/platforms/test_gizmosql_tpch_live.py": "x\n"}, {"gizmosql"}),
         (
             {"tests/integration/platforms/open_table_parity.py": "x\n"},
+            {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
+        ),
+        (
+            {"tests/integration/_live_plan_shapes.py": "x\n"},
             {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
         ),
         ({"pyproject.toml": PYPROJECT.replace("chdb>=4.5.0", "chdb>=4.6.0")}, {"clickhouse"}),
