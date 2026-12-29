@@ -32512,7 +32512,7 @@
         "exact-money-everywhere-20261227"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Keep money exact when ClickHouse multiplies it by a fractional literal"
     },
     "clickhouse-h2odb-percentile-override": {
