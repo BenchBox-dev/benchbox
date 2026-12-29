@@ -27452,15 +27452,10 @@
       "title": "Judge benchbox-datagen 0.4.11 against one table of approved limits"
     },
     "adopt-benchbox-datagen-0-4-12-20261228": {
-      "claim": {
-        "expires_at": "2026-12-30T03:12:21Z",
-        "generation": "1be26b005a67478a9eaab994e27757b7",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "open",
       "title": "Release benchbox-datagen 0.5.0 with decimal NYC Taxi money and adopt it in 0.6.1"
     },
     "adopt-locked-todo-db-runtime-for-secondary-consumers": {
