@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "ClickHouseWorkloadMixin.execute_query honors dry_run_mode by capturing prepared statements without executing them against chDB or ClickHouse server.",
+    "AthenaSparkAdapter propagates calculation result-retrieval and S3 fetch failures as FAILED query results instead of returning empty SUCCESS rows.",
+    "BigQuery, ClickHouse, and Databend SQL rewrites preserve string literals unchanged (including backticked text, CAST/INTERVAL text, and arrayJoin(GENERATE_SERIES(...)) inside string literals)."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Verified at origin/develop e03d26d4c9e8: clickhouse/workload.py:758-860 has no dry_run_mode branch (executes SELECT 41+1 -> (42,) under direct dry-run); aws/athena_spark_adapter.py:387-415,451-466 swallows AccessDenied and S3 NoSuchKey into status=SUCCESS rows_returned=0; bigquery.py:530-562,1805-1813, clickhouse/statements.py:29-31,109, and databend/adapter.py:53,584 corrupt matching patterns inside SQL string literals.",
+  "description": "Fix ClickHouse direct dry-run execution, Athena Spark swallowed result-retrieval errors, and SQL string-literal corruption in BigQuery, ClickHouse, and Databend rewrites.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:58:20Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000008",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}

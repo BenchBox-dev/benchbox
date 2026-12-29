@@ -42517,6 +42517,13 @@
       "status": "open",
       "title": "Fix Athena, Snowpark Connect, and Fabric Warehouse execute_query result and signature contracts"
     },
+    "execution-adapter-safety-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix ClickHouse direct dry-run, Athena Spark error swallowing, and adapter SQL literal corruption"
+    },
     "execution-comparison-integrity-20261228": {
       "claim": null,
       "needs": [],
