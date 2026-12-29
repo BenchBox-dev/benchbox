@@ -3,17 +3,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
+from benchbox.core.dataframe.schema_utils import extract_schema_columns, get_benchmark_schema_columns
 from benchbox.platforms.base.data_loading import (
     DUCKDB_NO_NULL_CONVERSION_SENTINEL,
     NO_BENCHMARK,
     DataSource,
     DataSourceResolver,
     escape_sql_string_literal,
-    is_table_format_dir,
-    normalize_table_paths,
     resolve_csv_dialect,
 )
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys
 from benchbox.utils.iceberg_layout import resolve_iceberg_metadata_file
 
@@ -37,29 +36,6 @@ def is_ducklake_dir(path: Path) -> bool:
     return (path / "metadata.ducklake").exists()
 
 
-def external_table_sources_from_data_source(
-    source: Any, *, platform_label: str, allow_ducklake: bool = False
-) -> dict[str, list[Path]]:
-    if source is None:
-        return {}
-
-    table_sources: dict[str, list[Path]] = {}
-    for table_name, raw_paths in source.tables.items():
-        paths = normalize_table_paths(raw_paths)
-        if not paths:
-            raise ValueError(f"{platform_label} external table {table_name!r} has no source paths")
-        for path in paths:
-            if not path.exists():
-                raise FileNotFoundError(f"{platform_label} external table {table_name!r} is missing source {path}")
-            if len(paths) > 1 and is_table_format_dir(path):
-                raise ValueError(f"{platform_label} external table {table_name!r} requires a single table root: {path}")
-            if not allow_ducklake and is_ducklake_dir(path):
-                raise ValueError(f"{platform_label} external table {table_name!r} cannot scan DuckLake table {path}")
-        table_sources[table_name] = paths
-
-    return table_sources
-
-
 def delta_scan_expression(source_paths: list[Path]) -> str | None:
     if len(source_paths) != 1 or not source_paths[0].is_dir() or not (source_paths[0] / "_delta_log").is_dir():
         return None
@@ -74,20 +50,19 @@ def iceberg_scan_expression(source_paths: list[Path]) -> str | None:
 
 
 def parquet_scan_expression(source_paths: list[Path]) -> str | None:
+    from benchbox.utils.file_format import detect_data_format
+
     parquet_paths: list[Path] = []
     for path in source_paths:
         if path.is_dir():
             parquet_paths.extend(sorted(path.glob("*.parquet")))
-        elif path.suffix.lower() == ".parquet":
+        elif detect_data_format(path) == "parquet":
             parquet_paths.append(path)
     if not parquet_paths:
         return None
 
-    escaped = [escape_sql_string_literal(str(p)) for p in parquet_paths]
-    if len(escaped) == 1:
-        return f"read_parquet('{escaped[0]}', hive_partitioning=false)"
-    path_array = "[" + ", ".join(f"'{p}'" for p in escaped) + "]"
-    return f"read_parquet({path_array}, hive_partitioning=false)"
+    source = duckdb_path_literal(parquet_paths[0]) if len(parquet_paths) == 1 else duckdb_path_list(parquet_paths)
+    return f"read_parquet({source}, hive_partitioning=false)"
 
 
 def text_scan(
@@ -124,7 +99,9 @@ def text_scan(
 
 
 def _hive_scan_expression(source_paths: list[Path], table_name: str | None, benchmark: Any | None) -> str | None:
-    if not all(path.suffix == ".parquet" for path in source_paths) or not hive_partition_keys(source_paths[0]):
+    from benchbox.utils.file_format import detect_data_format
+
+    if detect_data_format(source_paths[0]) != "parquet" or not hive_partition_keys(source_paths[0]):
         return None
     schemas = {name.casefold(): columns for name, columns in get_benchmark_schema_columns(benchmark).items()}
     columns = {column["name"]: column["type"] for column in schemas.get((table_name or "").casefold(), [])}
@@ -197,11 +174,7 @@ def build_csv_scan_expression(
         benchmark if benchmark is not None else NO_BENCHMARK,
     )
     delimiter = dialect.delimiter
-    escaped_paths = [escape_sql_string_literal(str(p)) for p in text_paths]
-    if len(escaped_paths) == 1:
-        path_expr = f"'{escaped_paths[0]}'"
-    else:
-        path_expr = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+    path_expr = duckdb_csv_source(text_paths)
 
     csv_params = [
         f"delim='{escape_sql_string_literal(delimiter)}'",
@@ -230,18 +203,10 @@ def build_csv_scan_expression(
 
 
 def get_benchmark_column_names(benchmark: Any, table_name: str) -> list[str] | None:
-    schema: dict | None = None
-    if hasattr(benchmark, "_impl") and hasattr(benchmark._impl, "get_schema"):
-        raw = benchmark._impl.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if schema is None and hasattr(benchmark, "get_schema"):
-        raw = benchmark.get_schema()
-        if isinstance(raw, dict):
-            schema = raw
-    if not schema:
-        return None
-    table_def = schema.get(table_name)
-    if not table_def or "columns" not in table_def:
-        return None
-    return [col["name"] for col in table_def["columns"]]
+    for source in (getattr(benchmark, "_impl", None), benchmark):
+        if hasattr(source, "get_schema"):
+            schema = extract_schema_columns(source.get_schema())
+            if schema:
+                columns = schema.get(table_name.lower())
+                return [column["name"] for column in columns] if columns else None
+    return None

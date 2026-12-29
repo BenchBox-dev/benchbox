@@ -94,7 +94,7 @@ def test_handle_existing_database_fails_closed_on_force_recreate():
     adapter = _Adapter()
     adapter.force_recreate = True
 
-    with pytest.raises(RuntimeError, match="InfluxDB does not support --force-recreate") as excinfo:
+    with pytest.raises(RuntimeError, match="InfluxDB does not support --force datagen") as excinfo:
         adapter.handle_existing_database()
 
     assert "manually" in str(excinfo.value).lower()

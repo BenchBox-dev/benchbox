@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -151,6 +152,34 @@ class TestPySparkDataFrameAdapter:
 
         adapter.close()
 
+    def test_typed_timestamps_sent_to_a_remote_master_keep_their_wall_clock(self, monkeypatch):
+        pa = pytest.importorskip("pyarrow")
+        table = pa.table(
+            {"at": pa.array([datetime(2017, 3, 12, 2, 30), None, datetime(2017, 11, 5, 1, 30)], pa.timestamp("us"))}
+        )
+        try:
+            with monkeypatch.context() as environment:
+                environment.setenv("TZ", "Asia/Kolkata")
+                time.tzset()
+                with PySparkDataFrameAdapter(
+                    master="local[2]", app_name="BenchBox-Tests", driver_memory="1g", shuffle_partitions=2
+                ) as adapter:
+                    monkeypatch.setattr(adapter, "_runs_in_local_mode", lambda: False)
+                    conf = adapter.spark.conf
+                    previous = conf.get("spark.sql.session.timeZone")
+                    conf.set("spark.sql.session.timeZone", "America/New_York")
+                    try:
+                        ctx = adapter.create_context()
+                        frame = ctx.from_arrow(table)
+
+                        texts = [row[0] for row in frame.native.selectExpr("cast(at as string)").collect()]
+                        assert sorted(texts, key=str) == ["2017-03-12 02:30:00", "2017-11-05 01:30:00", None]
+                        assert ctx.to_arrow(frame).equals(table)
+                    finally:
+                        conf.set("spark.sql.session.timeZone", previous)
+        finally:
+            time.tzset()
+
     def test_arrow_tables_are_read_from_disk_and_keep_their_values(self):
         pa = pytest.importorskip("pyarrow")
         table = pa.table(
@@ -190,12 +219,12 @@ class TestPySparkDataFrameAdapterConfigAndLifecycle:
             verbose=False,
         )
 
-        assert adapter._master == "local[6]"
+        assert adapter._master == "local[2]"
         assert adapter._shuffle_partitions == 6
         assert adapter._driver_memory == "3GB"
 
         summary = adapter.get_tuning_summary()
-        assert summary["master"] == "local[6]"
+        assert summary["master"] == "local[2]"
         assert summary["driver_memory"] == "3GB"
         assert summary["shuffle_partitions"] == 6
 

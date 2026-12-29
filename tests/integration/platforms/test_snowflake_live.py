@@ -8,6 +8,9 @@ import os
 import pytest
 
 from benchbox import TPCH
+from benchbox.platforms.snowflake import SnowflakeAdapter
+
+from .common import connect_managing_database, create_one_row_table, fetch_rows
 
 pytestmark = [
     pytest.mark.integration,
@@ -274,3 +277,40 @@ class TestLiveSnowflakeQueryPlanCapture:
             assert result["plan_capture_time_ms"] is not None
         finally:
             adapter.close_connection(connection)
+
+
+class TestLiveSnowflakeForcedRecreate:
+    def test_forced_run_resets_only_the_benchmarks_tables(
+        self,
+        snowflake_credentials,
+        live_snowflake_adapter,
+        unique_test_schema,
+        cleanup_test_schema,
+    ):
+        schema = f"{unique_test_schema}_recreate".upper()
+        credentials = {**snowflake_credentials, "schema": schema}
+        qualified = f"{credentials['database']}.{schema}"
+
+        def adapter(**options):
+            built = SnowflakeAdapter(**credentials, force_recreate=True, **options)
+            assert built.schema.upper() == schema != snowflake_credentials["schema"].upper()
+            assert built.database == credentials["database"]
+            return built
+
+        forced = adapter()
+        cleanup_test_schema(live_snowflake_adapter, qualified)
+        connection = forced._create_admin_connection()
+        try:
+            fetch_rows(connection, f"CREATE SCHEMA {qualified}")
+            create_one_row_table(connection, f"{qualified}.payroll")
+
+            for run in (forced, adapter(drop_unrelated_tables=True)):
+                create_one_row_table(connection, f"{qualified}.lineitem")
+
+                connect_managing_database(run)
+
+                tables = {row[1].upper() for row in fetch_rows(connection, f"SHOW TABLES IN SCHEMA {qualified}")}
+                assert tables == {"PAYROLL"}
+                assert fetch_rows(connection, f"SELECT id FROM {qualified}.payroll") == [(1,)]
+        finally:
+            connection.close()

@@ -8,6 +8,7 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import cache
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ APP_SECRETS = MINT_SECRETS | {"SQLGLOT_DELIVERY_APP_ID"}
 NODE_PROBE_TIMEOUT_SECONDS = 60
 
 
+@cache
 def load() -> dict[str, Any]:
     return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
 
@@ -161,6 +163,9 @@ def completed(name: str, event: str, branch: str, conclusion: str = "success", o
         ("workflow_run", completed("Trunk", "push", "develop", owner="someone")),
         ("workflow_run", completed("Trunk", "schedule", "develop")),
         ("workflow_run", completed("Trunk", "push", "chore/sqlglot-30.1")),
+        ("workflow_run", completed("Trunk", "push", "chore/sqlglot-30.1", "failure")),
+        ("workflow_run", completed("review-gate", "push", "develop")),
+        ("workflow_run", completed("review-verdict", "push", "develop")),
         ("workflow_run", completed("CI", "pull_request", "develop")),
         ("workflow_run", completed("CI", "pull_request", "chore/sqlglot-30.1")),
         ("workflow_run", completed("CI", "pull_request", "chore/sqlglot-30.1", "failure")),
@@ -366,7 +371,7 @@ def github_api(case: str) -> Iterator[tuple[str, list[tuple[str, str]]]]:
             return None
 
     httpd = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     thread.start()
     try:
         yield f"http://127.0.0.1:{httpd.server_port}", calls

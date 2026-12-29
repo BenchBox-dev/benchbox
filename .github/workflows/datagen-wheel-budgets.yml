@@ -29,6 +29,7 @@ on:
       - _project/scripts/resolve_datagen_budget_wheel.py
       - _project/scripts/measure_datagen_and_parquet.py
       - scripts/ci_wheel_budget_verdict.py
+      - scripts/datagen_wheel_limits.py
       - pyproject.toml
       - uv.lock
 
@@ -110,7 +111,9 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           path: repo
-          sparse-checkout: scripts/ci_wheel_budget_verdict.py
+          sparse-checkout: |
+            scripts/ci_wheel_budget_verdict.py
+            scripts/datagen_wheel_limits.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check out the tagged library harness

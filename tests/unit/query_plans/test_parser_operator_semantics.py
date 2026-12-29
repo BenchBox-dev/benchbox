@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+import json
+
+import duckdb
+import pytest
+
+from benchbox.core.query_plans.comparison import QueryPlanComparator
+from benchbox.core.query_plans.parsers.bigquery import BigQueryQueryPlanParser
+from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
+from benchbox.core.query_plans.parsers.fabric_warehouse import FabricWarehouseQueryPlanParser
+from benchbox.core.query_plans.parsers.firebolt import FireboltQueryPlanParser
+from benchbox.core.query_plans.parsers.questdb import QuestDBQueryPlanParser
+from benchbox.core.query_plans.parsers.redshift import RedshiftQueryPlanParser
+from benchbox.core.query_plans.parsers.snowflake import SnowflakeQueryPlanParser
+from benchbox.core.results.query_plan_models import JoinType, LogicalOperatorType, QueryPlanDAG
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+def _walk(operator):
+    yield operator
+    for child in operator.children:
+        yield from _walk(child)
+
+
+def _join(plan):
+    return next(op for op in _walk(plan.logical_root) if op.operator_type == LogicalOperatorType.JOIN)
+
+
+def _duckdb_plan(query):
+    connection = duckdb.connect()
+    connection.execute("CREATE TABLE a AS SELECT range AS i, range % 7 AS g FROM range(1000)")
+    connection.execute("CREATE TABLE b AS SELECT * FROM a")
+    raw = connection.execute(f"EXPLAIN (FORMAT JSON) {query}").fetchall()[0][1]
+    return DuckDBQueryPlanParser().parse_explain_output("1", raw)
+
+
+def _snowflake(join, expression):
+    nodes = [
+        {"id": 0, "operation": join, "expressions": [expression]},
+        {"id": 1, "operation": "TableScan", "objects": ["DB.S.ORDERS"], "parentOperators": [0]},
+        {"id": 2, "operation": "TableScan", "objects": ["DB.S.LINEITEM"], "parentOperators": [0]},
+    ]
+    return SnowflakeQueryPlanParser().parse_explain_output("1", json.dumps({"Operations": [nodes]}))
+
+
+def _stage(number, name, steps, inputs=()):
+    return {
+        "name": f"S{number:02d}: {name}",
+        "id": str(number),
+        "inputStages": list(inputs),
+        "steps": [{"kind": kind, "substeps": substeps} for kind, substeps in steps],
+    }
+
+
+def _bigquery(*stages):
+    return BigQueryQueryPlanParser().parse_explain_output("1", json.dumps(stages))
+
+
+def _bigquery_join(kind):
+    return _bigquery(
+        _stage(0, "Input", [("READ", ["$1:l_quantity", "FROM tpch.lineitem"])]),
+        _stage(1, "Input", [("READ", ["$2:o_orderkey", "FROM tpch.orders"])]),
+        _stage(2, "Join", [("READ", ["$1:l_quantity"]), ("JOIN", [f"{kind} ON $1 = $2"])], ["0", "1"]),
+    )
+
+
+def _firebolt(kind):
+    return FireboltQueryPlanParser().parse_explain_output(
+        "1",
+        f"[0] Join [type={kind}] [condition: l_quantity = right_key]\n"
+        " \\_[1] TableScan [table: orders]\n"
+        " \\_[2] TableScan [table: lineitem]\n",
+    )
+
+
+def _fabric(kind):
+    return FabricWarehouseQueryPlanParser().parse_explain_output(
+        "1",
+        f"  |--Hash Match({kind}, HASH:([l].[l_quantity])=([o].[right_key]))\n"
+        "       |--Clustered Index Scan(OBJECT:([db].[dbo].[orders] AS [o]))\n"
+        "       |--Clustered Index Scan(OBJECT:([db].[dbo].[lineitem] AS [l]))\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("plan", "expected"),
+    [
+        (lambda: _snowflake("InnerJoin", "joinKey: (L_QUANTITY = RIGHT_KEY)"), JoinType.INNER),
+        (lambda: _snowflake("LeftOuterJoin", "joinKey: (L_QUANTITY = K)"), JoinType.LEFT),
+        (lambda: _snowflake("CartesianJoin", "L_QUANTITY"), JoinType.CROSS),
+        (lambda: _bigquery_join("INNER HASH JOIN EACH WITH ALL"), JoinType.INNER),
+        (lambda: _bigquery_join("LEFT OUTER HASH JOIN EACH WITH EACH"), JoinType.LEFT),
+        (lambda: _firebolt("inner"), JoinType.INNER),
+        (lambda: _firebolt("left"), JoinType.LEFT),
+        (lambda: _fabric("Inner Join"), JoinType.INNER),
+        (lambda: _fabric("Left Semi Join"), JoinType.SEMI),
+        (lambda: _fabric("Left Anti Semi Join"), JoinType.ANTI),
+    ],
+)
+def test_join_type_comes_from_the_declared_join_not_from_column_names(plan, expected):
+    assert _join(plan()).join_type == expected
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("Async Filter workers: 1 filter: 0.05<l_discount", LogicalOperatorType.FILTER),
+        ("Filter filter: l_discount>0.05", LogicalOperatorType.FILTER),
+        ("Async Group By workers: 1", LogicalOperatorType.AGGREGATE),
+        ("Count", LogicalOperatorType.AGGREGATE),
+    ],
+)
+def test_questdb_operator_is_not_guessed_from_filter_text(line, expected):
+    plan = QuestDBQueryPlanParser().parse_explain_output("1", f"{line}\n    Frame forward scan on: lineitem\n")
+
+    assert plan.logical_root.operator_type == expected
+
+
+@pytest.mark.parametrize(
+    ("operator", "expected"),
+    [
+        ("Hash Join", JoinType.INNER),
+        ("Hash Left Join", JoinType.LEFT),
+        ("Hash Right Join", JoinType.RIGHT),
+        ("Merge Left Join", JoinType.LEFT),
+        ("Hash Full Join", JoinType.FULL),
+        ("Hash IN Join", JoinType.SEMI),
+        ("Hash NOT IN Join", JoinType.ANTI),
+    ],
+)
+def test_redshift_joins_keep_their_type(operator, expected):
+    cost = "(cost=1.00..2.00 rows=1 width=4)"
+    plan = RedshiftQueryPlanParser().parse_explain_output(
+        "1",
+        f"XN {operator} DS_DIST_NONE  {cost}\n"
+        f"  ->  XN Seq Scan on orders  {cost}\n"
+        f"  ->  XN Hash  {cost}\n"
+        f"        ->  XN Seq Scan on lineitem  {cost}\n",
+    )
+
+    assert plan.logical_root.operator_type == LogicalOperatorType.JOIN
+    assert plan.logical_root.join_type == expected
+
+
+def test_redshift_sort_merge_is_not_a_join():
+    cost = "(cost=1.00..2.00 rows=1 width=4)"
+    plan = RedshiftQueryPlanParser().parse_explain_output(
+        "1", f"XN Merge  {cost}\n  Merge Key: o_orderkey\n  ->  XN Seq Scan on orders  {cost}\n"
+    )
+
+    assert plan.logical_root.operator_type == LogicalOperatorType.SORT
+
+
+def test_bigquery_stage_keeps_every_operation_it_runs():
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["FROM tpch.orders"]), ("WRITE", ["TO __stage00_output"])]),
+        _stage(
+            1,
+            "Join+",
+            [
+                ("READ", ["FROM __stage00_output"]),
+                ("READ", ["FROM tpch.lineitem"]),
+                ("JOIN", ["INNER HASH JOIN EACH WITH ALL ON $1 = $2"]),
+                ("AGGREGATE", ["GROUP BY $1"]),
+                ("COMPUTE", ["$3 := divide($4, $5)"]),
+                ("WRITE", ["TO __stage01_output"]),
+            ],
+            ["0"],
+        ),
+    )
+
+    project = plan.logical_root
+    aggregate = project.children[0]
+    join = aggregate.children[0]
+    assert project.operator_type == LogicalOperatorType.PROJECT
+    assert aggregate.operator_type == LogicalOperatorType.AGGREGATE
+    assert (join.operator_type, join.join_type) == (LogicalOperatorType.JOIN, JoinType.INNER)
+    assert [(child.operator_type, child.table_name) for child in join.children] == [
+        (LogicalOperatorType.SCAN, "tpch.orders"),
+        (LogicalOperatorType.SCAN, "tpch.lineitem"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "kind", "expected"),
+    [
+        ("Output", "AGGREGATE", LogicalOperatorType.AGGREGATE),
+        ("Output", "SORT", LogicalOperatorType.SORT),
+        ("Input", "JOIN", LogicalOperatorType.JOIN),
+        ("Output", "WRITE", LogicalOperatorType.PROJECT),
+    ],
+)
+def test_bigquery_stage_name_does_not_hide_its_operation(name, kind, expected):
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["FROM tpch.orders"])]),
+        _stage(1, name, [("READ", ["FROM __stage00_output"]), (kind, ["$1"])], ["0"]),
+    )
+
+    assert plan.logical_root.operator_type == expected
+    assert [child.table_name for child in plan.logical_root.children] == ["tpch.orders"]
+
+
+def _shape(operator):
+    name = operator.table_name or operator.operator_type.value
+    return (name, *map(_shape, operator.children)) if operator.children else name
+
+
+_READS = [("READ", [f"${n}:key", f"FROM {table}"]) for n, table in ((1, "a"), (2, "b"), (3, "c"))]
+
+
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        (
+            [*_READS[:2], ("COMPUTE", ["$9 := f($2)"]), ("JOIN", ["INNER HASH JOIN ON $1 = $9"])],
+            ("Join", "a", ("Project", "b")),
+        ),
+        (
+            [*_READS[:2], ("FILTER", ["greater($1, 5)"]), ("JOIN", ["INNER HASH JOIN ON $1 = $2"])],
+            ("Join", ("Filter", "a"), "b"),
+        ),
+        (
+            [*_READS, ("JOIN", ["CROSS EACH WITH EACH"]), ("JOIN", ["CROSS EACH WITH EACH"])],
+            ("Join", ("Join", "a", "b"), "c"),
+        ),
+        (
+            [*_READS, ("JOIN", ["INNER HASH JOIN ON $2 = $3"]), ("JOIN", ["INNER HASH JOIN ON $1 = $2"])],
+            ("Join", "a", ("Join", "b", "c")),
+        ),
+    ],
+)
+def test_bigquery_steps_attach_to_the_inputs_they_use(steps, expected):
+    assert _shape(_bigquery(_stage(0, "Join+", steps)).logical_root) == expected
+
+
+def test_bigquery_stage_inputs_keep_the_order_they_are_read_in():
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["$1:key", "FROM b"]), ("WRITE", ["$1", "TO __stage00_output"])]),
+        _stage(
+            1,
+            "Join+",
+            [
+                ("READ", ["$2:key", "FROM a"]),
+                ("READ", ["$1", "FROM __stage00_output"]),
+                ("FILTER", ["greater($1, 5)"]),
+                ("JOIN", ["LEFT OUTER HASH JOIN ON $2 = $1"]),
+            ],
+            ["0"],
+        ),
+    )
+
+    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", "b"))
+
+
+def test_bigquery_reading_a_stage_output_is_not_a_table_scan():
+    plan = _bigquery(
+        _stage(0, "Input", [("READ", ["FROM tpch.orders"])]),
+        _stage(1, "Coalesce", [("READ", ["FROM __stage00_output"])], ["0"]),
+    )
+
+    scans = [op.table_name for op in _walk(plan.logical_root) if op.operator_type == LogicalOperatorType.SCAN]
+    assert scans == ["tpch.orders"]
+
+
+def test_duckdb_cross_join_survives_reload_and_comparison():
+    plan = _duckdb_plan("SELECT * FROM a, b")
+    join = _join(plan)
+    reloaded = QueryPlanDAG.from_dict(json.loads(json.dumps(plan.to_dict())))
+
+    assert join.join_type == JoinType.CROSS
+    assert [child.table_name.rsplit(".")[-1] for child in join.children] == ["a", "b"]
+    assert _join(reloaded).join_type == JoinType.CROSS
+    assert reloaded.compute_plan_fingerprint() == plan.plan_fingerprint
+    assert QueryPlanComparator().compare_plans(plan, reloaded).similarity.overall_similarity == 1.0
+
+
+@pytest.mark.parametrize(
+    ("query", "conditions"),
+    [
+        ("SELECT * FROM a JOIN b ON a.i = b.i AND a.g < b.g", ["i = i", "g < g"]),
+        ("SELECT * FROM a LEFT JOIN b ON a.i * b.i > 5 OR a.g = b.g", ["((g = g) OR ((i * i) > 5))"]),
+    ],
+)
+def test_duckdb_join_conditions_are_plain_expressions(query, conditions):
+    assert _join(_duckdb_plan(query)).join_conditions == conditions
+
+
+def test_duckdb_filter_is_a_plain_expression():
+    plan = _duckdb_plan("SELECT g, count(*) FROM a GROUP BY g HAVING count(*) > 3")
+
+    filters = [
+        op.filter_expressions for op in _walk(plan.logical_root) if op.operator_type == LogicalOperatorType.FILTER
+    ]
+    assert filters == [["(count_star() > 3)"]]

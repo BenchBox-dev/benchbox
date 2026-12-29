@@ -62,11 +62,11 @@ class _FirstTPCDSQueryFails:
     def __getattr__(self, name: str) -> Any:
         return getattr(self._benchmark, name)
 
-    def translate_query_text(self, query: str, source_dialect: str, target_dialect: str) -> str:
+    def translate_query_text(self, query: str, source_dialect: str, target_dialect: str, *, query_id: int) -> str:
         self._translations += 1
         if self._translations == 1:
             return _FAILING_SQL
-        return self._benchmark.translate_query_text(query, source_dialect, target_dialect)
+        return self._benchmark.translate_query_text(query, source_dialect, target_dialect, query_id=query_id)
 
 
 def _throughput_run_config(num_streams: int = _NUM_STREAMS) -> dict[str, Any]:

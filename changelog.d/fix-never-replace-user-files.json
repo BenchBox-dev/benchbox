@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Data generation and format conversion no longer overwrite or delete files that BenchBox did not write. A run now stops and names such a file. This covers Parquet and Vortex conversion, native text and Parquet output, TPC-DS OBT, Data Vault, and the Write and Transaction Primitives."
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BenchBox no longer writes over a dataset whose `_datagen_manifest.json` is missing, because it cannot tell who wrote the files. Move the files away or use an empty folder."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Two runs that write to the same dataset folder now wait for each other instead of mixing their files."
+    }
+  ]
+}

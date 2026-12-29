@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -20,6 +21,7 @@ class FakeS3:
         self.objects: dict[str, bytes] = {}
         self.writes = 0
         self.etags: dict[str, str] = {}
+        self.undeletable: set[str] = set()
 
     def put(self, key: str, body: bytes) -> None:
         self.writes += 1
@@ -47,9 +49,10 @@ class FakeS3:
         return [{"Contents": contents}]
 
     def delete_objects(self, Bucket: str, Delete: dict) -> dict:
-        for item in Delete["Objects"]:
-            del self.objects[item["Key"]]
-        return {}
+        keys = {item["Key"] for item in Delete["Objects"]}
+        for key in keys - self.undeletable:
+            del self.objects[key]
+        return {"Errors": [{"Key": key, "Code": "AccessDenied"} for key in sorted(keys & self.undeletable)]}
 
 
 class FakeAthena:
@@ -58,6 +61,9 @@ class FakeAthena:
         self.locations: dict[str, str] = {}
         self.statements: list[str] = []
         self.result = 0
+        self.rows_found: list[tuple[str, ...]] = []
+        self.data_manifest_location: str | None = None
+        self.added_during_ctas: str | None = None
 
     def location(self, table: str) -> str:
         folder = "tpch_staging" if table.endswith("_staging") else "tpch"
@@ -69,14 +75,31 @@ class FakeAthena:
 
     def execute(self, sql: str) -> None:
         self.statements.append(sql)
-        if match := re.search(r"CREATE TABLE (\w+).*external_location = 's3://bucket/([^']+)'.*FROM (\w+)", sql, re.S):
+        if "information_schema.tables" in sql:
+            self.rows_found = [(name, "BASE TABLE") for name in self.locations]
+        elif match := re.fullmatch(r"SHOW CREATE TABLE (\w+)", sql):
+            location = f"s3://bucket/{self.locations[match[1]]}"
+            self.rows_found = [("CREATE EXTERNAL TABLE t (k int)",), (f"LOCATION '{location}'",)]
+        elif match := re.fullmatch(r"DROP TABLE IF EXISTS (\w+)", sql):
+            self.locations.pop(match[1], None)
+        elif match := re.search(
+            r"CREATE TABLE (\w+).*external_location = 's3://bucket/([^']+)'.*FROM (\w+)", sql, re.S
+        ):
             table, prefix, source = match.groups()
             if any(key.startswith(prefix) for key in self.s3.objects):
                 raise RuntimeError("HIVE_PATH_ALREADY_EXISTS")
             self.locations[table] = prefix
-            self.s3.put(f"{prefix}ctas-{self.s3.writes}", b"\n".join(self.rows(source)))
+            written = f"{prefix}ctas-{self.s3.writes}"
+            self.s3.put(written, b"\n".join(self.rows(source)))
+            self.s3.put("results/ctas-manifest.csv", f"s3://bucket/{written}\n".encode())
+            self.data_manifest_location = "s3://bucket/results/ctas-manifest.csv"
+            if self.added_during_ctas:
+                self.s3.put(self.added_during_ctas, b"x\n")
         elif match := re.search(r"SELECT COUNT\(\*\) FROM (\w+)", sql):
             self.result = len(self.rows(match.group(1)))
+
+    def fetchall(self) -> list[tuple[str, ...]]:
+        return self.rows_found
 
     def fetchone(self) -> tuple[int]:
         return (self.result,)
@@ -201,6 +224,78 @@ def test_replaced_table_file_is_not_deleted(modules, tmp_path):
     assert loader.s3.objects[key] == b"rewritten\n"
 
 
+def test_file_added_by_another_writer_during_the_load_is_never_deleted_or_read(modules, tmp_path):
+    loader = Loader(tmp_path, "parquet")
+    foreign = "data/tpch/lineitem/foreign"
+    loader.athena.added_during_ctas = foreign
+    with pytest.raises(RuntimeError, match="Row count mismatch"):
+        loader.load(2)
+    loader.athena.added_during_ctas = None
+
+    with pytest.raises(ConfigurationError, match=r"holds 1 file.*foreign"):
+        loader.load(2)
+    assert loader.s3.objects[foreign] == b"x\n"
+
+    del loader.s3.objects[foreign]
+    assert loader.load(2) == 6
+
+
+@pytest.mark.parametrize("manifest", [None, "s3://bucket/results/gone.csv"])
+def test_without_athenas_file_list_the_next_load_deletes_nothing(modules, tmp_path, manifest):
+    loader = Loader(tmp_path, "parquet")
+    execute = loader.athena.execute
+
+    def execute_without_manifest(sql: str) -> None:
+        execute(sql)
+        loader.athena.data_manifest_location = manifest
+
+    loader.athena.execute = execute_without_manifest
+    assert loader.load(2) == 6
+    before = dict(loader.s3.objects)
+
+    with pytest.raises(ConfigurationError, match="ctas-"):
+        loader.load(2)
+    assert loader.s3.objects == before
+
+
+def test_folder_listing_record_is_not_trusted(modules, tmp_path):
+    loader = Loader(tmp_path, "parquet")
+    loader.load(2)
+    listing = {key: etag for key, etag in loader.s3.etags.items() if key.startswith("data/tpch/lineitem/")}
+    loader.s3.put("data/tpch_loads/lineitem.json", json.dumps(listing).encode())
+    before = dict(loader.s3.objects)
+
+    with pytest.raises(ConfigurationError, match="ctas-"):
+        loader.load(2)
+    assert loader.s3.objects == before
+
+
+def test_failed_delete_stops_the_load_before_the_table_is_written(modules, tmp_path):
+    loader = Loader(tmp_path, "parquet")
+    loader.load(2)
+    loader.s3.undeletable = {key for key in loader.s3.objects if key.startswith("data/tpch/lineitem/")}
+    loader.athena.statements.clear()
+
+    with pytest.raises(RuntimeError, match="AccessDenied"):
+        loader.load(2)
+    assert not any(sql.lstrip().startswith("CREATE TABLE lineitem") for sql in loader.athena.statements)
+
+
+@pytest.mark.parametrize("data_format", ["csv", "parquet"])
+def test_unreadable_row_count_fails_the_load(modules, tmp_path, data_format):
+    loader = Loader(tmp_path, data_format)
+    execute = loader.athena.execute
+
+    def deny_count(sql: str) -> None:
+        if "COUNT(*)" in sql:
+            raise PermissionError("count denied")
+        execute(sql)
+
+    loader.athena.execute = deny_count
+    with pytest.raises(PermissionError, match="count denied"):
+        loader.load(2)
+
+
 @pytest.mark.parametrize("data_format", ["csv", "parquet"])
 def test_row_count_mismatch_fails_the_load(modules, tmp_path, data_format):
     loader = Loader(tmp_path, data_format)
@@ -208,3 +303,15 @@ def test_row_count_mismatch_fails_the_load(modules, tmp_path, data_format):
 
     with pytest.raises(RuntimeError, match="Row count mismatch"):
         loader.load(2)
+
+
+@pytest.mark.parametrize("table", ["lineitem", "lineitem_staging"])
+def test_a_direct_parquet_load_keeps_a_users_table(modules, tmp_path, table):
+    loader = Loader(tmp_path, "parquet")
+    loader.athena.locations[table] = "their/own/folder/"
+
+    with pytest.raises(RuntimeError, match=table):
+        loader.load(1)
+
+    assert loader.athena.locations == {table: "their/own/folder/"}
+    assert not any(statement.startswith("DROP TABLE") for statement in loader.athena.statements)

@@ -132,7 +132,10 @@ class TestTransactionPrimitivesStagingProvenance:
 
         assert bench.is_setup(loaded_tpch_conn) is False
 
-        bench.setup(loaded_tpch_conn, force=False)
+        with pytest.raises(RuntimeError, match="txn_orders"):
+            bench.setup(loaded_tpch_conn, force=False)
+        assert _rows(loaded_tpch_conn, "txn_orders") == 1
+        bench.setup(loaded_tpch_conn, force=True)
         assert _rows(loaded_tpch_conn, "txn_orders") == _rows(loaded_tpch_conn, "orders")
         assert _rows(loaded_tpch_conn, "txn_lineitem") == _rows(loaded_tpch_conn, "lineitem")
         assert bench.is_setup(loaded_tpch_conn) is True
@@ -240,7 +243,10 @@ class TestWritePrimitivesStagingProvenance:
 
         assert bench.is_setup(loaded_tpch_conn) is False
 
-        bench.setup(loaded_tpch_conn, force=False)
+        with pytest.raises(RuntimeError, match="update_ops_orders"):
+            bench.setup(loaded_tpch_conn, force=False)
+        assert _rows(loaded_tpch_conn, "update_ops_orders") == 1
+        bench.setup(loaded_tpch_conn, force=True)
         assert _rows(loaded_tpch_conn, "delete_ops_lineitem") == _rows(loaded_tpch_conn, "lineitem")
         assert bench.is_setup(loaded_tpch_conn) is True
 
@@ -318,6 +324,8 @@ class TestStagingManifestHelpers:
         cursor = MagicMock()
         cursor.fetchone.return_value = (1,)
         connection.execute.side_effect = lambda sql: (seen_sql.append(sql), cursor)[1]
+        digest = bench._staging_source_digest(connection, ["orders", "lineitem", "customer"])
+        cursor.fetchall.return_value = [(digest, "0.01", "1.0", "2026-08-05T00:00:00Z")]
 
         operation = MagicMock()
         operation.requires_setup = True

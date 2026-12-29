@@ -53,7 +53,7 @@ def test_a_manifest_platform_without_a_decision_is_not_evaluated() -> None:
 def test_recorded_dispositions_render_their_detail() -> None:
     assert _row("presto", "sql").disposition == PLANNED
     assert "tpcdi-26-platform-presto-20261120" in _row("presto", "sql").detail
-    family = _row("citus", "sql")
+    family = _row("firebolt", "sql")
     assert family.disposition == FAMILY
     assert "postgresql" in family.detail and "tpcdi-local-family-coverage-20261220" in family.detail
 

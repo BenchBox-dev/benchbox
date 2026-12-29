@@ -186,6 +186,11 @@ class QuantonAdapter(
         }
 
     def create_connection(self, **kwargs: Any) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="Onehouse Quanton",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             if self._client.test_connection():
                 logger.info("Connected to Onehouse Quanton API")
@@ -228,6 +233,9 @@ class QuantonAdapter(
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         file_format = self.requested_table_format or self.table_format_str
         return self._load_staged_tables(benchmark, connection, data_dir, file_format, self.table_format_str)
+
+    def _readable_format_options(self, table_format: str) -> str:
+        return "--table-format delta --platform-option table_format=delta"
 
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
         if file_format != "hudi":

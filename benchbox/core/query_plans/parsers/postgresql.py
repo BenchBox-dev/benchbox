@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.duckdb import DuckDBQueryPlanParser
 from benchbox.core.query_plans.parsers.text import sort_key
 from benchbox.core.results.query_plan_models import (
     JoinType,
@@ -15,6 +16,37 @@ from benchbox.core.results.query_plan_models import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _complete_duckdb_subtree(node: LogicalOperator) -> bool:
+    kind = node.operator_type
+    if not node.physical_operator or node.physical_operator.platform_metadata.get("incomplete_fields"):
+        return False
+    if kind == LogicalOperatorType.SCAN:
+        return bool(node.table_name) and not node.children
+    if kind == LogicalOperatorType.JOIN:
+        if len(node.children) != 2 or not node.join_type or not (node.join_conditions or node.join_type == "cross"):
+            return False
+    elif len(node.children) != 1 or not _has_unary_details(node):
+        return False
+    return all(_complete_duckdb_subtree(child) for child in node.children)
+
+
+def _has_unary_details(node: LogicalOperator) -> bool:
+    match node.operator_type:
+        case LogicalOperatorType.PROJECT:
+            return bool(node.projection_expressions)
+        case LogicalOperatorType.AGGREGATE:
+            return bool(node.group_by_keys or node.aggregation_functions)
+        case LogicalOperatorType.FILTER:
+            return bool(node.filter_expressions)
+        case LogicalOperatorType.SORT:
+            bounded = node.physical_operator is not None and node.physical_operator.operator_type.upper() == "TOP_N"
+            return bool(node.sort_keys) and (not bounded or node.limit_count is not None)
+        case LogicalOperatorType.LIMIT:
+            return node.limit_count is not None
+        case _:
+            return False
 
 
 class PostgreSQLQueryPlanParser(QueryPlanParser):
@@ -152,6 +184,10 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             "rows_removed_by_filter": node.get("Rows Removed by Filter"),
             "sort_method": node.get("Sort Method"),
         }
+        if node_type == "Function Scan":
+            properties["function_name"] = node.get("Function Name")
+        elif node_type == "ModifyTable":
+            properties["operation"] = node.get("Operation")
         properties = {k: v for k, v in properties.items() if v is not None}
 
         physical_op = self._create_physical_operator(
@@ -166,6 +202,22 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             },
         )
 
+        if "Distributed Query" in node:
+            physical_op.properties["nested_plan_omitted"] = True
+            if node.get("Custom Plan Provider") == "Citus Adaptive":
+                physical_op.properties["custom_plan_provider"] = "Citus Adaptive"
+                children.extend(self._citus_children(node["Distributed Query"], physical_op.properties))
+        elif node_type == "Custom Scan" and node.get("Custom Plan Provider") == "DuckDBScan":
+            nested = DuckDBQueryPlanParser().parse_embedded_plan(node.get("DuckDB Execution Plan"), self)
+            physical_op.properties["custom_plan_provider"] = "DuckDBScan"
+            physical_op.properties["nested_plan_omitted"] = nested is None or not _complete_duckdb_subtree(nested)
+            if nested is not None:
+                children.append(nested)
+        elif "DuckDB Execution Plan" in node:
+            physical_op.properties["nested_plan_omitted"] = True
+        elif node_type == "Custom Scan" and children:
+            physical_op.properties["nested_plan_omitted"] = False
+
         operator = self._create_logical_operator(
             operator_type=logical_type,
             children=children,
@@ -176,6 +228,41 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         if node_type == "SetOp":
             operator.operator_type = self._SET_OPERATIONS.get(node.get("Command"), logical_type)
         return operator
+
+    def _citus_children(self, distributed: Any, properties: dict[str, Any]) -> list[LogicalOperator]:
+        children: list[LogicalOperator] = []
+        if not isinstance(distributed, dict):
+            return children
+        subplans = distributed.get("Subplans")
+        if isinstance(subplans, list):
+            for subplan in subplans:
+                if isinstance(subplan, dict):
+                    children.extend(self._worker_plans(subplan.get("PlannedStmt")))
+        job = distributed.get("Job")
+        if not isinstance(job, dict):
+            return children
+        if type(job.get("Task Count")) is int:
+            properties["task_count"] = job["Task Count"]
+        tasks = job.get("Tasks", [])
+        if isinstance(tasks, list):
+            properties["tasks_shown"] = len(tasks)
+            for task in tasks:
+                if isinstance(task, dict):
+                    children.extend(self._worker_plans(task.get("Remote Plan")))
+        return children
+
+    def _worker_plans(self, statements: Any) -> list[LogicalOperator]:
+        plans: list[LogicalOperator] = []
+        if isinstance(statements, list):
+            for item in statements:
+                if isinstance(item, list):
+                    plans.extend(self._worker_plans(item))
+                elif isinstance(item, dict) and isinstance(item.get("Plan"), dict):
+                    try:
+                        plans.append(self._parse_plan_node(item["Plan"]))
+                    except (AttributeError, TypeError, ValueError):
+                        logger.debug("Omitting malformed Citus worker plan")
+        return plans
 
     def _extract_operator_specific_info(
         self, node: dict[str, Any], node_type: str, logical_type: LogicalOperatorType
@@ -194,6 +281,9 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         filters = [value for key in self._FILTER_KEYS if (value := node.get(key))]
         if filters:
             kwargs["filter_expressions"] = filters
+
+        if node_type == "ModifyTable" and node.get("Relation Name"):
+            kwargs["table_name"] = node["Relation Name"]
 
         output = node.get("Output")
         if output:

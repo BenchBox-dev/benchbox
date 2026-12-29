@@ -26,8 +26,10 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def _no_ilp_timestamp_columns(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "_ilp_timestamp_columns", lambda self, table_name, designated: frozenset())
+def _no_ilp_typed_columns(monkeypatch):
+    monkeypatch.setattr(
+        QuestDBAdapter, "_ilp_typed_columns", lambda self, table_name, designated: (frozenset(), frozenset())
+    )
 
 
 @pytest.fixture()
@@ -119,12 +121,14 @@ class TestCreateSchemaBranches:
         adapter = QuestDBAdapter()
 
         with patch.object(adapter, "_create_schema_with_tuning") as mock_schema:
+            adapter.database_was_reused = True
+            mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("lineitem",)]
             mock_schema.return_value = "DROP TABLE lineitem; CREATE TABLE lineitem (id INT)"
             adapter.create_schema(Mock(), mock_conn)
 
         executed_calls = [str(c) for c in mock_cursor.execute.call_args_list]
         executed_text = " ".join(executed_calls)
-        assert "IF EXISTS" in executed_text
+        assert "DROP TABLE IF EXISTS lineitem" in executed_text
 
     def test_create_schema_applies_questdb_enhancements(self, questdb_stubs):
         mock_conn = Mock()
@@ -134,6 +138,7 @@ class TestCreateSchemaBranches:
         adapter = QuestDBAdapter()
 
         with patch.object(adapter, "_create_schema_with_tuning") as mock_schema:
+            mock_cursor.fetchall.return_value = [("benchbox_database_marker",)]
             mock_schema.return_value = "CREATE TABLE lineitem (l_shipdate DATE, l_returnflag VARCHAR(1))"
             adapter.create_schema(Mock(), mock_conn)
 
@@ -143,8 +148,14 @@ class TestCreateSchemaBranches:
     def test_create_schema_non_create_table_stmt_failure_does_not_raise(self, questdb_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()
-        mock_cursor.execute.side_effect = Exception("Some non-critical error")
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",)]
         mock_conn.cursor.return_value = mock_cursor
+
+        def execute(sql):
+            if sql == "SELECT 1":
+                raise Exception("Some non-critical error")
+
+        mock_cursor.execute.side_effect = execute
 
         adapter = QuestDBAdapter()
 
@@ -186,10 +197,13 @@ class TestCreateSchemaBranches:
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",)]
         with patch.object(adapter, "_create_schema_with_tuning", return_value=schema_sql):
             adapter.create_schema(Mock(), mock_conn)
         return [
-            call.args[0] for call in mock_cursor.execute.call_args_list if not call.args[0].startswith("DROP TABLE")
+            call.args[0]
+            for call in mock_cursor.execute.call_args_list
+            if call.args[0] != "SELECT table_name FROM tables()" and not call.args[0].startswith("DROP TABLE")
         ]
 
     @pytest.mark.parametrize(
@@ -234,13 +248,6 @@ class TestLoadDataBranches:
         mock_benchmark.csv_has_header = None
         mock_benchmark.csv_normalize_booleans = None
         return mock_benchmark
-
-    def test_load_data_missing_file_skipped(self, questdb_stubs, tmp_path):
-        adapter = QuestDBAdapter()
-        mock_benchmark = self._make_benchmark({"lineitem": str(tmp_path / "nonexistent.csv")})
-
-        stats, duration, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
-        assert stats.get("lineitem") == 0
 
     def test_load_data_rest_method_success(self, questdb_stubs, tmp_path):
         data_file = tmp_path / "lineitem.csv"
@@ -1209,27 +1216,39 @@ class TestCreateSchemaPreDrop:
     def _collect_drops(self, mock_cursor: Mock) -> list[str]:
         return [call.args[0] for call in mock_cursor.execute.call_args_list if "DROP TABLE" in call.args[0]]
 
-    def test_pre_drop_runs_when_not_reused(self, questdb_stubs):
+    @pytest.mark.parametrize("force_recreate", [False, True])
+    def test_pre_drop_runs_when_not_reused(self, questdb_stubs, force_recreate):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("lineitem",), ("orders",)]
 
-        adapter = QuestDBAdapter()
+        adapter = QuestDBAdapter(force_recreate=force_recreate)
         adapter.database_was_reused = False
-        benchmark = self._make_benchmark({"lineitem": Mock(), "orders": Mock()})
+        benchmark = self._make_benchmark({"lineitem": Mock(), "orders": Mock(), "customer": Mock()})
+        ddl = "CREATE TABLE lineitem (id INT); CREATE TABLE orders (id INT); CREATE TABLE customer (id INT)"
 
-        with patch.object(adapter, "_create_schema_with_tuning", return_value=""):
+        with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):
             adapter.create_schema(benchmark, mock_conn)
 
         drops = self._collect_drops(mock_cursor)
         assert any('"lineitem"' in d for d in drops)
         assert any('"orders"' in d for d in drops)
+        assert not any('"customer"' in d for d in drops)
         assert all("IF EXISTS" in d for d in drops)
+        ddl_calls = [
+            call.args[0]
+            for call in mock_cursor.execute.call_args_list
+            if call.args[0].startswith(("DROP TABLE", "CREATE TABLE"))
+        ]
+        assert ddl_calls[:2] == drops
+        assert [sql.split()[2].strip('"') for sql in ddl_calls[2:]] == ["lineitem", "orders", "customer"]
 
     def test_pre_drop_skipped_when_reused(self, questdb_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("lineitem",)]
 
         adapter = QuestDBAdapter()
         adapter.database_was_reused = True
@@ -1244,6 +1263,7 @@ class TestCreateSchemaPreDrop:
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("lineitem",)]
 
         adapter = QuestDBAdapter(dry_run=True)
         adapter.database_was_reused = False
@@ -1258,6 +1278,7 @@ class TestCreateSchemaPreDrop:
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("good_table",), ("bad;name",)]
 
         adapter = QuestDBAdapter()
         adapter.database_was_reused = False
@@ -1274,6 +1295,7 @@ class TestCreateSchemaPreDrop:
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",), ("lineitem",)]
 
         adapter = QuestDBAdapter()
         adapter.database_was_reused = False
@@ -1381,27 +1403,11 @@ class TestLoadDataMultiChunk:
 
         assert stats["region"] == 5
 
-    def test_missing_chunks_are_skipped(self, questdb_stubs, tmp_path):
-        chunk_a = tmp_path / "lineitem_0.csv"
-        chunk_a.write_text("col1\n1\n", encoding="utf-8")
-
-        adapter = QuestDBAdapter(loading_method="rest")
-        mock_benchmark = Mock()
-        mock_benchmark.tables = {
-            "lineitem": [str(chunk_a), str(tmp_path / "missing.csv")],
-        }
-
-        with patch.object(adapter, "_load_table_via_rest_api", return_value=9) as mock_rest:
-            stats, _, _ = adapter.load_data(mock_benchmark, Mock(), tmp_path)
-
-        assert mock_rest.call_count == 1
-        assert stats["lineitem"] == 9
-
 
 class TestHandleExistingDatabase:
     def _make_adapter_with_benchmark(self, questdb_stubs, table_names: list[str]) -> QuestDBAdapter:
         adapter = QuestDBAdapter()
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {name: Mock() for name in table_names}
         adapter.benchmark = mock_benchmark
         return adapter
@@ -1436,9 +1442,12 @@ class TestHandleExistingDatabase:
     def test_reuse_when_all_tables_have_data(self, questdb_stubs):
         tables = ["region", "nation", "lineitem"]
         adapter = self._make_adapter_with_benchmark(questdb_stubs, tables)
-        self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables=set())
-
-        adapter.handle_existing_database()
+        existing = self._mock_connection(questdb_stubs, existing_tables=tables, empty_tables=set())
+        metadata = Mock()
+        metadata.cursor.return_value.fetchall.return_value = []
+        metadata.cursor.return_value.fetchone.side_effect = [(1,), (0,), None]
+        with patch.object(adapter, "_open_connection", side_effect=[existing, metadata]):
+            adapter.handle_existing_database()
 
         assert adapter.database_was_reused is True
 

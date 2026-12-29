@@ -70,12 +70,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Resolve the tested base commit
+        id: merge-base
+        uses: ./.github/actions/tested-base
+
       - name: Require a changelog entry for the current title
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |
           set -euo pipefail
           [[ "$EVENT_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid event base SHA" >&2; exit 1; }

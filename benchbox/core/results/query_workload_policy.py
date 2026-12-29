@@ -16,10 +16,9 @@ VECTOR_SEARCH_Q5_REVISION_UNAVAILABLE = "not-supported"
 VECTOR_SEARCH_Q5_REVISION_HNSW = "duckdb-hnsw"
 VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW = "postgresql-pgvector-hnsw"
 VECTOR_SEARCH_ANN_REVISIONS = (VECTOR_SEARCH_Q5_REVISION_HNSW, VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW)
-VECTOR_SEARCH_Q5_PGVECTOR_PATTERN = (
-    f"^{VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}"
-    "(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?$"
-)
+_HNSW_SETTINGS_SUFFIX = r"(-ef_construction-[1-9][0-9]*)?(-ef_search-[1-9][0-9]*)?(-m-[1-9][0-9]*)?(?![\s\S])"
+VECTOR_SEARCH_Q5_DUCKDB_PATTERN = f"^{VECTOR_SEARCH_Q5_REVISION_HNSW}{_HNSW_SETTINGS_SUFFIX}"
+VECTOR_SEARCH_Q5_PGVECTOR_PATTERN = f"^{VECTOR_SEARCH_Q5_REVISION_PGVECTOR_HNSW}{_HNSW_SETTINGS_SUFFIX}"
 VECTOR_SEARCH_POSTGRESQL_BACKEND = "postgresql"
 VECTOR_SEARCH_COUNT_REVISION_SCALED = "vector-count-scaled"
 VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED = "vector-count-unverified"
@@ -27,6 +26,13 @@ VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT = {
     "scaled": VECTOR_SEARCH_COUNT_REVISION_SCALED,
     "unverified": VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
 }
+VECTOR_SEARCH_WIDTH_REVISION = "vector-width"
+VECTOR_SEARCH_WIDTH_UNKNOWN = "unknown"
+_VECTOR_COUNT_REVISION_PATTERN = re.compile(
+    "(?:"
+    + "|".join((*VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.values(), VECTOR_SEARCH_WIDTH_REVISION))
+    + f")-(?:[1-9][0-9]*|{VECTOR_SEARCH_WIDTH_UNKNOWN})"
+)
 VECTOR_SEARCH_UNCHANGED_WIDTH = 128
 VECTOR_SEARCH_COUNT_METADATA_KEY = "vector_count_revision"
 _HAVOC_REVENUE_IDS = tuple(f"{q}_v{v}" for q in (6, 19) for v in range(1, 11))
@@ -148,7 +154,12 @@ def vector_recall_text(vector_search: object, query_revisions: Mapping[str, str]
     if not isinstance(vector_search, Mapping) or "recall_at_10" not in vector_search:
         return None
     revision = (query_revisions or {}).get(VECTOR_SEARCH_Q5_QUERY_ID) or "revision not recorded"
-    return f"{vector_search['recall_at_10']:.1%} ({revision})"
+    probes = _recall_probes(vector_search)
+    return f"{vector_search['recall_at_10']:.1%} over {probes} probe{'' if probes == 1 else 's'} ({revision})"
+
+
+def _recall_probes(vector_search: Mapping[str, Any]) -> int:
+    return vector_search.get("recall_probes", 1)
 
 
 def bundle_vector_recall(data: Mapping[str, Any]) -> str | None:
@@ -156,6 +167,18 @@ def bundle_vector_recall(data: Mapping[str, Any]) -> str | None:
     if not isinstance(benchmark, Mapping):
         return None
     return vector_recall_text(benchmark.get("vector_search"), effective_query_revisions(data)[0])
+
+
+def vector_recall_comparison(baseline: Mapping[str, Any], current: Mapping[str, Any]) -> dict[str, str | None] | None:
+    recall = {"baseline": bundle_vector_recall(baseline), "current": bundle_vector_recall(current)}
+    if not any(recall.values()):
+        return None
+    if (
+        all(recall.values())
+        and len({_recall_probes(data["benchmark"]["vector_search"]) for data in (baseline, current)}) > 1
+    ):
+        recall["note"] = "not comparable: recall was measured on different numbers of probes"
+    return recall
 
 
 def is_pgvector_q5_revision(revision: str | None) -> bool:
@@ -253,14 +276,23 @@ def vector_search_count_tag(bundle: Mapping[str, Any]) -> str | None:
     benchmark = bundle.get("benchmark")
     if not isinstance(benchmark, Mapping) or not corpus_rule.is_vector_search_section(benchmark):
         return None
-    if benchmark.get("dimensions", VECTOR_SEARCH_UNCHANGED_WIDTH) == VECTOR_SEARCH_UNCHANGED_WIDTH:
+    width = benchmark.get("dimensions", VECTOR_SEARCH_UNCHANGED_WIDTH)
+    if width == VECTOR_SEARCH_UNCHANGED_WIDTH:
         return None
-    return VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(vector_count_contract(dict(benchmark)) or "")
+    contract = vector_count_contract(dict(benchmark)) or ""
+    revision = VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.get(contract, VECTOR_SEARCH_WIDTH_REVISION)
+    return f"{revision}-{width if type(width) is int and width > 0 else VECTOR_SEARCH_WIDTH_UNKNOWN}"
 
 
 def stored_vector_count_revision(metadata: Mapping[str, Any]) -> str | None:
     revision = metadata.get(VECTOR_SEARCH_COUNT_METADATA_KEY) if isinstance(metadata, Mapping) else None
-    return revision if revision in VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.values() else None
+    if revision in VECTOR_SEARCH_COUNT_REVISION_BY_CONTRACT.values():
+        return f"{revision}-{VECTOR_SEARCH_WIDTH_UNKNOWN}"
+    return revision if isinstance(revision, str) and _VECTOR_COUNT_REVISION_PATTERN.fullmatch(revision) else None
+
+
+def vector_width_unknown(workload_tag: str | None) -> bool:
+    return (workload_tag or "").endswith(f"-{VECTOR_SEARCH_WIDTH_UNKNOWN}")
 
 
 def bundle_query_workload_tag(bundle: Mapping[str, Any]) -> str | None:

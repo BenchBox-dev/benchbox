@@ -109,23 +109,6 @@ class TestLocalStaging:
             assert "test.parquet" in uri
             assert (staging_dir / "table" / "test.parquet").exists()
 
-    def test_file_exists(self):
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            staging_dir = Path(tmpdir)
-            (staging_dir / "existing.txt").write_text("data")
-
-            config = StagingConfig(
-                uri=f"file://{staging_dir}",
-                provider=CloudProvider.LOCAL,
-                bucket="",
-                prefix=str(staging_dir),
-            )
-            staging = LocalStaging(config)
-
-            assert staging.file_exists("existing.txt")
-            assert not staging.file_exists("nonexistent.txt")
-
     def test_list_files(self):
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -189,23 +172,6 @@ class TestS3Staging:
 
             mock_client.upload_file.assert_called_once()
             assert uri == "s3://my-bucket/data/table/file.parquet"
-
-    def test_s3_file_exists_true(self):
-        config = StagingConfig(
-            uri="s3://my-bucket/data",
-            provider=CloudProvider.AWS_S3,
-            bucket="my-bucket",
-            prefix="data",
-        )
-        staging = S3Staging(config)
-
-        mock_client = MagicMock()
-        mock_client.head_object.return_value = {}
-        mock_client.exceptions = MagicMock()
-        staging._client = mock_client
-
-        assert staging.file_exists("table/file.parquet")
-        mock_client.head_object.assert_called_with(Bucket="my-bucket", Key="data/table/file.parquet")
 
     def test_s3_list_files(self):
         config = StagingConfig(
@@ -348,18 +314,6 @@ class TestS3StagingMethods:
         call_kwargs = s._client.upload_file.call_args[1]
         assert call_kwargs.get("ExtraArgs") == {"ContentEncoding": "gzip"}
 
-    def test_file_exists_found(self):
-        p = self._provider()
-        p._client.head_object.return_value = {}
-        p._client.exceptions.ClientError = Exception
-        assert p.file_exists("lineitem/lineitem.parquet") is True
-
-    def test_file_exists_not_found(self):
-        p = self._provider()
-        p._client.exceptions.ClientError = Exception
-        p._client.head_object.side_effect = p._client.exceptions.ClientError
-        assert p.file_exists("missing.parquet") is False
-
     def test_delete_path_single_file(self):
         p = self._provider(prefix=None)
         p.delete_path("tables/data.parquet", recursive=False)
@@ -390,13 +344,6 @@ class TestGCSStagingMethods:
         uri = p.upload_file(f, "tables/data.parquet")
         mock_blob.upload_from_filename.assert_called_once()
         assert "gcs-bucket" in uri
-
-    def test_file_exists(self):
-        p = self._provider()
-        mock_blob = MagicMock()
-        mock_blob.exists.return_value = True
-        p._client.bucket.return_value.blob.return_value = mock_blob
-        assert p.file_exists("tables/data.parquet") is True
 
     def test_list_files(self):
         p = self._provider()
@@ -453,20 +400,6 @@ class TestAzureADLSStagingMethods:
         p.upload_file(f, "tables/data.parquet")
         mock_file_client.upload_data.assert_called_once()
 
-    def test_file_exists_found(self):
-        p = self._provider()
-        mock_fc = MagicMock()
-        mock_fc.get_file_properties.return_value = {}
-        p._client.get_file_client.return_value = mock_fc
-        assert p.file_exists("tables/data.parquet") is True
-
-    def test_file_exists_not_found(self):
-        p = self._provider()
-        mock_fc = MagicMock()
-        mock_fc.get_file_properties.side_effect = Exception("not found")
-        p._client.get_file_client.return_value = mock_fc
-        assert p.file_exists("tables/data.parquet") is False
-
     def test_list_files(self):
         p = self._provider()
         paths = [
@@ -519,13 +452,6 @@ class TestAzureBlobStagingMethods:
         p.upload_file(f, "tables/data.parquet")
         mock_blob.upload_blob.assert_called_once()
 
-    def test_file_exists(self):
-        p = self._provider()
-        mock_blob = MagicMock()
-        mock_blob.exists.return_value = True
-        p._client.get_blob_client.return_value = mock_blob
-        assert p.file_exists("tables/data.parquet") is True
-
     def test_list_files(self):
         p = self._provider()
         p._client.list_blobs.return_value = [MagicMock(name="prefix/tables/a.parquet")]
@@ -573,16 +499,6 @@ class TestDBFSStagingMethods:
         uri = p.upload_file(f, "tables/data.parquet")
         p._client.dbfs.upload.assert_called_once()
         assert "dbfs:" in uri
-
-    def test_file_exists_found(self):
-        p = self._provider()
-        p._client.dbfs.get_status.return_value = {}
-        assert p.file_exists("tables/data.parquet") is True
-
-    def test_file_exists_not_found(self):
-        p = self._provider()
-        p._client.dbfs.get_status.side_effect = Exception("not found")
-        assert p.file_exists("tables/data.parquet") is False
 
     def test_list_files(self):
         p = self._provider()

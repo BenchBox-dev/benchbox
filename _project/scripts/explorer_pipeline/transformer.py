@@ -77,6 +77,7 @@ from benchbox.validation.bundle import (
     manifest_known_defect_reason,
     resolve_translator_version,
     throughput_stream_defects,
+    unanonymized_plans_findings,
 )
 
 logger = logging.getLogger(__name__)
@@ -263,6 +264,7 @@ def _public_companion_bytes(
     bundle_path: Path,
     suffix: str,
     anonymizer: AnonymizationManager,
+    primary: dict[str, Any] | None = None,
 ) -> bytes | None:
     if suffix not in COMPANION_SUFFIXES:
         raise ValueError(f"unsupported explorer companion suffix: {suffix}")
@@ -275,6 +277,10 @@ def _public_companion_bytes(
         public_payload = anonymizer.anonymize_tuning_payload(payload)
     elif suffix == ".applied.json":
         public_payload = _sanitize_applied_companion(anonymizer.anonymize_result_payload(payload))
+    elif suffix == ".plans.json":
+        public_payload = anonymizer.anonymize_result_payload(payload, plan_primary=primary or {})
+        if unanonymized_plans_findings(public_payload, primary=primary):
+            raise CompanionPrivacyError("public plans diagnostic check failed")
     else:
         public_payload = anonymizer.anonymize_result_payload(payload)
 
@@ -637,7 +643,7 @@ def _funding(bundle: BundleDocument) -> str:
 
 def _platform_version(bundle: BundleDocument) -> str | None:
     val = bundle.platform.version
-    return str(val) if val and val != "unknown" else None
+    return str(val) if val and val != "unknown" and "[REDACTED]" not in str(val) else None
 
 
 _NON_LINUX_CONTAINER_HOSTS = frozenset({"Darwin", "Windows"})

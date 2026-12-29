@@ -158,6 +158,9 @@ def _current_platform() -> str:
     return sys.platform
 
 
+MINIMUM_MOCKER_VERSION = (0, 9, 10)
+
+
 @functools.lru_cache(maxsize=1)
 def resolve_container_cli() -> str:
     override = os.environ.get(CONTAINER_CLI_ENV_VAR)
@@ -858,26 +861,16 @@ def command_has_forbidden_prune(argv: Iterable[str]) -> bool:
     return any(pair in _FORBIDDEN_PRUNE_VERBS for pair in zip(rest, rest[1:]))
 
 
-def list_mocker_volumes_matching(project_prefix: str, *, runner: DockerRunner | None = None) -> tuple[str, ...]:
-    if resolve_container_cli() != "mocker":
-        return ()
-    try:
-        names = _mocker_store_volume_names(runner or run_docker_command)
-    except DockerAssetError:
-        return ()
-    return tuple(sorted(name for name in names if name.startswith((f"{project_prefix}-", f"{project_prefix}_"))))
-
-
 def compose_declared_volume_names(spec: DockerPlatformSpec) -> tuple[str, ...]:
     names: list[str] = []
     for compose_file in spec.compose_files:
         try:
             data = yaml.safe_load(compose_file.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError):
-            continue
-        volumes = data.get("volumes") if isinstance(data, dict) else None
-        if isinstance(volumes, dict):
-            names.extend(str(key) for key in volumes)
+        except (OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise DockerAssetError(f"Cannot read volume declarations in {compose_file}: {exc}") from exc
+        if not isinstance(data, dict) or not isinstance(data.get("volumes", {}), dict):
+            raise DockerAssetError(f"Invalid volume declarations in {compose_file}")
+        names.extend(str(key) for key in data.get("volumes", {}))
     return tuple(dict.fromkeys(names))
 
 
@@ -895,11 +888,19 @@ class VolumeSweep:
     failures: tuple[str, ...] = ()
 
 
-def _mocker_store_volume_names(run: DockerRunner) -> set[str]:
-    result = run(["mocker", "volume", "ls"])
+def mocker_volume_names(run: DockerRunner) -> set[str]:
+    reported = run(["mocker", "--version"])
+    version = re.search(r"(\d+)\.(\d+)\.(\d+)", reported.stdout) if reported.succeeded else None
+    if version is None or tuple(map(int, version.groups())) < MINIMUM_MOCKER_VERSION:
+        minimum = ".".join(map(str, MINIMUM_MOCKER_VERSION))
+        raise DockerAssetError(
+            f"mocker {minimum} or newer is required because older versions do not list every named volume; "
+            f"found {version[0] if version else 'an unreadable version'}. Run `brew upgrade mocker`."
+        )
+    result = run(["mocker", "volume", "ls", "-q"])
     if not result.succeeded:
         raise DockerAssetError(f"mocker volume ls failed: {result.detail}")
-    return {token for line in result.stdout.splitlines() for token in line.split()}
+    return set(result.stdout.split())
 
 
 def sweep_leaked_mocker_volumes(
@@ -909,33 +910,27 @@ def sweep_leaked_mocker_volumes(
     runner: DockerRunner | None = None,
     dry_run: bool = False,
 ) -> VolumeSweep:
-    from tests.uat import container_cleanup
-
-    expected = expected_mocker_volume_names(project_name, spec)
-    if dry_run or not expected or resolve_container_cli() != "mocker":
+    if dry_run or resolve_container_cli() != "mocker":
         return VolumeSweep()
     run = runner or run_docker_command
+    try:
+        expected = expected_mocker_volume_names(project_name, spec)
+        if not expected:
+            return VolumeSweep()
+        existing = mocker_volume_names(run)
+    except DockerAssetError as exc:
+        return VolumeSweep(failures=(str(exc),))
     removed: list[str] = []
     failures: list[str] = []
-    stores = (
-        ("mocker", _mocker_store_volume_names),
-        (container_cleanup.CONTAINER_BIN, container_cleanup.volumes_by_name),
-    )
-    for cli, list_names in stores:
-        try:
-            existing = list_names(run)
-        except (DockerAssetError, container_cleanup.ContainerCleanupError) as exc:
-            failures.append(str(exc))
+    for volume_name in expected:
+        if volume_name not in existing:
             continue
-        for volume_name in expected:
-            if volume_name not in existing:
-                continue
-            result = run([cli, "volume", "rm", volume_name])
-            if result.succeeded:
-                removed.append(volume_name)
-            else:
-                failures.append(f"{cli} volume rm {volume_name} failed: {result.detail}")
-    return VolumeSweep(tuple(dict.fromkeys(removed)), tuple(failures))
+        result = run(["mocker", "volume", "rm", volume_name])
+        if result.succeeded:
+            removed.append(volume_name)
+        else:
+            failures.append(f"mocker volume rm {volume_name} failed: {result.detail}")
+    return VolumeSweep(tuple(removed), tuple(failures))
 
 
 def run_docker_command(

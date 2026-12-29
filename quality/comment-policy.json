@@ -31765,7 +31765,7 @@
       "path": "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",
       "symbol": "test_the_detection_step_flags_baseline_paths_git_would_quote",
       "text": "unresolved executable source: script",
-      "payload": "sha256:74d1c993c38f0fc55f883f0aa970593e4e48088e384b2c45d48e142a6608a9df",
+      "payload": "sha256:62c34ba95a2149f4378d0a8aec05045176d7fbcb5e0fed25d9722e7c6eadfe03",
       "finding_kind": "payload-error",
       "kind": "fixture",
       "consumer": "tests/unit/workflows/test_ci_reproduce_fast_baseline.py",

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "UAT cleanup on macOS now requires mocker 0.9.10 or newer, whose volume list covers both mocker and Apple container. It reports an older mocker, failed listings and unreadable Compose files instead of claiming teardown succeeded."
+    }
+  ]
+}

@@ -215,7 +215,7 @@ class TestGetPlatformInfoWithConnection:
 
         assert info["platform_type"] == "bigquery"
         cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "on-demand"
+        assert cc["pricing_model"] is None
         assert "dataset_location" not in cc
 
 
@@ -327,203 +327,7 @@ class TestExecuteQueryFailure:
 
 
 class TestGetPlatformInfoReservations:
-    def _make_row(self, **attrs):
-        row = MagicMock()
-        for k, v in attrs.items():
-            setattr(row, k, v)
-        row.__iter__ = lambda self: iter([])
-        return row
-
-    def _get_platform_info_with_mocked_scalar_param(self, adapter, mock_conn):
-        import sys
-        import types
-
-        fake_bq_module = types.ModuleType("google.cloud.bigquery")
-        fake_bq_module.ScalarQueryParameter = MagicMock()
-
-        if "google" not in sys.modules:
-            fake_google = types.ModuleType("google")
-            sys.modules["google"] = fake_google
-        if "google.cloud" not in sys.modules:
-            fake_cloud = types.ModuleType("google.cloud")
-            sys.modules["google.cloud"] = fake_cloud
-            sys.modules["google"].cloud = fake_cloud
-
-        old_bq = sys.modules.get("google.cloud.bigquery")
-        sys.modules["google.cloud.bigquery"] = fake_bq_module
-        try:
-            return adapter.get_platform_info(connection=mock_conn)
-        finally:
-            if old_bq is None:
-                sys.modules.pop("google.cloud.bigquery", None)
-            else:
-                sys.modules["google.cloud.bigquery"] = old_bq
-
-    def test_reservation_info_sets_flat_rate_when_no_commitment(self):
-        adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds")
-
-        mock_conn = Mock()
-        mock_dataset = Mock()
-        mock_dataset.location = "US"
-        mock_dataset.default_table_expiration_ms = None
-        mock_dataset.default_partition_expiration_ms = None
-        mock_dataset.created = None
-        mock_dataset.modified = None
-        mock_conn.get_dataset.return_value = mock_dataset
-
-        res_row = self._make_row(
-            reservation_name="my-reservation",
-            slot_capacity=500,
-            ignore_idle_slots=False,
-            edition="ENTERPRISE",
-            autoscale_max_slots=None,
-            creation_time=None,
-            update_time=None,
-        )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
-
-        commit_job = Mock()
-        commit_job.result.return_value = []
-
-        assign_job = Mock()
-        assign_job.result.return_value = []
-
-        call_count = [0]
-
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            elif call_count[0] == 2:
-                return commit_job
-            else:
-                return assign_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-
-        cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "flat-rate"
-        assert cc.get("slot_capacity") == 500
-
-    def test_annual_commitment_sets_annual_commitment_pricing(self):
-        adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds")
-
-        mock_conn = Mock()
-        mock_dataset = Mock()
-        mock_dataset.location = "US"
-        mock_dataset.default_table_expiration_ms = None
-        mock_dataset.default_partition_expiration_ms = None
-        mock_dataset.created = None
-        mock_dataset.modified = None
-        mock_conn.get_dataset.return_value = mock_dataset
-
-        res_row = self._make_row(
-            reservation_name="prod-res",
-            slot_capacity=1000,
-            ignore_idle_slots=True,
-            edition="ENTERPRISE",
-            autoscale_max_slots=2000,
-            creation_time=None,
-            update_time=None,
-        )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
-
-        commit_row = self._make_row(
-            commitment_id="c1",
-            slot_count=1000,
-            commitment_plan="ANNUAL",
-            state="ACTIVE",
-            renewal_plan=None,
-            commitment_start_time=None,
-            commitment_end_time=None,
-        )
-        commit_job = Mock()
-        commit_job.result.return_value = [commit_row]
-
-        assign_job = Mock()
-        assign_job.result.return_value = []
-
-        call_count = [0]
-
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            elif call_count[0] == 2:
-                return commit_job
-            else:
-                return assign_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-
-        cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "annual-commitment"
-        assert "capacity_commitment" in cc
-
-    def test_flex_commitment_sets_flex_slots_pricing(self):
-        adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds")
-
-        mock_conn = Mock()
-        mock_dataset = Mock()
-        mock_dataset.location = "US"
-        mock_dataset.default_table_expiration_ms = None
-        mock_dataset.default_partition_expiration_ms = None
-        mock_dataset.created = None
-        mock_dataset.modified = None
-        mock_conn.get_dataset.return_value = mock_dataset
-
-        res_row = self._make_row(
-            reservation_name="flex-res",
-            slot_capacity=200,
-            ignore_idle_slots=False,
-            edition="STANDARD",
-            autoscale_max_slots=None,
-            creation_time=None,
-            update_time=None,
-        )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
-
-        commit_row = self._make_row(
-            commitment_id="f1",
-            slot_count=200,
-            commitment_plan="FLEX",
-            state="ACTIVE",
-            renewal_plan=None,
-            commitment_start_time=None,
-            commitment_end_time=None,
-        )
-        commit_job = Mock()
-        commit_job.result.return_value = [commit_row]
-
-        assign_job = Mock()
-        assign_job.result.return_value = []
-
-        call_count = [0]
-
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            elif call_count[0] == 2:
-                return commit_job
-            else:
-                return assign_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-
-        cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "flex-slots"
-
-    def test_no_reservation_gives_on_demand(self):
+    def test_empty_project_views_do_not_establish_on_demand_pricing(self):
         adapter = _make_adapter(
             project_id="my-proj",
             dataset_id="my_ds",
@@ -547,12 +351,12 @@ class TestGetPlatformInfoReservations:
         empty_job.result.return_value = []
         mock_conn.query.return_value = empty_job
 
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
+        info = adapter.get_platform_info(connection=mock_conn)
 
-        cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "on-demand"
-        assert cc.get("edition") == "ON_DEMAND"
-        assert cc.get("slot_capacity") is None
+        cc = info["compute_configuration"]
+        assert cc["pricing_model"] is None
+        assert cc["edition"] is None
+        assert cc["slot_capacity"] is None
 
         metadata = adapter.get_normalized_result_metadata(platform_info=info)
         assert metadata["execution_environment"]["platform_runtime"]["runtime_type"] == "serverless"
@@ -561,148 +365,50 @@ class TestGetPlatformInfoReservations:
         assert metadata["platform_cloud"]["provider"] == "gcp"
         assert metadata["platform_cloud"]["project"] == "my-proj"
         assert metadata["platform_cloud"]["location"] == "EU"
-        assert metadata["platform_compute"]["pricing_model"] == "on-demand"
-        assert metadata["platform_compute"]["edition"] == "ON_DEMAND"
+        assert "pricing_model" not in metadata["platform_compute"]
+        assert "edition" not in metadata["platform_compute"]
         assert metadata["platform_compute"]["job_priority"] == "BATCH"
         assert metadata["platform_compute"]["cache_enabled"] is True
         assert metadata["platform_compute"]["maximum_bytes_billed"] == 123456
-        assert metadata["platform_compute"]["collection_status"] == "available"
+        assert metadata["platform_compute"]["collection_status"] == "partial"
         assert metadata["platform_storage"]["bucket"] == "bench-bucket"
         assert metadata["platform_storage"]["prefix"] == "bench-prefix"
         assert metadata["platform_storage"]["staging_location"] == "gs://bench-bucket/bench-prefix"
 
-    def test_monthly_commitment_sets_monthly_commitment_pricing(self):
-        adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds")
+    @pytest.mark.parametrize(
+        ("code", "reason"),
+        [(403, "permission denied"), (400, "invalid query"), (503, "ProbeError")],
+    )
+    def test_probe_failures_are_distinguishable_and_redacted(self, code, reason, caplog):
+        adapter = _make_adapter()
+        connection = Mock()
+        connection.get_dataset.side_effect = PermissionError()
 
-        mock_conn = Mock()
-        mock_dataset = Mock()
-        mock_dataset.location = "US"
-        mock_dataset.default_table_expiration_ms = None
-        mock_dataset.default_partition_expiration_ms = None
-        mock_dataset.created = None
-        mock_dataset.modified = None
-        mock_conn.get_dataset.return_value = mock_dataset
+        class ProbeError(RuntimeError):
+            def __init__(self):
+                super().__init__("sensitive-project")
+                self.code = code
 
-        res_row = self._make_row(
-            reservation_name="monthly-res",
-            slot_capacity=500,
-            ignore_idle_slots=False,
-            edition="STANDARD",
-            autoscale_max_slots=None,
-            creation_time=None,
-            update_time=None,
-        )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
+        error = ProbeError()
+        connection.query.return_value.result.side_effect = error
 
-        commit_row = self._make_row(
-            commitment_id="m1",
-            slot_count=500,
-            commitment_plan="MONTHLY",
-            state="ACTIVE",
-            renewal_plan=None,
-            commitment_start_time=None,
-            commitment_end_time=None,
-        )
-        commit_job = Mock()
-        commit_job.result.return_value = [commit_row]
+        metadata = adapter.get_normalized_result_metadata(connection=connection)
 
-        assign_job = Mock()
-        assign_job.result.return_value = []
+        assert metadata["platform_cloud"]["location"] == "US"
+        assert "pricing_model" not in metadata["platform_compute"]
+        assert metadata["platform_compute"]["collection_status"] == "partial"
+        assert f"reservation metadata unavailable: {reason}" in caplog.text
+        assert f"capacity commitment metadata unavailable: {reason}" in caplog.text
+        assert "sensitive-project" not in caplog.text
 
-        call_count = [0]
+    def test_multiple_matches_do_not_select_arbitrary_capacity(self):
+        connection = Mock()
+        connection.query.return_value.result.return_value = [Mock(), Mock()]
+        compute = _make_adapter().get_platform_info(connection)["compute_configuration"]
 
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            elif call_count[0] == 2:
-                return commit_job
-            else:
-                return assign_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-        cc = info.get("compute_configuration", {})
-        assert cc.get("pricing_model") == "monthly-commitment"
-
-    def test_normalized_metadata_maps_reservation_commitment_and_assignment(self):
-        adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds")
-
-        mock_conn = Mock()
-        mock_dataset = Mock()
-        mock_dataset.location = "US"
-        mock_dataset.default_table_expiration_ms = None
-        mock_dataset.default_partition_expiration_ms = None
-        mock_dataset.created = None
-        mock_dataset.modified = None
-        mock_conn.get_dataset.return_value = mock_dataset
-
-        res_row = self._make_row(
-            reservation_name="prod-res",
-            slot_capacity=1000,
-            ignore_idle_slots=True,
-            edition="ENTERPRISE",
-            autoscale_max_slots=2000,
-            creation_time=None,
-            update_time=None,
-        )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
-
-        commit_row = self._make_row(
-            commitment_id="c1",
-            slot_count=1000,
-            commitment_plan="ANNUAL",
-            state="ACTIVE",
-            renewal_plan=None,
-            commitment_start_time=None,
-            commitment_end_time=None,
-        )
-        commit_job = Mock()
-        commit_job.result.return_value = [commit_row]
-
-        assign_row = self._make_row(
-            assignment_id="a1",
-            assignee_type="PROJECT",
-            job_type="QUERY",
-            reservation_name="prod-res",
-        )
-        assign_job = Mock()
-        assign_job.result.return_value = [assign_row]
-
-        call_count = [0]
-
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            if call_count[0] == 2:
-                return commit_job
-            return assign_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-        metadata = adapter.get_normalized_result_metadata(platform_info=info)
-
-        assert metadata["platform_compute"]["serverless_slots"] == 1000
-        assert metadata["platform_compute"]["pricing_model"] == "annual-commitment"
-        assert metadata["platform_compute"]["edition"] == "ENTERPRISE"
-        assert metadata["platform_compute"]["reservation"] == "prod-res"
-        assert metadata["platform_compute"]["reservation_slot_capacity"] == 1000
-        assert metadata["platform_compute"]["reservation_ignore_idle_slots"] is True
-        assert metadata["platform_compute"]["autoscale_max_slots"] == 2000
-        assert metadata["platform_compute"]["capacity_commitment_id"] == "c1"
-        assert metadata["platform_compute"]["capacity_commitment_plan"] == "ANNUAL"
-        assert metadata["platform_compute"]["capacity_commitment_slots"] == 1000
-        assert metadata["platform_compute"]["reservation_assignment_id"] == "a1"
-        assert metadata["platform_compute"]["reservation_assignment"] == "prod-res"
-        assert metadata["platform_compute"]["reservation_assignment_job_type"] == "QUERY"
-        assert metadata["platform_compute"]["collection_status"] == "available"
-        assert metadata["platform_storage"]["collection_status"] == "unavailable"
-        assert "prefix" not in metadata["platform_storage"]
+        assert "reservation_details" not in compute
+        assert "capacity_commitment" not in compute
+        assert compute["pricing_model"] is None
 
     def test_normalized_metadata_records_unavailable_dataset_metadata(self):
         adapter = _make_adapter(project_id="my-proj", dataset_id="my_ds", location="US")
@@ -715,8 +421,8 @@ class TestGetPlatformInfoReservations:
         metadata = adapter.get_normalized_result_metadata(platform_info=info)
 
         assert metadata["platform_cloud"]["location"] == "US"
-        assert metadata["platform_compute"]["pricing_model"] == "on-demand"
-        assert metadata["platform_compute"]["edition"] == "ON_DEMAND"
+        assert "pricing_model" not in metadata["platform_compute"]
+        assert "edition" not in metadata["platform_compute"]
         assert metadata["platform_compute"]["dataset_metadata_collection_status"] == "unavailable"
         assert metadata["platform_compute"]["dataset_metadata_error_class"] == "RuntimeError"
         assert "dataset metadata denied" in metadata["platform_compute"]["dataset_metadata_error_message"]
@@ -728,35 +434,26 @@ class TestGetPlatformInfoReservations:
         mock_conn = Mock()
         mock_conn.get_dataset.side_effect = RuntimeError("dataset metadata denied")
 
-        res_row = self._make_row(
+        reservation = Mock(
             reservation_name="prod-res",
+            assignment_id="a1",
+            assignee_type="project",
+            job_type="QUERY",
             slot_capacity=1000,
             ignore_idle_slots=True,
             edition="ENTERPRISE",
             autoscale_max_slots=None,
-            creation_time=None,
-            update_time=None,
         )
-        res_job = Mock()
-        res_job.result.return_value = [res_row]
+        job = Mock()
+        job.result.return_value = [reservation]
+        mock_conn.query.side_effect = [job, PermissionError()]
 
-        empty_job = Mock()
-        empty_job.result.return_value = []
-
-        call_count = [0]
-
-        def side_effect_query(q, job_config=None):
-            call_count[0] += 1
-            if call_count[0] == 1:
-                return res_job
-            return empty_job
-
-        mock_conn.query.side_effect = side_effect_query
-
-        info = self._get_platform_info_with_mocked_scalar_param(adapter, mock_conn)
-        metadata = adapter.get_normalized_result_metadata(platform_info=info)
+        metadata = adapter.get_normalized_result_metadata(connection=mock_conn)
 
         assert metadata["platform_compute"]["reservation"] == "prod-res"
+        assert metadata["platform_compute"]["reservation_assignment_id"] == "a1"
+        assert "autoscale_max_slots" not in metadata["platform_compute"]
+        assert "pricing_model" not in metadata["platform_compute"]
         assert metadata["platform_compute"]["dataset_metadata_collection_status"] == "unavailable"
         assert metadata["platform_compute"]["collection_status"] == "partial"
 
@@ -873,108 +570,6 @@ class TestValidateDatabaseCompatibility:
             result = adapter._validate_database_compatibility()
 
         assert result.is_valid is False
-
-
-class TestCleanupEmptyTablesIfNeeded:
-    def test_empty_tables_deleted_when_majority_empty(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-        adapter.database_was_reused = True
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        mock_table_info1 = Mock()
-        mock_table_info1.reference = "ref1"
-        mock_table_info1.table_id = "LINEITEM"
-
-        mock_table_info2 = Mock()
-        mock_table_info2.reference = "ref2"
-        mock_table_info2.table_id = "ORDERS"
-
-        mock_table1 = Mock()
-        mock_table1.num_rows = 0
-        mock_table1.table_id = "LINEITEM"
-
-        mock_table2 = Mock()
-        mock_table2.num_rows = 0
-        mock_table2.table_id = "ORDERS"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info1, mock_table_info2]
-        mock_client.get_table.side_effect = [mock_table1, mock_table2]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        assert mock_client.delete_table.call_count == 2
-        assert adapter.database_was_reused is False
-
-    def test_no_empty_tables_no_deletion(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_table_info = Mock()
-        mock_table_info.reference = "ref1"
-        mock_table_info.table_id = "LINEITEM"
-        mock_table = Mock()
-        mock_table.num_rows = 6001215
-        mock_table.table_id = "LINEITEM"
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [mock_table_info]
-        mock_client.get_table.return_value = mock_table
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_no_tables_returns_early(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = []
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
-
-    def test_minority_empty_tables_not_deleted(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_dataset_ref = Mock()
-        mock_dataset_ref.table = lambda t: f"ref/{t}"
-
-        def make_table_info(tid):
-            m = Mock()
-            m.reference = f"ref_{tid}"
-            m.table_id = tid
-            return m
-
-        def make_table(tid, rows):
-            m = Mock()
-            m.num_rows = rows
-            m.table_id = tid
-            return m
-
-        mock_client = Mock()
-        mock_client.dataset.return_value = mock_dataset_ref
-        mock_client.list_tables.return_value = [
-            make_table_info("T1"),
-            make_table_info("T2"),
-            make_table_info("T3"),
-        ]
-        mock_client.get_table.side_effect = [
-            make_table("T1", 0),
-            make_table("T2", 100),
-            make_table("T3", 200),
-        ]
-
-        adapter._cleanup_empty_tables_if_needed(mock_client)
-
-        mock_client.delete_table.assert_not_called()
 
 
 class TestExecuteQuerySuccess:
@@ -1533,15 +1128,6 @@ class TestGetExistingTables:
         assert "lineitem" in tables
         assert "orders" in tables
 
-    def test_exception_returns_empty_list(self):
-        adapter = _make_adapter(dataset_id="bench_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-        mock_conn.dataset.side_effect = RuntimeError("connection error")
-
-        tables = adapter._get_existing_tables(mock_conn)
-        assert tables == []
-
 
 class TestValidateDataIntegrity:
     def test_all_tables_accessible_returns_passed(self):
@@ -1930,6 +1516,7 @@ class TestCreateSchema:
         mock_conn.query.return_value = mock_query_job
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             result = adapter.create_schema(Mock(), mock_conn)
 
         assert isinstance(result, float)
@@ -1947,6 +1534,7 @@ class TestCreateSchema:
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE T1 (id INT64)"),
             pytest.raises(RuntimeError, match="schema creation failed"),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             adapter.create_schema(Mock(), mock_conn)
 
     def test_new_dataset_created_when_not_found(self):
@@ -1958,9 +1546,10 @@ class TestCreateSchema:
         mock_conn.dataset.return_value = Mock()
         mock_bq = MagicMock()
         mock_bq.Dataset.return_value = Mock()
-        mock_conn.get_dataset.side_effect = _make_not_found_exception()
         mock_conn.create_dataset.return_value = Mock()
-        mock_conn.query.return_value = Mock()
+        mock_conn.get_dataset.side_effect = [_make_not_found_exception(), mock_conn.create_dataset.return_value]
+        mock_conn.list_tables.return_value = []
+        mock_conn.query.return_value = Mock(ddl_operation_performed="CREATE")
 
         with (
             patch.object(bq_module, "bigquery", mock_bq),
@@ -1992,6 +1581,10 @@ class TestLoadData:
                 return_value=({"LINEITEM": 100}, {"LINEITEM": {"total_ms": 10}}),
             ) as mock_direct,
         ):
+            mock_conn.list_tables.return_value = [
+                Mock(table_id="LINEITEM"),
+                Mock(table_id="benchbox_database_marker"),
+            ]
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         mock_direct.assert_called_once()
@@ -2018,6 +1611,10 @@ class TestLoadData:
                 return_value=({"LINEITEM": 500}, {"LINEITEM": {"total_ms": 20}}),
             ) as mock_cloud,
         ):
+            mock_conn.list_tables.return_value = [
+                Mock(table_id="LINEITEM"),
+                Mock(table_id="benchbox_database_marker"),
+            ]
             stats, time_, details = adapter.load_data(mock_benchmark, mock_conn, Path("/tmp/data"))
 
         actual_conn, actual_source, actual_bucket, actual_benchmark = mock_cloud.call_args.args
@@ -2186,18 +1783,6 @@ class TestEnsureFileList:
 
 
 class TestLoadTablesDirect:
-    def test_skips_table_with_no_valid_files(self):
-        adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
-
-        mock_conn = Mock()
-
-        with patch.object(adapter, "_filter_valid_files", return_value=[]):
-            stats, timings = adapter._load_tables_direct(mock_conn, {"lineitem": [Path("/nonexistent.parquet")]})
-
-        assert stats.get("LINEITEM") == 0
-        assert timings == {"LINEITEM": {"total_ms": 0}}
-        mock_conn.load_table_from_file.assert_not_called()
-
     def test_failed_table_load_logged(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
 
@@ -2357,7 +1942,7 @@ class TestCreateConnection:
         ):
             adapter.create_connection()
 
-    def test_reused_database_triggers_cleanup(self):
+    def test_connecting_to_a_reused_dataset_deletes_no_empty_tables(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
         adapter.database_was_reused = True
 
@@ -2365,20 +1950,18 @@ class TestCreateConnection:
 
         mock_bq = MagicMock()
         mock_client = MagicMock()
+        mock_client.list_tables.return_value = [MagicMock(table_id="users_own_table")]
+        mock_client.get_table.return_value = MagicMock(num_rows=0, table_id="users_own_table")
         mock_bq.Client.return_value = mock_client
-        mock_query_job = MagicMock()
-        mock_query_job.result.return_value = [("1",)]
-        mock_client.query.return_value = mock_query_job
 
         with (
             patch.object(bq_module, "bigquery", mock_bq),
             patch.object(adapter, "_load_credentials", return_value=MagicMock()),
             patch.object(adapter, "handle_existing_database"),
-            patch.object(adapter, "_cleanup_empty_tables_if_needed") as mock_cleanup,
         ):
             adapter.create_connection()
 
-        mock_cleanup.assert_called_once_with(mock_client)
+        mock_client.delete_table.assert_not_called()
 
 
 class TestCloudParquetSources:

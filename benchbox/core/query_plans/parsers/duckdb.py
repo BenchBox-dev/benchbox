@@ -20,6 +20,16 @@ from benchbox.core.results.query_plan_models import (
 
 logger = logging.getLogger(__name__)
 
+_EMBEDDED_FIELDS = {
+    LogicalOperatorType.SCAN: ("Table", "Filters", "Projections"),
+    LogicalOperatorType.JOIN: ("Join Type", "Conditions", "Condition"),
+    LogicalOperatorType.AGGREGATE: ("Aggregates", "Groups"),
+    LogicalOperatorType.FILTER: ("Expression",),
+    LogicalOperatorType.PROJECT: ("Projections",),
+    LogicalOperatorType.SORT: ("Order By", "Top", "Offset"),
+    LogicalOperatorType.LIMIT: ("Limit", "Offset"),
+}
+
 _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "INNER": JoinType.INNER,
     "LEFT": JoinType.LEFT,
@@ -94,73 +104,81 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if not root_node:
             raise ValueError("Could not find plan root in JSON structure")
 
-        logical_root = self._parse_json_node(root_node)
-
-        estimated_cost = None
-        estimated_rows = None
-        if "timing" in data:
-            estimated_cost = data["timing"]
-        elif data.get("latency"):
-            estimated_cost = data["latency"]
-        if "cardinality" in data:
-            try:
-                estimated_rows = int(data["cardinality"])
-            except (ValueError, TypeError):
-                pass
-        elif "rows_returned" in data:
-            try:
-                estimated_rows = int(data["rows_returned"])
-            except (ValueError, TypeError):
-                pass
+        logical_root = self._parse_json_node(root_node, self)
 
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=logical_root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 
-    def _find_plan_root_in_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
-        wrapper_names = ("QUERY_PLAN", "RESULT", "RESULT_COLLECTOR", "EXPLAIN", "QUERY", "EXPLAIN_ANALYZE")
+    @staticmethod
+    def _operator_name(node: dict[str, Any]) -> str:
+        name = node.get("operator_name") or node.get("name") or node.get("operator_type") or node.get("type")
+        return name.strip() if isinstance(name, str) else ""
 
-        if "operator" in data and data["operator"]:
-            return self._find_plan_root_in_json(data["operator"][0])
-
-        node_name = data.get("name") or data.get("operator_name") or data.get("operator_type") or data.get("type", "")
-
-        if node_name:
-            name = node_name.upper().strip()
-            if name not in wrapper_names:
-                return data
-            if "children" in data and data["children"]:
-                return self._find_plan_root_in_json(data["children"][0])
-
-        if "children" in data and data["children"]:
-            return self._find_plan_root_in_json(data["children"][0])
-
+    def _find_plan_root_in_json(self, data: Any, *, embedded: bool = False) -> dict[str, Any] | None:
+        wrappers = ("QUERY_PLAN", "RESULT", "RESULT_COLLECTOR", "EXPLAIN", "QUERY", "EXPLAIN_ANALYZE")
+        while isinstance(data, dict):
+            if data.get("operator"):
+                children = data["operator"]
+            else:
+                name = self._operator_name(data)
+                if name and name.upper() not in wrappers:
+                    return data
+                children = data.get("children")
+            if not isinstance(children, list) or not children or (embedded and len(children) != 1):
+                break
+            data = children[0]
         return None
 
-    def _parse_json_node(self, node: dict[str, Any]) -> LogicalOperator:
-        raw_name = (
-            node.get("operator_name") or node.get("name") or node.get("operator_type") or node.get("type", "UNKNOWN")
-        )
-        operator_name = raw_name.strip()
-        operator_type = self._harmonize_duckdb_operator(operator_name)
+    def parse_embedded_plan(self, data: Any, owner: QueryPlanParser) -> LogicalOperator | None:
+        if isinstance(data, list) and len(data) == 1:
+            data = data[0]
+        root = self._find_plan_root_in_json(data, embedded=True)
+        if root is None:
+            return None
+        try:
+            return self._parse_json_node(root, owner)
+        except ValueError:
+            return None
 
-        children = []
-        for child_node in node.get("children", []):
-            children.append(self._parse_json_node(child_node))
+    def _join_fields(self, raw_extra: Any, logical_extra: str, operator_name: str, *, embedded: bool) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        join_type = self._declared_join_type(raw_extra)
+        if not join_type and (not embedded or operator_name == "CROSS_PRODUCT"):
+            join_type = self._extract_join_type_from_operator(operator_name)
+        if join_type:
+            fields["join_type"] = join_type
+        conditions = self._declared_expressions(raw_extra, logical_extra, "Conditions", "Condition")
+        if conditions:
+            fields["join_conditions"] = conditions
+        return fields
 
-        raw_extra = node.get("extra_info", "")
+    @staticmethod
+    def _json_extra(raw_extra: Any, *, embedded: bool) -> tuple[str, str]:
         if isinstance(raw_extra, dict):
             extra_info = json.dumps(raw_extra)
+            if embedded:
+                return extra_info, ""
             stripped_extra = strip_estimate_keys(raw_extra)
-            logical_extra = json.dumps(stripped_extra) if stripped_extra else ""
-        else:
-            extra_info = raw_extra
-            logical_extra = strip_estimates(raw_extra)
+            return extra_info, json.dumps(stripped_extra) if stripped_extra else ""
+        if not isinstance(raw_extra, str):
+            raise ValueError("Invalid DuckDB operator metadata")
+        return raw_extra, "" if embedded else strip_estimates(raw_extra)
+
+    def _parse_json_node(self, node: dict[str, Any], owner: QueryPlanParser) -> LogicalOperator:
+        if not isinstance(node, dict):
+            raise ValueError("Invalid DuckDB operator")
+        operator_name = self._operator_name(node) or "UNKNOWN"
+        operator_type = self._harmonize_duckdb_operator(operator_name)
+        child_nodes = node.get("children", [])
+        if not isinstance(child_nodes, list):
+            raise ValueError("Invalid DuckDB operator children")
+        children = [self._parse_json_node(child, owner) for child in child_nodes]
+        raw_extra = node.get("extra_info", "")
+        extra_info, logical_extra = self._json_extra(raw_extra, embedded=owner is not self)
 
         _timing = node.get("timing")
         _cardinality = node.get("cardinality")
@@ -170,16 +188,13 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             _cardinality = node.get("intermediate_rows")
         kwargs: dict[str, Any] = {}
         if operator_type == LogicalOperatorType.SCAN:
-            kwargs = self._scan_fields(raw_extra, extra_info)
+            kwargs = self._scan_fields(raw_extra, extra_info, embedded=owner is not self)
         elif operator_type == LogicalOperatorType.FILTER:
-            if logical_extra:
-                kwargs = {"filter_expressions": [logical_extra]}
+            filters = self._declared_expressions(raw_extra, logical_extra, "Expression")
+            if filters:
+                kwargs = {"filter_expressions": filters}
         elif operator_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._declared_join_type(raw_extra) or self._extract_join_type_from_operator(
-                operator_name
-            )
-            if logical_extra:
-                kwargs["join_conditions"] = [logical_extra]
+            kwargs = self._join_fields(raw_extra, logical_extra, operator_name, embedded=owner is not self)
         elif operator_type == LogicalOperatorType.AGGREGATE:
             kwargs = self._aggregate_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.SORT:
@@ -191,28 +206,53 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             if projections:
                 kwargs = {"projection_expressions": projections}
 
-        physical_op = self._create_physical_operator(
+        rows_scanned = node.get("rows_scanned", node.get("operator_rows_scanned"))
+        physical_op = owner._create_physical_operator(
             operator_name,
             properties={
                 "timing": _timing if _timing is not None else node.get("operator_timing"),
                 "cardinality": _cardinality,
-                **({"rows_scanned": node["rows_scanned"]} if "rows_scanned" in node else {}),
+                **({"rows_scanned": rows_scanned} if rows_scanned is not None else {}),
             },
             platform_metadata={"extra_info": extra_info} if extra_info else {},
         )
+        if owner is not self and not self._complete_embedded_fields(operator_type, raw_extra):
+            physical_op.platform_metadata["incomplete_fields"] = True
 
-        return self._create_logical_operator(
+        return owner._create_logical_operator(
             operator_type=operator_type,
             children=children,
             physical_operator=physical_op,
             **kwargs,
         )
 
-    def _scan_fields(self, raw_extra: Any, extra_info: str) -> dict[str, Any]:
+    @classmethod
+    def _complete_embedded_fields(cls, kind: LogicalOperatorType, raw_extra: Any) -> bool:
+        if not isinstance(raw_extra, dict):
+            return False
+        if "Conditions" in raw_extra and "Condition" in raw_extra:
+            return False
+        supported = _EMBEDDED_FIELDS.get(kind, ())
+        return all(
+            key in supported and cls._valid_embedded_field(raw_extra, key) for key in strip_estimate_keys(raw_extra)
+        )
+
+    @classmethod
+    def _valid_embedded_field(cls, fields: dict[str, Any], key: str) -> bool:
+        if key in ("Offset", "Limit", "Top"):
+            return cls._declared_int(fields, key) is not None
+        value = fields[key]
+        if isinstance(value, str):
+            return bool(value.strip())
+        if key in ("Table", "Join Type") or not isinstance(value, list):
+            return False
+        return all(isinstance(item, str) and item.strip() for item in value)
+
+    def _scan_fields(self, raw_extra: Any, extra_info: str, *, embedded: bool) -> dict[str, Any]:
         fields: dict[str, Any] = {}
         table_name = self._extract_table_from_extra_info(extra_info)
         if table_name:
-            fields["table_name"] = table_name.rsplit(".", 1)[-1].strip('"')
+            fields["table_name"] = table_name if embedded else table_name.rsplit(".", 1)[-1].strip('"')
         if isinstance(raw_extra, dict):
             filters = self._declared_list(raw_extra.get("Filters"))
             if filters:
@@ -271,6 +311,15 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return []
         return [entry.strip() for entry in declared if isinstance(entry, str) and entry.strip()]
 
+    @classmethod
+    def _declared_expressions(cls, raw_extra: Any, logical_extra: str, *keys: str) -> list[str]:
+        if isinstance(raw_extra, dict):
+            for key in keys:
+                declared = cls._declared_list(raw_extra.get(key))
+                if declared:
+                    return declared
+        return [logical_extra] if logical_extra else []
+
     @staticmethod
     def _declared_sort_keys(raw_extra: Any) -> list[dict[str, str]]:
         if not isinstance(raw_extra, dict):
@@ -293,10 +342,9 @@ class DuckDBQueryPlanParser(QueryPlanParser):
     @staticmethod
     def _declared_int(raw_extra: Any, key: str) -> int | None:
         declared = raw_extra.get(key) if isinstance(raw_extra, dict) else None
-        try:
-            return int(declared) if declared is not None else None
-        except (TypeError, ValueError):
-            return None
+        if isinstance(declared, str) and declared.strip().isascii() and declared.strip().isdigit():
+            return int(declared)
+        return declared if type(declared) is int and declared >= 0 else None
 
     def _extract_table_from_extra_info(self, extra_info: str) -> str | None:
         if not extra_info:
@@ -305,7 +353,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             try:
                 parsed = json.loads(extra_info)
                 if isinstance(parsed, dict) and "Table" in parsed:
-                    return str(parsed["Table"])
+                    table = parsed["Table"]
+                    return table.strip() if isinstance(table, str) else None
             except (json.JSONDecodeError, TypeError):
                 pass
         lines = extra_info.strip().split("\n")
@@ -340,14 +389,10 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             query_id,
         )
 
-        estimated_cost, estimated_rows = self._extract_estimates_from_output(explain_output)
-
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
             logical_root=root,
-            estimated_cost=estimated_cost,
-            estimated_rows=estimated_rows,
             raw_explain_output=explain_output,
         )
 
@@ -520,7 +565,8 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return LogicalOperatorType.FILTER
 
         if any(
-            join_type in normalized for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN"]
+            join_type in normalized
+            for join_type in ["HASH_JOIN", "NESTED_LOOP_JOIN", "PIECEWISE_MERGE_JOIN", "JOIN", "CROSS_PRODUCT"]
         ):
             return LogicalOperatorType.JOIN
 
@@ -572,9 +618,6 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return "cross"
         else:
             return "inner"
-
-    def _extract_estimates_from_output(self, explain_output: str) -> tuple[float | None, int | None]:
-        return None, None
 
     def _create_fallback_operator(self) -> LogicalOperator:
         return self._create_logical_operator(

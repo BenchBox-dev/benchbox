@@ -10,6 +10,7 @@ import click
 from rich.markup import escape
 
 from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionError
+from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.platform import (
     get_platform_alias_mode,
     normalize_platform_name,
@@ -17,6 +18,7 @@ from benchbox.cli.platform import (
 )
 from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
 from benchbox.cli.shared import console, set_quiet_output
+from benchbox.cli.tpcdi_inputs import resolve_tpcdi_input_layout
 from benchbox.cli.verbose_logging import setup_verbose_logging
 from benchbox.core.benchmark_registry import (
     get_benchmark_default_scale,
@@ -84,6 +86,9 @@ def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
     return tuning_arg.strip().lower() != "notuning"
 
 
+SQL_ONLY_PLATFORM_OPTIONS = {"pyspark": frozenset({"table_format"})}
+
+
 def _apply_dataframe_suffix_mode(s: types.SimpleNamespace) -> None:
     if s.mode is None and s.platform:
         s.mode = get_platform_alias_mode(s.platform.partition(":")[0])
@@ -139,6 +144,22 @@ def _apply_gateway_option(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.error(f"Gateway option error: {exc}")
         s.ctx.exit(1)
+
+
+def _refuse_sql_only_options_in_dataframe_mode(s: types.SimpleNamespace) -> None:
+    unused = SQL_ONLY_PLATFORM_OPTIONS.get(s.platform_key or "", frozenset()).intersection(
+        getattr(s, "explicit_platform_option_keys", ())
+    )
+    if s.resolved_mode != "dataframe" or not unused:
+        return
+    message = (
+        f"--platform-option {', '.join(sorted(unused))} applies to SQL mode only; "
+        f"{s.platform_key} DataFrame mode does not use it. Remove it, or run with --mode sql."
+    )
+    console.print(f"[red]❌ {message}[/red]")
+    if s.logger:
+        s.logger.error(message)
+    s.ctx.exit(1)
 
 
 def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
@@ -383,13 +404,16 @@ def _resolve_platform_mode(s: types.SimpleNamespace) -> None:
     if s.logger and s.resolved_mode:
         s.logger.debug(f"Resolved execution mode for {platform_key}: {s.resolved_mode}")
     _resolve_execution_engine(s, platform_key)
+    _refuse_sql_only_options_in_dataframe_mode(s)
 
 
 def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | None:
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+        require_vector_search_route(
+            platform, getattr(s, "resolved_mode", None), table_mode=getattr(s, "table_mode", None)
+        )
     except RunRefusedError as exc:
         return str(exc)
     return None
@@ -562,6 +586,31 @@ def _sorts_led_by_partition_hints(
     return table_configs
 
 
+def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) -> dict[str, Any] | None:
+    platform = resolve_platform_selector(s.platform_key) if s.platform_key else None
+    tuning = _build_data_organization_from_tuning(s.loaded_unified_config, platform)
+    s.table_format_compression = _resolve_table_format_compression(s)
+    if str(s.benchmark or "").lower() == "tpcdi":
+        layout = resolve_tpcdi_input_layout(s, tuning, compression_disabled)
+        s.table_format_compression = None
+        return layout
+    layout = _apply_file_layout(
+        _resolve_data_organization_payload(s.benchmark, s.presort, tuning),
+        getattr(s, "file_layout", None),
+        platform,
+        _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
+    )
+    if layout is not None and not (s.table_format_value is None and layout.keys() == {"parts"}):
+        codec = _organized_codec(s.table_format, _requested_table_compression(s))
+        if codec is not None:
+            layout["compression"] = s.table_format_compression = codec
+    elif s.table_format_value is None:
+        s.table_format_compression = None
+    if s.table_format_value == "vortex":
+        s.table_format_compression = None
+    return layout
+
+
 def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:
     if table_format is None:
         return {}
@@ -598,8 +647,8 @@ def _apply_file_layout(
             "--file-layout sort= and cluster= apply to the tpcdi source files only; "
             "other benchmarks sort through --presort or a tuning file"
         )
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    if payload is None and not partitions and (output or {}).get("output_format") not in (None, "parquet"):
+        raise ValueError("--file-layout parts=N alone requires native delimited or plain Parquet output")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
@@ -664,9 +713,47 @@ def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
         )
 
 
+def _resolve_file_compression(s: types.SimpleNamespace) -> None:
+    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
+        if s.table_format is None and s.compression is not None:
+            s.table_format = TableFormatConfig()
+        if s.table_format is not None and s.table_format.format == "parquet":
+            s.compression = None
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
+    s.comp_config = s.compression or CompressionConfig()
+    s.compression_cli_set = s.compression is not None
+    s.no_compression = not s.comp_config.enabled
+    s.compression_type = s.comp_config.type
+    s.compression_level = s.comp_config.level
+
+
+def _requested_table_compression(s: types.SimpleNamespace) -> Any:
+    requested = getattr(s, "requested_compression", None)
+    if requested is not None:
+        return requested
+    saved = getattr(s, "saved_table_codec", None)
+    if saved is None or (s.table_format is not None and s.table_format.compression_explicit):
+        return None
+    return CompressionConfig(type=saved, enabled=saved != "none")
+
+
+def _requested_table_codec(s: types.SimpleNamespace) -> str | None:
+    requested = _requested_table_compression(s)
+    if requested is not None:
+        return requested.type if requested.type in PARQUET_CODECS else None
+    table_format = getattr(s, "table_format", None)
+    return table_format.compression if table_format is not None and table_format.compression_explicit else None
+
+
+def _table_format_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    entries = {"table_format": s.table_format_value, "table_format_compression": s.table_format_compression}
+    return {key: value for key, value in entries.items() if value is not None}
+
+
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
     table_format = s.table_format
-    compression = s.compression
+    compression = _requested_table_compression(s)
     direct = _writes_tables_directly(s)
     if not direct and (table_format is None or table_format.format != "parquet"):
         return table_format.compression if table_format else DEFAULT_OUTPUT_COMPRESSION_TYPE

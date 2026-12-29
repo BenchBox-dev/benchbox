@@ -38,10 +38,13 @@ except ImportError:
 
 
 class FabricWarehouseAdapter(PlatformAdapter):
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 
     driver_isolation_capability = DriverIsolationCapability.NOT_FEASIBLE
+
+    marks_server_database = True
 
     SUPPORTED_ITEM_TYPE = "Warehouse"
     UNSUPPORTED_ITEM_TYPES = ["Lakehouse", "KQL Database", "Mirrored Database"]
@@ -256,7 +259,15 @@ class FabricWarehouseAdapter(PlatformAdapter):
         token_bytes = token.encode("UTF-16-LE")
         return struct.pack(f"<I{len(token_bytes)}s", len(token_bytes), token_bytes)
 
+    def _refuse_force_recreate(self) -> None:
+        self.fail_closed_on_force_recreate(
+            platform_label="Fabric Warehouse",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
+
     def create_connection(self, **connection_config) -> Any:
+        self._refuse_force_recreate()
         db = connection_config.get("database", self.database)
 
         try:
@@ -379,37 +390,57 @@ class FabricWarehouseAdapter(PlatformAdapter):
 
         return info
 
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT DB_NAME()")
+            row = cursor.fetchone()
+            if row and isinstance(row[0], str):
+                return row[0], self.schema
+            return ()
+        finally:
+            cursor.close()
+
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        self._refuse_force_recreate()
+        super()._staging_ownership_claim(benchmark, connection)
+
     def create_schema(self, benchmark: Any, connection: Any) -> float:
+        self._refuse_force_recreate()
         self.log_operation_start("Fabric Warehouse schema creation")
         start_time = mono_time()
 
         cursor = connection.cursor()
 
         try:
-            if self.schema and self.schema.lower() != "dbo":
-                self.log_verbose(f"Creating schema: {self.schema}")
-                cursor.execute(
-                    f"""
-                    IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '{self.schema}')
-                    BEGIN
-                        EXEC('CREATE SCHEMA [{self.schema}]')
-                    END
-                """
-                )
+            self._create_database_container(connection)
+            self.benchmark = self.benchmark_instance = benchmark
+            self.write_database_marker(connection, defer=True)
+            self._scope_created_tables(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
             statements = translate_ddl(schema_sql, self.get_target_dialect(), schema=self.schema)
+            existing = set(self._get_existing_tables(connection))
 
             for statement in statements:
                 table_name = self._extract_table_name(statement)
                 if not table_name:
                     continue
 
-                self.drop_table(connection, table_name)
+                if table_name.lower() in existing:
+                    self.require_ownership_to_drop(connection, table_name, existing)
+                    self.drop_table(connection, table_name)
 
                 self.log_verbose(f"Creating table: {table_name}")
                 cursor.execute(statement)
+                name = self.remember_created_table(statement)
+                if name is None and table_name.lower() in existing:
+                    self.remember_created_table_name(table_name)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
         except pyodbc.Error as e:
             error_msg = str(e)
@@ -502,6 +533,32 @@ class FabricWarehouseAdapter(PlatformAdapter):
         self._merge_plan_capture_into_result(result_dict, connection, query, query_id)
 
         return result_dict
+
+    def _create_database_container(self, connection: Any) -> None:
+        if not self.schema or self.schema.lower() == "dbo":
+            return
+        self.log_verbose(f"Creating schema: {self.schema}")
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                f"""
+                IF NOT EXISTS (SELECT * FROM sys.schemas WHERE name = '{self.schema}')
+                BEGIN
+                    EXEC('CREATE SCHEMA [{self.schema}]')
+                END
+            """
+            )
+        finally:
+            cursor.close()
+
+    def _marker_table_schema(self) -> str | None:
+        return self.schema
+
+    def _replacement_advice(self, action: str) -> str:
+        return " or an empty schema. --force datagen is refused on Fabric Warehouse, so it cannot replace them."
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        return [name.lower() for name in self.get_existing_tables(connection)]
 
     def get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
@@ -607,12 +664,16 @@ class FabricWarehouseAdapter(PlatformAdapter):
         start_time = mono_time()
         table_stats: dict[str, int] = {}
         data_source = self._resolve_data_files(benchmark, data_dir)
+        files_by_table = {
+            table_name: self._normalize_existing_files(file_paths)
+            for table_name, file_paths in data_source.tables.items()
+        }
+        if load_targets := [name for name, paths in files_by_table.items() if paths]:
+            self.require_ownership_to_overwrite(connection, load_targets)
 
         use_onelake = getattr(self, "use_onelake", True)
 
-        for table_name, file_paths in data_source.tables.items():
-            data_files = self._normalize_existing_files(file_paths)
-
+        for table_name, data_files in files_by_table.items():
             if not data_files:
                 self.logger.warning(f"No data files found for table {table_name}")
                 table_stats[table_name] = 0

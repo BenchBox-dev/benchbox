@@ -552,7 +552,10 @@ def test_tpch_reference_mismatch_fails_the_query_and_run() -> None:
 
 
 def test_capture_plans_uses_profiled_execution_without_capture_plan_kw(tmp_path):
-    adapter = DummyPandasProfiledAdapter(query_plan={"kind": "logical"})
+    from benchbox.core.dataframe.profiling import QueryPlan
+
+    plan = QueryPlan(platform="polars", plan_type="optimized", plan_text='DF ["a"]; PROJECT */1 COLUMNS')
+    adapter = DummyPandasProfiledAdapter(query_plan=plan)
     tbl_path = tmp_path / "customer.tbl"
     tbl_path.write_text("1|Alice|\n")
     benchmark = DummyBenchmark({"customer": tbl_path})
@@ -880,9 +883,10 @@ def test_dataframe_run_records_host_load_samples_outside_the_measured_interval()
     assert host_load["start"]["sampled_at"] != host_load["end"]["sampled_at"]
 
 
-def test_dataframe_run_with_failed_load_still_records_host_load_samples(tmp_path) -> None:
+def test_dataframe_run_with_failed_load_still_records_host_load_samples(tmp_path, monkeypatch) -> None:
     events: list[str] = []
     adapter = FailingLoadAdapter()
+    monkeypatch.setattr(adapter, "failed_task_attempts", lambda: 3)
     tbl_path = tmp_path / "customer.tbl"
     tbl_path.write_text("1|Alice|\n")
     config = BenchmarkConfig(name="dummy", display_name="Dummy", scale_factor=1.0)
@@ -896,7 +900,9 @@ def test_dataframe_run_with_failed_load_still_records_host_load_samples(tmp_path
         )
 
     assert events == ["sample", "sample"]
-    host_load = build_result_payload(result)["environment"]["host_load"]
+    payload = build_result_payload(result)
+    assert payload["execution"]["failed_task_attempts"] == 3
+    host_load = payload["environment"]["host_load"]
     assert host_load["start"]["load_average"] is not None
     assert host_load["end"]["load_average"] is not None
 

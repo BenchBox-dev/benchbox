@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "documentation",
+      "breaking": false,
+      "text": "The run safety guide and --force help now explain why a restricted login can miss tables when BenchBox checks a database before replacing it. Use a dedicated target that contains only disposable benchmark data."
+    }
+  ]
+}

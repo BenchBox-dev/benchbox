@@ -151,6 +151,36 @@ def _faulthandler_timeout(config) -> float:
         return 0.0
 
 
+class _RunningTests:
+    def __init__(self) -> None:
+        self.active: set[str] = set()
+
+    def pytest_runtest_logstart(self, nodeid: str) -> None:
+        self.active.add(nodeid)
+
+    def pytest_runtest_logfinish(self, nodeid: str) -> None:
+        self.active.discard(nodeid)
+
+    def watch(self, interval: float, stop) -> None:
+        previous: set[str] = set()
+        while not stop.wait(interval):
+            current = self.active.copy()
+            for nodeid in sorted(current & previous):
+                print(f"[benchbox] Still running: {nodeid.partition('[')[0]}", file=sys.__stderr__, flush=True)
+            previous = current
+
+
+def _report_running_tests(config, interval: float) -> None:
+    from threading import Event, Thread
+
+    running = _RunningTests()
+    config.pluginmanager.register(running)
+    stop = Event()
+    thread = Thread(target=running.watch, args=(interval, stop), daemon=True)
+    thread.start()
+    config.add_cleanup(stop.set)
+
+
 def pytest_configure(config) -> None:
     if hasattr(config, "workerinput"):
         return
@@ -166,6 +196,11 @@ def pytest_configure(config) -> None:
             f"(set BENCHBOX_MAX_XDIST_WORKERS to override).\n"
         )
         sys.stderr.flush()
+
+    interval = _option(config, "timeout", None)
+    if sys.platform == "win32" and os.environ.get("GITHUB_ACTIONS") and _option(config, "numprocesses", 0):
+        if interval and interval > 0:
+            _report_running_tests(config, interval)
 
     if _heavy_parallel_session(config):
         _hold_heavy_session(config, "heavy-parallel")

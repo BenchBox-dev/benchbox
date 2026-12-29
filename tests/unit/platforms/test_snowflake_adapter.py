@@ -497,6 +497,7 @@ benchbox-fixture-key-material
                 "CREATE TABLE table1 (id INTEGER, name VARCHAR(100));\nCREATE TABLE table2 (id INTEGER, data TEXT);"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -508,7 +509,7 @@ benchbox-fixture-key-material
         assert any("CREATE DATABASE" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_load_data_with_file_upload(self, mock_snowflake):
@@ -539,6 +540,7 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, load_time, _ = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert isinstance(table_stats, dict)
@@ -584,33 +586,13 @@ benchbox-fixture-key-material
                 database="TEST_DB",
             )
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
 
             assert set(per_table_timings) == set(table_stats)
             assert per_table_timings["TEST_TABLE"]["total_ms"] >= 0
         finally:
             temp_path.unlink()
-
-    @patch("benchbox.platforms.snowflake.snowflake")
-    def test_load_data_skip_uses_uppercase_keys_with_zero_timings(self, mock_snowflake):
-        mock_connection = Mock()
-        mock_connection.cursor.return_value = Mock()
-
-        mock_benchmark = Mock()
-        mock_benchmark.tables = {"ghost_table": "/nonexistent/path/ghost.tbl"}
-
-        adapter = SnowflakeAdapter(
-            account="test_account",
-            username="test_user",
-            password="test_pass",
-            compute_resource="TEST_WH",
-            database="TEST_DB",
-        )
-
-        table_stats, _, per_table_timings = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-        assert table_stats == {"GHOST_TABLE": 0}
-        assert per_table_timings == {"GHOST_TABLE": {"total_ms": 0}}
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_validate_external_table_requirements_requires_staging_root(self, mock_snowflake):
@@ -1642,12 +1624,14 @@ class TestSnowflakeSchemaDdl:
         with patch("benchbox.platforms.snowflake.snowflake"):
             adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
         cursor = Mock()
+        cursor.fetchone.return_value = ("Table DIMDATE successfully created.",)
         connection = Mock()
         connection.cursor.return_value = cursor
         with (
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value=ddl),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             adapter.create_schema(Mock(), connection)
         return [str(call.args[0]) for call in cursor.execute.call_args_list][-1]
 
@@ -1801,26 +1785,25 @@ class TestSnowflakeGetExistingTables:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC", "TABLE"),
-            ("2024-01-01", "CUSTOMER", "DB", "PUBLIC", "TABLE"),
+            ("LINEITEM",),
+            ("ORDERS",),
+            ("CUSTOMER",),
         ]
 
         result = adapter._get_existing_tables(mock_connection)
 
         assert result == ["lineitem", "orders", "customer"]
-        mock_cursor.execute.assert_called_once_with("SHOW TABLES")
+        assert "table_schema = CURRENT_SCHEMA()" in mock_cursor.execute.call_args.args[0]
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_empty_list_on_failure(self, mock_snowflake):
+    def test_a_failed_listing_is_not_an_empty_schema(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
-        mock_connection.cursor.side_effect = Exception("Permission denied")
+        mock_connection.cursor.side_effect = PermissionError("Permission denied")
 
-        result = adapter._get_existing_tables(mock_connection)
-
-        assert result == []
+        with pytest.raises(PermissionError, match="Permission denied"):
+            adapter._get_existing_tables(mock_connection)
 
 
 class TestSnowflakeValidateDataIntegrity:
@@ -1832,8 +1815,8 @@ class TestSnowflakeValidateDataIntegrity:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [
-            ("2024-01-01", "LINEITEM", "DB", "PUBLIC"),
-            ("2024-01-01", "ORDERS", "DB", "PUBLIC"),
+            ("LINEITEM",),
+            ("ORDERS",),
         ]
         mock_cursor.fetchone.return_value = (1,)
 
@@ -1855,7 +1838,7 @@ class TestSnowflakeValidateDataIntegrity:
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
-        mock_cursor.fetchall.return_value = [("2024-01-01", "call_center", "DB", "PUBLIC")]
+        mock_cursor.fetchall.return_value = [("call_center",)]
         mock_cursor.fetchone.return_value = (1,)
 
         status, details = adapter._validate_data_integrity(Mock(), mock_connection, {"CALL_CENTER": 100})
@@ -2584,6 +2567,7 @@ class TestSnowflakeCreateSchemaSQL:
             patch.object(adapter, "_should_skip_schema_creation", return_value=False),
             patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"),
         ):
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             elapsed = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(elapsed, float)
@@ -2925,4 +2909,5 @@ class TestSnowflakeIdempotentLoad:
         adapter = self._adapter()
         with patch.object(adapter, "_load_table_from_stage", side_effect=RuntimeError("boom")):
             with pytest.raises(RuntimeError, match="boom"):
+                adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
                 adapter.load_data(mock_benchmark, mock_connection, tmp_path)

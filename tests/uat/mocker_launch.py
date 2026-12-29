@@ -19,7 +19,7 @@ from tests.uat import docker_assets
 MOCKER_CLI = "mocker"
 BUILD_CONTEXT_ROOT = Path.home() / ".benchbox" / "build-contexts"
 ABANDONED_BUILD_CONTEXT_AGE_S = 24 * 3600
-MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "singlestore", "velox"})
+MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "pg-duckdb", "pg-mooncake", "singlestore", "velox"})
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
@@ -36,6 +36,8 @@ class MockerService:
     platform: str | None = None
     memory: str | None = None
     cpus: str | None = None
+    user: str | None = None
+    shm_size: str | None = None
     entrypoint: tuple[str, ...] = ()
     command: tuple[str, ...] = ()
     ports: tuple[str, ...] = ()
@@ -149,6 +151,8 @@ _SUPPORTED_KEYS = frozenset(
         "platform",
         "mem_limit",
         "cpus",
+        "user",
+        "shm_size",
         "deploy",
         "entrypoint",
         "command",
@@ -267,6 +271,8 @@ def build_services(
             healthcheck, interval = _healthcheck(service.get("healthcheck"), environment)
             platform = service.get("platform")
             restart = service.get("restart")
+            user = service.get("user")
+            shm_size = service.get("shm_size")
             services.append(
                 MockerService(
                     service=str(name),
@@ -275,6 +281,8 @@ def build_services(
                     platform=_expand(platform, environment) if platform else None,
                     memory=_memory(service, environment),
                     cpus=_cpus(service, environment),
+                    user=_expand(user, environment) if user is not None else None,
+                    shm_size=_expand(shm_size, environment) if shm_size else None,
                     entrypoint=_words(service.get("entrypoint"), environment),
                     command=_words(service.get("command"), environment),
                     ports=tuple(_expand(port, environment) for port in service.get("ports") or ()),
@@ -319,6 +327,10 @@ def run_command(service: MockerService, project_name: str) -> list[str]:
         argv.extend(["-m", service.memory])
     if service.cpus:
         argv.extend(["--cpus", service.cpus])
+    if service.user:
+        argv.extend(["--user", service.user])
+    if service.shm_size:
+        argv.extend(["--shm-size", service.shm_size])
     if service.privileged:
         argv.append("--privileged")
     if service.restart:

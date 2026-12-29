@@ -1023,19 +1023,16 @@ class TestSQLVsDataFrameBenchmarkExecution:
     def test_run_sql_query_uses_duckdb_connection_and_root_data_dir(self, tmp_path):
         bm = self._benchmark()
         fake_conn = MagicMock()
-        fake_query = SimpleNamespace(sql="SELECT 1")
         (tmp_path / "lineitem.parquet").write_text("stub")
 
         with (
-            patch("benchbox.core.tpch.queries.TPCHQuery", create=True) as tpch_query,
+            patch("benchbox.core.tpch.benchmark.TPCHBenchmark.get_query", return_value="SELECT 1"),
             patch.object(bm, "_connect_duckdb", return_value=fake_conn) as connect_duckdb,
             patch.object(bm, "_warmup_and_benchmark", return_value=(12.5, 3)) as warmup,
         ):
-            tpch_query.get_query.return_value = fake_query
             result = bm._run_sql_query("Q1", "duckdb", tmp_path)
 
         assert result == (12.5, 3)
-        tpch_query.get_query.assert_called_once()
         connect_duckdb.assert_called_once_with(tmp_path)
         warmup.assert_called_once_with(fake_conn, "SELECT 1")
         fake_conn.close.assert_called_once()
@@ -1043,10 +1040,8 @@ class TestSQLVsDataFrameBenchmarkExecution:
     def test_run_sql_query_rejects_unknown_platform(self, tmp_path):
         bm = self._benchmark()
 
-        with patch("benchbox.core.tpch.queries.TPCHQuery", create=True) as tpch_query:
-            tpch_query.get_query.return_value = SimpleNamespace(sql="SELECT 1")
-            with pytest.raises(ValueError, match="Unsupported SQL platform"):
-                bm._run_sql_query("Q1", "unknown-sql", tmp_path)
+        with pytest.raises(ValueError, match="Unsupported SQL platform"):
+            bm._run_sql_query("Q1", "unknown-sql", tmp_path)
 
     def test_warmup_and_benchmark_averages_timed_iterations(self):
         bm = self._benchmark()
@@ -1301,13 +1296,8 @@ class TestResolveTablePaths:
         finally:
             conn.close()
 
-    def test_sqlite_connect_loads_shards_incrementally(self, tmp_path):
-        pd = pytest.importorskip("pandas")
-        pd.DataFrame({"a": [1, 2]}).to_parquet(tmp_path / "nation.1.parquet", index=False)
-        pd.DataFrame({"a": [3, 4, 5]}).to_parquet(tmp_path / "nation.2.parquet", index=False)
+    def test_sqlite_comparison_refuses_tpch_before_reading_data(self, tmp_path):
+        from benchbox.core.run_service import RunRefusedError
 
-        conn = SQLVsDataFrameBenchmark._connect_sqlite(tmp_path)
-        try:
-            assert conn.execute("SELECT COUNT(*) FROM nation").fetchone()[0] == 5
-        finally:
-            conn.close()
+        with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
+            SQLVsDataFrameBenchmark().run_comparison("sqlite", "polars-df", tmp_path)

@@ -14,6 +14,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from ..utils.dependencies import (
@@ -27,7 +28,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -99,6 +99,12 @@ def _is_local_jar_path(jar: str) -> bool:
 
 
 class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    marks_server_database = True
+    manual_drop_hint = (
+        "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
+        "in Spark SQL against the warehouse, or remove its warehouse directory)"
+    )
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
     default_service_port = 50051
@@ -151,7 +157,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.6.0"
+        self.gluten_version = config.get("gluten_version") or "unknown"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
@@ -241,6 +247,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
         )
 
+    def _server_gluten_version(self, spark: Any) -> str | None:
+        try:
+            if self.deployment == "remote":
+                return spark.conf.get("spark.benchbox.gluten.version", None)
+            return str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+        except Exception as e:
+            self.logger.debug(f"Could not read Gluten version: {e}")
+            return None
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
             "platform_type": "velox",
@@ -280,6 +295,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
+            platform_info["gluten_version"] = self._server_gluten_version(spark) or self.gluten_version
 
         else:
             platform_info["platform_version"] = None
@@ -384,7 +400,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Download the correct bundle for your Spark version and host arch. "
                     "See https://benchbox.dev/docs/platforms/velox_jar_setup.html."
                 )
-            builder = SparkSession.builder.master("local[*]")
+            builder = SparkSession.builder.master(local_master())
         else:
             self._ensure_server_ready()
             builder = SparkSession.builder.remote(self.endpoint)
@@ -410,10 +426,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.fail_closed_on_force_recreate(
             platform_label="Velox",
             database=connection_config.get("database", self.database),
-            manual_hint=(
-                "Drop the database manually (for example `DROP DATABASE <name> CASCADE` "
-                "in Spark SQL against the warehouse, or remove its warehouse directory)"
-            ),
+            manual_hint=self.manual_drop_hint,
         )
         super().handle_existing_database(**connection_config)
 
@@ -453,6 +466,15 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self._spark_session = None
             self.logger.error(f"Failed to create Velox SparkSession: {e}")
             raise
+
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        if self.deployment == "local":
+            self._failed_task_baseline = failed_task_total(connection)
+
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        if self.deployment != "local":
+            return None
+        return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
 
     def close_connection(self, connection: Any) -> None:
         try:
@@ -500,16 +522,20 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         spark = connection
 
         try:
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(
                 schema_sql, table_format=fmt, strip_constraints=spark_format_strips_constraints(fmt)
             )
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
-                on_pre_loop=lambda s: purge_orphaned_warehouse_directory(s, logger=self.logger),
+                require_ownership_to_drop=self.require_ownership_to_drop,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Velox schema created")
         except Exception as e:

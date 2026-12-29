@@ -121,7 +121,7 @@ class TestStarRocksAdapter:
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
         mock_cursor.fetchone.return_value = (1,)
-        mock_cursor.fetchall.return_value = [("test",)]
+        mock_cursor.fetchall.return_value = [("benchbox_tuning_metadata",)]
         mock_pymysql.connect.return_value = mock_conn
 
         adapter = StarRocksAdapter(host="localhost", port=9030, database="test")

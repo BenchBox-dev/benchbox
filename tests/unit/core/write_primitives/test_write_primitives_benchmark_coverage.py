@@ -618,6 +618,24 @@ class TestPopulateStagingTables:
             wp._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
 
+def _owned_connection():
+    connection = MagicMock()
+    connection.execute.return_value.fetchone.return_value = (1,)
+    cursor = connection.execute.return_value
+    cursor.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    dropped = set()
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE IF EXISTS "):
+            dropped.add(sql.split()[-1])
+        elif sql.startswith("SELECT 1 FROM ") and (table := sql.split()[3]) in dropped:
+            raise RuntimeError(f"table {table} does not exist")
+        return cursor
+
+    connection.execute.side_effect = execute
+    return connection
+
+
 class TestSetup:
     def test_raises_when_required_table_missing(self, wp):
         conn = MagicMock()
@@ -640,7 +658,7 @@ class TestSetup:
             wp.setup(conn)
 
     def test_happy_path_returns_success_dict(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (5,)
 
         with (
@@ -655,7 +673,7 @@ class TestSetup:
         assert "tables_created" in result
 
     def test_force_drops_existing_tables(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (0,)
 
         with (
@@ -671,7 +689,7 @@ class TestSetup:
         assert len(drop_calls) > 0
 
     def test_datafusion_dialect_skips_lock_table(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (5,)
 
         with (
@@ -687,15 +705,22 @@ class TestSetup:
 
 class TestTeardown:
     def test_drops_all_staging_tables(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         wp.teardown(conn)
         calls = [str(c) for c in conn.execute.call_args_list]
         drop_calls = [c for c in calls if "DROP TABLE" in c]
         assert len(drop_calls) > 0
 
     def test_handles_drop_exception_gracefully(self, wp):
-        conn = MagicMock()
-        conn.execute.side_effect = Exception("permission denied")
+        conn = _owned_connection()
+        result = conn.execute.return_value
+
+        def execute(sql):
+            if sql.startswith("DROP TABLE"):
+                raise RuntimeError("permission denied")
+            return result
+
+        conn.execute.side_effect = execute
         wp.teardown(conn)
 
 
@@ -727,7 +752,7 @@ class TestCleanupAuxiliaryFiles:
 
 class TestReset:
     def test_truncates_and_repopulates(self, wp):
-        conn = MagicMock()
+        conn = _owned_connection()
         conn.execute.return_value.fetchone.return_value = (10,)
 
         with patch.object(wp, "_populate_staging_tables", return_value={}) as mock_pop:
@@ -735,17 +760,25 @@ class TestReset:
             mock_pop.assert_called_once()
 
     def test_handles_truncate_exception(self, wp):
-        conn = MagicMock()
-        conn.execute.side_effect = Exception("truncate not supported")
+        conn = _owned_connection()
+        result = conn.execute.return_value
 
+        def execute(sql):
+            if sql.startswith("TRUNCATE TABLE"):
+                raise RuntimeError("truncate not supported")
+            return result
+
+        conn.execute.side_effect = execute
         with patch.object(wp, "_populate_staging_tables", return_value={}):
             wp.reset(conn)
 
 
 class TestIsSetup:
     def test_returns_true_when_all_tables_populated(self, wp):
-        conn = MagicMock()
-        conn.execute.return_value.fetchone.return_value = (5,)
+        conn = _owned_connection()
+        _, scale, spec = wp._staging_provenance_key()
+        digest = wp._staging_source_digest(conn, ["orders", "lineitem"])
+        conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
         assert wp.is_setup(conn) is True
 
     def test_returns_false_when_table_empty(self, wp):
@@ -1113,12 +1146,14 @@ class TestSelectDataframeOperationIds:
         assert len(ids) == len(wp.operations_manager.get_all_operations())
 
 
-def test_questdb_staging_tables_use_parameterless_types():
+def test_questdb_staging_tables_keep_decimal_precision():
     from benchbox.core.write_primitives.schema import STAGING_TABLES, get_create_table_sql
 
     for table_name in STAGING_TABLES:
         sql = get_create_table_sql(table_name, dialect="questdb", if_not_exists=True)
         assert "VARCHAR(" not in sql, table_name
-        assert "DECIMAL" not in sql, table_name
+        expected = get_create_table_sql(table_name, dialect="standard")
+        assert sql.count("DECIMAL(15,2)") == expected.count("DECIMAL(15,2)"), table_name
+        assert "DOUBLE" not in sql, table_name
 
     assert "DECIMAL(15,2)" in get_create_table_sql("insert_ops_orders", dialect="postgres")

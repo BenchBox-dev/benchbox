@@ -1,0 +1,24 @@
+name: Resolve the tested base commit
+description: Outputs the base parent of the checked out pull request merge commit.
+
+outputs:
+  sha:
+    description: Commit the pull request was merged onto for this run.
+    value: ${{ steps.resolve.outputs.sha }}
+
+runs:
+  using: composite
+  steps:
+    - id: resolve
+      shell: bash
+      env:
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        read -r -a commits <<< "$(git rev-list --parents -n 1 HEAD)"
+        if [ "${#commits[@]}" -ne 3 ] || [ "${commits[2]}" != "$HEAD_SHA" ]; then
+          echo "::error::The checkout is not the merge of pull request head $HEAD_SHA into its base, so no tested base exists."
+          exit 1
+        fi
+        git cat-file -e "${commits[1]}^{commit}"
+        echo "sha=${commits[1]}" >> "$GITHUB_OUTPUT"

@@ -111,10 +111,56 @@ def test_script_fails_on_a_recorded_hash(tmp_path):
     assert "benchbox/core/tpcdi/copied.txt" in result.stderr
 
 
+def test_disappearing_untracked_file_does_not_hide_a_surviving_copy(tmp_path, monkeypatch):
+    content = b"forbidden"
+    make_tree(tmp_path, [{"sha256": digest(content), "bytes": len(content)}], [])
+    transient = tmp_path / write(tmp_path, "a/pdgf.jar", content)
+    write(tmp_path, "b/copy.bin", content)
+    read_bytes = Path.read_bytes
+
+    def remove_before_read(path):
+        if path == transient:
+            path.unlink()
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", remove_before_read)
+    assert guard.check(tmp_path) == ["recorded project file: b/copy.bin"]
+    assert not transient.exists()
+
+
+def test_missing_tracked_file_fails_the_guard(tmp_path):
+    make_tree(tmp_path, UNMATCHED, [])
+    name = write(tmp_path, "tracked.bin", b"x")
+    subprocess.run(["git", "-C", str(tmp_path), "update-index", "--add", name], check=True)
+    (tmp_path / name).unlink()
+    result = run_script(tmp_path)
+    assert result.returncode == 2
+    assert name in result.stderr
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_unreadable_file_fails_the_guard(tmp_path, monkeypatch, tracked):
+    make_tree(tmp_path, UNMATCHED, [])
+    name = write(tmp_path, "private.bin", b"x")
+    if tracked:
+        subprocess.run(["git", "-C", str(tmp_path), "update-index", "--add", name], check=True)
+    read_bytes = Path.read_bytes
+
+    def deny_read(path):
+        if path == tmp_path / name:
+            raise PermissionError(name)
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", deny_read)
+    with pytest.raises(PermissionError, match="private.bin"):
+        guard.check(tmp_path)
+
+
 def test_guard_flags_a_recorded_hash_wherever_it_appears(tmp_path):
+    make_tree(tmp_path, UNMATCHED, [])
     content = b"generator bytes\n"
     name = write(tmp_path, FORMER_TOOLS_DIR + "DIGen.jar", content)
-    digests = guard.file_digests(tmp_path, [name], 1000)
+    _, digests, _ = guard.scan_tree(tmp_path, 1000)
     assert guard.recorded_hash_violations(digests, {digest(content)}) == [name]
     assert guard.recorded_hash_violations(digests, set()) == []
 
@@ -161,7 +207,7 @@ def test_script_fails_on_a_gitlink(tmp_path):
     assert "vendor/tools" in result.stderr
 
 
-def test_gitlink_entries_lists_only_mode_160000(tmp_path):
+def test_scan_lists_only_mode_160000_as_gitlinks(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     subprocess.run(
         ["git", "-C", str(tmp_path), "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},vendor/tools"],
@@ -169,7 +215,9 @@ def test_gitlink_entries_lists_only_mode_160000(tmp_path):
     )
     write(tmp_path, "plain.txt", b"x\n")
     subprocess.run(["git", "-C", str(tmp_path), "add", "plain.txt"], check=True)
-    assert guard.gitlink_entries(tmp_path) == ["vendor/tools"]
+    files, _, gitlinks = guard.scan_tree(tmp_path, 1000)
+    assert files == ["plain.txt"]
+    assert gitlinks == ["vendor/tools"]
 
 
 @pytest.mark.parametrize(

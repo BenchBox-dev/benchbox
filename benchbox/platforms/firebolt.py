@@ -136,6 +136,9 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    connection_target_keys = ("database",)
+    has_to_regclass = False
+    marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
 
@@ -195,6 +198,18 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.disable_result_cache = self._coerce_bool(config.get("disable_result_cache"), True)
         self.core_native_load = self._coerce_bool(config.get("core_native_load"), True)
         self.strict_validation = self._coerce_bool(config.get("strict_validation"), False)
+
+    @property
+    def manual_drop_hint(self) -> str | None:
+        if self.deployment_mode != "core":
+            return (
+                "BenchBox cannot create a Firebolt database, so it never drops one: drop the database yourself "
+                "and create it again"
+            )
+        return (
+            "Core creates databases implicitly and offers no DROP DATABASE: drop the "
+            "benchmark tables manually, or remove the Core data directory and restart Core"
+        )
 
     @property
     def platform_name(self) -> str:
@@ -598,7 +613,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
-                return False
+                return self._existence_check_failed(e)
 
         cursor = None
         conn = None
@@ -622,7 +637,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
         finally:
             if cursor:
                 cursor.close()
@@ -632,38 +647,15 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
 
+        self.fail_closed_on_force_recreate(
+            platform_label=f"Firebolt ({self.deployment_mode.title()})",
+            database=database,
+            manual_hint=self.manual_drop_hint,
+        )
         if self.deployment_mode == "core":
-            self.fail_closed_on_force_recreate(
-                platform_label="Firebolt (Core)",
-                database=database,
-                manual_hint=(
-                    "Core creates databases implicitly and offers no DROP DATABASE: drop the "
-                    "benchmark tables manually, or remove the Core data directory and restart Core"
-                ),
-            )
             self.log_verbose(f"Firebolt Core: database {database} will be recreated implicitly")
             return
-
-        if not self.check_server_database_exists(database=database):
-            self.log_verbose(f"Database {database} does not exist - nothing to drop")
-            return
-
-        try:
-            params = self._get_connection_params()
-            params["database"] = "information_schema"
-
-            conn = firebolt_connect(**params)
-            cursor = conn.cursor()
-
-            try:
-                cursor.execute(f"DROP DATABASE IF EXISTS {self._quote_identifier(database)}")
-                self.logger.info(f"Dropped database {database}")
-            finally:
-                cursor.close()
-                conn.close()
-
-        except Exception as e:
-            raise RuntimeError(f"Failed to drop Firebolt database {database}: {e}") from e
+        raise RuntimeError(f"Refusing to drop Firebolt database '{database}'. {self.manual_drop_hint}.")
 
     def create_connection(self, **connection_config) -> Any:
         mode_str = "Core" if self.deployment_mode == "core" else "Cloud"
@@ -711,20 +703,25 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            self.claim_database_for_schema(benchmark, connection)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            for statement in self._translate_schema_ddl(schema_sql):
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     cursor.execute(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            cursor.execute(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        cursor.execute(statement)
                     else:
                         raise
+                self._record_primitive_ddl(benchmark, connection, statement)
 
             self.logger.info("Schema created")
 

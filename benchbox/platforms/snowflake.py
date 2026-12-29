@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -142,9 +143,17 @@ def _gateway_connector_params(endpoint: GatewayEndpoint, connector_major: int) -
 
 _EXTERNAL_ICEBERG_COMMENT = "BenchBox external table"
 _EXTERNAL_STAGE_PREFIX = "BENCHBOX_EXTERNAL_STAGE_"
+_INFER_FILE_FORMAT = "BENCHBOX_INFER_PARQUET"
+
+
+def _variant_value(stored_name: str) -> str:
+    return 'VALUE:"' + stored_name.replace('"', '""') + '"'
 
 
 class SnowflakeAdapter(PlatformAdapter):
+    connection_target_keys = ("account", "database", "schema")
+    marks_server_database = True
+    resets_tables_in_place = True
     gateway_endpoint: GatewayEndpoint | None = None
     plan_capture_phase_eligible = True
     supports_refresh_functions = True
@@ -818,7 +827,7 @@ class SnowflakeAdapter(PlatformAdapter):
 
         except Exception as exc:
             self.log_verbose(f"Snowflake database existence check failed: {type(exc).__name__}")
-            return False
+            return self._existence_check_failed(exc)
         finally:
             if "connection" in locals() and connection:
                 connection.close()
@@ -829,14 +838,7 @@ class SnowflakeAdapter(PlatformAdapter):
         return str(value)
 
     def _tables_owned_by_this_benchmark(self) -> list[str]:
-        benchmark = getattr(self, "benchmark_instance", None)
-        schema = benchmark.get_schema() if benchmark is not None and hasattr(benchmark, "get_schema") else None
-        if not isinstance(schema, dict) or not schema:
-            raise RuntimeError(
-                "cannot tell which tables belong to this benchmark, so none are removed from a database "
-                "that other benchmarks may share"
-            )
-        return sorted({self._database_object_name(str(name), "table").upper() for name in schema})
+        return sorted({self._database_object_name(name, "table").upper() for name in self._tables_to_reset()})
 
     def _drop_table_of_any_kind(self, cursor: Any, qualified_name: str) -> None:
         try:
@@ -858,16 +860,21 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             connection = self._create_admin_connection(**connection_config)
             cursor = connection.cursor()
+            cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
+            existing = {row[0].lower() for row in cursor.fetchall()}
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
-            cursor.execute(f"DROP TABLE IF EXISTS {database}.{schema}.{metadata_table}")
+            if metadata_table.lower() in existing:
+                records = f"{database}.{schema}.{metadata_table}"
+                for statement in self._clear_tuning_records_statements(records, existing):
+                    cursor.execute(statement)
         except Exception as e:
             raise RuntimeError(f"Failed to reset Snowflake database {database}: {e}") from e
         finally:
             if connection is not None:
                 connection.close()
         self.log_verbose(
-            f"Dropped {len(tables)} table(s) of this benchmark and the tuning metadata from {database}.{schema}; "
+            f"Dropped {len(tables)} table(s) of this benchmark and its tuning records in {database}.{schema}; "
             "kept the database"
         )
         return True
@@ -904,6 +911,10 @@ class SnowflakeAdapter(PlatformAdapter):
         super().handle_existing_database(**connection_config)
         if not self.database_was_reused:
             self._guard_greybeam_database_write()
+
+    def _check_pending_load(self) -> None:
+        self._guard_greybeam_database_write()
+        super()._check_pending_load()
 
     def _remove_database(self, is_file_based: bool, db_path: str, **connection_config) -> None:
         self._guard_greybeam_database_write()
@@ -996,6 +1007,27 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
             return False
 
+    def _create_database_container(self, connection: Any) -> None:
+        self._guard_greybeam_database_write()
+        cursor = connection.cursor()
+        try:
+            self.log_verbose(f"Creating/using database: {self.database}")
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
+            cursor.execute(f"USE DATABASE {self.database}")
+
+            self.log_verbose(f"Creating/using schema: {self.schema}")
+            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
+            cursor.execute(f"USE SCHEMA {self.schema}")
+        finally:
+            cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        self._guard_greybeam_database_write()
+        super()._staging_ownership_claim(benchmark, connection)
+
     def create_schema(self, benchmark, connection: Any) -> float:
         self._guard_greybeam_database_write()
         self.log_operation_start("Snowflake schema creation")
@@ -1007,40 +1039,40 @@ class SnowflakeAdapter(PlatformAdapter):
         cursor = connection.cursor()
 
         try:
-            self.log_verbose(f"Creating/using database: {self.database}")
-            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {self.database}")
-            cursor.execute(f"USE DATABASE {self.database}")
+            self._create_database_container(connection)
 
-            self.log_verbose(f"Creating/using schema: {self.schema}")
-            cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.schema}")
-            cursor.execute(f"USE SCHEMA {self.schema}")
-
-            if self._should_skip_schema_creation(benchmark, connection):
+            if not self._marker_is_pending(connection) and self._should_skip_schema_creation(benchmark, connection):
                 elapsed_time = elapsed_seconds(start_time)
                 self.log_operation_complete(
                     "Snowflake schema creation", details=f"Skipped (existing data is valid) in {elapsed_time:.2f}s"
                 )
                 return elapsed_time
 
+            self.claim_database_for_schema(benchmark, connection)
+            self._scope_created_tables(connection)
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_schema_creation")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_schema_creation'")
 
             self.log_very_verbose("Retrieving schema SQL from benchmark")
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            from benchbox.platforms.cloud_shared import split_leading_sql_comments
-
-            statements = [
-                statement
-                for statement in translate_ddl(schema_sql, self.get_target_dialect(), or_replace=True)
-                if split_leading_sql_comments(statement)[1].strip()
-            ]
+            replace = self.may_replace_schema_tables(connection)
+            statements = self.schema_statements(
+                translate_ddl(schema_sql, self.get_target_dialect(), or_replace=replace), replace=replace
+            )
 
             self.log_verbose(f"Executing {len(statements)} schema statements")
+
+            def created_table() -> bool:
+                row = cursor.fetchone()
+                return bool(row and str(row[0]).endswith(" successfully created."))
 
             for i, statement in enumerate(statements, 1):
                 self.log_very_verbose(f"Executing statement {i}/{len(statements)}: {statement[:100]}...")
                 cursor.execute(statement)
+                name = self.remember_created_table(statement, created=created_table)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
             self.log_verbose("Schema created successfully")
 
@@ -1071,12 +1103,14 @@ class SnowflakeAdapter(PlatformAdapter):
             self.log_very_verbose(f"Setting query tag: {self.query_tag}_data_loading")
             cursor.execute(f"ALTER SESSION SET QUERY_TAG = '{self.query_tag}_data_loading'")
 
-            self._create_load_file_formats(cursor)
             data_source = self._resolve_data_files(benchmark, data_dir)
+
+            self.require_ownership_to_overwrite(connection, data_source.tables)
+            self._create_load_file_formats(cursor)
 
             def load_one(table_name: str, valid_files: list[Path]) -> int:
                 return self._load_table_from_stage(
-                    cursor, table_name, table_name.upper(), valid_files, data_source, benchmark
+                    cursor, table_name, table_name.upper(), valid_files, data_source, benchmark, connection=connection
                 )
 
             def on_table_loaded(table_name: str, table_name_upper: str, row_count: int) -> None:
@@ -1155,6 +1189,10 @@ class SnowflakeAdapter(PlatformAdapter):
                     )
                 else:
                     columns = self._external_value_columns(benchmark, table_name, file_paths)
+                    if source_format == "parquet":
+                        self._refuse_mismatched_staged_columns(
+                            cursor, table_name, f"@{stage_name}/{table_path}", columns
+                        )
                     definitions = ", ".join(
                         f"{name} {column_type} AS ({value}::{column_type})" for name, column_type, value in columns
                     )
@@ -1225,10 +1263,32 @@ class SnowflakeAdapter(PlatformAdapter):
             )
         if missing:
             raise ValueError(f"Parquet files for table '{table_name}' lack column(s): {', '.join(missing)}")
-        return [
-            (name, column_type, 'VALUE:"' + stored.get(name, name).replace('"', '""') + '"')
-            for name, column_type in columns
+        return [(name, column_type, _variant_value(stored.get(name, name))) for name, column_type in columns]
+
+    def _refuse_mismatched_staged_columns(
+        self, cursor: Any, table_name: str, location: str, columns: list[tuple[str, str, str]]
+    ) -> None:
+        file_format = f"{self.schema}.{_INFER_FILE_FORMAT}"
+        cursor.execute(f"CREATE TEMPORARY FILE FORMAT IF NOT EXISTS {file_format} TYPE = PARQUET")
+        cursor.execute(
+            "SELECT column_name, filenames FROM TABLE(INFER_SCHEMA("
+            f"LOCATION => '{location}', FILE_FORMAT => '{file_format}'))"
+        )
+        holders: dict[str, set[str]] = {}
+        for name, filenames in cursor.fetchall():
+            files = {entry.strip() for entry in re.split(r"[,\n]", filenames) if entry.strip()}
+            holders.setdefault(_variant_value(name), set()).update(files)
+        staged_files = set().union(*holders.values())
+        mismatches = [
+            f"column {name} is missing from {', '.join(sorted(lacking))}"
+            for name, _, value in columns
+            if (lacking := staged_files - holders.get(value, set()))
         ]
+        if mismatches:
+            raise ValueError(
+                f"Staged Parquet files for table '{table_name}' do not all have its columns: {'; '.join(mismatches)}. "
+                "Column names are case-sensitive."
+            )
 
     @staticmethod
     def _local_parquet_files(file_paths: Any) -> Iterator[Path]:
@@ -1442,7 +1502,13 @@ class SnowflakeAdapter(PlatformAdapter):
         valid_files: list[Path],
         data_source: DataSource | None = None,
         benchmark: Any = None,
+        *,
+        connection: Any = None,
     ) -> int:
+        def require_fallback_ownership() -> None:
+            if connection is not None and not self.may_replace_schema_tables(connection):
+                self._refuse_to_replace({table_name})
+
         stage_name = f"@%{table_name_upper}"
         target_table = table_name_upper
         self.log_very_verbose(f"Using stage: {stage_name}")
@@ -1468,6 +1534,7 @@ class SnowflakeAdapter(PlatformAdapter):
                     cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
                 except Exception as e:
                     if "does not exist or not authorized" in str(e):
+                        require_fallback_ownership()
                         stage_name = f'@%"{table_name}"'
                         target_table = f'"{table_name}"'
                         cursor.execute(f"PUT file://{file_path.absolute()} {stage_name}{suffix} OVERWRITE = TRUE")
@@ -1504,6 +1571,7 @@ class SnowflakeAdapter(PlatformAdapter):
                 cursor.execute(copy_command)
             except Exception as e:
                 if target_table != f'"{table_name}"' and "does not exist or not authorized" in str(e):
+                    require_fallback_ownership()
                     target_table = f'"{table_name}"'
                     copy_command = f"""
                     COPY INTO {target_table}
@@ -1835,14 +1903,20 @@ class SnowflakeAdapter(PlatformAdapter):
                 kinds[name.lower()] = kind
         return kinds
 
+    @staticmethod
+    def _schema_tables_sql(information_schema: str, schema: str) -> str:
+        return (
+            f"SELECT table_name FROM {information_schema}.tables "
+            f"WHERE table_schema = {schema} AND table_type NOT LIKE '%VIEW'"
+        )
+
     def _get_existing_tables(self, connection: Any) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            cursor.execute("SHOW TABLES")
-            tables = [row[1].lower() for row in cursor.fetchall()]
-            return tables
-        except Exception:
-            return []
+            cursor.execute(self._schema_tables_sql("information_schema", "CURRENT_SCHEMA()"))
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
@@ -1853,7 +1927,9 @@ class SnowflakeAdapter(PlatformAdapter):
             accessible_tables = []
             inaccessible_tables = []
 
-            actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
+            actual_names: dict[str, str] = {}
+            with suppress(Exception):
+                actual_names = {name.lower(): name for name in self._get_existing_tables(connection)}
 
             cursor = connection.cursor()
             for table_name in table_stats:

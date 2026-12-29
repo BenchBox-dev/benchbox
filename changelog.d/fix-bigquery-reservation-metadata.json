@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "BigQuery results now report the project's query reservation and active capacity commitment only when each can be identified. BenchBox no longer labels a run as on-demand after a failed lookup or infers its billing plan from project capacity. Cost estimates still use the regional price for bytes processed."
+    }
+  ]
+}

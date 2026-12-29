@@ -43,11 +43,13 @@ on:
       - 'benchbox/platforms/clickhouse/**'
       - 'benchbox/platforms/clickhouse_cloud.py'
       - 'benchbox/core/query_plans/parsers/clickhouse.py'
+      - 'benchbox/core/query_plans/parsers/presto_trino.py'
       - 'benchbox/platforms/base/data_loading.py'
       - 'tests/integration/platforms/test_trino_live.py'
       - 'tests/integration/platforms/test_presto_live.py'
       - 'tests/integration/platforms/open_table_parity.py'
       - 'tests/integration/platforms/test_clickhouse_live.py'
+      - 'tests/integration/_live_plan_shapes.py'
       - 'tests/integration/test_plan_capture_synthetic_parsers_live.py'
       - 'benchbox/platforms/gizmosql.py'
       - 'benchbox/platforms/gizmosql_*.py'
@@ -126,6 +128,7 @@ jobs:
           import tomllib
 
           PACKAGES = {
+              "clickhouse": {"chdb", "chdb-core"},
               "gizmosql": {"gizmosql", "adbc-driver-gizmosql"},
               "hardcharger": {"hardcharger", "adbc-driver-hardcharger"},
           }
@@ -142,32 +145,56 @@ jobs:
 
 
           def requirement_name(requirement):
-              return re.match(r"[A-Za-z0-9._-]+", requirement.strip())[0].lower().replace("_", "-").replace(".", "-")
+              return re.sub(r"[-_.]+", "-", re.match(r"[A-Za-z0-9._-]+", requirement.strip())[0]).lower()
+
+
+          def expanded_groups(document):
+              groups = {requirement_name(k): v for k, v in document.get("dependency-groups", {}).items()}
+              for group in groups:
+                  pending, seen, requirements = [group], set(), []
+                  while pending:
+                      name = pending.pop()
+                      if name in seen:
+                          continue
+                      seen.add(name)
+                      for item in groups[name]:
+                          if isinstance(item, str):
+                              requirements.append(item)
+                          else:
+                              pending.append(requirement_name(item["include-group"]))
+                  yield f"group:{group}", requirements
 
 
           def requirements(document):
-              groups = [
-                  document.get("project", {}).get("dependencies", []),
-                  *document.get("project", {}).get("optional-dependencies", {}).values(),
-                  *(
-                      [item for item in group if isinstance(item, str)]
-                      for group in document.get("dependency-groups", {}).values()
-                  ),
-              ]
-              return {requirement for group in groups for requirement in group}
+              project = document.get("project", {})
+              uv = document.get("tool", {}).get("uv", {})
+              groups = {
+                  "project": project.get("dependencies", []),
+                  **{f"extra:{k}": v for k, v in project.get("optional-dependencies", {}).items()},
+                  **dict(expanded_groups(document)),
+                  **{f"uv:{k}": v for k, v in uv.items() if k.endswith("-dependencies") and isinstance(v, list)},
+              }
+              pins = {}
+              for group, items in groups.items():
+                  for item in items:
+                      if isinstance(item, str):
+                          pins.setdefault(requirement_name(item), {}).setdefault(group, set()).add(item)
+              for name, source in uv.get("sources", {}).items():
+                  pins.setdefault(requirement_name(name), {})["uv:sources"] = source
+              return pins
 
 
           def locked(document):
-              return {package["name"]: package for package in document.get("package", [])}
+              packages = {}
+              for package in document.get("package", []):
+                  packages.setdefault(requirement_name(package["name"]), []).append(package)
+              return packages
 
 
-          before_project, after_project = base("pyproject.toml"), head("pyproject.toml")
+          before_project, after_project = requirements(base("pyproject.toml")), requirements(head("pyproject.toml"))
           before_lock, after_lock = locked(base("uv.lock")), locked(head("uv.lock"))
           for service, names in PACKAGES.items():
-              def pins(document):
-                  return {item for item in requirements(document) if requirement_name(item) in names}
-
-              project_changed = pins(before_project) != pins(after_project)
+              project_changed = any(before_project.get(name) != after_project.get(name) for name in names)
               lock_changed = any(before_lock.get(name) != after_lock.get(name) for name in names)
               if project_changed or lock_changed:
                   print(service)
@@ -189,12 +216,13 @@ jobs:
                 benchbox/platforms/singlestore.py|benchbox/platforms/cedardb.py|benchbox/platforms/firebolt.py|\
                 benchbox/platforms/trino.py|benchbox/platforms/presto.py|benchbox/platforms/presto_trino_*.py|\
                 benchbox/platforms/clickhouse/*|benchbox/platforms/clickhouse_cloud.py|benchbox/platforms/base/data_loading.py|\
-                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/tpcds/maintenance_*.py|\
+                benchbox/core/query_plans/parsers/clickhouse.py|benchbox/core/query_plans/parsers/presto_trino.py|\
+                benchbox/core/tpcds/maintenance_*.py|\
                 benchbox/core/write_primitives/catalog/operations.yaml|tests/integration/_tpcds_maintenance_compare.py|\
                 tests/integration/platforms/test_cedardb*live.py|tests/integration/platforms/test_singlestore*live.py|\
                 tests/integration/platforms/test_firebolt_core*live.py|tests/integration/platforms/test_trino_live.py|\
                 tests/integration/platforms/test_presto_live.py|tests/integration/platforms/test_clickhouse_live.py|\
-                tests/integration/platforms/open_table_parity.py|\
+                tests/integration/platforms/open_table_parity.py|tests/integration/_live_plan_shapes.py|\
                 tests/integration/test_plan_capture_synthetic_parsers_live.py)
                   docker_changes=true ;;
               esac
@@ -354,6 +382,30 @@ jobs:
             exit 1
           fi
 
+      - name: Run TPC-Havoc equivalence on PostgreSQL
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_tpchavoc_postgres_equivalence.py \
+            -m "live_postgresql" --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pg_tpchavoc_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/pg_tpchavoc_output.txt; then
+            echo "::error::TPC-Havoc PostgreSQL equivalence produced no passing tests."
+            exit 1
+          fi
+
+      - name: Restart PostgreSQL with pgvector
+        run: |
+          docker compose -f docker/postgresql/docker-compose.yml down -v
+          docker compose -f docker/postgresql/docker-compose.yml -f docker/postgresql/docker-compose.pgvector.yml up -d --wait
+
+      - name: Run pgvector tests without skips
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest tests/integration/platforms/test_pgvector_width_limits_live.py \
+            -m "live_postgresql" -rs --tb=short -v -p no:cacheprovider \
+            | tee /tmp/pgvector_output.txt
+          if ! grep -Eq '(^|[[:space:]])7 passed([,[:space:]]|$)' /tmp/pgvector_output.txt; then exit 1; fi
+
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/postgresql/docker-compose.yml down -v
@@ -434,12 +486,38 @@ jobs:
           save-cache: ${{ github.event_name != 'pull_request' }}
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       - name: Authenticate to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Run embedded ClickHouse live plan capture tests
+        env:
+          CHDB_LIVE: "1"
+        run: |
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          uv run --locked -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveChdbQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider --junitxml="$report"
+          python3 - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall(".//testcase")
+          if any(case.find(tag) is not None for case in cases for tag in ("skipped", "failure", "error")):
+              sys.exit("Every collected chDB plan capture case must pass")
+          required = {
+              f"test_live_{mode}_semantics[{shape}]"
+              for mode in ("plan", "pipeline")
+              for shape in ("scan_filter", "join", "aggregate", "union")
+          }
+          missing = required.difference(case.attrib["name"] for case in cases)
+          if missing:
+              sys.exit(f"Missing successful chDB captures: {sorted(missing)}")
+          PY
 
       - name: Bring up ClickHouse compose stack
         run: docker compose -f docker/clickhouse/docker-compose.yml up -d --wait
@@ -529,6 +607,21 @@ jobs:
             exit 1
           fi
 
+      - name: Run Trino live plan capture tests
+        env:
+          TRINO_HOST: localhost
+          TRINO_PORT: "18080"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLiveTrinoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/trino_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/trino_plan_capture_output.txt; then
+            echo "::error::Trino live plan capture produced no passing tests."
+            exit 1
+          fi
+
       - name: Tear down compose stack
         if: always()
         run: docker compose -f docker/trino/docker-compose.yml down -v
@@ -582,6 +675,21 @@ jobs:
             | tee /tmp/presto_docker_output.txt
           if ! grep -Eq '[0-9]+ passed' /tmp/presto_docker_output.txt; then
             echo "::error::Presto Docker integration produced no passing tests."
+            exit 1
+          fi
+
+      - name: Run Presto live plan capture tests
+        env:
+          PRESTO_HOST: localhost
+          PRESTO_PORT: "18081"
+        run: |
+          set -o pipefail
+          uv run -- python -m pytest \
+            tests/integration/test_plan_capture_synthetic_parsers_live.py::TestLivePrestoQueryPlanCapture \
+            -n 0 --tb=short -v -p no:cacheprovider \
+            | tee /tmp/presto_plan_capture_output.txt
+          if ! grep -Eq '[0-9]+ passed' /tmp/presto_plan_capture_output.txt; then
+            echo "::error::Presto live plan capture produced no passing tests."
             exit 1
           fi
 

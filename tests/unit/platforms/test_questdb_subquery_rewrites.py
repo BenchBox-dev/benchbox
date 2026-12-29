@@ -11,7 +11,7 @@ from benchbox.core.tpch.schema import TABLES
 from benchbox.utils.dialect_utils import translate_sql_query
 from benchbox.utils.questdb_subqueries import rewrite_subqueries
 
-pytestmark = [pytest.mark.unit, pytest.mark.fast]
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
 def _has_exists(sql: str) -> bool:

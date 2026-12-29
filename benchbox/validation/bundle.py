@@ -97,6 +97,18 @@ except ImportError:
     PRODUCERS = ("ci", "manual")
 
 try:
+    from benchbox.core.results.platform_options import is_secret_option_key
+except ImportError:
+
+    def is_secret_option_key(key: str) -> bool:
+        normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+        return any(
+            part in normalized
+            for part in ("password", "passwd", "pwd", "token", "secret", "credential", "apikey", "accesskey")
+        )
+
+
+try:
     from benchbox.utils.environment import EXECUTION_CLASSES
 except ImportError:
     EXECUTION_CLASSES = ("native", "container")
@@ -171,6 +183,37 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+DEFAULT_PII_PATTERNS = (
+    r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+    r"\b\d{3}-\d{2}-\d{4}\b",
+)
+
+
+BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
+_URL_PASSWORD_RE = re.compile(r"://[^/@\s:'\"]*:(?!\*)[^/@\s'\"]+@")
+_SECRET_ASSIGNMENT_RE = re.compile(r"\b([a-z0-9][a-z0-9_.-]*)=([^&\s,;)]*)", flags=re.IGNORECASE)
+
+
+def contains_public_credential(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(contains_public_credential(item) for item in value.values())
+    if isinstance(value, list):
+        return any(contains_public_credential(item) for item in value)
+    if not isinstance(value, str):
+        return False
+    if _URL_PASSWORD_RE.search(value) or BEARER_TOKEN_RE.search(value):
+        return True
+    for match in _SECRET_ASSIGNMENT_RE.finditer(value):
+        assigned = match.group(2).strip("'\"")
+        if (
+            assigned
+            and not assigned.startswith(("*", REDACTED_PLACEHOLDER, "[REDACTED]"))
+            and is_secret_option_key(match.group(1))
+        ):
+            return True
+    return False
+
 
 NEUTRAL_PLACEHOLDERS = frozenset({"/data", "/output"})
 
@@ -557,7 +600,6 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
     "starrocks": frozenset(["8_v1"]),
     "datafusion": frozenset(
         [
-            "12_v1",
             "14_v8",
             "16_v10",
             "16_v7",
@@ -599,7 +641,27 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "9_v1",
         ]
     ),
-    "clickhouse": frozenset(
+    "clickhouse-local": frozenset(
+        [
+            "10_v1",
+            "11_v4",
+            "13_v8",
+            "14_v8",
+            "16_v1",
+            "17_v10",
+            "17_v7",
+            "1_v10",
+            "3_v1",
+            "3_v10",
+            "3_v9",
+            "4_v10",
+            "4_v7",
+            "5_v1",
+            "5_v10",
+            "5_v4",
+        ]
+    ),
+    "clickhouse-server": frozenset(
         [
             "10_v1",
             "11_v4",
@@ -620,7 +682,7 @@ TPCHAVOC_DOCUMENTED_SKIPS: dict[str, frozenset[str]] = {
             "5_v4",
         ]
     ),
-    "postgres": frozenset(
+    "postgres-extensions": frozenset(
         [
             "10_v9",
             "11_v9",
@@ -639,10 +701,10 @@ def _tpchavoc_documented_skips(platform_name: Any) -> frozenset[str]:
     if not isinstance(platform_name, str):
         return frozenset()
     platform = re.sub(r"[^a-z0-9]+", "-", platform_name.lower()).strip("-")
-    if platform in {"clickhouse-local", "clickhouse-server", "clickhouse-cloud"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse"]
+    if platform in {"clickhouse", "clickhouse-cloud"}:
+        return TPCHAVOC_DOCUMENTED_SKIPS["clickhouse-server"]
     if platform in {"pg-duckdb", "pg-mooncake", "timescaledb"}:
-        return TPCHAVOC_DOCUMENTED_SKIPS["postgres"]
+        return TPCHAVOC_DOCUMENTED_SKIPS["postgres-extensions"]
     return TPCHAVOC_DOCUMENTED_SKIPS.get(platform, frozenset())
 
 
@@ -817,8 +879,6 @@ VENDOR_NOTICE_PLATFORMS: Mapping[str, str] = {
     "athena": "AWS Service Terms section 1.8: send the replication information to AWS",
     "clickhouse-cloud": "ClickHouse Acceptable Use Policy section 2: send the replication information to ClickHouse",
     "motherduck": "MotherDuck MSA section 1.5: send the replication information to MotherDuck",
-    "bigquery": "Google Cloud Service Specific Terms section 7: record the notice sent to Google before publishing",
-    "databricks": "Databricks Acceptable Use Policy benchmark paragraph: record the notice sent to Databricks before publishing",
 }
 
 TIERED_PLATFORMS: Mapping[str, str] = {
@@ -840,7 +900,7 @@ UNSETTLED_VENDOR_PLATFORMS: frozenset[str] = frozenset(
 
 VENDOR_CONDITIONS_MANDATORY_FROM = "2026-11-18"
 MANDATORY_VENDOR_PLATFORMS: frozenset[str] = frozenset({"bigquery", "snowflake", "databricks"})
-MANDATORY_VENDOR_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
+VENDOR_CONDITION_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
 MANDATORY_PLAN_TIERS: tuple[str, ...] = ("paid", "free", "trial")
 VENDOR_STATUS_PRE_POLICY = "pre_policy"
 VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
@@ -879,7 +939,7 @@ def _nonempty_string(value: object) -> bool:
 
 def _notice_errors_and_warnings(manifest: Mapping[str, Any], platform: str) -> tuple[list[str], list[str]]:
     notice = manifest.get("vendor_notice")
-    if platform not in VENDOR_NOTICE_PLATFORMS:
+    if platform not in VENDOR_NOTICE_PLATFORMS and platform not in MANDATORY_VENDOR_PLATFORMS:
         if notice is not None and not isinstance(notice, Mapping):
             return ["Manifest vendor_notice must be an object with sent_on (YYYY-MM-DD) and a reference"], []
         return [], []
@@ -930,18 +990,23 @@ def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
     return max(parsed) if parsed else None
 
 
-def _mandatory_fields_present(manifest: Mapping[str, Any]) -> bool:
+def _notice_mandatory(platform: str) -> bool:
+    return platform in MANDATORY_VENDOR_PLATFORMS and platform in VENDOR_NOTICE_PLATFORMS
+
+
+def _mandatory_fields_present(manifest: Mapping[str, Any], platform: str) -> bool:
     return (
         manifest.get("plan_tier") in MANDATORY_PLAN_TIERS
-        and manifest.get("vendor_notice") is not None
+        and (manifest.get("vendor_notice") is not None or not _notice_mandatory(platform))
         and manifest.get("self_run") is True
     )
 
 
 def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
-    if vendor_platform_key(manifest.get("platform")) not in MANDATORY_VENDOR_PLATFORMS:
+    platform = vendor_platform_key(manifest.get("platform"))
+    if platform not in MANDATORY_VENDOR_PLATFORMS:
         return VENDOR_STATUS_NOT_APPLICABLE
-    if _mandatory_fields_present(manifest):
+    if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
     manifest_date = _vendor_manifest_date(manifest)
     if manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM):
@@ -953,7 +1018,7 @@ def _mandatory_field_messages(manifest: Mapping[str, Any], platform: str) -> lis
     missing: list[str] = []
     if manifest.get("plan_tier") not in MANDATORY_PLAN_TIERS:
         missing.append("plan_tier (--plan-tier)")
-    if manifest.get("vendor_notice") is None:
+    if manifest.get("vendor_notice") is None and _notice_mandatory(platform):
         missing.append("vendor_notice (--vendor-notice-date and --vendor-notice-ref)")
     self_run = manifest.get("self_run")
     if self_run is None or (self_run is False and platform not in SELF_RUN_PLATFORMS):
@@ -3968,6 +4033,17 @@ def _find_manifest_path(bundle_path: Path) -> Path | None:
     return None
 
 
+def verify_source_hashes(manifest: dict[str, Any], primary_hash: str | None, companion_hashes: dict[str, str]) -> None:
+    if "bundle_hash" in manifest and (primary_hash is None or manifest["bundle_hash"] != primary_hash):
+        raise ValueError("source bundle hash mismatch")
+    recorded = manifest.get("companion_hashes", {})
+    if not isinstance(recorded, dict):
+        raise ValueError("expected a companion hash map in the submission manifest")
+    for name, expected in recorded.items():
+        if name not in companion_hashes or companion_hashes[name] != expected:
+            raise ValueError("source companion hash mismatch")
+
+
 def _manifest_covers_bundle(bundle_path: Path) -> bool:
     manifest_path = _find_manifest_path(bundle_path)
     if manifest_path is None:
@@ -4042,6 +4118,34 @@ def _validate_manifest_hash(manifest_path: Path, bundle_dir: Path, vr: Validatio
 
     for comp_name, comp_expected in companion_hashes.items():
         _validate_manifest_companion(comp_name, comp_expected, bundle_dir, vr)
+
+
+def changed_companion_rejections(changed_paths: list[str]) -> list[str]:
+    bound_suffixes = (".plans.json", ".tuning.json", ".applied.json")
+    rejections: list[str] = []
+    for changed in changed_paths:
+        suffixes = (*COMPANION_SUFFIXES, SUBMISSION_MANIFEST_SUFFIX)
+        suffix = next((suffix for suffix in suffixes if changed.endswith(suffix)), None)
+        if suffix is None:
+            continue
+        path = Path(changed)
+        owner = path.with_name(f"{path.name[: -len(suffix)]}.json")
+        if not owner.is_file():
+            continue
+        manifest_path = _find_manifest_path(owner)
+        result = ValidationResult(str(owner))
+        if manifest_path is not None:
+            _validate_manifest_hash(manifest_path, owner.parent, result)
+        if not result.errors:
+            manifest = {} if manifest_path is None else json.loads(manifest_path.read_text(encoding="utf-8"))
+            recorded = manifest.get("companion_hashes") or {}
+            for bound in bound_suffixes:
+                companion = owner.with_name(f"{owner.stem}{bound}")
+                if suffix in (bound, SUBMISSION_MANIFEST_SUFFIX) and companion.is_file():
+                    if companion.name not in recorded:
+                        result.error(f"no manifest records the hash of {companion.name}")
+        rejections.extend(f"{changed}: {error}" for error in result.errors)
+    return rejections
 
 
 def _validate_manifest_companion(
@@ -4225,43 +4329,294 @@ def unanonymized_tuning_findings(data: Any) -> list[str]:
     return findings
 
 
+_PLAN_DIAGNOSTIC_KEYS = frozenset(
+    {"error", "errors", "error_message", "message", "diagnostic", "diagnostics", "exception", "traceback", "stderr"}
+)
+
+
+def _private_capture_field(name: str, value: Any) -> bool:
+    if name == "raw_explain_output":
+        return value is not None
+    if name == "plan_capture_error":
+        return value not in (None, "", PUBLIC_PLAN_ERROR)
+    if name == "plan_capture_reason":
+        return value != public_plan_reason(value)
+    return False
+
+
+def _has_private_plan_diagnostics(
+    value: Any, *, envelope: bool = False, primary_row: bool = False, legacy_plan: Any = None
+) -> bool:
+    if isinstance(value, list):
+        return any(_has_private_plan_diagnostics(item, primary_row=primary_row) for item in value)
+    if not isinstance(value, dict):
+        return False
+    for key, field in value.items():
+        if envelope and key in ("errors", "queries", "plans"):
+            continue
+        name = key.casefold()
+        if _private_capture_field(name, field):
+            return True
+        if field is not None:
+            if name in {"query_plan", "query_plan_raw"} or (primary_row and name in {"plan", "plans"}):
+                return True
+            if name in {"plan_text", "plan_data"} and (value is not legacy_plan or key != name):
+                return True
+        if not primary_row and name in _PLAN_DIAGNOSTIC_KEYS and field:
+            return True
+        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(
+            field, primary_row=primary_row, legacy_plan=legacy_plan
+        ):
+            return True
+    return False
+
+
 def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]:
-    if not isinstance(node, dict):
+    if node is None:
         return []
+    if not isinstance(node, dict):
+        return [f"{where} contains an invalid logical operator object"]
     findings: list[str] = []
     physical = node.get("physical_operator")
-    if isinstance(physical, dict) and physical.get("platform_metadata"):
-        findings.append(f"{where} exposes unanonymized operator platform_metadata")
+    if physical is not None and not isinstance(physical, dict):
+        findings.append(f"{where} contains an invalid physical operator object")
+    elif isinstance(physical, dict):
+        if physical.get("platform_metadata"):
+            findings.append(f"{where} exposes unanonymized operator platform_metadata")
     children = node.get("children")
-    if isinstance(children, list):
+    if children is not None and not isinstance(children, list):
+        findings.append(f"{where} contains invalid operator children")
+    elif isinstance(children, list):
         for child in children:
             findings.extend(_unanonymized_operator_metadata_findings(child, where))
     return findings
 
 
-def unanonymized_plans_findings(data: Any) -> list[str]:
+PUBLIC_PLAN_ERROR = "Plan capture failed; details withheld."
+_PLAN_FAILURE_REASONS = frozenset(
+    {
+        "not_supported",
+        "unsupported",
+        "not_selected",
+        "not_captured",
+        "explain_failed",
+        "timeout",
+        "parser_unavailable",
+        "parse_error",
+        "serialization_error",
+        "raw_plan_withheld",
+    }
+)
+
+
+def public_plan_reason(value: Any) -> str | None:
+    return value if isinstance(value, str) and value in _PLAN_FAILURE_REASONS else None
+
+
+def _public_plan_query_id(value: Any) -> bool:
+    if type(value) is int:
+        return True
+    if not isinstance(value, str) or not re.fullmatch(r"[\w.:-]+", value):
+        return False
+    return not any(re.search(pattern, value, re.IGNORECASE) for pattern in DEFAULT_PII_PATTERNS)
+
+
+def _public_plan_error(record: dict[str, Any], query_ids: set[str]) -> dict[str, Any]:
+    public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
+    query_id = record.get("query_id")
+    if _plan_identity(query_id) in query_ids:
+        public["query_id"] = query_id
+    if reason := public_plan_reason(record.get("reason")):
+        public["reason"] = reason
+    for key in ("stream_id", "iteration", "run"):
+        value = record.get(key)
+        if type(value) is int or (isinstance(value, str) and value.isascii() and value.isdecimal()):
+            public[key] = value
+    if record.get("test_type") in ("power", "throughput", "maintenance"):
+        public["test_type"] = record["test_type"]
+    if record.get("run_type") in ("warmup", "measurement", "metadata", "summary"):
+        public["run_type"] = record["run_type"]
+    return public
+
+
+def _plan_identity(value: Any) -> str | None:
+    if not _public_plan_query_id(value):
+        return None
+    text = str(value)
+    if "." in text and text.rpartition(".")[2].isalpha() and not text.lower().endswith(".sql"):
+        return text
+    normalized = _normalize_coverage_query_id(text)
+    variant = re.fullmatch(r"(\d+)v(\d+)", normalized or "")
+    if variant:
+        return f"{variant[1]}_v{variant[2]}"
+    return normalized
+
+
+def _plan_query_ids(primary: dict[str, Any] | None) -> set[str]:
+    query_ids: set[str] = set()
+    if primary:
+        for row in primary.get("queries") or ():
+            if not isinstance(row, dict):
+                continue
+            value = row.get("id")
+            if value is None or value == "":
+                value = row.get("query_id")
+            if query_id := _plan_identity(value):
+                query_ids.add(query_id)
+    return query_ids
+
+
+def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) -> Any:
+    if isinstance(errors, str):
+        return PUBLIC_PLAN_ERROR
+    if not errors or not isinstance(errors, (dict, list)):
+        return errors
+    query_ids = _plan_query_ids(primary)
+    if isinstance(errors, list):
+        return [_public_plan_error(item, query_ids) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
+    verified = {key for key in errors if _plan_identity(key) in query_ids}
+    if errors.keys() == verified:
+        return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
+    return [
+        {"query_id": key, "error": PUBLIC_PLAN_ERROR} if key in verified else {"error": PUBLIC_PLAN_ERROR}
+        for key in errors
+    ]
+
+
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:
+    queries = payload.get("queries")
+    if payload is primary:
+        if queries is not None and not isinstance(queries, list):
+            return [f"{prefix}primary queries must be a list"]
+        if _has_private_plan_diagnostics(queries, primary_row=True):
+            return [f"{prefix}queries contains private plan capture diagnostics"]
+    else:
+        if _has_private_plan_diagnostics(payload, envelope=True):
+            return [f"{prefix}plan contains private diagnostics"]
+        if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
+            return [f"{prefix}errors contains private plan capture diagnostics"]
+        if queries is not None and not isinstance(queries, dict):
+            return [f"{prefix}plan queries must be an object"]
+    return []
+
+
+def _raw_plan_entry(entry: dict[str, Any]) -> bool:
+    plan = entry.get("plan")
+    if entry.get("plan_format") == "text" or isinstance(plan, str):
+        return True
+    return any(
+        container.get(key) is not None
+        for container in (entry, plan)
+        if isinstance(container, dict)
+        for key in ("plan_text", "plan_data")
+    )
+
+
+def contains_raw_plan_text(data: dict[str, Any]) -> bool:
+    for payload in (data, data.get("plans")):
+        queries = payload.get("queries") if isinstance(payload, dict) else None
+        if isinstance(queries, dict) and any(_raw_plan_entry(e) for e in queries.values() if isinstance(e, dict)):
+            return True
+    return False
+
+
+def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = None) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings: list[str] = []
+    findings = _plan_diagnostic_findings(data, "", primary)
     query_sources = [data.get("queries")]
     plans = data.get("plans")
-    if isinstance(plans, dict):
+    if plans is not None and not isinstance(plans, dict):
+        findings.append("plans must be an object")
+    elif isinstance(plans, dict):
+        if "plans" in plans:
+            findings.append("unsupported nested plans envelope")
+        findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
+    primary_ids = None
     for queries in query_sources:
-        if not isinstance(queries, dict):
+        if not isinstance(queries, dict) or not queries:
             continue
+        if primary is not None and primary_ids is None:
+            primary_ids = _plan_query_ids(primary)
         for query_id, entry in queries.items():
+            base, separator, suffix = query_id.partition("#")
+            identity = _plan_identity(base)
+            if (
+                not identity
+                or (primary_ids is not None and identity not in primary_ids)
+                or (separator and not re.fullmatch(r"[0-9]+(?::(?:(?:power|throughput|maintenance)(?::2)?)?)?", suffix))
+            ):
+                findings.append("plans.queries key is unsafe or does not identify a primary result query")
+                query_id = REDACTED_PLACEHOLDER
             if not isinstance(entry, dict):
+                findings.append("plans.queries contains a non-object plan entry")
                 continue
-            plan = entry.get("plan")
-            if not isinstance(plan, dict):
-                continue
-            if plan.get("raw_explain_output") is not None:
-                findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")
-            findings.extend(
-                _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
-            )
+            findings.extend(_plan_entry_findings(query_id, entry))
     return findings
+
+
+def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
+    plan = entry.get("plan")
+    if isinstance(plan, dict) and plan.get("raw_explain_output") is not None:
+        return [f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output"]
+    for container in (entry, plan):
+        if isinstance(container, dict) and "query_id" in container:
+            embedded = _plan_identity(container["query_id"])
+            if not embedded or embedded != _plan_identity(query_id.partition("#")[0]):
+                return ["plans.queries contains no matching logical plan for its query ID"]
+    findings = _unsafe_plan_text_findings(query_id, entry, plan)
+    if _has_private_plan_diagnostics(entry, legacy_plan=plan if entry.get("plan_format") == "text" else None):
+        findings.append("plans.queries contains private engine diagnostics")
+    if isinstance(plan, dict):
+        findings.extend(
+            _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
+        )
+    elif plan is not None and not isinstance(plan, str):
+        findings.append("plans.queries contains an invalid plan value")
+    return findings
+
+
+def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
+    fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    if isinstance(plan, dict):
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+    findings: list[str] = []
+    if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
+        findings.append(f"plans.queries[{query_id}].plan exposes a credential")
+    if not _raw_plan_entry(entry):
+        return findings
+    if (
+        entry.get("plan_format") != "text"
+        or entry.get("plan_text") is not None
+        or entry.get("plan_data") is not None
+        or not isinstance(plan, dict)
+        or plan.get("platform") != "polars"
+        or not _is_structural_polars_text(query_id, plan)
+    ):
+        findings.append(f"plans.queries[{query_id}].plan holds unrecognised raw engine plan text")
+    return findings
+
+
+def _is_structural_polars_text(query_id: str, plan: dict[str, Any]) -> bool:
+    plan_data = plan.get("plan_data")
+    if plan_data is not None and not isinstance(plan_data, dict):
+        return False
+    try:
+        from benchbox.core.errors import PlanParseError
+        from benchbox.core.query_plans.parsers.polars import PolarsQueryPlanParser
+    except ImportError:
+        return False
+
+    parser = PolarsQueryPlanParser()
+    for text in (plan.get("plan_text"), *(plan_data or {}).values()):
+        if not isinstance(text, str):
+            return False
+        try:
+            parser.parse_explain_output(query_id, text)
+        except PlanParseError:
+            return False
+    return True
 
 
 def export_anonymized_errors(payload: Any) -> list[str]:
@@ -4275,7 +4630,7 @@ def export_anonymized_errors(payload: Any) -> list[str]:
     findings: list[str] = []
     for leak in sorted(set(find_public_path_leaks(payload))):
         findings.append(f"Corpus bundle contains unanonymized private path leak at {leak}")
-    for finding in unanonymized_plans_findings(payload):
+    for finding in unanonymized_plans_findings(payload, primary=payload):
         findings.append(f"Corpus bundle contains unanonymized plans diagnostics: {finding}")
     for finding in unanonymized_tuning_findings(payload):
         findings.append(f"Corpus bundle contains unanonymized tuning diagnostics: {finding}")
@@ -4507,7 +4862,7 @@ def validate_bundles(
                     if not isinstance(plans_payload, dict):
                         vr.error(f"Plans companion {companion.name} must contain a JSON object")
                         continue
-                    for finding in unanonymized_plans_findings(plans_payload):
+                    for finding in unanonymized_plans_findings(plans_payload, primary=data):
                         vr.error(
                             f"Public privacy contract rejects unanonymized plans diagnostics in {companion.name}: {finding}"
                         )

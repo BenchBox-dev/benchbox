@@ -35,6 +35,7 @@ from benchbox.core.results.regression_policy import is_regression
 from benchbox.core.results.schema_policy import is_loader_supported_result_schema
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
+from benchbox.utils.printing import emit
 from benchbox.validation.bundle import NON_RESULT_SUFFIXES
 
 COMPARE_EXIT_CODES = (
@@ -165,7 +166,7 @@ def _discover_result_files_with_metadata(
         "\b\n"
         "RUN MODE (with -p/--platform):\n"
         "  Run benchmarks across multiple platforms and compare.\n"
-        "  benchbox compare -p duckdb -p sqlite\n"
+        "  benchbox compare -p duckdb -p datafusion\n"
         "\n"
         "\b\n"
         "FILE MODE (with file paths):\n"
@@ -180,7 +181,7 @@ def _discover_result_files_with_metadata(
         "\b\n"
         "Examples:\n"
         "    # Run SQL platform comparison\n"
-        "    benchbox compare -p duckdb -p sqlite -p clickhouse\n"
+        "    benchbox compare -p duckdb -p datafusion -p clickhouse\n"
         "\n"
         "\b\n"
         "    # Run DataFrame platform comparison\n"
@@ -215,11 +216,11 @@ def _discover_result_files_with_metadata(
         "\n"
         "\b\n"
         "    # Generate charts with results\n"
-        "    benchbox compare -p duckdb -p sqlite -o ./comparison --generate-charts\n"
+        "    benchbox compare -p duckdb -p datafusion -o ./comparison --generate-charts\n"
         "\n"
         "\b\n"
         "    # Non-interactive mode (CI/CD)\n"
-        "    benchbox compare --non-interactive -p duckdb -p sqlite\n"
+        "    benchbox compare --non-interactive -p duckdb -p datafusion\n"
         "\n"
         "\b\n"
         "Exit status:\n"
@@ -233,7 +234,7 @@ def _discover_result_files_with_metadata(
     "--platform",
     "platforms",
     multiple=True,
-    help="Platforms to compare (triggers run mode). Repeatable: -p duckdb -p sqlite",
+    help="Platforms to compare (triggers run mode). Repeatable: -p duckdb -p datafusion",
 )
 @click.option(
     "--run",
@@ -442,12 +443,12 @@ def compare(
         warnings.warn(
             "The --run flag is deprecated and can be omitted. "
             "Run mode is now inferred from -p/--platform options.\n"
-            "Use: benchbox compare -p duckdb -p sqlite",
+            "Use: benchbox compare -p duckdb -p datafusion",
             DeprecationWarning,
             stacklevel=2,
         )
         console.print(
-            "[yellow]Note: The --run flag is deprecated. Use: benchbox compare -p duckdb -p sqlite[/yellow]\n"
+            "[yellow]Note: The --run flag is deprecated. Use: benchbox compare -p duckdb -p datafusion[/yellow]\n"
         )
 
     has_platforms = bool(platforms)
@@ -456,7 +457,7 @@ def compare(
     if has_platforms and has_files:
         console.print("[red]Error: Cannot specify both platforms (-p) and result files[/red]")
         console.print("\nChoose one:")
-        console.print("  benchbox compare -p duckdb -p sqlite           # Run and compare platforms")
+        console.print("  benchbox compare -p duckdb -p datafusion           # Run and compare platforms")
         console.print("  benchbox compare result1.json result2.json     # Compare existing files")
         sys.exit(1)
 
@@ -495,7 +496,7 @@ def compare(
         if non_interactive:
             console.print("[red]Error: No platforms or files specified[/red]")
             console.print("\n[bold]Usage:[/bold]")
-            console.print("  benchbox compare -p duckdb -p sqlite           # Compare platforms")
+            console.print("  benchbox compare -p duckdb -p datafusion           # Compare platforms")
             console.print("  benchbox compare result1.json result2.json     # Compare files")
             console.print("\n[dim]Use --list-platforms to see available platforms[/dim]")
             sys.exit(1)
@@ -503,7 +504,7 @@ def compare(
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             console.print("[red]Error: Interactive mode requires a terminal (TTY)[/red]")
             console.print("\n[bold]Provide arguments for non-interactive usage:[/bold]")
-            console.print("  benchbox compare -p duckdb -p sqlite           # Compare platforms")
+            console.print("  benchbox compare -p duckdb -p datafusion           # Compare platforms")
             console.print("  benchbox compare result1.json result2.json     # Compare files")
             console.print("\n[dim]Or use --non-interactive flag with required options[/dim]")
             sys.exit(1)
@@ -610,8 +611,8 @@ def _interactive_platform_comparison(
     if not all_platforms:
         console.print("[red]No platforms available![/red]")
         console.print("\nInstall platform dependencies:")
-        console.print("  pip install benchbox[duckdb]")
-        console.print("  pip install benchbox[dataframe]")
+        console.print(r"  pip install benchbox\[duckdb]")
+        console.print(r"  pip install benchbox\[dataframe]")
         sys.exit(1)
 
     console.print("\n[dim]Enter platform IDs separated by commas (minimum 2)[/dim]")
@@ -937,11 +938,11 @@ def _list_available_platforms():
         console.print("  [dim]Not installed:[/dim]")
         for platform in sorted(not_installed):
             console.print(f"    {platform}")
-        console.print("\n  [dim]Install with: pip install benchbox[dataframe-<name>][/dim]")
+        console.print("\n  [dim]Install with: pip install benchbox\\[dataframe-<name>][/dim]")
 
     console.print()
     console.print("[bold]Usage:[/bold]")
-    console.print("  benchbox compare -p duckdb -p sqlite           # SQL comparison")
+    console.print("  benchbox compare -p duckdb -p datafusion           # SQL comparison")
     console.print("  benchbox compare -p polars-df -p pandas-df     # DataFrame comparison")
     console.print("  benchbox compare                               # Interactive wizard")
 
@@ -1043,7 +1044,7 @@ def _run_platform_comparison(
     if not platforms:
         console.print("[red]Error: Specify platforms with -p/--platform[/red]")
         console.print("\n[bold]Examples:[/bold]")
-        console.print("  benchbox compare --run -p duckdb -p sqlite")
+        console.print("  benchbox compare --run -p duckdb -p datafusion")
         console.print("  benchbox compare --run -p polars-df -p pandas-df")
         console.print("\nUse --list-platforms to see available platforms")
         sys.exit(1)
@@ -1231,7 +1232,7 @@ def _run_file_comparison(
         console.print("  benchbox compare baseline.json current.json")
         console.print("  benchbox compare file1.json file2.json file3.json")
         console.print("\n[bold]Or use --run mode:[/bold]")
-        console.print("  benchbox compare --run -p duckdb -p sqlite")
+        console.print("  benchbox compare --run -p duckdb -p datafusion")
         sys.exit(1)
 
     regression_threshold = _validate_regression_threshold(fail_on_regression)
@@ -1239,12 +1240,15 @@ def _run_file_comparison(
     min_aggregate_delta_ms = _validate_min_regression_delta(min_aggregate_regression_delta)
 
     if len(result_files) > 2:
-        console.print("[yellow]Note: Multi-file comparison not yet supported. Comparing first 2 files only.[/yellow]\n")
+        _print_notice(
+            "[yellow]Note: Multi-file comparison not yet supported. Comparing first 2 files only.[/yellow]\n",
+            output_format,
+        )
 
     baseline_path = Path(result_files[0])
     current_path = Path(result_files[1])
 
-    baseline, baseline_raw, current, current_raw = _load_comparison_files(baseline_path, current_path)
+    baseline, baseline_raw, current, current_raw = _load_comparison_files(baseline_path, current_path, include_plans)
     if not allow_heterogeneous_comparison:
         from benchbox.core.results.execution_variant import IncomparableVariantsError, bundle_variant_differences
 
@@ -1264,12 +1268,26 @@ def _run_file_comparison(
         sys.exit(ExitCode.NOT_COMPARABLE)
 
     comparison = _perform_comparison(
-        baseline, current, baseline_path, current_path, include_plans, plan_threshold, output_format
+        baseline,
+        current,
+        baseline_path,
+        current_path,
+        include_plans,
+        plan_threshold,
+        output_format,
+        loaded_data=(baseline_raw, current_raw),
     )
 
     _output_file_comparison(comparison, baseline, current, output_format, output_file, show_all_queries)
 
-    _check_regression_threshold(comparison, regression_threshold, min_delta_ms, min_aggregate_delta_ms)
+    _check_regression_threshold(comparison, regression_threshold, min_delta_ms, min_aggregate_delta_ms, output_format)
+
+
+def _print_notice(message: str, output_format: str) -> None:
+    if output_format == "text":
+        console.print(message)
+    else:
+        emit(message, stderr=True)
 
 
 def _validate_min_regression_delta(min_regression_delta: str | None) -> float | None:
@@ -1298,10 +1316,12 @@ def _validate_regression_threshold(fail_on_regression: str | None) -> float | No
     return regression_threshold
 
 
-def _load_comparison_files(baseline_path: Path, current_path: Path) -> tuple[Any, dict[str, Any], Any, dict[str, Any]]:
+def _load_comparison_files(
+    baseline_path: Path, current_path: Path, include_plans: bool
+) -> tuple[Any, dict[str, Any], Any, dict[str, Any]]:
     try:
-        baseline, baseline_raw = load_result_file(baseline_path)
-        current, current_raw = load_result_file(current_path)
+        baseline, baseline_raw = load_result_file(baseline_path, include_plans=include_plans)
+        current, current_raw = load_result_file(current_path, include_plans=include_plans)
         if legacy_tpcdi_note(baseline) or legacy_tpcdi_note(current):
             console.print(f"[red]Error: {LEGACY_TPCDI_REFUSAL}[/red]")
             sys.exit(ExitCode.NOT_COMPARABLE)
@@ -1328,9 +1348,10 @@ def _perform_comparison(
     include_plans: bool,
     plan_threshold: float,
     output_format: str = "text",
+    loaded_data: tuple[dict[str, Any], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     exporter = ResultExporter(anonymize=True)
-    comparison = exporter.compare_results(baseline_path, current_path)
+    comparison = exporter.compare_results(baseline_path, current_path, loaded_data=loaded_data)
 
     if "error" in comparison:
         console.print(f"[red]Comparison failed: {comparison['error']}[/red]")
@@ -1339,9 +1360,9 @@ def _perform_comparison(
     if output_format != "json":
         for _, status, warning in compatibility_warnings(comparison):
             if status in {"incompatible", "partial", "different"}:
-                console.print(f"[yellow]Warning: {escape(warning)}[/yellow]")
+                _print_notice(f"[yellow]Warning: {escape(warning)}[/yellow]", output_format)
             else:
-                console.print(f"[dim]Note: {escape(warning)}[/dim]")
+                _print_notice(f"[dim]Note: {escape(warning)}[/dim]", output_format)
 
     if include_plans:
         plan_comparison = _compare_plans(baseline, current, plan_threshold)
@@ -1385,6 +1406,7 @@ def _check_regression_threshold(
     regression_threshold: float | None,
     min_delta_ms: float | None = None,
     min_aggregate_delta_ms: float | None = None,
+    output_format: str = "text",
 ) -> None:
     if regression_threshold is None:
         return
@@ -1399,16 +1421,21 @@ def _check_regression_threshold(
     if has_regression:
         if missing_queries:
             missing_ids = ", ".join(str(q["query_id"]) for q in missing_queries)
-            console.print(f"\n[bold red]❌ Missing baseline queries in current run: {escape(missing_ids)}[/bold red]")
+            _print_notice(
+                f"\n[bold red]❌ Missing baseline queries in current run: {escape(missing_ids)}[/bold red]",
+                output_format,
+            )
         if failed_queries:
             failed_desc = ", ".join(
                 f"{q['query_id']} ({q.get('reason') or q.get('status') or 'failed'})" for q in failed_queries
             )
-            console.print(f"\n[bold red]❌ Failed queries in current run: {escape(failed_desc)}[/bold red]")
-        console.print(f"\n[bold red]❌ Performance regression detected ({criteria})[/bold red]")
+            _print_notice(
+                f"\n[bold red]❌ Failed queries in current run: {escape(failed_desc)}[/bold red]", output_format
+            )
+        _print_notice(f"\n[bold red]❌ Performance regression detected ({criteria})[/bold red]", output_format)
         sys.exit(ExitCode.REGRESSION)
     else:
-        console.print(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]")
+        _print_notice(f"\n[bold green]✓ No performance regression ({criteria})[/bold green]", output_format)
 
 
 def _missing_plans_note(baseline: Any, current: Any) -> str:
@@ -1428,6 +1455,15 @@ def _compare_plans(
     plan_threshold: float = 0.0,
 ) -> dict[str, Any] | None:
     from benchbox.core.query_plans.comparison import ENGINES_DIFFER_WARNING, generate_plan_comparison_summary
+    from benchbox.core.results.plan_diagnostics import VERSION_CAUSE, not_comparable_causes, plan_failure_warnings
+
+    for results in (baseline, current):
+        if load_error := getattr(results, "plans_load_error", None):
+            click.secho(f"Warning: plans file exists but failed to load: {load_error}", fg="yellow", err=True)
+
+    failure_warnings = plan_failure_warnings({"baseline": baseline, "current": current})
+    for warning in failure_warnings:
+        click.echo(warning, err=True)
 
     try:
         summary = generate_plan_comparison_summary(
@@ -1439,14 +1475,17 @@ def _compare_plans(
         click.secho(f"Warning: Plan comparison failed: {e}", fg="yellow", err=True)
         return None
 
+    causes = not_comparable_causes(summary.structural_differences) if summary.plans_not_comparable else []
     if summary.plans_not_comparable:
-        click.echo(
-            f"Note: {summary.plans_not_comparable} query plan pairs were saved with different BenchBox "
-            "versions and cannot be compared.",
-            err=True,
+        explanation = (
+            "were saved with different BenchBox versions and cannot be compared"
+            if causes == [VERSION_CAUSE]
+            else f"cannot be compared: {'; '.join(causes)}"
         )
+        click.echo(f"Note: {summary.plans_not_comparable} query plan pairs {explanation}.", err=True)
     elif summary.plans_compared == 0:
-        click.secho(_missing_plans_note(baseline, current), fg="yellow", err=True)
+        if not failure_warnings:
+            click.secho(_missing_plans_note(baseline, current), fg="yellow", err=True)
         return None
 
     compared_changes = [change for change in summary.structural_differences if change.change_type != "not_comparable"]
@@ -1465,22 +1504,26 @@ def _compare_plans(
             "is_regression": timing.is_regression,
         }
         for change, timing in zip(compared_changes, summary.performance_correlations, strict=True)
-        if plan_threshold <= 0 or change.similarity < plan_threshold
     ]
 
     regressions = [p for p in plan_comparisons if p["is_regression"]]
+    untimed = [p["query_id"] for p in plan_comparisons if not p["plans_identical"] and p["perf_change_pct"] is None]
+    if plan_threshold > 0:
+        plan_comparisons = [p for p in plan_comparisons if p["similarity"] < plan_threshold]
 
     return {
         "plans_compared": summary.plans_compared,
         "plans_unchanged": summary.plans_unchanged,
         "plans_changed": summary.plans_changed,
         "plans_not_comparable": summary.plans_not_comparable,
+        **({"not_comparable_reasons": causes} if causes else {}),
         "regressions_detected": len(regressions),
         "threshold_applied": plan_threshold,
         "engines_differ": summary.engines_differ,
         "warning": ENGINES_DIFFER_WARNING if summary.engines_differ else None,
         "query_plans": plan_comparisons,
         "regressions": regressions,
+        **({"timing_unavailable_queries": untimed} if untimed else {}),
     }
 
 
@@ -1722,7 +1765,9 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
     if plan_comparison.get("warning"):
         lines.extend([f"**Note:** {_markdown_cell(plan_comparison['warning'])}", ""])
     if plans_not_comparable:
-        lines.extend([f"> {_plans_not_checked_note(plans_not_comparable)}", ""])
+        lines.extend([f"> {_plans_not_checked_note(plan_comparison)}", ""])
+    if untimed := plan_comparison.get("timing_unavailable_queries"):
+        lines.extend([f"> {_markdown_cell(_untimed_plans_note(untimed))}", ""])
     query_plans = plan_comparison.get("query_plans", [])
     if query_plans:
         lines.extend(
@@ -1740,7 +1785,7 @@ def _append_markdown_plan_section(lines: list[str], plan_comparison: dict[str, A
             lines.append(
                 f"| {_markdown_cell(plan.get('query_id', '?'))} | {plan.get('similarity', 1.0):.1%} | "
                 f"{plan.get('type_mismatches', 0)} | {plan.get('property_mismatches', 0)} | "
-                f"{plan.get('perf_change_pct', 0.0):+.1f}% | {_markdown_cell(status)} |"
+                f"{_plan_perf_delta(plan)} | {_markdown_cell(status)} |"
             )
         lines.append("")
 
@@ -2013,12 +2058,11 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             similarity = plan.get("similarity", 1.0)
             type_diff = plan.get("type_mismatches", 0)
             prop_diff = plan.get("property_mismatches", 0)
-            perf_change = plan.get("perf_change_pct", 0.0)
             is_regression = plan.get("is_regression", False)
 
             status = _plan_status_label(plan.get("plans_identical", False), similarity, is_regression)
 
-            perf_str = f"{perf_change:+.1f}%" if perf_change != 0 else "-"
+            perf_str = "-" if plan.get("perf_change_pct", 0.0) == 0 else _plan_perf_delta(plan)
             type_str = str(type_diff) if type_diff > 0 else "-"
             prop_str = str(prop_diff) if prop_diff > 0 else "-"
 
@@ -2039,27 +2083,44 @@ def _format_plan_analysis_section(lines: list[str], comparison: dict[str, Any]) 
             lines.append(f"    • {query_id}: plan similarity {similarity:.0%}, perf {perf_change:+.1f}%")
         lines.append("")
     elif plans_not_comparable:
-        lines.append(_plans_not_checked_note(plans_not_comparable))
+        lines.append(_plans_not_checked_note(plan_comparison))
         lines.append("")
-    elif not plan_comparison.get("warning"):
+    elif not plan_comparison.get("warning") and not plan_comparison.get("timing_unavailable_queries"):
         lines.append("✓ No plan-correlated regressions detected")
         lines.append("")
+    if untimed := plan_comparison.get("timing_unavailable_queries"):
+        lines.extend([_untimed_plans_note(untimed), ""])
 
 
-def _plans_not_checked_note(count: int) -> str:
-    return f"Plan regressions not checked for {count} queries: plans come from different BenchBox versions"
+def _untimed_plans_note(query_ids: list[str]) -> str:
+    return f"Plan regressions not checked, timing unavailable: {', '.join(str(query_id) for query_id in query_ids)}"
+
+
+def _plans_not_checked_note(plan_comparison: dict[str, Any]) -> str:
+    causes = "; ".join(plan_comparison["not_comparable_reasons"])
+    return f"Plan regressions not checked for {plan_comparison['plans_not_comparable']} queries: {causes}"
+
+
+def _plan_status(plans_identical: bool, similarity: float, is_regression: bool) -> tuple[str, str, str]:
+    if is_regression:
+        return "🔴", "REGRESSION", "regressed"
+    if plans_identical:
+        return "✓", "Identical", "improved"
+    if similarity >= 0.95:
+        return "≈", "Nearly Identical", "improved"
+    if similarity >= 0.75:
+        return "~", "Similar", ""
+    return "✗", "Different", "minor"
 
 
 def _plan_status_label(plans_identical: bool, similarity: float, is_regression: bool) -> str:
-    if plans_identical:
-        return "✓ Identical"
-    if similarity >= 0.95:
-        return "≈ Nearly Identical"
-    if similarity >= 0.75:
-        return "~ Similar"
-    if is_regression:
-        return "🔴 REGRESSION"
-    return "✗ Different"
+    symbol, label, _ = _plan_status(plans_identical, similarity, is_regression)
+    return f"{symbol} {label}"
+
+
+def _plan_perf_delta(plan: dict[str, Any]) -> str:
+    change = plan.get("perf_change_pct", 0.0)
+    return "n/a" if change is None else f"{change:+.1f}%"
 
 
 def _append_html_compatibility_section(html: list[str], comparison: dict[str, Any]) -> None:
@@ -2221,19 +2282,6 @@ def _append_html_incomparable_queries(html: list[str], comparison: dict[str, Any
     html.append("</table>")
 
 
-def _html_plan_status(plan: dict[str, Any]) -> tuple[str, str]:
-    if plan.get("plans_identical"):
-        return "Identical", "improved"
-    similarity = plan.get("similarity", 1.0)
-    if similarity >= 0.95:
-        return "Nearly Identical", "improved"
-    if similarity >= 0.75:
-        return "Similar", ""
-    if plan.get("is_regression", False):
-        return "REGRESSION", "regressed"
-    return "Different", "minor"
-
-
 def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> None:
     plan_comparison = comparison.get("plan_comparison")
     if not plan_comparison:
@@ -2277,18 +2325,19 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         )
 
         for plan in sorted(query_plans, key=lambda p: p.get("similarity", 1.0)):
-            status, status_class = _html_plan_status(plan)
             is_regression = plan.get("is_regression", False)
+            _, status, status_class = _plan_status(
+                plan.get("plans_identical", False), plan.get("similarity", 1.0), is_regression
+            )
             row_class = ' class="critical"' if is_regression else ""
             type_diff = plan.get("type_mismatches", 0)
             prop_diff = plan.get("property_mismatches", 0)
-            perf_change = plan.get("perf_change_pct", 0.0)
             html.append(f"<tr{row_class}>")
             html.append(f"<td>{_escape_html(plan.get('query_id', '?'))}</td>")
             html.append(f"<td>{plan.get('similarity', 1.0):.1%}</td>")
             html.append(f"<td>{type_diff if type_diff > 0 else '-'}</td>")
             html.append(f"<td>{prop_diff if prop_diff > 0 else '-'}</td>")
-            html.append(f"<td>{perf_change:+.1f}%</td>")
+            html.append(f"<td>{_plan_perf_delta(plan)}</td>")
             html.append(f"<td class='{status_class}'>{status}</td>")
             html.append("</tr>")
 
@@ -2298,7 +2347,15 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
         html.append(
             "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
         )
-        html.append(f"<strong>{_escape_html(_plans_not_checked_note(plans_not_comparable))}</strong>")
+        html.append(f"<strong>{_escape_html(_plans_not_checked_note(plan_comparison))}</strong>")
+        html.append("</div>")
+
+    untimed = plan_comparison.get("timing_unavailable_queries")
+    if untimed:
+        html.append(
+            "<div style='background: #fff3cd; color: #664d03; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
+        )
+        html.append(f"<strong>{_escape_html(_untimed_plans_note(untimed))}</strong>")
         html.append("</div>")
 
     regressions = plan_comparison.get("regressions", [])
@@ -2315,7 +2372,7 @@ def _append_html_plan_section(html: list[str], comparison: dict[str, Any]) -> No
             )
         html.append("</ul>")
         html.append("</div>")
-    elif not plans_not_comparable and not plan_comparison.get("warning"):
+    elif not plans_not_comparable and not plan_comparison.get("warning") and not untimed:
         html.append(
             "<div style='background: #d4edda; color: #155724; padding: 15px; border-radius: 8px; margin-top: 20px;'>"
         )

@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 
 class ClickHouseDiagnosticsMixin:
+    marks_server_database = True
+
     def _get_platform_metadata(self, connection: Any) -> dict[str, Any]:
         metadata = {
             "platform": self.platform_name,
@@ -77,18 +79,23 @@ class ClickHouseDiagnosticsMixin:
 
         except AttributeError:
             raise
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         if self.deployment_mode == "local":
             return
 
+        db_name = connection_config.get("database", self.database)
+        if self.deployment_mode == "cloud" and db_name == "default":
+            raise RuntimeError("Refusing to drop the default ClickHouse Cloud database. Use a dedicated database.")
         try:
             client = self._create_admin_client(**connection_config)
             try:
-                db_name = connection_config.get("database", self.database)
-                client.execute(f"DROP DATABASE IF EXISTS {db_name}")
+                if self.deployment_mode == "cloud":
+                    client.command(f"DROP DATABASE IF EXISTS {self._quote_database_identifier(db_name)}")
+                else:
+                    client.execute(f"DROP DATABASE IF EXISTS {db_name}")
             finally:
                 disconnect = getattr(client, "disconnect", None)
                 if callable(disconnect):

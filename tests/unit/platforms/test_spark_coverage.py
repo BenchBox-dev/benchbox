@@ -493,6 +493,9 @@ class TestCreateSchema:
 
         a = SparkAdapter(table_format="parquet")
         bench = self._make_benchmark()
+        marker = MagicMock(isTemporary=False)
+        marker.name = "benchbox_database_marker"
+        mock_session.catalog.listTables.return_value = [marker]
 
         already_raised = {"done": False}
 
@@ -1033,15 +1036,14 @@ class TestGetExistingTables:
         assert "orders" in tables
         assert "lineitem" in tables
 
-    def test_exception_returns_empty(self, mock_pyspark):
+    def test_a_failed_listing_is_not_an_empty_catalog(self, mock_pyspark):
         _, mock_session = mock_pyspark
         from benchbox.platforms.spark import SparkAdapter
 
-        a = SparkAdapter()
-        mock_session.catalog.listTables.side_effect = Exception("no catalog")
+        mock_session.catalog.listTables.side_effect = RuntimeError("no catalog")
 
-        tables = a._get_existing_tables(mock_session)
-        assert tables == []
+        with pytest.raises(RuntimeError, match="no catalog"):
+            SparkAdapter()._get_existing_tables(mock_session)
 
 
 class TestAnalyzeTable:

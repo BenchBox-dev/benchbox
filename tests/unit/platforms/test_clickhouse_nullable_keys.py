@@ -131,12 +131,14 @@ def _created_ddl(benchmark: _Benchmark) -> str:
 
     mixin = ClickHouseWorkloadMixin()
     mixin.logger = Mock()
+    mixin._get_existing_tables = lambda connection: []
     mixin.tuning_enabled = False
     mixin.get_effective_tuning_configuration = lambda: None
     mixin._get_constraint_configuration = lambda: (True, False)
     mixin._log_constraint_configuration = lambda *args: None
     mixin._record_tuned_sort_key_op = lambda *args: None
     mixin._record_primary_key_order_op = lambda *args: None
+    mixin._record_primitive_ddl = Mock()
     executed: list[str] = []
     connection = Mock()
     connection.execute = executed.append

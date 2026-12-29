@@ -96,7 +96,7 @@ def test_writer_companion_hashes_validator_accepts(monkeypatch: pytest.MonkeyPat
 
     src = tmp_path / "tpch_duckdb.json"
     src.write_text(json.dumps(_minimal_schema_v2_bundle()), encoding="utf-8")
-    (tmp_path / "tpch_duckdb.plans.json").write_text('{"plans": []}', encoding="utf-8")
+    (tmp_path / "tpch_duckdb.plans.json").write_text('{"queries": {}, "plans_captured": 0}', encoding="utf-8")
     (tmp_path / "tpch_duckdb.tuning.json").write_text('{"tuning": {}}', encoding="utf-8")
 
     monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))

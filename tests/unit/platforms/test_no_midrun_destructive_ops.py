@@ -6,6 +6,7 @@ import importlib
 import importlib.abc
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -14,7 +15,8 @@ import tempfile
 import threading
 import time
 import types
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Iterator
@@ -22,10 +24,14 @@ from typing import Any, Callable, Iterator
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from deltalake import write_deltalake
 
+from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.tuning.applied_ledger import AppliedTuningLedger
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
+from benchbox.core.tuning.metadata import TuningMetadataManager
+from benchbox.platforms.base import PlatformAdapter
 
 pytestmark = [
     pytest.mark.unit,
@@ -44,7 +50,9 @@ TABLE_RESET = re.compile(
     + r")(?:\s+(?:CASCADE|PURGE|RESTRICT)|\s+WHERE\s+.*)?",
     re.IGNORECASE,
 )
-UNLISTED_OBJECTS = re.compile(r"FROM (pg_class c|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE)
+UNLISTED_OBJECTS = re.compile(
+    r"FROM (pg_class c|pg_catalog\.pg_proc p|sys\.objects o|svv_external_schemas)\b", re.IGNORECASE
+)
 TABLE_CREATE = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:\w+\s+){0,3}?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(" + QUALIFIED_NAME + ")",
     re.IGNORECASE,
@@ -161,7 +169,10 @@ class Allowance:
 TUNING_METADATA_TABLE = (
     r"[`\"]?(?:(?:" + "|".join(map(re.escape, sorted(RUN_NAMESPACES))) + r")\.){0,2}benchbox_tuning_metadata[`\"]?"
 )
-TUNING_METADATA_DELETE = re.compile(r"DELETE FROM " + TUNING_METADATA_TABLE + r"(?: WHERE TRUE)?", re.IGNORECASE)
+TUNING_METADATA_DELETE = re.compile(
+    r"DELETE FROM " + TUNING_METADATA_TABLE + r" WHERE \(?table_name <> '__benchbox_refresh_state__'[^;]*",
+    re.IGNORECASE,
+)
 TUNING_METADATA_REPLACE = re.compile(r"CREATE OR REPLACE TABLE " + TUNING_METADATA_TABLE + r" \(.*\)", re.IGNORECASE)
 TUNING_METADATA_TRUNCATE = re.compile(r"TRUNCATE TABLE " + TUNING_METADATA_TABLE, re.IGNORECASE)
 ALLOWANCES = (
@@ -182,6 +193,15 @@ ALLOWANCES = (
         "save_tuning_metadata",
         TUNING_METADATA_TRUNCATE,
         "StarRocks Duplicate Key tables reject unconditional DELETE, so save_tuning_metadata truncates the metadata table",
+    ),
+    *(
+        Allowance(
+            adapter,
+            "save_tuning_metadata",
+            TUNING_METADATA_TRUNCATE,
+            "Spark cannot DELETE from a Parquet table, so save_tuning_metadata truncates the metadata table",
+        )
+        for adapter in ("spark", "pyspark", "lakesail", "velox")
     ),
     Allowance(
         "snowflake",
@@ -832,6 +852,7 @@ class Spec:
     connection_sites: tuple[str, ...] = ()
     no_positive_control: str = ""
     region_schema: dict[str, Any] = field(default_factory=lambda: {"r_regionkey": "INTEGER", "r_name": "VARCHAR(25)"})
+    source: str = "data/region.tbl"
 
 
 def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
@@ -843,11 +864,15 @@ def finishes_with(submit: str, state: str) -> Callable[[Any], None]:
 
 
 def finishes_quanton_jobs(adapter: Any) -> None:
-    adapter._client.wait_for_job = lambda *args, **kwargs: None
+    adapter._client.wait_for_job = lambda *args, **kwargs: SimpleNamespace(duration_seconds=1.0)
+    adapter._client.get_job_results = one_counted_row
+
+
+def one_counted_row(*args: Any, **kwargs: Any) -> list[dict[str, int]]:
+    return [{"row_count": 1}]
 
 
 def holds_an_earlier_external_glue_table(adapter: Any) -> None:
-    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), Path("data") / "region.parquet")
     table = {
         "TableType": "EXTERNAL_TABLE",
         "StorageDescriptor": {"Location": "s3://bench-bucket/earlier/"},
@@ -868,6 +893,8 @@ GCP = {
     "gcs_staging_dir": "gs://bench-bucket/benchbox",
 }
 ROLE_ARN = "arn:aws:iam::123456789012:role/bench"
+PARQUET_SOURCE = "parquet/region.parquet"
+DELTA_SOURCE = "delta/region"
 FABRIC = {"workspace": "00000000-0000-0000-0000-000000000000"}
 DUCKLAKE = {
     "catalog": "duckdb",
@@ -892,42 +919,72 @@ DATABRICKS = Spec(
 )
 
 SPECS: dict[str, Spec] = {
-    "athena": Spec(config=AWS),
+    "athena": Spec(config=AWS, scripted={r"FROM information_schema\.tables": []}),
     "athena-spark": Spec(
-        config={**AWS, "compute_resource": "spark-wg"}, patches={"_wait_for_session_ready": lambda *a, **k: None}
+        config={**AWS, "compute_resource": "spark-wg"},
+        patches={"_wait_for_session_ready": lambda *a, **k: None},
+        source=PARQUET_SOURCE,
     ),
-    "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
+    "bigquery": Spec(
+        config={"project_id": "bench-project", "dataset_id": CATALOG_NAME},
+        patches={"_get_existing_tables": lambda *a, **k: []},
+    ),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
-    "databend": Spec(scripted={r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))]}),
+    "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
+    "databend": Spec(
+        scripted={
+            r"SHOW DATABASES": [ValuesRow((CATALOG_NAME,))],
+            r"SELECT name FROM system.tables": [ValuesRow(("region",))],
+        }
+    ),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
     "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
-    "dataproc": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_job", "DONE")),
-    "dataproc-serverless": Spec(config=GCP, prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED")),
+    "dataproc": Spec(
+        config=GCP,
+        patches={"_retrieve_results": one_counted_row},
+        prepare=finishes_with("_submit_spark_sql_job", "DONE"),
+        source=PARQUET_SOURCE,
+    ),
+    "dataproc-serverless": Spec(
+        config=GCP,
+        patches={"_retrieve_results": one_counted_row},
+        prepare=finishes_with("_submit_spark_sql_batch", "SUCCEEDED"),
+        source=PARQUET_SOURCE,
+    ),
     "ducklake": Spec(config=DUCKLAKE, scripted={r"version\(\)": [("v1.4.0",)]}),
     "emr-serverless": Spec(
         config={**AWS, "execution_role_arn": ROLE_ARN, "compute_resource": "app-1"},
         patches={
             "_ensure_application_started": lambda *a, **k: None,
             "_wait_for_job_run": lambda *a, **k: ("SUCCESS", {}),
+            "_retrieve_results": one_counted_row,
         },
+        source=PARQUET_SOURCE,
     ),
     "fabric-lakehouse": Spec(config=FABRIC, connection_sites=("get_platform_info",)),
     "fabric-spark": Spec(
         config={"workspace_id": FABRIC["workspace"], "lakehouse_id": FABRIC["workspace"]},
         patches={"_ensure_session": lambda *a, **k: 1},
+        source=PARQUET_SOURCE,
     ),
     "fabric_dw": Spec(
         config=FABRIC, connection_sites=("test_connection", "check_server_database_exists", "get_platform_info")
     ),
     "firebolt": Spec(),
-    "glue": Spec(config={**AWS, "job_role": ROLE_ARN}, prepare=holds_an_earlier_external_glue_table),
+    "glue": Spec(
+        config={**AWS, "job_role": ROLE_ARN},
+        patches={"_wait_for_job": lambda *a, **k: "SUCCEEDED", "_retrieve_results": one_counted_row},
+        prepare=holds_an_earlier_external_glue_table,
+        source=PARQUET_SOURCE,
+    ),
     "influxdb": Spec(),
     "gizmosql": Spec(
         patches={"_detect_backend": lambda *a, **k: ("duckdb", "1.5.5")},
         scripted={
             r"GIZMOSQL_VERSION\(\)": [("v1.39.0", "Core")],
+            r"FROM benchbox_tuning_metadata\b": [],
             r"^\s*SELECT\s+version\(\)": [("v1.5.5",)],
             r"FROM duckdb_settings\(\) WHERE name IN": [("access_mode", "automatic")],
             r"readonly FROM duckdb_databases": [(False,)],
@@ -948,7 +1005,9 @@ SPECS: dict[str, Spec] = {
     "motherduck": Spec(config={"token": "tok"}, connection_sites=("execute_query", "test_connection")),
     "polars": Spec(config={"working_dir": "{world}/db/dir_db"}),
     "pyspark": Spec(),
-    "quanton": Spec(config={**AWS, "api_key": "key"}, prepare=finishes_quanton_jobs),
+    "quanton": Spec(
+        config={**AWS, "api_key": "key", "table_format": "delta"}, prepare=finishes_quanton_jobs, source=DELTA_SOURCE
+    ),
     "snowflake": Spec(
         config={"account": "acct"},
         patches={"benchmark_instance": SimpleNamespace(get_schema=lambda: {"region": {}})},
@@ -965,6 +1024,7 @@ SPECS: dict[str, Spec] = {
             "storage_container": "bench",
         },
         patches={"_ensure_session": lambda *a, **k: 1},
+        source=PARQUET_SOURCE,
     ),
     "velox": Spec(config={"gluten_jar_path": "{world}/db/bench.db"}),
 }
@@ -1024,7 +1084,6 @@ DEFAULT_SPEC_ADAPTERS = frozenset(
         "redshift",
         "singlestore",
         "spark",
-        "sqlite",
         "starburst",
         "timescaledb",
         "trino",
@@ -1053,21 +1112,33 @@ NO_FIRST_CONNECTION_CHECK: dict[str, str] = {
     "check_server_database_exists only tests that a connection opens. Tables are dropped and re-created in "
     "create_schema, which the re-create allowance covers",
     "motherduck": "create_connection opens md:<database> and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of "
     "silently reusing the database, which lives in the MotherDuck service",
     "snowpark-connect": "create_connection only opens a Snowpark session and never calls handle_existing_database; "
-    "a requested --force-recreate fails closed in create_connection with a manual-drop error instead of being "
+    "a requested --force datagen fails closed in create_connection with a manual-drop error instead of being "
     "silently ignored, and create_schema only issues CREATE DATABASE and CREATE SCHEMA IF NOT EXISTS",
 }
 FORCE_RECREATE_FAIL_CLOSED: dict[str, str] = {
-    "velox": "Velox does not support --force-recreate",
-    "influxdb": "InfluxDB does not support --force-recreate",
-    "firebolt": "Firebolt (Core) does not support --force-recreate",
-    "snowpark-connect": "Snowpark Connect does not support --force-recreate",
-    "motherduck": "MotherDuck does not support --force-recreate",
+    "velox": "Velox does not support --force datagen",
+    "influxdb": "InfluxDB does not support --force datagen",
+    "firebolt": "Firebolt (Core) does not support --force datagen",
+    "snowpark-connect": "Snowpark Connect does not support --force datagen",
+    "motherduck": "MotherDuck does not support --force datagen",
+    "firebolt-cloud": "Firebolt (Cloud) does not support --force datagen",
+    "athena-spark": "Athena Spark does not support --force datagen",
+    "emr-serverless": "EMR Serverless does not support --force datagen",
+    "glue": "AWS Glue does not support --force datagen",
+    "dataproc": "Dataproc does not support --force datagen",
+    "dataproc-serverless": "Dataproc Serverless does not support --force datagen",
+    "fabric-spark": "Fabric Spark does not support --force datagen",
+    "fabric-lakehouse": "Fabric Lakehouse does not support --force datagen",
+    "fabric_dw": "Fabric Warehouse does not support --force datagen",
+    "quanton": "Onehouse Quanton does not support --force datagen",
+    "synapse-spark": "Synapse Spark does not support --force datagen",
 }
 DEFAULT_MODE_REFUSALS: dict[str, str] = {
     "ducklake-postgres_catalog": "no BenchBox run identity",
+    "firebolt-cloud": "Refusing to drop Firebolt database",
 }
 FAKE_POLL = "the fake service never reports the remote job or session as finished, so the polling loop raises"
 INCOMPLETE_STAGES: dict[str, tuple[frozenset[str], str]] = {
@@ -1143,10 +1214,13 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, remembered_uploads: N
     root = tmp_path / "world"
     (root / "db" / "dir_db").mkdir(parents=True)
     (root / "db" / "bench.db").write_bytes(b"stub")
-    for stub in ("stub.bin", "stub.parquet", "stub.csv"):
-        (root / "db" / "dir_db" / stub).write_bytes(b"stub")
+    (root / "db" / "dir_db" / "region.parquet").write_bytes(b"stub")
     (root / "data").mkdir()
     (root / "data" / "region.tbl").write_text("0|AFRICA|comment|\n")
+    region = pa.table({"r_regionkey": pa.array([0], pa.int32()), "r_name": ["AFRICA"]})
+    (root / PARQUET_SOURCE).parent.mkdir()
+    pq.write_table(region, root / PARQUET_SOURCE)
+    write_deltalake(root / DELTA_SOURCE, region)
     monkeypatch.chdir(root)
     monkeypatch.setenv("JAVA_HOME", os.environ.get("JAVA_HOME", str(root)))
     return root
@@ -1201,6 +1275,7 @@ def ledger(world: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Ledger]:
     ledger = Ledger(world=world)
     ledger.scripted.append((CONNECTION_PROBE, [(1,)]))
     ledger.scripted.append((UNLISTED_OBJECTS, []))
+    ledger.scripted.append((re.compile(r"SELECT column_name, column_order FROM benchbox_tuning_metadata\b", re.I), []))
     ledger.protect_current_files()
 
     for module, attribute in (
@@ -1258,7 +1333,7 @@ NETWORK_STAND_INS: dict[str, Callable[..., Any]] = {
 }
 
 
-def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool) -> Any:
+def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool, tuning_enabled: bool = True) -> Any:
     config: dict[str, Any] = {
         "database_path": str(world / "db" / "bench.db"),
         "host": "db.test",
@@ -1268,8 +1343,9 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
         "schema": CATALOG_NAME,
         "catalog": CATALOG_NAME,
         "force_recreate": force_recreate,
-        "tuning_enabled": True,
-        "unified_tuning_configuration": UnifiedTuningConfiguration(),
+        "drop_unrelated_tables": force_recreate,
+        "tuning_enabled": tuning_enabled,
+        "unified_tuning_configuration": UnifiedTuningConfiguration() if tuning_enabled else None,
     }
     config.update(
         {key: value.format(world=world) if isinstance(value, str) else value for key, value in case.spec.config.items()}
@@ -1277,6 +1353,17 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     ledger.scripted[:0] = [(re.compile(pattern, re.IGNORECASE), rows) for pattern, rows in case.spec.scripted.items()]
     ledger.adapter = case.key
     adapter = PlatformRegistry.get_adapter_class(case.key)(**config)
+    if case.key == "gizmosql" and tuning_enabled:
+        markers = TuningMetadataManager(adapter)._build_section_marker_records(
+            config["unified_tuning_configuration"], case.key, datetime(2026, 1, 1)
+        )
+        ledger.scripted.insert(
+            0,
+            (
+                re.compile(r"SELECT table_name, tuning_type, column_name, column_order,", re.I),
+                list(map(astuple, markers)),
+            ),
+        )
     for attribute, replacement in case.spec.patches.items():
         setattr(adapter, attribute, replacement)
     if case.spec.prepare:
@@ -1284,15 +1371,15 @@ def make_adapter(case: Case, world: Path, ledger: Ledger, *, force_recreate: boo
     return adapter
 
 
-def make_benchmark(world: Path, region_schema: dict[str, Any]) -> Any:
-    data_dir = world / "data"
+def make_benchmark(world: Path, spec: Spec) -> Any:
+    source = world / spec.source
     return SimpleNamespace(
-        output_dir=data_dir,
+        output_dir=source.parent,
         scale_factor=0.01,
-        tables={"region": data_dir / "region.tbl"},
+        tables={"region": source},
         _name="tpch",
         get_table_names=lambda: ["region"],
-        get_schema=lambda: {"region": region_schema},
+        get_schema=lambda: {"region": spec.region_schema},
         get_create_tables_sql=lambda *a, **k: "CREATE TABLE region (r_regionkey INTEGER, r_name VARCHAR(25));",
         get_data_source_benchmark=lambda: None,
     )
@@ -1415,7 +1502,7 @@ def describe(events: list[Event]) -> str:
 
 def run_case(case: Case, world: Path, ledger: Ledger, *, force_recreate: bool = True) -> tuple[Any, Outcome]:
     adapter = make_adapter(case, world, ledger, force_recreate=force_recreate)
-    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec.region_schema), ledger)
+    return adapter, drive_lifecycle(adapter, make_benchmark(world, case.spec), ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
@@ -1436,7 +1523,8 @@ def test_no_destructive_ops_after_first_connection_decision(case, world, ledger)
 
 
 @pytest.mark.parametrize("case", CASE_PARAMS)
-def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger):
+def test_no_destructive_ops_in_default_reuse_mode(case, world, ledger, monkeypatch):
+    monkeypatch.setattr(PlatformAdapter, "may_delete_database", lambda self, **connection_config: True)
     refusal = DEFAULT_MODE_REFUSALS.get(case.id)
     if refusal is not None:
         with pytest.raises(RuntimeError, match=re.escape(refusal)):
@@ -1473,6 +1561,126 @@ def test_force_recreate_still_acts_at_the_first_connection(case, world, ledger):
         assert not acted, f"exemption is stale, the adapter now acts: {describe(acted)}"
     else:
         assert acted, "force_recreate did not remove anything at the first connection"
+
+
+WRITING_SQL = re.compile(r"\s*(?:CREATE|ATTACH|COPY|INSERT|PUT|ALTER)\b", re.IGNORECASE)
+READS_A_STAGING_FOLDER = "external mode reads a remote staging folder, so the listed local files are not its sources"
+NOT_REFUSED_FOR_LOCAL_FILES: dict[tuple[str, str], str] = {
+    (platform, "external"): READS_A_STAGING_FOLDER for platform in ("presto", "snowflake", "starburst", "trino")
+}
+
+KEEPS_THE_EXISTING_DATABASE: dict[str, str] = {
+    "ducklake": "without --force an existing local catalog is reused, so nothing is loaded",
+    "ducklake-postgres_catalog": DEFAULT_MODE_REFUSALS["ducklake-postgres_catalog"],
+}
+
+
+def refusal_params() -> list[Any]:
+    params = []
+    for case in CASES:
+        for force_recreate, never_loads in ((True, FORCE_RECREATE_FAIL_CLOSED), (False, KEEPS_THE_EXISTING_DATABASE)):
+            for mode in ("native", "external"):
+                supported = mode == "native" or PlatformRegistry.get_adapter_class(case.key).supports_external_tables
+                if supported and case.id not in never_loads and (case.key, mode) not in NOT_REFUSED_FOR_LOCAL_FILES:
+                    name = f"{case.id}-{mode}-{'force' if force_recreate else 'default'}"
+                    params.append(pytest.param(case, mode, force_recreate, id=name))
+    return params
+
+
+def list_a_missing_file(case: Case, world: Path) -> Any:
+    benchmark = make_benchmark(world, case.spec)
+    folder = benchmark.output_dir
+    present, missing = (folder / f"region_{part}.parquet" for part in (1, 2))
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), present)
+    benchmark.tables = {"region": [present, missing]}
+    listed = [{"path": path.name, "size_bytes": 1, "row_count": 1} for path in (present, missing)]
+    manifest = {"version": 2, "format_preference": ["parquet"], "tables": {"region": {"formats": {"parquet": listed}}}}
+    (folder / "_datagen_manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return benchmark
+
+
+@pytest.mark.parametrize("key", ["gizmosql", "hardcharger"])
+def test_a_missing_source_file_is_refused_before_a_new_schema_is_created(key, world, ledger):
+    case = next(case for case in CASES if case.id == key)
+    adapter = make_adapter(case, world, ledger, force_recreate=False)
+    ledger.scripted.insert(0, (re.compile("information_schema.schemata"), []))
+
+    with pytest.raises(ConfigurationError, match="missing or empty"):
+        adapter.open_loaded_database(list_a_missing_file(case, world))
+
+    assert not [event for event in ledger.events if "CREATE SCHEMA" in event.target]
+
+
+@pytest.mark.parametrize(("case", "table_mode", "force_recreate"), refusal_params())
+def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate, world, ledger):
+    adapter = make_adapter(case, world, ledger, force_recreate=force_recreate, tuning_enabled=False)
+    if case.key == "bigquery" and not force_recreate:
+        adapter._get_existing_tables = lambda connection: []
+    adapter.table_mode = table_mode
+    if table_mode == "external":
+        adapter.external_table_action = "create"
+        adapter.validate_external_table_requirements = lambda: None
+        adapter.check_database_exists = lambda **_: force_recreate
+    benchmark = list_a_missing_file(case, world)
+    adapter.benchmark_instance = benchmark
+    files = set(world.rglob("*"))
+    inspecting: list[Event] = []
+    inspect_existing = adapter._validate_database_compatibility
+
+    def validate(**connection_config: Any) -> Any:
+        start = len(ledger.events)
+        try:
+            return inspect_existing(**connection_config)
+        finally:
+            inspecting.extend(ledger.events[start:])
+
+    adapter._validate_database_compatibility = validate
+
+    with pytest.raises(ConfigurationError, match=r"'region'.*missing.*region_2\.parquet"):
+        adapter.open_loaded_database(benchmark)
+
+    destroyed = [event for event in ledger.events if event.destructive and event.target.strip().upper() != "DELETE"]
+    written = [event for event in ledger.events if WRITING_SQL.match(event.target) and event not in inspecting]
+    assert not destroyed, describe(destroyed)
+    assert not written, describe(written)
+    assert set(world.rglob("*")) == files
+
+
+CLOUD_FOLDERS = {
+    "bigquery": "gs://bucket/data",
+    "databricks": "dbfs:/Volumes/c/s/v",
+    "databricks-df": "dbfs:/Volumes/c/s/v",
+}
+READS_THE_FOLDER_NOT_THE_LIST = {"motherduck": "its Parquet folder", "snowpark-connect": "its Parquet folder"}
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["cloud", "mixed"])
+@pytest.mark.parametrize("case", [case for case in CASE_PARAMS if case.id not in READS_THE_FOLDER_NOT_THE_LIST])
+def test_listed_cloud_files_are_loaded_or_refused(case, mixed, world, ledger, monkeypatch):
+    adapter = make_adapter(
+        case, world, ledger, force_recreate=case.id in KEEPS_THE_EXISTING_DATABASE, tuning_enabled=False
+    )
+    adapter.check_database_exists = lambda **_: False
+    if case.key in CLOUD_FOLDERS:
+        monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: [])
+    benchmark = make_benchmark(world, case.spec)
+    uris = [f"{CLOUD_FOLDERS.get(case.key, 's3://bucket/data')}/region_{part}.parquet" for part in (1, 2)]
+    local = benchmark.output_dir / "region_1.parquet"
+    pq.write_table(pa.table({"r_regionkey": pa.array([0], pa.int32())}), local)
+    benchmark.tables = {"region": [local, uris[1]] if mixed else uris}
+    if case.key == "bigquery":
+        adapter.storage_bucket = "bucket"
+        loaded: list[Any] = []
+        monkeypatch.setattr(adapter, "_load_table_via_cloud_storage", lambda *args: loaded.extend(args[3]) or 1)
+        adapter.open_loaded_database(benchmark)
+        assert uris[1] in loaded
+    elif case.key in CLOUD_FOLDERS and not mixed:
+        adapter.open_loaded_database(benchmark)
+        assert any("COPY INTO" in event.target and "region_" in event.target for event in ledger.events)
+    else:
+        with pytest.raises(ConfigurationError, match=rf"'region'.*cloud file.*{re.escape(uris[1])}"):
+            adapter.open_loaded_database(benchmark)
+        assert not [event for event in ledger.events if WRITING_SQL.match(event.target)]
 
 
 def test_pyspark_force_recreate_drops_existing_database_only_once(world, ledger):
@@ -1648,7 +1856,10 @@ UNSAFE_SEQUENCES = {
         "",
         [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE table_name = 'region'"])],
     ),
-    "metadata-delete-in-load": ("", [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-load": (
+        "",
+        [("load_data", ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"])],
+    ),
     "metadata-delete-in-other-schema": ("", [("save_tuning_metadata", ["DELETE FROM prod.benchbox_tuning_metadata"])]),
     "metadata-truncate-for-other-adapter": (
         "postgresql",
@@ -1693,14 +1904,29 @@ SAFE_SEQUENCES = {
         "",
         [("create_schema", ["/* reset */ DROP TABLE region;", "-- rebuild\nCREATE TABLE region (r INTEGER)"])],
     ),
-    "metadata-delete-in-save": ("", [("save_tuning_metadata", ["DELETE FROM benchbox_tuning_metadata WHERE TRUE"])]),
+    "metadata-delete-in-save": (
+        "",
+        [
+            (
+                "save_tuning_metadata",
+                ["DELETE FROM benchbox_tuning_metadata WHERE table_name <> '__benchbox_refresh_state__'"],
+            )
+        ],
+    ),
     "starrocks-metadata-truncate-in-save": (
         "starrocks",
         [("save_tuning_metadata", ["TRUNCATE TABLE benchbox_tuning_metadata"])],
     ),
     "metadata-delete-with-quoted-qualifier": (
         "",
-        [("save_tuning_metadata", ["DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE TRUE"])],
+        [
+            (
+                "save_tuning_metadata",
+                [
+                    "DELETE FROM `bench-project.benchdb.BENCHBOX_TUNING_METADATA` WHERE table_name <> '__benchbox_refresh_state__'"
+                ],
+            )
+        ],
     ),
     "snowflake-truncates-the-table-it-created": (
         "snowflake",

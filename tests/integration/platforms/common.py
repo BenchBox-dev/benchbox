@@ -1,12 +1,34 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import types
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+ONE_TABLE_BENCHMARK = types.SimpleNamespace(get_schema=lambda: {"lineitem": {}})
+
+
+def fetch_rows(connection: Any, statement: str) -> list[tuple]:
+    cursor = connection.cursor()
+    try:
+        cursor.execute(statement)
+        return [tuple(row) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+
+
+def create_one_row_table(connection: Any, table: str, options: str = "") -> None:
+    fetch_rows(connection, f"CREATE TABLE {table} (id BIGINT){options}")
+    fetch_rows(connection, f"INSERT INTO {table} VALUES (1)")
+
+
+def connect_managing_database(adapter: Any) -> None:
+    adapter.benchmark_instance = ONE_TABLE_BENCHMARK
+    adapter.close_connection(adapter.create_connection())
 
 
 @dataclass
@@ -54,6 +76,15 @@ class DatabricksStubState:
     statements: list[str] = field(default_factory=list)
     copy_statements: list[str] = field(default_factory=list)
     optimized_tables: list[str] = field(default_factory=list)
+    tables: set[str] = field(default_factory=set)
+
+
+def _track_tables(tables: set[str], sql: str) -> None:
+    text = sql.strip()
+    if match := re.match(r"CREATE (?:OR REPLACE )?TABLE (?:IF NOT EXISTS )?([^\s(]+)", text, re.IGNORECASE):
+        tables.add(match[1].replace("`", "").split(".")[-1].lower())
+    elif match := re.match(r"DROP TABLE (?:IF EXISTS )?([^\s;]+)", text, re.IGNORECASE):
+        tables.discard(match[1].replace("`", "").split(".")[-1].lower())
 
 
 class _DatabricksCursor:
@@ -64,6 +95,7 @@ class _DatabricksCursor:
     def execute(self, query: str) -> None:
         self._state.statements.append(query)
         normalized = query.strip().lower()
+        _track_tables(self._state.tables, query)
 
         if normalized == "select 1":
             self._results = [(1,)]
@@ -72,7 +104,7 @@ class _DatabricksCursor:
         elif normalized.startswith("show schemas"):
             self._results = [(self._state.schema,)]
         elif normalized.startswith("show tables"):
-            self._results = [(self._state.schema, "lineitem", False)]
+            self._results = [(self._state.schema, name, False) for name in sorted(self._state.tables)]
         elif normalized.startswith(("select version", "select spark_version")):
             self._results = [("13.3",)]
         elif normalized.startswith("select current_catalog"):
@@ -183,9 +215,14 @@ class BigQueryStubState:
     loads: list[tuple[str, str]] = field(default_factory=list)
     uploads: list[tuple[str, str]] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2})
+    tables: set[str] = field(default_factory=set)
 
 
 class _BigQueryQueryJob:
+    job_id = "stub-job"
+    created = started = ended = None
+    total_bytes_billed = total_bytes_processed = slot_millis = 0
+
     def __init__(self, state: BigQueryStubState, sql: str) -> None:
         self._state = state
         self._sql = sql
@@ -195,6 +232,7 @@ class _BigQueryQueryJob:
         self._state.queries.append(sql)
 
         lowered = sql.lower()
+        _track_tables(self._state.tables, sql)
         if lowered.startswith("select 1"):
             return [(1,)]
         if lowered.startswith("select count(*)"):
@@ -233,13 +271,16 @@ class _BigQueryClient:
     def state(self) -> BigQueryStubState:
         return self._state
 
-    def dataset(self, dataset_id: str) -> DatasetReference:
+    def dataset(self, dataset_id: str, project: str | None = None) -> DatasetReference:
         return DatasetReference(self._state.project_id, dataset_id)
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any]:
         if dataset_id not in self._state.datasets:
             raise NotFound(f"Dataset {dataset_id} not found")
         return self._state.datasets[dataset_id]
+
+    def list_tables(self, dataset_ref: DatasetReference) -> list[types.SimpleNamespace]:
+        return [types.SimpleNamespace(table_id=name) for name in sorted(self._state.tables)]
 
     def get_table(self, table_ref: str) -> dict[str, Any]:
         table_name = str(table_ref).split(".")[-1].upper()
@@ -254,7 +295,9 @@ class _BigQueryClient:
         }
         return dataset
 
-    def query(self, sql: str) -> _BigQueryQueryJob:
+    def query(
+        self, sql: str, *, job_config: QueryJobConfig | None = None, location: str | None = None
+    ) -> _BigQueryQueryJob:
         return _BigQueryQueryJob(self._state, sql)
 
     def load_table_from_uri(self, uri: str, table_ref: str, job_config: Any) -> _BigQueryLoadJob:
@@ -306,6 +349,13 @@ class LoadJobConfig:
         return None
 
 
+@dataclass
+class _ScalarQueryParameter:
+    name: str
+    type_: str
+    value: Any
+
+
 class QueryJobConfig:
     def __init__(self, dry_run: bool = False, **_: Any) -> None:
         self.dry_run = dry_run
@@ -346,6 +396,7 @@ def install_google_cloud_stubs(
     bigquery_module.Dataset = Dataset
     bigquery_module.LoadJobConfig = LoadJobConfig
     bigquery_module.QueryJobConfig = QueryJobConfig
+    bigquery_module.ScalarQueryParameter = _ScalarQueryParameter
     bigquery_module.SourceFormat = SourceFormat
     bigquery_module.WriteDisposition = WriteDisposition
     bigquery_module.QueryPriority = QueryPriority
@@ -413,7 +464,7 @@ class _RedshiftCursor:
         self._state = state
         self._results: list[tuple[Any, ...]] = []
 
-    def execute(self, sql: str) -> None:
+    def execute(self, sql: str, parameters: Any = None) -> None:
         self._state.statements.append(sql)
         lowered = sql.strip().lower()
 
@@ -2191,7 +2242,7 @@ class LakeSailStubState:
     endpoint: str = "sc://localhost:50051"
     database: str = "benchbox_test"
     statements: list[str] = field(default_factory=list)
-    databases: list[str] = field(default_factory=lambda: ["default", "benchbox_test"])
+    databases: list[str] = field(default_factory=lambda: ["default"])
     tables: list[str] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2, "ORDERS": 2})
 
@@ -2288,6 +2339,9 @@ class _LakeSailStubCatalog:
     def listTables(self, dbName: str | None = None) -> list[Any]:
         return [_LakeSailStubRow(name=t) for t in self._state.tables]
 
+    def listFunctions(self) -> list[Any]:
+        return []
+
     def clearCache(self) -> None:
         pass
 
@@ -2332,6 +2386,14 @@ class _LakeSailStubConf:
         return self._conf.get(key, default)
 
 
+class _LakeSailStubServerVersion:
+    def select(self, column: str) -> _LakeSailStubServerVersion:
+        return self
+
+    def first(self) -> tuple[str]:
+        return ("0.8.0",)
+
+
 class _LakeSailStubSession:
     def __init__(self, state: LakeSailStubState) -> None:
         self._state = state
@@ -2342,6 +2404,9 @@ class _LakeSailStubSession:
     @property
     def version(self) -> str:
         return "3.5.0-sail"
+
+    def range(self, end: int) -> _LakeSailStubServerVersion:
+        return _LakeSailStubServerVersion()
 
     def table(self, table_name: str) -> _LakeSailStubDataFrame:
         return _LakeSailStubDataFrame([{"col1": "value1"}])
@@ -2391,7 +2456,7 @@ class _LakeSailStubBuilder:
     def appName(self, name: str) -> _LakeSailStubBuilder:
         return self
 
-    def getOrCreate(self) -> _LakeSailStubSession:
+    def create(self) -> _LakeSailStubSession:
         return _LakeSailStubSession(self._state)
 
 
@@ -2413,6 +2478,8 @@ def install_lakesail_stub(
         builder = _LakeSailStubBuilder(state)
 
     pyspark_sql_module.SparkSession = StubSparkSession
+    pyspark_sql_module.functions = types.ModuleType("pyspark.sql.functions")
+    pyspark_sql_module.functions.version = lambda: "version()"
 
     pyspark_types_module = types.ModuleType("pyspark.sql.types")
     for type_name in [

@@ -29,13 +29,17 @@ def test_bigquery_rewrites_all_filtered_aggregates_and_known_subqueries():
     assert "COUNTIF(" in queries["1_v6"]
     assert "COUNT(DISTINCT IF(" in queries["16_v7"]
     for query_id in ("7_v8", "12_v8", "13_v8", "18_v4"):
-        filtered_selects = [
-            select
-            for select in sqlglot.parse_one(queries[query_id], read="bigquery").find_all(sqlglot.exp.Select)
-            if select.args.get("where")
-        ]
-        assert filtered_selects
-        assert all(select.args.get("from_") for select in filtered_selects)
+        for query in (queries[query_id], benchmark.get_query(query_id, dialect="bigquery")):
+            filtered_selects = [
+                select
+                for select in sqlglot.parse_one(query, read="bigquery").find_all(sqlglot.exp.Select)
+                if select.args.get("where")
+            ]
+            assert all(select.args.get("from_") for select in filtered_selects)
+            assert "FROM UNNEST([1])" in query
+            assert "FROM (SELECT 1)" not in query
+    explicit = "SELECT o.k FROM o WHERE EXISTS (SELECT 1 FROM (SELECT 1 AS one) AS s WHERE o.k > s.one)"
+    assert "UNNEST" not in benchmark.translate_query_text(explicit, "netezza", "bigquery")
     assert "SUM(`combined`.`revenue`)" in queries["5_v4"]
     assert "SUM(`combined`.`value`)" in queries["11_v4"]
     assert "OVER (PARTITION BY `l_orderkey` ORDER BY `l_orderkey` NULLS LAST)" not in queries["3_v9"]

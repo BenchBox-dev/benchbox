@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-import scripts.check_make_targets as make_targets
 from tests.uat import _cli
 from tests.uat.config import validate_config
 from tests.utilities.paths import REPO_ROOT
@@ -380,38 +379,6 @@ def test_stress_main_forwards_platform_benchmark_scale_as_stress_overrides(monke
     out = capsys.readouterr().out
     assert '"phase_exit_codes"' in out
     assert "abort_reason" not in out
-
-
-def test_make_uat_sweep_forwards_dry_run_variable():
-    makefile = make_targets.makefile_sources(REPO_ROOT)
-    target = makefile.split("uat-sweep:", maxsplit=1)[1].split("# make uat-stress", maxsplit=1)[0]
-
-    assert "[DRY_RUN=1]" in target
-    assert "$(if $(DRY_RUN),--dry-run,)" in target
-
-
-def test_make_uat_docker_cleanup_defaults_to_dry_run_and_supports_apply():
-    dry_run = subprocess.run(
-        ["make", "--no-print-directory", "-n", "uat-docker-cleanup"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    apply = subprocess.run(
-        ["make", "--no-print-directory", "-n", "uat-docker-cleanup", "APPLY=1", "PREFIX=benchbox-uat-test"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-
-    assert dry_run.returncode == 0, dry_run.stderr
-    assert "docker-cleanup" in dry_run.stdout
-    assert "--apply" not in dry_run.stdout
-    assert apply.returncode == 0, apply.stderr
-    assert '--prefix "benchbox-uat-test"' in apply.stdout
-    assert "--apply" in apply.stdout
 
 
 @pytest.mark.parametrize(

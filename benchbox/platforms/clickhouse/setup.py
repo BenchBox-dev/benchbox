@@ -5,6 +5,8 @@ import os
 import re
 from typing import Any
 
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
+
 from ._dependencies import ClickHouseClient
 from .client import ClickHouseCloudClient, ClickHouseLocalClient, ClickHouseServerConnection
 from .http_insert import HttpEndpoint
@@ -15,6 +17,8 @@ _CLICKHOUSE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class ClickHouseSetupMixin:
+    connection_target_keys = ("host", "port", "database")
+
     def _setup_server_mode(self, config):
         self.host = config.get("host", "localhost")
         self.port = config.get("port", 9000)
@@ -139,6 +143,8 @@ class ClickHouseSetupMixin:
         }
 
     def _create_admin_client(self, **connection_config) -> Any:
+        if self.deployment_mode == "cloud":
+            return self._cloud_client(**{**connection_config, "database": "default"})
         params = self._get_connection_params(**connection_config)
         params.pop("database", None)
 
@@ -165,25 +171,43 @@ class ClickHouseSetupMixin:
         self._quote_database_identifier(database)
         admin_client = self._create_admin_client(**connection_config)
         try:
-            rows = admin_client.execute(f"SELECT count() FROM system.tables WHERE database = '{database}'")
-            return int(rows[0][0]) if rows else 0
+            rows = admin_client.execute(f"SELECT name FROM system.tables WHERE database = '{database}'")
+            return len({row[0].lower() for row in rows} - BOOKKEEPING_TABLES)
         finally:
             admin_client.disconnect()
 
     def _remove_database(
         self, is_file_based: bool, db_path: str, *, foreign_tables: tuple[str, ...] = (), **connection_config
     ) -> None:
-        if self.deployment_mode == "server" and not self.force_recreate and not self.tuning_enabled:
+        if self.deployment_mode in ("server", "cloud") and not self.force_recreate and not self.tuning_enabled:
             database = connection_config.get("database", self.database)
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             if self._server_database_table_count(database, **admin_kwargs):
                 raise RuntimeError(
                     f"Refusing to recreate ClickHouse database '{database}': it already holds tables that this "
                     "notuning run cannot reuse (see the validation messages above), and BenchBox does not drop "
-                    "a database without being asked. Re-run with --force to drop and recreate it, or use an "
-                    "empty database."
+                    "a database without being asked. Use an empty database"
+                    f"{self._replacement_advice('drop and recreate it')}"
                 )
         super()._remove_database(is_file_based, db_path, foreign_tables=foreign_tables, **connection_config)
+        if self.deployment_mode == "cloud" and self._database_removed:
+            self._pending_cloud_reset = self._cloud_target(connection_config)
+            self._finish_cloud_reset(**connection_config)
+
+    def _cloud_target(self, config: dict[str, Any]) -> tuple[str, int, str]:
+        return config.get("host", self.host), config.get("port", self.port), config.get("database", self.database)
+
+    def _finish_cloud_reset(self, **connection_config) -> None:
+        target = self._cloud_target(connection_config)
+        if target != self._pending_cloud_reset:
+            raise RuntimeError("Cannot change the ClickHouse Cloud target during an unfinished database reset")
+        admin = self._create_admin_client(**connection_config)
+        try:
+            admin.command(f"CREATE DATABASE {self._quote_database_identifier(target[2])}")
+            self._pending_cloud_reset = None
+            self._existing_db_decided = True
+        finally:
+            admin.disconnect()
 
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("ClickHouse connection", f"mode: {self.deployment_mode}")
@@ -226,7 +250,7 @@ class ClickHouseSetupMixin:
         try:
             admin_kwargs = {key: value for key, value in connection_config.items() if key != "database"}
             self._ensure_server_database_exists(database, **admin_kwargs)
-            connection = self.open_server_session(database, **connection_config)
+            connection = self.open_server_session(database, **admin_kwargs)
             self.logger.info(f"Connected to ClickHouse server at {params['host']}:{params['port']}")
             return connection
 
@@ -255,31 +279,32 @@ class ClickHouseSetupMixin:
             self.logger.error(f"Failed to initialize ClickHouse local mode: {e}")
             raise
 
-    def _create_cloud_connection(self, **connection_config) -> Any:
-        self.handle_existing_database(**connection_config)
+    def _cloud_client(self, **connection_config) -> ClickHouseCloudClient:
+        return ClickHouseCloudClient(
+            host=connection_config.get("host", self.host),
+            port=connection_config.get("port", self.port),
+            user=connection_config.get("username", self.username),
+            password=connection_config.get("password", self.password),
+            database=connection_config.get("database", self.database),
+            secure=True,
+            compress=self.compression,
+            access_token=connection_config.get("oauth_token", self.oauth_token),
+        )
 
-        host = connection_config.get("host", self.host)
-        port = connection_config.get("port", self.port)
-        username = connection_config.get("username", self.username)
-        password = connection_config.get("password", self.password)
-        database = connection_config.get("database", self.database)
-        oauth_token = connection_config.get("oauth_token", getattr(self, "oauth_token", None))
+    def _create_cloud_connection(self, **connection_config) -> Any:
+        self._adopt_connection_target(connection_config)
+        if self.force_recreate and self.database == "default":
+            raise RuntimeError("Refusing to reset the default ClickHouse Cloud database. Use a dedicated database.")
+        if getattr(self, "_pending_cloud_reset", None) is not None:
+            self._finish_cloud_reset(**connection_config)
+        else:
+            self.handle_existing_database(**connection_config)
 
         try:
-            client = ClickHouseCloudClient(
-                host=host,
-                port=port,
-                user=username,
-                password=password,
-                database=database,
-                secure=True,
-                compress=self.compression,
-                access_token=oauth_token,
-            )
+            client = self._cloud_client(**connection_config)
 
             client.execute("SELECT 1")
-            auth_mode = "OAuth token" if oauth_token else "password"
-            self.logger.info(f"Connected to ClickHouse Cloud at {host}:{port} (auth: {auth_mode})")
+            self.logger.info("Connected to ClickHouse Cloud at %s:%s", self.host, self.port)
 
             return client
 

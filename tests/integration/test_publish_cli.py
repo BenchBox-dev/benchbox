@@ -65,7 +65,10 @@ def schema_v2_bundle(tmp_path) -> Path:
 @pytest.fixture
 def schema_v2_bundle_with_companions(tmp_path) -> Path:
     bundle = _write_bundle(tmp_path)
-    (tmp_path / f"{BUNDLE_STEM}.plans.json").write_text(json.dumps({"plans": []}), encoding="utf-8")
+    plan = {"query_id": "Q1", "platform": "duckdb", "logical_root": {"operator_id": "1", "operator_type": "Scan"}}
+    (tmp_path / f"{BUNDLE_STEM}.plans.json").write_text(
+        json.dumps({"queries": {"Q1": {"plan": plan}}, "plans_captured": 1}), encoding="utf-8"
+    )
     (tmp_path / f"{BUNDLE_STEM}.tuning.json").write_text(json.dumps({"tuning": {}}), encoding="utf-8")
     return bundle
 

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "TPC-Havoc now runs query 12_v1 on DataFusion and query 16_v4 on ClickHouse Local, which were previously skipped, so new submissions for those platforms must include them. ClickHouse Server and Cloud still skip 16_v4 because it has not been run there."
+    }
+  ]
+}

@@ -3,15 +3,20 @@
 
 
 import os
+import uuid
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
+import trino
 
 from benchbox.platforms.trino import TrinoAdapter
+from tests.utilities.tuning_life_cycle import assert_tuning_life_cycle
 
-from .common import SmokeBenchmark
+from .common import SmokeBenchmark, connect_managing_database, create_one_row_table, fetch_rows
 from .conftest import skip_unless_docker_service
-from .open_table_parity import assert_open_tables_match_delimited
+from .open_table_parity import assert_insert_values, assert_open_tables_match_delimited
 
 pytestmark = [
     pytest.mark.integration,
@@ -85,6 +90,19 @@ class TestLiveTrinoQueryExecution:
             assert isinstance(result, dict)
         finally:
             trino_adapter.close_connection(connection)
+
+
+def test_tuning_records_work_on_the_memory_connector(trino_adapter, shared_schema):
+    trino_adapter.schema, _ = shared_schema
+    connection = trino_adapter.create_connection()
+    try:
+        assert_tuning_life_cycle(trino_adapter, connection)
+    finally:
+        trino_adapter.close_connection(connection)
+
+
+def test_insert_preserves_char_spaces_and_parquet_column_identity(trino_adapter, tmp_path):
+    assert_insert_values(trino_adapter, tmp_path)
 
 
 @pytest.mark.timeout(900)
@@ -169,10 +187,10 @@ class TestLiveTrinoBulkLoad:
         test_dir.mkdir(parents=True, exist_ok=True)
         csv_file = test_dir / "trino_char_tbl.csv"
         csv_file.write_text(
-            "1,BUILDING,MAIL,Brand#45\n2,AUTOMOBILE,SHIP,Brand#12\n3,BUILDING,TRUCK,Brand#23\n",
+            "1,BUILDING,MAIL,Brand#45, left\n2,AUTOMOBILE,SHIP,Brand#12,   \n3,BUILDING,TRUCK,Brand#23,null\n",
             encoding="utf-8",
         )
-        columns = "id INT, segment CHAR(10), shipmode CHAR(10), brand CHAR(10)"
+        columns = "id INT, segment CHAR(10), shipmode CHAR(10), brand CHAR(10), note CHAR(8)"
         benchmark = SmokeBenchmark(
             name="SmokeBenchmark",
             create_sql=f"CREATE TABLE trino_char_tbl ({columns})",
@@ -203,9 +221,117 @@ class TestLiveTrinoBulkLoad:
             assert ids("segment = 'BUILDING'") == [1, 3]
             assert ids("shipmode IN ('MAIL', 'SHIP')") == [1, 2]
             assert ids("brand <> 'Brand#45'") == [2, 3]
+            cursor.execute("SELECT rtrim(CAST(note AS VARCHAR)) FROM memory.default.trino_char_tbl ORDER BY id")
+            assert [row[0] for row in cursor.fetchall()] == [" left", "", "null"]
 
             cursor.execute("SELECT segment FROM memory.default.trino_char_tbl WHERE id = 1")
             assert cursor.fetchone()[0].rstrip() == "BUILDING"
         finally:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
             adapter.close_connection(connection)
+
+
+def _trino_port() -> int:
+    port = int(os.getenv("TRINO_HOST_PORT", "18080"))
+    skip_unless_docker_service("localhost", port, platform="Trino")
+    return port
+
+
+@pytest.mark.timeout(900)
+def test_command_line_load_uses_the_generated_schema(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from click.testing import CliRunner
+
+    from benchbox.cli.main import cli
+
+    port = _trino_port()
+    schema = "tpch_sf001_notuning_noconstraints"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    data_root = Path(os.getenv("BENCHBOX_DATA_DIR", str(tmp_path)))
+    with (
+        TemporaryDirectory(dir=data_root) as output,
+        closing(trino.dbapi.connect(host="localhost", port=port, user="benchbox", catalog="iceberg")) as connection,
+    ):
+        Path(output).chmod(0o755)
+        monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", output)
+        assert (schema,) not in fetch_rows(connection, "SHOW SCHEMAS FROM iceberg")
+        args = [
+            "run",
+            "--platform",
+            "trino",
+            "--benchmark",
+            "tpch",
+            "--scale",
+            "0.01",
+            "--phases",
+            "generate,load",
+            "--non-interactive",
+        ]
+        for option in (f"port={port}", "catalog=iceberg", "source_catalog=hive"):
+            args.extend(["--platform-option", option])
+        try:
+            result = CliRunner().invoke(cli, args)
+            assert result.exit_code == 0, result.output
+            assert fetch_rows(connection, f"SELECT count(*) FROM iceberg.{schema}.orders") == [(15000,)]
+        finally:
+            fetch_rows(connection, f"DROP SCHEMA IF EXISTS iceberg.{schema} CASCADE")
+
+
+@pytest.fixture
+def shared_schema():
+    schema = f"benchbox_recreate_{uuid.uuid4().hex[:12]}"
+    connection = trino.dbapi.connect(host="localhost", port=_trino_port(), user="benchbox", catalog="memory")
+    try:
+        fetch_rows(connection, f"CREATE SCHEMA memory.{schema}")
+        create_one_row_table(connection, f"memory.{schema}.lineitem")
+        yield schema, connection
+    finally:
+        for table in _tables(connection, schema):
+            fetch_rows(connection, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
+        fetch_rows(connection, f"DROP SCHEMA IF EXISTS memory.{schema}")
+        connection.close()
+
+
+def _forced_run(schema: str, **options) -> None:
+    connect_managing_database(
+        TrinoAdapter(
+            host="localhost",
+            port=_trino_port(),
+            user="benchbox",
+            catalog="memory",
+            schema=schema,
+            force_recreate=True,
+            **options,
+        )
+    )
+
+
+def _tables(connection, schema: str) -> set[str]:
+    return {row[0] for row in fetch_rows(connection, f"SHOW TABLES FROM memory.{schema}")}
+
+
+class TestLiveTrinoForcedRecreate:
+    def test_unrelated_table_stops_the_run_and_nothing_changes(self, shared_schema):
+        schema, connection = shared_schema
+        create_one_row_table(connection, f"memory.{schema}.payroll")
+
+        with pytest.raises(RuntimeError, match=r"do not belong to this benchmark \(payroll\)"):
+            _forced_run(schema)
+
+        assert _tables(connection, schema) == {"lineitem", "payroll"}
+        for table in ("lineitem", "payroll"):
+            assert fetch_rows(connection, f"SELECT id FROM memory.{schema}.{table}") == [(1,)]
+
+    def test_drop_unrelated_tables_replaces_the_whole_schema(self, shared_schema):
+        schema, connection = shared_schema
+        create_one_row_table(connection, f"memory.{schema}.payroll")
+
+        _forced_run(schema, drop_unrelated_tables=True)
+
+        assert _tables(connection, schema) == set()
+
+    def test_benchmark_only_schema_is_replaced_without_the_option(self, shared_schema):
+        schema, connection = shared_schema
+
+        _forced_run(schema)
+
+        assert _tables(connection, schema) == set()

@@ -150,6 +150,55 @@ def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> 
     assert _snapshot(directory) == before
 
 
+def test_local_empty_ranges_must_be_present_and_recorded_as_empty(tmp_path: Path) -> None:
+    import duckdb
+
+    from benchbox.core.exceptions import ConfigurationError
+    from benchbox.platforms.base.dataset_upload import require_source_files
+
+    suite = "joinorder_synthetic"
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    result = _run(directory, suite, "--file-layout", "parts=8", "--compression", "none")
+    assert result.exit_code == 0, result.output
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
+    files = get_table_files(_manifest(directory), "company_type")
+    empty = next(directory / entry["path"] for entry in files if entry["size_bytes"] == 0)
+    nonempty = next(directory / entry["path"] for entry in files if entry["row_count"])
+    require_source_files("company_type", [empty, nonempty])
+    nonempty.write_bytes(b"")
+    with pytest.raises(ConfigurationError, match=nonempty.name):
+        require_source_files("company_type", [empty, nonempty])
+    empty.unlink()
+    with pytest.raises(ConfigurationError, match=empty.name):
+        require_source_files("company_type", [empty])
+
+
+@pytest.mark.parametrize("mode", ["native", "external"])
+def test_verified_empty_ranges_load_but_must_still_exist(tmp_path: Path, mode: str) -> None:
+    import duckdb
+
+    suite = "joinorder_synthetic"
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-8/8"))
+    verify_part_set(directory)
+    entries = get_table_files(_manifest(directory), "company_type")
+    empty = next(directory / entry["path"] for entry in entries if entry["row_count"] == 0)
+    assert empty.stat().st_size == 0
+
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code == 0, result.output
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
+
+    empty.unlink()
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code != 0
+    assert empty.name in _flat(result)
+
+
 def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[str, tuple]:
     import duckdb
 

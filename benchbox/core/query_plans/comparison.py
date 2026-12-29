@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,96 +11,17 @@ from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.normalizer import NormalizedQuery, is_failed_query_status, representative_query_times
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
-    LogicalOperatorType,
     QueryPlanDAG,
     get_join_type_str,
     get_operator_type_str,
     is_operator_type_match,
 )
+from benchbox.core.results.query_workload_policy import (
+    find_results_query_revision_transitions,
+    match_query_transition,
+)
 
 logger = logging.getLogger(__name__)
-
-
-BACKBONE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.SCAN.value,
-        LogicalOperatorType.JOIN.value,
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-        LogicalOperatorType.LIMIT.value,
-        LogicalOperatorType.UNION.value,
-        LogicalOperatorType.INTERSECT.value,
-        LogicalOperatorType.EXCEPT.value,
-        LogicalOperatorType.WINDOW.value,
-    }
-)
-
-COLLAPSIBLE_OPERATOR_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.AGGREGATE.value,
-        LogicalOperatorType.SORT.value,
-    }
-)
-
-TRANSPARENT_WRAPPER_TYPES: frozenset[str] = frozenset(
-    {
-        LogicalOperatorType.OTHER.value,
-    }
-)
-
-
-def _backbone_type(node: LogicalOperator) -> str | None:
-    type_str = get_operator_type_str(node.operator_type, warn_unknown=False)
-    return type_str if type_str in BACKBONE_OPERATOR_TYPES else None
-
-
-def structural_backbone_counts(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> dict[str, int]:
-    if only is not None and not only:
-        raise ValueError("`only` must be a non-empty set of operator types, or None to include all")
-
-    counts: dict[str, int] = {}
-
-    def walk(node: LogicalOperator, collapsing_type: str | None) -> None:
-        backbone = _backbone_type(node)
-        if backbone is None:
-            wrapper_type = get_operator_type_str(node.operator_type, warn_unknown=False)
-            child_collapsing = collapsing_type if wrapper_type in TRANSPARENT_WRAPPER_TYPES else None
-            for child in node.children:
-                walk(child, child_collapsing)
-            return
-        if not (backbone in COLLAPSIBLE_OPERATOR_TYPES and backbone == collapsing_type):
-            counts[backbone] = counts.get(backbone, 0) + 1
-        next_collapsing = backbone if backbone in COLLAPSIBLE_OPERATOR_TYPES else None
-        for child in node.children:
-            walk(child, next_collapsing)
-
-    walk(root, None)
-
-    if only is not None:
-        return {key: counts.get(key, 0) for key in only}
-    return counts
-
-
-def comparable_subset_signature(
-    root: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> str:
-    counts = structural_backbone_counts(root, only=only)
-    return "|".join(f"{op_type}:{counts[op_type]}" for op_type in sorted(counts))
-
-
-def structural_backbones_match(
-    left: LogicalOperator,
-    right: LogicalOperator,
-    *,
-    only: set[str] | frozenset[str] | None = None,
-) -> bool:
-    return structural_backbone_counts(left, only=only) == structural_backbone_counts(right, only=only)
 
 
 @dataclass
@@ -146,7 +68,6 @@ def _compare_scan(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
     if left.table_name != right.table_name:
         diffs["table_name"] = {"left": left.table_name, "right": right.table_name}
     _compare_set_diff(left, right, diffs, "filter_expressions")
-    _compare_project(left, right, diffs)
 
 
 def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any]) -> None:
@@ -156,7 +77,6 @@ def _compare_join(left: LogicalOperator, right: LogicalOperator, diffs: dict[str
             "right": get_join_type_str(right.join_type),
         }
     _compare_set_diff(left, right, diffs, "join_conditions")
-    _compare_project(left, right, diffs)
 
 
 def _compare_set_diff(left: LogicalOperator, right: LogicalOperator, diffs: dict[str, Any], attr: str) -> None:
@@ -201,7 +121,6 @@ _OPERATOR_COMPARATORS: dict[str, Callable[[LogicalOperator, LogicalOperator, dic
     "Filter": lambda l, r, d: _compare_set_diff(l, r, d, "filter_expressions"),
     "Aggregate": _compare_aggregate,
     "Sort": _compare_sort,
-    "Project": _compare_project,
 }
 
 
@@ -234,11 +153,70 @@ def _truncation_caveat(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> Ope
     )
 
 
-def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str:
-    return (
-        f"Plans are not comparable: fingerprint version {getattr(plan_left, 'fingerprint_version', None)} "
-        f"vs {getattr(plan_right, 'fingerprint_version', None)}; capture both runs with the same BenchBox version"
-    )
+def _missing_nested_plan(node: LogicalOperator) -> bool:
+    physical = node.physical_operator
+    if physical and physical.nested_plan_omitted:
+        return True
+    return any(_missing_nested_plan(child) for child in node.children)
+
+
+def _missing_clickhouse_actions(root: LogicalOperator) -> bool:
+    if root.properties.get("clickhouse_actions_present"):
+        return False
+    pending = [root]
+    needs_actions = False
+    while pending:
+        node = pending.pop()
+        if (
+            node.filter_expressions
+            or node.join_type
+            or node.join_conditions
+            or node.group_by_keys
+            or node.aggregation_functions
+            or node.projection_expressions
+            or node.sort_keys
+            or node.limit_count is not None
+            or node.offset_count is not None
+        ):
+            return False
+        if node.operator_type in {"Project", "Filter", "Join", "Aggregate", "Window", "Sort", "Limit"}:
+            needs_actions = True
+        pending.extend(node.children)
+    return needs_actions
+
+
+def incomplete_plan_reason(plan: QueryPlanDAG) -> str | None:
+    if not isinstance(plan, QueryPlanDAG) or not plan.logical_root:
+        return None
+    if plan.logical_root.properties.get("spark_filters_truncated"):
+        return "Plans are not comparable: Spark truncated scan filters; recapture with a larger metadata limit"
+    if plan.logical_root.properties.get("spark_fields_truncated"):
+        return "Plans are not comparable: Spark truncated a field list; increase spark.sql.debug.maxToStringFields"
+    platform = plan.platform.lower().replace("-", "_")
+    if platform.partition("_")[0] == "clickhouse" and _missing_clickhouse_actions(plan.logical_root):
+        return "Plans are not comparable: ClickHouse omitted action details; recapture with EXPLAIN PLAN actions=1"
+    if platform in {
+        "postgresql",
+        "postgres",
+        "pg_duckdb",
+        "pg_mooncake",
+        "citus",
+        "paradedb",
+        "timescaledb",
+    } and _missing_nested_plan(plan.logical_root):
+        return "Plans are not comparable: a PostgreSQL custom scan may omit nested execution steps"
+    return None
+
+
+def _not_comparable_reason(plan_left: QueryPlanDAG, plan_right: QueryPlanDAG) -> str | None:
+    left = getattr(plan_left, "fingerprint_version", None)
+    right = getattr(plan_right, "fingerprint_version", None)
+    if left != right:
+        return (
+            f"Plans are not comparable: fingerprint version {left} vs {right}; "
+            "capture both runs with the same BenchBox version"
+        )
+    return incomplete_plan_reason(plan_left) or incomplete_plan_reason(plan_right)
 
 
 def _root_operator_id(plan: QueryPlanDAG) -> str:
@@ -252,8 +230,8 @@ class QueryPlanComparator:
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
     ) -> PlanComparison:
-        if getattr(plan_left, "fingerprint_version", None) != getattr(plan_right, "fingerprint_version", None):
-            return self._create_incomparable_comparison(plan_left, plan_right)
+        if reason := _not_comparable_reason(plan_left, plan_right):
+            return self._create_incomparable_comparison(plan_left, plan_right, reason)
 
         left_trusted = plan_left.is_fingerprint_trusted()
         right_trusted = plan_right.is_fingerprint_trusted()
@@ -311,6 +289,7 @@ class QueryPlanComparator:
         self,
         plan_left: QueryPlanDAG,
         plan_right: QueryPlanDAG,
+        reason: str,
     ) -> PlanComparison:
         similarity = SimilarityScore(
             overall_similarity=0.0,
@@ -331,7 +310,7 @@ class QueryPlanComparator:
             plans_identical=False,
             fingerprints_match=False,
             similarity=similarity,
-            summary=_not_comparable_reason(plan_left, plan_right),
+            summary=reason,
             comparable=False,
         )
 
@@ -460,6 +439,7 @@ class QueryPlanComparator:
         if comparator:
             comparator(left, right, diffs)
         _compare_limit(left, right, diffs)
+        _compare_project(left, right, diffs)
 
         left_props = left.properties or {}
         right_props = right.properties or {}
@@ -573,9 +553,9 @@ class QueryPlanChange:
 class PerformanceCorrelation:
     query_id: str
     plan_changed: bool
-    baseline_time_ms: float
-    current_time_ms: float
-    perf_change_pct: float
+    baseline_time_ms: float | None
+    current_time_ms: float | None
+    perf_change_pct: float | None
     is_regression: bool
 
 
@@ -653,7 +633,22 @@ def _query_times(results: Any) -> dict[str, float]:
         if row.get("query_id") is not None
     ]
     failed = {query.query_id for query in queries if is_failed_query_status(query.status)}
-    return representative_query_times(query for query in queries if query.query_id not in failed)
+    times = representative_query_times(query for query in queries if query.query_id not in failed)
+    return {query_id: time for query_id, time in times.items() if math.isfinite(time) and time > 0}
+
+
+def _eligible_query_times(baseline_results: Any, current_results: Any) -> tuple[dict[str, float], dict[str, float]]:
+    transitions = find_results_query_revision_transitions([baseline_results, current_results])
+    benchmark_id = getattr(baseline_results, "benchmark_id", None) or getattr(baseline_results, "benchmark_name", None)
+    baseline_times, current_times = (
+        {
+            query_id: time
+            for query_id, time in _query_times(results).items()
+            if match_query_transition(transitions, benchmark_id, query_id) is None
+        }
+        for results in (baseline_results, current_results)
+    )
+    return baseline_times, current_times
 
 
 def _engine_name(results: Any) -> str:
@@ -706,8 +701,7 @@ def generate_plan_comparison_summary(
 ) -> PlanComparisonSummary:
     baseline_map = build_execution_map(baseline_results)
     current_map = build_execution_map(current_results)
-    baseline_times = _query_times(baseline_results)
-    current_times = _query_times(current_results)
+    baseline_times, current_times = _eligible_query_times(baseline_results, current_results)
     engines_differ = _engine_name(baseline_results) != _engine_name(current_results)
 
     common_queries = set(baseline_map.keys()) & set(current_map.keys())
@@ -731,14 +725,14 @@ def generate_plan_comparison_summary(
         if not baseline_plan or not current_plan:
             continue
 
-        if getattr(baseline_plan, "fingerprint_version", None) != getattr(current_plan, "fingerprint_version", None):
+        if reason := _not_comparable_reason(baseline_plan, current_plan):
             plans_not_comparable += 1
             structural_differences.append(
                 QueryPlanChange(
                     query_id=query_id,
                     change_type="not_comparable",
                     similarity=None,
-                    details=_not_comparable_reason(baseline_plan, current_plan),
+                    details=reason,
                 )
             )
             continue
@@ -752,15 +746,19 @@ def generate_plan_comparison_summary(
             plans_unchanged += 1
         structural_differences.append(change)
 
-        baseline_time = baseline_times.get(query_id, 0.0)
-        current_time = current_times.get(query_id, 0.0)
+        baseline_time = baseline_times.get(query_id)
+        current_time = current_times.get(query_id)
 
-        if baseline_time > 0 and current_time > 0:
+        perf_change_pct = None
+        if baseline_time is not None and current_time is not None:
             perf_change_pct = ((current_time - baseline_time) / baseline_time) * 100
-        else:
-            perf_change_pct = 0.0
 
-        is_regression = plan_changed and not engines_differ and perf_change_pct > regression_threshold_pct
+        is_regression = (
+            plan_changed
+            and not engines_differ
+            and perf_change_pct is not None
+            and perf_change_pct > regression_threshold_pct
+        )
 
         correlation = PerformanceCorrelation(
             query_id=query_id,
@@ -773,10 +771,7 @@ def generate_plan_comparison_summary(
         performance_correlations.append(correlation)
 
     if plans_not_comparable:
-        logger.warning(
-            "%d query plans are not comparable: the runs use different plan fingerprint versions",
-            plans_not_comparable,
-        )
+        logger.warning("%d query plans are not comparable", plans_not_comparable)
 
     return PlanComparisonSummary(
         plans_not_comparable=plans_not_comparable,

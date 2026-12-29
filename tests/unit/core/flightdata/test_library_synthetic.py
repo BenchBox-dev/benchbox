@@ -10,6 +10,8 @@ import pytest
 
 from benchbox.core.flightdata.benchmark import FlightDataBenchmark
 from benchbox.core.flightdata.downloader import BtsSourceUnavailable, FlightDataDownloader
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, load_manifest
 
 pytestmark = [
@@ -92,6 +94,16 @@ def test_download_failure_errors_at_real_scales_without_opt_in(tmp_path, bts_unr
     assert not (tmp_path / MANIFEST_FILENAME).exists()
 
 
+def test_the_fallback_can_be_turned_on_in_the_folder_of_a_failed_download(tmp_path, bts_unreachable):
+    with pytest.raises(BtsSourceUnavailable):
+        FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path).generate_data()
+    assert (tmp_path / "airlines.csv").is_file()
+
+    FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
+
+    assert _row_count(tmp_path / "flights.csv") == benchbox_datagen.row_counts("flightdata", 0.1)["flights"]
+
+
 def test_opt_in_routes_a_failed_download_to_the_library_and_never_mixes_months(tmp_path, bts_unreachable):
     benchmark = FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True)
 
@@ -113,6 +125,16 @@ def test_fallback_output_is_not_reused_so_a_reachable_source_is_retried(tmp_path
     FlightDataBenchmark(scale_factor=0.1, output_dir=tmp_path, allow_synthetic_fallback=True).generate_data()
 
     assert os.stat(flights).st_mtime_ns != stamp
+
+
+def test_a_retried_fallback_removes_its_earlier_output_in_another_codec(tmp_path, bts_unreachable):
+    options = {"scale_factor": 0.1, "output_dir": tmp_path, "allow_synthetic_fallback": True}
+    FlightDataBenchmark(**options, compress_data=True, compression_type="gzip").generate_data()
+    (tmp_path / "flights-notes.csv.gz").write_bytes(b"written by the user")
+
+    FlightDataBenchmark(**options).generate_data()
+
+    assert sorted(path.name for path in tmp_path.glob("flights*")) == ["flights-notes.csv.gz", "flights.csv"]
 
 
 def test_fallback_is_refused_above_the_verified_scale_so_the_download_error_surfaces(tmp_path, bts_unreachable):
@@ -184,3 +206,41 @@ def test_fallback_data_covers_exactly_the_months_the_queries_filter_on(tmp_path,
     assert dates.min().date().isoformat() >= benchmark._query_start_date
     assert dates.max().date().isoformat() < benchmark._query_end_date
     assert sorted({(d.year, d.month) for d in dates}) == sorted(benchmark.downloader.months)
+
+
+def test_runner_generates_the_fallback_once_and_reuses_it(tmp_path, monkeypatch):
+    requests = []
+
+    def _unreachable(self, url):
+        requests.append(url)
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(FlightDataDownloader, "_fetch_bts_zip", _unreachable)
+
+    def _load(database):
+        return run_benchmark_lifecycle(
+            benchmark_config=BenchmarkConfig(
+                name="flightdata",
+                display_name="Flight Data",
+                scale_factor=0.1,
+                options={"benchmark_options": {"allow_synthetic_fallback": True}},
+            ),
+            database_config=DatabaseConfig(type="duckdb", name="duckdb"),
+            system_profile=None,
+            platform_config={"database_path": str(tmp_path / f"{database}.duckdb"), "force_recreate": True},
+            phases=LifecyclePhases(generate=True, load=True, execute=False),
+            output_root=str(tmp_path / "data"),
+            enable_resource_monitoring=False,
+        )
+
+    first = _load("first")
+    (path,) = (tmp_path / "data").rglob(MANIFEST_FILENAME)
+    written = path.stat().st_mtime_ns
+    assert requests
+    requests.clear()
+
+    second = _load("second")
+
+    assert second.total_rows_loaded == first.total_rows_loaded > 0
+    assert not requests
+    assert path.stat().st_mtime_ns == written

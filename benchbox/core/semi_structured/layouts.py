@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from benchbox.core.semi_structured.answers import answers
 from benchbox.core.semi_structured.events import Event, EventSpec, events
+from benchbox.utils.duckdb_paths import duckdb_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -74,7 +75,9 @@ def event_line(event: Event) -> str:
 
 def _physical_leaves(connection: DuckDBPyConnection, path: Path) -> dict[tuple[str, ...], str]:
     schema = iter(
-        connection.execute("SELECT name, num_children, duckdb_type FROM parquet_schema(?)", [str(path)]).fetchall()
+        connection.execute(
+            "SELECT name, num_children, duckdb_type FROM parquet_schema(?)", [duckdb_path(path)]
+        ).fetchall()
     )
 
     def walk(parent: tuple[str, ...], children: int) -> Iterator[tuple[tuple[str, ...], str]]:
@@ -91,7 +94,7 @@ def _physical_leaves(connection: DuckDBPyConnection, path: Path) -> dict[tuple[s
 
 
 def inspect_file(connection: DuckDBPyConnection, path: Path, layout: str, codec: str, depth: int = 4) -> dict[str, Any]:
-    path_arg = [str(path)]
+    path_arg = [duckdb_path(path)]
     footers = connection.execute("SELECT num_rows, num_row_groups FROM parquet_file_metadata(?)", path_arg).fetchall()
     if not footers:
         raise ValueError(f"Missing Parquet footer: {path.name}")
@@ -220,7 +223,7 @@ def generate(
                     FROM read_ndjson($1, columns = {{'event_id':'BIGINT','data':'JSON'}})
                     WHERE event_id >= $2 AND event_id < $3 ORDER BY {order}
                 ) TO $4 ({options})""",
-                [str(source), start, stop, str(staging / name)],
+                [duckdb_path(source), start, stop, str(staging / name)],
             )
         receipt = {
             **identity,

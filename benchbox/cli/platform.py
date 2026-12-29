@@ -460,7 +460,7 @@ class PlatformManager:
             self.console.print(f"   {info.description}")
 
             if not info.available:
-                self.console.print(f"   [dim]Install: {info.installation_command}[/dim]")
+                self.console.print(f"   [dim]Install: {escape(info.installation_command)}[/dim]")
 
             self.console.print()
 
@@ -658,10 +658,10 @@ def platform_status(platform: Optional[str]):
 
         if not info.available:
             panel_content.append("\n[bold]Installation:[/bold]")
-            panel_content.append(f"  {info.installation_command}")
+            panel_content.append(f"  {escape(info.installation_command)}")
             panel_content.append("\n[bold]Requirements:[/bold]")
             for req in info.requirements:
-                panel_content.append(f"  • {req}")
+                panel_content.append(f"  • {escape(req)}")
 
         readiness_platform = _readiness_platform_name(requested_platform, platform)
         _append_readiness_details(panel_content, check_platform_readiness(readiness_platform))
@@ -701,7 +701,7 @@ def enable_platform(platform: str, force: bool):
     if not info.available and not force:
         console.print(f"[red]❌ Cannot enable {info.display_name}: missing required dependencies[/red]")
         console.print("\nTo install dependencies:")
-        console.print(f"  {info.installation_command}")
+        console.print(f"  {escape(info.installation_command)}")
         console.print("\nOr use --force to enable anyway (may cause runtime errors)")
         sys.exit(1)
 
@@ -800,11 +800,11 @@ def install_platform(platform: str, dry_run: bool):
             console.print(f"  • {lib}")
 
     console.print("\n[bold]Installation Command:[/bold]")
-    console.print(f"  [cyan]{guide['installation_command']}[/cyan]")
+    console.print(f"  [cyan]{escape(guide['installation_command'])}[/cyan]")
 
     console.print("\n[bold]Requirements:[/bold]")
     for req in guide["requirements"]:
-        console.print(f"  • {req}")
+        console.print(f"  • {escape(req)}")
 
     if dry_run:
         console.print("\n[yellow]Dry run mode: No installation performed[/yellow]")
@@ -857,7 +857,7 @@ def check_platforms(platforms_to_check: tuple, enabled_only: bool):
             console.print(f"[green]✅ {info.display_name}: Ready[/green]")
         else:
             console.print(f"[red]❌ {info.display_name}: Missing dependencies[/red]")
-            console.print(f"   Install: {info.installation_command}")
+            console.print(f"   Install: {escape(info.installation_command)}")
             all_good = False
 
         _print_readiness_details(readiness_results)

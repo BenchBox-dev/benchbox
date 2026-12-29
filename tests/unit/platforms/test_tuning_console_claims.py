@@ -52,11 +52,12 @@ def postgres_adapter(monkeypatch):
 def run_fresh_setup(adapter, config, tmp_path):
     benchmark = Mock()
     benchmark.output_dir = tmp_path
-    return adapter._setup_fresh_database_phases(benchmark, Mock(), config)
+    return adapter._setup_fresh_database_phases(benchmark, MagicMock(), config)
 
 
 class FakeMetadataManager:
     marker_save_failed = False
+    pending_generation = 1
 
     def __init__(self, adapter, **_kwargs):
         pass
@@ -119,13 +120,16 @@ def test_marker_save_failure_does_not_print_metadata_saved(postgres_adapter, con
     class MarkerFailureManager(FakeMetadataManager):
         marker_save_failed = True
 
+        def save_unified_tunings(self, config):
+            return False
+
     monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", MarkerFailureManager)
 
     run_fresh_setup(adapter, config, tmp_path)
 
     lines = printed(console)
     assert not any("✅ Tuning metadata saved" in line for line in lines)
-    assert any("saved without section markers" in line for line in lines)
+    assert any("cannot be reused" in line for line in lines)
 
 
 def test_successful_metadata_save_still_prints_saved(postgres_adapter, console, monkeypatch, tmp_path):
@@ -153,6 +157,9 @@ def test_marker_flag_resets_between_saves(postgres_adapter, monkeypatch):
 
     class MarkerFailureManager(FakeMetadataManager):
         marker_save_failed = True
+
+        def save_unified_tunings(self, config):
+            return False
 
     monkeypatch.setattr("benchbox.core.tuning.metadata.TuningMetadataManager", MarkerFailureManager)
     adapter.save_tuning_metadata(Mock())
@@ -187,7 +194,7 @@ def run_until_session_configuration(adapter, config, tmp_path, *, reused: bool):
 
     def connect(**_kwargs):
         adapter.database_was_reused = reused
-        return Mock()
+        return MagicMock()
 
     adapter.get_effective_tuning_configuration = Mock(return_value=config)
     adapter.create_connection = connect
@@ -278,6 +285,7 @@ def validation_outcome(issues: list[str], *, database_empty: bool):
 
 def handle_existing(tmp_path, outcome, caplog):
     adapter = _LifecycleAdapter()
+    adapter.benchmark = SimpleNamespace()
     adapter.logger = logging.getLogger("tests.tuning_console_claims")
     db_file = tmp_path / "existing.db"
     db_file.write_text("db")

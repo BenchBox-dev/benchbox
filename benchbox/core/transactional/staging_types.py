@@ -12,7 +12,7 @@ def translate_staging_column_type(type_str: str, dialect: str) -> str:
         if _QUESTDB_PARAMETERIZED_STRING.match(stripped):
             return "VARCHAR"
         if _QUESTDB_DECIMAL.match(stripped):
-            return "DOUBLE"
+            return re.sub(r"^(?:NUMERIC|DECIMAL)", "DECIMAL", stripped, flags=re.IGNORECASE)
     return type_str
 
 
@@ -30,6 +30,8 @@ def staging_key_columns(table: dict) -> list[str]:
 
 
 def staging_table_suffix(dialect: str, table: dict) -> str:
+    if dialect.lower() == "spark":
+        return " USING PARQUET"
     if dialect.lower() != "clickhouse":
         return ""
     keys = staging_key_columns(table)

@@ -139,6 +139,9 @@ class AIPrimitivesBenchmark(BaseBenchmark):
         )
         return tpch
 
+    def _validate_source_layout(self) -> None:
+        self._source_benchmark().data_generator.validate_native_organization()
+
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         return self._source_benchmark().data_generator.manifest_matches_datagen_identity(manifest)
 

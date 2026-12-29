@@ -26,8 +26,8 @@ from benchbox.core.results.anonymization import (
     AnonymizationConfig,
     AnonymizationManager,
     anonymize_applied_tuning_payload,
-    anonymize_plans_payload,
     ensure_public_pseudonym_salt,
+    public_plans_payload,
 )
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences
@@ -41,7 +41,7 @@ from benchbox.core.results.normalizer import (
 )
 from benchbox.core.results.plans_companion import plans_companion_text
 from benchbox.core.results.platform_options import REDACTED_VALUE, _is_username_key
-from benchbox.core.results.query_workload_policy import bundle_vector_recall
+from benchbox.core.results.query_workload_policy import vector_recall_comparison
 from benchbox.core.results.result_outcome import outcome_for_result, outcome_words
 from benchbox.core.results.schema import (
     SchemaV2ValidationError,
@@ -60,7 +60,7 @@ from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, is_legacy_tp
 from benchbox.core.results.tuning_compatibility import check_tuning_compatibility
 from benchbox.core.runtime_paths import resolve_results_dir
 from benchbox.utils.cloud_storage import create_path_handler, is_cloud_path
-from benchbox.validation.bundle import NON_RESULT_SUFFIXES
+from benchbox.validation.bundle import NON_RESULT_SUFFIXES, unanonymized_plans_findings
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +97,8 @@ def vector_recall_line(comparison: dict[str, Any]) -> str | None:
     recall = comparison.get("vector_recall")
     if not recall:
         return None
-    return "Q5 recall@10: " + "; ".join(
-        f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")
-    )
+    sides = [f"{side} {recall.get(side) or 'not recorded'}" for side in ("baseline", "current")]
+    return "Q5 recall@10: " + "; ".join([*sides, *filter(None, [recall.get("note")])])
 
 
 def _comparison_notices_html(comparison: dict[str, Any]) -> str:
@@ -306,11 +305,14 @@ class ResultExporter:
         except SchemaV2ValidationError as e:
             raise ResultExportError(f"Schema validation failed: {e}") from e
 
+        plans = self._build_export_plans_payload(result, payload)
         filepath = self._create_file_path(f"{filename_base}.json")
         json_content = canonical_json_text(self._convert_datetimes_to_iso(payload))
         self._write_file(filepath, json_content)
-
-        self._write_companion_files(result, filename_base)
+        if plans:
+            plans_path = self._create_file_path(f"{filename_base}.plans.json")
+            self._write_file(plans_path, plans_companion_text(plans, drop_platform_metadata=anonymized))
+            self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
 
         self._record_plan_history(result)
 
@@ -340,16 +342,18 @@ class ResultExporter:
             roots.append(working_dir)
         return roots
 
-    def _write_companion_files(self, result: ResultLike, filename_base: str) -> None:
-        plans_payload = build_plans_payload(result)
-        if not plans_payload:
-            return
-        public = bool(self.anonymize and self.anonymization_manager)
-        if public:
-            plans_payload = anonymize_plans_payload(plans_payload, self._plan_redaction_roots(result))
-        plans_path = self._create_file_path(f"{filename_base}.plans.json")
-        self._write_file(plans_path, plans_companion_text(plans_payload, drop_platform_metadata=public))
-        self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")
+    def _build_export_plans_payload(self, result: ResultLike, primary: dict[str, Any]) -> dict[str, Any] | None:
+        plans = build_plans_payload(result)
+        if not self.anonymize or not self.anonymization_manager:
+            return plans
+        if unanonymized_plans_findings(primary, primary=primary):
+            raise ResultExportError("Primary failed the public plan diagnostic check")
+        if not plans:
+            return None
+        public = public_plans_payload(plans, self._plan_redaction_roots(result), primary=primary)
+        if unanonymized_plans_findings(public, primary=primary):
+            raise ResultExportError("Companion failed the public plan diagnostic check")
+        return public
 
     def _record_plan_history(self, result: ResultLike) -> None:
         if not self.plan_history_dir:
@@ -681,12 +685,16 @@ class ResultExporter:
         if len(results) > 10:
             self.console.print(f"\n[dim]... and {len(results) - 10} more results[/dim]")
 
+    @staticmethod
+    def _result_version(data: dict[str, Any]) -> Any:
+        return data.get("result_schema_version") or data.get("version") or "unknown"
+
     def load_result_from_file(self, filepath: Path) -> dict[str, Any] | None:
         try:
             with open(filepath, encoding="utf-8") as handle:
                 data = json.load(handle)
 
-            version = data.get("result_schema_version") or data.get("version") or "unknown"
+            version = self._result_version(data)
             return {"data": data, "version": version, "result_schema_version": version, "filepath": filepath}
 
         except Exception as exc:
@@ -952,27 +960,34 @@ class ResultExporter:
                 }
         return changes
 
-    def compare_results(self, baseline_path: Path, current_path: Path) -> dict[str, Any]:
-        baseline_result = self.load_result_from_file(baseline_path)
-        current_result = self.load_result_from_file(current_path)
+    def compare_results(
+        self,
+        baseline_path: Path,
+        current_path: Path,
+        *,
+        loaded_data: tuple[dict[str, Any], dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        if loaded_data is None:
+            baseline_result = self.load_result_from_file(baseline_path)
+            current_result = self.load_result_from_file(current_path)
 
-        if not baseline_result or not current_result:
-            return {
-                "error": "Failed to load one or both result files",
-                "baseline_loaded": bool(baseline_result),
-                "current_loaded": bool(current_result),
-            }
+            if not baseline_result or not current_result:
+                return {
+                    "error": "Failed to load one or both result files",
+                    "baseline_loaded": bool(baseline_result),
+                    "current_loaded": bool(current_result),
+                }
+            loaded_data = (baseline_result["data"], current_result["data"])
 
-        for loaded in (baseline_result, current_result):
-            if is_legacy_tpcdi_bundle(loaded["data"]):
+        for data in loaded_data:
+            if is_legacy_tpcdi_bundle(data):
                 return {
                     "error": LEGACY_TPCDI_REFUSAL,
                     "error_code": "VALIDATION_ERROR",
                     "details": {"benchmark": "tpcdi", "legacy": True},
                 }
 
-        baseline_data = baseline_result["data"]
-        current_data = current_result["data"]
+        baseline_data, current_data = loaded_data
         mode_differences = bundle_mode_differences(baseline_data, current_data)
         if mode_differences:
             return {
@@ -980,8 +995,8 @@ class ResultExporter:
                 "error_code": "VALIDATION_ERROR",
                 "details": {"differences": mode_differences},
             }
-        baseline_version = baseline_result.get("result_schema_version") or baseline_result.get("version", "unknown")
-        current_version = current_result.get("result_schema_version") or current_result.get("version", "unknown")
+        baseline_version = self._result_version(baseline_data)
+        current_version = self._result_version(current_data)
 
         perf_baseline = self._extract_performance_metrics(baseline_data)
         perf_current = self._extract_performance_metrics(current_data)
@@ -996,9 +1011,8 @@ class ResultExporter:
             "query_comparisons": [],
         }
 
-        recall = [bundle_vector_recall(data) for data in (baseline_data, current_data)]
-        if any(recall):
-            comparison["vector_recall"] = dict(zip(("baseline", "current"), recall, strict=True))
+        if recall := vector_recall_comparison(baseline_data, current_data):
+            comparison["vector_recall"] = recall
 
         baseline_queries = self._extract_query_map(baseline_data)
         current_queries = self._extract_query_map(current_data)

@@ -4,7 +4,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import uuid
@@ -25,7 +24,9 @@ if TYPE_CHECKING:
         UnifiedTuningConfiguration,
     )
 
+from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.platforms.aws._spark_results import read_spark_results
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import (
     CloudSparkStaging,
@@ -34,6 +35,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import result_writer_source
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.dataset_upload import is_upload_location
 from benchbox.platforms.base.external_table_mixin import external_columns
@@ -70,6 +72,20 @@ _HIVE_TYPES = {
     "large_string": "string",
     "binary": "binary",
 }
+
+
+def _refuse_missing_columns(benchmark: Any, table: str, files: list[Path]) -> None:
+    import pyarrow.parquet as pq
+
+    declared = get_benchmark_schema_columns(benchmark).get(table.lower(), [])
+    for path in files:
+        stored = {name.lower() for name in pq.read_schema(path).names}
+        missing = [column["name"] for column in declared if column["name"].lower() not in stored]
+        if missing:
+            raise ConfigurationError(
+                f"Table {table}: Parquet file {path.name} lacks benchmark column(s) {', '.join(missing)}, "
+                "so queries on them would fail."
+            )
 
 
 def _parquet_catalog_columns(path: Path) -> list[dict[str, str]]:
@@ -137,9 +153,8 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             )
 
         if self.s3_staging_dir.startswith("s3://"):
-            parts = self.s3_staging_dir[5:].split("/", 1)
-            self.s3_bucket = parts[0]
-            self.s3_prefix = parts[1].rstrip("/") if len(parts) > 1 else "benchbox-data"
+            self.s3_bucket, _, prefix = self.s3_staging_dir[5:].partition("/")
+            self.s3_prefix = prefix.strip("/") or "benchbox-data"
         else:
             raise ConfigurationError(
                 f"Invalid S3 staging path: {self.s3_staging_dir}\nMust start with s3:// (e.g., s3://my-bucket/path)"
@@ -213,6 +228,11 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             return boto3.Session(region_name=self.region)
 
     def create_connection(self) -> Any:
+        self.fail_closed_on_force_recreate(
+            platform_label="AWS Glue",
+            database=self.database,
+            manual_hint="Remove the benchmark's tables yourself.",
+        )
         try:
             client = self._get_glue_client()
             client.get_databases(MaxResults=1)
@@ -317,9 +337,10 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
 
     @staticmethod
     def _source_columns(benchmark: Any, table: str, file_format: str, files: list[Path]) -> list[dict[str, str]]:
-        parquet = next((path for path in files if path.suffix == ".parquet"), None)
-        if parquet is not None:
-            return _parquet_catalog_columns(parquet)
+        parquet_files = [path for path in files if path.suffix == ".parquet"]
+        if parquet_files:
+            _refuse_missing_columns(benchmark, table, parquet_files)
+            return _parquet_catalog_columns(parquet_files[0])
         if file_format.lower() != "csv":
             raise ConfigurationError(
                 f"No Parquet file for table {table} (found {files[0].name}), so AWS Glue could not query it. "
@@ -502,7 +523,6 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 WorkerType=self.worker_type,
                 NumberOfWorkers=self.number_of_workers,
                 Timeout=self.job_timeout,
-                MaxConcurrentRuns=self.max_concurrent_runs,
                 ExecutionProperty={"MaxConcurrentRuns": self.max_concurrent_runs},
             )
             logger.info(f"Created Glue job: {job_name}")
@@ -516,43 +536,35 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         return job_name
 
     def _upload_job_script(self) -> str:
-        script_content = """
-import sys
-from awsglue.transforms import *
-from awsglue.utils import getResolvedOptions
-from pyspark.context import SparkContext
-from awsglue.context import GlueContext
-from awsglue.job import Job
-import json
+        script_content = (
+            result_writer_source()
+            + """
 
-args = getResolvedOptions(sys.argv, ['JOB_NAME', 'JOB_RUN_ID', 'database', 'output_path', 'query'])
+def main(spark, job, args, files_factory=HadoopResultFiles):
+    job.init(args["JOB_NAME"], args)
+    spark.sql(spark_use_database(args["database"]))
+    result = spark.sql(args["query"])
+    write_spark_results(spark, result, args["output_path"] + args["JOB_RUN_ID"] + "/", files_factory)
+    job.commit()
 
-sc = SparkContext()
-glueContext = GlueContext(sc)
-spark = glueContext.spark_session
-job = Job(glueContext)
-job.init(args['JOB_NAME'], args)
 
-# Execute the query
-query = args['query']
-database = args['database']
+def bootstrap(argv, resolve_options, spark_context, glue_context, job, files_factory=HadoopResultFiles):
+    args = resolve_options(argv, ["JOB_NAME", "database", "output_path", "query"])
+    context = glue_context(spark_context())
+    main(context.spark_session, job(context), args, files_factory)
 
-# Set database
-spark.sql(f"USE {database}")
 
-# Execute query and write results
-result_df = spark.sql(query)
+if __name__ == "__main__":
+    import sys
 
-# Write results to S3 as JSON
-output_path = args['output_path'] + args['JOB_RUN_ID'] + "/"
-result_df.write.mode("overwrite").json(output_path)
+    from awsglue.context import GlueContext
+    from awsglue.job import Job
+    from awsglue.utils import getResolvedOptions
+    from pyspark.context import SparkContext
 
-# Also write row count for validation
-row_count = result_df.count()
-glueContext.get_logger().info(f"Query returned {row_count} rows")
-
-job.commit()
+    bootstrap(sys.argv, getResolvedOptions, SparkContext, GlueContext, Job)
 """
+        )
 
         script_key = f"{self.s3_prefix}/scripts/benchbox_query_runner.py"
         s3_client = self._get_s3_client()
@@ -609,27 +621,8 @@ job.commit()
             time.sleep(poll_interval)
 
     def _retrieve_results(self, run_id: str) -> list[dict[str, Any]]:
-        s3_client = self._get_s3_client()
         result_prefix = f"{self.s3_prefix}/results/{run_id}/"
-
-        response = s3_client.list_objects_v2(
-            Bucket=self.s3_bucket,
-            Prefix=result_prefix,
-        )
-
-        results: list[dict[str, Any]] = []
-
-        for obj in response.get("Contents", []):
-            key = obj["Key"]
-            if key.endswith(".json") and not key.endswith("_SUCCESS"):
-                data = s3_client.get_object(Bucket=self.s3_bucket, Key=key)
-                content = data["Body"].read().decode("utf-8")
-
-                for line in content.strip().split("\n"):
-                    if line:
-                        results.append(json.loads(line))
-
-        return results
+        return read_spark_results(self._get_s3_client(), self.s3_bucket, result_prefix)
 
     def _stop_job_run(self, client: Any, run_id: str) -> None:
         response = client.batch_stop_job_run(JobName=self._job_name, JobRunIds=[run_id])

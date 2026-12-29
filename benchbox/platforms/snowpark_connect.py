@@ -20,6 +20,7 @@ from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
 from benchbox.platforms.base.cloud_spark import SparkTuningMixin
 from benchbox.platforms.base.data_loading import manifest_parquet_files, parquet_loader_files
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
     get_dependency_error_message,
@@ -44,6 +45,8 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
     timing_method = TIMING_METHOD_QUERY_ONLY
 
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
+
+    marks_server_database = True
 
     def __init__(
         self,
@@ -154,12 +157,15 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
             ],
         }
 
-    def create_connection(self, **kwargs: Any) -> Any:
+    def _refuse_force_recreate(self, database: str) -> None:
         self.fail_closed_on_force_recreate(
             platform_label="Snowpark Connect",
-            database=kwargs.get("database", self.database),
+            database=database,
             manual_hint="Drop the database manually (for example `DROP DATABASE <name>` in Snowflake)",
         )
+
+    def create_connection(self, **kwargs: Any) -> Any:
+        self._refuse_force_recreate(kwargs.get("database", self.database))
         try:
             if self._session is not None:
                 try:
@@ -196,15 +202,27 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         self._session = session
         start_time = mono_time()
 
-        session.sql(f"CREATE DATABASE IF NOT EXISTS {self.database}").collect()
+        self._create_database_container(session)
+        return elapsed_seconds(start_time)
+
+    def _create_database_container(self, connection: Any) -> None:
+        connection.sql(f"CREATE DATABASE IF NOT EXISTS {self.database}").collect()
         logger.info(f"Database '{self.database}' created or already exists")
 
-        session.sql(f"USE DATABASE {self.database}").collect()
+        connection.sql(f"USE DATABASE {self.database}").collect()
 
-        session.sql(f"CREATE SCHEMA IF NOT EXISTS {self.schema}").collect()
-        session.sql(f"USE SCHEMA {self.schema}").collect()
+        connection.sql(f"CREATE SCHEMA IF NOT EXISTS {self.schema}").collect()
+        connection.sql(f"USE SCHEMA {self.schema}").collect()
         logger.info(f"Schema '{self.schema}' created or already exists")
-        return elapsed_seconds(start_time)
+
+    def _replacement_advice(self, action: str) -> str:
+        return " or an empty schema. --force datagen is refused on Snowpark Connect, so it cannot replace them."
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        rows = connection.sql(
+            "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()"
+        ).collect()
+        return [row[0].lower() for row in rows]
 
     def load_data(
         self,
@@ -221,6 +239,7 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         source_path = Path(data_dir)
         if not source_path.exists():
             raise ConfigurationError(f"Source directory not found: {data_dir}")
+        self._refuse_force_recreate(self.database)
 
         table_stats: dict[str, int] = {}
         per_table_timings: dict[str, Any] = {}
@@ -228,11 +247,18 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
         recorded = manifest_parquet_files("snowpark-connect", source_path) or {}
         files = parquet_loader_files("snowpark-connect", source_path, self._resolve_table_names(benchmark))
         for table, table_files in files.items():
+            if table_files:
+                require_native_sources(table, table_files, platform=self.platform_name, loads_cloud_files=False)
+            elif table in recorded:
+                raise ConfigurationError(f"{source_path} holds {table} in a format Snowpark Connect cannot load")
+
+        self.benchmark = self.benchmark_instance = benchmark
+        self.write_database_marker(session)
+
+        for table, table_files in files.items():
             table_start = mono_time()
 
             if not table_files:
-                if table in recorded:
-                    raise ConfigurationError(f"{source_path} holds {table} in a format Snowpark Connect cannot load")
                 logger.warning(f"No data files found for table {table}")
                 continue
 

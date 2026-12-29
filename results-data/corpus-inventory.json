@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-26T06:27:24.734853+00:00",
+  "generated_at": "2026-12-27T01:03:17.644378+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -7287,7 +7287,7 @@
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
       "platform": "LakeSail",
-      "comparison_version": "4.2.0",
+      "comparison_version": "0.7.1",
       "version_is_release": true,
       "scale_factor": 0.01,
       "phase": "power",
@@ -7296,14 +7296,14 @@
       "trust_label": "maintainer-run",
       "producer": "not_recorded",
       "funding": "unspecified",
-      "bundle_sha256": "afd5024329a0768cdad6db690cd69565428cc841db8a5001ca7d68246b905097"
+      "bundle_sha256": "a6124811647a93365c5871957662f0f6f9365600f38fa4de6c6127a65dedc824"
     },
     {
       "file": "tpcds_obt_sf001_lakesail_sql_20261209_234747_07386ab2.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
       "platform": "LakeSail",
-      "comparison_version": "4.2.0",
+      "comparison_version": "0.7.1",
       "version_is_release": true,
       "scale_factor": 0.01,
       "phase": "power",
@@ -7312,14 +7312,14 @@
       "trust_label": "maintainer-run",
       "producer": "not_recorded",
       "funding": "unspecified",
-      "bundle_sha256": "dd70fde9976a057c8d09170304d9dda39804a85382c616862c0ce4e5bcc8ce76"
+      "bundle_sha256": "bb6e718d4af17b49143d64c3a1a37bcdfa60bd12b0c1f04b20e7d2d673abede1"
     },
     {
       "file": "tpcds_obt_sf01_lakesail_sql_20261117_201241_312e8b59.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
       "platform": "LakeSail",
-      "comparison_version": "4.2.0",
+      "comparison_version": "0.7.1",
       "version_is_release": true,
       "scale_factor": 0.1,
       "phase": "power",
@@ -7328,14 +7328,14 @@
       "trust_label": "maintainer-run",
       "producer": "not_recorded",
       "funding": "unspecified",
-      "bundle_sha256": "72f9a09f9557829e94513672984c07be4f1f4c9694ba962173475ccea4b1e514"
+      "bundle_sha256": "2a97c8da393e1f84bcc277c74f52402e431a44f5a1f2ac2df7dc77ae262597af"
     },
     {
       "file": "tpcds_obt_sf01_lakesail_sql_20261209_234826_b93c5816.json",
       "benchmark": "tpcds_obt",
       "benchmark_name": "TPC-DS One Big Table",
       "platform": "LakeSail",
-      "comparison_version": "4.2.0",
+      "comparison_version": "0.7.1",
       "version_is_release": true,
       "scale_factor": 0.1,
       "phase": "power",
@@ -7344,7 +7344,7 @@
       "trust_label": "maintainer-run",
       "producer": "not_recorded",
       "funding": "unspecified",
-      "bundle_sha256": "adb3bc7ba31cf6f6fbc9e991d5f443bbc2c8747e30c012a76afd202899235431"
+      "bundle_sha256": "ad52d9f33017409fc28a9ea953d5c56f8020c6903ba16c6ff505aa9394e9bcaa"
     },
     {
       "file": "tpcds_obt_sf1_snowflake_sql_20261001_173028_d35974f6.json",
@@ -8599,7 +8599,7 @@
       "benchmark": "tpch",
       "benchmark_name": "TPC-H",
       "platform": "LakeSail",
-      "comparison_version": "4.1.1",
+      "comparison_version": "0.6.2",
       "version_is_release": true,
       "scale_factor": 0.01,
       "phase": "power",
@@ -8608,14 +8608,14 @@
       "trust_label": "maintainer-run",
       "producer": "not_recorded",
       "funding": "unspecified",
-      "bundle_sha256": "b1e4e2ee6edba4437442a2f7e2e5e8b9f40ac8bc8a4e3f2ee62e6a00e90d58d4"
+      "bundle_sha256": "0e70d79cc86fd5c2492a42571d029505ae7ab75f3cbe4adc4575fa1dc0d81462"
     },
     {
       "file": "tpch/lakesail/sf0.01/tpch_sf001_lakesail_sql_20261210_190429_bee07cb2.json",
       "benchmark": "tpch",
       "benchmark_name": "TPC-H",
       "platform": "LakeSail",
-      "comparison_version": "4.2.0",
+      "comparison_version": "0.7.1",
       "version_is_release": true,
       "scale_factor": 0.01,
       "phase": "power",
@@ -8624,7 +8624,7 @@
       "trust_label": "maintainer-run",
       "producer": "manual",
       "funding": "unspecified",
-      "bundle_sha256": "336ee228445fce9946ecda1ebbe6a05ebba203d9b0ac2fccf86768c144591ac7"
+      "bundle_sha256": "c06f8d6d4db3a64e02b19f61b14850484e046b1c4de952dd6751f003a775cec2"
     },
     {
       "file": "tpch_sf001_pandas_df_20260826_210019_8bde2222.json",

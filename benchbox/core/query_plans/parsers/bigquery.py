@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, NamedTuple
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
 from benchbox.core.results.query_plan_models import (
@@ -16,6 +16,32 @@ from benchbox.core.results.query_plan_models import (
 logger = logging.getLogger(__name__)
 
 _STAGE_PREFIX_RE = re.compile(r"^S\d+:\s*", re.IGNORECASE)
+_STAGE_OUTPUT_PREFIX = "__stage"
+_VARIABLE_RE = re.compile(r"\$\d+")
+_STAGE_OPERATIONS = frozenset(
+    {
+        LogicalOperatorType.JOIN,
+        LogicalOperatorType.AGGREGATE,
+        LogicalOperatorType.SORT,
+        LogicalOperatorType.LIMIT,
+        LogicalOperatorType.FILTER,
+        LogicalOperatorType.PROJECT,
+        LogicalOperatorType.UNION,
+        LogicalOperatorType.WINDOW,
+    }
+)
+
+
+class _StageStep(NamedTuple):
+    kind: str
+    logical_type: LogicalOperatorType
+    fields: dict[str, Any]
+    variables: set[str]
+
+
+class _StepInput(NamedTuple):
+    operator: LogicalOperator
+    variables: set[str]
 
 
 class BigQueryQueryPlanParser(QueryPlanParser):
@@ -129,15 +155,8 @@ class BigQueryQueryPlanParser(QueryPlanParser):
 
         name = _STAGE_PREFIX_RE.sub("", str(stage.get("name", ""))).strip()
         substeps = self._collect_substeps(stage)
-        logical_type = self._map_operator_type(name, stage)
-
-        kwargs: dict[str, Any] = {}
-        if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_table(substeps)
-            if table:
-                kwargs["table_name"] = table
-        elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(name, substeps)
+        outputs = [self._stage_output(by_id[cid]) for cid in child_ids]
+        root = self._apply_steps(self._stage_steps(stage), list(zip(outputs, children)))
 
         physical_op = self._create_physical_operator(
             name or "Unknown",
@@ -148,13 +167,97 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 "substeps": substeps or None,
             },
         )
+        if root:
+            root.physical_operator = physical_op
+            return root
 
+        logical_type, kwargs = self._named_operation(name, stage, substeps)
         return self._create_logical_operator(
             operator_type=logical_type,
             children=children,
             physical_operator=physical_op,
             **kwargs,
         )
+
+    def _apply_steps(
+        self, steps: list[_StageStep], stage_inputs: list[tuple[str | None, LogicalOperator]]
+    ) -> LogicalOperator | None:
+        read = {step.fields.get("table_name") for step in steps} - {None}
+        unread = {output: operator for output, operator in stage_inputs if output in read}
+        pending = [_StepInput(operator, set()) for output, operator in stage_inputs if output not in read]
+        joins_left = sum(step.logical_type == LogicalOperatorType.JOIN for step in steps)
+        root = None
+        for step in steps:
+            is_scan = step.logical_type == LogicalOperatorType.SCAN
+            if is_scan and step.fields["table_name"].startswith(_STAGE_OUTPUT_PREFIX):
+                if operator := unread.pop(step.fields["table_name"], None):
+                    pending.append(_StepInput(operator, step.variables))
+                continue
+            joins_left -= step.logical_type == LogicalOperatorType.JOIN
+            taken = [] if is_scan else self._step_inputs(step, pending, joins_left)
+            root = self._create_logical_operator(
+                operator_type=step.logical_type,
+                children=[pending[index].operator for index in taken],
+                physical_operator=self._create_physical_operator(step.kind, properties={}, platform_metadata={}),
+                **step.fields,
+            )
+            variables = step.variables.union(*(pending[index].variables for index in taken))
+            position = taken[0] if taken else len(pending)
+            pending = [item for index, item in enumerate(pending) if index not in taken]
+            pending.insert(position, _StepInput(root, variables))
+        if root:
+            root.children = [*(item.operator for item in pending if item.operator is not root), *root.children]
+        return root
+
+    @staticmethod
+    def _step_inputs(step: _StageStep, pending: list[_StepInput], joins_left: int) -> list[int]:
+        indexes = list(range(len(pending)))
+        if not joins_left:
+            return indexes
+        is_join = step.logical_type == LogicalOperatorType.JOIN
+        by_order = indexes if is_join else indexes[::-1]
+        referenced_first = sorted(by_order, key=lambda index: not pending[index].variables & step.variables)
+        return sorted(referenced_first[: 2 if is_join else 1])
+
+    @classmethod
+    def _stage_output(cls, stage: dict[str, Any]) -> str | None:
+        for substep in cls._collect_substeps(stage):
+            if match := re.search(r"\bTO\s+(__stage\w+)", substep):
+                return match.group(1)
+        return None
+
+    def _named_operation(
+        self, name: str, stage: dict[str, Any], substeps: list[str]
+    ) -> tuple[LogicalOperatorType, dict[str, Any]]:
+        logical_type = self._map_operator_type(name, stage)
+        if logical_type == LogicalOperatorType.SCAN:
+            table = self._extract_table(substeps)
+            if table and table.startswith(_STAGE_OUTPUT_PREFIX):
+                return LogicalOperatorType.OTHER, {}
+            return logical_type, {"table_name": table} if table else {}
+        if logical_type == LogicalOperatorType.JOIN:
+            return logical_type, {"join_type": self._classify_join_type(substeps)}
+        return logical_type, {}
+
+    def _stage_steps(self, stage: dict[str, Any]) -> list[_StageStep]:
+        result: list[_StageStep] = []
+        steps = stage.get("steps")
+        for step in steps if isinstance(steps, list) else []:
+            if not isinstance(step, dict):
+                continue
+            kind = str(step.get("kind", "")).strip()
+            substeps = self._collect_substeps({"steps": [step]})
+            logical_type = self._keyword_type(kind)
+            variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
+            if logical_type == LogicalOperatorType.SCAN:
+                if table := self._extract_table(substeps):
+                    result.append(_StageStep(kind, logical_type, {"table_name": table}, variables))
+            elif logical_type == LogicalOperatorType.JOIN:
+                fields = {"join_type": self._classify_join_type(substeps)}
+                result.append(_StageStep(kind, logical_type, fields, variables))
+            elif logical_type in _STAGE_OPERATIONS and kind.upper() != "WRITE":
+                result.append(_StageStep(kind, logical_type, {}, variables))
+        return result
 
     @staticmethod
     def _collect_substeps(stage: dict[str, Any]) -> list[str]:
@@ -176,20 +279,20 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return substeps
 
     @classmethod
-    def _map_operator_type(cls, name: str, stage: dict[str, Any]) -> LogicalOperatorType:
-        normalized = name.lower().replace(" ", "").replace("_", "")
+    def _keyword_type(cls, text: str) -> LogicalOperatorType:
+        normalized = text.lower().replace(" ", "").replace("_", "")
         for keyword, logical_type in cls._OPERATOR_KEYWORDS:
             if keyword in normalized:
                 return logical_type
-        steps = stage.get("steps")
-        if isinstance(steps, list):
-            kinds = (
-                " ".join(str(step.get("kind", "")) for step in steps if isinstance(step, dict)).lower().replace("_", "")
-            )
-            for keyword, logical_type in cls._OPERATOR_KEYWORDS:
-                if keyword in kinds:
-                    return logical_type
         return LogicalOperatorType.OTHER
+
+    @classmethod
+    def _map_operator_type(cls, name: str, stage: dict[str, Any]) -> LogicalOperatorType:
+        named = cls._keyword_type(name)
+        steps = stage.get("steps")
+        if named != LogicalOperatorType.OTHER or not isinstance(steps, list):
+            return named
+        return cls._keyword_type(" ".join(str(step.get("kind", "")) for step in steps if isinstance(step, dict)))
 
     @staticmethod
     def _extract_table(substeps: list[str]) -> str | None:
@@ -200,19 +303,17 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(name: str, substeps: list[str]) -> JoinType:
-        haystack = (name + " " + " ".join(substeps)).lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+    def _classify_join_type(substeps: list[str]) -> JoinType:
+        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps if step.lower().startswith("join:"))
         for keyword, join_type in (
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
             ("right", JoinType.RIGHT),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER
 

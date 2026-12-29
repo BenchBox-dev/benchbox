@@ -372,7 +372,7 @@ def test_run_file_comparison_paths(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
 
     baseline = SimpleNamespace(benchmark_name="tpch", platform="duckdb", scale_factor=1.0)
     current = SimpleNamespace(benchmark_name="tpch", platform="duckdb", scale_factor=1.0)
-    monkeypatch.setattr(mod, "load_result_file", lambda p: (baseline if "b.json" in str(p) else current, {}))
+    monkeypatch.setattr(mod, "load_result_file", lambda p, **_k: (baseline if "b.json" in str(p) else current, {}))
     monkeypatch.setattr(mod, "_compare_plans", lambda *_a, **_k: {"plans_compared": 1})
     monkeypatch.setattr(mod, "_format_text_comparison", lambda *_a, **_k: "T")
     monkeypatch.setattr(mod, "_format_html_comparison", lambda *_a, **_k: "<html></html>")

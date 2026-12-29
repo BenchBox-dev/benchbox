@@ -64,6 +64,7 @@ class StarRocksWorkloadMixin:
                 for statement in statements:
                     statement = self._translate_schema_statement(statement, table_tunings)
                     cursor.execute(statement)
+                    self._record_primitive_ddl(benchmark, connection, statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
             finally:
                 cursor.close()
@@ -234,17 +235,12 @@ class StarRocksWorkloadMixin:
             cursor.close()
 
     def _get_existing_tables(self, connection) -> list[str]:
+        cursor = connection.cursor()
         try:
-            cursor = connection.cursor()
-            try:
-                cursor.execute("SHOW TABLES")
-                tables = [row[0].lower() for row in cursor.fetchall()]
-                return tables
-            finally:
-                cursor.close()
-        except Exception as e:
-            self.logger.debug(f"Failed to get existing tables: {e}")
-            return []
+            cursor.execute("SHOW TABLES")
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def execute_query(
         self,

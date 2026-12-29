@@ -63,10 +63,9 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
         if config.get("database"):
             adapter_config["database"] = config["database"]
         elif config.get("benchmark") and config.get("scale_factor") is not None:
-            from benchbox.utils.scale_factor import format_benchmark_name
+            from benchbox.utils.database_naming import server_database_name
 
-            benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-            adapter_config["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+            adapter_config["database"] = server_database_name(config)
         else:
             adapter_config["database"] = "benchbox"
 
@@ -436,7 +435,7 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
                 SELECT c.relname
                 FROM pg_catalog.pg_class c
                 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-                WHERE c.relkind = 'r'
+                WHERE c.relkind IN ('r', 'p')
                   AND n.nspname = %s
                 ORDER BY c.relname
                 """,
@@ -445,10 +444,9 @@ class PgMooncakeAdapter(PostgreSQLAdapter):
             tables = [row[0].lower() for row in cursor.fetchall()]
             should_commit = True
             return tables
-        except Exception as e:
-            self.logger.warning(f"Failed to get pg_mooncake tables: {e}")
+        except Exception:
             connection.rollback()
-            return []
+            raise
         finally:
             cursor.close()
             if should_commit:

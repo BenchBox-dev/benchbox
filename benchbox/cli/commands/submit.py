@@ -37,7 +37,7 @@ from benchbox.core.results.anonymization import (
     AnonymizationManager,
     MissingPublicPseudonymSaltError,
     anonymize_applied_tuning_payload,
-    anonymize_plans_payload,
+    public_plans_payload,
     public_pseudonym_salt_path,
     require_public_pseudonym_salt,
     resolve_public_pseudonym_salt,
@@ -72,6 +72,7 @@ from benchbox.validation.bundle import (
     VENDOR_PROVENANCE_FIELDS,
     _hash_bytes,
     _hash_file,
+    contains_raw_plan_text,
     evaluate_vendor_conditions,
     export_anonymized_errors,
     find_public_path_leaks,
@@ -279,7 +280,13 @@ def _inline_requested_tuning(payload: dict[str, object]) -> dict[str, object] | 
     return requested if isinstance(requested, dict) else None
 
 
+def _refuse_raw_plans(payload: dict[str, object]) -> None:
+    if contains_raw_plan_text(payload):
+        raise click.ClickException("Raw engine plan text cannot be submitted. Export structural plans instead.")
+
+
 def _anonymize_bundle_payload(payload: dict[str, object], manager: AnonymizationManager) -> dict[str, object]:
+    _refuse_raw_plans(payload)
     working = dict(payload)
     export = working.pop("export", None)
     raw_requested = _inline_requested_tuning(working)
@@ -293,13 +300,15 @@ def _anonymize_bundle_payload(payload: dict[str, object], manager: Anonymization
     if errors:
         raise click.ClickException(f"Bundle anonymization failed: {'; '.join(errors)}")
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(anonymized)))]
-    findings += unanonymized_plans_findings(anonymized) + unanonymized_tuning_findings(anonymized)
+    findings += unanonymized_plans_findings(anonymized, primary=anonymized) + unanonymized_tuning_findings(anonymized)
     if findings:
         raise click.ClickException(f"Bundle anonymization failed: {'; '.join(findings)}")
     return anonymized
 
 
-def _anonymize_companion_file(path: Path, manager: AnonymizationManager) -> dict[str, object]:
+def _anonymize_companion_file(
+    path: Path, manager: AnonymizationManager, primary: dict[str, object]
+) -> dict[str, object]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -311,11 +320,12 @@ def _anonymize_companion_file(path: Path, manager: AnonymizationManager) -> dict
     elif path.name.endswith(".applied.json"):
         anonymized = anonymize_applied_tuning_payload(payload)
     elif path.name.endswith(".plans.json"):
-        anonymized = anonymize_plans_payload(payload)
+        _refuse_raw_plans(payload)
+        anonymized = public_plans_payload(payload, primary=primary)
     else:
         anonymized = manager.anonymize_result_payload(payload)
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(anonymized)))]
-    findings += unanonymized_plans_findings(anonymized) + unanonymized_tuning_findings(anonymized)
+    findings += unanonymized_plans_findings(anonymized, primary=primary) + unanonymized_tuning_findings(anonymized)
     if findings:
         raise click.ClickException(f"{path.name}: {'; '.join(findings)}")
     return anonymized
@@ -341,7 +351,7 @@ def _stage_submission_bundle(
     staged_companions: list[Path] = []
     for comp in companions:
         staged_comp = staging_dir / comp.name
-        comp_anonymized = _anonymize_companion_file(comp, manager)
+        comp_anonymized = _anonymize_companion_file(comp, manager, anonymized_payload)
         staged_comp.write_text(canonical_companion_text(comp.name, comp_anonymized), encoding="utf-8")
         staged_companions.append(staged_comp)
 

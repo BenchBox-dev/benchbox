@@ -148,7 +148,7 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
             if table:
                 kwargs["table_name"] = table
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(operation, details)
+            kwargs["join_type"] = self._classify_join_type(operation)
             conditions = self._join_condition(node)
             if conditions:
                 kwargs["join_conditions"] = conditions
@@ -197,23 +197,18 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(operation: str, details: str) -> JoinType:
-        haystack = f"{operation} {details}".lower()
-        if "semi" in haystack:
-            return JoinType.SEMI
-        if "anti" in haystack:
-            return JoinType.ANTI
+    def _classify_join_type(operation: str) -> JoinType:
+        declared = operation.lower()
         for keyword, join_type in (
-            ("leftouter", JoinType.LEFT),
+            ("anti", JoinType.ANTI),
+            ("semi", JoinType.SEMI),
             ("left", JoinType.LEFT),
-            ("rightouter", JoinType.RIGHT),
             ("right", JoinType.RIGHT),
-            ("fullouter", JoinType.FULL),
             ("full", JoinType.FULL),
             ("cross", JoinType.CROSS),
             ("cartesian", JoinType.CROSS),
         ):
-            if keyword in haystack:
+            if keyword in declared:
                 return join_type
         return JoinType.INNER
 

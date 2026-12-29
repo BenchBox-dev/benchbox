@@ -170,28 +170,20 @@ class TestGetExistingTables:
         params = cursor.execute.call_args[0][1]
         assert params == ("analytics",)
 
-    def test_returns_empty_list_on_exception(self):
-        adapter = _MinimalAdapter()
-        mock_conn = Mock()
-        mock_conn.cursor.side_effect = Exception("connection lost")
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
-        adapter.logger.warning.assert_called_once()
-
     def test_closes_cursor_on_success(self):
         adapter = _MinimalAdapter()
         conn = self._make_conn([("orders",)])
         adapter._get_existing_tables(conn)
         conn.cursor.return_value.close.assert_called_once()
 
-    def test_closes_cursor_on_execute_exception(self):
+    def test_a_failed_listing_raises_and_closes_the_cursor(self):
         adapter = _MinimalAdapter()
         mock_cursor = MagicMock()
         mock_cursor.execute.side_effect = Exception("syntax error")
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
+        with pytest.raises(Exception, match="syntax error"):
+            adapter._get_existing_tables(mock_conn)
         mock_cursor.close.assert_called_once()
 
 
