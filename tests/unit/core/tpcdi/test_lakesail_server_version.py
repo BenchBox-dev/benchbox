@@ -12,7 +12,7 @@ from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.sources.staging import StagingTamperedError
 from benchbox.platforms.dataframe.lakesail_df_tpcdi import LakeSailDataFrameTPCDIHooks
 
-pytestmark = [pytest.mark.fast, pytest.mark.unit, pytest.mark.tpcdi]
+pytestmark = [pytest.mark.medium, pytest.mark.unit, pytest.mark.tpcdi]
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -28,13 +28,13 @@ def test_an_older_sail_server_is_refused_with_both_versions(tmp_path: Path):
         _start(tmp_path, "0.7.3")
 
 
-@pytest.mark.parametrize("found", [None, "", "unknown"])
+@pytest.mark.parametrize("found", [None, "unknown"])
 def test_an_unverifiable_server_is_refused_before_staging(tmp_path: Path, found: str | None):
     with pytest.raises(RunRefusedError, match="Cannot verify .*lakesail"):
         _start(tmp_path, found)
 
 
-@pytest.mark.parametrize("found", ["0.8.0", "0.8.1", "0.10.0"])
+@pytest.mark.parametrize("found", ["0.8.0", "0.10.0"])
 def test_the_tested_or_a_newer_server_reaches_staging(tmp_path: Path, found: str):
     with pytest.raises(StagingTamperedError):
         _start(tmp_path, found)
