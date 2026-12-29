@@ -209,7 +209,7 @@ def _recover_replacements(directory: Path, locks: ExitStack, *, replacing: bool 
             record = _read_generations(directory.parent) or {}
             for name, fmt in _OPEN_TABLE_RECEIPTS.items():
                 entry = record.get(f"{directory.name}/{name}")
-                if isinstance(entry, dict) and _valid_member(name, entry.get(fmt)):
+                if isinstance(entry, dict) and _valid_member(name, entry.get(fmt)) and "committed" not in entry:
                     _recover_retirement(directory / name, entry[fmt])
             if _interrupted(directory):
                 raise _unowned_file_error(directory)
@@ -1144,21 +1144,36 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
             continue
         directory = output_dir / marker.parent
         receipt = output_dir / marker
-        table_key = _path_key(root / marker.parent)
+        if directory.is_symlink() or directory.resolve() != root / marker.parent:
+            continue
+        table_key = _path_key(directory)
         current = any(
             _path_key(root / _listed_path(root, item["path"])) == table_key
             for table in manifest["tables"]
             for item in get_table_files(manifest, table, fmt)
         )
-        if not directory.exists():
+        if isinstance(table_key, Path):
             del record[name]
             continue
         with ExitStack() as locks:
-            if directory.is_symlink() or not _lock_generation(locks, directory, exclusive=True):
+            if not _lock_generation(locks, directory, exclusive=True):
                 continue
+            _require_directory(directory, table_key)
             expected = entry.get(fmt)
             if not _valid_member(marker.name, expected) or receipt.is_symlink():
                 logger.warning("Keeping %s: invalid deferred ownership evidence", directory)
+                continue
+            if "committed" in entry:
+                if (
+                    current
+                    or entry.get("directory") != list(table_key)
+                    or any(not path.parts or _path_key(root / path.parts[0]) == table_key for path in listed)
+                ):
+                    continue
+                _finish_retirement(directory, table_key, entry["committed"], expected)
+                if not any(directory.iterdir()):
+                    directory.rmdir()
+                del record[name]
                 continue
             if _interrupted(directory):
                 _recover_retirement(receipt, expected)
@@ -1180,11 +1195,60 @@ def _retire_conversions(output_dir: Path, record: dict[str, Any], listed: set[Pa
                 listed_keys = {_path_key(root / path) for path in listed}
             protected = table_key in enclosing or _path_key(root) in listed_keys
             if not protected and listed_keys.isdisjoint(_path_key(directory / member) for member in stamps):
-                _retire_members(directory, stamps, retirement=expected)
+                _require_directory(directory, table_key)
+                _retire_members(directory, stamps, deferred=(record, name, table_key, expected))
+                _require_directory(directory, table_key)
                 _remove_empty_directories(directory, missing)
                 if not any(directory.iterdir()):
                     directory.rmdir()
                 del record[name]
+
+
+def _require_directory(directory: Path, identity: tuple[int, int]) -> None:
+    if (
+        directory.is_symlink()
+        or directory.resolve() != directory.parent.resolve() / directory.name
+        or _path_key(directory) != identity
+    ):
+        raise _unowned_file_error(directory)
+
+
+def _finish_retirement(
+    directory: Path, identity: tuple[int, int], committed: dict[str, Any], expected: list[Any]
+) -> None:
+    if not isinstance(committed, dict) or not committed:
+        raise _unowned_file_error(directory)
+    parents = set()
+    for folder, move in committed.items():
+        _require_directory(directory, identity)
+        quarantine = directory / folder
+        if (
+            Path(folder).name != folder
+            or not folder.startswith(".benchbox-retiring-")
+            or quarantine.is_symlink()
+            or quarantine.resolve() != directory.resolve() / folder
+            or not isinstance(move, dict)
+            or move.get("retirement") != expected
+            or not _valid_member(move["name"], move["original"])
+        ):
+            raise _unowned_file_error(quarantine)
+        parents.update(parent for parent in Path(move["name"]).parents if parent.parts)
+        journal = quarantine / "replacement.json"
+        saved = quarantine / "member"
+        if not journal.exists() and not saved.exists():
+            if quarantine.is_dir() and not any(quarantine.iterdir()):
+                quarantine.rmdir()
+            continue
+        if journal.is_symlink() or _read_json(journal) != move or saved.is_symlink():
+            raise _unowned_file_error(journal)
+        if saved.exists():
+            if not _matches_moved(saved, move["original"]):
+                raise _unowned_file_error(saved)
+            _require_directory(directory, identity)
+            saved.unlink()
+        _finish_move(journal)
+    _require_directory(directory, identity)
+    _remove_empty_directories(directory, parents)
 
 
 def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
@@ -1350,7 +1414,7 @@ def _retire_members(
     *,
     remove_empty_folders: bool = True,
     replacement: tuple[str, Callable[[int | None], None]] | None = None,
-    retirement: list[Any] | None = None,
+    deferred: tuple[dict[str, Any], str, tuple[int, int], list[Any]] | None = None,
 ) -> None:
     if not stamps:
         return
@@ -1359,24 +1423,25 @@ def _retire_members(
     for name, stamp in stamps.items():
         if not _unchanged(directory / name, stamp):
             raise _unowned_file_error(directory / name)
-    pending: dict[Path, _Stamp] = {}
+    retirement = deferred[3] if deferred is not None else None
+    pending = {}
     quarantine = None
     try:
         for name in sorted(stamps, key=lambda item: item in _CONVERSION_RECORDS.values()):
+            if deferred is not None:
+                _require_directory(directory, deferred[2])
             original = stamps[name]
             if quarantine is None or retirement is not None:
                 quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
             discard = quarantine / "member"
             journal = quarantine / "replacement.json"
-            publish_json(
-                journal,
-                {
-                    "name": name,
-                    "original": original,
-                    "replacement": replacement[0] if replacement else None,
-                    "retirement": retirement,
-                },
-            )
+            move = {
+                "name": name,
+                "original": list(original),
+                "replacement": replacement[0] if replacement else None,
+                "retirement": retirement,
+            }
+            publish_json(journal, move)
             if not _remove_inventory(
                 directory, {name: original}, discard, before_unlink, replacement, retain=retirement is not None
             ):
@@ -1384,15 +1449,16 @@ def _retire_members(
             if retirement is None:
                 journal.unlink()
             else:
-                pending[discard] = original
+                pending[quarantine.name] = move
     finally:
         if quarantine is not None and not any(quarantine.iterdir()):
             quarantine.rmdir()
-    for saved, stamp in pending.items():
-        if not _matches_moved(saved, stamp):
-            raise _unowned_file_error(saved)
-        saved.unlink()
-        _finish_move(saved.with_name("replacement.json"))
+    if deferred is not None:
+        record, marker, identity, expected = deferred
+        record[marker] = {**record[marker], "directory": list(identity), "committed": pending}
+        publish_json(directory.parent / SUPERSEDED_TABLES_FILENAME, record)
+        _finish_retirement(directory, identity, pending, expected)
+        return
     if remove_empty_folders:
         parents = {parent for name in stamps for parent in Path(name).parents if parent.parts}
         _remove_empty_directories(directory, parents)

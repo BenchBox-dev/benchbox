@@ -1276,6 +1276,72 @@ def test_deferred_cleanup_recovers_its_own_interruption(
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("receipt", [False, True])
+def test_committed_retirement_finishes_after_interrupted_deletion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    config = _config("ssb")
+    _generate(config, tmp_path)
+    _convert("ssb", tmp_path, "delta")
+    reader = _benchmark(config, tmp_path)
+    manifest = _manifest(tmp_path)
+    publication.hold_generations(reader, tmp_path, manifest, "delta")
+    _generate(_config("ssb", "iceberg"), tmp_path)
+    reader._generation_leases.close()
+    folder = tmp_path / "customer"
+    finish = publication._finish_move
+
+    def stop(journal: Path) -> None:
+        if journal.parent.parent == folder:
+            name = json.loads(journal.read_bytes())["name"]
+            if name == ".benchbox-delta.json" if receipt else name.endswith(".parquet"):
+                assert not journal.with_name("member").exists()
+                raise KeyboardInterrupt
+        finish(journal)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_finish_move", stop)
+        with pytest.raises(KeyboardInterrupt):
+            publication.remove_superseded_tables(tmp_path)
+    path = tmp_path / MANIFEST_FILENAME
+    replacement = path.read_bytes()
+    manifest["tables"] = {"customer": manifest["tables"]["customer"]}
+    path.write_text(json.dumps(manifest))
+    publication.remove_superseded_tables(tmp_path)
+    with pytest.raises(DatagenBackendError):
+        publication.hold_generations(reader, tmp_path, manifest, "delta")
+    path.write_bytes(replacement)
+    publication.remove_superseded_tables(tmp_path)
+    assert not folder.exists()
+    assert "customer/.benchbox-delta.json" not in json.loads((tmp_path / SUPERSEDED_TABLES_FILENAME).read_bytes())
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory junction")
+def test_converted_table_moved_behind_a_junction_is_preserved(tmp_path: Path) -> None:
+    import subprocess
+
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    config = _config("ssb")
+    _generate(config, root)
+    _convert("ssb", root, "delta")
+    reader = _benchmark(config, root)
+    publication.hold_generations(reader, root, _manifest(root), "delta")
+    _generate(_config("ssb", "iceberg"), root)
+    reader._generation_leases.close()
+    folder = root / "customer"
+    elsewhere = tmp_path / "elsewhere"
+    folder.rename(elsewhere)
+    subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(folder), str(elsewhere)], check=True)
+    before = _read(elsewhere, "delta")
+    publication.remove_superseded_tables(root)
+    assert (elsewhere / ".benchbox-delta.json").is_file()
+    assert _read(elsewhere, "delta").equals(before)
+
+
 @pytest.mark.parametrize("relative", [None, "path", "embedded"])
 def test_external_path_like_reader_protects_its_generation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str | None
