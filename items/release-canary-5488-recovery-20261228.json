@@ -27,6 +27,15 @@
       "session": "1936ff7bfb034249a27fe1dbbbcae61a",
       "source": "Owner choice dialog, 2026-12-29, original session status",
       "text": "unknown — Keep the canary submission blocked and proceed with independent work. Owner: Claude is out of usage until tomorrow morning. Do not relaunch while the previous session remains unverified."
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T13:41:58Z",
+      "session": "159b793e6a824c849b924add78cd8a29",
+      "source": "Owner answer in the blocking decision form, 29 December 2026",
+      "text": "The original cloud preflight session for dfb22c968611 has stopped. Rebase the Spark canary correction and publish it in its turn."
     }
   ],
   "description": "Response owner: joeharris76. Run 52205843935 has two Spark aggregation setup errors, Spark sampling failure and DuckLake write process termination. Trace JUnit and job logs, reproduce only when source insufficient; coordinate with owners of existing changes before editing. Guard against hiding errors, broad skips, retries or weakened budgets.",
@@ -164,6 +173,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2deb6ba09b9143449a829b9721237f46",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T13:41:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "98aa4b533ebf4d389772d9f30983a5d5",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
