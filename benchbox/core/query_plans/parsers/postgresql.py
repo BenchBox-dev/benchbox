@@ -52,7 +52,7 @@ def _has_unary_details(node: LogicalOperator) -> bool:
 class PostgreSQLQueryPlanParser(QueryPlanParser):
     FIELDS_NOT_PRINTED: tuple[str, ...] = ("limit",)
 
-    _FILTER_KEYS = ("Filter", "Index Cond", "Recheck Cond", "TID Cond", "One-Time Filter")
+    _FILTER_KEYS = ("Filter", "Index Cond", "Recheck Cond", "TID Cond", "One-Time Filter", "Run Condition")
     _AGGREGATE_CALL_RE = re.compile(
         r"\b(?:count|sum|avg|min|max|stddev(?:_pop|_samp)?|variance|var_pop|var_samp|string_agg|array_agg|"
         r"bool_and|bool_or|every|bit_and|bit_or|bit_xor|json_agg|jsonb_agg|json_object_agg|jsonb_object_agg|"
@@ -273,12 +273,18 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
             LogicalOperatorType.AGGREGATE: self._extract_aggregate_info,
             LogicalOperatorType.SORT: self._extract_sort_info,
             LogicalOperatorType.CTE: self._extract_scan_info,
+            LogicalOperatorType.WINDOW: self._extract_window_info,
         }
 
         extractor = _extractors.get(logical_type)
         kwargs = extractor(node) if extractor else {}
 
         filters = [value for key in self._FILTER_KEYS if (value := node.get(key))]
+        filters.extend(f"{key}: {node[key]}" for key in ("Function Call", "Table Function Call") if node.get(key))
+        if method := node.get("Sampling Method"):
+            parameters = ", ".join(node.get("Sampling Parameters") or [])
+            seed = node.get("Repeatable Seed")
+            filters.append(f"TABLESAMPLE {method} ({parameters})" + (f" REPEATABLE ({seed})" if seed else ""))
         if filters:
             kwargs["filter_expressions"] = filters
 
@@ -293,8 +299,19 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
 
     @staticmethod
     def _extract_scan_info(node: dict[str, Any]) -> dict[str, Any]:
-        table_name = node.get("Relation Name") or node.get("CTE Name")
-        return {"table_name": table_name} if table_name else {}
+        fields: dict[str, Any] = {}
+        if table_name := node.get("Relation Name") or node.get("CTE Name"):
+            fields["table_name"] = table_name
+        if order := node.get("Order By"):
+            fields["sort_keys"] = [sort_key(order)]
+        return fields
+
+    @staticmethod
+    def _extract_window_info(node: dict[str, Any]) -> dict[str, Any]:
+        functions = [item for item in node.get("Output") or [] if " OVER " in item]
+        if window := node.get("Window"):
+            functions.append(window)
+        return {"aggregation_functions": functions} if functions else {}
 
     def _extract_join_info(self, node: dict[str, Any]) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
@@ -312,6 +329,13 @@ class PostgreSQLQueryPlanParser(QueryPlanParser):
         group_key = node.get("Group Key")
         if group_key:
             kwargs["group_by_keys"] = group_key if isinstance(group_key, list) else [group_key]
+        elif grouping_sets := node.get("Grouping Sets"):
+            kwargs["group_by_keys"] = sorted(
+                f"({', '.join(keys)})"
+                for group in grouping_sets
+                for name in ("Group Keys", "Hash Keys")
+                for keys in group.get(name) or []
+            )
         aggregates = [item for item in node.get("Output") or [] if self._AGGREGATE_CALL_RE.search(item)]
         if aggregates:
             kwargs["aggregation_functions"] = aggregates
