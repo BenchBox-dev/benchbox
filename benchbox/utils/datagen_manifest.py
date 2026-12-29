@@ -34,6 +34,53 @@ _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _DIGEST_WORKERS = 8
 
 
+def recorded_size(path: Path, entry: Mapping[str, Any]) -> int:
+    metadata = entry.get("metadata") or {}
+    member_size = metadata.get("size_from_members")
+    names = metadata.get("directory_files")
+    if not isinstance(names, list) or not names:
+        return -1 if member_size else compute_entry_size(path)
+    for fmt, control in (("delta", "_delta_log"), ("iceberg", "metadata")):
+        receipt = f".benchbox-{fmt}.json"
+        if receipt not in names:
+            continue
+        record = path / receipt
+        if record.is_symlink() or not record.is_file() or (path / control).is_symlink():
+            return -1
+        try:
+            document = json.loads(record.read_bytes())
+        except (OSError, ValueError):
+            return -1
+        files = document.get("files") if isinstance(document, dict) else None
+        if not isinstance(files, dict) or set(names) != files.keys() | {receipt}:
+            return -1
+        if fmt == "iceberg":
+            from benchbox.utils.native_datagen import is_table_location
+
+            try:
+                if not is_table_location("iceberg", path):
+                    return -1
+            except (OSError, ValueError):
+                return -1
+        for item in (path / control).rglob("*"):
+            if item.is_symlink():
+                return -1
+            if item.is_file() and files.get(item.relative_to(path).as_posix()) != file_sha256(item):
+                return -1
+    if not member_size:
+        return compute_entry_size(path)
+    root = path.resolve()
+    total = 0
+    for name in names:
+        if not isinstance(name, str) or Path(name).anchor or ".." in Path(name).parts:
+            return -1
+        member = path / name
+        if member.is_symlink() or not member.is_file() or member.resolve() != root / name:
+            return -1
+        total += member.stat().st_size
+    return total
+
+
 def compute_entry_size(path: Path) -> int:
     if path.is_dir():
         return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
@@ -440,7 +487,10 @@ class DataGenerationManifest:
 
         publish_json(target, manifest, sort_keys=False, allow_nan=True)
         if isinstance(target, Path):
+            from benchbox.utils.organized_publication import remove_superseded_tables
+
             forget_replaced_files(target.parent, manifest)
+            remove_superseded_tables(target.parent)
         return target
 
 

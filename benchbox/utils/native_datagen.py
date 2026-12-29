@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -47,14 +46,16 @@ from benchbox.utils.file_format import COMPRESSION_EXTENSIONS, strip_compression
 from benchbox.utils.generation_marker import dataset_lock
 from benchbox.utils.hive_paths import hive_null_keys
 from benchbox.utils.organized_publication import (
+    GenerationLeases,
+    hold_generations,
     matches_digest,
     owned_table_paths,
     publish_staged_tables,
     publishing_files,
+    record_generation,
     refuse_unlisted_files,
     refuse_unowned_files,
     remove_replaced_files,
-    retire_manifest,
     retire_tables,
     staged_output,
 )
@@ -237,6 +238,7 @@ class NativeGeneration:
     files: dict[str, NativeTableFile]
     output_stamp: dict[str, Any] = field(default_factory=dict)
     part_files: dict[str, tuple[tuple[int, NativeTableFile], ...]] = field(default_factory=dict)
+    leases: GenerationLeases | None = field(default=None, compare=False, repr=False)
 
 
 def native_source_metadata(
@@ -584,8 +586,16 @@ def is_table_location(output_format: str, table_dir: Path) -> bool:
     metadata_file = resolve_iceberg_metadata_file(table_dir)
     if metadata_file is None:
         return False
+    from urllib.parse import urlsplit
+    from urllib.request import url2pathname
+
     location = str(json.loads(metadata_file.read_bytes()).get("location"))
-    return Path(location.removeprefix("file:///" if os.name == "nt" else "file://")) == table_dir.resolve()
+    if location.startswith("file:"):
+        uri = urlsplit(location)
+        if uri.netloc not in {"", "localhost"} or uri.query or uri.fragment:
+            return False
+        location = url2pathname(uri.path)
+    return Path(location) == table_dir.resolve()
 
 
 def _matches_recorded_size(path: Path, size_bytes: int) -> bool:
@@ -610,48 +620,74 @@ def native_library_options(
 
 
 def _write_open_table(
-    benchmark: str,
-    scale_factor: float,
+    request: NativeLibraryRequest,
     table: str,
     output_dir: Path,
     *,
     config: Any,
     layout: Mapping[str, Any],
     options: Mapping[str, bool | float | int | str],
-    seed: int | None,
-    parts: int,
+    dataset_dir: Path,
+    leases: GenerationLeases,
     recorded: NativeTableFile | None = None,
 ) -> NativeTableFile:
-    path, expected_version, replaced = output_dir / table, -1, None
-    if recorded is not None and recorded.table_version is not None:
-        damaged = _damaged_files(recorded.path, recorded.data_files)
-        if not damaged:
-            return recorded
-        path, expected_version = recorded.path, recorded.table_version
-        replaced = [
-            ordinal
-            for ordinal, file in enumerate(recorded.data_files, 1)
-            if ordinal in damaged or (path / file["path"]).stat().st_mtime_ns != file["modified_ns"]
-        ]
+    if recorded is not None and not _damaged_files(recorded.path, recorded.data_files):
+        leases.hold(dataset_dir, recorded.path)
+        return recorded
+    path = output_dir / table
     module = load_benchbox_datagen()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    root = path.parent.resolve() / table
+    path.mkdir(parents=True, exist_ok=True)
+    leases.hold(dataset_dir, path, creating=True)
+    root = path.resolve()
+    record_generation(dataset_dir, root)
     receipt = module.stage_table(
-        benchmark.strip().lower(),
+        request.benchmark.strip().lower(),
         table,
-        float(scale_factor),
+        float(request.scale_factor),
         root,
         format=config.output_format,
         compression=config.compression,
-        parts=parts,
-        seed=seed,
+        parts=config.parts,
+        seed=request.seed,
         options=dict(options) or None,
         layout={table: dict(layout)},
     )
-    committed = json.loads(module.commit_table(root, [receipt], expected_version=expected_version, replace=replaced))
-    staged = set((root / json.loads(receipt)["directory"]).glob("*.parquet"))
-    for unused in staged - {root / file["path"] for file in committed["files"]}:
-        unused.unlink()
+    staged = json.loads(receipt)
+    data = staged["directory"]
+    staged_files = [".benchbox-owner", f"{data}/receipt.json", f"{data}/.receipt-sha256"]
+    data_files = {f"{data}/{file['name']}": file for file in staged["files"]}
+    staged_files.extend(data_files)
+    journal_root = root / ".benchbox-commits"
+    journal_root.mkdir()
+    (journal_root / "lock").touch(exist_ok=False)
+    staged_files.append(".benchbox-commits/lock")
+    staged_members = record_generation(dataset_dir, root, staged_files, data_files=data_files)
+    committed = json.loads(module.commit_table(root, [receipt], expected_version=-1, replace=None))
+    journal = f".benchbox-commits/{committed['version']}"
+    state_path = f"{journal}/state.json"
+    state_bytes = (root / state_path).read_bytes()
+    state_digest = hashlib.sha256(state_bytes).hexdigest()
+    state = json.loads(state_bytes)
+    if (
+        state["files"] != committed["files"]
+        or state["request"] != committed["transaction"]
+        or state["contract"] != committed["contract"]
+        or (root / journal / "sha256").read_bytes() != state_digest.encode()
+    ):
+        raise DatagenBackendError(f"Cannot verify the native commit journal for {root}")
+    metadata = Path(committed["metadata_path"]).parent.relative_to(root)
+    hashes = {
+        state_path: state_digest,
+        f"{journal}/sha256": hashlib.sha256(state_digest.encode()).hexdigest(),
+        **{f"{journal}/{name}": digest for name, digest in state["hashes"].items()},
+        **{(metadata / name).as_posix(): digest for name, digest in state["hashes"].items()},
+    }
+    committed_files = {file["path"]: file for file in committed["files"]}
+    if committed_files.keys() != data_files.keys():
+        raise DatagenBackendError(f"Committed files differ from the staged inventory for {root}")
+    record_generation(
+        dataset_dir, root, [*staged_files, *hashes], hashes=hashes, data_files=committed_files, staged=staged_members
+    )
     return NativeTableFile(
         path,
         sum(file["rows"] for file in committed["files"]),
@@ -866,22 +902,22 @@ def _write_organized_open_tables(
     source = _source_identity(benchmark_key, scale_factor, version, request.seed, request.options, output_stamp)
     recorded = _recorded_open_tables(output_dir, previous, source, identity)
     options = native_library_options(request.benchmark, config.output_format, request.options)
+    leases = GenerationLeases()
     files = {
         table: _write_open_table(
-            request.benchmark,
-            scale_factor,
+            request,
             table,
             organization_dir or output_dir,
             config=config,
             layout=layout[table],
             options=options,
-            seed=request.seed,
-            parts=config.parts,
+            dataset_dir=output_dir,
+            leases=leases,
             recorded=recorded.get(table),
         )
         for table in tables
     }
-    return NativeGeneration(version=version, files=files, output_stamp=output_stamp)
+    return NativeGeneration(version=version, files=files, output_stamp=output_stamp, leases=leases)
 
 
 def _complete_native_tables(
@@ -976,7 +1012,6 @@ def write_native_organized_tables(
             identity=organization_identity,
             previous=previous,
         )
-        retire_manifest(output_dir, owned)
 
     combined_files = dict(organized.files)
     if plain_targets:
@@ -1349,7 +1384,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def _native_table_paths_from_manifest(
-        self, output_dir: Path, manifest: dict[str, Any] | None = None
+        self, output_dir: Path, manifest: dict[str, Any] | None = None, *, acquire_leases: bool = True
     ) -> dict[str, Path | list[Path]] | None:
         if not self.uses_native_datagen or (
             self.native_organization_config() is None and self.native_table_format() != "parquet"
@@ -1357,6 +1392,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
             return None
         if manifest is None:
             manifest = load_manifest(output_dir / MANIFEST_FILENAME)
+        if acquire_leases:
+            hold_generations(self, output_dir, manifest)
         return {
             table: single_or_list([output_dir / entry["path"] for entry in entries])
             for table in manifest["tables"]
@@ -1364,7 +1401,7 @@ class NativeDatagenMixin(DatagenBackendBinding):
         }
 
     def _organized_tables_present(self, output_dir: Path, tables: Iterable[str]) -> bool:
-        recorded = self._native_table_paths_from_manifest(output_dir) or {}
+        recorded = self._native_table_paths_from_manifest(output_dir, acquire_leases=False) or {}
         return all(table in recorded and paths_exist(recorded[table]) for table in tables)
 
     @staticmethod
@@ -1380,11 +1417,9 @@ class NativeDatagenMixin(DatagenBackendBinding):
             generation_dir.mkdir()
             try:
                 yield generation_dir
-            except BaseException:
-                shutil.rmtree(generation_dir)
-                raise
-            if not any(generation_dir.iterdir()):
-                generation_dir.rmdir()
+            finally:
+                if not any(generation_dir.iterdir()):
+                    generation_dir.rmdir()
         else:
             yield output_dir
 
@@ -1545,6 +1580,7 @@ def generate_native_benchmark_tables(
             generator._add_native_manifest_entry(manifest, table, table_file, formats[0], entry_metadata, config=config)
         require_manifest_files(manifest.file_counts()[1], label=label, output_dir=output_dir)
         manifest.write()
+        generator._generation_leases = generation.leases
     return {table: single_or_list(p) for table, p in raw_paths.items()}
 
 

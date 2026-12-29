@@ -147,7 +147,7 @@ class TestLoadOnlyLifecycleParity:
         (tmp_path / "data" / "t.parquet").write_bytes(b"not a parquet file")
         adapter = _duckdb_adapter(tmp_path / "load.duckdb", None)
 
-        with pytest.raises(Exception):
+        with pytest.raises(Exception, match="(?i)parquet"):
             _execute_load_only_mode(
                 benchmark=_StubBenchmark(tmp_path / "data"),
                 benchmark_config=_benchmark_config(),

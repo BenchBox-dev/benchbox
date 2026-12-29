@@ -1771,7 +1771,8 @@ class TestCalculateDataSize:
         convert(tmp_path / "twice")
         convert(tmp_path / "twice")
 
-        assert len(list((tmp_path / "twice" / "orders").rglob("*.parquet"))) == 2
+        member = next((tmp_path / "twice" / "orders").rglob("*.parquet"))
+        member.with_name("unreferenced.parquet").write_bytes(member.read_bytes())
         assert data_size(tmp_path / "twice") == data_size(tmp_path / "once") > 0
 
     def test_calculate_data_size_nonexistent_path(self):

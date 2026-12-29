@@ -46,15 +46,110 @@ from tests.unit.utils.test_never_replaces_user_files import WRITERS
 root, writer, placed = Path(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 place, done = organized_publication._place_staged_file, []
 
-def stop(source, target):
+def stop(source, target, **kwargs):
     if len(done) == placed:
         os._exit(9)
-    place(source, target)
+    place(source, target, **kwargs)
     done.append(target)
 
 organized_publication._place_staged_file = stop
 WRITERS[writer][0](root)
 """
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX rename flags")
+@pytest.mark.parametrize("failure", ["unsupported", "full"])
+def test_publish_without_exclusive_rename(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str) -> None:
+    import errno
+
+    from benchbox.utils import organized_publication as publication
+
+    code = errno.ENOTSUP if failure == "unsupported" else errno.ENOSPC
+
+    def reject(*args):
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr(publication, "_rename_exclusive", reject)
+    member = tmp_path / "orders/part.parquet"
+    name = member.relative_to(tmp_path).as_posix()
+
+    def publish(payload: bytes) -> None:
+        with publication.publishing_files(tmp_path, {"orders": [name]}) as work:
+            (work / "orders").mkdir()
+            (work / name).write_bytes(payload)
+
+    if failure == "full":
+        with pytest.raises(OSError) as error:
+            publish(b"first")
+        assert error.value.errno == errno.ENOSPC
+        assert not member.exists()
+        return
+    publish(b"first")
+    assert member.read_bytes() == b"first"
+    publish(b"second")
+    assert member.read_bytes() == b"second"
+    source = tmp_path / "source"
+    source.write_bytes(b"other")
+    assert not publication._move_exclusive(source, member)
+    assert source.read_bytes() == b"other"
+    assert member.read_bytes() == b"second"
+
+
+REPLACE = """
+import os, sys
+from pathlib import Path
+from benchbox.utils import organized_publication as publication
+
+root, name, when = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+move = publication._move_exclusive
+
+def stop(source, target, **kwargs):
+    moved = move(source, target, **kwargs)
+    if moved and target.name == when:
+        os._exit(9)
+    return moved
+
+publication._move_exclusive = stop
+with publication.publishing_files(root, {"orders": [name]}) as work:
+    file = work / name
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(b"new")
+"""
+
+
+@pytest.mark.parametrize("name", ["orders.parquet", "orders/key=1/part.parquet"])
+@pytest.mark.parametrize("installed", [False, True])
+@pytest.mark.parametrize("shared", [False, True])
+def test_retry_recovers_an_interrupted_staged_replacement(
+    tmp_path: Path, name: str, installed: bool, shared: bool
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    if shared:
+        sibling = tmp_path / "tpch_sf001"
+        sibling.mkdir()
+        (sibling / "orders.tbl").write_bytes(b"source")
+        tmp_path = tmp_path / "derived"
+        tmp_path.mkdir()
+        manifest = {"tables": {"orders": [{"path": "../tpch_sf001/orders.tbl"}]}}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"original")
+    when = target.name if installed else "member"
+    killed = subprocess.run([sys.executable, "-c", REPLACE, str(tmp_path), name, when], timeout=180, check=False)
+    assert killed.returncode == 9
+    assert target.exists() == installed
+    with publication.publishing_files(tmp_path, {"orders": [name]}) as work:
+        assert target.read_bytes() == (b"new" if installed else b"original")
+        assert not list(tmp_path.glob(".benchbox-retiring-*"))
+        staged = work / name
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.write_bytes(b"retry")
+    assert target.read_bytes() == b"retry"
+    assert not list(tmp_path.rglob(".benchbox-retiring-*"))
+    if shared:
+        assert (tmp_path.parent / "tpch_sf001/orders.tbl").read_bytes() == b"source"
 
 
 GENERATE = """
