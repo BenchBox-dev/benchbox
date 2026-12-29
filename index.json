@@ -36833,10 +36833,10 @@
     },
     "database-marker-follow-ups-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:12Z",
-        "generation": "a48cb6feb13d46f7bb074fbc7bcd857b",
-        "renewals": 1,
-        "worker": "native-datagen-marker-followups"
+        "expires_at": "2026-12-30T01:10:52Z",
+        "generation": "502a87fbcfc348baa09aa409b3a019dd",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [
         "server-database-drop-needs-marker-20261226"
