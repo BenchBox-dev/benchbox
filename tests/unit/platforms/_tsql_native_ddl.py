@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.benchmark_registry import get_benchmark_class
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 
 UNSIZED_TEXT = re.compile(r"\b(?:N?VARCHAR|N?CHAR)\b(?!\s*\()")
@@ -33,8 +34,12 @@ def create_schema(adapter_class: type, benchmark: Any, monkeypatch: pytest.Monke
     adapter.create_schema(benchmark, connection)
 
 
+def created_table_ddl(connection: MagicMock) -> list[str]:
+    executed = [call.args[0] for call in connection.cursor.return_value.execute.call_args_list]
+    return [statement for statement in executed if "CREATE TABLE" in statement and DATABASE_MARKER not in statement]
+
+
 def native_ddl(adapter_class: type, benchmark: Any, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     connection = MagicMock()
     create_schema(adapter_class, benchmark, monkeypatch, connection)
-    executed = [call.args[0] for call in connection.cursor.return_value.execute.call_args_list]
-    return [statement for statement in executed if "CREATE TABLE" in statement]
+    return created_table_ddl(connection)

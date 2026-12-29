@@ -5,7 +5,13 @@ from unittest.mock import MagicMock
 import pytest
 
 from benchbox.core.benchmark_registry import list_benchmark_ids
-from tests.unit.platforms._tsql_native_ddl import UNSIZED_TEXT, create_schema, native_ddl, on_both_platforms
+from tests.unit.platforms._tsql_native_ddl import (
+    UNSIZED_TEXT,
+    create_schema,
+    created_table_ddl,
+    native_ddl,
+    on_both_platforms,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -29,4 +35,4 @@ def test_benchmarks_left_out_above_create_no_table_at_all(adapter_class, benchma
     with pytest.raises(Exception):
         create_schema(adapter_class, benchmark_id, monkeypatch, connection)
 
-    assert not [call for call in connection.cursor.return_value.execute.call_args_list if "CREATE TABLE" in str(call)]
+    assert not created_table_ddl(connection)
