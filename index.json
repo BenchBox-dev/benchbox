@@ -61135,9 +61135,9 @@
     },
     "review-refused-on-policy-change-not-retried-20261225": {
       "claim": {
-        "expires_at": "2026-12-30T14:09:45Z",
-        "generation": "51bd8b7c9fc34827941877ce19114196",
-        "renewals": 0,
+        "expires_at": "2026-12-30T14:20:13Z",
+        "generation": "e3f4edf954ad45c6b428d8d7908128fb",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f"
       },
       "needs": [],
