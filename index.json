@@ -37216,10 +37216,10 @@
     },
     "dataframe-loads-native-parquet-decimal-20261212": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:37Z",
-        "generation": "d9166fcf782a43db806cc9b103317089",
-        "renewals": 1,
-        "worker": "native-datagen-reuse"
+        "expires_at": "2026-12-30T02:11:46Z",
+        "generation": "62656847ca404b0a8b434c4ec86ad074",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [
         "native-no-digest-reuse-and-single-evaluator-20261226",
