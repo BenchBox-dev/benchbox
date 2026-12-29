@@ -27,6 +27,7 @@ def _load_schema_policy_helpers():
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             predates_qualification_receipt,
             result_schema_version_value,
+            supports_benchbox_build,
             supports_capture_and_vendor_fields,
             supports_qualification_receipt,
             supports_run_timeout_marker,
@@ -39,6 +40,7 @@ def _load_schema_policy_helpers():
             predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
+            supports_benchbox_build,
             supports_capture_and_vendor_fields,
             supports_qualification_receipt,
             supports_run_timeout_marker,
@@ -59,6 +61,7 @@ def _load_schema_policy_helpers():
         module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
+        module.supports_benchbox_build,
         module.supports_capture_and_vendor_fields,
         module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
@@ -72,6 +75,7 @@ def _load_schema_policy_helpers():
     predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
+    supports_benchbox_build,
     supports_capture_and_vendor_fields,
     supports_qualification_receipt,
     supports_run_timeout_marker,
@@ -1364,6 +1368,11 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    if isinstance(execution, dict) and "benchbox_build" in execution:
+        if not supports_benchbox_build(version):
+            vr.error("execution.benchbox_build requires schema version 2.17 or later")
+        elif execution["benchbox_build"] not in ("release", "development"):
+            vr.error("execution.benchbox_build must be release or development")
     benchmark = data.get("benchmark")
     if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         vr.error("benchmark.tpcdi requires schema version 2.10 or later")

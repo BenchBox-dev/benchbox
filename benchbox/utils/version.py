@@ -201,12 +201,15 @@ def get_installed_dist_version() -> Optional[str]:
 
 def get_build_origin() -> str:
     try:
-        dist = importlib_metadata.distribution("benchbox")
+        return build_origin_of(importlib_metadata.distribution("benchbox"), _PACKAGE_INIT_PATH)
     except importlib_metadata.PackageNotFoundError:
         return BUILD_DEVELOPMENT
+
+
+def build_origin_of(dist: importlib_metadata.Distribution, imported_init: Path) -> str:
     installed_init = Path(str(dist.locate_file("benchbox/__init__.py")))
     from_index = dist.read_text("WHEEL") is not None and dist.read_text("direct_url.json") is None
-    if from_index and installed_init.resolve() == _PACKAGE_INIT_PATH.resolve():
+    if from_index and installed_init.resolve() == imported_init.resolve():
         return BUILD_RELEASE
     return BUILD_DEVELOPMENT
 

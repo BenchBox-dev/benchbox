@@ -39,6 +39,7 @@ from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
+    supports_benchbox_build,
     supports_capture_and_vendor_fields,
     supports_hnsw_settings_revision,
     supports_native_tpcdi_source,
@@ -585,6 +586,9 @@ def _version_gates() -> list[dict[str, Any]]:
         },
     )
     gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
+    gates += _unsupported_gate(
+        supports_benchbox_build, {"properties": {"execution": _forbid_keys(("benchbox_build",))}}
+    )
     gates += _tpcdi_version_gates() + _vector_search_version_gates() + _vector_search_pair_gates()
     if with_timing:
         networked_request_fields = {

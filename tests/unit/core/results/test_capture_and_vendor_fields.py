@@ -109,6 +109,19 @@ class TestBuildOrigin:
         reloaded = reconstruct_benchmark_results(payload)
         assert build_result_payload(reloaded)["execution"]["benchbox_build"] == "development"
 
+    def test_build_is_refused_before_schema_2_17_and_for_unknown_values(self) -> None:
+        payload = _payload(execution_metadata={"benchbox_build": "release"})
+        assert _errors(payload) == []
+
+        older = copy.deepcopy(payload)
+        older["result_schema_version"] = older["version"] = "2.16"
+        assert any("2.17 or later" in error for error in _errors(older))
+        assert list(_schema_validator().iter_errors(older))
+
+        payload["execution"]["benchbox_build"] = "nightly"
+        assert any("release or development" in error for error in _errors(payload))
+        assert list(_schema_validator().iter_errors(payload))
+
     def test_bundle_without_a_recorded_build_stays_valid_and_unmarked(self) -> None:
         payload = _payload()
         assert "benchbox_build" not in payload["execution"]

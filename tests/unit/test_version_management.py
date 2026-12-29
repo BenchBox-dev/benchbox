@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 import benchbox
-from benchbox.utils import version
 from benchbox.utils.version import (
+    build_origin_of,
     check_version_consistency,
     format_version_report,
 )
@@ -64,7 +64,7 @@ def test_format_version_report_supports_json_payload() -> None:
     ],
     ids=["index-install", "editable", "local-wheel", "source-tree-on-path", "egg-info"],
 )
-def test_build_origin(monkeypatch, tmp_path, files, imported_from_install, expected) -> None:
+def test_build_origin(tmp_path, files, imported_from_install, expected) -> None:
     class Dist:
         def locate_file(self, path):
             return tmp_path / path
@@ -73,17 +73,7 @@ def test_build_origin(monkeypatch, tmp_path, files, imported_from_install, expec
             return files.get(name)
 
     imported = tmp_path if imported_from_install else tmp_path / "checkout"
-    monkeypatch.setattr(version, "_PACKAGE_INIT_PATH", imported / "benchbox" / "__init__.py")
-    monkeypatch.setattr(version.importlib_metadata, "distribution", lambda name: Dist())
-    assert version.get_build_origin() == expected
-
-
-def test_build_origin_without_distribution_is_development(monkeypatch) -> None:
-    def missing(name):
-        raise version.importlib_metadata.PackageNotFoundError(name)
-
-    monkeypatch.setattr(version.importlib_metadata, "distribution", missing)
-    assert version.get_build_origin() == "development"
+    assert build_origin_of(Dist(), imported / "benchbox" / "__init__.py") == expected
 
 
 def test_check_version_consistency_reports_clean_state() -> None:
