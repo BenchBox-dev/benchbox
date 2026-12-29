@@ -42656,6 +42656,15 @@
       "status": "done",
       "title": "Execution/results hardening: retire legacy TPC metrics and normalize power-result conversion"
     },
+    "execution-shared-sql-helper-migration-20261228": {
+      "claim": null,
+      "needs": [
+        "execution-sql-lifecycle-pilot-20261228"
+      ],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Centralize execute_sql_query finalization and migrate embedded SQL adapters"
+    },
     "execution-specialized-result-contracts-20261228": {
       "claim": null,
       "needs": [
