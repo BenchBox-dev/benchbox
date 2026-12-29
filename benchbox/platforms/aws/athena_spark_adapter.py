@@ -57,11 +57,10 @@ _CODE_BLOCK_LIMIT = 68_000
 
 
 def _emit_result_rows(spark, statement: str, marker: str) -> None:
+    import sys
+
     rows = spark.sql(statement).toJSON().collect()
-    print(f"{marker}_BEGIN {len(rows)}")
-    for row in rows:
-        print(row)
-    print(f"{marker}_END")
+    sys.stdout.write("\n".join([f"{marker}_BEGIN {len(rows)}", *rows, f"{marker}_END"]) + "\n")
 
 
 class AthenaSparkSessionState:
