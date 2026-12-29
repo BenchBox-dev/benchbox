@@ -247,6 +247,51 @@ def test_unknown_capture_reason_is_not_a_public_diagnostic(tmp_path: Path) -> No
     assert "plan_capture_reason" not in json.loads(bundle.read_bytes())["queries"][0]
 
 
+@pytest.mark.parametrize("suffix", [".tuning.json", ".applied.json"])
+def test_paths_in_companion_keys_refuse_the_entire_migration(tmp_path: Path, suffix: str) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    companion = bundle.with_suffix(suffix)
+    companion.write_bytes(canonical_json_bytes({"timings": {"/Users/synthetic-user/private/file": 1}}))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="public path check"):
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+def test_plan_companion_is_bound_to_the_correct_primary(tmp_path: Path) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    manifest.write_bytes(canonical_json_bytes({"bundle_file": "other.json"}))
+    companion = bundle.with_suffix(".plans.json")
+    companion.write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    before = {path: path.read_bytes() for path in tmp_path.glob("*.json")}
+    with pytest.raises(ValueError, match="does not cover"):
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
+
+
+def test_plan_companion_uses_its_actual_filename_and_hash(tmp_path: Path) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    companion = bundle.with_suffix(".PLANS.JSON")
+    companion.write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert json.loads(companion.read_bytes())["errors"] == {"q1": "Plan capture failed; details withheld."}
+    hashes = json.loads(manifest.read_bytes())["companion_hashes"]
+    assert hashes[companion.name] == hashlib.sha256(companion.read_bytes()).hexdigest()
+
+
+def test_ambiguous_companions_are_not_migrated(tmp_path: Path) -> None:
+    bundle, _, _ = _write_fixture(tmp_path)
+    first = bundle.with_suffix(".plans.json")
+    first.write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    other = bundle.with_suffix(".PLANS.JSON")
+    if other.exists():
+        pytest.skip("filesystem does not allow names differing only in case")
+    other.write_bytes(canonical_json_bytes({"queries": {}}))
+    with pytest.raises(ValueError, match="ambiguous"):
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert json.loads(first.read_bytes())["errors"]["q1"] == "private"
+
+
 def test_migration_does_not_restore_private_diagnostic_scope(tmp_path: Path) -> None:
     bundle, _, _ = _write_fixture(tmp_path)
     plans = bundle.with_suffix(".plans.json")

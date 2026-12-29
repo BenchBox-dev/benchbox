@@ -111,10 +111,11 @@ def _anonymized_companion(path: Path, manager: AnonymizationManager, primary: di
         raise StagingError(f"{path.name} is not a JSON object")
     if path.name.endswith(TUNING_SUFFIX):
         payload = manager.anonymize_tuning_payload(payload)
+    elif path.name.endswith(PLANS_SUFFIX):
+        payload = manager.anonymize_result_payload(payload, plan_primary=primary)
+        payload = anonymize_plans_payload(payload, primary=primary)
     else:
         payload = manager.anonymize_result_payload(payload)
-        if path.name.endswith(PLANS_SUFFIX):
-            payload = anonymize_plans_payload(payload, primary=primary)
     findings = [f"private path leak at {leak}" for leak in sorted(set(find_public_path_leaks(payload)))]
     findings += unanonymized_plans_findings(payload, primary=primary) + unanonymized_tuning_findings(payload)
     if findings:

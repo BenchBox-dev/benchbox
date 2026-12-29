@@ -514,8 +514,10 @@ class AnonymizationManager:
         anonymized = self._anonymize_public_value(payload, ())
         if isinstance(anonymized, dict):
             if plan_primary is not None:
-                _redact_plan_errors(anonymized, plan_primary)
-            _redact_plan_errors(anonymized.get("plans"), plan_primary if plan_primary is not None else anonymized)
+                _redact_plan_errors(anonymized, plan_primary, payload)
+            _redact_plan_errors(
+                anonymized.get("plans"), plan_primary if plan_primary is not None else anonymized, payload.get("plans")
+            )
             rows = anonymized.get("queries")
             if isinstance(rows, list):
                 for row in rows:
@@ -966,9 +968,9 @@ def _redact_plan_text_fields(container: dict[str, Any], detector: LocalPathDetec
             container[key] = detector.redact_value(container[key])
 
 
-def _redact_plan_errors(plans: Any, primary: dict[str, Any] | None) -> None:
-    if isinstance(plans, dict) and "errors" in plans:
-        plans["errors"] = public_plan_errors(plans["errors"], primary=primary)
+def _redact_plan_errors(plans: Any, primary: dict[str, Any] | None, original: Any) -> None:
+    if isinstance(plans, dict) and isinstance(original, dict) and "errors" in original:
+        plans["errors"] = public_plan_errors(original["errors"], primary=primary)
 
 
 def anonymize_plans_payload(
@@ -976,8 +978,8 @@ def anonymize_plans_payload(
 ) -> dict[str, Any]:
     sanitized = copy.deepcopy(plans_payload)
     detector = local_path_detector(roots)
-    _redact_plan_errors(sanitized, primary)
-    _redact_plan_errors(sanitized.get("plans"), primary)
+    _redact_plan_errors(sanitized, primary, plans_payload)
+    _redact_plan_errors(sanitized.get("plans"), primary, plans_payload.get("plans"))
     queries = sanitized.get("queries")
     if not isinstance(queries, dict):
         return sanitized
@@ -1007,11 +1009,11 @@ def public_plans_payload(
     plans_payload: dict[str, Any], roots: Iterable[str | Path] = (), *, primary: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     sanitized = anonymize_plans_payload(plans_payload, roots, primary=primary)
-    _withhold_raw_text_plans(sanitized)
+    _withhold_raw_text_plans(sanitized, primary)
     return sanitized
 
 
-def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
+def _withhold_raw_text_plans(payload: dict[str, Any], primary: dict[str, Any] | None) -> None:
     queries = payload.get("queries")
     if not isinstance(queries, dict):
         return
@@ -1052,7 +1054,7 @@ def _withhold_raw_text_plans(payload: dict[str, Any]) -> None:
                 **({"test_type": phase, "run": 2 if run == "2" else 1} if phase else {}),
             }
         )
-    payload["errors"] = errors
+    payload["errors"] = public_plan_errors(errors, primary=primary)
     payload["plans_captured"] = len({key.rpartition("#")[0] if "#" in key else key for key in queries})
     payload["capture_failures"] = (payload.get("capture_failures") or 0) + len(newly_failed)
 

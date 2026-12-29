@@ -309,7 +309,7 @@ class ResultExporter:
         json_content = canonical_json_text(self._convert_datetimes_to_iso(payload))
         self._write_file(filepath, json_content)
 
-        self._write_companion_files(result, filename_base)
+        self._write_companion_files(result, filename_base, payload)
 
         self._record_plan_history(result)
 
@@ -339,13 +339,13 @@ class ResultExporter:
             roots.append(working_dir)
         return roots
 
-    def _write_companion_files(self, result: ResultLike, filename_base: str) -> None:
+    def _write_companion_files(self, result: ResultLike, filename_base: str, primary: dict[str, Any]) -> None:
         plans_payload = build_plans_payload(result)
         if not plans_payload:
             return
         public = bool(self.anonymize and self.anonymization_manager)
         if public:
-            plans_payload = public_plans_payload(plans_payload, self._plan_redaction_roots(result))
+            plans_payload = public_plans_payload(plans_payload, self._plan_redaction_roots(result), primary=primary)
         plans_path = self._create_file_path(f"{filename_base}.plans.json")
         self._write_file(plans_path, plans_companion_text(plans_payload, drop_platform_metadata=public))
         self.console.print(f"[dim]Exported plans: {plans_path}[/dim]")

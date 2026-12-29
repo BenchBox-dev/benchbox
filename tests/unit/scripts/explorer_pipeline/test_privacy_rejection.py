@@ -59,7 +59,7 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
 
     manager = AnonymizationManager.for_public_only_bundles()
     public, _ = _public_bundle_data(bundle, primary, manager)
-    exported = _public_companion_bytes(bundle, ".plans.json", manager)
+    exported = _public_companion_bytes(bundle, ".plans.json", manager, public)
     assert exported is not None
     (error,) = json.loads(exported)["errors"]
     assert error == {"query_id": "Q1", "reason": "parse_error", "error": "Plan capture failed; details withheld."}
@@ -73,6 +73,41 @@ def test_explorer_withholds_plan_diagnostics_in_both_public_files(tmp_path: Path
         {"query_id": "Q1", "error": error["error"]},
         {"error": error["error"]},
     ]
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_explorer_rejects_residual_plan_diagnostics(tmp_path: Path, inline: bool) -> None:
+    data_dir = tmp_path / "data"
+    bundle = _write_bundle(data_dir / "bundles", "clean.json")
+    plans = {"queries": {"Q1": {"plan": {"raw_explain_output": "private synthetic diagnostic"}}}}
+    if inline:
+        bundle.write_text(json.dumps(json.loads(bundle.read_bytes()) | {"plans": plans}), encoding="utf-8")
+    else:
+        bundle.with_suffix(".plans.json").write_text(json.dumps(plans), encoding="utf-8")
+    with pytest.raises(PrivacyRejectionError, match="diagnostic check") as caught:
+        ExplorerPipeline().run(data_dir, tmp_path / "out")
+    assert "private synthetic" not in str(caught.value)
+
+
+def test_explorer_and_seed_keep_verified_error_keys_even_when_metadata_would_drop_them(tmp_path: Path) -> None:
+    from scripts.stage_seed_corpus_bundle import _anonymized_companion
+
+    bundle = _write_bundle(tmp_path, "clean.json")
+    primary = {"queries": [{"id": "Q1"}, {"id": "path"}]}
+    errors = {"Q1": "private", "path": "private", "machine_id": "private"}
+    plans = {
+        "plans": {"errors": errors},
+        "errors": [{"query_id": "synthetic-private-column", "error": "private", "reason": "timeout"}],
+    }
+    companion = bundle.with_suffix(".plans.json")
+    companion.write_text(json.dumps(plans), encoding="utf-8")
+    manager = AnonymizationManager.for_public_only_bundles()
+    exported = _public_companion_bytes(bundle, ".plans.json", manager, primary)
+    assert exported is not None
+    public = json.loads(exported)
+    assert public == _anonymized_companion(companion, manager, primary)
+    assert [item.get("query_id") for item in public["plans"]["errors"]] == ["Q1", "path", None]
+    assert public["errors"] == [{"error": "Plan capture failed; details withheld.", "reason": "timeout"}]
 
 
 def test_privacy_rejection_in_a_plans_companion_fails_the_build(tmp_path: Path) -> None:

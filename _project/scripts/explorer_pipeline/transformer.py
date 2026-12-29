@@ -77,6 +77,7 @@ from benchbox.validation.bundle import (
     manifest_known_defect_reason,
     resolve_translator_version,
     throughput_stream_defects,
+    unanonymized_plans_findings,
 )
 
 logger = logging.getLogger(__name__)
@@ -278,6 +279,8 @@ def _public_companion_bytes(
         public_payload = _sanitize_applied_companion(anonymizer.anonymize_result_payload(payload))
     elif suffix == ".plans.json":
         public_payload = anonymizer.anonymize_result_payload(payload, plan_primary=primary or {})
+        if unanonymized_plans_findings(public_payload, primary=primary):
+            raise CompanionPrivacyError("public plans diagnostic check failed")
     else:
         public_payload = anonymizer.anonymize_result_payload(payload)
 

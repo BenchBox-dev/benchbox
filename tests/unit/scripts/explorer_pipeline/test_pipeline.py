@@ -479,8 +479,9 @@ class TestExplorerPipelineRun:
         bundles_dir.mkdir(parents=True)
         bundle_path = bundles_dir / "with_plans.json"
         bundle_path.write_text(json.dumps(MINIMAL_BUNDLE), encoding="utf-8")
+        scan = {"operator_type": "Scan", "table_name": "lineitem", "operator_id": "scan_1"}
         bundle_path.with_name("with_plans.plans.json").write_text(
-            json.dumps({"queries": {"Q1": {"plan": "SCAN tpch.lineitem", "plan_format": "text"}}, "errors": None}),
+            json.dumps({"queries": {"Q1": {"plan": {"logical_root": scan}}}, "errors": None}),
             encoding="utf-8",
         )
 
@@ -492,7 +493,8 @@ class TestExplorerPipelineRun:
         result_id = rows[0]["result_id"]
         assert rows[0]["has_plans"] is True
         assert rows[0]["plans_published"] is True
-        assert (output / "bundles" / f"{result_id}.plans.json").exists()
+        companion = json.loads((output / "bundles" / f"{result_id}.plans.json").read_bytes())
+        assert companion["queries"]["Q1"]["plan"]["logical_root"] == scan
 
     def test_errors_only_plans_sidecar_is_published_without_has_plans(self, tmp_path: Path) -> None:
         bundles_dir = tmp_path / "data" / "bundles"

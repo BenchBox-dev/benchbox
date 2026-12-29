@@ -56,7 +56,7 @@ def test_anonymize_plans_payload_sanitizes_text_fields_on_a_copy():
     payload = _payload()
     before = copy.deepcopy(payload)
 
-    sanitized = anonymize_plans_payload(payload, roots=[OUT_DIR, DATA_DIR])
+    sanitized = anonymize_plans_payload(payload, roots=[OUT_DIR, DATA_DIR], primary={"queries": [{"id": "Q3"}]})
 
     assert payload == before
     assert find_public_path_leaks(sanitized, roots=[OUT_DIR, DATA_DIR, HOME]) == []
@@ -116,7 +116,12 @@ def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_
         }
     ]
     monkeypatch.setattr(exporter_module, "build_plans_payload", lambda _result: payload)
-    result = make_benchmark_results(benchmark_id="tpch", platform="polars-df", query_plans_captured=2)
+    result = make_benchmark_results(
+        benchmark_id="tpch",
+        platform="polars-df",
+        query_plans_captured=2,
+        query_results=[{"query_id": f"Q{i}", "status": "SUCCESS", "execution_time": 1.0} for i in range(1, 4)],
+    )
 
     public = ResultExporter(output_dir=tmp_path / "public", anonymize=True).export_result(result, formats=["json"])
     text = public["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
@@ -136,7 +141,7 @@ def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_
     }
     for secret in ("u:pw", "token=abc", "abcdefgh12345678", "tailsecret", "PROJECT 2/16", "legacy.parquet"):
         assert secret not in text
-    assert unanonymized_plans_findings(companion) == []
+    assert unanonymized_plans_findings(companion, primary=json.loads(public["json"].read_bytes())) == []
     assert "PROJECT 2/16" in local["json"].with_suffix(".plans.json").read_text(encoding="utf-8")
 
 
@@ -156,13 +161,14 @@ def test_anonymize_plans_payload_redacts_top_level_errors(monkeypatch):
     }
     payload["queries"] = {"Q1": {"plan": "SCAN x"}}
 
-    sanitized = anonymize_plans_payload(payload)
+    primary = {"queries": [{"id": "Q3"}]}
+    sanitized = anonymize_plans_payload(payload, primary=primary)
 
     assert find_public_path_leaks(sanitized) == []
     assert CUSTOM_HOME not in str(sanitized["errors"])
     assert sanitized["errors"][0] == {"query_id": "Q3", "error": "Plan capture failed; details withheld."}
     assert sanitized["errors"][1:] == ["Plan capture failed; details withheld."] * 2
-    assert anonymize_plans_payload(sanitized) == sanitized
+    assert anonymize_plans_payload(sanitized, primary=primary) == sanitized
 
 
 def test_anonymize_plans_payload_redacts_errors_mapping_and_string(monkeypatch):

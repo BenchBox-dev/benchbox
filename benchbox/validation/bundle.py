@@ -4315,10 +4315,10 @@ def _public_plan_query_id(value: Any) -> bool:
     return not any(re.search(pattern, value, re.IGNORECASE) for pattern in DEFAULT_PII_PATTERNS)
 
 
-def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
+def _public_plan_error(record: dict[str, Any], query_ids: set[str]) -> dict[str, Any]:
     public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
     query_id = record.get("query_id")
-    if _public_plan_query_id(query_id):
+    if _public_plan_query_id(query_id) and _verified_plan_error_key(str(query_id), query_ids):
         public["query_id"] = query_id
     if reason := public_plan_reason(record.get("reason")):
         public["reason"] = reason
@@ -4343,21 +4343,21 @@ def _verified_plan_error_key(key: str, query_ids: set[str]) -> bool:
 
 
 def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) -> Any:
+    if isinstance(errors, str):
+        return PUBLIC_PLAN_ERROR
+    if not errors or not isinstance(errors, (dict, list)):
+        return errors
+    rows = primary.get("queries") if primary else None
+    query_ids = {str(row["id"]) for row in rows or () if isinstance(row, dict) and _public_plan_query_id(row.get("id"))}
     if isinstance(errors, list):
-        return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
-    if isinstance(errors, dict) and errors:
-        rows = primary.get("queries") if primary else None
-        query_ids = {
-            str(row["id"]) for row in rows or () if isinstance(row, dict) and _public_plan_query_id(row.get("id"))
-        }
-        verified = {key for key in errors if _verified_plan_error_key(key, query_ids)}
-        if errors.keys() != verified:
-            return [
-                {"query_id": key, "error": PUBLIC_PLAN_ERROR} if key in verified else {"error": PUBLIC_PLAN_ERROR}
-                for key in errors
-            ]
+        return [_public_plan_error(item, query_ids) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
+    verified = {key for key in errors if _verified_plan_error_key(key, query_ids)}
+    if errors.keys() == verified:
         return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
-    return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
+    return [
+        {"query_id": key, "error": PUBLIC_PLAN_ERROR} if key in verified else {"error": PUBLIC_PLAN_ERROR}
+        for key in errors
+    ]
 
 
 def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:

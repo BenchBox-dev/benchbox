@@ -219,7 +219,7 @@ def test_publication_withholds_unsafe_error_keys_without_losing_failures(tmp_pat
         {"error": PUBLIC_PLAN_ERROR},
         {"error": PUBLIC_PLAN_ERROR},
     ]
-    assert not unanonymized_plans_findings(published)
+    assert not unanonymized_plans_findings(published, primary=primary)
 
 
 def test_errors_only_leak_is_redacted_before_publication(tmp_path: Path) -> None:

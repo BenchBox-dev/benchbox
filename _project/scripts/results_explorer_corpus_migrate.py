@@ -98,10 +98,15 @@ def _check_public_result(path: Path, original: dict[str, Any], public: dict[str,
 
 
 def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationManager, primary: dict[str, Any]) -> Any:
-    if path.name.endswith(".tuning.json") and isinstance(payload, dict):
-        return manager.anonymize_tuning_payload(payload)
-    if not path.name.endswith(".plans.json"):
-        return manager.anonymize_result_payload(payload)
+    name = path.name.lower()
+    if not name.endswith(".plans.json"):
+        if name.endswith(".tuning.json") and isinstance(payload, dict):
+            public = manager.anonymize_tuning_payload(payload)
+        else:
+            public = manager.anonymize_result_payload(payload)
+        if find_public_path_leaks(public):
+            raise ValueError(f"companion failed the public path check: {path.name}")
+        return public
     if not isinstance(payload, dict):
         raise ValueError(f"expected a plan companion object: {path.name}")
     public = manager.anonymize_result_payload(payload, plan_primary=primary)
@@ -109,12 +114,23 @@ def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationMa
     return public
 
 
-def _manifest_path(bundle_path: Path) -> Path | None:
-    per_bundle = bundle_path.with_name(f"{bundle_path.stem}{MANIFEST_SUFFIX}")
-    if per_bundle.is_file():
-        return per_bundle
-    legacy = bundle_path.parent / "submission-manifest.json"
-    return legacy if legacy.is_file() else None
+def _bundle_files(directory: Path) -> dict[str, Path]:
+    files: dict[str, Path] = {}
+    for path in directory.iterdir():
+        name = path.name.lower()
+        if not name.endswith(".json") or not path.is_file():
+            continue
+        if name in files:
+            raise ValueError("ambiguous case-insensitive bundle filenames")
+        files[name] = path
+    return files
+
+
+def _bound_manifest(bundle_path: Path, files: dict[str, Path], changes: list[dict[str, str]]) -> Path | None:
+    manifest = files.get(f"{bundle_path.stem.lower()}{MANIFEST_SUFFIX}") or files.get("submission-manifest.json")
+    if not manifest and any(change["file"].lower().endswith(".plans.json") for change in changes):
+        raise ValueError(f"plan migration requires a submission manifest: {bundle_path.name}")
+    return manifest
 
 
 def _sanitize_manifest(
@@ -132,7 +148,11 @@ def _sanitize_manifest(
         hashes = sanitized.get("companion_hashes", {})
         if not isinstance(hashes, dict):
             raise ValueError("expected a companion hash map in the submission manifest")
-        sanitized["companion_hashes"] = hashes | companion_hashes
+        bound = {name.lower() for name in companion_hashes}
+        preserved = {key: value for key, value in hashes.items() if key.lower() not in bound}
+        sanitized["companion_hashes"] = preserved | companion_hashes
+    if find_public_path_leaks(sanitized):
+        raise ValueError("submission manifest failed the public path check")
     return sanitized
 
 
@@ -168,8 +188,12 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
     transformer = BundleTransformer()
     entries: list[dict[str, Any]] = []
     pending_writes: list[tuple[Path, bytes]] = []
+    directories: dict[Path, dict[str, Path]] = {}
 
     for bundle_path in discover_bundles(bundles_dir):
+        if bundle_path.parent not in directories:
+            directories[bundle_path.parent] = _bundle_files(bundle_path.parent)
+        files = directories[bundle_path.parent]
         data, raw = _load_json(bundle_path)
         if not isinstance(data, dict):
             raise ValueError(f"primary bundle must be an object: {bundle_path}")
@@ -184,12 +208,12 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
         companion_changes: list[dict[str, str]] = []
         companion_new_hashes: dict[str, str] = {}
         for suffix in COMPANION_SUFFIXES:
-            companion = bundle_path.with_name(f"{bundle_path.stem}{suffix}")
-            if not companion.is_file():
+            companion = files.get(bundle_path.stem.lower() + suffix)
+            if companion is None:
                 continue
             companion_data, companion_raw = _load_json(companion)
             public_companion = _public_companion_payload(companion, companion_data, manager, public_data)
-            public_companion_raw = canonical_companion_bytes(companion.name, public_companion)
+            public_companion_raw = canonical_companion_bytes(companion.name.lower(), public_companion)
             companion_new_hashes[companion.name] = _sha256(public_companion_raw)
             if companion_raw != public_companion_raw:
                 companion_changes.append(
@@ -201,14 +225,12 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
                 )
                 _queue_write(companion, public_companion_raw, pending_writes, write=write)
 
-        manifest = _manifest_path(bundle_path)
-        if manifest is None and any(change["file"].endswith(".plans.json") for change in companion_changes):
-            raise ValueError(f"plan migration requires a submission manifest: {bundle_path.name}")
+        manifest = _bound_manifest(bundle_path, files, companion_changes)
         manifest_change: dict[str, str] | None = None
         if manifest is not None:
             manifest_data, manifest_raw = _load_json(manifest)
-            if not isinstance(manifest_data, dict):
-                raise ValueError(f"submission manifest must be an object: {manifest}")
+            if not isinstance(manifest_data, dict) or manifest_data.get("bundle_file") != bundle_path.name:
+                raise ValueError(f"submission manifest does not cover {bundle_path.name}")
             public_manifest = _sanitize_manifest(manifest_data, manager, companion_new_hashes)
             public_manifest["bundle_hash"] = _sha256(public_raw)
             public_manifest_raw = canonical_json_bytes(public_manifest)

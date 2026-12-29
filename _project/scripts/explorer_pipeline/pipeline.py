@@ -55,7 +55,7 @@ from benchbox.core.results.anonymization import (
 )
 from benchbox.core.results.canonical_json import canonical_json_bytes
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
-from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
+from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles, unanonymized_plans_findings
 
 logger = logging.getLogger(__name__)
 
@@ -340,6 +340,8 @@ def _public_bundle_data_checked(
         raise PrivacyRejectionError(
             f"{bundle_path}: public bundle privacy check failed for fields: " + ", ".join(sorted(set(public_leaks)))
         )
+    if unanonymized_plans_findings(public_bundle, primary=public_bundle):
+        raise PrivacyRejectionError(f"{bundle_path}: public bundle plan diagnostic check failed")
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
