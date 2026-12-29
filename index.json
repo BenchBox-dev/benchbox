@@ -75827,8 +75827,8 @@
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Prove managed benchmark results can be reproduced from public inputs"
+      "status": "open",
+      "title": "Accept managed benchmark results only from released BenchBox versions"
     },
     "vendor-publication-scope-20261227": {
       "claim": null,

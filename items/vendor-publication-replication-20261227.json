@@ -1,12 +1,12 @@
 {
   "acceptance": [
-    "From a sanitized fixture regenerate the actual measured set offline. Match query IDs and rendered digests, generator version, revision, seed or deterministic substitution, scale, data recipe, tuning, region, execution mode, iterations and a reproducible command. Check material engine settings and pricing assumptions. Missing recipe components, a different seed, wrong variant, stale digest and unreproducible generator fail with an actionable reason.",
-    "Test TPC-Havoc SF 0.1, 1 and 10, correct 219-query coverage and documented 2_v2 exclusion for the current BigQuery case only; include another benchmark and a non-cloud control. Do not publish proprietary SQL, private paths, credentials, service identifiers or unredacted commands. Stop where disclosure would conflict with licensing or confidentiality.",
-    "Demonstrate public replication package vs any additional private material a vendor needs. Make declarations distinct from independently checked facts. Keep engine correctness, address validation, defect flags and existing quality gates separate."
+    "An index install is recorded as a release. An editable install, a local wheel, a source tree on the import path and a missing distribution are recorded as development. Each case has a test.",
+    "BigQuery, Snowflake and Databricks submissions dated after the vendor cutoff are refused when the build is development or not recorded. Results labelled pre_policy, and other platforms, are unaffected.",
+    "Bundles without the new field stay valid under the result schema, and the published corpus validates as before.",
+    "The change is merged through normal review with a changelog entry and an updated terms record."
   ],
-  "blocked_reason": "Owner stop condition reached on 2026-12-29: the recorded recipe does not regenerate the SQL. Waits for the owner to decide whether results must record the exact source commit.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve minimum reproducibility checks and a compatibility strategy for results that cannot be recreated? Current campaign query records contain IDs and metrics, not query text.\n\n2026-12-29 proof, all three private BigQuery TPC-Havoc results against the SQL BigQuery ran (table qualifiers and identifier case ignored). Source commit 07cd1c13fe: 219 of 219 match at each scale. Release 0.6.0, the only BenchBox version the bundles record: 214 of 219; 1_v7 is absent and 7_v8, 12_v8, 13_v8 and 18_v4 differ. The bundles do record the SQL translator build (30.41.0.9; release 0.6.0 pins 30.40.0.9), generator version and data hash. They record no source commit. 0 of 416 published bundles carry query text.",
-  "description": "Check what each result actually contains rather than assuming it includes SQL. Design the smallest offline replication check using existing result config and query generation, with recorded identity for the runner, generator, dialect and inputs. Respect query, data and software licensing. A hash alone does not make a query reproducible.",
+  "description": "Vendor clauses ask for all information needed to repeat a test. A bundle records benchbox_version, but a development build carries the same number as a release, so the version does not say which code ran. For the private BigQuery results, release 0.6.0 regenerates 214 of 219 queries and the commit actually used regenerates all 219.\n\nOutcome: a new result records whether it came from a released build, and BigQuery, Snowflake and Databricks submissions from anything else are refused with a clear reason. See decisions 10 and 11 on vendor-publication-decisions-20261227.\n\nLimits: no query text in bundles, no paid rerun, no change to results already published. The three private BigQuery results are handled on tpchavoc-bigquery-republish-20261226 after 0.6.1.",
   "links": [
     "benchbox/validation/bundle.py",
     "benchbox/core/results/schema.py",
@@ -36,6 +36,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "96a6b01a01a64298b0990fecbf30d36f",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T17:44:59Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "791f5a0f9ac4446b98db3bf0f79dd598",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
