@@ -81,9 +81,20 @@ with publication.publishing_files(root, {"orders": [name]}) as work:
 
 @pytest.mark.parametrize("name", ["orders.parquet", "orders/key=1/part.parquet"])
 @pytest.mark.parametrize("installed", [False, True])
-def test_retry_recovers_an_interrupted_staged_replacement(tmp_path: Path, name: str, installed: bool) -> None:
+@pytest.mark.parametrize("shared", [False, True])
+def test_retry_recovers_an_interrupted_staged_replacement(
+    tmp_path: Path, name: str, installed: bool, shared: bool
+) -> None:
     from benchbox.utils import organized_publication as publication
 
+    if shared:
+        sibling = tmp_path / "tpch_sf001"
+        sibling.mkdir()
+        (sibling / "orders.tbl").write_bytes(b"source")
+        tmp_path = tmp_path / "derived"
+        tmp_path.mkdir()
+        manifest = {"tables": {"orders": [{"path": "../tpch_sf001/orders.tbl"}]}}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest), encoding="utf-8")
     target = tmp_path / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(b"original")
@@ -99,6 +110,8 @@ def test_retry_recovers_an_interrupted_staged_replacement(tmp_path: Path, name: 
         staged.write_bytes(b"retry")
     assert target.read_bytes() == b"retry"
     assert not list(tmp_path.rglob(".benchbox-retiring-*"))
+    if shared:
+        assert (tmp_path.parent / "tpch_sf001/orders.tbl").read_bytes() == b"source"
 
 
 GENERATE = """

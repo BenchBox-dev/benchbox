@@ -51,7 +51,7 @@ def staged_output(output_dir: Path) -> Iterator[Path]:
     with _publication(output_dir):
         root = output_dir.resolve()
         if _interrupted(root):
-            _require_unlisted_quarantines(root)
+            _require_unlisted_quarantines(root, staged=True)
             _restore_moves(root, staged=True)
         _remove_abandoned_staging(output_dir)
         work = TemporaryDirectory(dir=output_dir, prefix=STAGING_PREFIX)
@@ -1472,7 +1472,9 @@ def _recover_retirement(receipt: Path, expected: list[Any]) -> None:
         _finish_move(journal)
 
 
-def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | None = None) -> set[Path]:
+def _require_unlisted_quarantines(
+    output_dir: Path, manifest: dict[str, Any] | None = None, *, staged: bool = False
+) -> set[Path]:
     root = output_dir.resolve()
     path = root / MANIFEST_FILENAME
     if manifest is None:
@@ -1482,11 +1484,19 @@ def _require_unlisted_quarantines(output_dir: Path, manifest: dict[str, Any] | N
     if not isinstance(manifest.get("tables"), dict) or not manifest["tables"]:
         raise _unowned_file_error(path)
     listed = set()
+    has_external = False
     for entry in file_entries(manifest, None):
-        listed.add(_listed_path(root, entry["path"]))
+        names = [entry["path"]]
         if (entry.get("metadata") or {}).get("directory_files") is not None:
-            listed.update(_listed_path(root, member) for member in recorded_entry_files(entry))
-    if not listed or any(part.casefold().startswith(".benchbox-retiring-") for item in listed for part in item.parts):
+            names.extend(recorded_entry_files(entry))
+        for name in names:
+            if staged and not _manifest_path(root, name).is_relative_to(root):
+                has_external = True
+                continue
+            listed.add(_listed_path(root, name))
+    if not listed and not has_external:
+        raise _unowned_file_error(path)
+    if any(part.casefold().startswith(".benchbox-retiring-") for item in listed for part in item.parts):
         raise _unowned_file_error(path)
     return listed
 
