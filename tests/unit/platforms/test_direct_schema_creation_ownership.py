@@ -115,7 +115,7 @@ class _Server:
             self._result = [("default", name, False) for name in self._listed()]
             return
         if re.match(r"SHOW TABLES|SELECT .*(information_schema\.tables|system\.tables)", text, re.IGNORECASE):
-            missed = self.folded_schema and params and params[0] != self.folded_schema and "lower(" not in text
+            missed = self.folded_schema and params and params[0] != self.folded_schema and "lower(" not in sql.lower()
             self._result = [] if missed else [(name,) for name in self._listed()]
             return
         drop = re.search(r"DROP TABLE (?:IF EXISTS )?([^\s()]+)", text, re.IGNORECASE)

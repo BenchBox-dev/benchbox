@@ -62,7 +62,8 @@ RUN set -eux; \
     rm -rf /tmp/codec_build /tmp/ZstdJniCodec.java; \
     echo "Built: /opt/spark/jars/benchbox-zstd-codec.jar"
 
-COPY --chown=spark:spark . /opt/benchbox
+COPY --chown=spark:spark pyproject.toml MANIFEST.in README.md LICENSE /opt/benchbox/
+COPY --chown=spark:spark benchbox /opt/benchbox/benchbox
 ENV GLUTEN_VERSION="${GLUTEN_VERSION}"
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 ENV VIRTUAL_ENV=/opt/venv

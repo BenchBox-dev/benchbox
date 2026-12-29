@@ -9,6 +9,10 @@ _NO_FULLTEXT = (
     "QuestDB 10.0.1 has no full-text search: `SELECT p_partkey FROM part WHERE MATCH(p_name) AGAINST ('STEEL')` "
     "fails with 'unexpected token [AGAINST]'."
 )
+_NO_DECIMAL_ARRAY = (
+    "QuestDB 10.4.0 arrays hold only DOUBLE elements. `SELECT ARRAY_AGG(o_totalprice) FROM orders` "
+    "fails with 'there is no matching function `ARRAY_AGG` with the argument types: (DECIMAL(15,2))'."
+)
 _NO_STRUCT = (
     "QuestDB 10.0.1 has no STRUCT type: `SELECT STRUCT(c_name, c_phone) FROM customer` fails with "
     "'unknown function name: STRUCT(VARCHAR,VARCHAR)'."
@@ -36,6 +40,10 @@ QUESTDB_READ_PRIMITIVES_SKIPS: dict[str, str] = {
         "with the argument types: (SYMBOL)', and there is no `array_distinct` "
         "('unknown function name: array_distinct(DOUBLE[])')."
     ),
+    "array_slice": _NO_DECIMAL_ARRAY,
+    "array_min_max": _NO_DECIMAL_ARRAY,
+    "list_transform": _NO_DECIMAL_ARRAY,
+    "list_reduce": _NO_DECIMAL_ARRAY,
     "struct_construction": _NO_STRUCT,
     "struct_access": _NO_STRUCT,
     "array_of_struct": _NO_STRUCT,

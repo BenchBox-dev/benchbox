@@ -253,6 +253,7 @@ class SnowparkConnectAdapter(SparkTuningMixin, PlatformAdapter):
                 raise ConfigurationError(f"{source_path} holds {table} in a format Snowpark Connect cannot load")
 
         self.benchmark = self.benchmark_instance = benchmark
+        self._create_database_container(session)
         self.require_ownership_to_load(benchmark, session, [table for table, found in files.items() if found])
         self.write_database_marker(session)
         self._finish_pending_marker(session)

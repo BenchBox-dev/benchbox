@@ -148,6 +148,7 @@ def _adapter(cls: type, attributes: dict[str, Any], monkeypatch: pytest.MonkeyPa
         "dry_run_mode": False,
         "table_mode": "native",
         "platform_config": {},
+        "schema": "bench",
         "requested_table_format": None,
         "tuning_enabled": False,
         "database_marker_replaceable_sql": None,
@@ -188,8 +189,8 @@ def test_a_direct_load_refuses_a_users_table_before_changing_it(
             monkeypatch.setattr(adapter, resolver, lambda *_, resolved=resolved: resolved)
     if hasattr(cls, "_resolve_cloud_data_files"):
         monkeypatch.setattr(adapter, "_resolve_cloud_data_files", lambda *_: source.tables)
-        monkeypatch.setattr("boto3.client", lambda *_, **__: MagicMock())
-        monkeypatch.setattr("google.cloud.storage.Client", MagicMock)
+        monkeypatch.setattr(adapter, "_create_s3_client", MagicMock)
+        monkeypatch.setattr(adapter, "_create_gcs_client", MagicMock)
     benchmark = SimpleNamespace(tables={table: data}, output_dir=tmp_path)
     if not declared:
         benchmark.get_table_names = lambda: ["lineitem"]

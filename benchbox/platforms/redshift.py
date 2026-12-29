@@ -2382,10 +2382,12 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             """
             SELECT table_name
             FROM information_schema.tables
-            WHERE table_schema = %s
+            WHERE table_schema = (
+                SELECT COALESCE(MAX(CASE WHEN nspname = %s THEN nspname END), LOWER(%s)) FROM pg_namespace
+            )
             AND table_type = 'BASE TABLE'
             """,
-            (self.schema.lower(),),
+            (self.schema, self.schema),
         )
         return [row[0].lower() for row in cursor.fetchall()]
 

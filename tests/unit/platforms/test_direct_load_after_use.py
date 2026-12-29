@@ -4,6 +4,7 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import duckdb
 import pytest
@@ -61,7 +62,7 @@ class _Server:
             self._rows = [(name,) for name in self.tables.get(text.split()[-1].split(".")[-1], [])]
         elif lowered == "show tables" or "current_schema()" in lowered:
             self._rows = [(name,) for name in self.tables.get(self.current, [])]
-        elif "table_schema = %s" in lowered:
+        elif "table_schema = %s" in lowered or "from pg_namespace" in lowered:
             self._rows = [(name,) for name in self.tables.get(params[0], [])]
         else:
             self._rows = []
@@ -252,6 +253,64 @@ def test_redshift_quotes_the_schema_it_inserts_into(tmp_path: Path) -> None:
     adapter._load_table_via_insert(server, "orders", [_benchmark(tmp_path).tables["orders"]], _benchmark(tmp_path))
 
     assert any(sql.startswith('INSERT INTO "my-schema".orders ') for sql in server.statements)
+
+
+class _DuckDBCatalog:
+    def __init__(self, stored_schema: str) -> None:
+        self._connection = duckdb.connect()
+        self._connection.execute(f'CREATE SCHEMA "{stored_schema}"')
+        self._connection.execute(f'CREATE TABLE "{stored_schema}".orders (id INTEGER)')
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        self._connection.execute(sql.replace("%s", "?"), list(params))
+
+    def fetchall(self) -> list[tuple[str, ...]]:
+        return self._connection.fetchall()
+
+
+@pytest.mark.parametrize("stored_schema", ["Bench", "bench"], ids=["case-kept", "case-folded"])
+def test_redshift_lists_its_schema_whether_or_not_the_server_keeps_case(stored_schema: str) -> None:
+    adapter = RedshiftAdapter(host="h.redshift.amazonaws.com", username="u", password="p", schema="Bench")
+
+    assert adapter._native_tables(_DuckDBCatalog(stored_schema)) == ["orders"]
+
+
+class _PostgresRelations(_Server):
+    def __init__(self, tables: list[str], relations: list[str]) -> None:
+        super().__init__("bench", {"bench": tables})
+        self.relations = relations
+        self.copied: list[str] = []
+
+    def execute(self, sql: str, params: Any = None) -> None:
+        super().execute(sql, params)
+        if "c.relname = ANY(%s)" in sql:
+            self._rows = [(name,) for name in self.relations if name in params[1]]
+
+    def copy(self, sql: str) -> Any:
+        self.copied.append(sql)
+        return MagicMock()
+
+
+@pytest.mark.parametrize("tables", [[], [DATABASE_MARKER]], ids=["looks-empty", "marked"])
+def test_postgresql_does_not_load_into_a_relation_missing_from_its_table_list(
+    tables: list[str], tmp_path: Path
+) -> None:
+    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(tables, ["orders", "unrelated_view"])
+
+    with pytest.raises(RuntimeError, match=r"refusing to load table\(s\) orders because .*foreign table"):
+        adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert server.copied == []
+
+
+def test_postgresql_loads_the_tables_it_can_list(tmp_path: Path) -> None:
+    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(["orders", DATABASE_MARKER], ["orders"])
+
+    adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert len(server.copied) == 1
 
 
 def test_postgresql_keeps_the_server_search_path_behind_public() -> None:
