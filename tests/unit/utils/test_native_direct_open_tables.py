@@ -781,28 +781,35 @@ def test_append_outside_conversion_invalidates_the_delta_snapshot(tmp_path: Path
     assert not BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
 
 
-@pytest.mark.parametrize("item", ["data", "metadata"])
+@pytest.mark.parametrize("item", ["data", "metadata", "lock"])
 def test_substituted_commit_members_never_become_owned(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, item: str
 ) -> None:
     from benchbox.utils import native_datagen
 
     module = native_datagen.load_benchbox_datagen()
-    commit = module.commit_table
     swapped = []
 
-    def substitute(root: Path, *args: Any, **kwargs: Any) -> str:
-        result = commit(root, *args, **kwargs)
-        committed = json.loads(result)
-        target = root / committed["files"][0]["path"] if item == "data" else Path(committed["metadata_path"])
-        other = tmp_path / "replacement"
-        other.write_bytes(b"x" * target.stat().st_size)
-        other.replace(target)
-        swapped.append(target)
-        return result
+    class SubstitutingWriter:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(module, name)
+
+        def commit_table(self, root: Path, *args: Any, **kwargs: Any) -> str:
+            result = module.commit_table(root, *args, **kwargs)
+            committed = json.loads(result)
+            target = {
+                "data": root / committed["files"][0]["path"],
+                "metadata": Path(committed["metadata_path"]),
+                "lock": root / ".benchbox-commits/lock",
+            }[item]
+            other = tmp_path / "replacement"
+            other.write_bytes(b"x" * max(target.stat().st_size, 1))
+            other.replace(target)
+            swapped.append(target)
+            return result
 
     with monkeypatch.context() as patch:
-        patch.setattr(module, "commit_table", substitute)
+        patch.setattr(native_datagen, "load_benchbox_datagen", SubstitutingWriter)
         with pytest.raises(DatagenBackendError, match="ownership"):
             _generate(_config("ssb", "delta"), tmp_path)
     _generate(_config("ssb", "iceberg"), tmp_path)
@@ -883,6 +890,62 @@ def test_deferred_conversion_retains_a_directory_listed_under_an_alias(tmp_path:
     del reader
     remove_superseded_tables(tmp_path)
     assert _read(tmp_path / "customer", "delta").num_rows == 300
+
+
+@pytest.mark.parametrize("converted", [False, True])
+def test_replaced_snapshot_cannot_pass_the_load_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, converted: bool
+) -> None:
+    from benchbox.core.runner import runner
+
+    _generate(_config("ssb"), tmp_path)
+    _convert("ssb", tmp_path, "delta")
+    config = _config("ssb", "delta")
+    reader = _benchmark(config, tmp_path)
+    snapshot = _manifest(tmp_path)
+    hold = runner.hold_generations
+
+    def publish(*args: Any) -> None:
+        replacement = {**snapshot, "scale_factor": 99}
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(replacement), encoding="utf-8")
+        hold(*args)
+
+    monkeypatch.setattr(runner, "hold_generations", publish)
+    with pytest.raises(RuntimeError, match="changed before loading"):
+        runner._validate_load_snapshot(reader, config, None, None, None if converted else snapshot)
+    assert not getattr(reader, "tables", None)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
+def test_windows_lease_is_shared_across_temp_directories(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+    from contextlib import ExitStack
+
+    from benchbox.utils.organized_publication import _lock_generation
+
+    other = tmp_path / "other"
+    other.mkdir()
+    script = """
+import sys
+from contextlib import ExitStack
+from pathlib import Path
+from benchbox.utils.organized_publication import _lock_generation
+with ExitStack() as locks:
+    print(_lock_generation(locks, Path(sys.argv[1]), exclusive=True))
+"""
+
+    def writer() -> str:
+        return subprocess.check_output(
+            [sys.executable, "-c", script, str(tmp_path)],
+            env=dict(os.environ, TMP=str(other), TEMP=str(other)),
+            text=True,
+        ).strip()
+
+    with ExitStack() as locks:
+        assert _lock_generation(locks, tmp_path, exclusive=False)
+        assert writer() == "False"
+    assert writer() == "True"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing")
@@ -1042,8 +1105,8 @@ def test_interrupted_iceberg_publication_never_exposes_an_empty_member(
     directory.mkdir()
     install = organized_publication._install_member
 
-    def interrupt(source: Path, target: Path) -> None:
-        install(source, target)
+    def interrupt(source: Path, target: Path, **kwargs: Any) -> None:
+        install(source, target, **kwargs)
         if target.name == "part.parquet":
             raise KeyboardInterrupt
 

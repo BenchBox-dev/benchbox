@@ -1660,12 +1660,10 @@ def _run_data_generation_phase(
         released = leases.release_converted()
     converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
     if table_format and (converted or released):
-        valid, snapshot, _ = _validate_manifest_if_present(
-            benchmark, benchmark_config, platform_name=platform_name, platform_config=platform_config
+        snapshot = _validate_load_snapshot(benchmark, benchmark_config, platform_name, platform_config)
+        _populate_tables_from_manifest(
+            benchmark, snapshot, table_format=str(table_format).lower(), acquire_leases=False
         )
-        if not valid or not snapshot:
-            raise RuntimeError("The converted dataset is missing or stale. Regenerate the data before loading it.")
-        _populate_tables_from_manifest(benchmark, snapshot, table_format=str(table_format).lower())
 
     return time.monotonic() - datagen_start, freshly_generated, manifest_reused
 
@@ -2571,6 +2569,34 @@ def evaluate_dataset_reuse(
     return ReuseDecision(True, "current manifest", presence, manifest, probe.tables, summary)
 
 
+def _validate_load_snapshot(
+    benchmark: Any,
+    config: BenchmarkConfig,
+    platform_name: str | None,
+    platform_config: Mapping[str, Any] | None,
+    snapshot: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    output_dir = benchmark.output_dir
+    owner = SimpleNamespace()
+    if isinstance(output_dir, Path):
+        selected = snapshot or read_source_manifest(output_dir)
+        hold_generations(owner, output_dir, selected, _requested_table_format(None, config.options or {}))
+        if snapshot is not None and not hasattr(owner, "_generation_leases"):
+            return snapshot
+        snapshot = selected
+    leases = getattr(owner, "_generation_leases", None)
+    valid, validated, _ = _validate_manifest_if_present(
+        benchmark, config, manifest=snapshot, platform_name=platform_name, platform_config=platform_config
+    )
+    if not valid or not validated or (leases is not None and read_source_manifest(output_dir) != snapshot):
+        if leases is not None:
+            leases.close()
+        raise RuntimeError("The dataset changed before loading. Retry with a current manifest.")
+    if leases is not None:
+        benchmark._generation_leases = leases
+    return validated
+
+
 def _ensure_data_generated(
     benchmark: Any,
     config: BenchmarkConfig,
@@ -2606,7 +2632,7 @@ def _ensure_data_generated(
     requested_format = _requested_table_format(None, options)
     if decision.valid:
         if isinstance(output_dir, Path) and decision.manifest:
-            hold_generations(benchmark, output_dir, decision.manifest, requested_format)
+            _validate_load_snapshot(benchmark, config, platform_name, platform_config, decision.manifest)
         if not populated and decision.resolved_tables:
             target = getattr(benchmark, "__dict__", {}).get("_impl", benchmark)
             target.tables = decision.resolved_tables

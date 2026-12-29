@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -49,15 +48,15 @@ def test_interrupted_partition_replacement_is_recoverable(tmp_path: Path, monkey
     note = directory / "mine.txt"
     note.write_bytes(b"keep")
     source.write_bytes(b"3|west|\n")
-    link = os.link
+    install = organized_publication._install_member
 
     def interrupt(src, dst, **kwargs):
-        link(src, dst, **kwargs)
-        if Path(dst).suffix == ".parquet":
+        install(src, dst, **kwargs)
+        if dst.suffix == ".parquet":
             raise KeyboardInterrupt
 
     with monkeypatch.context() as patch:
-        patch.setattr(os, "link", interrupt)
+        patch.setattr(organized_publication, "_install_member", interrupt)
         with pytest.raises(KeyboardInterrupt):
             converter.convert([source], "orders", schema, options)
     result = converter.convert([source], "orders", schema, options)
@@ -99,6 +98,28 @@ def test_failed_ducklake_conversion_allows_regeneration(
     assert not (tmp_path / "orders").exists()
     _generate(tmp_path, force=True)
     assert (tmp_path / MANIFEST_FILENAME).is_file()
+
+
+def test_retry_recovers_a_receipt_interrupted_before_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("deltalake")
+    schema = _generate(tmp_path)
+    _convert(tmp_path, schema, "delta")
+    folder = tmp_path / "orders"
+    receipt = folder / ".benchbox-delta.json"
+    install = organized_publication._install_member
+
+    def interrupt(src, dst, **kwargs):
+        if dst.name == receipt.name:
+            raise KeyboardInterrupt
+        install(src, dst, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(organized_publication, "_install_member", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            _convert(tmp_path, schema, "delta")
+    assert not receipt.exists() and list(folder.glob("_delta_log/*.json"))
+    _convert(tmp_path, schema, "delta")
+    assert receipt.is_file() and not list(folder.glob(".benchbox-retiring-*"))
 
 
 def test_regeneration_preserves_unlisted_file_in_legacy_folder(tmp_path: Path) -> None:

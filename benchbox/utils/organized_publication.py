@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
 import os
@@ -9,7 +8,7 @@ import shutil
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext
 from pathlib import Path, PurePosixPath
-from tempfile import TemporaryDirectory, gettempdir, mkdtemp
+from tempfile import TemporaryDirectory, mkdtemp
 from typing import Any
 from weakref import finalize
 
@@ -24,6 +23,7 @@ from benchbox.utils.datagen_manifest import (
     get_table_files,
     manifest_entry_path,
     recorded_entry_files,
+    recorded_size,
     verify_file_digests,
 )
 from benchbox.utils.part_publication import publication_lock, publish_json
@@ -186,6 +186,22 @@ def _conversion_files(
     return verified
 
 
+def _recover_receipt(record: Path) -> None:
+    if record.exists() or record.is_symlink():
+        return
+    for retired in record.parent.glob(".benchbox-retiring-*"):
+        if retired.is_symlink() or not retired.is_dir():
+            continue
+        for saved in retired.glob(f"{record.name}.*"):
+            if saved.is_symlink() or not saved.is_file() or saved.name != f"{record.name}.{file_sha256(saved)}":
+                continue
+            _install_member(saved, record)
+            saved.unlink()
+            if not any(retired.iterdir()):
+                retired.rmdir()
+            return
+
+
 @contextmanager
 def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path, set[str]]]:
     with staged_output(directory.parent.resolve()) as staging:
@@ -193,6 +209,9 @@ def converting_table(directory: Path, table_format: str) -> Iterator[tuple[Path,
         work.mkdir()
         with _publication(directory.parent), ExitStack() as locks:
             record = directory / _CONVERSION_RECORDS[table_format]
+            if directory.is_symlink():
+                raise _unowned_file_error(directory)
+            _recover_receipt(record)
             if table_format in _GENERATION_FORMATS and record.exists():
                 if not _lock_generation(locks, directory, exclusive=True):
                     raise DatagenBackendError(
@@ -290,8 +309,8 @@ def _publish_conversion(
     written.add(record.name)
 
 
-def _install_member(source: Path, target: Path) -> None:
-    os.link(source, target)
+def _install_member(source: Path, target: Path, *, directory_fd: int | None = None) -> None:
+    os.link(source, target, dst_dir_fd=directory_fd, follow_symlinks=False)
 
 
 def _remove_stale_conversion_files(
@@ -329,7 +348,11 @@ def verify_dataset_digests(manifest: dict[str, Any], output_dir: Path) -> None:
             verified = _conversion_files(directory, table_format)
         except DatagenBackendError:
             verified = {}
-        if not verified or members - {_CONVERSION_RECORDS[table_format]} - verified.keys():
+        if (
+            not verified
+            or members - {_CONVERSION_RECORDS[table_format]} - verified.keys()
+            or (table_format in _GENERATION_FORMATS and recorded_size(directory, entry) != entry["size_bytes"])
+        ):
             raise ValueError(f"Files changed since generation: ['{entry['path']}']")
     if entries or not converted:
         verify_file_digests({"tables": {"dataset": entries}}, output_dir)
@@ -614,29 +637,38 @@ def _lock_generation(locks: ExitStack, folder: Path, *, exclusive: bool) -> bool
         from _winapi import CloseHandle, CreateFile
 
         info = folder.stat()
-        key = hashlib.sha256(f"{info.st_dev}:{info.st_ino}".encode()).hexdigest()
-        lease = Path(gettempdir()) / f"benchbox-generation-{key}.lock"
-        generic_read = 0x80000000
-        share_read = 1
+        list_directory = 1
+        delete_access = 0x10000
+        share_read_write = 3
         share_delete = 4
-        open_always = 4
+        create_new = 1
+        open_existing = 3
+        backup_semantics = 0x02000000
         delete_on_close = 0x04000000
-        try:
-            handle = CreateFile(
-                str(lease),
-                generic_read,
-                share_delete if exclusive else share_read | share_delete,
-                0,
-                open_always,
-                delete_on_close,
-                0,
-            )
-        except OSError as exc:
-            if exc.winerror not in {5, 32}:
-                raise
-            return False
-        locks.callback(CloseHandle, handle)
-        return folder.exists() and os.path.samestat(info, folder.stat())
+        with ExitStack() as acquired:
+            try:
+                if exclusive:
+                    guard = folder.with_name(f".benchbox-writer-{info.st_ino}.lock")
+                    writer = CreateFile(str(guard), delete_access, 0, 0, create_new, delete_on_close, 0)
+                    acquired.callback(CloseHandle, writer)
+                handle = CreateFile(
+                    str(folder),
+                    delete_access if exclusive else list_directory,
+                    share_read_write | share_delete if exclusive else share_read_write,
+                    0,
+                    open_existing,
+                    backup_semantics,
+                    0,
+                )
+            except OSError as exc:
+                if exc.winerror not in {5, 32, 80, 183}:
+                    raise
+                return False
+            acquired.callback(CloseHandle, handle)
+            if not folder.exists() or not os.path.samestat(info, folder.stat()):
+                return False
+            locks.enter_context(acquired.pop_all())
+            return True
 
     import fcntl
 
@@ -1012,7 +1044,12 @@ def _retire_members(
             raise _unowned_file_error(directory / name)
     quarantine = Path(mkdtemp(prefix=".benchbox-retiring-", dir=directory))
     try:
-        if not _remove_inventory(directory, stamps, quarantine / "member", before_unlink, replacement):
+        discard = quarantine / "member"
+        if replacement is not None:
+            name = next(iter(stamps))
+            if name in _CONVERSION_RECORDS.values():
+                discard = quarantine / f"{name}.{file_sha256(directory / name)}"
+        if not _remove_inventory(directory, stamps, discard, before_unlink, replacement):
             raise _unowned_file_error(directory)
     finally:
         if not any(quarantine.iterdir()):
@@ -1059,7 +1096,7 @@ def _remove_inventory(
                 if not discard.is_file() or discard.is_symlink() or _stamp(discard)[:4] != tuple(stamp[:4]):
                     raise _unowned_file_error(member)
                 if replacement is not None:
-                    os.link(replacement, source, dst_dir_fd=fd, follow_symlinks=False)
+                    _install_member(replacement, Path(source), directory_fd=fd)
             except (DatagenBackendError, OSError):
                 try:
                     os.link(discard, source, dst_dir_fd=fd, follow_symlinks=False)
