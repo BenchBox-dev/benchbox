@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -13,6 +15,10 @@ from benchbox.core.results.query_plan_models import (
 )
 
 logger = logging.getLogger(__name__)
+
+_LABELLED_RE = re.compile(r"(\w+):\s+(.*)", re.DOTALL)
+_DIRECTED_KEY_RE = re.compile(r".+\s(?:ASC|DESC)(?:\s+NULLS\s+(?:FIRST|LAST))?", re.DOTALL | re.IGNORECASE)
+_WINDOW_RE = re.compile(r"\bOVER\s*\(", re.IGNORECASE)
 
 
 class SnowflakeQueryPlanParser(QueryPlanParser):
@@ -150,6 +156,14 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = self._classify_join_type(operation)
             kwargs["join_conditions"] = expressions
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            kwargs.update(self._aggregate_fields(expressions))
+        elif logical_type == LogicalOperatorType.SORT:
+            kwargs.update(self._order_fields(expressions, sorted_output=True, limited="limit" in operation.lower()))
+        elif logical_type == LogicalOperatorType.LIMIT:
+            kwargs.update(self._order_fields(expressions, sorted_output=False, limited=True))
+        elif logical_type == LogicalOperatorType.WINDOW:
+            kwargs["projection_expressions"] = self._window_expressions(expressions)
         if logical_type in (LogicalOperatorType.SCAN, LogicalOperatorType.PROJECT):
             kwargs["projection_expressions"] = expressions
         elif logical_type == LogicalOperatorType.FILTER:
@@ -212,3 +226,53 @@ class SnowflakeQueryPlanParser(QueryPlanParser):
         if isinstance(expressions, str) and expressions.strip():
             return [expressions.strip()]
         return None
+
+    @staticmethod
+    def _items(expressions: list[str] | None) -> list[str]:
+        return [item for expression in expressions or [] for item in split_top_level(expression)]
+
+    @classmethod
+    def _aggregate_fields(cls, expressions: list[str] | None) -> dict[str, list[str]]:
+        names = {"aggExprs": "aggregation_functions", "groupKeys": "group_by_keys", "groupBy": "group_by_keys"}
+        fields: dict[str, list[str]] = {}
+        for item in cls._items(expressions):
+            match = _LABELLED_RE.fullmatch(item)
+            if not match and re.match(r"[\w.]+\s*\(", item):
+                fields.setdefault("aggregation_functions", []).append(item)
+                continue
+            if not match or match[1] not in names or names[match[1]] in fields:
+                raise ValueError("Unrecognized Snowflake aggregate expressions")
+            fields[names[match[1]]] = split_top_level(bracketed(match[2]))
+        if not any(fields.values()):
+            raise ValueError("Snowflake aggregate has no expressions")
+        return fields
+
+    @classmethod
+    def _order_fields(cls, expressions: list[str] | None, *, sorted_output: bool, limited: bool) -> dict[str, Any]:
+        counts = {"rowCount": "limit_count", "offset": "offset_count"}
+        fields: dict[str, Any] = {}
+        keys: list[str] = []
+        for item in cls._items(expressions):
+            match = _LABELLED_RE.fullmatch(item)
+            if not match and sorted_output and _DIRECTED_KEY_RE.fullmatch(item):
+                keys.append(item)
+            elif match and sorted_output and match[1] == "sortKey":
+                keys.extend(split_top_level(bracketed(match[2])))
+            elif match and limited and match[1] in counts and counts[match[1]] not in fields and match[2].isdecimal():
+                fields[counts[match[1]]] = int(match[2])
+            else:
+                raise ValueError("Unrecognized Snowflake sort or limit expressions")
+        if sorted_output and (not keys or not all(_DIRECTED_KEY_RE.fullmatch(key) for key in keys)):
+            raise ValueError("Snowflake sort expressions are incomplete")
+        if limited and "limit_count" not in fields:
+            raise ValueError("Snowflake sort or limit expressions are incomplete")
+        if keys:
+            fields["sort_keys"] = [sort_key(key) for key in keys]
+        return fields
+
+    @classmethod
+    def _window_expressions(cls, expressions: list[str] | None) -> list[str]:
+        items = cls._items(expressions)
+        if not items or not all(_WINDOW_RE.search(item) for item in items):
+            raise ValueError("Unrecognized Snowflake window expressions")
+        return items

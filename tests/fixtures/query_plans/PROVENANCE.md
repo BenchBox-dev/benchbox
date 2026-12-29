@@ -66,6 +66,9 @@ The Velox formatted-plan test uses the prefixes and scan form in
 Neither is a live BenchBox capture. The Azure Synapse, BigQuery, Fabric
 Warehouse, Firebolt, MotherDuck, Snowflake and Velox sample files have
 no attributable live capture; treat them as illustrative only.
+Snowflake expression cases, including `sortKey`, `rowCount` and `offset`,
+are constructed parser tests, not confirmation of the warehouse wire format.
+The same applies to isolated BigQuery LIMIT and OFFSET mutations.
 
 Local Spark and DuckLake probes and the private LakeSail and Photon replays
 are described in [the recorded-plan corrections](https://github.com/BenchBox-dev/BenchBox/pull/5520).

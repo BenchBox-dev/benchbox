@@ -309,10 +309,20 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                     fields.setdefault("aggregation_functions", []).append(line)
         elif kind in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT):
             for line in lines:
-                if match := re.fullmatch(r"LIMIT\s+(\d+)", line):
-                    fields["limit_count"] = int(match[1])
+                pattern = (
+                    r"(?:(LIMIT|OFFSET)\s+)?(\d+)" if kind == LogicalOperatorType.LIMIT else r"(LIMIT|OFFSET)\s+(\d+)"
+                )
+                if match := re.fullmatch(pattern, line):
+                    field = "offset_count" if match[1] == "OFFSET" else "limit_count"
+                    if field in fields:
+                        raise ValueError("BigQuery step repeats a row count")
+                    fields[field] = int(match[2])
                 elif kind == LogicalOperatorType.SORT:
                     fields.setdefault("sort_keys", []).append(sort_key(line))
+                else:
+                    raise ValueError("Unrecognized BigQuery LIMIT step")
+            if kind == LogicalOperatorType.LIMIT and "limit_count" not in fields:
+                raise ValueError("BigQuery LIMIT step has no row count")
         elif kind == LogicalOperatorType.FILTER and lines:
             fields["filter_expressions"] = lines
         elif kind in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and lines:

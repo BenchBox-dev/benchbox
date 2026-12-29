@@ -92,6 +92,75 @@ class TestSnowflakeParserOperatorMapping:
         assert joins and joins[0].join_type == JoinType.LEFT
 
 
+def _single_node(operation: str, expressions: list[str]) -> str:
+    return json.dumps(
+        {
+            "Operations": [
+                [
+                    {"id": 0, "operation": operation, "expressions": expressions},
+                    {"id": 1, "operation": "TableScan", "parentOperators": [0], "objects": ["DB.T"]},
+                ]
+            ]
+        }
+    )
+
+
+class TestSnowflakeParserOperatorExpressions:
+    @pytest.mark.parametrize(
+        ("operation", "expressions", "changes"),
+        [
+            (
+                "Aggregate",
+                ["aggExprs: [SUM(T.A), COUNT(T.B)]", "groupKeys: [T.K, T.L]"],
+                [("SUM", "AVG"), ("T.B", "T.C"), ("T.K, T.L", "T.L, T.K")],
+            ),
+            ("Aggregate", ["SUM(T.A) AS VALUE", "groupBy: T.K"], [("SUM", "AVG"), ("T.K", "T.L")]),
+            ("Sort", ["T.A ASC NULLS LAST", "T.B DESC NULLS FIRST"], [("ASC", "DESC"), ("NULLS LAST", "NULLS FIRST")]),
+            (
+                "SortWithLimit",
+                ["sortKey: [T.A ASC NULLS LAST, T.B DESC]", "rowCount: 10", "offset: 5"],
+                [
+                    ("T.A ASC NULLS LAST, T.B DESC", "T.B DESC, T.A ASC NULLS LAST"),
+                    ("10", "11"),
+                    ("offset: 5", "offset: 6"),
+                ],
+            ),
+            ("Limit", ["rowCount: 10"], [("10", "11")]),
+            (
+                "WindowFunction",
+                ["SUM(T.A) OVER (PARTITION BY T.K ORDER BY T.B ASC NULLS LAST)"],
+                [("SUM", "AVG"), ("T.K", "T.L"), ("ASC", "DESC")],
+            ),
+        ],
+    )
+    def test_each_printed_change_alters_the_fingerprint(self, parser, operation, expressions, changes):
+        payload = _single_node(operation, expressions)
+        first = parser.parse_explain_output("q", payload).plan_fingerprint
+        assert parser.parse_explain_output("q", payload).plan_fingerprint == first
+        for old, new in changes:
+            changed = parser.parse_explain_output("q", payload.replace(old, new, 1))
+            assert changed.plan_fingerprint != first, (old, new)
+
+    @pytest.mark.parametrize(
+        ("operation", "expressions"),
+        [
+            ("Aggregate", []),
+            ("Aggregate", ["T.A"]),
+            ("Sort", ["sortKey: [T.A]"]),
+            ("Aggregate", ["aggExprs: [SUM(T.A)]", "unknown: [T.K]"]),
+            ("Sort", []),
+            ("Sort", ["T.A"]),
+            ("SortWithLimit", ["T.A ASC"]),
+            ("SortWithLimit", ["rowCount: 10"]),
+            ("Limit", []),
+            ("Limit", ["10 rows"]),
+            ("WindowFunction", ["T.A"]),
+        ],
+    )
+    def test_insufficient_expressions_are_refused(self, parser, operation, expressions):
+        assert parser.parse_explain_output("q", _single_node(operation, expressions)) is None
+
+
 class TestSnowflakeParserMultipleRoots:
     def test_main_subtree_kept_when_multiple_parentless_nodes(self, parser):
 
@@ -100,7 +169,12 @@ class TestSnowflakeParserMultipleRoots:
                 "Operations": [
                     [
                         {"id": 0, "operation": "Result"},
-                        {"id": 1, "operation": "Aggregate", "parentOperators": [0]},
+                        {
+                            "id": 1,
+                            "operation": "Aggregate",
+                            "parentOperators": [0],
+                            "expressions": ["aggExprs: [COUNT(*)]"],
+                        },
                         {"id": 2, "operation": "TableScan", "parentOperators": [1], "objects": ["DB.T"]},
                         {"id": 9, "operation": "WithReference"},
                     ]

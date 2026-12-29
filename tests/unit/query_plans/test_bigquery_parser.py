@@ -112,6 +112,35 @@ class TestBigQueryParserMultipleRoots:
         assert dag.logical_root.operator_type == LogicalOperatorType.PROJECT
 
 
+def _limit_stage(substeps: list[str]) -> str:
+    return json.dumps(
+        [
+            {
+                "name": "S00: Limit",
+                "id": "0",
+                "steps": [{"kind": "READ", "substeps": ["FROM t"]}, {"kind": "LIMIT", "substeps": substeps}],
+            }
+        ]
+    )
+
+
+class TestBigQueryParserLimitSteps:
+    def test_count_and_offset_are_kept(self, parser):
+        root = parser.parse_explain_output("q", _limit_stage(["10"])).logical_root
+        assert root.limit_count == 10
+        base = parser.parse_explain_output("q", _limit_stage(["LIMIT 10", "OFFSET 5"]))
+        assert (base.logical_root.limit_count, base.logical_root.offset_count) == (10, 5)
+        for substeps in (["LIMIT 11", "OFFSET 5"], ["LIMIT 10", "OFFSET 6"], ["LIMIT 10"]):
+            changed = parser.parse_explain_output("q", _limit_stage(substeps))
+            assert changed.plan_fingerprint != base.plan_fingerprint
+
+    @pytest.mark.parametrize(
+        "substeps", [[], ["$1"], ["LIMIT @n"], ["LIMIT 10", "WITH TIES"], ["10", "11"], ["OFFSET 5"]]
+    )
+    def test_insufficient_step_text_is_refused(self, parser, substeps):
+        assert parser.parse_explain_output("q", _limit_stage(substeps)) is None
+
+
 class TestBigQueryParserErrorHandling:
     def test_empty_returns_none(self, parser):
         assert parser.parse_explain_output("q", "") is None
