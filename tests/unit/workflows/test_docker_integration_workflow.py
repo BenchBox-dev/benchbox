@@ -132,6 +132,7 @@ def test_ci_mirror_refs_match_compose_default_digests(service: str, compose_path
 
 
 PLAN_CAPTURE_CLASSES = {
+    "chdb": "TestLiveChdbQueryPlanCapture",
     "clickhouse": "TestLiveClickHouseQueryPlanCapture",
     "trino": "TestLiveTrinoQueryPlanCapture",
     "presto": "TestLivePrestoQueryPlanCapture",
@@ -139,9 +140,8 @@ PLAN_CAPTURE_CLASSES = {
 
 
 def _plan_capture_step(workflow: dict[str, Any], service: str) -> dict[str, Any]:
-    return next(
-        step for step in workflow["jobs"][service]["steps"] if PLAN_CAPTURE_CLASSES[service] in str(step.get("run", ""))
-    )
+    job = workflow["jobs"]["clickhouse" if service == "chdb" else service]
+    return next(step for step in job["steps"] if PLAN_CAPTURE_CLASSES[service] in str(step.get("run", "")))
 
 
 @pytest.mark.parametrize("service", ["trino", "presto"])
@@ -166,6 +166,9 @@ def test_clickhouse_job_runs_live_plan_capture_tests() -> None:
     assert plan_step["env"]["CLICKHOUSE_HOST"] == "localhost"
     assert plan_step["env"]["CLICKHOUSE_PORT"] == "9000"
     assert plan_step["env"]["CLICKHOUSE_PASSWORD"] == "benchbox"
+    embedded = _plan_capture_step(workflow, "chdb")
+    assert embedded["env"]["CHDB_LIVE"] == "1"
+    assert "-n 0" in embedded["run"]
 
 
 @pytest.mark.parametrize("service", sorted(PLAN_CAPTURE_CLASSES))
@@ -374,6 +377,7 @@ dependencies = ["duckdb>=1"]
 dev = [
     "adbc-driver-gizmosql>=2.0.13,<3",
     "adbc-driver-hardcharger>=2.7.2,<3",
+    "chdb>=4.5.0",
     "gizmosql==1.39.0",
     "hardcharger==2.15.1",
     "pytest>=8",
@@ -476,6 +480,8 @@ def _running(outputs: dict[str, str]) -> set[str]:
             {"tests/integration/platforms/open_table_parity.py": "x\n"},
             {"clickhouse", "trino", "presto", "singlestore", "firebolt", "cedardb"},
         ),
+        ({"pyproject.toml": PYPROJECT.replace("chdb>=4.5.0", "chdb>=4.6.0")}, {"clickhouse"}),
+        ({"uv.lock": LOCK.replace('name = "pytest"', 'name = "chdb"')}, {"clickhouse"}),
         ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
         (
             {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},
