@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Each listed query is reproduced on ClickHouse Server and chDB before the change, with result types and values recorded; a query that is already exact is removed from the list with evidence.",
+    "The listed queries return Decimal amounts that match a high-precision reference to the cent, including negative amounts and a total large enough to expose Float64 rounding. The tests fail before the change.",
+    "Generated SQL is unchanged for every other query and platform, or each difference is listed and approved.",
+    "The fork release is adopted through the delivery App, and the workaround entry and 0.6.1 exception text no longer list the fixed queries."
+  ],
+  "description": "## Problem\nClickHouse reads a fractional literal such as 0.2 as Float64, so a DECIMAL amount multiplied by it is calculated in floating point. The exact-money rule forbids this. BenchBox 0.6.1 ships with it as a named exception.\n\nAffected queries, from the workaround entry in BenchBox #5506: TPC-H, TPC-H Skew and Data Vault Q11 and Q14; TPC-Havoc 11 and 14 variants; TPC-DS and TPC-DS OBT Q58; Read Primitives list_transform. The four Write Primitives price updates are not affected.\n\nMeasured on chDB at scale factor 1 only: no TPC-H row or amount changed, and the largest effect was the last printed digit of Q14. ClickHouse Server and Cloud were not measured.\n\n## Expected outcome\nThese queries multiply money as Decimal on ClickHouse, through a named benchbox-sqlglot rewrite, and the exception is removed.\n\n## Source\nDecision 4 on exact-money-everywhere-20261227 (owner, 2026-12-28): ship 0.6.1 without the rewrite and fix the listed queries in a later release. This is separate from division inside totals (exact-division-clickhouse-cedardb-20261228), which fork 30.41.0.11 addressed for Q4 and Q66.\n\n## Decision gates\n- Start after 0.6.1 is released.\n- The owner approves the fork release and any change to published query results.\n- Change only literals beside decimal amounts. Do not cast every literal.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5506"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T13:32:56Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "34d1b52f8cb249b59df3e1bd31125a22",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    }
+  ]
+}

@@ -32506,6 +32506,15 @@
       "status": "done",
       "title": "Fix ClickHouse adapter to capture error messages in query results"
     },
+    "clickhouse-fractional-literal-money-20261229": {
+      "claim": null,
+      "needs": [
+        "exact-money-everywhere-20261227"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep money exact when ClickHouse multiplies it by a fractional literal"
+    },
     "clickhouse-h2odb-percentile-override": {
       "claim": null,
       "needs": [],
