@@ -171,15 +171,53 @@ def test_scoped_clear_cannot_remove_legacy_evidence_without_table_names(manager,
     ).fetchall() == [("price",)]
 
 
-def test_scope_free_snapshot_without_columns_cannot_certify_replaced_tables(manager, connection):
+@pytest.mark.parametrize("with_columns", [False, True])
+def test_scope_free_snapshot_cannot_certify_replaced_tables(manager, connection, with_columns):
     connection.set_authorizer(None)
-    manager.platform_adapter.benchmark_instance = None
-    settings = UnifiedTuningConfiguration()
+    adapter = manager.platform_adapter
+    sales = _sorted_settings("sales", "id")
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert manager.save_unified_tunings(sales)
+    adapter.benchmark_instance = None
+    settings = _sorted_settings("orders", "price") if with_columns else UnifiedTuningConfiguration()
     assert manager.save_unified_tunings(settings)
     for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"sales"}):
         connection.execute(sql)
     assert not manager.validate_unified_tunings(settings).is_valid
     assert manager.has_tuned_run_marker()
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert manager.validate_unified_tunings(sales).is_valid
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}})
+    assert not manager.validate_unified_tunings(settings).is_valid
+    assert manager.save_unified_tunings(settings)
+    assert manager.validate_unified_tunings(settings).is_valid
+
+
+@pytest.mark.parametrize("operation", ["loss", "reset", "clear"])
+def test_shared_snapshot_distinguishes_lost_tables_from_retired_tables(manager, connection, operation):
+    connection.set_authorizer(None)
+    adapter = manager.platform_adapter
+    orders = adapter.benchmark_instance
+    previous = UnifiedTuningConfiguration()
+    assert manager.save_unified_tunings(previous)
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
+    current = _sorted_settings("sales", "id")
+    assert manager.save_unified_tunings(current)
+    adapter.benchmark_instance = orders
+    if operation == "loss":
+        connection.execute(
+            "DELETE FROM benchbox_tuning_metadata WHERE tuning_type = 'tuned_table' "
+            "AND column_order = 2 AND column_name = 'orders'"
+        )
+    elif operation == "reset":
+        for sql in manager.forget_tunings_statements("benchbox_tuning_metadata", {"orders"}, {"sales"}):
+            connection.execute(sql)
+    else:
+        assert manager.clear_tunings()
+    assert not manager.validate_unified_tunings(previous).is_valid
+    assert not manager.validate_tunings(manager._as_benchmark_tunings(previous)).is_valid
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"sales": {}})
+    assert manager.validate_unified_tunings(current).is_valid is (operation != "loss")
 
 
 @pytest.mark.parametrize("operation", ["clear", "reset"])
