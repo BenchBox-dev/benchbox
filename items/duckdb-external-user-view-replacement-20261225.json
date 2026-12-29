@@ -4,6 +4,7 @@
     "Tests on real DuckDB files cover a user view, a BenchBox view from the same folder and one from another folder.",
     "MotherDuck and Hardcharger each have a test for the user-view case."
   ],
+  "closing_note": "Delivered by PR 5424 (012d339c7427387e6dc69670f82c816800784bb9). Following the owner's decision to refuse, external mode replaces a view only if it reads data files the way BenchBox writes them, or the database has the BenchBox marker and the view is a plain file read. Otherwise the run stops and names the view. tests/unit/platforms/test_duckdb_external_view_ownership.py covers DuckDB, MotherDuck and Hardcharger. Some databases made by older versions need --force datagen once. Not checked against a live MotherDuck or Hardcharger service.",
   "context": "Found by reading code during the external table audit; not reproduced.",
   "decisions": [
     {
@@ -81,6 +82,15 @@
       "generation": "5f0e1b3142664f709af2e08157e93f6a",
       "op": "take",
       "op_id": "fcf96b1308be41eeab7b501a398a104d",
+      "session_id": "530143375e664a0e9991575826c51bd9"
+    },
+    {
+      "actor": "external-tables-completion",
+      "at": "2026-12-29T13:55:26Z",
+      "client": "omp-coding-agent",
+      "generation": "5f0e1b3142664f709af2e08157e93f6a",
+      "op": "finish",
+      "op_id": "9d8f6a6531594c9baeed161d6f51835a",
       "session_id": "530143375e664a0e9991575826c51bd9"
     }
   ]
