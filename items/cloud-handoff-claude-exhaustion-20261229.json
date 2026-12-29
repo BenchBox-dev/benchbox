@@ -8,7 +8,7 @@
     "Use supported, bounded read-only account evidence and explicit provider refusal. State exhausted versus unknown honestly. Stop before push/launch on confirmed exhaustion and explain the reset when available.",
     "When a session is known pending preserve its link and receipt, avoid duplicate dispatch, do not treat silence or quota as a failed session. Allow a valid final report to win. Verify stale, missing, malformed, reset and mixed-window paths and prevent raw output leaks."
   ],
-  "context": "ad901c8c3e7909d666f6e98898a12eee68362e99. Verified matching account shared 7d status exhausted. make cloud-handoff ACTION=wait SHA=dfb22c968611dcda7481181695ad13269278631c TIMEOUT=1 exited via stalled status 3 with 2026-12-29 07:00 UTC reset and original session URL. Receipt d0a39e61e0ff1a0506b5393b834301285e41049f unchanged. No retry. 111 tests and Ruff, ty, comment and docs checks passed.\n\nLocal make pr-preflight stopped at admission 76 after seven samples at pressure 2, before changed-file suite. Keep commit; use normal bounded admission. No new cloud attempt.\n\nRebased to fdfe960a5bea. 111 focused tests passed. After the usage reset the detector no longer reports exhaustion for the account. No pull request yet.",
+  "context": "ad901c8c3e7909d666f6e98898a12eee68362e99. Verified matching account shared 7d status exhausted. make cloud-handoff ACTION=wait SHA=dfb22c968611dcda7481181695ad13269278631c TIMEOUT=1 exited via stalled status 3 with 2026-12-29 07:00 UTC reset and original session URL. Receipt d0a39e61e0ff1a0506b5393b834301285e41049f unchanged. No retry. 111 tests and Ruff, ty, comment and docs checks passed.\n\nLocal make pr-preflight stopped at admission 76 after seven samples at pressure 2, before changed-file suite. Keep commit; use normal bounded admission. No new cloud attempt.\n\nRebased to fdfe960a5bea. 111 focused tests passed. After the usage reset the detector no longer reports exhaustion for the account. No pull request yet.\n\nCurrent head b9e82793b3ef on fix/cloud-handoff-usage-exhaustion; 111 tests passed after the rebase. Cloud preflight started.",
   "description": "Owner priority: cloud-handoff should detect exhausted usage instead of waiting 90 minutes after a launch returns a session link without a final report. Preserve Claude-only default; do not resubmit, switch providers, inspect secrets, use private endpoints or spend tokens to probe. Coordinate with #5521 and the existing usage-routing item.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5521"
@@ -62,6 +62,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a6774f0f5a324369a4c1a39ea39ca4ef",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-29T21:11:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4b3d8cc2481d494abaa67f13d1ca81e1",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
