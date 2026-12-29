@@ -53965,6 +53965,13 @@
       "status": "done",
       "title": "Plan reviews must reconcile recorded decisions, not only code claims"
     },
+    "plan-scan-projections-not-compared-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Compare the columns and calculations printed on DataFusion and Spark scans"
+    },
     "plan-shared-parser-engine-identity-20261228": {
       "claim": null,
       "needs": [
