@@ -6,7 +6,7 @@
     "With the PyPI wheel, TPC-DI at scale factor 3 with parts above 1 matches unsplit output in ordered bytes, schemas, counts and loaded rows for all six split files. This also repeats the SF3 comparison that was not rerun after the last #5550 discovery changes.",
     "The adoption pull request is merged with required CI, hosted review and a changelog fragment naming the required generator version."
   ],
-  "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.",
+  "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.\n\n2026-12-29: release prepared as draft benchbox-datagen #127, release/0.5.1 at 810ee8546f. It changes only the version, lockfile and licence notice; #125 is the only change since v0.5.0. Lockfile, licence and output-contract checks passed locally; wheel CI pending. Nothing is published. Next: CI and review, then ask the owner to approve the v0.5.1 tag. After publication: record its manifests, dispatch datagen-contract.yml, add scale evidence, then adopt it here.",
   "decisions": [
     {
       "actor": "native061-recovery-01a2b34b",
@@ -39,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e0e7fd81d6df4abb84db229c043a10f6",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T16:20:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "605b074aa90c4ec9b3a6b2baac45687f",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
