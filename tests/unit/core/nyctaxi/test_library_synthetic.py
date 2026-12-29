@@ -651,6 +651,25 @@ def test_pending_remote_replacement_does_not_trust_equal_receipt_or_manifest_dig
     assert path.read_bytes() == previous
 
 
+@pytest.mark.parametrize("missing_change_time", [False, True])
+def test_pending_remote_replacement_refuses_recycled_previous_inode(tmp_path, tlc_serves, missing_change_time):
+    downloader = nyctaxi_downloader.GreenTaxiDataDownloader(scale_factor=0.01, output_dir=tmp_path, months=[1])
+    path = downloader.download()
+    digest = downloader.output_digest(path)
+    assert digest is not None
+    staged = tmp_path / "incoming.csv"
+    staged.write_bytes(path.read_bytes())
+    pending = downloader.record_pending_download(path, staged, digest, digest)
+    assert downloader.verified_output_digest(path, {}) == digest
+
+    if missing_change_time:
+        pending["previous_identity"] = pending["previous_identity"][:4]
+    else:
+        pending["previous_identity"][-1] -= 1
+    downloader._pending_download_path(path).write_text(json.dumps(pending), encoding="utf-8")
+    assert downloader.verified_output_digest(path, {}) is None
+
+
 def test_fallback_recovers_if_interrupted_after_clearing_incoming_receipt(tmp_path, monkeypatch, tlc_serves):
     options = {"scale_factor": 0.01, "output_dir": tmp_path}
     NYCTaxiBenchmark(**options).generate_data()
