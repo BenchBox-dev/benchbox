@@ -7,7 +7,6 @@
     "An empty table is not proof: a user's empty table survives setup, load_data, reset and teardown (tests on DuckDB; teardown drops it before the fix).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "blocked_reason": "The required selective commit API refuses an active merge. Owner action is needed to complete the merge commit before publication.",
   "context": "Decision gate: if a call cannot tell who made a table, it must stop, not replace. If protecting case 1 needs a new public option, ask the owner first. Guardrails: reuse the marker and created_table_names from the server database fix; add no second ownership rule; do not change published results. Reviewer scripts were in /tmp and may be gone.\n\n2026-12-27, approved approach. Primitives: use their staging manifest as proof of ownership and create it before the first staging table, so an interrupted setup still rebuilds; without proof, stop unless setup(force=True) is used. TPC-Havoc PostgreSQL check: use its own schema, and prove that two runs in a row leave a user orders table intact. Adapters: guard only the branch that drops an existing table. The qualification clean-up fault is handled by the release session.\n\nCloud preflight b2859fb092 exposed 62 failures. Combined correction 5c43b5c73384 protects explicit DROP/TRUNCATE even when catalog listings omit existing relations, models actual database state in direct load callers, checks all Fabric targets first, and restores rollback-safe staging reuse. Combined 1,608 scoped tests passed. Hosted preflight submitted.\n\nDirect-load preflight found three ledger fixtures missing the new schema selection method. Applied 263124771b after verifying Spark (eager and lazy) and BigQuery use their actual schema filter. 66 ledger cases passed, lint and comment policy passed. Full mandatory preflight queued again.\nBoth conflicts with e03d26d4c9 resolved on disk. 496 focused tests passed, as did Ruff, formatting, typecheck and comment policy. The commit helper rejected an active merge, leaving its index intact.",
   "decisions": [
     {
@@ -190,6 +189,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "230fa3ef04f1459f8f31e87f93c01fc6",
+      "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-29T04:24:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4c107af4311a40968026451b2bde255b",
       "session_id": "54242fcbe9c64422b44a6f91bebb6a92"
     }
   ]

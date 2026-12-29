@@ -40175,7 +40175,7 @@
       "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "blocked",
+      "status": "open",
       "title": "Protect a user's tables in direct create_schema and load_data calls"
     },
     "direct-loads-add-rows-to-user-tables-20261228": {
