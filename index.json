@@ -50147,10 +50147,15 @@
       "title": "Make the Doris and SingleStore UAT stacks start under mocker, not only fail loudly"
     },
     "mocker-upgrade-retire-local-workarounds-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T13:20:55Z",
+        "generation": "d7369da4fb5d4b129455b95ec36f5e5d",
+        "renewals": 0,
+        "worker": "reconcile-9898cf5d55cb43d78639373f8f0c366e"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Upgrade mocker from 0.7.2 and retire the workarounds that newer versions make unnecessary"
     },
     "modin-cudf-and-dask-adapter-integration-into-cross-platform": {

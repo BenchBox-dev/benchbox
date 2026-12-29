@@ -140,6 +140,15 @@
       "op": "decide",
       "op_id": "5316a7bdb44b40bb99e9aef58e078025",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T13:20:55Z",
+      "client": "reconcile",
+      "generation": "d7369da4fb5d4b129455b95ec36f5e5d",
+      "op": "take",
+      "op_id": "7c6795fcedb74bb6a662ec7ae33a0ae4",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
     }
   ]
 }
