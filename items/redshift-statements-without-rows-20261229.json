@@ -5,7 +5,7 @@
     "setup() of Transaction Primitives and Write Primitives completes through the Redshift adapter in a test.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Overlaps benchbox/platforms/redshift.py with #5564, the direct-load row-protection branch, #5413 and #5414. Start from develop after #5564 merges. A live cluster check needs the owner to approve cloud spend.",
+  "context": "Overlaps benchbox/platforms/redshift.py with #5564, the direct-load row-protection branch, #5413 and #5414. Start from develop after #5564 merges. A live cluster check needs the owner to approve cloud spend.\n\n2026-12-29: in progress on fix/redshift-statements-without-rows by load-safety-20261229, whose one claim is on the add-rows item. Fix and tests are committed; no live cluster was used.",
   "description": "RedshiftAdapter.execute_query calls cursor.fetchall() after every statement. CREATE TABLE and INSERT return no result set, so the driver raises and the statement is reported as FAILED although it ran. Transaction Primitives and Write Primitives setup() therefore stops at its first CREATE TABLE on Redshift. The fault predates #5564. Shown with the real redshift_connector cursor code, not on a live cluster.",
   "sessions": [
     {
@@ -15,6 +15,14 @@
       "op": "create",
       "op_id": "d0065664fac642848b2f7bff16666d81",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-29T22:09:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "581c987de81a4a89854caa87e3ade2a4",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
