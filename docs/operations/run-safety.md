@@ -80,7 +80,8 @@ What the check looks for:
 | DuckLake | Tables and views in every schema, and files in the data folder that the catalog does not list. A cloud data folder is never cleared. | Macros |
 | ClickHouse Local directory | Tables and views in every database, and files BenchBox or chDB did not create at the top of the directory | Functions; files inside the chDB folders |
 | DataFusion and Polars working directory | Everything in the directory. Only this benchmark's Parquet tables are accepted. | |
-| PostgreSQL family, Redshift, Synapse | Tables and views in every schema | Functions, sequences, types |
+| PostgreSQL and its extensions | Tables, views, standalone sequences, functions and procedures in user schemas, excluding objects installed by extensions | Custom types and aggregates |
+| CedarDB, Redshift, Synapse | Tables and views in every schema | Functions, sequences, types |
 | BigQuery dataset | Tables and views | Routines, models |
 | Trino, Presto, StarRocks and other servers | Tables and views in the target database or schema | Functions and other objects |
 
