@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 before, after = (json.loads(Path(path).read_text(encoding="utf-8")) for path in sys.argv[1:3])
+assert any(state == "match" for rows in before.values() for state in rows.values()), "the baseline matched nothing"
 worse, better, both = [], [], []
 for name in after:
     for query_id, state in after[name].items():

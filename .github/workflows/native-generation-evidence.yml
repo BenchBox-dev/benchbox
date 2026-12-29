@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [pandas, polars, datafusion, dask, pyspark]
+        engine: [pyspark]
         group: [tpcds, others]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09

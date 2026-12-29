@@ -32,6 +32,16 @@ class TooSlow(BaseException):
     pass
 
 
+class SparkResult:
+    def __init__(self, table):
+        self.native = table
+
+
+plain_rows = g.materialize_rows
+if engine == "pyspark":
+    g.materialize_rows = lambda result: plain_rows(SparkResult(getattr(result, "native", result).toArrow()))
+
+
 def expire(*_):
     raise TooSlow
 
