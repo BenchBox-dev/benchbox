@@ -7,6 +7,14 @@
     "Verify any audit modifications against the matching proof family and executed receipt; preserve the disclosure obligation on the final engine item. Record the supporting artifact IDs and comparator exit status.",
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
   ],
+  "acceptance_met": [
+    "Identify the admitted revision, actual engine version, merged PR, review and CI. Confirm the Spark SQL path rather than DataFrame mode or an engine alias.",
+    "Hosted SF0.01 cell on the merged head: the engine's own audit is 258 of 258 and the 20-table comparison with DuckDB exits 0 with 0 unaccepted differences.",
+    "Reader tests for this engine's publish method pass with at least 20 overlapping reads: each step is seen whole, no table is ever missing, no orphan rows, and prior data is intact after a mid-batch failure (clauses 4.3.5.2, 4.3.5.8).",
+    "Hosted SF3 evidence on the merged head: own audit 258 of 258 within 2 hours and all 20 tables equal to the DuckDB run from the same data.",
+    "Verify any audit modifications against the matching proof family and executed receipt; preserve the disclosure obligation on the final engine item. Record the supporting artifact IDs and comparator exit status.",
+    "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed."
+  ],
   "description": "Verify the PySpark SQL portion of merged #5348 independently of Trino and PySpark DataFrames; #5390 records SF5. This gate is for the existing Spark execution path Velox uses, not the retry mitigation or its first published score. Retain the documented missing-block limitation and keep the retry item separate.\n\nAdmission only, per tpcdi-review-c-simplify-20261226 decision 1. Reuse matching retained artifacts; do not launch extra benchmarks for this split. Preserve the release pause, original engine decision gates and attempt counts. If proof is missing, record the precise gap rather than closing. No publication, scoring or release authorization. Recheck changed execution paths on the final tree before publishing once after D; the StarRocks hold remains. Full support and publication remain on tpcdi-platform-pyspark-sql-20261220.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5348",
@@ -28,6 +36,14 @@
       "generation": "951386dfa88d439bb5a92996b755a1af",
       "op": "take",
       "op_id": "f548506006ce45b1ab370225de8cfa79",
+      "session_id": "9573e02880b24f07888072e8d0e2c17a"
+    },
+    {
+      "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
+      "at": "2026-12-29T01:40:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a1af1da24f894d059a17f20534fabe66",
       "session_id": "9573e02880b24f07888072e8d0e2c17a"
     }
   ]
