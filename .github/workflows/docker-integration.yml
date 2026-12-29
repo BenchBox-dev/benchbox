@@ -127,7 +127,7 @@ jobs:
           import tomllib
 
           PACKAGES = {
-              "clickhouse": {"chdb"},
+              "clickhouse": {"chdb", "chdb-core"},
               "gizmosql": {"gizmosql", "adbc-driver-gizmosql"},
               "hardcharger": {"hardcharger", "adbc-driver-hardcharger"},
           }
@@ -461,7 +461,7 @@ jobs:
           save-cache: ${{ github.event_name != 'pull_request' }}
 
       - name: Install dependencies
-        run: uv sync --group dev
+        run: uv sync --locked --group dev
 
       - name: Authenticate to GHCR
         env:

@@ -482,6 +482,7 @@ def _running(outputs: dict[str, str]) -> set[str]:
         ),
         ({"pyproject.toml": PYPROJECT.replace("chdb>=4.5.0", "chdb>=4.6.0")}, {"clickhouse"}),
         ({"uv.lock": LOCK.replace('name = "pytest"', 'name = "chdb"')}, {"clickhouse"}),
+        ({"uv.lock": LOCK + '\n[[package]]\nname = "chdb-core"\nversion = "1.0.0"\n'}, {"clickhouse"}),
         ({"pyproject.toml": PYPROJECT.replace("gizmosql==1.39.0", "gizmosql==1.40.0")}, {"gizmosql"}),
         (
             {"pyproject.toml": PYPROJECT.replace("adbc-driver-hardcharger>=2.7.2", "adbc-driver-hardcharger>=2.8")},
