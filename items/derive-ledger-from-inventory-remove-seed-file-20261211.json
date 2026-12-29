@@ -15,6 +15,16 @@
       "recorded_at": "2026-12-29T01:18:26Z",
       "session": "56bf06f8bf2a43648ffaa71432238518",
       "text": "Keep the checked-in seed pending a separate lossless design, or authorize a source-pinned replacement design with explicit withdrawals and exceptions?"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T01:36:27Z",
+      "session": "56bf06f8bf2a43648ffaa71432238518",
+      "source": "Owner choice dialog during the query-plan takeover, 2026-12-28. Owner also requested the context and tradeoffs.",
+      "text": "Keep the seed and leave retirement blocked pending a separate lossless design."
     }
   ],
   "description": "publication/ledger-seed.json is a checked-in list of accepted and withdrawn corpus paths with digests. Every data PR must re-cut it (make ledger-seed-recut), and it goes stale between merges (it still listed the pre-move flat TPC-DI path after #4947). Replace it with a ledger derived at check time from results-data/corpus-inventory.json digests plus a small checked-in withdrawal list, and point the corpus_bijection attestation, verify_seed_intake.py and the ledger gates at the derived form. Owner decision 2026-12-11: keep the seed file for now; this item tracks removing it later.",
@@ -55,6 +65,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "8da43d26b3cf4795dd66b8fbe6b16f3c",
+      "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-29T01:36:27Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b9ee6c2ebd831358a6c4a50cf6474249",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
     }
   ]
