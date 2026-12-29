@@ -40171,10 +40171,10 @@
     },
     "direct-load-calls-replace-user-tables-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:32Z",
-        "generation": "9cbdb9794c5f4c50839af03e6a993fb7",
-        "renewals": 1,
-        "worker": "native-datagen-money"
+        "expires_at": "2026-12-30T01:31:29Z",
+        "generation": "1c1618a4cf444c8d9be5c9307af50006",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [],
       "priority": "critical",
