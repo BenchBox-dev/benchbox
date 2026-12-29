@@ -190,7 +190,7 @@ class TestUnsettledVendors:
 
 class TestMandatoryFieldsAfterCutoff:
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
-    @pytest.mark.parametrize("missing", ["plan_tier", "vendor_notice", "self_run"])
+    @pytest.mark.parametrize("missing", ["plan_tier", "self_run"])
     def test_missing_field_refused(self, platform, missing):
         manifest = complete(platform, submitted_at=POST_CUTOFF)
         del manifest[missing]
@@ -204,7 +204,23 @@ class TestMandatoryFieldsAfterCutoff:
     def test_all_fields_missing_refused_with_one_message(self, platform):
         errors, _ = evaluate_vendor_conditions({"platform": platform, "submitted_at": POST_CUTOFF})
         assert len(errors) == 1
-        assert all(field in errors[0] for field in ("plan_tier", "vendor_notice", "self_run"))
+        assert all(field in errors[0] for field in ("plan_tier", "self_run"))
+        assert ("vendor_notice" in errors[0]) == (platform == "snowflake")
+
+    def test_missing_notice_refused_on_snowflake(self):
+        manifest = complete("snowflake", submitted_at=POST_CUTOFF)
+        del manifest["vendor_notice"]
+        errors, _ = evaluate_vendor_conditions(manifest)
+        assert len(errors) == 1
+        assert "vendor_notice" in errors[0]
+        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
+
+    @pytest.mark.parametrize("platform", ["BigQuery", "Databricks", "databricks-df"])
+    def test_notice_optional_where_terms_do_not_ask_for_one(self, platform):
+        manifest = complete(platform, submitted_at=POST_CUTOFF)
+        del manifest["vendor_notice"]
+        assert evaluate_vendor_conditions(manifest) == ([], [])
+        assert vendor_publication_status(manifest) == VENDOR_STATUS_EVIDENCE_BACKED
 
     def test_unspecified_tier_counts_as_missing(self):
         errors, _ = evaluate_vendor_conditions(complete("snowflake", plan_tier="unspecified", submitted_at=POST_CUTOFF))
