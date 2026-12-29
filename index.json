@@ -42517,6 +42517,13 @@
       "status": "open",
       "title": "Fix Athena, Snowpark Connect, and Fabric Warehouse execute_query result and signature contracts"
     },
+    "execution-comparison-integrity-20261228": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix comparison suite benchmark selection, failed-iteration status, canonical IDs, and warmups"
+    },
     "execution-dataframe-skip-evidence-20261228": {
       "claim": null,
       "needs": [],

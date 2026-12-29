@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "DataFrame comparison runs use the requested benchmark registry and data directory instead of hardcoding TPC-H queries and paths when comparing other benchmarks such as TPC-DS.",
+    "SQL comparison marks a query as failed (or explicitly partial-failure) when any measured iteration fails, rather than reporting SUCCESS with a mean over only the successful iterations.",
+    "SQL comparison preserves benchmark-canonical query IDs (including Q-prefixed IDs for ClickBench, SSB, and H2ODB) and propagates configured warmup_iterations to the runner."
+  ],
+  "context": "Parent umbrella: execution-architecture-20261228. Coordinate compare.py edits with open held PR #5517 without lifting its hold. Verified at origin/develop e03d26d4c9e8: core/comparison/suite.py:238-252 and core/dataframe/benchmark_suite.py:305-310,339,402 hardcode TPC-H queries/tables/data_dir; suite.py:174-226,296-307 reports 1 SUCCESS + 2 FAILED as status=SUCCESS with 100% platform success_rate; suite.py:155-171 and cli/commands/compare.py:963-987 strip leading Q unconditionally and drop warmup_iterations.",
+  "description": "Fix benchmark selection, failed-iteration accounting, canonical query-ID preservation, and warmup propagation in the SQL and DataFrame comparison suite.",
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:b245382b53733b39131ff026",
+      "at": "2026-12-29T02:57:44Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "ea202612280000000000000000000007",
+      "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    }
+  ]
+}
