@@ -518,16 +518,8 @@ class AnonymizationManager:
             _redact_plan_errors(
                 anonymized.get("plans"), plan_primary if plan_primary is not None else anonymized, payload.get("plans")
             )
-            rows = anonymized.get("queries")
-            if isinstance(rows, list):
-                for row in rows:
-                    if not isinstance(row, dict):
-                        continue
-                    if row.get("plan_capture_error"):
-                        row["plan_capture_error"] = PUBLIC_PLAN_ERROR
-                    reason = row.get("plan_capture_reason")
-                    if reason is not None and not public_plan_reason(reason):
-                        del row["plan_capture_reason"]
+            if plan_primary is None:
+                _redact_plan_query_diagnostics(anonymized.get("queries"))
         platform_block = anonymized.get("platform") if isinstance(anonymized, dict) else None
         tuning_block = platform_block.get("tuning") if isinstance(platform_block, dict) else None
         if isinstance(tuning_block, dict) and isinstance(tuning_block.get("applied"), dict):
@@ -968,8 +960,24 @@ def _redact_plan_text_fields(container: dict[str, Any], detector: LocalPathDetec
             container[key] = detector.redact_value(container[key])
 
 
+def _redact_plan_query_diagnostics(queries: Any) -> None:
+    if not isinstance(queries, (list, dict)):
+        return
+    for row in queries.values() if isinstance(queries, dict) else queries:
+        if not isinstance(row, dict):
+            continue
+        if row.get("plan_capture_error"):
+            row["plan_capture_error"] = PUBLIC_PLAN_ERROR
+        reason = row.get("plan_capture_reason")
+        if reason is not None and not public_plan_reason(reason):
+            del row["plan_capture_reason"]
+
+
 def _redact_plan_errors(plans: Any, primary: dict[str, Any] | None, original: Any) -> None:
-    if isinstance(plans, dict) and isinstance(original, dict) and "errors" in original:
+    if not isinstance(plans, dict):
+        return
+    _redact_plan_query_diagnostics(plans.get("queries"))
+    if isinstance(original, dict) and "errors" in original:
         plans["errors"] = public_plan_errors(original["errors"], primary=primary)
 
 

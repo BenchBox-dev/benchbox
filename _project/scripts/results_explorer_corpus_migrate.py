@@ -20,20 +20,22 @@ from benchbox.core.results.anonymization import (
     AnonymizationConfig,
     AnonymizationManager,
     MissingPublicPseudonymSaltError,
+    anonymize_applied_tuning_payload,
     public_pseudonym_salt_path,
     resolve_public_pseudonym_salt,
 )
 from benchbox.core.results.canonical_json import canonical_companion_bytes, canonical_json_bytes
 from benchbox.validation.bundle import (
+    _find_manifest_path,
     discover_bundles,
     find_public_path_leaks,
     unanonymized_plans_findings,
+    unanonymized_tuning_findings,
 )
 
 BUNDLES_DIR = Path("results-data/bundles")
 DEFAULT_MANIFEST = BUNDLES_DIR / "path-privacy-migration.manifest.json"
 COMPANION_SUFFIXES = (".plans.json", ".tuning.json", ".applied.json")
-MANIFEST_SUFFIX = ".manifest.json"
 STRUCTURAL_MANIFEST_KEYS = frozenset({"bundle_file", "bundle_hash", "companion_hashes"})
 
 
@@ -93,7 +95,7 @@ def _check_public_result(path: Path, original: dict[str, Any], public: dict[str,
     _check_plan_projection(path, original.get("plans"), public.get("plans"))
     if find_public_path_leaks(public):
         raise ValueError(f"result failed the public path check: {path.name}")
-    if unanonymized_plans_findings(public, primary=primary):
+    if unanonymized_plans_findings(public, primary=primary) or unanonymized_tuning_findings(public):
         raise ValueError(f"result failed the public diagnostic check: {path.name}")
 
 
@@ -102,10 +104,11 @@ def _public_companion_payload(path: Path, payload: Any, manager: AnonymizationMa
     if not name.endswith(".plans.json"):
         if name.endswith(".tuning.json") and isinstance(payload, dict):
             public = manager.anonymize_tuning_payload(payload)
+        elif name.endswith(".applied.json") and isinstance(payload, dict):
+            public = manager.anonymize_result_payload(anonymize_applied_tuning_payload(payload))
         else:
-            public = manager.anonymize_result_payload(payload)
-        if find_public_path_leaks(public):
-            raise ValueError(f"companion failed the public path check: {path.name}")
+            raise ValueError(f"expected a JSON object in {path.name}")
+        _check_public_result(path, payload, public, primary)
         return public
     if not isinstance(payload, dict):
         raise ValueError(f"expected a plan companion object: {path.name}")
@@ -126,11 +129,13 @@ def _bundle_files(directory: Path) -> dict[str, Path]:
     return files
 
 
-def _bound_manifest(bundle_path: Path, files: dict[str, Path], changes: list[dict[str, str]]) -> Path | None:
-    manifest = files.get(f"{bundle_path.stem.lower()}{MANIFEST_SUFFIX}") or files.get("submission-manifest.json")
-    if not manifest and any(change["file"].lower().endswith(".plans.json") for change in changes):
+def _manifest_path(bundle_path: Path, *, plan_changed: bool = False) -> Path | None:
+    manifest = _find_manifest_path(bundle_path)
+    if manifest and manifest.is_file():
+        return manifest
+    if plan_changed:
         raise ValueError(f"plan migration requires a submission manifest: {bundle_path.name}")
-    return manifest
+    return None
 
 
 def _sanitize_manifest(
@@ -225,7 +230,8 @@ def migrate(*, bundles_dir: Path, write: bool, manifest_path: Path) -> dict[str,
                 )
                 _queue_write(companion, public_companion_raw, pending_writes, write=write)
 
-        manifest = _bound_manifest(bundle_path, files, companion_changes)
+        plan_changed = any(change["file"].lower().endswith(".plans.json") for change in companion_changes)
+        manifest = _manifest_path(bundle_path, plan_changed=plan_changed)
         manifest_change: dict[str, str] | None = None
         if manifest is not None:
             manifest_data, manifest_raw = _load_json(manifest)

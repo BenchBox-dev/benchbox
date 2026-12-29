@@ -104,6 +104,29 @@ def test_export_anonymize_text_companion_has_no_leaks(monkeypatch, tmp_path):
     assert Path(tmp_path).as_posix() not in text
 
 
+@pytest.mark.parametrize(
+    ("row", "query_id"),
+    [({"query_id": "Q1"}, "1"), ({"id": "14a"}, "Q14A"), ({"id": "Q14A"}, "14a"), ({"id": 0}, "Q0")],
+)
+def test_public_plan_errors_keep_verified_legacy_and_normalized_selectors(row, query_id):
+    from benchbox.core.results.anonymization import anonymize_plans_payload
+    from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
+
+    primary = {"queries": [row]}
+    details = {"query_id": query_id, "run_type": "measurement", "error": "unknown private_column"}
+    plans = {
+        "queries": {query_id: {"plan_capture_error": "private", "plan_capture_reason": "private_column"}},
+        "errors": [details],
+        "plans": {"errors": {query_id: "private"}},
+    }
+    assert unanonymized_plans_findings(plans, primary=primary)
+    public = anonymize_plans_payload(plans, primary=primary)
+    assert public["errors"] == [details | {"error": PUBLIC_PLAN_ERROR}]
+    assert public["plans"]["errors"] == {query_id: PUBLIC_PLAN_ERROR}
+    assert public["queries"][query_id] == {"plan_capture_error": PUBLIC_PLAN_ERROR}
+    assert not unanonymized_plans_findings(public, primary=primary)
+
+
 def test_public_export_withholds_raw_text_and_sanitizes_errors(monkeypatch, tmp_path):
     payload = _payload()
     payload["capture_failures"] = 1

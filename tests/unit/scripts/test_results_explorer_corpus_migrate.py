@@ -258,6 +258,28 @@ def test_paths_in_companion_keys_refuse_the_entire_migration(tmp_path: Path, suf
     assert {path: path.read_bytes() for path in tmp_path.glob("*.json")} == before
 
 
+def test_plan_migration_requires_the_publisher_to_find_its_manifest(tmp_path: Path) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    wrong_case = bundle.with_suffix(".MANIFEST.JSON")
+    manifest.rename(wrong_case)
+    if manifest.exists():
+        pytest.skip("filesystem resolves both spellings")
+    bundle.with_suffix(".plans.json").write_bytes(canonical_json_bytes({"errors": {"q1": "private"}}))
+    with pytest.raises(ValueError, match="requires a submission manifest"):
+        migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+
+
+def test_migration_redacts_standalone_applied_statements(tmp_path: Path) -> None:
+    bundle, _, manifest = _write_fixture(tmp_path)
+    applied = bundle.with_suffix(".applied.json")
+    statements = [{"statement": "SELECT private_column", "error": "unknown private_column", "status": "failed"}]
+    applied.write_bytes(canonical_json_bytes({"statements": statements}))
+    migrate(bundles_dir=tmp_path, write=True, manifest_path=tmp_path / "migration.manifest.json")
+    assert json.loads(applied.read_bytes())["statements"] == [{"status": "failed", "statement_redacted": True}]
+    hashes = json.loads(manifest.read_bytes())["companion_hashes"]
+    assert hashes[applied.name] == hashlib.sha256(applied.read_bytes()).hexdigest()
+
+
 def test_plan_companion_is_bound_to_the_correct_primary(tmp_path: Path) -> None:
     bundle, _, manifest = _write_fixture(tmp_path)
     manifest.write_bytes(canonical_json_bytes({"bundle_file": "other.json"}))

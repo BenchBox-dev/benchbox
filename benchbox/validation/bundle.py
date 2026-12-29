@@ -4318,7 +4318,7 @@ def _public_plan_query_id(value: Any) -> bool:
 def _public_plan_error(record: dict[str, Any], query_ids: set[str]) -> dict[str, Any]:
     public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
     query_id = record.get("query_id")
-    if _public_plan_query_id(query_id) and _verified_plan_error_key(str(query_id), query_ids):
+    if _plan_identity(query_id) in query_ids:
         public["query_id"] = query_id
     if reason := public_plan_reason(record.get("reason")):
         public["reason"] = reason
@@ -4328,18 +4328,32 @@ def _public_plan_error(record: dict[str, Any], query_ids: set[str]) -> dict[str,
             public[key] = value
     if record.get("test_type") in ("power", "throughput", "maintenance"):
         public["test_type"] = record["test_type"]
+    if record.get("run_type") in ("warmup", "measurement", "metadata", "summary"):
+        public["run_type"] = record["run_type"]
     return public
 
 
-def _verified_plan_error_key(key: str, query_ids: set[str]) -> bool:
-    if not _public_plan_query_id(key):
-        return False
-    if key in query_ids:
-        return True
-    for pattern in _COVERAGE_PREFIX_PATTERNS:
-        if match := pattern.match(key):
-            return key[match.end() :] in query_ids
-    return False
+def _plan_identity(value: Any) -> str | None:
+    if not _public_plan_query_id(value):
+        return None
+    text = str(value)
+    if "." in text and text.rpartition(".")[2].isalpha() and not text.lower().endswith(".sql"):
+        return text
+    return _normalize_coverage_query_id(text)
+
+
+def _plan_query_ids(primary: dict[str, Any] | None) -> set[str]:
+    query_ids: set[str] = set()
+    if primary:
+        for row in primary.get("queries") or ():
+            if not isinstance(row, dict):
+                continue
+            value = row.get("id")
+            if value is None or value == "":
+                value = row.get("query_id")
+            if query_id := _plan_identity(value):
+                query_ids.add(query_id)
+    return query_ids
 
 
 def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) -> Any:
@@ -4347,11 +4361,10 @@ def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) ->
         return PUBLIC_PLAN_ERROR
     if not errors or not isinstance(errors, (dict, list)):
         return errors
-    rows = primary.get("queries") if primary else None
-    query_ids = {str(row["id"]) for row in rows or () if isinstance(row, dict) and _public_plan_query_id(row.get("id"))}
+    query_ids = _plan_query_ids(primary)
     if isinstance(errors, list):
         return [_public_plan_error(item, query_ids) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
-    verified = {key for key in errors if _verified_plan_error_key(key, query_ids)}
+    verified = {key for key in errors if _plan_identity(key) in query_ids}
     if errors.keys() == verified:
         return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
     return [
@@ -4362,8 +4375,8 @@ def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) ->
 
 def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:
     queries = payload.get("queries")
-    if isinstance(queries, list):
-        for row in queries:
+    if isinstance(queries, (list, dict)):
+        for row in queries.values() if isinstance(queries, dict) else queries:
             if not isinstance(row, dict):
                 continue
             error = row.get("plan_capture_error")
