@@ -807,18 +807,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
 
         schema_sql = translate_schema_with_tpcds_fk_strip(self, benchmark, "duckdb")
 
-        statements = []
-        current_statement = []
+        from benchbox.utils.dialect_utils import split_sql_statements
 
-        for line in schema_sql.split("\n"):
-            if line.strip().startswith("CREATE TABLE") and current_statement:
-                statements.append("\n".join(current_statement))
-                current_statement = [line]
-            else:
-                current_statement.append(line)
-
-        if current_statement:
-            statements.append("\n".join(current_statement))
+        statements = split_sql_statements(schema_sql, "duckdb")
 
         tables_created = 0
         for statement in statements:
@@ -838,6 +829,9 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
                 else:
                     try:
                         connection.execute(statement)
+                        name = self.remember_created_table(statement)
+                        if name is not None:
+                            self._record_primitive_table_created(benchmark, connection, name)
                         tables_created += 1
                         self.log_very_verbose(f"Created table: {table_name}")
                     except Exception as e:

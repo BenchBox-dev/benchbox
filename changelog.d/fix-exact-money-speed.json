@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "Exact money makes pandas and Dask DataFrame runs slower. In one test, TPC-H at scale factor 0.1 went from 0.7 to 4.3 seconds on pandas and from 2.0 to 10.3 seconds on Dask. Queries that add decimals over many small groups, such as Q17, Q18 and Q20, account for most of it. Do not compare these timings with earlier releases.",
+      "benchmarks": [
+        "tpch"
+      ]
+    }
+  ]
+}

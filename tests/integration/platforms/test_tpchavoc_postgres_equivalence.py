@@ -12,9 +12,9 @@ import pytest
 from benchbox.core.tpchavoc.equivalence import (
     EQUIVALENCE_SCALE,
     POSTGRES_KNOWN_DIVERGENCES,
-    build_postgres_with_tpch,
     find_postgres_divergences,
     postgres_connection_config,
+    postgres_with_tpch,
 )
 
 from .conftest import skip_unless_docker_service
@@ -34,11 +34,8 @@ def postgres_divergences(tmp_path_factory):
     config = postgres_connection_config()
     skip_unless_docker_service(config["host"], config["port"], platform="PostgreSQL")
     output_dir = tmp_path_factory.mktemp("tpchavoc_pg_equivalence")
-    connection, tpchavoc, tpch = build_postgres_with_tpch(EQUIVALENCE_SCALE, output_dir, connection_config=config)
-    try:
+    with postgres_with_tpch(EQUIVALENCE_SCALE, output_dir, connection_config=config) as (connection, tpchavoc, tpch):
         yield find_postgres_divergences(connection, tpchavoc, tpch)
-    finally:
-        connection.close()
 
 
 def test_all_executable_variants_equivalent_on_postgres(postgres_divergences):
