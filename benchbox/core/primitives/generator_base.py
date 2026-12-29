@@ -6,13 +6,20 @@ import csv
 import gzip
 import hashlib
 import io
+import json
 import logging
+import lzma
 import os
 import tempfile
 import time
+import zlib
 from collections.abc import Iterator, Mapping
+from copy import copy
+from decimal import Context, Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
+
+import zstandard as zstd
 
 from benchbox.core.data_fetch.locking import interprocess_lock
 from benchbox.core.tpch.generator import TPCHDataGenerator
@@ -24,16 +31,26 @@ from benchbox.utils.datagen_backend import resolve_bound_backend
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import (
+    MANIFEST_FILENAME,
     PARQUET_SOURCE_FIELDS,
+    REPLACED_FILES_FILENAME,
     DataGenerationManifest,
     ManifestTableEntry,
+    _tree_digest,
+    _tree_files,
+    compute_entry_size,
+    file_sha256,
     get_table_files,
     read_source_generator,
     read_source_manifest,
+    recorded_sha256,
     require_manifest_files,
     resolve_compression_metadata,
+    resolve_table_source,
+    resolve_table_source_with_entries,
     select_source_provenance,
 )
+from benchbox.utils.duckdb_paths import duckdb_path_list
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.generation_marker import generation_in_progress
 from benchbox.utils.hive_paths import hive_key_types, hive_parquet_select, hive_partition_keys, hive_table_root
@@ -42,7 +59,16 @@ from benchbox.utils.native_datagen import (
     data_organization_in_effect,
     manifest_matches_plain_output,
 )
-from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
+from benchbox.utils.open_table_files import live_table_files
+from benchbox.utils.organized_publication import (
+    matches_digest,
+    owned_table_paths,
+    publishing_files,
+    record_replaceable_files,
+    refuse_unlisted_files,
+    remove_replaced_files,
+)
+from benchbox.utils.part_publication import publish_json
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 from benchbox.utils.scale_factor import format_scale_factor
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -62,6 +88,42 @@ if TYPE_CHECKING:
     from cloudpathlib import CloudPath
 
 PathLike = Union[Path, "CloudPath"]
+
+_BULK_LOAD_SIZES = (("small", 1_000, "1k"), ("medium", 100_000, "100k"), ("large", 1_000_000, "1m"))
+_BULK_PARQUET_CODECS = {"uncompressed": "none", "snappy": "snappy", "gzip": "gzip", "zstd": "zstd"}
+_ORDER_PRICE_PRECISION_SCALE = (15, 2)
+_BULK_METADATA = ".bulk_load_metadata.json"
+_BULK_PENDING = ".bulk_load_pending.json"
+_BULK_FORMAT_VERSION = 2
+_BULK_CSV_SUFFIXES = (".csv", ".csv.gz", ".csv.zst", ".csv.bz2")
+_BULK_PARALLEL_PARTS = tuple(f"csv_parallel_part{part}.csv" for part in range(1, 5))
+_PARALLEL_ROWS_PER_PART = 1_000
+_BULK_SPECIAL_FILES = (
+    "csv_with_errors.csv",
+    "csv_with_nulls.csv",
+    "csv_upsert_data.csv",
+    "csv_quoted_fields.csv",
+    "csv_custom_delim.psv",
+    "csv_custom_dates.csv",
+    "csv_utf8_encoded.csv",
+)
+
+
+def _bulk_parquet_filename(size: str, suffix: str, codec: str) -> str:
+    codec_suffix = "" if codec == "uncompressed" else f"_{codec}"
+    return f"parquet_{size}_{suffix}{codec_suffix}.parquet"
+
+
+_BULK_REQUIRED_ROWS = {
+    name: count
+    for size, count, suffix in _BULK_LOAD_SIZES
+    for name in (
+        *(f"csv_{size}_{suffix}{ext}" for ext in _BULK_CSV_SUFFIXES),
+        *(_bulk_parquet_filename(size, suffix, codec) for codec in _BULK_PARQUET_CODECS),
+    )
+}
+_BULK_REQUIRED_ROWS.update(dict.fromkeys(_BULK_PARALLEL_PARTS, _PARALLEL_ROWS_PER_PART))
+_BULK_FILENAMES = frozenset((*_BULK_REQUIRED_ROWS, *_BULK_SPECIAL_FILES))
 
 
 def hive_tpch_columns(table_name: str, paths: list[Path]) -> dict[str, str] | None:
@@ -152,8 +214,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         self.tpch_generator = TPCHDataGenerator(**tpch_kwargs, **kwargs)
 
-        self.files_dir = self.output_dir / self._auxiliary_dir
+        self._files_dir: PathLike | None = None
         self.staging_data: dict[str, Path] = {}
+        self._orders_stamp: tuple | None = None
+        self._orders_digest = ""
+        self._orders_member_digests: dict[Path, str] = {}
+
+    @property
+    def files_dir(self) -> PathLike:
+        return self._files_dir if self._files_dir is not None else self.output_dir / self._auxiliary_dir
+
+    @files_dir.setter
+    def files_dir(self, directory: PathLike) -> None:
+        self._files_dir = directory
 
     @property
     def source_dir(self) -> PathLike:
@@ -200,6 +273,10 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _generate_locked(self) -> dict[str, Path]:
         self.log_verbose(f"Generating {self._display_name} data at scale factor {self.scale_factor}...")
 
+        if isinstance(self.output_dir, Path) and (self.output_dir / MANIFEST_FILENAME).is_file():
+            owned = owned_table_paths(self.output_dir, read_source_manifest(self.output_dir))
+            record_replaceable_files(self.output_dir, owned)
+
         self.tpch_generator.output_dir = self.source_dir
         tpch_tables = self.tpch_generator.generate()
         self.log_verbose(f"TPC-H base data available: {len(tpch_tables)} tables")
@@ -207,39 +284,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         staging_tables = self._generate_staging_table_files()
         self.log_verbose(f"Generated {len(staging_tables)} staging table files")
 
-        bulk_files_exist = self.check_bulk_load_files_exist()
-        if not bulk_files_exist or self.force_regenerate:
-            if not bulk_files_exist:
-                self.log_verbose("Bulk load files missing - will generate after acquiring lock")
-            elif self.force_regenerate:
-                self.log_verbose("Force regenerate enabled - will regenerate bulk load files")
-
-            if self._acquire_bulk_load_lock(timeout=300):
-                try:
-                    if not self.check_bulk_load_files_exist() or self.force_regenerate:
-                        self.log_verbose("Lock acquired - starting bulk load file generation...")
-                        bulk_files = self.generate_bulk_load_files()
-                        self.log_verbose(f"✅ Generated {len(bulk_files)} bulk load files")
-                    else:
-                        self.log_verbose("✅ Files generated by another process while waiting for lock - skipping")
-                finally:
-                    self._release_bulk_load_lock()
-            else:
-                self.log_verbose(
-                    "⚠️ Warning: Could not acquire lock for bulk load generation after 5 minutes. "
-                    "Another process may be generating files, or a stale lock exists. "
-                    "Some BULK_LOAD operations may fail if files are missing."
-                )
-        else:
-            self.log_verbose("✅ Bulk load files already exist - skipping generation")
-
+        self.ensure_bulk_load_files(force=self.force_regenerate)
         all_tables = {**tpch_tables, **staging_tables}
         self._write_manifest(all_tables)
 
         return all_tables
 
     def _generate_staging_table_files(self) -> dict[str, Path]:
-        from benchbox.utils.datagen_manifest import resolve_table_source
 
         staging_files: dict[str, Path] = {}
         self._staging_parquet_metadata = {}
@@ -255,22 +306,23 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                 self.log_verbose(f"No {source_table} data found, skipping {stage_filename} generation")
                 continue
             fmt, paths = resolved
-            if parquet:
-                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
-                staging_files[stage_key] = self._write_parquet_staging_file(stage_key, source_table, fmt, paths)
-            elif fmt == "tbl":
-                self.log_verbose(f"Generating {stage_filename} from {source_table} data...")
-                staging_files[stage_key] = self._write_staging_file(
-                    stage_filename, f"{source_table}.tbl*", source_paths=paths
-                )
-            else:
-                self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
-                staging_files[stage_key] = self._write_staging_file_from_arrow_source(
-                    stage_filename, source_table, fmt, paths
-                )
+            self.log_verbose(f"Generating {stage_filename} from {source_table} {fmt} data...")
+            with (
+                publishing_files(self.output_dir, owned, [stage_filename]) if local else contextlib.nullcontext()
+            ) as work:
+                if parquet:
+                    written = self._write_parquet_staging_file(stage_key, source_table, fmt, paths, target_dir=work)
+                elif fmt == "tbl":
+                    written = self._write_staging_file(
+                        stage_filename, f"{source_table}.tbl*", source_paths=paths, target_dir=work
+                    )
+                else:
+                    written = self._write_staging_file_from_arrow_source(
+                        stage_filename, source_table, fmt, paths, target_dir=work
+                    )
+            staging_files[stage_key] = self.output_dir / written.name
             if local:
-                written = [staging_files[stage_key]]
-                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), written)
+                remove_replaced_files(self.output_dir, stage_key, owned.get(stage_key, ()), [staging_files[stage_key]])
 
         return staging_files
 
@@ -313,12 +365,12 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             order_columns = [key for key in order_keys if key in col_names]
             self.output_dir.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(prefix=".primitives-sort-", dir=self.output_dir) as spill_dir:
-                escaped_paths = [str(path).replace("'", "''") for path in paths]
-                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 order_cols_sql = [f'"{col.replace(chr(34), chr(34) * 2)}" ASC' for col in order_columns]
                 order_clause = f" ORDER BY {', '.join(order_cols_sql)}" if order_cols_sql else ""
                 select = hive_parquet_select(paths, hive_columns) if hive_columns else None
-                source_query = select or f"SELECT * FROM read_parquet({path_list}, hive_partitioning=false)"
+                source_query = (
+                    select or f"SELECT * FROM read_parquet({duckdb_path_list(paths)}, hive_partitioning=false)"
+                )
                 query = f"{source_query}{order_clause} LIMIT {int(limit)}"
                 conn = duckdb.connect()
                 try:
@@ -326,6 +378,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                     escaped_spill = spill_dir.replace("'", "''")
                     conn.execute(f"SET temp_directory = '{escaped_spill}'")
                     yield conn.sql(query).to_arrow_reader(batch_size=65_536)
+                except duckdb.Error as exc:
+                    raise ValueError(f"Could not read {source_table} Parquet inputs: {exc}") from exc
                 finally:
                     conn.close()
             return
@@ -336,12 +390,19 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         yield self._iter_top_n(batches, order_keys, int(limit))
 
     def _write_parquet_staging_file(
-        self, stage_key: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+        self,
+        stage_key: str,
+        source_table: str,
+        fmt: str,
+        paths: list[Path],
+        limit: int = 1_000_000,
+        *,
+        target_dir: Path | None = None,
     ) -> PathLike:
         import pyarrow as pa
         import pyarrow.parquet as pq
 
-        output_path = self.output_dir / f"{stage_key}.parquet"
+        output_path = (target_dir or self.output_dir) / f"{stage_key}.parquet"
         codec = self.tpch_generator.native_parquet_codec()
         written = 0
         row_groups = 0
@@ -381,9 +442,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return output_path
 
     def _write_staging_file_from_arrow_source(
-        self, filename: str, source_table: str, fmt: str, paths: list[Path], limit: int = 1_000_000
+        self,
+        filename: str,
+        source_table: str,
+        fmt: str,
+        paths: list[Path],
+        limit: int = 1_000_000,
+        *,
+        target_dir: Path | None = None,
     ) -> PathLike:
-        output_path = self.output_dir / filename
+        output_path = (target_dir or self.output_dir) / filename
         written = 0
         with (
             self._ordered_arrow_source_batches(source_table, fmt, paths, limit) as batches,
@@ -415,8 +483,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _open_tbl_binary(self, file_path: Path):
         compression = detect_compression(file_path)
         if compression == "zstd":
-            import zstandard as zstd
-
             with open(file_path, "rb") as raw, zstd.ZstdDecompressor().stream_reader(raw) as reader:
                 yield io.BufferedReader(reader)
         elif compression == "gzip":
@@ -426,8 +492,6 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with bz2.open(file_path, "rb") as stream:
                 yield stream
         elif compression == "xz":
-            import lzma
-
             with lzma.open(file_path, "rb") as stream:
                 yield stream
         else:
@@ -441,8 +505,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         limit: int = 1_000_000,
         *,
         source_paths: list[Path] | None = None,
+        target_dir: Path | None = None,
     ) -> PathLike:
-        output_path = self.output_dir / filename
+        output_path = (target_dir or self.output_dir) / filename
         written = 0
         paths_to_read = source_paths if source_paths is not None else sorted(self.source_dir.glob(file_pattern))
 
@@ -714,60 +779,232 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             except Exception as e:
                 self.log_verbose(f"Warning: Failed to release lock: {e}")
 
-    def check_bulk_load_files_exist(self) -> bool:
-        if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
+    def _read_bulk_load_metadata(self, name: str = _BULK_METADATA) -> dict[str, Any]:
+        path = self.files_dir / name
+        if path.is_symlink() or not path.is_file():
+            return {}
+        try:
+            metadata = json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return {}
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("format_version") not in (1, _BULK_FORMAT_VERSION)
+            or not isinstance(metadata.get("files"), dict)
+            or metadata["files"].keys() != _BULK_FILENAMES
+        ):
+            return {}
+        return metadata
+
+    def _matches_bulk_file(self, name: str, entry: Any) -> bool:
+        if not isinstance(entry, dict):
             return False
-        expected_files = [
-            "csv_small_1k.csv",
-            "csv_medium_100k.csv",
-            "csv_large_1m.csv",
-            "parquet_small_1k.parquet",
-            "parquet_medium_100k.parquet",
-            "parquet_large_1m.parquet",
-            "csv_with_errors.csv",
-            "csv_with_nulls.csv",
-            "csv_parallel_part1.csv",
-            "csv_parallel_part2.csv",
-            "csv_parallel_part3.csv",
-            "csv_parallel_part4.csv",
-        ]
+        try:
+            return matches_digest(self.files_dir / name, entry.get("size_bytes"), entry.get("sha256"))
+        except OSError:
+            return False
 
-        for filename in expected_files:
-            file_path = self.files_dir / filename
-            if not file_path.exists():
-                self.log_verbose(f"Missing bulk load file: {filename}")
-                return False
+    def _owned_bulk_load_files(self, metadata: dict[str, Any], pending: dict[str, Any]) -> dict[str, Any]:
+        owned = {}
+        complete = metadata.get("files", {})
+        incoming = pending.get("files", {})
+        previous = pending.get("previous")
+        prior = previous if isinstance(previous, dict) and incoming != complete else {}
+        record = self.files_dir / REPLACED_FILES_FILENAME
+        if record.is_symlink():
+            raise ValueError(f"Refusing to replace {record}")
+        if record.exists():
+            journal = json.loads(record.read_bytes())
+            if not (incoming or complete) or not isinstance(journal, dict) or not journal:
+                raise ValueError(f"Refusing to replace {record}")
+            for table, files in journal.items():
+                if not isinstance(files, list) or not files:
+                    raise ValueError(f"Refusing to replace {record}")
+                for name in files:
+                    if not isinstance(name, str) or name not in _BULK_FILENAMES or table != name.split(".", 1)[0]:
+                        raise ValueError(f"Refusing to replace {record}")
+        published = owned_table_paths(self.files_dir, None) if incoming and incoming != complete else {}
+        moved = {name for names in published.values() for name in names}
+        for name in _BULK_FILENAMES:
+            staged_entry = incoming.get(name) if name in prior or name in moved else None
+            entries = (complete.get(name), prior.get(name), staged_entry)
+            if entry := next((entry for entry in entries if self._matches_bulk_file(name, entry)), None):
+                owned[name] = entry
+        return owned
 
-        metadata_file = self.files_dir / ".bulk_load_metadata.json"
-        if metadata_file.exists():
+    def ensure_bulk_load_files(self, *, force: bool = False) -> None:
+        try:
+            if not force and self.check_bulk_load_files_exist():
+                return
+            if not self._acquire_bulk_load_lock():
+                self.logger.warning("Bulk load files unavailable: generation lock timed out")
+                return
             try:
-                import json
+                if force or not self.check_bulk_load_files_exist():
+                    self.generate_bulk_load_files()
+            finally:
+                self._release_bulk_load_lock()
+        except (
+            ValueError,
+            OSError,
+            RuntimeError,
+            ArithmeticError,
+            csv.Error,
+            ImportError,
+            EOFError,
+            zlib.error,
+            lzma.LZMAError,
+            zstd.ZstdError,
+        ) as exc:
+            self.logger.warning("Bulk load files unavailable: %s", exc)
 
-                with open(metadata_file, encoding="utf-8") as f:
-                    metadata = json.load(f)
-                stored_sf = metadata.get("scale_factor")
-                if stored_sf != self.scale_factor:
-                    self.log_verbose(
-                        f"Bulk load files scale factor mismatch: stored={stored_sf}, current={self.scale_factor}"
-                    )
-                    return False
-            except Exception as e:
-                self.log_verbose(f"Warning: Could not read metadata file: {e}")
+    def _orders_input(self) -> tuple[tuple[str, list[Path]], str]:
+        root = Path(str(self.source_dir)).resolve()
+        resolved = resolve_table_source_with_entries(root, "orders", expected_scale=self.scale_factor)
+        if resolved is None:
+            raise ValueError("No TPC-H orders data files found for bulk generation")
+        fmt, paths, entries = resolved
+        members = (
+            [member for path in paths for member, _ in live_table_files(path, fmt, require_local_scan=True)]
+            if fmt in {"delta", "iceberg"}
+            else paths
+        )
+        expected = {}
+        for path, entry in zip(paths, entries, strict=False):
+            if recorded := recorded_sha256(entry):
+                expected[path] = recorded
+            elif "size_bytes" in entry:
+                size = entry["size_bytes"]
+                if type(size) is not int or size != compute_entry_size(path):
+                    raise ValueError(f"Orders source size changed since generation: {path}")
+        trees = {path: _tree_files(path) for path in expected} if fmt in {"delta", "iceberg"} else {}
+        self._fingerprint_orders(root, fmt, members, trees)
+        digests = self._orders_member_digests
+        for path, recorded in expected.items():
+            actual = (
+                _tree_digest(path, {member: digests[member] for member in trees[path]})
+                if path in trees
+                else digests[path]
+            )
+            if actual != recorded:
+                raise ValueError(f"Orders source changed since generation: {path}")
+        return (fmt, paths), self._orders_digest
 
-        return True
+    def _fingerprint_orders(self, root: Path, fmt: str, members: list[Path], trees: dict[Path, list[Path]]) -> None:
+        hash_paths = dict.fromkeys(members)
+        for tree in trees.values():
+            hash_paths.update(dict.fromkeys(tree))
+        stamp = []
+        for path in hash_paths:
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                raise ValueError(f"Untrusted orders source: {path}")
+            info = path.stat()
+            stamp.append((path, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+        signature = (fmt, tuple(members), *stamp)
+        if signature != self._orders_stamp:
+            digests = {path: file_sha256(path) for path in hash_paths}
+            digest = hashlib.sha256(fmt.encode())
+            for path in members:
+                digest.update(path.relative_to(root).as_posix().encode())
+                digest.update(b"\0")
+                digest.update(digests[path].encode())
+            self._orders_digest = digest.hexdigest()
+            self._orders_member_digests = digests
+            self._orders_stamp = signature
+
+    def _reusable_bulk_file_records(self) -> dict[str, Any]:
+        if generation_in_progress(self.output_dir) or generation_in_progress(self.source_dir):
+            return {}
+        if self.files_dir.is_symlink():
+            return {}
+        metadata = self._read_bulk_load_metadata()
+        if metadata.get("format_version") != _BULK_FORMAT_VERSION or metadata.get("scale_factor") != self.scale_factor:
+            return {}
+        available = self._get_tpch_row_count("orders")
+        for name, required in _BULK_REQUIRED_ROWS.items():
+            entry = metadata["files"][name]
+            if not isinstance(entry, dict) or entry.get("row_count") != min(required, available):
+                return {}
+        try:
+            _, source = self._orders_input()
+        except (ValueError, OSError, ImportError, RuntimeError):
+            return {}
+        if metadata.get("orders_sha256") != source:
+            return {}
+        pending_path = self.files_dir / _BULK_PENDING
+        if pending_path.exists() or pending_path.is_symlink():
+            if self._read_bulk_load_metadata(_BULK_PENDING).get("files") != metadata["files"]:
+                return {}
+        return metadata["files"]
+
+    def check_bulk_load_files_exist(self) -> bool:
+        records = self._reusable_bulk_file_records()
+        return bool(records) and all(self._matches_bulk_file(name, entry) for name, entry in records.items())
+
+    def unverified_bulk_load_dependencies(self, dependencies: list[str]) -> list[str]:
+        records = self._reusable_bulk_file_records()
+        if not records:
+            return dependencies
+        unverified = []
+        for dependency in dependencies:
+            if "*" in dependency:
+                names = [path.relative_to(self.files_dir).as_posix() for path in self.files_dir.glob(dependency)]
+            else:
+                names = [dependency]
+            if not names or not all(
+                (name not in _BULK_REQUIRED_ROWS or records[name]["row_count"] == _BULK_REQUIRED_ROWS[name])
+                and self._matches_bulk_file(name, records.get(name))
+                for name in names
+            ):
+                unverified.append(dependency)
+        return unverified
 
     def generate_bulk_load_files(self) -> dict[str, Path]:
-        self.files_dir.mkdir(parents=True, exist_ok=True)
-        self.log_verbose(f"Bulk load files directory: {self.files_dir}")
+
+        resolved, source = self._orders_input()
+
+        destination = self.files_dir
+        refuse_unlisted_files(destination.parent, (destination.name,), {destination.name})
+        destination.mkdir(parents=True, exist_ok=True)
+        metadata = self._read_bulk_load_metadata()
+        pending = self._read_bulk_load_metadata(_BULK_PENDING)
+        owned = self._owned_bulk_load_files(metadata, pending)
+        receipts = {name for name, record in ((_BULK_METADATA, metadata), (_BULK_PENDING, pending)) if record}
+        expected = (*sorted(_BULK_FILENAMES), _BULK_PENDING)
+
+        def verify_before_publish(moves: Mapping[str, Path]) -> None:
+            refuse_unlisted_files(destination.parent, (destination.name,), {destination.name})
+            current = self._read_bulk_load_metadata()
+            current_pending = self._read_bulk_load_metadata(_BULK_PENDING)
+            verified = {}
+            current_receipts = set()
+            if current == metadata and current_pending == pending:
+                verified = self._owned_bulk_load_files(current, current_pending)
+                current_receipts = receipts
+            refuse_unlisted_files(destination, (*expected, _BULK_METADATA), verified.keys() | current_receipts)
+            next_metadata = json.loads(moves[_BULK_METADATA].read_bytes())
+            publish_json(destination / _BULK_PENDING, {**next_metadata, "previous": verified})
+
+        with publishing_files(
+            destination,
+            {"bulk": owned.keys() | receipts},
+            expected,
+            companions={_BULK_METADATA},
+            before_publish=verify_before_publish,
+        ) as work:
+            staged = copy(self)
+            staged.files_dir = work
+            generated_files = staged._materialize_bulk_load_files(resolved)
+            if self._orders_input()[1] != source:
+                raise ValueError("Orders source changed during bulk generation")
+            staged._write_bulk_load_metadata(generated_files, source)
+
+        return {key: destination / path.name for key, path in generated_files.items()}
+
+    def _materialize_bulk_load_files(self, resolved: tuple[str, list[Path]]) -> dict[str, Path]:
+        import pyarrow.parquet as pq
 
         generated_files: dict[str, Path] = {}
-
-        from benchbox.utils.datagen_manifest import resolve_table_source
-
-        resolved = resolve_table_source(Path(str(self.source_dir)), "orders")
-        if resolved is None:
-            self.log_verbose("No TPC-H orders data files found, skipping bulk load file generation")
-            return generated_files
         fmt, paths = resolved
         if fmt == "tbl":
             self.log_verbose(f"Reading source data from {len(paths)} file(s)")
@@ -776,16 +1013,16 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             self.log_verbose(f"Reading source data from {fmt} ({paths[0].name})")
             rows = self._read_arrow_source_rows("orders", fmt, paths, limit=1_000_000)
 
-        size_configs = [
-            ("small", 1_000),
-            ("medium", 100_000),
-            ("large", 1_000_000),
-        ]
+        width = len(self._ORDERS_HEADER)
+        if not rows or any(len(row) != width for row in rows):
+            raise ValueError(f"Bulk generation requires nonempty orders data with {width} columns")
 
-        for size_name, row_count in size_configs:
+        expected = min(self._get_tpch_row_count("orders"), _BULK_LOAD_SIZES[-1][1])
+        if len(rows) != expected:
+            raise ValueError(f"Bulk generation requires {expected} orders at this scale, found {len(rows)}")
+
+        for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
             subset = rows[:row_count]
-
-            size_suffix = "1m" if row_count >= 1_000_000 else f"{row_count // 1000}k"
             csv_file = self._write_csv(f"csv_{size_name}_{size_suffix}.csv", subset)
             generated_files[f"csv_{size_name}_uncompressed"] = csv_file
 
@@ -798,64 +1035,34 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             bz2_file = self._compress_file(csv_file, "bzip2")
             generated_files[f"csv_{size_name}_bzip2"] = bz2_file
 
-        try:
-            import pyarrow.parquet as pq
+        for size_name, row_count, size_suffix in _BULK_LOAD_SIZES:
+            pa_table = self._rows_to_pyarrow_table(rows[:row_count])
+            for codec, compression in _BULK_PARQUET_CODECS.items():
+                path = self.files_dir / _bulk_parquet_filename(size_name, size_suffix, codec)
+                pq.write_table(pa_table, path, compression=compression)
+                generated_files[f"parquet_{size_name}_{codec}"] = path
+                self.log_verbose(f"Generated {path}")
 
-            for size_name, row_count in size_configs:
-                subset = rows[:row_count]
-
-                pa_table = self._rows_to_pyarrow_table(subset)
-
-                size_suffix = "1m" if row_count >= 1_000_000 else f"{row_count // 1000}k"
-                parquet_file = self.files_dir / f"parquet_{size_name}_{size_suffix}.parquet"
-                pq.write_table(pa_table, parquet_file, compression="none")
-                generated_files[f"parquet_{size_name}_uncompressed"] = parquet_file
-                self.log_verbose(f"Generated {parquet_file}")
-
-                parquet_snappy = self.files_dir / f"parquet_{size_name}_{size_suffix}_snappy.parquet"
-                pq.write_table(pa_table, parquet_snappy, compression="snappy")
-                generated_files[f"parquet_{size_name}_snappy"] = parquet_snappy
-                self.log_verbose(f"Generated {parquet_snappy}")
-
-                parquet_gzip = self.files_dir / f"parquet_{size_name}_{size_suffix}_gzip.parquet"
-                pq.write_table(pa_table, parquet_gzip, compression="gzip")
-                generated_files[f"parquet_{size_name}_gzip"] = parquet_gzip
-                self.log_verbose(f"Generated {parquet_gzip}")
-
-                parquet_zstd = self.files_dir / f"parquet_{size_name}_{size_suffix}_zstd.parquet"
-                pq.write_table(pa_table, parquet_zstd, compression="zstd")
-                generated_files[f"parquet_{size_name}_zstd"] = parquet_zstd
-                self.log_verbose(f"Generated {parquet_zstd}")
-
-        except ImportError:
-            self.log_verbose("PyArrow not available, skipping Parquet file generation")
-
-        special = self._generate_special_test_files(rows)
-        generated_files.update(special)
-        self.log_verbose(f"Generated {len(special)} special test files")
-
-        self._write_bulk_load_metadata()
-
-        self.log_verbose(f"Generated {len(generated_files)} total bulk load files")
+        generated_files.update(self._generate_special_test_files(rows))
         return generated_files
 
-    def _write_bulk_load_metadata(self) -> None:
-        import json
-        from datetime import datetime, timezone
-
-        metadata = {
-            "scale_factor": self.scale_factor,
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "file_count": len(list(self.files_dir.glob("*"))),
+    def _write_bulk_load_metadata(self, generated_files: dict[str, Path], source: str) -> None:
+        files = {
+            path.name: {"size_bytes": path.stat().st_size, "sha256": file_sha256(path)}
+            for path in generated_files.values()
         }
-
-        metadata_file = self.files_dir / ".bulk_load_metadata.json"
-        try:
-            with open(metadata_file, "w", encoding="utf-8") as f:
-                json.dump(metadata, f, indent=2)
-            self.log_verbose(f"Wrote bulk load metadata: {metadata_file}")
-        except Exception as e:
-            self.log_verbose(f"Warning: Could not write metadata file: {e}")
+        if files.keys() != _BULK_FILENAMES:
+            raise ValueError("Bulk load generation did not produce every expected file")
+        available = self._get_tpch_row_count("orders")
+        for name, requested in _BULK_REQUIRED_ROWS.items():
+            files[name]["row_count"] = min(available, requested)
+        metadata = {
+            "format_version": _BULK_FORMAT_VERSION,
+            "scale_factor": self.scale_factor,
+            "orders_sha256": source,
+            "files": files,
+        }
+        publish_json(self.files_dir / _BULK_METADATA, metadata)
 
     def _read_tbl_file(self, path: Path, limit: int = 1_000_000) -> list[tuple]:
         rows = []
@@ -879,33 +1086,8 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             if len(rows) >= limit:
                 break
 
-            compression = detect_compression(file_path)
-            if compression == "zstd":
-                try:
-                    import zstandard as zstd
-
-                    with open(file_path, "rb") as f_in:
-                        dctx = zstd.ZstdDecompressor()
-                        with dctx.stream_reader(f_in) as reader:
-                            text_stream = io.TextIOWrapper(reader, encoding="utf-8")
-                            rows.extend(self._parse_tbl_stream(text_stream, limit - len(rows)))
-                except ImportError:
-                    self.log_verbose(f"zstandard not available, skipping {file_path}")
-                    continue
-            elif compression == "gzip":
-                with gzip.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "bzip2":
-                with bz2.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            elif compression == "xz":
-                import lzma
-
-                with lzma.open(file_path, "rt", encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
-            else:
-                with open(file_path, encoding="utf-8") as f:
-                    rows.extend(self._parse_tbl_stream(f, limit - len(rows)))
+            with self._open_tbl_binary(file_path) as source, io.TextIOWrapper(source, encoding="utf-8") as stream:
+                rows.extend(self._parse_tbl_stream(stream, limit - len(rows)))
 
         return rows
 
@@ -965,19 +1147,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
 
         with open(output_path, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
-            writer.writerow(
-                [
-                    "o_orderkey",
-                    "o_custkey",
-                    "o_orderstatus",
-                    "o_totalprice",
-                    "o_orderdate",
-                    "o_orderpriority",
-                    "o_clerk",
-                    "o_shippriority",
-                    "o_comment",
-                ]
-            )
+            writer.writerow(self._ORDERS_HEADER)
             writer.writerows(rows)
 
         self.log_verbose(f"Generated {output_path} ({len(rows)} rows)")
@@ -989,16 +1159,9 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             with open(source_path, "rb") as f_in, gzip.open(output_path, "wb") as f_out:
                 f_out.writelines(f_in)
         elif compression == "zstd":
-            try:
-                import zstandard as zstd
-
-                output_path = source_path.with_suffix(source_path.suffix + ".zst")
-                with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
-                    compressor = zstd.ZstdCompressor()
-                    compressor.copy_stream(f_in, f_out)
-            except ImportError:
-                self.log_verbose("zstandard not available, skipping zstd compression")
-                return source_path
+            output_path = source_path.with_suffix(source_path.suffix + ".zst")
+            with open(source_path, "rb") as f_in, open(output_path, "wb") as f_out:
+                zstd.ZstdCompressor().copy_stream(f_in, f_out)
         elif compression == "bzip2":
             output_path = source_path.with_suffix(source_path.suffix + ".bz2")
             with open(source_path, "rb") as f_in, bz2.open(output_path, "wb") as f_out:
@@ -1012,12 +1175,13 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
     def _rows_to_pyarrow_table(self, rows: list[tuple]) -> pa.Table:
         import pyarrow as pa
 
+        price_type = pa.decimal128(*_ORDER_PRICE_PRECISION_SCALE)
         schema = pa.schema(
             [
                 ("o_orderkey", pa.int64()),
                 ("o_custkey", pa.int64()),
                 ("o_orderstatus", pa.string()),
-                ("o_totalprice", pa.float64()),
+                ("o_totalprice", price_type),
                 ("o_orderdate", pa.string()),
                 ("o_orderpriority", pa.string()),
                 ("o_clerk", pa.string()),
@@ -1031,7 +1195,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
             pa.array([int(v) for v in columns[0]]),
             pa.array([int(v) for v in columns[1]]),
             pa.array(columns[2]),
-            pa.array([float(v) for v in columns[3]]),
+            pa.array([Decimal(v) for v in columns[3]], type=price_type),
             pa.array(columns[4]),
             pa.array(columns[5]),
             pa.array(columns[6]),
@@ -1101,12 +1265,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         with open(upsert_file, "w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
             writer.writerow(header)
+            multiplier = Decimal("1.5")
+            arithmetic = Context(prec=_ORDER_PRICE_PRECISION_SCALE[0] + 2)
             for row in rows[:50]:
                 row_list = list(row)
-                try:
-                    row_list[3] = str(float(row_list[3]) * 1.5)
-                except (ValueError, IndexError):
-                    pass
+                row_list[3] = format(arithmetic.multiply(Decimal(row_list[3]), multiplier), "f")
                 writer.writerow(row_list)
         result["csv_upsert_data"] = upsert_file
         self.log_verbose(f"Generated {upsert_file}")
@@ -1163,35 +1326,11 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
         return result
 
     def _generate_parallel_load_files(self, rows: list[tuple]) -> dict[str, Path]:
-        header = self._ORDERS_HEADER
-        result: dict[str, Path] = {}
-
-        min_rows_needed = 2000
-        if len(rows) < min_rows_needed:
-            self.log_verbose(
-                f"Warning: Only {len(rows)} rows available for parallel parts "
-                f"(minimum {min_rows_needed} recommended). Using available data."
-            )
-
-        num_parts = 4
-        rows_per_part = max(len(rows) // num_parts, 1)
-
-        for part_num in range(1, num_parts + 1):
-            start_idx = (part_num - 1) * rows_per_part
-            end_idx = len(rows) if part_num == num_parts else start_idx + rows_per_part
-
-            parallel_file = self.files_dir / f"csv_parallel_part{part_num}.csv"
-            with open(parallel_file, "w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                writer.writerow(header)
-                rows_written = 0
-                for row in rows[start_idx:end_idx]:
-                    writer.writerow(row)
-                    rows_written += 1
-            result[f"csv_parallel_part{part_num}"] = parallel_file
-            self.log_verbose(f"Generated {parallel_file} ({rows_written} rows)")
-
-        return result
+        count = _PARALLEL_ROWS_PER_PART
+        return {
+            Path(name).stem: self._write_csv(name, rows[index * count : (index + 1) * count])
+            for index, name in enumerate(_BULK_PARALLEL_PARTS)
+        }
 
     def get_data_source_benchmark(self) -> str:
         return "tpch"

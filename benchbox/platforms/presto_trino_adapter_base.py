@@ -34,6 +34,7 @@ _RUNTIME_QUERIES_POLL_SECONDS = 0.25
 
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
+    connection_target_keys = ("host", "port", "catalog", "schema")
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""
@@ -305,10 +306,25 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             self._catalog_was_auto_selected = True
         return validated_catalog
 
+    @staticmethod
+    def _server_overrides(connection_config: dict[str, Any]) -> dict[str, Any]:
+        return {key: connection_config[key] for key in ("host", "port") if connection_config.get(key)}
+
+    def _drop_target(self, connection_config: dict[str, Any]) -> tuple[str, str]:
+        catalog = connection_config.get("catalog")
+        schema = connection_config.get("schema")
+        if catalog is None:
+            catalog = self.catalog
+        if schema is None:
+            schema = self.schema
+        if not self._validate_identifier(catalog) or not self._validate_identifier(schema):
+            raise ValueError(f"Invalid catalog or schema identifier: {catalog}.{schema}")
+        return catalog, schema
+
     def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            catalog = connection_config.get("catalog", self.catalog)
-            schema = connection_config.get("schema", self.schema)
+            catalog = connection_config.get("catalog") or self.catalog
+            schema = connection_config.get("schema") or self.schema
             validated_catalog = self._validate_catalog_exists(catalog)
 
             if not self.catalog or self._catalog_was_auto_selected:
@@ -319,7 +335,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
                 self.logger.warning(f"Invalid catalog or schema identifier: {catalog}.{schema}")
                 return False
 
-            params = self._bootstrap_connection_params()
+            params = self._bootstrap_connection_params() | self._server_overrides(connection_config)
             params["catalog"] = catalog
             params["schema"] = "information_schema"
 
@@ -343,7 +359,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             ):
                 raise
             self.logger.debug(f"Error checking schema existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def list_schemas(self, catalog: str) -> list[str]:
         params = self._bootstrap_connection_params()
@@ -422,15 +438,11 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         self.handle_existing_database(**connection_config)
 
         params = self._get_connection_params()
-        for key in ["host", "port", "catalog", "schema"]:
-            if key in connection_config:
-                params[key] = connection_config[key]
-
         target_schema = params.get("schema", self.schema)
         target_catalog = params.get("catalog", self.catalog)
 
         if not self.database_was_reused and not self.check_server_database_exists(
-            schema=target_schema, catalog=target_catalog
+            **{**connection_config, "schema": target_schema, "catalog": target_catalog}
         ):
             if target_catalog is None and self.catalog:
                 target_catalog = self.catalog
@@ -560,7 +572,6 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
 
         qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
         columns = fetch_columns(cursor, qualified_table)
-        column_types = [type_name for _, type_name in columns]
 
         if any(path.is_dir() for path in valid_files):
             if self.source_catalog:
@@ -600,9 +611,7 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
             file_dialect = dialect
             if dialect is not None and file_path.name in file_headers:
                 file_dialect = replace(dialect, has_header=file_headers[file_path.name])
-            rows_loaded += load_file_batches(
-                cursor, file_path, qualified_table, dialect=file_dialect, column_types=column_types
-            )
+            rows_loaded += load_file_batches(cursor, file_path, qualified_table, dialect=file_dialect, columns=columns)
 
         return rows_loaded, len(valid_files)
 

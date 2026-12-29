@@ -10,6 +10,7 @@ on:
       - 'benchbox/core/vector_search/**'
       - 'benchbox/platforms/base/vector_search.py'
       - 'tests/unit/core/vector_search/**'
+      - 'tests/integration/test_hnsw_settings_database_reuse.py'
       - 'scripts/duckdb_datasketches_smoke.py'
       - 'benchbox/utils/duckdb_extensions.py'
       - 'pyproject.toml'
@@ -75,5 +76,5 @@ jobs:
       - name: Run Vector Search index tests without skips
         run: |
           set -o pipefail
-          uv run -- python -m pytest -n 0 -rs tests/unit/core/vector_search | tee vss.log
+          uv run -- python -m pytest -n 0 -rs tests/unit/core/vector_search tests/integration/test_hnsw_settings_database_reuse.py | tee vss.log
           if grep -q SKIPPED vss.log; then exit 1; fi

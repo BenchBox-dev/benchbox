@@ -14,6 +14,7 @@ import pytest
 
 import benchbox.platforms.clickhouse_cloud as cloud
 from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter, _build_clickhouse_cloud_config
+from tests.unit.platforms._open_tables import write_open_table
 
 pytestmark = [
     pytest.mark.unit,
@@ -482,16 +483,11 @@ def test_create_external_tables_via_s3_builds_view_sql(tmp_path: Path) -> None:
     assert "'Parquet'" in executed_sql
 
 
-_RELOCATE = "benchbox.platforms.base.dataset_upload.relocate_iceberg_table"
-_RELOCATED = SimpleNamespace(metadata_location="metadata.json", data_files=[], graph_files={})
-
-
+@pytest.mark.usefixtures("remembered_uploads")
 def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
-    iceberg_dir = tmp_path / "orders"
-    (iceberg_dir / "metadata").mkdir(parents=True)
-    (iceberg_dir / "metadata" / "v1.metadata.json").write_text("{}")
+    iceberg_dir, _ = write_open_table(tmp_path / "orders", "iceberg")
 
     benchmark = MagicMock()
     benchmark.tables = {"orders": [str(iceberg_dir)]}
@@ -508,7 +504,7 @@ def test_create_external_tables_via_s3_builds_iceberg_view_sql(tmp_path: Path) -
     mock_boto3 = MagicMock()
     mock_boto3.client.return_value = mock_s3_client
 
-    with patch.dict("sys.modules", {"boto3": mock_boto3}), patch(_RELOCATE, return_value=_RELOCATED):
+    with patch.dict("sys.modules", {"boto3": mock_boto3}):
         stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 4
@@ -769,6 +765,7 @@ def test_resolve_cloud_data_files_from_benchmark_tables(tmp_path: Path) -> None:
     adapter = ClickHouseCloudAdapter(host="h", password="p")
     benchmark = MagicMock()
     benchmark.tables = {"orders": [str(tmp_path / "orders.csv")]}
+    (tmp_path / "orders.csv").write_text("1\n", encoding="utf-8")
 
     result = adapter._resolve_cloud_data_files(benchmark, tmp_path)
     assert "orders" in result
@@ -785,6 +782,7 @@ def test_resolve_cloud_data_files_from_manifest(tmp_path: Path) -> None:
         }
     }
     (tmp_path / "_datagen_manifest.json").write_text(json.dumps(manifest))
+    (tmp_path / "lineitem.csv").write_text("1\n", encoding="utf-8")
 
     adapter = ClickHouseCloudAdapter(host="h", password="p")
     benchmark = MagicMock(spec=[])
@@ -1179,13 +1177,12 @@ def test_create_external_tables_via_gcs_parquet_locals(tmp_path: Path) -> None:
     assert "'Parquet'" in view_sql
 
 
+@pytest.mark.usefixtures("remembered_uploads")
 def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
 
-    iceberg_dir = tmp_path / "orders"
-    (iceberg_dir / "metadata").mkdir(parents=True)
-    (iceberg_dir / "metadata" / "v1.metadata.json").write_text("{}")
+    iceberg_dir, _ = write_open_table(tmp_path / "orders", "iceberg")
 
     benchmark = MagicMock()
     benchmark.tables = {"orders": [str(iceberg_dir)]}
@@ -1194,7 +1191,7 @@ def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
     connection.execute.return_value = [(7,)]
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
-    with patch.dict("sys.modules", sys_modules), patch(_RELOCATE, return_value=_RELOCATED):
+    with patch.dict("sys.modules", sys_modules):
         stats, _, metadata = adapter.create_external_tables(benchmark, connection, tmp_path)
 
     assert stats["orders"] == 7
@@ -1325,23 +1322,6 @@ def test_load_data_via_gcs_uploads_and_ingests(tmp_path: Path) -> None:
     assert any("CSVWithNames" in s for s in execute_calls)
 
 
-def test_load_data_via_gcs_skips_empty_files(tmp_path: Path) -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
-
-    benchmark = MagicMock()
-    benchmark.tables = {"orders": [str(tmp_path / "nonexistent.csv")]}
-
-    connection = MagicMock()
-
-    _, _, _, _, sys_modules = _make_gcs_mocks()
-    with patch.dict("sys.modules", sys_modules):
-        table_stats, _, metadata = adapter._load_data_via_gcs(benchmark, connection, tmp_path)
-
-    assert table_stats["orders"] == 0
-    connection.execute.assert_not_called()
-
-
 def test_create_external_tables_via_s3_parquet_cloud_uris(tmp_path: Path) -> None:
 
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
@@ -1445,26 +1425,6 @@ def test_create_external_tables_via_s3_no_sources_raises(tmp_path: Path) -> None
     ):
         with pytest.raises(ValueError, match="requires Iceberg directories or Parquet files"):
             adapter.create_external_tables(MagicMock(), connection, tmp_path)
-
-
-def test_load_data_via_s3_skips_empty_files(tmp_path: Path) -> None:
-
-    adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
-
-    benchmark = MagicMock()
-    benchmark.tables = {"orders": [str(tmp_path / "nonexistent.csv")]}
-
-    connection = MagicMock()
-    mock_s3_client = MagicMock()
-    mock_boto3 = MagicMock()
-    mock_boto3.client.return_value = mock_s3_client
-
-    with patch.dict("sys.modules", {"boto3": mock_boto3}):
-        table_stats, _, metadata = adapter._load_data_via_s3(benchmark, connection, tmp_path)
-
-    assert table_stats["orders"] == 0
-    mock_s3_client.upload_file.assert_not_called()
-    connection.execute.assert_not_called()
 
 
 def test_load_data_via_s3_with_s3_region(tmp_path: Path) -> None:

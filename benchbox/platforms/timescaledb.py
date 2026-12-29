@@ -177,7 +177,6 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
 
         config["sslmode"] = config.get("sslmode", "require")
 
-        config["force_recreate"] = False
         config["skip_database_management"] = True
 
     def _parse_service_url(self, config: dict, service_url: str) -> None:
@@ -222,6 +221,15 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
                 f"day(s), week(s), month(s), year(s). Examples: '1 day', '7 days', '2 weeks'."
             )
         return value
+
+    def handle_existing_database(self, **connection_config) -> None:
+        if self.deployment_mode == "cloud" and self.skip_database_management:
+            self.fail_closed_on_force_recreate(
+                platform_label="TigerData (TimescaleDB cloud)",
+                database=connection_config.get("database", self.database),
+                manual_hint="Drop the benchmark's tables yourself.",
+            )
+        super().handle_existing_database(**connection_config)
 
     def create_connection(self, **connection_config) -> Any:
         conn = super().create_connection(**connection_config)

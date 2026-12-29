@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.base.validation import DatabaseValidator, SchemaValidator
 from benchbox.platforms.snowflake import SnowflakeAdapter
 
@@ -61,25 +62,24 @@ def _admin(adapter: SnowflakeAdapter, connection: _Connection):
     return patch.object(adapter, "_create_admin_connection", return_value=connection)
 
 
+LISTING = (
+    f"SELECT table_name FROM {DATABASE}.information_schema.tables "
+    "WHERE table_schema = 'PUBLIC' AND table_type NOT LIKE '%VIEW'"
+)
+
+
 def test_a_reset_drops_only_this_benchmarks_tables_and_keeps_the_database(adapter):
-    connection = _Connection()
+    connection = _Connection([("ORDERS",), ("BENCHBOX_TUNING_METADATA",)])
     with _admin(adapter, connection):
         assert adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC") is True
 
     assert sorted(connection.statements) == sorted(
-        [f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.{name.upper()}" for name in TPCH_TABLES]
-        + [f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA"]
+        [LISTING]
+        + [f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.{name.upper()}" for name in TPCH_TABLES]
+        + [f"TRUNCATE TABLE {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA"]
     )
     assert not any("DATABASE" in statement.upper().replace(DATABASE.upper(), "") for statement in connection.statements)
     assert connection.closed
-
-
-def test_a_reset_clears_the_tuning_metadata_so_a_later_run_cannot_trust_it(adapter):
-    connection = _Connection()
-    with _admin(adapter, connection):
-        adapter.reset_database_in_place(database=DATABASE, schema="PUBLIC")
-
-    assert f"DROP TABLE IF EXISTS {DATABASE}.PUBLIC.BENCHBOX_TUNING_METADATA" in connection.statements
 
 
 def test_a_reset_drops_an_external_table_with_the_statement_snowflake_requires(adapter):
@@ -106,6 +106,7 @@ def test_a_reset_drops_an_external_table_with_the_statement_snowflake_requires(a
 
 
 def test_a_validation_mismatch_never_drops_the_database_other_benchmarks_share(adapter):
+    adapter.create_connection = Mock(return_value=_Connection([("BENCHBOX_DATABASE_MARKER",)]))
     connection = _Connection()
     with _admin(adapter, connection):
         adapter._remove_database(
@@ -118,8 +119,8 @@ def test_a_validation_mismatch_never_drops_the_database_other_benchmarks_share(a
 
     assert connection.statements
     assert not any(statement.upper().startswith("DROP DATABASE") for statement in connection.statements)
-    dropped = {statement.rsplit(".", 1)[-1].lower() for statement in connection.statements}
-    assert dropped == {*TPCH_TABLES, "benchbox_tuning_metadata"}
+    dropped = {statement.rsplit(".", 1)[-1].lower() for statement in connection.statements if statement != LISTING}
+    assert dropped == set(TPCH_TABLES)
     assert dropped.isdisjoint(STAGING_TABLES)
 
 

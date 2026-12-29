@@ -9,6 +9,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.datagen_wheel_limits import LINUX, plain_limit
+
 PASS = "pass"
 FAIL_WALL = "fail: wall time over budget"
 FAIL_MEMORY = "fail: memory over budget"
@@ -16,17 +22,8 @@ FAIL_NO_RESULTS = "fail: no results"
 FAIL_MISSING_CELL = "fail: expected cell not measured"
 FAIL_HARNESS = "fail: harness exited abnormally"
 FAIL_INVALID = "fail: measurement not a positive finite number"
+FAIL_NO_LIMIT = "fail: no approved limit"
 HARNESS_VERDICT_CODES = {"0", "1"}
-LINUX_WALL_BUDGETS_S = {
-    ("tpch", 1.0, "tbl"): 5.0,
-    ("tpch", 1.0, "parquet"): 5.0,
-    ("tpch", 10.0, "tbl"): 60.0,
-    ("tpch", 10.0, "parquet"): 40.0,
-    ("tpcds", 1.0, "tbl"): 5.0,
-    ("tpcds", 1.0, "parquet"): 5.0,
-    ("tpcds", 10.0, "tbl"): 60.0,
-    ("tpcds", 10.0, "parquet"): 40.0,
-}
 
 
 def load_rows(path: Path) -> list[dict[str, Any]]:
@@ -46,8 +43,8 @@ def harness_codes(results_dir: Path) -> dict[str, str]:
     return {pair[0]: pair[1].strip() for pair in pairs if len(pair) == 2}
 
 
-def wall_budget(benchmark: str, row: dict[str, Any]) -> float:
-    return LINUX_WALL_BUDGETS_S.get((benchmark, float(row["scale"]), row["format"]), float(row["budget_wall_s"]))
+def approved_limit(benchmark: str, row: dict[str, Any]) -> tuple[float, int] | None:
+    return plain_limit(benchmark, LINUX, float(row["scale"]), row["format"])
 
 
 def measured(value: Any) -> bool:
@@ -58,9 +55,13 @@ def cell_verdict(benchmark: str, row: dict[str, Any]) -> str:
     rss = row["runs_peak_rss_mib"]
     if not rss or not all(map(measured, [*rss, row["median_wall_s"]])):
         return FAIL_INVALID
-    if not max(rss) <= float(row["budget_peak_rss_mib"]):
+    limit = approved_limit(benchmark, row)
+    if limit is None:
+        return FAIL_NO_LIMIT
+    wall_limit, rss_limit = limit
+    if not max(rss) <= rss_limit:
         return FAIL_MEMORY
-    return PASS if float(row["median_wall_s"]) <= wall_budget(benchmark, row) else FAIL_WALL
+    return PASS if float(row["median_wall_s"]) <= wall_limit else FAIL_WALL
 
 
 def judge(
@@ -88,8 +89,9 @@ def render(cells: list[tuple[str, dict[str, Any], str]], problems: list[str]) ->
         "|---|---|---|---|---|---|",
     ]
     for benchmark, row, verdict in cells:
+        limit = approved_limit(benchmark, row)
         lines.append(
-            f"| {benchmark} | {float(row['scale']):g} | {row['format']} | {wall_budget(benchmark, row):g} "
+            f"| {benchmark} | {float(row['scale']):g} | {row['format']} | {f'{limit[0]:g}' if limit else 'none'} "
             f"| {float(row['median_wall_s']):g} | {verdict} |"
         )
     lines.extend(f"| {problem} | | | | | fail |" for problem in problems)

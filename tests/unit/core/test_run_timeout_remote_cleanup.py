@@ -172,6 +172,7 @@ def test_an_adapter_without_the_hook_is_not_registered(monkeypatch, tmp_path) ->
 
 
 class PythonRunAdapter:
+    platform_name = "python"
     cancel_remote_work = StubAdapter.cancel_remote_work
     _check_benchmark_support = PlatformAdapter._check_benchmark_support
 

@@ -7,9 +7,12 @@ from typing import Any
 import pytest
 
 from benchbox.core.results.query_workload_policy import (
+    VECTOR_SEARCH_COUNT_METADATA_KEY,
     VECTOR_SEARCH_COUNT_REVISION_SCALED,
     VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED,
     bundle_query_workload_tag,
+    stored_query_workload_tag,
+    vector_width_unknown,
 )
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD
 from benchbox.utils.datagen_contract_registry import (
@@ -60,9 +63,25 @@ def test_size_scaled_count_contract_gets_its_own_revision_at_non_default_width()
     scaled = bundle_query_workload_tag(_native_bundle("0.4.4", 1536))
 
     assert fixed is None
-    assert scaled == VECTOR_SEARCH_COUNT_REVISION_SCALED
-    assert unverified == VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED
+    assert scaled == f"{VECTOR_SEARCH_COUNT_REVISION_SCALED}-1536"
+    assert unverified == f"{VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED}-1536"
     assert len({fixed, unverified, scaled}) == 3
+
+
+def test_each_width_gets_its_own_revision_in_files_and_trends(tmp_path) -> None:
+    bundles = {width: _native_bundle("0.4.4", width) for width in (128, 384, 768, 1536)}
+
+    assert bundle_query_workload_tag(bundles[128]) is None
+    assert len({bundle_query_workload_tag(bundle) for bundle in bundles.values()}) == 4
+    assert len({_trend_revision(tmp_path, str(width), bundle) for width, bundle in bundles.items()}) == 4
+
+
+def test_non_default_width_with_unverified_identity_is_not_pooled_with_the_default() -> None:
+    contradictory = _bundle({**_fixed_count_bundle()["benchmark"], "dimensions": 1536})
+    malformed = _bundle({**_fixed_count_bundle()["benchmark"], "dimensions": "wide"})
+
+    assert bundle_query_workload_tag(contradictory) == "vector-width-1536"
+    assert bundle_query_workload_tag(malformed) == "vector-width-unknown"
 
 
 def _unrecorded_width_bundle(version: str) -> dict[str, Any]:
@@ -145,7 +164,6 @@ def _stored_tags(tmp_path, benchmarks: dict[str, dict[str, Any]]) -> dict[str, s
 
     from benchbox.core.results.database import ResultDatabase
     from benchbox.core.results.models import BenchmarkResults
-    from benchbox.core.results.query_workload_policy import stored_query_workload_tag
 
     db = ResultDatabase(tmp_path / "results.db")
     for name, section in benchmarks.items():
@@ -182,13 +200,23 @@ def test_stored_results_separate_count_contracts_at_non_default_width(tmp_path) 
         {
             "fixed": _fixed_count_bundle()["benchmark"],
             "unverified": _native_bundle("0.4.3", 1536)["benchmark"],
+            "narrower": _native_bundle("0.4.4", 384)["benchmark"],
             "scaled": _native_bundle("0.4.4", 1536)["benchmark"],
             "scaled-stamped": _native_bundle("0.4.5", 1536, stamped=True)["benchmark"],
         },
     )
     assert tags["fixed"] is None
-    assert tags["unverified"] == VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED
-    assert tags["scaled"] == tags["scaled-stamped"] == VECTOR_SEARCH_COUNT_REVISION_SCALED
+    assert tags["unverified"] == f"{VECTOR_SEARCH_COUNT_REVISION_UNVERIFIED}-1536"
+    assert tags["scaled"] == tags["scaled-stamped"] == f"{VECTOR_SEARCH_COUNT_REVISION_SCALED}-1536"
+    assert tags["narrower"] == f"{VECTOR_SEARCH_COUNT_REVISION_SCALED}-384"
+
+
+@pytest.mark.parametrize("stored", ["vector-count-scaled", "vector-count-unverified"])
+def test_rows_stored_without_a_width_are_marked_unknown(stored) -> None:
+    tag = stored_query_workload_tag("vector_search", {VECTOR_SEARCH_COUNT_METADATA_KEY: stored})
+    assert tag == f"{stored}-unknown"
+    assert vector_width_unknown(tag)
+    assert not vector_width_unknown(f"{stored}-1536")
 
 
 def test_stored_default_width_results_share_a_tag(tmp_path) -> None:

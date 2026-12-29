@@ -203,6 +203,9 @@ def run_throughput(
                 "iteration": 1,
                 "run_type": "measurement",
             }
+            if getattr(benchmark_config, "capture_plans", False) and adapter._plan_capture_in_scope():
+                row["plan_capture_reason"] = "unsupported"
+                row["plan_capture_error"] = "DataFrame throughput does not support query plan capture"
             row["data_refreshed"] = plan is not None
             if isinstance(position, int) and position >= 1:
                 logical_id = stream.stream_id - first_stream_id + 1

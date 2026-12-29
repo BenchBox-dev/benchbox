@@ -132,6 +132,28 @@ def test_a_conversion_that_converts_nothing_leaves_the_manifest_unchanged(tmp_pa
     assert _manifest(tmp_path) == before
 
 
+def test_repeated_iceberg_conversion_keeps_only_snapshots_another_reader_needs(tmp_path: Path) -> None:
+    config = _config("iceberg")
+    _run(config, tmp_path)
+    original = set(tmp_path.rglob("*.parquet"))
+    assert original
+
+    reader = _run(config, tmp_path)
+    live = set(tmp_path.rglob("*.parquet"))
+    assert len(live) == len(original)
+    assert live.isdisjoint(original)
+
+    metadata = {path: path.read_bytes() for path in tmp_path.rglob("v1.metadata.json")}
+    with pytest.raises(RuntimeError, match="Format conversion to iceberg failed") as exc:
+        _run(config, tmp_path)
+    assert "while in use" in str(exc.value.__cause__)
+    assert metadata and all(path.read_bytes() == prior for path, prior in metadata.items())
+    assert live == set(tmp_path.rglob("*.parquet"))
+    reader._generation_leases.close()
+    _run(config, tmp_path)
+    assert len(list(tmp_path.rglob("*.parquet"))) == len(original)
+
+
 def test_repeating_a_killed_conversion_lists_every_file_it_leaves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

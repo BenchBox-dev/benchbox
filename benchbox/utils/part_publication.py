@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import errno
+import hashlib
 import json
 import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from typing import Any
+from tempfile import gettempdir
+from typing import IO, Any
+from uuid import uuid4
 
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.datagen_backend import DatagenBackendError
@@ -55,14 +58,30 @@ def pending_replacement(directory: Path) -> bool:
     return False
 
 
+_NOT_WRITABLE = (errno.EACCES, errno.EPERM, errno.EROFS)
+
+
+def open_lock_file(directory: Path, kind: str) -> IO[bytes]:
+    path = directory.with_name(f".{directory.name}.{kind}.lock")
+    if path.is_symlink():
+        raise DatagenBackendError(f"Refusing a symlinked lock: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        return path.open("a+b")
+    except OSError as exc:
+        if path.exists() or exc.errno not in _NOT_WRITABLE:
+            raise
+        digest = hashlib.sha256(os.fsencode(directory.resolve())).hexdigest()[:16]
+        return (Path(gettempdir()) / f"benchbox-{digest}.{kind}.lock").open("a+b")
+
+
 @contextmanager
 def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
     from benchbox.utils.host_lock import try_lock, unlock
 
-    path = directory.with_name(f".{directory.name}.parts.lock")
-    if directory.is_symlink() or path.is_symlink():
-        raise DatagenBackendError(f"Refusing a symlinked part directory or lock: {directory}")
-    with path.open("a+b") as lock:
+    if directory.is_symlink():
+        raise DatagenBackendError(f"Refusing a symlinked part directory: {directory}")
+    with open_lock_file(directory, "parts") as lock:
         start = mono_time()
         while not try_lock(lock.fileno()):
             if not wait or elapsed_seconds(start) >= 60:
@@ -74,19 +93,24 @@ def publication_lock(directory: Path, *, wait: bool = False) -> Iterator[None]:
             unlock(lock.fileno())
 
 
-def publish_json(path: Path, data: dict[str, Any]) -> Path:
-    with NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
-            stream.write("\n")
+def publish_json(
+    path: Path, data: dict[str, Any], *, sort_keys: bool = True, allow_nan: bool = False, end: str = "\n"
+) -> Path:
+    def dump(stream: IO[str]) -> None:
+        json.dump(data, stream, indent=2, sort_keys=sort_keys, allow_nan=allow_nan)
+        stream.write(end)
+
+    if not isinstance(path, Path):
+        with path.open("w", encoding="utf-8") as stream:
+            dump(stream)
+        return path
+    temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
+    stream = temporary.open("x", encoding="utf-8")
+    try:
+        with stream:
+            dump(stream)
             stream.flush()
             os.fsync(stream.fileno())
-        except (OSError, TypeError, ValueError):
-            stream.close()
-            temporary.unlink(missing_ok=True)
-            raise
-    try:
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)

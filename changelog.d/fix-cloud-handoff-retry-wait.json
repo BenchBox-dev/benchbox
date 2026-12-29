@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Cloud handoff now points to an existing report before starting a second session for the same commit. Waiting shows the commit immediately, warns when no report appears for five minutes, and keeps the final outcome if report cleanup fails."
+    }
+  ]
+}

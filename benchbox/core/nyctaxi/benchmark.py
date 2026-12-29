@@ -7,15 +7,16 @@ from __future__ import annotations
 import csv
 import importlib
 import logging
-from collections.abc import Collection
+from collections.abc import Mapping
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.benchmark_mixins import load_planned_table, open_delimited, plan_table_loads
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
-    file_names,
     library_synthetic_provenance,
     settle_source_binding,
 )
@@ -37,10 +38,16 @@ from benchbox.core.nyctaxi.schema import (
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
 from benchbox.utils.compression_mixin import extract_compression_kwargs
 from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
-from benchbox.utils.datagen_manifest import DataGenerationManifest, resolve_compression_metadata
+from benchbox.utils.datagen_manifest import (
+    DataGenerationManifest,
+    file_sha256,
+    read_source_manifest,
+    resolve_compression_metadata,
+)
 from benchbox.utils.native_datagen import (
     load_benchbox_datagen,
 )
+from benchbox.utils.organized_publication import owned_table_paths, record_replaceable_files, refuse_unlisted_files
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
@@ -158,13 +165,13 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         )
 
         self._synthetic_stats = None
-        names_before_download = file_names(Path(self.output_dir))
+        self._previous_csv_variants = self._verify_previous_csv_variants()
         try:
             self.tables = self._download_tables()
         except TripSourceUnavailable:
             if not self.allow_synthetic_fallback:
                 raise
-            self.tables = self._generate_synthetic_tables(names_before_download)
+            self.tables = self._generate_synthetic_tables()
             settle_source_binding(self, synthetic=True)
             return list(self.tables.values())
 
@@ -192,10 +199,14 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         return tables
 
+    def _validate_source_layout(self) -> None:
+        if self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization(tables=self._get_active_tables())
+
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "nyctaxi", "NYC Taxi", NYC_TAXI_SCHEMA)
 
-    def _generate_synthetic_tables(self, names_before_download: Collection[str]) -> dict[str, Path]:
+    def _generate_synthetic_tables(self) -> dict[str, Path]:
         if self.year != PINNED_SOURCE_YEAR or (self.months and sorted(self.months) != PINNED_SOURCE_MONTHS):
             raise ValueError(
                 "allow_synthetic_fallback generates calendar year "
@@ -203,19 +214,43 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 f"got year={self.year}, months={self.months}"
             )
         self.log_verbose("TLC download failed; generating synthetic NYC Taxi data with benchbox-datagen")
-        for sidecar in self.output_dir.glob("_*_source_contract.json"):
-            sidecar.unlink()
         source = self._synthetic_source()
         active = self._get_active_tables()
+        downloads = {
+            table: self.output_dir / self.downloader.get_compressed_filename(f"{table}.csv") for table in active
+        }
+        earlier = self._record_earlier_downloads(downloads)
         provenance = library_synthetic_provenance()
+        pending = {}
+
+        def record_replacements(moves: Mapping[str, Path]) -> None:
+            for name, staged in moves.items():
+                table, _, suffix = name.partition(".")
+                if (
+                    table == "taxi_zones"
+                    or table not in downloads
+                    or (suffix != "csv" and not suffix.startswith("csv."))
+                ):
+                    continue
+                path = self.output_dir / name
+                self.downloader.check_contract_sidecar(path)
+                pending[path] = self.downloader.record_pending_download(path, staged, file_sha256(staged))
+
         tables = source.generate(
             self.output_dir,
             active,
             extra_metadata={
                 "source_provenance": {table: provenance for table in active if table != "taxi_zones"},
             },
-            names_before_download=names_before_download,
+            before_publish=record_replacements,
+            before_unlink=self._verify_retired_csv_variant,
         )
+        written = {path for value in tables.values() for path in (value if isinstance(value, list) else [value])}
+        for path, digest in earlier.items():
+            if path in written or not path.exists():
+                self.downloader.discard_replaced_contract(path, digest)
+        for path, receipt in pending.items():
+            self.downloader.clear_pending_download(path, receipt)
         row_counts = load_benchbox_datagen().row_counts("nyctaxi", float(self.scale_factor))
         self._synthetic_stats = {
             "source": "synthetic",
@@ -228,6 +263,75 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
             "source_provenance": provenance,
         }
         return tables
+
+    @staticmethod
+    def _listed_csv_variants(table: str, listed: set[str]) -> set[str]:
+        return {name for name in listed if name == f"{table}.csv" or name.startswith(f"{table}.csv.")}
+
+    def _verify_previous_csv_variants(self) -> dict[Path, tuple[list[int], str]]:
+        manifest = read_source_manifest(self.output_dir)
+        owned = owned_table_paths(self.output_dir, manifest)
+        verified = {}
+        for table in self._get_active_tables():
+            current = self.downloader.get_compressed_filename(f"{table}.csv")
+            for name in self._listed_csv_variants(table, owned.get(table, set())) - {current}:
+                candidate = self.output_dir / name
+                if not candidate.exists():
+                    refuse_unlisted_files(self.output_dir, [name], ())
+                    continue
+                identity = self.downloader._file_identity(candidate)
+                digest = self.downloader.verified_output_digest(candidate, manifest)
+                if not digest or identity != self.downloader._file_identity(candidate):
+                    refuse_unlisted_files(self.output_dir, [name], ())
+                else:
+                    verified[candidate] = (identity, digest)
+        return verified
+
+    def _verify_retired_csv_variant(self, path: Path) -> None:
+        table = path.name.partition(".")[0]
+        if path.name != self.downloader.get_compressed_filename(f"{table}.csv"):
+            self.verify_replaced_file(path)
+
+    def verify_replaced_file(self, path: Path) -> None:
+        table = path.name.partition(".")[0]
+        if path.parent != self.output_dir or not self._listed_csv_variants(table, {path.name}):
+            return
+        evidence = self._previous_csv_variants.get(path)
+        if evidence is None:
+            refuse_unlisted_files(path.parent, [path.name], ())
+            return
+        identity, digest = evidence
+        if (
+            self.downloader._file_identity(path) != identity
+            or file_sha256(path) != digest
+            or self.downloader._file_identity(path) != identity
+        ):
+            refuse_unlisted_files(path.parent, [path.name], ())
+
+    def _record_earlier_downloads(self, downloads: dict[str, Path]) -> dict[Path, str]:
+        manifest = read_source_manifest(self.output_dir)
+        owned = owned_table_paths(self.output_dir, manifest)
+        earlier = {}
+        for table, path in downloads.items():
+            if table == "taxi_zones":
+                continue
+            listed = owned.get(table, set())
+            names = self._listed_csv_variants(table, listed)
+            names.add(path.name)
+            for name in names:
+                candidate = path.with_name(name)
+                self.downloader.check_contract_sidecar(candidate)
+                self.downloader.check_pending_download(candidate)
+                if digest := self.downloader.verified_output_digest(candidate, manifest):
+                    owned.setdefault(table, set()).add(name)
+                    earlier[candidate] = digest
+                elif name in listed:
+                    refuse_unlisted_files(self.output_dir, [name], ())
+        if earlier:
+            record_replaceable_files(self.output_dir, owned)
+            for path, digest in earlier.items():
+                self.downloader.invalidate_contract_sidecar(path, digest)
+        return earlier
 
     def _write_manifest(self) -> None:
         if not self.tables:
@@ -279,6 +383,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
                 table,
                 path,
                 row_count=row_counts.get(table, 0),
+                sha256=self.downloader.output_digest(path) if table != "taxi_zones" else None,
                 metadata={
                     "csv_delimiter": ",",
                     "csv_has_header": True,
@@ -450,6 +555,15 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         logger.info("Loading NYC Taxi data into database...")
 
+        table_order = ["taxi_zones", "trips"]
+        if TaxiType.GREEN in self.taxi_types:
+            table_order.append("green_trips")
+        if TaxiType.HVFHV in self.taxi_types:
+            table_order.append("hvfhv_trips")
+        if TaxiType.FHV in self.taxi_types:
+            table_order.append("fhv_trips")
+        plan = plan_table_loads(connection, self.tables, table_order)
+
         try:
             schema_sql = self.get_create_tables_sql()
             if ";" in schema_sql:
@@ -467,27 +581,22 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
         total_rows = 0
         loaded_tables = 0
 
-        table_order = ["taxi_zones", "trips"]
-        if TaxiType.GREEN in self.taxi_types:
-            table_order.append("green_trips")
-        if TaxiType.HVFHV in self.taxi_types:
-            table_order.append("hvfhv_trips")
-        if TaxiType.FHV in self.taxi_types:
-            table_order.append("fhv_trips")
-
         for table_name in table_order:
             if table_name not in self.tables:
                 logger.warning(f"Skipping {table_name} - no data file found")
                 continue
 
-            data_file = Path(self.tables[table_name])
-            if not data_file.exists():
-                logger.warning(f"Skipping {table_name} - data file does not exist: {data_file}")
+            file_format, data_files = plan[table_name]
+            if not data_files:
+                logger.warning(f"Skipping {table_name} - data file does not exist: {self.tables[table_name]}")
                 continue
 
             try:
                 logger.info(f"Loading data for {table_name}...")
-                rows_loaded = self._load_table_data(connection, table_name, data_file)
+                load_delimited = partial(self._load_table_data, connection, table_name)
+                rows_loaded = load_planned_table(
+                    connection, self, table_name, file_format, data_files, load_delimited, skip_header=True
+                )
 
                 total_rows += rows_loaded
                 loaded_tables += 1
@@ -516,7 +625,7 @@ class NYCTaxiBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseBenc
 
         rows_loaded = 0
 
-        with open(data_file, newline="", encoding="utf-8") as f:
+        with open_delimited(data_file) as f:
             reader = csv.reader(f)
             next(reader, None)
 

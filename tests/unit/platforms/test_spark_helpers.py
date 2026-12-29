@@ -13,7 +13,6 @@ from benchbox.platforms._spark_helpers import (
     SparkLikeAdapterMixin,
     default_spark_driver_memory,
     get_spark_query_plan,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_aqe_conf_entries,
     spark_format_strips_constraints,
@@ -220,87 +219,6 @@ class TestSparkSchemaStatements:
         assert spark_format_strips_constraints(table_format) is expected
 
 
-def _purge_stub(*, list_tables_return=None, list_tables_raises=None, current_db="default") -> MagicMock:
-    spark = MagicMock()
-    if list_tables_raises is not None:
-        spark.catalog.listTables.side_effect = list_tables_raises
-    else:
-        spark.catalog.listTables.return_value = list_tables_return or []
-    rows_mock = MagicMock()
-    rows_mock.collect.return_value = [(current_db,)]
-    spark.sql.return_value = rows_mock
-    return spark
-
-
-class TestPurgeOrphanedWarehouseDirectory:
-    def test_noop_when_catalog_has_tables(self) -> None:
-        existing_table = MagicMock()
-        existing_table.name = "orders"
-        spark = _purge_stub(list_tables_return=[existing_table])
-
-        purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-        spark.catalog.listTables.assert_called_once()
-        for call in spark.sql.call_args_list:
-            sql_text = str(call.args[0]) if call.args else ""
-            assert "DROP DATABASE" not in sql_text.upper()
-
-    def test_drops_and_recreates_when_catalog_empty(self) -> None:
-        spark = _purge_stub(list_tables_return=[], current_db="benchbox_run")
-
-        purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-        executed = [str(call.args[0]) for call in spark.sql.call_args_list if call.args]
-        assert any("DROP DATABASE IF EXISTS `benchbox_run` CASCADE" in s for s in executed)
-        assert any("CREATE DATABASE IF NOT EXISTS `benchbox_run`" in s for s in executed)
-        assert any("USE `benchbox_run`" in s for s in executed)
-
-    def test_skips_when_catalog_probe_raises(self) -> None:
-        spark = _purge_stub(list_tables_raises=RuntimeError("transient gRPC error"))
-
-        purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-        for call in spark.sql.call_args_list:
-            sql_text = str(call.args[0]) if call.args else ""
-            assert "DROP DATABASE" not in sql_text.upper()
-
-    def test_skips_when_current_database_invalid(self) -> None:
-        spark = MagicMock()
-        spark.catalog.listTables.return_value = []
-        rows_mock = MagicMock()
-        rows_mock.collect.return_value = [("bad; DROP TABLE foo",)]
-        spark.sql.return_value = rows_mock
-
-        purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-        for call in spark.sql.call_args_list:
-            sql_text = str(call.args[0]) if call.args else ""
-            assert "DROP DATABASE" not in sql_text.upper()
-
-    def test_logs_at_info_when_purge_fires(self, caplog) -> None:
-        spark = _purge_stub(list_tables_return=[], current_db="benchbox_run")
-        with caplog.at_level(logging.INFO, logger=__name__):
-            purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-        info_messages = [r.message for r in caplog.records if r.levelno == logging.INFO]
-        assert any("Purged potentially-orphaned warehouse" in m for m in info_messages)
-
-    def test_swallows_drop_failures(self) -> None:
-        spark = MagicMock()
-        spark.catalog.listTables.return_value = []
-        rows_mock = MagicMock()
-        rows_mock.collect.return_value = [("benchbox_run",)]
-
-        def sql_side_effect(query):
-            if "DROP DATABASE" in query.upper():
-                raise RuntimeError("boom")
-            return rows_mock
-
-        spark.sql.side_effect = sql_side_effect
-
-        purge_orphaned_warehouse_directory(spark, logger=logging.getLogger(__name__))
-
-
 class TestRunSparkSchemaCreationLoop:
     def test_happy_path_executes_each_statement(self) -> None:
         spark = MagicMock()
@@ -317,23 +235,6 @@ class TestRunSparkSchemaCreationLoop:
 
         assert spark.sql.call_count == 2
         assert all("USING PARQUET" in str(call.args[0]).upper() for call in spark.sql.call_args_list)
-
-    def test_pre_loop_hook_runs_once_before_statements(self) -> None:
-        spark = MagicMock()
-        order: list[str] = []
-        spark.sql.side_effect = lambda q: (order.append("sql"), MagicMock())[1]
-
-        def pre_loop(_s) -> None:
-            order.append("pre_loop")
-
-        run_spark_schema_creation_loop(
-            spark,
-            ["CREATE TABLE t (id INT)"],
-            logger=logging.getLogger(__name__),
-            on_pre_loop=pre_loop,
-        )
-
-        assert order == ["pre_loop", "sql"]
 
     def test_already_exists_triggers_drop_then_retry(self) -> None:
         spark = MagicMock()

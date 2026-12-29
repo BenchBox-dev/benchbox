@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Direct Delta and Iceberg generation now removes superseded tables only when their files still match BenchBox's publication record and no benchmark is using them. Repairs write to a fresh table folder."
+    }
+  ]
+}

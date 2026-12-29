@@ -8,6 +8,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+ONE_TABLE_BENCHMARK = types.SimpleNamespace(get_schema=lambda: {"lineitem": {}})
+
+
+def fetch_rows(connection: Any, statement: str) -> list[tuple]:
+    cursor = connection.cursor()
+    try:
+        cursor.execute(statement)
+        return [tuple(row) for row in cursor.fetchall()]
+    finally:
+        cursor.close()
+
+
+def create_one_row_table(connection: Any, table: str, options: str = "") -> None:
+    fetch_rows(connection, f"CREATE TABLE {table} (id BIGINT){options}")
+    fetch_rows(connection, f"INSERT INTO {table} VALUES (1)")
+
+
+def connect_managing_database(adapter: Any) -> None:
+    adapter.benchmark_instance = ONE_TABLE_BENCHMARK
+    adapter.close_connection(adapter.create_connection())
+
 
 @dataclass
 class SmokeBenchmark:
@@ -240,7 +261,7 @@ class _BigQueryClient:
     def state(self) -> BigQueryStubState:
         return self._state
 
-    def dataset(self, dataset_id: str) -> DatasetReference:
+    def dataset(self, dataset_id: str, project: str | None = None) -> DatasetReference:
         return DatasetReference(self._state.project_id, dataset_id)
 
     def get_dataset(self, dataset_id: str) -> dict[str, Any]:
@@ -261,7 +282,9 @@ class _BigQueryClient:
         }
         return dataset
 
-    def query(self, sql: str) -> _BigQueryQueryJob:
+    def query(
+        self, sql: str, *, job_config: QueryJobConfig | None = None, location: str | None = None
+    ) -> _BigQueryQueryJob:
         return _BigQueryQueryJob(self._state, sql)
 
     def load_table_from_uri(self, uri: str, table_ref: str, job_config: Any) -> _BigQueryLoadJob:
@@ -313,6 +336,13 @@ class LoadJobConfig:
         return None
 
 
+@dataclass
+class _ScalarQueryParameter:
+    name: str
+    type_: str
+    value: Any
+
+
 class QueryJobConfig:
     def __init__(self, dry_run: bool = False, **_: Any) -> None:
         self.dry_run = dry_run
@@ -353,6 +383,7 @@ def install_google_cloud_stubs(
     bigquery_module.Dataset = Dataset
     bigquery_module.LoadJobConfig = LoadJobConfig
     bigquery_module.QueryJobConfig = QueryJobConfig
+    bigquery_module.ScalarQueryParameter = _ScalarQueryParameter
     bigquery_module.SourceFormat = SourceFormat
     bigquery_module.WriteDisposition = WriteDisposition
     bigquery_module.QueryPriority = QueryPriority
@@ -2198,7 +2229,7 @@ class LakeSailStubState:
     endpoint: str = "sc://localhost:50051"
     database: str = "benchbox_test"
     statements: list[str] = field(default_factory=list)
-    databases: list[str] = field(default_factory=lambda: ["default", "benchbox_test"])
+    databases: list[str] = field(default_factory=lambda: ["default"])
     tables: list[str] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2, "ORDERS": 2})
 
@@ -2295,6 +2326,9 @@ class _LakeSailStubCatalog:
     def listTables(self, dbName: str | None = None) -> list[Any]:
         return [_LakeSailStubRow(name=t) for t in self._state.tables]
 
+    def listFunctions(self) -> list[Any]:
+        return []
+
     def clearCache(self) -> None:
         pass
 
@@ -2339,6 +2373,14 @@ class _LakeSailStubConf:
         return self._conf.get(key, default)
 
 
+class _LakeSailStubServerVersion:
+    def select(self, column: str) -> _LakeSailStubServerVersion:
+        return self
+
+    def first(self) -> tuple[str]:
+        return ("0.8.0",)
+
+
 class _LakeSailStubSession:
     def __init__(self, state: LakeSailStubState) -> None:
         self._state = state
@@ -2349,6 +2391,9 @@ class _LakeSailStubSession:
     @property
     def version(self) -> str:
         return "3.5.0-sail"
+
+    def range(self, end: int) -> _LakeSailStubServerVersion:
+        return _LakeSailStubServerVersion()
 
     def table(self, table_name: str) -> _LakeSailStubDataFrame:
         return _LakeSailStubDataFrame([{"col1": "value1"}])
@@ -2398,7 +2443,7 @@ class _LakeSailStubBuilder:
     def appName(self, name: str) -> _LakeSailStubBuilder:
         return self
 
-    def getOrCreate(self) -> _LakeSailStubSession:
+    def create(self) -> _LakeSailStubSession:
         return _LakeSailStubSession(self._state)
 
 
@@ -2420,6 +2465,8 @@ def install_lakesail_stub(
         builder = _LakeSailStubBuilder(state)
 
     pyspark_sql_module.SparkSession = StubSparkSession
+    pyspark_sql_module.functions = types.ModuleType("pyspark.sql.functions")
+    pyspark_sql_module.functions.version = lambda: "version()"
 
     pyspark_types_module = types.ModuleType("pyspark.sql.types")
     for type_name in [

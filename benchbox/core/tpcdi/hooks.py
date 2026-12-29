@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.platform_profile import EXECUTION_SQL, TPCDIPlatformProfile, profile_for
 from benchbox.utils.duckdb_extensions import finish_unfinished_result
+from benchbox.utils.duckdb_paths import duckdb_path
 
 if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
@@ -55,7 +56,7 @@ class TPCDIHooks:
 class DuckDBSessionHooks(TPCDIHooks):
     def load_files(self, connection: Any, relation: str, spec: IngestSpec, paths: Sequence[str]) -> None:
         finish_unfinished_result(connection)
-        connection.register(relation, connection.read_parquet(list(paths), filename=True))
+        connection.register(relation, connection.read_parquet([duckdb_path(path) for path in paths], filename=True))
 
     def load_arrow(self, connection: Any, relation: str, table: Any) -> None:
         finish_unfinished_result(connection)
@@ -75,6 +76,19 @@ class TPCDIRuntime:
     @property
     def dialect(self) -> str:
         return self.profile.dialect
+
+
+def clean_up_after(error: BaseException, steps: Mapping[str, Callable[[], None]]) -> None:
+    cancellation: BaseException | None = None
+    for action, step in steps.items():
+        try:
+            step()
+        except Exception as failure:
+            error.add_note(f"could not {action}: {failure}")
+        except BaseException as interrupt:
+            cancellation = cancellation or interrupt
+    if cancellation is not None:
+        raise cancellation from error
 
 
 def default_runtime() -> TPCDIRuntime:

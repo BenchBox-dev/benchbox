@@ -255,3 +255,16 @@ class TestCheckDepsIntegration:
         assert result.exit_code == 0
         assert "Installation Recommendations:" in result.output
         assert "Installation Guide" in result.output
+
+    @patch(
+        "benchbox.utils.dependencies.check_platform_dependencies", return_value=(False, ["databricks-sql-connector"])
+    )
+    def test_check_deps_missing_platform_keeps_the_install_extra(self, mock_check_deps):
+        result = CliRunner().invoke(cli, ["check-deps", "--platform", "databricks"])
+
+        assert "pip install 'benchbox[databricks]'" in result.output
+
+    def test_check_deps_matrix_keeps_the_extras_placeholder(self):
+        result = CliRunner().invoke(cli, ["check-deps", "--matrix"])
+
+        assert 'uv pip install "benchbox[extras]"' in result.output

@@ -33,15 +33,15 @@ def test_estimate_peak_disk_counts_datagen_once_and_reports_unknown(tmp_path: Pa
     table = tmp_path / "disk_budget.tsv"
     table.write_text(
         "platform\tbenchmark\tscale_factor\tpeak_datagen_gib\tpeak_database_gib\ttransient_growth_gib\n"
-        "duckdb\ttpch\t0.01\t1.0\t2.0\t0.5\n"
-        "sqlite\ttpch\t0.01\t1.5\t3.0\t0.25\n",
+        "duckdb\tssb\t0.01\t1.0\t2.0\t0.5\n"
+        "sqlite\tssb\t0.01\t1.5\t3.0\t0.25\n",
         encoding="utf-8",
     )
     cfg = validate_config(
         {
             "name": "budget-smoke",
             "platforms": {"include": ["duckdb", "sqlite", "datafusion"]},
-            "benchmarks": {"include": ["tpch"]},
+            "benchmarks": {"include": ["ssb"]},
             "scales": {"rungs": [0.01]},
         }
     )
@@ -51,7 +51,7 @@ def test_estimate_peak_disk_counts_datagen_once_and_reports_unknown(tmp_path: Pa
     assert budget.cells == 3
     assert budget.est_steady_gib == pytest.approx(1.5 + 2.0 + 3.0)
     assert budget.est_peak_gib == pytest.approx(1.5 + 2.0 + 3.0 + 0.5 + 0.25)
-    assert [cell.key for cell in budget.unknown_cells] == ["datafusion|tpch|0.01"]
+    assert [cell.key for cell in budget.unknown_cells] == ["datafusion|ssb|0.01"]
     assert budget.database_by_platform_gib == (("duckdb", 2.0), ("sqlite", 3.0))
     assert budget.concurrent_database_gib == pytest.approx(5.0)
     assert budget.chunked_database_gib == pytest.approx(3.0)
@@ -64,15 +64,15 @@ def test_predict_cell_disk_growth_discloses_lower_bound_and_reuses_datagen(tmp_p
     table.write_text(
         "platform\tbenchmark\tscale_factor\tpeak_datagen_gib\tpeak_database_gib\t"
         "peak_database_gib_status\ttransient_growth_gib\n"
-        "duckdb\ttpch\t1\t4.0\t9.0\tunmeasured\t0.5\n"
-        "sqlite\ttpch\t1\t3.0\t8.0\tmeasured\t0.25\n",
+        "duckdb\tssb\t1\t4.0\t9.0\tunmeasured\t0.5\n"
+        "sqlite\tssb\t1\t3.0\t8.0\tmeasured\t0.25\n",
         encoding="utf-8",
     )
     budget_table = load_budget_table(table)
 
-    first = predict_cell_disk_growth("duckdb", "tpch", 1.0, table=budget_table)
-    reused = predict_cell_disk_growth("duckdb", "tpch", 1.0, table=budget_table, datagen_already_present=True)
-    measured = predict_cell_disk_growth("sqlite", "tpch", 1.0, table=budget_table)
+    first = predict_cell_disk_growth("duckdb", "ssb", 1.0, table=budget_table)
+    reused = predict_cell_disk_growth("duckdb", "ssb", 1.0, table=budget_table, datagen_already_present=True)
+    measured = predict_cell_disk_growth("sqlite", "ssb", 1.0, table=budget_table)
 
     assert first is not None
     assert first.known_growth_gib == pytest.approx(4.5)
@@ -83,7 +83,7 @@ def test_predict_cell_disk_growth_discloses_lower_bound_and_reuses_datagen(tmp_p
     assert measured is not None
     assert measured.known_growth_gib == pytest.approx(11.25)
     assert measured.is_lower_bound is False
-    assert predict_cell_disk_growth("datafusion", "tpch", 1.0, table=budget_table) is None
+    assert predict_cell_disk_growth("datafusion", "ssb", 1.0, table=budget_table) is None
 
 
 def test_estimate_cells_models_measured_per_platform_database_only(tmp_path: Path):
@@ -91,17 +91,17 @@ def test_estimate_cells_models_measured_per_platform_database_only(tmp_path: Pat
     table.write_text(
         "platform\tbenchmark\tscale_factor\tpeak_datagen_gib\tpeak_database_gib\t"
         "peak_database_gib_status\ttransient_growth_gib\n"
-        "duckdb\ttpch\t1\t10.0\t20.0\tmeasured\t1.0\n"
+        "duckdb\tssb\t1\t10.0\t20.0\tmeasured\t1.0\n"
         "duckdb\ttpcds\t1\t8.0\t12.0\tmeasured\t1.0\n"
-        "sqlite\ttpch\t1\t11.0\t15.0\tmeasured\t1.0\n"
-        "lakesail\ttpch\t1\t9.0\t0.0\tunmeasured\t1.0\n",
+        "sqlite\tssb\t1\t11.0\t15.0\tmeasured\t1.0\n"
+        "lakesail\tssb\t1\t9.0\t0.0\tunmeasured\t1.0\n",
         encoding="utf-8",
     )
     cfg = validate_config(
         {
             "name": "per-platform-db",
             "platforms": {"include": ["duckdb", "sqlite", "lakesail", "datafusion"]},
-            "benchmarks": {"include": ["tpch", "tpcds"]},
+            "benchmarks": {"include": ["ssb", "tpcds"]},
             "scales": {"rungs": [1.0]},
         }
     )
@@ -113,7 +113,7 @@ def test_estimate_cells_models_measured_per_platform_database_only(tmp_path: Pat
     assert budget.chunked_database_gib == pytest.approx(32.0)
     assert budget.platforms_total == 4
     assert budget.platforms_with_measured_database == 2
-    assert "datafusion|tpch|1" in {cell.key for cell in budget.unknown_cells}
+    assert "datafusion|ssb|1" in {cell.key for cell in budget.unknown_cells}
     assert "15 GiB" not in format_disk_budget(budget)
 
 
@@ -149,7 +149,7 @@ def test_largest_scale_cells_selects_the_largest_rung_through_the_live_path(tmp_
     cfg = validate_config(
         {
             "name": "multi-rung-live-path-smoke",
-            "platforms": {"include": ["duckdb", "sqlite"]},
+            "platforms": {"include": ["duckdb", "datafusion"]},
             "benchmarks": {"include": ["tpch"]},
             "scales": {"rungs": [0.01, 1, 100]},
         }
@@ -159,7 +159,7 @@ def test_largest_scale_cells_selects_the_largest_rung_through_the_live_path(tmp_
 
     assert cells, "expected cells at the largest configured scale rung"
     assert {cell.scale for cell in cells} == {100.0}
-    assert {cell.platform for cell in cells} == {"duckdb", "sqlite"}
+    assert {cell.platform for cell in cells} == {"duckdb", "datafusion"}
     assert len(cells) == 2
 
     table = tmp_path / "disk_budget.tsv"
@@ -168,7 +168,7 @@ def test_largest_scale_cells_selects_the_largest_rung_through_the_live_path(tmp_
         "duckdb\ttpch\t0.01\t1.0\t2.0\t0.5\n"
         "duckdb\ttpch\t1\t10.0\t20.0\t5.0\n"
         "duckdb\ttpch\t100\t100.0\t200.0\t50.0\n"
-        "sqlite\ttpch\t100\t120.0\t300.0\t70.0\n",
+        "datafusion\ttpch\t100\t120.0\t300.0\t70.0\n",
         encoding="utf-8",
     )
     from tests.uat.preflight_budget import estimate_cells
@@ -179,7 +179,7 @@ def test_largest_scale_cells_selects_the_largest_rung_through_the_live_path(tmp_
     assert budget.est_steady_gib == pytest.approx(120.0 + 200.0 + 300.0)
     assert budget.est_peak_gib == pytest.approx(120.0 + 200.0 + 300.0 + 50.0 + 70.0)
     assert budget.unknown_cells == ()
-    assert budget.database_by_platform_gib == (("duckdb", 200.0), ("sqlite", 300.0))
+    assert budget.database_by_platform_gib == (("datafusion", 300.0), ("duckdb", 200.0))
     assert budget.concurrent_database_gib == pytest.approx(500.0)
     assert budget.chunked_database_gib == pytest.approx(300.0)
     assert budget.platforms_total == 2

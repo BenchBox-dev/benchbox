@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
+from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.expected_results.models import row_count_validation_record
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
@@ -722,8 +723,8 @@ class ResultCaptureMixin:
         if self.analyze_plans and not getattr(self, "_analyze_plans_notice_printed", False):
             self._analyze_plans_notice_printed = True
             quiet_console.print(
-                "[bold yellow]Notice:[/bold yellow] plan capture re-executes each query "
-                "(analyze_plans=True); timings are not comparable to non-capture runs."
+                "[bold yellow]Notice:[/bold yellow] EXPLAIN ANALYZE can re-execute read queries "
+                "on supported platforms; timings may not be comparable to non-capture runs."
             )
 
         start_time = time.perf_counter()
@@ -861,6 +862,7 @@ class ResultCaptureMixin:
             )
             return None, capture_time_ms
 
+        plan.platform = resolve_variant_platform_id((self.platform_name,))
         raw_output_policy, raw_output_max_bytes = self._resolve_raw_output_policy(query_id)
         plan.apply_raw_output_policy(raw_output_policy, raw_output_max_bytes)
 
@@ -894,7 +896,7 @@ class ResultCaptureMixin:
         return any(normalize_query_id(selected) == wanted for selected in self.plan_query_filter)
 
     def _plan_capture_in_scope(self) -> bool:
-        return plan_capture_in_scope(
+        return not statements_are_unmeasured() and plan_capture_in_scope(
             getattr(self, "plan_capture_scope", None), getattr(self, "_plan_capture_phase", None)
         )
 
@@ -907,8 +909,6 @@ class ResultCaptureMixin:
         query_id: str,
     ) -> None:
         if not getattr(self, "capture_plans", False) or result.get("status") != "SUCCESS":
-            return
-        if statements_are_unmeasured():
             return
         if not self._plan_capture_in_scope():
             return
@@ -1544,6 +1544,7 @@ class ResultCaptureMixin:
         return query_executions
 
     def _setup_reused_database_phases(self, benchmark, connection: Any) -> tuple:
+        self.require_loaded_file_layout(connection)
         if self.table_mode == "external":
             return self._setup_reused_external_phases(benchmark, connection)
 

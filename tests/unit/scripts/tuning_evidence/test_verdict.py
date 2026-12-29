@@ -414,11 +414,15 @@ def test_uat_requires_all_queries_in_each_measured_iteration(tmp_path: Path, wor
     assert len(verdict.check_uat_cell(tmp_path, cell)[1]) == 3
 
 
-def test_uat_havoc_uses_all_variant_ids_except_documented_clickhouse_exclusions(tmp_path: Path) -> None:
-    from benchbox.sql_compat.rules.execution_filter.clickhouse_tpchavoc import CLICKHOUSE_TPCHAVOC_SKIPS
+@pytest.mark.parametrize("platform", ["clickhouse-local", "clickhouse-server"])
+def test_uat_havoc_uses_all_variant_ids_except_documented_clickhouse_exclusions(tmp_path: Path, platform: str) -> None:
+    from benchbox.sql_compat.rules.execution_filter import clickhouse_tpchavoc as rules
 
-    cell = "clickhouse-local:tpchavoc"
-    queries = {f"{n}_v{v}" for n in range(1, 23) for v in range(1, 11)} - CLICKHOUSE_TPCHAVOC_SKIPS.keys()
+    skips = (
+        rules.CLICKHOUSE_TPCHAVOC_SKIPS if platform == "clickhouse-local" else rules.CLICKHOUSE_SERVER_TPCHAVOC_SKIPS
+    )
+    cell = f"{platform}:tpchavoc"
+    queries = {f"{n}_v{v}" for n in range(1, 23) for v in range(1, 11)} - skips.keys()
     write_cell(tmp_path, cell, queries=power_rows(*sorted(queries)))
     assert verdict.check_uat_cell(tmp_path, cell)[1] == []
 
