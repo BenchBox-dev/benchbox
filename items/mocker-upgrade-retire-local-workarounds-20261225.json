@@ -19,6 +19,7 @@
     "Guardrails: work in a linked worktree from make worktree-create, stage named paths only, and commit as the pinned human identity with no agent attribution.",
     "Guardrails: run heavy work only through make heavy-run or a lock-taking target; never set BENCHBOX_HEAVY_ADMIT=force, BENCHBOX_SKIP_TEST_LOCK or BENCHBOX_HEAVY_WATCHDOG=off. Close with a merged PR, required CI and hosted review."
   ],
+  "closing_note": "mocker is 0.9.10 on this Mac (was 0.7.2); Apple container stays at 1.1.0. All earlier volumes and images and mcp-local-state-96d1 are unchanged.\nFixed upstream: compose down --volumes and compose platform. #5563 (09a3aec5f5) replaces the two-store volume cleanup, which reported false failures on 0.9.10, and requires 0.9.10.\nStill broken: compose up --wait returns before a service is healthy; builds under /tmp get an empty context. Compose also ignores user. The launch path and the staged build copy stay.\nTar header: 12 of 12 full builds passed, but 0.7.2 also passed 3 of 3, so no fix is proven.\nRegression fixed: new volumes belong to root, so pg_duckdb and pg_mooncake did not start (#5569, 2e6aa03747). Not tested on Docker for Linux.\nLive: Doris and SingleStore restarted under the same names; Velox answered a query; every other UAT stack with a named volume started healthy.\nRollback copy: ~/Developer/container-recovery-20261229.",
   "context": "Approved by the owner on 2026-12-26 and 2026-12-29 (decisions above). Finding F18 on the staged build copy is now velox-build-context-copy-only-needed-files-20261229.",
   "decisions": [
     {
@@ -194,6 +195,15 @@
       "client": "reconcile",
       "op": "update",
       "op_id": "88d706fc1ae64a4cbdf074e3763371ab",
+      "session_id": "4ba202fdbdc646d99c42975420d290c3"
+    },
+    {
+      "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
+      "at": "2026-12-29T20:53:02Z",
+      "client": "reconcile",
+      "generation": "d7369da4fb5d4b129455b95ec36f5e5d",
+      "op": "finish",
+      "op_id": "12f98e86e80f40e3851eee91bc5b8e62",
       "session_id": "4ba202fdbdc646d99c42975420d290c3"
     }
   ]
