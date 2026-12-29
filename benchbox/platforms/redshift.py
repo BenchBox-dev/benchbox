@@ -1780,6 +1780,8 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             {name: existing[name] for name in files.keys() & existing.keys()},
             from_glue=glue_columns,
         )
+        columns = {table: self._build_external_column_list(benchmark, table) for table in files}
+        definitions = {table: self._build_external_column_definitions(benchmark, table) for table in files}
         actions: dict[str, str] = {}
 
         def plan(locations: dict[str, str], metadata_locations: dict[str, str]) -> None:
@@ -1787,7 +1789,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 table: ExternalDefinition(
                     location,
                     file_format,
-                    tuple(self._build_external_column_list(benchmark, table)) if table in found else (),
+                    tuple(columns[table]) if table in found else (),
                     metadata_locations.get(table) or "",
                 )
                 for table, location in locations.items()
@@ -1832,18 +1834,17 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     glue_database,
                     table,
                     location,
-                    self._build_external_column_list(benchmark, table),
+                    columns[table],
                     metadata_locations[table],
                     exists=actions[table] == REPLACE,
                 )
                 continue
             if actions[table] == REPLACE:
                 cursor.execute(f"DROP TABLE {self._external_name(table)}")
-            definitions = self._build_external_column_definitions(benchmark, table)
             properties = " TABLE PROPERTIES ('table_type'='DELTA')" if file_format == "delta" else ""
             escaped = location.replace("'", "''")
             cursor.execute(
-                f"CREATE EXTERNAL TABLE {self._external_name(table)} ({definitions}) "
+                f"CREATE EXTERNAL TABLE {self._external_name(table)} ({definitions[table]}) "
                 f"STORED AS PARQUET LOCATION '{escaped}'{properties}"
             )
         self._confirm_registration(cursor, registered)

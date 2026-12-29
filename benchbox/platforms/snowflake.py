@@ -1202,25 +1202,35 @@ class SnowflakeAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            formats = {
+                table_name: self._detect_external_table_format(file_paths)
+                for table_name, file_paths in data_source.tables.items()
+            }
+            self.record_external_formats(formats)
             existing, marks = self._existing_external_definitions(connection, data_source.tables)
             actions, comments, value_columns = self._plan_snowflake_tables(
                 benchmark, existing, marks, data_source.tables, stage_name, stage_root
             )
 
+            if any(formats[table] == "iceberg" and actions[table.lower()] != KEEP for table in formats):
+                self._require_iceberg_options()
+
             escaped_root = stage_root.replace("'", "''")
             cursor.execute(f"CREATE STAGE IF NOT EXISTS {stage_name} URL='{escaped_root}'")
             for table_name, file_paths in data_source.tables.items():
-                if self._detect_external_table_format(file_paths) == "parquet":
-                    location = f"@{stage_name}/{self.database.lower()}/{table_name.lower()}/"
-                    self._refuse_mismatched_staged_columns(
-                        cursor, table_name, location, value_columns[table_name.lower()]
+                if formats[table_name] == "parquet":
+                    table_path = f"{self.database.lower()}/{table_name.lower()}/"
+                    location = f"@{stage_name}/{table_path}"
+                    columns = value_columns[table_name.lower()]
+                    self._refuse_mismatched_staged_columns(cursor, table_name, location, columns)
+                    self._refuse_unreadable_staged_rows(
+                        cursor, table_name.upper(), location, f"{stage_root}/{table_path}", file_paths, columns
                     )
 
             for table_name, file_paths in data_source.tables.items():
                 table_name_upper = table_name.upper()
                 table_path = f"{self.database.lower()}/{table_name.lower()}/"
-                source_format = self._detect_external_table_format(file_paths)
-                self.record_external_format(source_format)
+                source_format = formats[table_name]
                 action = actions[table_name.lower()]
                 if source_format == "iceberg":
                     if action != KEEP:
@@ -1254,11 +1264,8 @@ class SnowflakeAdapter(PlatformAdapter):
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_upper] = int(result[0]) if result else 0
-                if not table_stats[table_name_upper] and self._local_parquet_rows(file_paths):
-                    raise RuntimeError(
-                        f"External table {table_name_upper} has no rows. Snowflake reads its files from "
-                        f"{stage_root}/{table_path}, and BenchBox does not upload them. Stage the files there."
-                    )
+                if not table_stats[table_name_upper]:
+                    self._refuse_empty_external_table(table_name_upper, f"{stage_root}/{table_path}", file_paths)
 
         finally:
             cursor.close()
@@ -1465,14 +1472,40 @@ class SnowflakeAdapter(PlatformAdapter):
             for part in candidate.parts[:-1]
         )
 
-    def _refuse_numeric_dates(self, cursor: Any, table_name: str, columns: list[tuple[str, str, str]]) -> None:
+    def _refuse_empty_external_table(self, table_name: str, staged_location: str, file_paths: Any) -> None:
+        if self._local_parquet_rows(file_paths):
+            raise RuntimeError(
+                f"External table {table_name} has no rows. Snowflake reads its files from "
+                f"{staged_location}, and BenchBox does not upload them. Stage the files there."
+            )
+
+    def _refuse_unreadable_staged_rows(
+        self,
+        cursor: Any,
+        table_name: str,
+        location: str,
+        staged_location: str,
+        file_paths: Any,
+        columns: list[tuple[str, str, str]],
+    ) -> None:
+        source = f"{location} (FILE_FORMAT => '{self.schema}.{_INFER_FILE_FORMAT}')"
+        cursor.execute(f"SELECT COUNT(*) FROM {source}")
+        row = cursor.fetchone()
+        if not (row and row[0]):
+            self._refuse_empty_external_table(table_name, staged_location, file_paths)
+        staged = [(name, column_type, f"$1:{value.partition(':')[2]}") for name, column_type, value in columns]
+        self._refuse_numeric_dates(cursor, table_name, staged, source)
+
+    def _refuse_numeric_dates(
+        self, cursor: Any, table_name: str, columns: list[tuple[str, str, str]], source: str | None = None
+    ) -> None:
         temporal = [
             (name, value) for name, column_type, value in columns if column_type.startswith(("DATE", "TIMESTAMP"))
         ]
         if not temporal:
             return
         probes = ", ".join(
-            f"(SELECT TYPEOF({value}) FROM {table_name} "
+            f"(SELECT TYPEOF({value}) FROM {source or table_name} "
             f"WHERE {value} IS NOT NULL AND NOT IS_NULL_VALUE({value}) LIMIT 1)"
             for _, value in temporal
         )
@@ -1501,6 +1534,17 @@ class SnowflakeAdapter(PlatformAdapter):
         volume_path = get_cloud_path_info(f"{expected}/metadata/{metadata_file.name}")["path"].strip("/")
         return volume_path, hashlib.sha256(content).hexdigest()
 
+    def _require_iceberg_options(self) -> None:
+        if not self.iceberg_external_volume:
+            raise ValueError(
+                "Snowflake Iceberg external mode requires --platform-option iceberg_external_volume=<name>."
+            )
+        if self.iceberg_catalog.upper() == "SNOWFLAKE":
+            raise ValueError(
+                "Snowflake reads Iceberg files it does not manage only through a catalog integration for object "
+                "storage. Create one, then pass --platform-option iceberg_catalog=<integration name>."
+            )
+
     def _create_iceberg_table_from_metadata(
         self,
         cursor: Any,
@@ -1511,15 +1555,7 @@ class SnowflakeAdapter(PlatformAdapter):
         *,
         replace: bool = False,
     ) -> None:
-        if not self.iceberg_external_volume:
-            raise ValueError(
-                "Snowflake Iceberg external mode requires --platform-option iceberg_external_volume=<name>."
-            )
-        if self.iceberg_catalog.upper() == "SNOWFLAKE":
-            raise ValueError(
-                "Snowflake reads Iceberg files it does not manage only through a catalog integration for object "
-                "storage. Create one, then pass --platform-option iceberg_catalog=<integration name>."
-            )
+        self._require_iceberg_options()
         volume_path, _ = self._iceberg_metadata(table_name, file_paths, staged_location)
         create = "CREATE OR REPLACE" if replace else "CREATE"
         try:

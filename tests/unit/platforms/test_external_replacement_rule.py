@@ -7,7 +7,7 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
@@ -1126,3 +1126,35 @@ def test_clickhouse_reissues_its_own_view_when_credentials_change(tmp_path, monk
 
     assert write.startswith("CREATE OR REPLACE VIEW orders")
     assert "OLDKEY" not in platform.tables["orders"]
+
+
+def test_snowflake_names_every_table_of_the_wrong_format_before_any_statement(tmp_path) -> None:
+    platform = Snowflake(ObjectStore(), tmp_path)
+    platform.adapter.requested_table_format = "parquet"
+    columns = [column for column, _ in COLUMNS]
+    files = platform.files("first", ("orders",))
+    files |= {table: [_delta(tmp_path / "delta" / table, columns)] for table in ("lineitem", "part")}
+
+    with pytest.raises(ValueError, match="source files are") as refused:
+        platform.run(_benchmark(files, 1.0))
+
+    assert platform.writes == []
+    assert platform.statements == []
+    assert "delta for table(s) lineitem, part" in str(refused.value)
+
+
+def test_snowflake_checks_every_tables_staged_columns_before_creating_any(tmp_path) -> None:
+    platform = Snowflake(ObjectStore(), tmp_path)
+    columns = [column for column, _ in COLUMNS]
+    execute = platform.execute
+
+    def stage_lacking_a_lineitem_column(sql, *args):
+        platform.staged_names = columns[:-1] if "/lineitem/" in sql else columns
+        execute(sql, *args)
+
+    platform.execute = Mock(side_effect=stage_lacking_a_lineitem_column)
+
+    with pytest.raises(ValueError, match="table 'lineitem' do not all have its columns"):
+        platform.run(_benchmark(platform.files("first", ("orders", "lineitem")), 1.0))
+
+    assert platform.writes == []

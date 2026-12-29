@@ -328,6 +328,18 @@ class ExternalObjectGuardMixin:
                 f"{expected}. Nothing was changed for them. Use another database or schema, or drop them yourself."
             )
 
+    def record_external_formats(self, formats: Mapping[str, str]) -> None:
+        requested = getattr(self, "requested_table_format", None)
+        mismatched = {table: found for table, found in formats.items() if requested and found != requested}
+        if mismatched:
+            found = sorted(set(mismatched.values()))
+            raise ValueError(
+                f"--table-format {requested} was requested, but the external source files are {' and '.join(found)} "
+                f"for table(s) {', '.join(sorted(mismatched))}. Use a matching --table-format, or omit it."
+            )
+        for found_format in formats.values():
+            self.record_external_format(found_format)
+
     def record_external_format(self, found: str) -> None:
         requested = getattr(self, "requested_table_format", None)
         if requested and requested != found:

@@ -219,15 +219,19 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
                 if name.lower() in existing
             }
             actions = self.plan_external_tables(requested, existing, benchmark="")
+            definitions: dict[str, tuple[str, str]] = {}
             for table_name in data_files:
                 table_name_lower = table_name.lower()
                 if callable(validate_id) and not validate_id(table_name_lower):
                     raise ValueError(f"Invalid table identifier for external mode: {table_name}")
 
-                qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
-                location = self._build_external_location(table_name_lower)
-                column_defs = self._build_external_column_definitions(benchmark, table_name_lower)
+                definitions[table_name_lower] = (
+                    self._build_external_location(table_name_lower),
+                    self._build_external_column_definitions(benchmark, table_name_lower),
+                )
 
+            for table_name_lower, (location, column_defs) in definitions.items():
+                qualified_table = f"{target_catalog}.{target_schema}.{table_name_lower}"
                 if actions.get(table_name_lower) != KEEP:
                     cursor.execute(
                         f"""

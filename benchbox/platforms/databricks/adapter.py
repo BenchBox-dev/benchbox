@@ -2435,8 +2435,9 @@ class DatabricksAdapter(PlatformAdapter):
         self._refuse_overlapping_folders(locations)
         return locations, sources
 
-    def _refuse_unexpected_files(self, cursor: Any, table_name: str, sources: list[str]) -> None:
-        cursor.execute(f"SELECT DISTINCT _metadata.file_path FROM {table_name}")
+    def _refuse_unexpected_files(self, cursor: Any, table_name: str, location: str, sources: list[str]) -> None:
+        folder = location.replace("`", "``")
+        cursor.execute(f"SELECT DISTINCT _metadata.file_path FROM parquet.`{folder}`")
         expected = {self._comparable_uri(source) for source in sources}
         unexpected = sorted(
             path
@@ -2476,19 +2477,14 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.execute(f"USE CATALOG {self.catalog}")
             cursor.execute(f"USE SCHEMA {self.schema}")
             for table_name_lower, location in locations.items():
+                self._refuse_unexpected_files(cursor, table_name_lower.upper(), location, sources[table_name_lower])
+            for table_name_lower, location in locations.items():
                 table_name_upper = table_name_lower.upper()
-                created = actions[table_name_lower] != KEEP
-                if created:
+                if actions[table_name_lower] != KEEP:
                     location_sql = escape_sql_string_literal(location)
                     cursor.execute(f"CREATE TABLE {table_name_upper} USING PARQUET LOCATION '{location_sql}'")
                 else:
                     cursor.execute(f"REFRESH TABLE {table_name_upper}")
-                try:
-                    self._refuse_unexpected_files(cursor, table_name_upper, sources[table_name_lower])
-                except Exception:
-                    if created:
-                        cursor.execute(f"DROP TABLE IF EXISTS {table_name_upper}")
-                    raise
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name_upper}")
                 result = cursor.fetchone()
                 table_stats[table_name_lower] = int(result[0]) if result else 0

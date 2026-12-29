@@ -808,16 +808,16 @@ class AthenaAdapter(PlatformAdapter):
             actions = actions or self._plan_athena_tables(benchmark, existing, locations)
             external_table_sql = self._build_external_table_statements(benchmark, locations)
 
-            for table_name in locations:
-                create_table_sql = external_table_sql.get(table_name)
-                if not create_table_sql:
-                    raise ValueError(f"No CREATE TABLE statement found for table '{table_name}'")
+            missing = sorted(table for table in locations if not external_table_sql.get(table))
+            if missing:
+                raise ValueError(f"No CREATE TABLE statement found for table(s): {', '.join(missing)}")
 
+            for table_name in locations:
                 if actions[table_name] == REPLACE:
                     self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                     cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                 if actions[table_name] != KEEP:
-                    cursor.execute(create_table_sql)
+                    cursor.execute(external_table_sql[table_name])
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
                 result = cursor.fetchone()

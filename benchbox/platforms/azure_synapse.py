@@ -1010,11 +1010,11 @@ class AzureSynapseAdapter(PlatformAdapter):
                 actions.update(self._plan_synapse_tables(benchmark, existing, relative))
 
             self.record_external_format("parquet")
+            definitions = {table: self._build_external_column_definitions(benchmark, table) for table in files}
             locations = self._upload_external_tables(benchmark, files, data_dir, plan_before_upload)
             actions = actions or self._plan_synapse_tables(benchmark, existing, locations)
             data_source_name, file_format_name = self._setup_external_table_primitives(cursor)
             for table_name_lower, location in locations.items():
-                columns = self._build_external_column_definitions(benchmark, table_name_lower)
                 qualified_table = f"[{self.schema}].[{table_name_lower}]"
 
                 if actions[table_name_lower] == REPLACE:
@@ -1023,7 +1023,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                     cursor.execute(
                         f"""
                         CREATE EXTERNAL TABLE {qualified_table}
-                        ({columns})
+                        ({definitions[table_name_lower]})
                         WITH (
                             LOCATION = '{location}',
                             DATA_SOURCE = [{data_source_name}],

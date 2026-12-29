@@ -516,6 +516,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         bucket, prefix = (self._parse_s3_url if use_s3 else self._parse_gcs_url)(staging_url)
         root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
         sources = self._select_external_sources(benchmark, data_files)
+        self.record_external_formats({table: source[0] for table, source in sources.items()})
         existing, credentialed = self._existing_file_views(connection, set(sources))
 
         key_variable, secret_variable = (
@@ -582,12 +583,20 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         for file_format in formats:
             locations.update(upload(file_format))
 
-        for table, (file_format, _, _) in sources.items():
-            kept_as_is = actions[table] == KEEP and not (
+        kept = {
+            table
+            for table in sources
+            if actions[table] == KEEP
+            and not (
                 (key or secret or table in credentialed)
                 and (manifests.read(table, existing[table].location) or {}).get("benchmark")
                 == dataset_identity(benchmark)[0]
             )
+        }
+        table_stats.update(self._count_kept_views(connection, [table for table in sources if table in kept]))
+        for table, (file_format, _, _) in sources.items():
+            if table in kept:
+                continue
             url = view_url(table, locations)
             if not use_s3:
                 url = url.replace("gs://", "https://storage.googleapis.com/")
@@ -596,24 +605,30 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 source_expr = f"iceberg('{escaped_url}', '{key}', '{secret}')"
             else:
                 source_expr = f"{'s3' if use_s3 else 'gcs'}('{escaped_url}', '{key}', '{secret}', 'Parquet')"
-            self.record_external_format(file_format)
-            if not kept_as_is:
-                create = "CREATE" if actions[table] == CREATE else "CREATE OR REPLACE"
-                connection.execute(f"{create} VIEW {table} AS SELECT * FROM {source_expr}")
-            try:
-                count_result = connection.execute(f"SELECT COUNT(*) FROM {table}")
-            except Exception as error:
-                if not kept_as_is:
-                    raise
-                raise RuntimeError(
-                    f"ClickHouse cannot read the existing view {table} ({type(error).__name__}). BenchBox did not "
-                    "change it. Its credentials may be out of date: drop the view and run again."
-                ) from None
-            table_stats[table] = count_result[0][0] if count_result and count_result[0] else 0
+            create = "CREATE" if actions[table] == CREATE else "CREATE OR REPLACE"
+            connection.execute(f"{create} VIEW {table} AS SELECT * FROM {source_expr}")
+            table_stats[table] = self._count_view_rows(connection, table)
 
         kind = "s3" if use_s3 else "gcs"
         metadata = {"loading_method": f"{kind}_external_views", f"{kind}_staging_url": staging_url}
         return table_stats, elapsed_seconds(start_time), metadata
+
+    def _count_kept_views(self, connection: Any, tables: list[str]) -> dict[str, int]:
+        counts = {}
+        for table in tables:
+            try:
+                counts[table] = self._count_view_rows(connection, table)
+            except Exception as error:
+                raise RuntimeError(
+                    f"ClickHouse cannot read the existing view {table} ({type(error).__name__}). BenchBox did "
+                    "not change it. Its credentials may be out of date: drop the view and run again."
+                ) from None
+        return counts
+
+    @staticmethod
+    def _count_view_rows(connection: Any, table: str) -> int:
+        rows = connection.execute(f"SELECT COUNT(*) FROM {table}")
+        return rows[0][0] if rows and rows[0] else 0
 
     def _existing_file_views(self, connection: Any, names: set[str]) -> tuple[dict[str, ExternalDefinition], set[str]]:
         kinds = self.relation_kinds(connection, names)
