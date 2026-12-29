@@ -64701,10 +64701,15 @@
       "title": "Remove the soundness-gap closure rule; treat gap issues as ordinary issues"
     },
     "soundness-gap-issues-have-no-owner-or-deadline-20261112": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-30T23:20:46Z",
+        "generation": "b85cebc234c74028a90e3d22e0c2f793",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Report open review gaps at release readiness and warn on overdue first response"
     },
     "soundness-gaps-closeout-20261022": {
