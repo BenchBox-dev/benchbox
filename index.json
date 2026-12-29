@@ -50815,7 +50815,9 @@
     },
     "nightly-cross-engine-execution-20261227": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "dataframe-loads-native-parquet-decimal-20261212"
+      ],
       "priority": "high",
       "status": "blocked",
       "title": "Require 22 real TPC-H comparisons per selected nightly engine"
