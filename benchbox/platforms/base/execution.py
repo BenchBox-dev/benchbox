@@ -341,7 +341,6 @@ class TestDriversMixin:
 
     def _execute_tpcds_throughput_test(self, benchmark, connection: Any, run_config: dict) -> list[dict[str, Any]]:
         from benchbox.core.expected_results.tpcds_results import parse_validation_mode, set_config_validation_mode
-        from benchbox.core.tpcds.queries import tpcds_query_target
         from benchbox.core.tpcds.throughput_test import TPCDSThroughputTest, TPCDSThroughputTestConfig
 
         console = quiet_console
@@ -379,7 +378,7 @@ class TestDriversMixin:
                 scale_factor=scale_factor,
                 num_streams=num_streams,
                 verbose=verbose,
-                dialect=tpcds_query_target(self),
+                dialect=self._query_target("tpcds"),
             )
 
             cfg = TPCDSThroughputTestConfig(
