@@ -20,6 +20,16 @@ from benchbox.core.results.query_plan_models import (
 
 logger = logging.getLogger(__name__)
 
+_EMBEDDED_FIELDS = {
+    LogicalOperatorType.SCAN: ("Table", "Filters", "Projections"),
+    LogicalOperatorType.JOIN: ("Join Type", "Conditions", "Condition"),
+    LogicalOperatorType.AGGREGATE: ("Aggregates", "Groups"),
+    LogicalOperatorType.FILTER: ("Expression",),
+    LogicalOperatorType.PROJECT: ("Projections",),
+    LogicalOperatorType.SORT: ("Order By", "Top", "Offset"),
+    LogicalOperatorType.LIMIT: ("Limit", "Offset"),
+}
+
 _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "INNER": JoinType.INNER,
     "LEFT": JoinType.LEFT,
@@ -222,29 +232,21 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             return False
         if "Conditions" in raw_extra and "Condition" in raw_extra:
             return False
-        if kind in (LogicalOperatorType.LIMIT, LogicalOperatorType.SORT):
-            for key in ("Offset", "Limit", "Top"):
-                if key in raw_extra and cls._declared_int(raw_extra, key) is None:
-                    return False
-        for key in (
-            "Filters",
-            "Projections",
-            "Conditions",
-            "Condition",
-            "Aggregates",
-            "Groups",
-            "Expression",
-            "Order By",
-        ):
-            if key not in raw_extra:
-                continue
-            value = raw_extra[key]
-            if isinstance(value, str):
-                if not value.strip():
-                    return False
-            elif not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
-                return False
-        return True
+        supported = _EMBEDDED_FIELDS.get(kind, ())
+        return all(
+            key in supported and cls._valid_embedded_field(raw_extra, key) for key in strip_estimate_keys(raw_extra)
+        )
+
+    @classmethod
+    def _valid_embedded_field(cls, fields: dict[str, Any], key: str) -> bool:
+        if key in ("Offset", "Limit", "Top"):
+            return cls._declared_int(fields, key) is not None
+        value = fields[key]
+        if isinstance(value, str):
+            return bool(value.strip())
+        if key in ("Table", "Join Type") or not isinstance(value, list):
+            return False
+        return all(isinstance(item, str) and item.strip() for item in value)
 
     def _scan_fields(self, raw_extra: Any, extra_info: str, *, embedded: bool) -> dict[str, Any]:
         fields: dict[str, Any] = {}

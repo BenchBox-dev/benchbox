@@ -305,6 +305,8 @@ def test_incomplete_duckdbscan_cannot_establish_equality(embedded):
         {"Table": "items", "Projections": 1},
         {"Table": "items", "Filters": ["v>1", {"column": "k"}]},
         {"Table": "items", "Projections": ["v", None]},
+        {"Table": "items", "Expression": "v>1"},
+        {"Table": "items", "File Filters": "v>1"},
         json.dumps({"Table": "items"}),
     ],
 )
@@ -362,6 +364,10 @@ def test_missing_embedded_fields_cannot_be_filled_from_unrelated_metadata(name, 
         ("ORDER_BY", {"Order By": ["k ASC", None]}),
         ("TOP_N", {"Order By": "k DESC", "Top": 1, "Offset": True}),
         ("PROJECTION", {"Projections": ["k", 1]}),
+        ("PROJECTION", {"Projections": ["k"], "Filters": "v>0"}),
+        ("HASH_JOIN", {"Join Type": "INNER", "Conditions": "k = v", "Residual": "w>0"}),
+        ("TOP_N", {"Order By": "k DESC", "Top": 10, "Limit": 1}),
+        ("HASH_GROUP_BY", {"Aggregates": "sum(k)", "Groups": "k", "Grouping Sets": ["k", "v"]}),
     ],
 )
 def test_partly_decoded_embedded_fields_cannot_establish_equality(name, fields):
