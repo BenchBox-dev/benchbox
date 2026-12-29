@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion distinguishes close return rates in TPC-DS Q49 and its one-big-table version. A false tie at rank ten could include an extra item."
+    }
+  ]
+}

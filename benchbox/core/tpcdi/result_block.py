@@ -49,33 +49,49 @@ _ELAPSED_KEYS = ("eh", "ei1", "ei2")
 _COMPLETION_KEYS = ("ct0", "ct1", "ct2", "ct3")
 
 
-def _etl_evidence(profile: TPCDIPlatformProfile) -> dict[str, Any]:
-    provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
-    departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
-    digest = hashlib.sha256()
-    for path in sorted(ETL_DIR.rglob("*.sql"), key=lambda entry: entry.parts):
-        digest.update(path.relative_to(ETL_DIR).as_posix().encode())
-        digest.update(b"\0")
-        digest.update(path.read_bytes())
-        digest.update(b"\0")
-    if profile.execution_mode == EXECUTION_DATAFRAME:
-        for path in sorted(DATAFRAME_DIR.rglob("*.py"), key=lambda entry: entry.relative_to(DATAFRAME_DIR).as_posix()):
-            digest.update(f"dataframe/{path.relative_to(DATAFRAME_DIR).as_posix()}".encode())
-            digest.update(b"\0")
-            digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
-            digest.update(b"\0")
+class _ETLInputs:
+    def __init__(self) -> None:
+        provenance = json.loads((ETL_DIR / "PROVENANCE.json").read_bytes())["base"]
+        departures = yaml.safe_load((ETL_DIR / "DEPARTURES.yaml").read_bytes())["departures"]
+        self.base = f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}"
+        self.kept = [row["id"] for row in departures if row["kind"] == "kept"]
+        self.sql = hashlib.sha256()
+        for path in sorted(ETL_DIR.rglob("*.sql"), key=lambda entry: entry.parts):
+            self.sql.update(path.relative_to(ETL_DIR).as_posix().encode())
+            self.sql.update(b"\0")
+            self.sql.update(path.read_bytes())
+            self.sql.update(b"\0")
+        self.dataframe: Any = None
+
+    def digest(self, profile: TPCDIPlatformProfile) -> str:
+        if profile.execution_mode != EXECUTION_DATAFRAME:
+            return self.sql.hexdigest()
+        if self.dataframe is None:
+            self.dataframe = self.sql.copy()
+            files = DATAFRAME_DIR.rglob("*.py")
+            for path in sorted(files, key=lambda entry: entry.relative_to(DATAFRAME_DIR).as_posix()):
+                self.dataframe.update(f"dataframe/{path.relative_to(DATAFRAME_DIR).as_posix()}".encode())
+                self.dataframe.update(b"\0")
+                self.dataframe.update(path.read_bytes().replace(b"\r\n", b"\n"))
+                self.dataframe.update(b"\0")
+        digest = self.dataframe.copy()
         for path in ENGINE_LAYER[profile.platform]:
             digest.update("/".join(path.parts[-3:]).encode())
             digest.update(b"\0")
             digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
             digest.update(b"\0")
+        return digest.hexdigest()
+
+
+def _etl_evidence(profile: TPCDIPlatformProfile, inputs: _ETLInputs | None = None) -> dict[str, Any]:
+    inputs = inputs or _ETLInputs()
     return {
-        "base": f"{provenance['project'].rsplit('/', 1)[-1]}@{provenance['commit'][:7]}",
+        "base": inputs.base,
         "canonical_dialect": SOURCE_DIALECT,
-        "sql_sha256": digest.hexdigest(),
+        "sql_sha256": inputs.digest(profile),
         "platform": profile.platform,
         "strategies": profile.strategy_labels(),
-        "departures_kept": [row["id"] for row in departures if row["kind"] == "kept"],
+        "departures_kept": inputs.kept,
     }
 
 

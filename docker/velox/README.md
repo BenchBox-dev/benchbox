@@ -15,11 +15,13 @@ docker build \
 docker buildx build \
   --platform linux/amd64 \
   -f docker/velox/Dockerfile \
-  -t benchbox-velox:1.6.0 \
+  -t benchbox-velox:1.8.0 \
   --push .
 ```
 
-The Dockerfile downloads the official Apache Gluten 1.6.0 release tarball, verifies the published SHA-512, and extracts the bundle jar. See <https://benchbox.dev/docs/platforms/velox_jar_setup.html> for tarball URLs and the version table.
+The Dockerfile downloads the official Apache Gluten 1.8.0 release tarball, verifies the published SHA-512, and extracts the bundle jar. See <https://benchbox.dev/docs/platforms/velox_jar_setup.html> for tarball URLs and the version table.
+
+The image also carries Delta Lake 4.4.1 in `/opt/spark/jars`. Gluten reads Delta tables natively only when Delta is on the server's own classpath, so do not add Delta again through `spark.jars.packages`; set `spark.sql.extensions` and `spark.sql.catalog.spark_catalog` to use it.
 
 ## Services
 
@@ -68,7 +70,7 @@ docker compose run --rm velox-runner \
 
 ## ANSI Mode and Native Execution
 
-Velox sessions run with `spark.sql.ansi.enabled=false`, set by both the BenchBox adapter and the container entrypoint. Gluten 1.6.0 does not support ANSI mode, which Spark 4 enables by default: with it on, every query plan falls back to vanilla Spark.
+Velox sessions run with `spark.sql.ansi.enabled=false`, set by both the BenchBox adapter and the container entrypoint. Gluten does not support ANSI mode, which Spark 4 enables by default: with it on, every query plan falls back to vanilla Spark.
 
 With ANSI mode off, casts of invalid values and division by zero return `NULL`, and integer overflow wraps around, instead of failing the query. Spark runs without this setting behave differently on such data. BenchBox turns ANSI mode back on while it loads data, so a value that does not fit its column type still fails the load.
 
@@ -93,7 +95,7 @@ VELOX_OFFHEAP=24g SPARK_DRIVER_MEM=8g docker compose up -d velox-connect
 
 ## Arch Selection
 
-Apache Gluten 1.6.0 publishes an `amd64`-only release jar. The Dockerfile and compose file default to `linux/amd64`.
+Apache Gluten 1.8.0 publishes an `amd64`-only release jar. The Dockerfile and compose file default to `linux/amd64`.
 
 - **Apple Silicon (arm64):** `linux/amd64` runs under Rosetta emulation. Acceptable for smoke testing and setup; timing numbers are invalid under emulation. `make uat-bring-up PLATFORM=velox` builds and starts it there; connect with `--platform velox:remote`, because plain `velox` means local mode.
 - **Intel Linux/Mac:** `linux/amd64` runs natively — valid for benchmarking.
@@ -111,7 +113,7 @@ VELOX_DOCKER_PLATFORM=linux/amd64 docker compose up -d velox-connect
 |---|---|---|
 | `VELOX_IMAGE_TAG` | `dev` | Image tag used by compose |
 | `VELOX_DOCKER_PLATFORM` | `linux/amd64` | Docker platform for compose services |
-| `GLUTEN_VERSION` | `1.6.0` | Gluten version passed to the Dockerfile build arg |
+| `GLUTEN_VERSION` | `1.8.0` | Gluten version passed to the Dockerfile build arg |
 | `VELOX_OFFHEAP` | `8g` | Off-heap memory budget for Velox |
 | `SPARK_DRIVER_MEM` | `4g` | JVM driver heap |
 | `SPARK_CONNECT_PORT` | `50051` | Host port for the Spark-Connect server |
@@ -144,7 +146,7 @@ The base image tag in the Dockerfile doesn't match a valid PySpark installation.
 
 **`ERROR: Apache Gluten ... publishes only an amd64 release jar`**
 
-The build was attempted with `--platform linux/arm64`. The checked-in Dockerfile only supports `linux/amd64` for the official Gluten 1.6.0 jar. Use `--platform linux/amd64` or provide a custom arm64 jar.
+The build was attempted with `--platform linux/arm64`. The checked-in Dockerfile only supports `linux/amd64` for the official Gluten 1.8.0 jar. Use `--platform linux/amd64` or provide a custom arm64 jar.
 
 ### Off-heap OOM / excessive JVM fallback
 

@@ -8,7 +8,7 @@ services:
       context: ../..
       dockerfile: docker/velox/Dockerfile
       args:
-        GLUTEN_VERSION: ${GLUTEN_VERSION:-1.6.0}
+        GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["connect"]
     ports:
       - "${SPARK_CONNECT_PORT:-50051}:50051"
@@ -36,7 +36,7 @@ services:
       context: ../..
       dockerfile: docker/velox/Dockerfile
       args:
-        GLUTEN_VERSION: ${GLUTEN_VERSION:-1.6.0}
+        GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["run", "--benchmark", "tpch", "--scale", "0.01"]
     environment:
       GLUTEN_JAR: /opt/gluten.jar

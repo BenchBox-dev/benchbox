@@ -35,7 +35,7 @@ from benchbox.utils.run_deadline import stop_requested_before_query
 from ..c_tools import TPCDSCTools
 from ..compliance import validate_tpcds_scale
 from ..generator import TPCDSDataGenerator
-from ..queries import TPCDSQueryManager, sales_total_rewrites
+from ..queries import TPCDSQueryManager, exact_arithmetic_rewrites
 from ..schema import TABLES, DataType
 from .config import MaintenanceTestConfig, ThroughputTestConfig
 from .results import (
@@ -301,7 +301,7 @@ class TPCDSBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         src = (source_dialect or "netezza").lower()
         tgt = (target_dialect or src).lower()
         resolved = resolve_sql_dialect(tgt)
-        rewrites = sales_total_rewrites(tgt, resolved, query_id)
+        rewrites = exact_arithmetic_rewrites(tgt, resolved, query_id)
         if all(cte in query.lower() for cte in _Q58_CTES):
             rewrites.append(("qualify_order_by_columns", {"qualifiers": _Q58_ORDER_QUALIFIERS}))
         if resolved in {"postgres", "questdb", *PRESTO_FAMILY_DIALECTS}:
