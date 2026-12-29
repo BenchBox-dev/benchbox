@@ -1284,7 +1284,7 @@ class TuningMetadataManager:
         if version > self._METADATA_SCHEMA_VERSION or not required.issubset(markers):
             raise ValueError("Incomplete tuning metadata section markers; database reuse is unsafe")
 
-    def _require_legacy_ownership(self, rows: list[tuple]) -> None:
+    def _require_legacy_ownership(self, rows: list[tuple], scope: set[str], states: dict[str, tuple[int, str]]) -> None:
         names: set[str] = set()
         columns: set[str] = set()
         fingerprints: set[str] = set()
@@ -1303,8 +1303,14 @@ class TuningMetadataManager:
                     raise ValueError("Ambiguous legacy tunings; database reuse is unsafe")
                 names.add(name)
                 fingerprints.add(value)
-        if not columns.issubset(names) or (has_legacy and len(fingerprints) != 1):
+        if not has_legacy and not columns:
+            return
+        if not columns.issubset(names) or len(fingerprints) != 1:
             raise ValueError("Cannot establish table ownership for legacy tunings; database reuse is unsafe")
+        if not scope or any(
+            name not in states or states[name][0] <= 0 or states[name][1] != self._RETIRED_VALUE for name in scope
+        ):
+            raise ValueError("No recorded reset of legacy tunings for this scope; database reuse is unsafe")
 
     def _snapshot_records(self) -> list[tuple]:
         query_sql = f"""
@@ -1350,7 +1356,7 @@ class TuningMetadataManager:
             scope = self._benchmark_tables()
             disjoint = scope and self._UNSCOPED_TUNED_RUN not in active and scope.isdisjoint(active)
             if states and (not active or disjoint):
-                self._require_legacy_ownership(results)
+                self._require_legacy_ownership(results, scope, states)
                 return None
             if active and settings in (self._TUNED_RUN_VALUE, self._RETIRED_VALUE):
                 raise ValueError("Incomplete tuning generation; database reuse is unsafe")

@@ -249,6 +249,31 @@ def test_external_tuned_path_marker_failure_blocks_run(tmp_path):
     assert created == []
 
 
+def test_interrupted_legacy_completion_cannot_authorize_an_omitted_table(tmp_path):
+    db = _db_path(tmp_path)
+    adapter = _notuning_adapter(db)
+    adapter.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"orders": {}, "sales": {}})
+    connection = adapter.create_connection()
+    try:
+        metadata = TuningMetadataManager(adapter, connection=connection)
+        assert metadata.create_metadata_table()
+        settings = UnifiedTuningConfiguration()
+        settings.enable_all_constraints()
+        now = datetime.now()
+        metadata._batch_insert_records(metadata._build_section_marker_records(settings, "sqlite", now))
+        metadata._batch_insert_records(metadata._build_tuned_run_records("tuned", now, 0)[:1])
+        completion = metadata._build_tuned_run_records(metadata._settings_fingerprint(settings), now, 0)
+        metadata._batch_insert_records(completion[:1])
+        connection.commit()
+    finally:
+        adapter.close_connection(connection)
+    plain = _notuning_adapter(db)
+    plain.benchmark_instance = types.SimpleNamespace(get_schema=lambda: {"sales": {}})
+    result = plain._validate_database_tunings(database_path=db)
+    assert not result.is_valid
+    assert any("No recorded reset" in error for error in result.errors)
+
+
 @pytest.mark.parametrize("ownership", ["absent", "verified", "wrong_table", "duplicate"])
 @pytest.mark.parametrize("retire", [False, True])
 def test_disjoint_save_respects_legacy_orders_ownership(tmp_path, retire, ownership):
