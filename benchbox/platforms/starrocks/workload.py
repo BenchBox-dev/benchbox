@@ -54,6 +54,7 @@ class StarRocksWorkloadMixin:
             schema_sql_clean = re.sub(r"--[^\n]*\n?", "", schema_sql)
             statements = [stmt.strip() for stmt in schema_sql_clean.split(";") if stmt.strip()]
 
+            before = self.tables_before_create(connection, statements)
             cursor = connection.cursor()
             try:
                 try:
@@ -64,7 +65,7 @@ class StarRocksWorkloadMixin:
                 for statement in statements:
                     statement = self._translate_schema_statement(statement, table_tunings)
                     cursor.execute(statement)
-                    self._record_primitive_ddl(benchmark, connection, statement)
+                    self._record_primitive_ddl(benchmark, connection, statement, before=before)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
             finally:
                 cursor.close()
@@ -233,6 +234,14 @@ class StarRocksWorkloadMixin:
                     raise RuntimeError(f"ANALYZE failed for {table_name}: {message}")
         finally:
             cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT DATABASE(), DATABASE()") or super()._creation_target(
+            connection
+        )
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+        self._refuse_stream_load_elsewhere(connection, names)
 
     def _get_existing_tables(self, connection) -> list[str]:
         cursor = connection.cursor()

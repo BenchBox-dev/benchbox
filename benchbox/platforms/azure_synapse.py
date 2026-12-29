@@ -474,9 +474,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                     )
 
                 cursor.execute(statement)
-                name = self.remember_created_table(statement)
-                if name is not None:
-                    self._record_primitive_table_created(benchmark, connection, name)
+                self._record_primitive_ddl(benchmark, connection, statement)
                 self.logger.info(f"Created table: {table_name}")
 
             self.logger.info("Schema created")
@@ -502,6 +500,7 @@ class AzureSynapseAdapter(PlatformAdapter):
 
         try:
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             if self.storage_account and self.container:
                 table_stats = self._load_data_via_blob(cursor, data_source, data_dir, benchmark)
@@ -1036,6 +1035,10 @@ class AzureSynapseAdapter(PlatformAdapter):
             return {name.lower(): object_kinds[code] for name, code in cursor.fetchall() if name.lower() in names}
         finally:
             cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        database = self._query_creation_target(connection, "SELECT DB_NAME(), DB_NAME()")[:1]
+        return (*database, self.schema) if database else super()._creation_target(connection)
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()

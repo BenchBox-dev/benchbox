@@ -595,9 +595,12 @@ class AthenaAdapter(PlatformAdapter):
         try:
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
+            self._scope_created_tables(connection)
+            before = set(self._get_existing_tables(connection))
             for statement in self._external_table_ddl(schema_sql, is_staging=is_staging):
                 try:
                     cursor.execute(statement)
+                    self.remember_created_table(statement, before=before)
                     self.logger.debug(f"Executed: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
@@ -607,6 +610,7 @@ class AthenaAdapter(PlatformAdapter):
                             self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                             cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                             cursor.execute(statement)
+                            self.remember_created_table_name(table_name.strip('"`'))
                     else:
                         raise
 
@@ -698,6 +702,7 @@ class AthenaAdapter(PlatformAdapter):
 
             is_parquet_mode = self.data_format == "parquet"
             self._check_load_folders(s3_client, data_files, is_parquet_mode)
+            self.require_ownership_to_load(benchmark, connection, data_files)
             if is_parquet_mode:
                 folders = {
                     name: f"s3://{self.s3_bucket}/{self._build_s3_table_path(table, staging)}"
@@ -1060,6 +1065,7 @@ class AthenaAdapter(PlatformAdapter):
                 """
                 self.logger.debug(f"Executing CTAS for {table_name}")
                 cursor.execute(ctas_sql)
+                self.remember_created_table_name(table_name)
                 self._record_ctas_files(cursor, s3_client, table_name)
 
                 cursor.execute(f"SELECT COUNT(*) FROM {table_name}")

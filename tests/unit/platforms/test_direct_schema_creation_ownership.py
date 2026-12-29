@@ -44,7 +44,11 @@ class _Server:
         self.folded_schema: str | None = None
         self.functions: list[Any] = []
         self.catalog = SimpleNamespace(
-            listTables=self._spark_tables, listFunctions=lambda: self.functions, clearCache=lambda: None
+            listTables=self._spark_tables,
+            listFunctions=lambda: self.functions,
+            clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def dataset(self, *_: Any, **__: Any) -> None:
@@ -231,6 +235,7 @@ def test_postgresql_commits_the_marker_with_the_tables(tmp_path: Path, monkeypat
     adapter = PostgreSQLAdapter()
     monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: "CREATE TABLE orders (id INT)")
     monkeypatch.setattr(adapter, "_marker_table_schema", lambda: None)
+    monkeypatch.setattr(adapter, "_use_load_schema", lambda connection: None)
     path = tmp_path / "schema.sqlite"
     with closing(sqlite3.connect(path)) as connection, closing(sqlite3.connect(path)) as reader:
         adapter._new_marker_connection = connection

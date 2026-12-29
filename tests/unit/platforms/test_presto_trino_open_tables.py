@@ -41,6 +41,8 @@ class RecordingCursor:
             self.rows.extend(json.loads(literal.replace("''", "'")))
 
     def fetchall(self) -> list[Any]:
+        if self.sql.startswith("SHOW TABLES"):
+            return [["orders"], ["benchbox_database_marker"]]
         return self.columns if self.sql.startswith("DESCRIBE") else [[1]]
 
     def close(self) -> None:

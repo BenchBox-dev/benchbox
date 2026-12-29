@@ -4,7 +4,7 @@ import importlib
 import inspect
 import pkgutil
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -37,13 +37,11 @@ NEVER_REPLACES_NATIVE_TABLES = {
     "FabricLakehouseAdapter",
     "FabricSparkAdapter",
     "InfluxDBAdapter",
-    "MotherDuckAdapter",
     "PolarsAdapter",
     "PrestoTrinoAdapterBase",
     "QuantonAdapter",
     "SynapseSparkAdapter",
 }
-REPLACES_ONLY_WITH_FORCE = {"DuckLakeAdapter", "GizmoSQLAdapter", "HardchargerAdapter"}
 
 
 class _ServerAdapter(_TrackingAdapter):
@@ -682,6 +680,20 @@ def test_records_of_removed_tuned_tables_do_not_describe_an_untuned_reload(tmp_p
     assert not _is_reused(storage, tuned=True)
 
 
+@pytest.mark.parametrize(("force", "listings"), [(True, 0), (False, 1)])
+def test_only_an_unforced_overwrite_lists_the_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, force: bool, listings: int
+) -> None:
+    adapter = _ServerAdapter(tmp_path / "server", force_recreate=force)
+    calls: list[Any] = []
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda connection: calls.append(connection) or [])
+
+    with nullcontext() if force else pytest.raises(RuntimeError, match="orders"):
+        adapter.require_ownership_to_overwrite(MagicMock(), ["orders"])
+
+    assert len(calls) == listings
+
+
 @pytest.mark.parametrize("tuned", [True, False])
 def test_a_load_stops_when_leftover_records_sit_beside_other_objects(tmp_path: Path, tuned: bool) -> None:
     storage = tmp_path / "server"
@@ -783,4 +795,4 @@ def test_every_platform_is_guarded_or_listed_with_the_reason_it_is_not() -> None
         if not (adapter.marks_server_database or adapter.guards_unmarked_tables or adapter.database_marker_write_sql)
     }
 
-    assert unguarded == NEVER_REPLACES_NATIVE_TABLES | REPLACES_ONLY_WITH_FORCE
+    assert unguarded == NEVER_REPLACES_NATIVE_TABLES

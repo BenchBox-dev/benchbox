@@ -21,9 +21,39 @@ _NO_SERVER_MARKER = (
     f"it has no BenchBox marker (a table named {DATABASE_MARKER}; benchbox_tuning_metadata does not count)"
 )
 _CREATED_TABLE_RE = re.compile(
-    r"CREATE\s+(?:OR\s+REPLACE\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(?:[`\"\[]?[\w-]+[`\"\]]?\.)*[`\"\[]?(\w+)",
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:(?:EXTERNAL|REFERENCE|ROWSTORE)\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?(?:[`\"\[]?[\w-]+[`\"\]]?\.)*[`\"\[]?(\w+)",
     re.IGNORECASE,
 )
+
+
+_DUCKDB_NAMESPACE_SQL = "SELECT current_database(), current_schema(), current_setting('search_path')"
+_DUCKDB_RELATIONS_SQL = (
+    "SELECT database_name, schema_name, lower(table_name) FROM duckdb_tables() "
+    "UNION ALL SELECT database_name, schema_name, lower(view_name) FROM duckdb_views() WHERE NOT internal"
+)
+
+
+def duckdb_names_written_elsewhere(query: Callable[[str], Any], names: set[str]) -> set[str]:
+    current = query(_DUCKDB_NAMESPACE_SQL)
+    if not (isinstance(current, list) and current and isinstance(current[0], tuple) and len(current[0]) == 3):
+        return set()
+    database, schema, search_path = current[0]
+    reachable = {database} | {
+        entry.split(".")[0].strip(' "') for entry in str(search_path or "").split(",") if "." in entry
+    }
+    here: set[str] = set()
+    elsewhere: set[str] = set()
+    temporary: set[str] = set()
+    for holder, namespace, name in query(_DUCKDB_RELATIONS_SQL):
+        if name not in names:
+            continue
+        if holder == "temp":
+            temporary.add(name)
+        elif (holder, namespace) == (database, schema):
+            here.add(name)
+        elif holder in reachable:
+            elsewhere.add(name)
+    return temporary | (elsewhere - here)
 
 
 def _in_benchmark_runs_dir(path: str | Path) -> bool:
@@ -48,6 +78,7 @@ class ConnectionLifecycleMixin:
     _deferred_marker = False
     _pending_marker_commit = True
     marks_server_database = False
+    marks_managed_database = False
     guards_unmarked_tables = False
     resets_tables_in_place = False
     drop_unrelated_tables = False
@@ -490,7 +521,7 @@ class ConnectionLifecycleMixin:
         elif (
             (self.marks_server_database or self.guards_unmarked_tables)
             and getattr(self, "table_mode", "native") != "external"
-            and not getattr(self, "skip_database_management", False)
+            and not self._cannot_mark_managed_database()
         ):
             self._mark_new_server_database(connection, commit_marker=commit_marker, defer=defer)
 
@@ -606,7 +637,8 @@ class ConnectionLifecycleMixin:
         raise RuntimeError(
             f"refusing to replace table(s) {', '.join(sorted(tables))} in database "
             f"'{self._server_database_name(**connection_config)}': {_NO_SERVER_MARKER}, so BenchBox cannot tell "
-            f"that it made them. They were left unchanged. Use another database name{self._replacement_advice(action)}"
+            f"that it made them, and will not replace them or add rows to them. They were left unchanged. "
+            f"Use another database name{self._replacement_advice(action)}"
         )
 
     def claim_database_for_schema(self, benchmark: Any, connection: Any, *, commit_marker: bool = True) -> None:
@@ -614,14 +646,46 @@ class ConnectionLifecycleMixin:
         self.benchmark_instance = benchmark
         try:
             self.write_database_marker(connection, commit_marker=commit_marker, defer=True)
-            unmarked_mode = getattr(self, "table_mode", "native") == "external" or getattr(
-                self, "skip_database_management", False
-            )
-            if unmarked_mode and not self.is_dry_run:
-                existing = {name.lower() for name in self._get_existing_tables(connection)}
-                self.require_ownership(connection, self._tables_of_this_benchmark(existing), existing)
+            unmarked_mode = getattr(self, "table_mode", "native") == "external" or self._cannot_mark_managed_database()
+            if unmarked_mode:
+                self.require_ownership_to_load(benchmark, connection)
         finally:
             self.benchmark_instance = previous
+
+    def _cannot_mark_managed_database(self) -> bool:
+        return getattr(self, "skip_database_management", False) and not self.marks_managed_database
+
+    def require_ownership_to_load(self, benchmark: Any, connection: Any, tables: Iterable[str] = ()) -> None:
+        if self.is_dry_run or self.force_recreate:
+            return
+        previous = getattr(self, "benchmark_instance", None)
+        self.benchmark_instance = benchmark
+        try:
+            self._scope_created_tables(connection)
+            sources = {name.strip('"`[]').lower() for name in tables}
+            self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark))
+            existing = {name.lower() for name in self._get_existing_tables(connection)}
+            targets = self._tables_of_this_benchmark(existing) | (existing & sources) - BOOKKEEPING_TABLES
+            self.require_ownership(connection, targets, existing)
+        finally:
+            self.benchmark_instance = previous
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+        return None
+
+    def _refuse_stream_load_elsewhere(self, connection: Any, names: set[str]) -> None:
+        current = self._creation_target(connection)[:1]
+        if current not in ((), ("",), (self.database,)):
+            self._refuse_elsewhere(
+                names, f"Stream Load writes to database '{self.database}' but the connection is in '{current[0]}'"
+            )
+
+    def _refuse_elsewhere(self, names: set[str], reason: str) -> None:
+        if names:
+            raise RuntimeError(
+                f"refusing to load table(s) {', '.join(sorted(names))} because {reason}. BenchBox will not add rows "
+                "to a table it cannot check. Nothing was changed."
+            )
 
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
         return tuple(str(getattr(self, key, "")) for key in ("project_id", "dataset_id", "database", "schema"))
@@ -655,9 +719,21 @@ class ConnectionLifecycleMixin:
             self._creation_connection = connection
             self._creation_namespace = namespace
 
-    def remember_created_table(self, statement: str, *, created: Callable[[], bool] | None = None) -> str | None:
+    def tables_before_create(self, connection: Any, statements: Iterable[str]) -> set[str] | None:
+        matches = (_CREATED_TABLE_RE.match(split_leading_sql_comments(sql)[1].lstrip()) for sql in statements)
+        if self.is_dry_run or not any(match and match[1] for match in matches):
+            return None
+        return {name.lower() for name in self._get_existing_tables(self._raw_schema_connection(connection))}
+
+    def remember_created_table(
+        self, statement: str, *, created: Callable[[], bool] | None = None, before: set[str] | None = None
+    ) -> str | None:
         match = _CREATED_TABLE_RE.match(split_leading_sql_comments(statement)[1].lstrip())
-        if match and (not match[1] or (created is not None and created())):
+        if match and (
+            not match[1]
+            or (created is not None and created())
+            or (before is not None and match[2].lower() not in before)
+        ):
             self.remember_created_table_name(match[2])
             return match[2]
         return None
@@ -745,10 +821,11 @@ class ConnectionLifecycleMixin:
             self._new_marker_connection = None
 
     def _discard_pending_marker(self, connection: Any) -> None:
-        if not self._marker_is_pending(connection):
-            return
         if self._deferred_marker:
-            self._new_marker_connection = None
+            if self._new_marker_connection is self._raw_schema_connection(connection):
+                self._new_marker_connection = None
+            return
+        if not self._marker_is_pending(connection):
             return
         self._drop_bookkeeping_table(connection, DATABASE_MARKER)
         self._new_marker_connection = None
@@ -757,7 +834,7 @@ class ConnectionLifecycleMixin:
         self.require_ownership(connection, (table_name,), existing)
 
     def require_ownership_to_overwrite(self, connection: Any, table_names: Iterable[str]) -> None:
-        if self.is_dry_run:
+        if self.is_dry_run or self.force_recreate:
             return
         existing = {name.lower() for name in self._get_existing_tables(connection)}
         self.require_ownership(connection, table_names, existing)

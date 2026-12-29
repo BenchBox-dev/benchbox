@@ -655,6 +655,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         try:
             data_files = self._resolve_cloud_data_files(benchmark, data_dir)
+            self.require_ownership_to_load(benchmark, connection, data_files)
 
             for table_name, file_paths in data_files.items():
                 if not isinstance(file_paths, list):

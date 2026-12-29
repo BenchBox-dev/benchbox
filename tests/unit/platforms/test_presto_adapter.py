@@ -390,6 +390,7 @@ class TestPrestoAdapter:
 
         prestodb_mock, _ = presto_stubs
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_connection = Mock()
         mock_connection.cursor.return_value = mock_cursor
         prestodb_mock.dbapi.connect.return_value = mock_connection
@@ -405,7 +406,7 @@ class TestPrestoAdapter:
         stats, _, _ = adapter.load_data(Benchmark(), mock_connection, tmp_path)
 
         assert stats["bad table"] == 0
-        assert mock_cursor.execute.call_count == 0
+        assert [call.args[0] for call in mock_cursor.execute.call_args_list] == ["SHOW TABLES FROM hive.analytics"]
 
     def test_external_table_mode_requires_staging_root(self, presto_stubs):
 

@@ -27,8 +27,20 @@ def _adapter(**config):
 def _cursor(column_types, counts):
     cursor = Mock()
     cursor.fetchall.return_value = [(t,) for t in column_types]
-    cursor.fetchone.side_effect = [(c,) for c in counts]
+    answers = iter([(c,) for c in counts])
+
+    def fetchone():
+        if cursor.execute.call_args.args[0] == "SELECT current_database(), current_database()":
+            return ("bench", "bench")
+        return next(answers)
+
+    cursor.fetchone.side_effect = fetchone
     return cursor
+
+
+def _load_into_an_empty_catalog(adapter: FireboltAdapter, *args):
+    with patch.object(adapter, "_get_existing_tables", return_value=[]):
+        return adapter._load_data_via_insert(*args)
 
 
 def _benchmark(path: Path, name: str = "region"):
@@ -143,7 +155,7 @@ class TestLoadSelection:
         connection.cursor.return_value = cursor
 
         with patch.object(FireboltAdapter, "_post_core_upload") as post:
-            stats, _, _ = adapter._load_data_via_insert(_benchmark(f), connection, tmp_path)
+            stats, _, _ = _load_into_an_empty_catalog(adapter, _benchmark(f), connection, tmp_path)
 
         assert not post.called
         assert stats == {"region": 1}
@@ -158,7 +170,7 @@ class TestLoadSelection:
         connection.cursor.return_value = cursor
 
         with patch.object(FireboltAdapter, "_post_core_upload") as post:
-            adapter._load_data_via_insert(_benchmark(f), connection, tmp_path)
+            _load_into_an_empty_catalog(adapter, _benchmark(f), connection, tmp_path)
 
         assert not post.called
         assert cursor.executemany.called

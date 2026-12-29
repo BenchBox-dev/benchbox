@@ -778,6 +778,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 valid_files = self._normalize_existing_files(file_paths)
@@ -1114,6 +1115,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 if not isinstance(file_paths, list):
@@ -1444,6 +1446,11 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         "Primary key constraints enabled for Firebolt (informational only, not enforced)",
         "Foreign key constraints enabled for Firebolt (informational only, not enforced)",
     )
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(
+            connection, "SELECT current_database(), current_database()"
+        ) or super()._creation_target(connection)
 
     _get_existing_tables = staticmethod(show_tables_lower)
 

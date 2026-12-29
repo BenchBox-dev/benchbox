@@ -301,7 +301,7 @@ class TestFireboltSchemaOperations:
         assert isinstance(schema_time, float)
         assert schema_time >= 0
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        assert mock_cursor.close.call_count == mock_connection.cursor.call_count
 
     def test_extract_table_name(self):
         try:

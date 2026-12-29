@@ -4,6 +4,7 @@ import copy
 import logging
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -174,7 +175,7 @@ class ClickHouseWorkloadMixin:
 
             for statement, table_name, optimized in prepared_statements:
                 connection.execute(optimized)
-                self._record_primitive_ddl(benchmark, connection, optimized)
+                self._record_primitive_ddl(benchmark, connection, optimized, before=set())
                 self._record_tuned_sort_key_op(statement, optimized, table_name, table_tunings)
                 self._record_primary_key_order_op(statement, optimized, table_name, table_tunings, effective_config)
                 self.logger.debug(f"Executed schema statement: {optimized[:100]}...")
@@ -653,6 +654,13 @@ class ClickHouseWorkloadMixin:
         if directory and os.path.isdir(directory):
             found += sorted(set(os.listdir(directory)) - _CHDB_DIRECTORY_ENTRIES)
         return found
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        rows = connection.execute("SELECT currentDatabase()")
+        row = next(iter(rows), None) if isinstance(rows, Iterable) else None
+        if isinstance(row, (tuple, list)) and isinstance(row[0], str):
+            return (row[0],)
+        return super()._creation_target(connection)
 
     def _get_existing_tables(self, connection) -> list[str]:
         if self.deployment_mode != "local":

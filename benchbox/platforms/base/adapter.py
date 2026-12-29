@@ -196,16 +196,12 @@ class PlatformAdapter(
         target = getattr(benchmark, "_impl", benchmark)
         return isinstance(target, TransactionalBenchmarkBase) and name.lower() in target._STAGING_TABLE_NAMES
 
-    def _record_primitive_script(self, benchmark: Any, connection: Any, script: str, dialect: str) -> None:
-        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
-        from benchbox.utils.dialect_utils import split_sql_statements
-
-        if isinstance(getattr(benchmark, "_impl", benchmark), TransactionalBenchmarkBase):
-            for statement in split_sql_statements(script, dialect):
-                self._record_primitive_ddl(benchmark, connection, statement)
-
-    def _record_primitive_ddl(self, benchmark: Any, connection: Any, statement: str) -> None:
-        self._record_primitive_table_created(benchmark, connection, self.remember_created_table(statement))
+    def _record_primitive_ddl(
+        self, benchmark: Any, connection: Any, statement: str, *, before: set[str] | None = None
+    ) -> None:
+        self._scope_created_tables(connection)
+        name = self.remember_created_table(statement, before=before)
+        self._record_primitive_table_created(benchmark, connection, name)
 
     def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase

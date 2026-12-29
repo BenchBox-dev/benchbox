@@ -275,6 +275,9 @@ class SparkDataLoadMixin:
                 )
 
             self.log_verbose(f"Data source type: {data_source.source_type}")
+            self.require_ownership_to_load(
+                benchmark, spark, [self._spark_physical_table_name(name) for name in data_source.tables]
+            )
 
             with tempfile.TemporaryDirectory(
                 prefix="benchbox_csv_",

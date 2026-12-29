@@ -78,6 +78,7 @@ def _open_locally(engine: str, table_mode: str, benchmark: _Benchmark, directory
         adapter = DuckDBAdapter(database_path=":memory:")
         connection = duckdb.connect()
         if table_mode == "native":
+            adapter.write_database_marker(connection)
             connection.execute(benchmark.get_create_tables_sql())
     else:
         work = str(directory / "work")

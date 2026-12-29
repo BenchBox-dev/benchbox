@@ -696,9 +696,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 for statement in to_run:
                     try:
                         cursor.execute(statement)
-                        name = self.remember_created_table(statement)
-                        if name is not None:
-                            self._record_primitive_table_created(benchmark, connection, name)
+                        self._record_primitive_ddl(benchmark, connection, statement)
                     except Exception as e:
                         if statement.strip().upper().startswith("CREATE TABLE"):
                             critical_failures.append((statement[:80], str(e)))
@@ -809,6 +807,7 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
             self.log_operation_complete("Data loading", loading_time, "Loaded 0 total rows")
             return {}, loading_time, None
 
+        self.require_ownership_to_load(benchmark, connection, data_source.tables)
         load_failures: dict[str, Exception] = {}
         for table_name, table_path in data_source.tables.items():
             table_name_lower = table_name.lower()
