@@ -37,6 +37,15 @@
       "op": "update",
       "op_id": "b53b7b507dbd48b9adcc3427f029a51b",
       "session_id": "4d14ff363cb44acebb4026b06cb67b2a"
+    },
+    {
+      "actor": "reconcile-7adf4c759fde43218aad8d92db0e1720",
+      "at": "2026-12-29T23:12:12Z",
+      "client": "reconcile",
+      "generation": "1e884ede706e472594eef7cc0733576a",
+      "op": "release",
+      "op_id": "5362c254710a410b8fcb5fe9f77004b5",
+      "session_id": "4d14ff363cb44acebb4026b06cb67b2a"
     }
   ]
 }

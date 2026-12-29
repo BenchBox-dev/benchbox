@@ -75754,15 +75754,10 @@
       "title": "Keep Vector Search results with different vector widths in separate cohorts"
     },
     "velox-build-context-copy-only-needed-files-20261229": {
-      "claim": {
-        "expires_at": "2026-12-30T21:02:20Z",
-        "generation": "1e884ede706e472594eef7cc0733576a",
-        "renewals": 0,
-        "worker": "reconcile-7adf4c759fde43218aad8d92db0e1720"
-      },
+      "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "active",
+      "status": "open",
       "title": "Copy only the files the local images need into the staged build context"
     },
     "velox-gluten-ansi-mode-fallback-20261023": {
