@@ -220,12 +220,15 @@ tests/unit/test_xdist_safety.py
 tests/unit/utils/test_footprint.py
 tests/unit/utils/test_heavy_sentinel.py
 tests/unit/utils/test_heavy_watchdog.py
+tests/unit/utils/test_hive_partitioned_parquet.py
+tests/unit/utils/test_native_direct_open_tables.py
 tests/unit/utils/test_never_replaces_user_files.py
 tests/unit/utils/test_process_group_term_ignoring_children.py
 tests/unit/utils/test_run_deadline.py
 tests/unit/utils/test_staged_output.py
 tests/unit/utils/test_vm_footprint_breach.py
 tests/unit/workflows/test_ci_maintenance_base.py
+tests/unit/workflows/test_docker_integration_processes.py
 tests/unit/workflows/test_nightly_t3_report_lifecycle.py
 tests/unit/workflows/test_nightly_t3_workflow.py
 tests/unit/workflows/test_nightly_throughput_uat_contract.py

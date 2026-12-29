@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PostgreSQL and its extensions-based derivatives now refuse to recreate a benchmark database that contains your own standalone sequences, functions, or procedures, unless you explicitly allow unrelated objects to be dropped."
+    }
+  ]
+}

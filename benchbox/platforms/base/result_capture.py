@@ -20,6 +20,7 @@ from benchbox.core.errors import PlanCaptureError, SerializationError
 from benchbox.core.execution_engine import statements_are_unmeasured
 from benchbox.core.execution_variant import resolve_variant_platform_id
 from benchbox.core.expected_results.models import row_count_validation_record
+from benchbox.core.loaded_tables import require_loaded_tables
 from benchbox.core.results.builder import (
     _BENCHMARK_FAMILY,
     normalize_benchmark_id,
@@ -1545,10 +1546,18 @@ class ResultCaptureMixin:
 
     def _setup_reused_database_phases(self, benchmark, connection: Any) -> tuple:
         self.require_loaded_file_layout(connection)
-        if self.table_mode == "external":
-            return self._setup_reused_external_phases(benchmark, connection)
-
         initialize = getattr(type(benchmark), "run_skipped_data_load", None)
+        external = self.table_mode == "external"
+        if external:
+            self._require_external_support()
+        tuned = (external or callable(initialize)) and self.tuning_enabled and self.get_effective_tuning_configuration()
+        if tuned and not self.ensure_tuned_run_marker(connection):
+            raise RuntimeError("Failed to write the tuned-run marker; refusing to change reused tables")
+        if external:
+            phases = self._register_external_tables(
+                benchmark, connection, None, Path(getattr(benchmark, "output_dir", "."))
+            )
+            return (*phases, self._complete_tuned_load(connection) if tuned else False)
         if callable(initialize):
             quiet_console.print("✅ Database being reused - the benchmark initializes it again")
         else:
@@ -1559,6 +1568,7 @@ class ResultCaptureMixin:
         table_stats = {}
         if callable(initialize):
             table_stats = initialize(benchmark, self, connection)
+            require_loaded_tables(benchmark, table_stats)
         elif hasattr(benchmark, "get_schema"):
             schema = benchmark.get_schema()
             if isinstance(schema, dict):
@@ -1573,30 +1583,8 @@ class ResultCaptureMixin:
                         table_stats[table_name] = 0
         data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, None)
         self._last_per_table_timings = None
-        tuning_metadata_saved = False
-        return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, tuning_metadata_saved
-
-    def _setup_reused_external_phases(self, benchmark, connection: Any) -> tuple:
-        if not self.supports_external_tables:
-            raise RuntimeError(f"Platform '{self.platform_name}' does not support --table-mode external")
-
-        validate_fn = getattr(self, "validate_external_table_requirements", None)
-        if callable(validate_fn):
-            validate_fn()
-
-        data_dir = Path(benchmark.output_dir) if hasattr(benchmark, "output_dir") else Path(".")
-
-        quiet_console.print("Creating external tables (reusing existing database)...")
-        schema_time = 0.0
-        schema_creation_phase = self._create_enhanced_schema_creation_phase(benchmark, connection, schema_time)
-        schema_creation_phase.status = "SKIPPED"
-
-        table_stats, loading_time, per_table_timings = self.create_external_tables(benchmark, connection, data_dir)
-        _fmt_tag = f" [{self.external_format}]" if self.external_format else ""
-        quiet_console.print(f"✅ External tables created in {loading_time:.2f}s{_fmt_tag}")
-        data_loading_phase = self._create_enhanced_data_loading_phase(table_stats, loading_time, per_table_timings)
-        self._last_per_table_timings = per_table_timings
-        return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, False
+        saved = self._complete_tuned_load(connection) if tuned else False
+        return schema_time, schema_creation_phase, loading_time, table_stats, data_loading_phase, saved
 
     def _check_validation_failure(self, validation_phase) -> bool:
         if (

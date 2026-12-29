@@ -63,6 +63,8 @@ class CedarDBAdapter(PostgreSQLAdapter):
 
         return CedarDBQueryPlanParser()
 
+    tpcds_query_target = "cedardb"
+
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
 

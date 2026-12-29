@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "An interrupted tuned load no longer leaves a database eligible for an untuned run if it stops while creating tables or replacing tuning metadata."
+    }
+  ]
+}
