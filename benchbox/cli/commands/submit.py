@@ -222,7 +222,7 @@ def _vendor_condition_fields(
     self_run: bool,
     released_build: bool,
 ) -> dict:
-    fields: dict = {}
+    fields: dict = {"submitted_at": _submission_timestamp()}
     if plan_tier:
         fields["plan_tier"] = plan_tier.lower()
     if preview_features:
@@ -943,18 +943,15 @@ def submit(
         _refuse_non_submittable_result(ctx, result, submit_state)
         return
 
-    vendor_conditions = {
-        **_vendor_condition_fields(
-            plan_tier=plan_tier,
-            preview_features=preview_features,
-            vendor_permission=vendor_permission,
-            vendor_notice_date=vendor_notice_date,
-            vendor_notice_ref=vendor_notice_ref,
-            self_run=self_run,
-            released_build=released_build,
-        ),
-        "submitted_at": _submission_timestamp(),
-    }
+    vendor_conditions = _vendor_condition_fields(
+        plan_tier=plan_tier,
+        preview_features=preview_features,
+        vendor_permission=vendor_permission,
+        vendor_notice_date=vendor_notice_date,
+        vendor_notice_ref=vendor_notice_ref,
+        self_run=self_run,
+        released_build=released_build,
+    )
     _enforce_vendor_conditions(ctx, result, raw, vendor_conditions, funding)
 
     companions = [

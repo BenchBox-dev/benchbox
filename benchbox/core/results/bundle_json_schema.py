@@ -511,6 +511,13 @@ def _tpcdi_version_gates() -> list[dict[str, Any]]:
     ]
 
 
+def _execution_key_gates() -> list[dict[str, Any]]:
+    return [
+        *_unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}}),
+        *_unsupported_gate(supports_benchbox_build, {"properties": {"execution": _forbid_keys(("benchbox_build",))}}),
+    ]
+
+
 def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
@@ -585,10 +592,7 @@ def _version_gates() -> list[dict[str, Any]]:
             }
         },
     )
-    gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
-    gates += _unsupported_gate(
-        supports_benchbox_build, {"properties": {"execution": _forbid_keys(("benchbox_build",))}}
-    )
+    gates += _execution_key_gates()
     gates += _tpcdi_version_gates() + _vector_search_version_gates() + _vector_search_pair_gates()
     if with_timing:
         networked_request_fields = {
