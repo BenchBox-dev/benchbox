@@ -45,6 +45,7 @@ REQUIRED = {
 }
 LIVE_PLATFORM_JOBS = {"gizmosql", "hardcharger"}
 LIVE_PLATFORM_REPORT = ("Scheduled Docker integration live platforms", "docker-integration-live")
+MANUAL_RECOVERY = {"trunk-uat", "tpcds-official-qualification"}
 REPORTS = {
     "docker-integration": ("Scheduled Docker integration", "docker-integration"),
     "trunk-uat": ("Scheduled Trunk UAT", "trunk-uat"),
@@ -946,7 +947,7 @@ def _deliver(
             continue
         if (validation.jobs is not None and not failed) or (recovery_only and result != "success"):
             continue
-        manual = workflow in {"trunk-uat", "tpcds-official-qualification"}
+        manual = workflow in MANUAL_RECOVERY
         if result == "success" and (manual or not report_only):
             continue
         try:

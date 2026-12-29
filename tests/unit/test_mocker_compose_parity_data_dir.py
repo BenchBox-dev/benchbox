@@ -36,7 +36,8 @@ def _run_parity_script(
     benchmark_data_dir: str | None,
     engine: str = "docker",
     failure: str = "",
-    apple_names: str = "[]",
+    volume_names: str = "",
+    version: str = "0.9.10",
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = tmp_path / "fake-bin"
     _write_fake_make(bin_dir)
@@ -50,13 +51,15 @@ def _run_parity_script(
         env["BENCHBOX_DATA_DIR"] = benchmark_data_dir
     env["FAKE_PROJECT"] = "sample" if platform == "questdb" else ""
     env["FAKE_FAILURE"] = failure
-    env["APPLE_NAMES"] = apple_names
-    for command in ("curl", "mocker", "docker", "container"):
+    env["VOLUME_NAMES"] = volume_names
+    env["ENGINE_VERSION"] = version
+    for command in ("curl", "mocker", "docker"):
         stub = bin_dir / command
         stub.write_text(
             "#!/usr/bin/env bash\n"
             'if [[ "${0##*/} $1" == "$FAKE_FAILURE" ]]; then exit 2; fi\n'
-            'if [[ "${0##*/}" == container ]]; then echo "$APPLE_NAMES"; fi\n'
+            'if [[ "$*" == "volume ls -q" ]]; then printf "%s\\n" "$VOLUME_NAMES"; fi\n'
+            'if [[ "$*" == "--version" ]]; then echo "$ENGINE_VERSION"; fi\n'
         )
         stub.chmod(0o700)
     env["FAKE_MAKE_LOG"] = str(log_file)
@@ -80,7 +83,6 @@ def _run_parity_script(
         ("docker", "docker volume", "no named volume"),
         ("mocker", "mocker ps", "no container"),
         ("mocker", "mocker volume", "no named volume"),
-        ("mocker", "container volume", "no named volume"),
     ],
 )
 def test_parity_refuses_incomplete_inventory(tmp_path, engine, failure, missing):
@@ -93,20 +95,30 @@ def test_parity_refuses_incomplete_inventory(tmp_path, engine, failure, missing)
     assert "PARITY FAILURES" in result.stdout
 
 
-def test_parity_fails_when_a_named_volume_survives_only_in_apple_store(tmp_path):
+@pytest.mark.parametrize("engine", ["docker", "mocker"])
+def test_parity_fails_when_a_named_volume_survives(tmp_path, engine):
     result, _ = _run_parity_script(
         tmp_path,
         platform="questdb",
         benchmark_data_dir=None,
-        engine="mocker",
-        apple_names='[{"configuration":{"name":"sample_data"}}]',
+        engine=engine,
+        volume_names="unrelated\nsample_data",
     )
     assert result.returncode == 1
     assert "sample_data" in result.stderr
     assert "PASS: no named volume" not in result.stdout
 
 
-def test_parity_accepts_observed_empty_stores(tmp_path):
+def test_parity_refuses_a_mocker_that_hides_volumes(tmp_path):
+    result, _ = _run_parity_script(
+        tmp_path, platform="questdb", benchmark_data_dir=None, engine="mocker", version="0.7.2"
+    )
+    assert result.returncode == 1
+    assert "mocker 0.9.10 or newer is required" in result.stderr
+    assert "PASS: no named volume" not in result.stdout
+
+
+def test_parity_accepts_an_empty_volume_list(tmp_path):
     result, _ = _run_parity_script(tmp_path, platform="questdb", benchmark_data_dir=None, engine="mocker")
     assert result.returncode == 0, result.stderr
     assert "PARITY OK" in result.stdout

@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from benchbox.core.query_plans.comparison import OperatorDiff, PlanComparison
+from benchbox.core.query_plans.comparison import OperatorDiff, PlanComparison, format_similarity
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     QueryPlanDAG,
@@ -261,10 +261,10 @@ class QueryPlanVisualizer:
 
     def _render_similarity_metrics(self, sim: Any, lines: list[str]) -> None:
         lines.append("Similarity Metrics:")
-        lines.append(f"  Overall:    {sim.overall_similarity:6.1%}")
-        lines.append(f"  Structural: {sim.structural_similarity:6.1%}")
-        lines.append(f"  Operator:   {sim.operator_similarity:6.1%}")
-        lines.append(f"  Property:   {sim.property_similarity:6.1%}")
+        lines.append(f"  Overall:    {format_similarity(sim.overall_similarity):>6}")
+        lines.append(f"  Structural: {format_similarity(sim.structural_similarity):>6}")
+        lines.append(f"  Operator:   {format_similarity(sim.operator_similarity):>6}")
+        lines.append(f"  Property:   {format_similarity(sim.property_similarity):>6}")
         lines.append("")
 
     def _render_operator_counts(self, sim: Any, lines: list[str]) -> None:

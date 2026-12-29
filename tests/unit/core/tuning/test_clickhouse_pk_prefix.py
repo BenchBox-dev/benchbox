@@ -62,6 +62,7 @@ class _SchemaHost(ClickHouseWorkloadMixin):
         self.logger = Mock()
         self.tuning_enabled = True
         self._config = config
+        self._record_primitive_ddl = Mock()
 
     def _get_existing_tables(self, connection):
         return []

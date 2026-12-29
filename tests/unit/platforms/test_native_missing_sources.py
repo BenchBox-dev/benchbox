@@ -128,6 +128,8 @@ def _snowflake(loads: _Loads) -> Any:
 def _bigquery(loads: _Loads, bucket: str | None = None) -> Any:
     return _bare(
         BigQueryAdapter,
+        project_id="p",
+        dataset_id="d",
         storage_bucket=bucket,
         _create_storage_bucket=MagicMock(),
         _load_table_direct=loads.record,
@@ -314,11 +316,22 @@ def _load(loader: str, directory: Path, tables: dict[str, list[Path]], loads: _L
     _write_manifest(directory, tables)
     connection = LOCAL_CONNECTIONS.get(loader, _connection)()
     benchmark = _Benchmark(tables)
+    adapter = LOADERS[loader](loads)
     if loader in LOCAL_CONNECTIONS:
         for statement in benchmark.get_create_tables_sql().split(";"):
             connection.execute(statement)
+    elif loader == "datafusion":
+        adapter.create_schema(benchmark, connection)
+    elif loader in {"snowflake", "bigquery-direct", "bigquery-bucket", "databend", "fabric-warehouse"}:
+        catalog = [*tables, "benchbox_database_marker"]
+        if loader.startswith("bigquery"):
+            connection.list_tables.return_value = [SimpleNamespace(table_id=name) for name in catalog]
+        elif loader == "databend":
+            connection.query_iter.side_effect = lambda _: iter((name,) for name in catalog)
+        else:
+            connection.cursor.return_value.fetchall.return_value = [(name,) for name in catalog]
     try:
-        return connection, LOADERS[loader](loads).load_data(benchmark, connection, directory)[0]
+        return connection, adapter.load_data(benchmark, connection, directory)[0]
     except ConfigurationError:
         for table in tables if loader in LOCAL_CONNECTIONS else ():
             assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
@@ -405,9 +418,14 @@ def test_databricks_refuses_a_cloud_table_beside_local_ones(tmp_path: Path) -> N
 def test_bigquery_loads_cloud_files_only_with_a_bucket(tmp_path: Path) -> None:
     benchmark = _Benchmark({"orders": ["gs://bucket/orders_1.tbl"]})
 
-    assert _bigquery(_Loads(), "b").load_data(benchmark, _connection(), tmp_path)[0] == {"ORDERS": 1}
+    connection = _connection()
+    connection.list_tables.return_value = [
+        SimpleNamespace(table_id="orders"),
+        SimpleNamespace(table_id="benchbox_database_marker"),
+    ]
+    assert _bigquery(_Loads(), "b").load_data(benchmark, connection, tmp_path)[0] == {"ORDERS": 1}
     with pytest.raises(ConfigurationError, match=r"'orders'.*orders_1\.tbl"):
-        _bigquery(_Loads()).load_data(benchmark, _connection(), tmp_path)
+        _bigquery(_Loads()).load_data(benchmark, connection, tmp_path)
 
 
 def test_a_missing_listed_file_still_makes_the_runner_regenerate(tmp_path: Path) -> None:

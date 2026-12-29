@@ -179,6 +179,11 @@ def _load_timing_field_helpers():
 
 
 REDACTED_PLACEHOLDER = "<redacted>"
+DEFAULT_PII_PATTERNS = (
+    r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b",
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b",
+    r"\b\d{3}-\d{2}-\d{4}\b",
+)
 
 
 BEARER_TOKEN_RE = re.compile(r"\b(bearer)\s+[a-z0-9._~+/=-]+", flags=re.IGNORECASE)
@@ -3985,6 +3990,17 @@ def _find_manifest_path(bundle_path: Path) -> Path | None:
     return None
 
 
+def verify_source_hashes(manifest: dict[str, Any], primary_hash: str | None, companion_hashes: dict[str, str]) -> None:
+    if "bundle_hash" in manifest and (primary_hash is None or manifest["bundle_hash"] != primary_hash):
+        raise ValueError("source bundle hash mismatch")
+    recorded = manifest.get("companion_hashes", {})
+    if not isinstance(recorded, dict):
+        raise ValueError("expected a companion hash map in the submission manifest")
+    for name, expected in recorded.items():
+        if name not in companion_hashes or companion_hashes[name] != expected:
+            raise ValueError("source companion hash mismatch")
+
+
 def _manifest_covers_bundle(bundle_path: Path) -> bool:
     manifest_path = _find_manifest_path(bundle_path)
     if manifest_path is None:
@@ -4270,15 +4286,64 @@ def unanonymized_tuning_findings(data: Any) -> list[str]:
     return findings
 
 
+_PLAN_DIAGNOSTIC_KEYS = frozenset(
+    {"error", "errors", "error_message", "message", "diagnostic", "diagnostics", "exception", "traceback", "stderr"}
+)
+
+
+def _private_capture_field(name: str, value: Any) -> bool:
+    if name == "raw_explain_output":
+        return value is not None
+    if name == "plan_capture_error":
+        return value not in (None, "", PUBLIC_PLAN_ERROR)
+    if name == "plan_capture_reason":
+        return value != public_plan_reason(value)
+    return False
+
+
+def _has_private_plan_diagnostics(
+    value: Any, *, envelope: bool = False, primary_row: bool = False, legacy_plan: Any = None
+) -> bool:
+    if isinstance(value, list):
+        return any(_has_private_plan_diagnostics(item, primary_row=primary_row) for item in value)
+    if not isinstance(value, dict):
+        return False
+    for key, field in value.items():
+        if envelope and key in ("errors", "queries", "plans"):
+            continue
+        name = key.casefold()
+        if _private_capture_field(name, field):
+            return True
+        if field is not None:
+            if name in {"query_plan", "query_plan_raw"} or (primary_row and name in {"plan", "plans"}):
+                return True
+            if name in {"plan_text", "plan_data"} and (value is not legacy_plan or key != name):
+                return True
+        if not primary_row and name in _PLAN_DIAGNOSTIC_KEYS and field:
+            return True
+        if isinstance(field, (dict, list)) and _has_private_plan_diagnostics(
+            field, primary_row=primary_row, legacy_plan=legacy_plan
+        ):
+            return True
+    return False
+
+
 def _unanonymized_operator_metadata_findings(node: Any, where: str) -> list[str]:
-    if not isinstance(node, dict):
+    if node is None:
         return []
+    if not isinstance(node, dict):
+        return [f"{where} contains an invalid logical operator object"]
     findings: list[str] = []
     physical = node.get("physical_operator")
-    if isinstance(physical, dict) and physical.get("platform_metadata"):
-        findings.append(f"{where} exposes unanonymized operator platform_metadata")
+    if physical is not None and not isinstance(physical, dict):
+        findings.append(f"{where} contains an invalid physical operator object")
+    elif isinstance(physical, dict):
+        if physical.get("platform_metadata"):
+            findings.append(f"{where} exposes unanonymized operator platform_metadata")
     children = node.get("children")
-    if isinstance(children, list):
+    if children is not None and not isinstance(children, list):
+        findings.append(f"{where} contains invalid operator children")
+    elif isinstance(children, list):
         for child in children:
             findings.extend(_unanonymized_operator_metadata_findings(child, where))
     return findings
@@ -4301,13 +4366,24 @@ _PLAN_FAILURE_REASONS = frozenset(
 )
 
 
-def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
+def public_plan_reason(value: Any) -> str | None:
+    return value if isinstance(value, str) and value in _PLAN_FAILURE_REASONS else None
+
+
+def _public_plan_query_id(value: Any) -> bool:
+    if type(value) is int:
+        return True
+    if not isinstance(value, str) or not re.fullmatch(r"[\w.:-]+", value):
+        return False
+    return not any(re.search(pattern, value, re.IGNORECASE) for pattern in DEFAULT_PII_PATTERNS)
+
+
+def _public_plan_error(record: dict[str, Any], query_ids: set[str]) -> dict[str, Any]:
     public: dict[str, Any] = {"error": PUBLIC_PLAN_ERROR}
     query_id = record.get("query_id")
-    if type(query_id) is int or (isinstance(query_id, str) and re.fullmatch(r"[\w.:-]+", query_id)):
+    if _plan_identity(query_id) in query_ids:
         public["query_id"] = query_id
-    reason = record.get("reason")
-    if isinstance(reason, str) and reason in _PLAN_FAILURE_REASONS:
+    if reason := public_plan_reason(record.get("reason")):
         public["reason"] = reason
     for key in ("stream_id", "iteration", "run"):
         value = record.get(key)
@@ -4315,27 +4391,69 @@ def _public_plan_error(record: dict[str, Any]) -> dict[str, Any]:
             public[key] = value
     if record.get("test_type") in ("power", "throughput", "maintenance"):
         public["test_type"] = record["test_type"]
+    if record.get("run_type") in ("warmup", "measurement", "metadata", "summary"):
+        public["run_type"] = record["run_type"]
     return public
 
 
-def public_plan_errors(errors: Any) -> Any:
+def _plan_identity(value: Any) -> str | None:
+    if not _public_plan_query_id(value):
+        return None
+    text = str(value)
+    if "." in text and text.rpartition(".")[2].isalpha() and not text.lower().endswith(".sql"):
+        return text
+    normalized = _normalize_coverage_query_id(text)
+    variant = re.fullmatch(r"(\d+)v(\d+)", normalized or "")
+    if variant:
+        return f"{variant[1]}_v{variant[2]}"
+    return normalized
+
+
+def _plan_query_ids(primary: dict[str, Any] | None) -> set[str]:
+    query_ids: set[str] = set()
+    if primary:
+        for row in primary.get("queries") or ():
+            if not isinstance(row, dict):
+                continue
+            value = row.get("id")
+            if value is None or value == "":
+                value = row.get("query_id")
+            if query_id := _plan_identity(value):
+                query_ids.add(query_id)
+    return query_ids
+
+
+def public_plan_errors(errors: Any, *, primary: dict[str, Any] | None = None) -> Any:
+    if isinstance(errors, str):
+        return PUBLIC_PLAN_ERROR
+    if not errors or not isinstance(errors, (dict, list)):
+        return errors
+    query_ids = _plan_query_ids(primary)
     if isinstance(errors, list):
-        return [_public_plan_error(item) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
-    if isinstance(errors, dict):
+        return [_public_plan_error(item, query_ids) if isinstance(item, dict) else PUBLIC_PLAN_ERROR for item in errors]
+    verified = {key for key in errors if _plan_identity(key) in query_ids}
+    if errors.keys() == verified:
         return dict.fromkeys(errors, PUBLIC_PLAN_ERROR)
-    return PUBLIC_PLAN_ERROR if isinstance(errors, str) else errors
+    return [
+        {"query_id": key, "error": PUBLIC_PLAN_ERROR} if key in verified else {"error": PUBLIC_PLAN_ERROR}
+        for key in errors
+    ]
 
 
-def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str) -> list[str]:
+def _plan_diagnostic_findings(payload: dict[str, Any], prefix: str, primary: dict[str, Any] | None) -> list[str]:
     queries = payload.get("queries")
-    if isinstance(queries, list):
-        if any(
-            isinstance(row, dict) and row.get("plan_capture_error") not in (None, "", PUBLIC_PLAN_ERROR)
-            for row in queries
-        ):
+    if payload is primary:
+        if queries is not None and not isinstance(queries, list):
+            return [f"{prefix}primary queries must be a list"]
+        if _has_private_plan_diagnostics(queries, primary_row=True):
             return [f"{prefix}queries contains private plan capture diagnostics"]
-    elif (errors := payload.get("errors")) and errors != public_plan_errors(errors):
-        return [f"{prefix}errors contains private plan capture diagnostics"]
+    else:
+        if _has_private_plan_diagnostics(payload, envelope=True):
+            return [f"{prefix}plan contains private diagnostics"]
+        if (errors := payload.get("errors")) and errors != public_plan_errors(errors, primary=primary):
+            return [f"{prefix}errors contains private plan capture diagnostics"]
+        if queries is not None and not isinstance(queries, dict):
+            return [f"{prefix}plan queries must be an object"]
     return []
 
 
@@ -4359,30 +4477,60 @@ def contains_raw_plan_text(data: dict[str, Any]) -> bool:
     return False
 
 
-def unanonymized_plans_findings(data: Any) -> list[str]:
+def unanonymized_plans_findings(data: Any, *, primary: dict[str, Any] | None = None) -> list[str]:
     if not isinstance(data, dict):
         return []
-    findings = _plan_diagnostic_findings(data, "")
+    findings = _plan_diagnostic_findings(data, "", primary)
     query_sources = [data.get("queries")]
     plans = data.get("plans")
-    if isinstance(plans, dict):
-        findings.extend(_plan_diagnostic_findings(plans, "plans."))
+    if plans is not None and not isinstance(plans, dict):
+        findings.append("plans must be an object")
+    elif isinstance(plans, dict):
+        if "plans" in plans:
+            findings.append("unsupported nested plans envelope")
+        findings.extend(_plan_diagnostic_findings(plans, "plans.", primary))
         query_sources.append(plans.get("queries"))
+    primary_ids = None
     for queries in query_sources:
-        if not isinstance(queries, dict):
+        if not isinstance(queries, dict) or not queries:
             continue
+        if primary is not None and primary_ids is None:
+            primary_ids = _plan_query_ids(primary)
         for query_id, entry in queries.items():
+            base, separator, suffix = query_id.partition("#")
+            identity = _plan_identity(base)
+            if (
+                not identity
+                or (primary_ids is not None and identity not in primary_ids)
+                or (separator and not re.fullmatch(r"[0-9]+(?::(?:(?:power|throughput|maintenance)(?::2)?)?)?", suffix))
+            ):
+                findings.append("plans.queries key is unsafe or does not identify a primary result query")
+                query_id = REDACTED_PLACEHOLDER
             if not isinstance(entry, dict):
+                findings.append("plans.queries contains a non-object plan entry")
                 continue
-            plan = entry.get("plan")
-            findings.extend(_unsafe_plan_text_findings(query_id, entry, plan))
-            if not isinstance(plan, dict):
-                continue
-            if plan.get("raw_explain_output") is not None:
-                findings.append(f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output")
-            findings.extend(
-                _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
-            )
+            findings.extend(_plan_entry_findings(query_id, entry))
+    return findings
+
+
+def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
+    plan = entry.get("plan")
+    if isinstance(plan, dict) and plan.get("raw_explain_output") is not None:
+        return [f"plans.queries[{query_id}].plan exposes unanonymized raw_explain_output"]
+    for container in (entry, plan):
+        if isinstance(container, dict) and "query_id" in container:
+            embedded = _plan_identity(container["query_id"])
+            if not embedded or embedded != _plan_identity(query_id.partition("#")[0]):
+                return ["plans.queries contains no matching logical plan for its query ID"]
+    findings = _unsafe_plan_text_findings(query_id, entry, plan)
+    if _has_private_plan_diagnostics(entry, legacy_plan=plan if entry.get("plan_format") == "text" else None):
+        findings.append("plans.queries contains private engine diagnostics")
+    if isinstance(plan, dict):
+        findings.extend(
+            _unanonymized_operator_metadata_findings(plan.get("logical_root"), f"plans.queries[{query_id}].plan")
+        )
+    elif plan is not None and not isinstance(plan, str):
+        findings.append("plans.queries contains an invalid plan value")
     return findings
 
 
@@ -4439,7 +4587,7 @@ def export_anonymized_errors(payload: Any) -> list[str]:
     findings: list[str] = []
     for leak in sorted(set(find_public_path_leaks(payload))):
         findings.append(f"Corpus bundle contains unanonymized private path leak at {leak}")
-    for finding in unanonymized_plans_findings(payload):
+    for finding in unanonymized_plans_findings(payload, primary=payload):
         findings.append(f"Corpus bundle contains unanonymized plans diagnostics: {finding}")
     for finding in unanonymized_tuning_findings(payload):
         findings.append(f"Corpus bundle contains unanonymized tuning diagnostics: {finding}")
@@ -4671,7 +4819,7 @@ def validate_bundles(
                     if not isinstance(plans_payload, dict):
                         vr.error(f"Plans companion {companion.name} must contain a JSON object")
                         continue
-                    for finding in unanonymized_plans_findings(plans_payload):
+                    for finding in unanonymized_plans_findings(plans_payload, primary=data):
                         vr.error(
                             f"Public privacy contract rejects unanonymized plans diagnostics in {companion.name}: {finding}"
                         )

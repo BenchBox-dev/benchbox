@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib.util
-import json
 import os
 import subprocess
 from pathlib import Path
@@ -229,6 +228,25 @@ def test_lakesail_translation_carries_memory_tmpfs_data_mount_and_port(mocker_cl
     assert service.build[:2] == ("-f", "docker/lakesail/Dockerfile")
 
 
+@pytest.mark.parametrize(
+    ("platform", "volume", "command"),
+    [
+        ("pg-duckdb", "pg-duckdb18-data", []),
+        ("pg-mooncake", "pg-mooncake18-data", ["postgres", "-c", "wal_level=logical"]),
+    ],
+)
+def test_postgres_extension_starts_as_root_to_own_its_new_volume(platform, volume, command, mocker_cli):
+    spec = docker_assets.docker_platform_spec(platform)
+    assert mocker_launch.applies(spec)
+    (service,) = mocker_launch.build_services(spec, PROJECT, env={})
+    argv = mocker_launch.run_command(service, PROJECT)
+    assert _flag_values(argv, "--user") == ["root"]
+    assert _flag_values(argv, "--shm-size") == ["256mb"]
+    assert _flag_values(argv, "-v") == [f"{PROJECT}-{volume}:/var/lib/postgresql"]
+    assert argv[argv.index(service.image) + 1 :][:3] == command
+    assert "pg_isready -U postgres" in service.healthcheck[-1]
+
+
 def test_lakesail_memory_limit_is_overridable(mocker_cli):
     spec = docker_assets.docker_platform_spec("lakesail")
     env = {"BENCHBOX_DATA_DIR": "/runs", "LAKESAIL_MEMORY_LIMIT": "8g"}
@@ -301,6 +319,65 @@ def test_launch_runs_volumes_container_then_polls_the_healthcheck(mocker_cli):
     assert verbs.count("run") == 1
     assert len(health_attempts) == 3
     assert health_attempts[0][2] == f"{PROJECT}-doris-1"
+
+
+def _fails_health_checks(count: float):
+    attempts: list[list[str]] = []
+
+    def script(argv):
+        if argv[1] != "exec":
+            return None
+        attempts.append(argv)
+        failed = len(attempts) <= count
+        return docker_assets.DockerCommandResult(tuple(argv), int(failed), "", "starting up" if failed else "")
+
+    return script, attempts
+
+
+@pytest.mark.parametrize("platform", ["presto", "trino", "clickhouse-server", "postgresql"])
+def test_compose_start_waits_until_the_healthcheck_passes(platform, mocker_cli):
+    spec = docker_assets.docker_platform_spec(platform)
+    script, attempts = _fails_health_checks(2)
+    run = _runner(script)
+    waits: list[float] = []
+
+    assert mocker_launch.start_compose_stack(spec, PROJECT, env={}, runner=run, sleep=waits.append).succeeded
+
+    assert run.calls[0] == docker_assets.compose_up_command(spec, PROJECT)
+    assert run.calls[1:] == attempts and len(attempts) == 3
+    assert {attempt[2] for attempt in attempts} == {f"{PROJECT}-{spec.services[0]}-1"}
+    assert len(waits) == 2
+
+
+def test_compose_start_fails_when_the_start_timeout_ends_first(mocker_cli):
+    spec = docker_assets.docker_platform_spec("trino")
+    script, attempts = _fails_health_checks(float("inf"))
+    clock = iter([0, 100, 299, 300])
+
+    result = mocker_launch.start_compose_stack(
+        spec, "p", env={}, runner=_runner(script), timeout_s=300, sleep=lambda s: None, monotonic=lambda: next(clock)
+    )
+
+    assert not result.succeeded
+    assert "service trino did not become healthy within 300s: starting up" in result.detail
+    assert len(attempts) == 3
+
+
+def test_compose_start_returns_a_failed_compose_up_without_waiting(mocker_cli):
+    run = _runner(lambda argv: docker_assets.DockerCommandResult(tuple(argv), 1, "", "no such image"))
+    result = mocker_launch.start_compose_stack(docker_assets.docker_platform_spec("trino"), "p", env={}, runner=run)
+    assert not result.succeeded and "no such image" in result.detail
+    assert len(run.calls) == 1
+
+
+@pytest.mark.parametrize(("cli", "dry_run"), [("docker", False), ("mocker", True)])
+def test_compose_start_leaves_waiting_to_docker_and_skips_it_in_a_dry_run(cli, dry_run, mocker_cli, monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, cli)
+    docker_assets.resolve_container_cli.cache_clear()
+    script, attempts = _fails_health_checks(float("inf"))
+    spec = docker_assets.docker_platform_spec("trino")
+    assert mocker_launch.start_compose_stack(spec, "p", env={}, runner=_runner(script), dry_run=dry_run).succeeded
+    assert attempts == []
 
 
 def test_launch_reports_an_unhealthy_stack_after_the_timeout(mocker_cli):
@@ -441,6 +518,22 @@ def test_bring_up_still_fails_loudly_when_the_launched_container_lacks_a_setting
     assert "UAT bring-up failed for doris" in err and "memory: declared 6.00 GiB" in err
 
 
+def test_bring_up_fails_when_a_compose_stack_never_becomes_healthy(mocker_cli, monkeypatch, capsys):
+    script, _ = _fails_health_checks(float("inf"))
+    module, _ = _bring_up(monkeypatch, "", respond=script)
+    clock = iter(range(0, 10_000, 400))
+    real_start = mocker_launch.start_compose_stack
+    monkeypatch.setattr(
+        mocker_launch,
+        "start_compose_stack",
+        lambda *args, **kwargs: real_start(*args, sleep=lambda s: None, monotonic=lambda: next(clock), **kwargs),
+    )
+    assert module.main(["--platform", "databend"]) == 1
+    captured = capsys.readouterr()
+    assert "UAT bring-up failed for databend" in captured.err and "did not become healthy" in captured.err
+    assert "UAT bring-up OK" not in captured.out
+
+
 def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, capsys):
     module, calls = _bring_up(monkeypatch, "")
     assert module.main(["--platform", "doris", "--down"]) == 0
@@ -451,9 +544,9 @@ def test_bring_down_removes_the_launched_container(mocker_cli, monkeypatch, caps
 @pytest.mark.parametrize(
     ("platform", "volume"), [("doris", "doris-fe-meta"), ("singlestore", None), ("postgresql", "postgresql18-data")]
 )
-@pytest.mark.parametrize("apple_removal_works", [True, False])
-def test_bring_down_with_volumes_clears_both_stores_or_fails(
-    apple_removal_works, platform, volume, mocker_cli, monkeypatch, capsys
+@pytest.mark.parametrize("removal_works", [True, False])
+def test_bring_down_with_volumes_removes_the_volume_or_fails(
+    removal_works, platform, volume, mocker_cli, monkeypatch, capsys
 ):
     module = _load_bring_up_module()
     spec = docker_assets.docker_platform_spec(platform)
@@ -462,21 +555,18 @@ def test_bring_down_with_volumes_clears_both_stores_or_fails(
 
     def fake_run(argv, **kwargs):
         calls.append(list(argv))
-        stdout = ""
+        stdout = "0.9.10\n" if argv == ["mocker", "--version"] else ""
         if argv[:3] == ["mocker", "volume", "ls"]:
-            stdout = f"local {name}\n"
-        elif argv[:3] == ["container", "volume", "ls"]:
-            stdout = json.dumps([{"configuration": {"name": volume}} for volume in (name, f"other-{name}")])
-        failed = argv[:3] == ["container", "volume", "rm"] and not apple_removal_works
+            stdout = f"{name}\nother-{name}\n"
+        failed = argv[:3] == ["mocker", "volume", "rm"] and not removal_works
         return docker_assets.DockerCommandResult(tuple(argv), int(failed), stdout, "in use" if failed else "")
 
     monkeypatch.setattr(module.docker_assets, "run_docker_command", fake_run)
     code = module.main(["--platform", platform, "--project-name", "p", "--down", "--remove-volumes"])
 
-    assert [call[0] for call in calls if call[1:] == ["volume", "rm", name]] == ["mocker", "container"]
-    assert not any(f"other-{name}" in call for call in calls)
+    assert [call for call in calls if call[1:3] == ["volume", "rm"]] == [["mocker", "volume", "rm", name]]
     captured = capsys.readouterr()
-    if apple_removal_works:
+    if removal_works:
         assert code == 0
     else:
         assert code == 1

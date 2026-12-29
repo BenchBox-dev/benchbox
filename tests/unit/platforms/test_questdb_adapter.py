@@ -26,7 +26,8 @@ pytestmark = [
 
 @pytest.fixture(autouse=True)
 def _unguarded_schema_creation(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection: None)
+    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection, **kwargs: None)
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda self, connection: [])
 
 
 @pytest.fixture(autouse=True)
@@ -875,7 +876,7 @@ class TestQuestDBAdapter:
     def test_create_schema_raises_on_create_table_failure(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
-        mock_cursor.execute.side_effect = [None, Exception("Syntax error")]
+        mock_cursor.execute.side_effect = Exception("Syntax error")
         mock_conn.cursor.return_value = mock_cursor
 
         adapter = QuestDBAdapter()
@@ -912,6 +913,12 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         benchmark = Mock()
         benchmark.tables = {"orders": "orders.tbl"}
+        adapter._get_existing_tables = lambda _: [
+            "benchbox_database_marker",
+            "orders",
+            "batch_metadata",
+            "ddl_truncate_target",
+        ]
 
         with patch.object(adapter, "_create_schema_with_tuning") as mock_schema:
             mock_schema.return_value = (

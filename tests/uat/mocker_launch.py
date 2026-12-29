@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -19,7 +19,7 @@ from tests.uat import docker_assets
 MOCKER_CLI = "mocker"
 BUILD_CONTEXT_ROOT = Path.home() / ".benchbox" / "build-contexts"
 ABANDONED_BUILD_CONTEXT_AGE_S = 24 * 3600
-MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "singlestore", "velox"})
+MOCKER_LAUNCH_PLATFORMS = frozenset({"doris", "lakesail", "pg-duckdb", "pg-mooncake", "singlestore", "velox"})
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
@@ -36,6 +36,8 @@ class MockerService:
     platform: str | None = None
     memory: str | None = None
     cpus: str | None = None
+    user: str | None = None
+    shm_size: str | None = None
     entrypoint: tuple[str, ...] = ()
     command: tuple[str, ...] = ()
     ports: tuple[str, ...] = ()
@@ -149,6 +151,8 @@ _SUPPORTED_KEYS = frozenset(
         "platform",
         "mem_limit",
         "cpus",
+        "user",
+        "shm_size",
         "deploy",
         "entrypoint",
         "command",
@@ -267,6 +271,8 @@ def build_services(
             healthcheck, interval = _healthcheck(service.get("healthcheck"), environment)
             platform = service.get("platform")
             restart = service.get("restart")
+            user = service.get("user")
+            shm_size = service.get("shm_size")
             services.append(
                 MockerService(
                     service=str(name),
@@ -275,6 +281,8 @@ def build_services(
                     platform=_expand(platform, environment) if platform else None,
                     memory=_memory(service, environment),
                     cpus=_cpus(service, environment),
+                    user=_expand(user, environment) if user is not None else None,
+                    shm_size=_expand(shm_size, environment) if shm_size else None,
                     entrypoint=_words(service.get("entrypoint"), environment),
                     command=_words(service.get("command"), environment),
                     ports=tuple(_expand(port, environment) for port in service.get("ports") or ()),
@@ -319,6 +327,10 @@ def run_command(service: MockerService, project_name: str) -> list[str]:
         argv.extend(["-m", service.memory])
     if service.cpus:
         argv.extend(["--cpus", service.cpus])
+    if service.user:
+        argv.extend(["--user", service.user])
+    if service.shm_size:
+        argv.extend(["--shm-size", service.shm_size])
     if service.privileged:
         argv.append("--privileged")
     if service.restart:
@@ -360,6 +372,77 @@ def _failure(result: docker_assets.DockerCommandResult, label: str) -> docker_as
     return replace(result, returncode=result.returncode or 1, stderr=f"{label}: {result.detail}")
 
 
+def _first_unhealthy(
+    healthchecks: Mapping[str, tuple[tuple[str, ...], float]],
+    project_name: str,
+    call: Callable[[list[str]], docker_assets.DockerCommandResult],
+    *,
+    timeout_s: int,
+    deadline: float,
+    sleep: Callable[[float], None],
+    monotonic: Callable[[], float],
+) -> docker_assets.DockerCommandResult | None:
+    for service, (healthcheck, interval_s) in healthchecks.items():
+        if not healthcheck:
+            continue
+        command = exec_command(project_name, service, healthcheck)
+        while not (last := call(command)).succeeded:
+            if monotonic() >= deadline:
+                return docker_assets.DockerCommandResult(
+                    argv=tuple(command),
+                    returncode=1,
+                    stdout="",
+                    stderr=f"service {service} did not become healthy within {timeout_s}s: {last.detail}",
+                )
+            sleep(interval_s)
+    return None
+
+
+def _compose_healthchecks(
+    spec: docker_assets.DockerPlatformSpec, env: Mapping[str, str] | None
+) -> dict[str, tuple[tuple[str, ...], float]]:
+    environment = {**os.environ, **(env or {})}
+    healthchecks = {}
+    for compose_file in spec.compose_files:
+        document = yaml.safe_load(Path(compose_file).read_text(encoding="utf-8"))
+        for name, service in document["services"].items():
+            if (not spec.services or name in spec.services) and "healthcheck" in service:
+                healthchecks[name] = _healthcheck(service["healthcheck"], environment)
+    return healthchecks
+
+
+def start_compose_stack(
+    spec: docker_assets.DockerPlatformSpec,
+    project_name: str,
+    *,
+    env: Mapping[str, str] | None = None,
+    runner: docker_assets.DockerRunner = docker_assets.run_docker_command,
+    timeout_s: int = 300,
+    dry_run: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> docker_assets.DockerCommandResult:
+    run_env = dict(env) if env else None
+
+    def call(argv: list[str], step_timeout_s: int = 60) -> docker_assets.DockerCommandResult:
+        return runner(argv, dry_run=dry_run, timeout_s=step_timeout_s, cwd=docker_assets.REPO_ROOT, env=run_env)
+
+    deadline = monotonic() + timeout_s
+    started = call(docker_assets.compose_up_command(spec, project_name, start_timeout_s=timeout_s), timeout_s)
+    if not started.succeeded or dry_run or docker_assets.resolve_container_cli() != MOCKER_CLI:
+        return started
+    unhealthy = _first_unhealthy(
+        _compose_healthchecks(spec, env),
+        project_name,
+        call,
+        timeout_s=timeout_s,
+        deadline=deadline,
+        sleep=sleep,
+        monotonic=monotonic,
+    )
+    return unhealthy or started
+
+
 def launch_stack(
     spec: docker_assets.DockerPlatformSpec,
     project_name: str,
@@ -397,23 +480,18 @@ def launch_stack(
         if not started.succeeded:
             return _failure(started, f"mocker run for service {service.service} failed")
 
-    deadline = monotonic() + timeout_s
-    for service in services:
-        if not service.healthcheck or dry_run:
-            continue
-        last = None
-        while True:
-            last = call(exec_command(project_name, service.service, service.healthcheck), step_timeout=60)
-            if last.succeeded:
-                break
-            if monotonic() >= deadline:
-                return docker_assets.DockerCommandResult(
-                    argv=tuple(commands[-1]),
-                    returncode=1,
-                    stdout="",
-                    stderr=f"service {service.service} did not become healthy within {timeout_s}s: {last.detail}",
-                )
-            sleep(service.health_interval_s)
+    if not dry_run:
+        unhealthy = _first_unhealthy(
+            {service.service: (service.healthcheck, service.health_interval_s) for service in services},
+            project_name,
+            lambda argv: call(argv, step_timeout=60),
+            timeout_s=timeout_s,
+            deadline=monotonic() + timeout_s,
+            sleep=sleep,
+            monotonic=monotonic,
+        )
+        if unhealthy is not None:
+            return unhealthy
 
     return docker_assets.DockerCommandResult(
         argv=tuple(commands[-1]) if commands else (),

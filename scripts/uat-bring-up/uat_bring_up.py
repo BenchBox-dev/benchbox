@@ -135,12 +135,13 @@ def _start_stack(
         )
         print(result.stdout if result.succeeded else result.command)
         return result
-    result = docker_assets.run_docker_command(
-        docker_assets.compose_up_command(spec, project_name, start_timeout_s=timeout_s),
-        dry_run=dry_run,
-        timeout_s=timeout_s,
-        cwd=docker_assets.REPO_ROOT,
+    result = mocker_launch.start_compose_stack(
+        spec,
+        project_name,
         env=compose_env,
+        runner=docker_assets.run_docker_command,
+        timeout_s=timeout_s,
+        dry_run=dry_run,
     )
     print(result.command)
     return result

@@ -158,6 +158,9 @@ def _current_platform() -> str:
     return sys.platform
 
 
+MINIMUM_MOCKER_VERSION = (0, 9, 10)
+
+
 @functools.lru_cache(maxsize=1)
 def resolve_container_cli() -> str:
     override = os.environ.get(CONTAINER_CLI_ENV_VAR)
@@ -885,30 +888,19 @@ class VolumeSweep:
     failures: tuple[str, ...] = ()
 
 
-def _mocker_store_volume_names(run: DockerRunner) -> set[str]:
-    result = run(["mocker", "volume", "ls"])
+def mocker_volume_names(run: DockerRunner) -> set[str]:
+    reported = run(["mocker", "--version"])
+    version = re.search(r"(\d+)\.(\d+)\.(\d+)", reported.stdout) if reported.succeeded else None
+    if version is None or tuple(map(int, version.groups())) < MINIMUM_MOCKER_VERSION:
+        minimum = ".".join(map(str, MINIMUM_MOCKER_VERSION))
+        raise DockerAssetError(
+            f"mocker {minimum} or newer is required because older versions do not list every named volume; "
+            f"found {version[0] if version else 'an unreadable version'}. Run `brew upgrade mocker`."
+        )
+    result = run(["mocker", "volume", "ls", "-q"])
     if not result.succeeded:
         raise DockerAssetError(f"mocker volume ls failed: {result.detail}")
-    names = set()
-    for line in result.stdout.splitlines():
-        fields = line.split()
-        if not fields or fields == ["DRIVER", "VOLUME", "NAME"]:
-            continue
-        if len(fields) != 2:
-            raise DockerAssetError("mocker volume ls returned an unrecognized volume listing")
-        names.add(fields[1])
-    return names
-
-
-def mocker_volume_stores(run: DockerRunner) -> dict[str, set[str]]:
-    from tests.uat import container_cleanup
-
-    legacy = _mocker_store_volume_names(run)
-    try:
-        native = container_cleanup.volumes_by_name(run)
-    except container_cleanup.ContainerCleanupError as exc:
-        raise DockerAssetError(f"container volume ls failed: {exc}") from exc
-    return {"mocker": legacy, container_cleanup.CONTAINER_BIN: set(native)}
+    return set(result.stdout.split())
 
 
 def sweep_leaked_mocker_volumes(
@@ -925,21 +917,20 @@ def sweep_leaked_mocker_volumes(
         expected = expected_mocker_volume_names(project_name, spec)
         if not expected:
             return VolumeSweep()
-        stores = mocker_volume_stores(run)
+        existing = mocker_volume_names(run)
     except DockerAssetError as exc:
         return VolumeSweep(failures=(str(exc),))
     removed: list[str] = []
     failures: list[str] = []
-    for cli, existing in stores.items():
-        for volume_name in expected:
-            if volume_name not in existing:
-                continue
-            result = run([cli, "volume", "rm", volume_name])
-            if result.succeeded:
-                removed.append(volume_name)
-            else:
-                failures.append(f"{cli} volume rm {volume_name} failed: {result.detail}")
-    return VolumeSweep(tuple(dict.fromkeys(removed)), tuple(failures))
+    for volume_name in expected:
+        if volume_name not in existing:
+            continue
+        result = run(["mocker", "volume", "rm", volume_name])
+        if result.succeeded:
+            removed.append(volume_name)
+        else:
+            failures.append(f"mocker volume rm {volume_name} failed: {result.detail}")
+    return VolumeSweep(tuple(removed), tuple(failures))
 
 
 def run_docker_command(

@@ -456,6 +456,12 @@ must carry the withdrawn defect's marker. Otherwise the thread still counts, and
 a Critical or High finding always does. The report lists every withdrawal either
 way.
 
+The [incident response policy](nightly-t3.md#owner-response-policy) applies to
+review gaps. The assignee, or `joeharris76` if unassigned, responds within 24
+hours. Release readiness lists open gaps and flags overdue responses. A gap
+alone does not block a release. Apply `release-blocking` to an actual blocker.
+The ownership job never closes a review task or decides a finding.
+
 To close a gap issue, fix it on the branch it names, or close it with a comment
 linking the evidence that it is already fixed there or was not a defect. No
 approval step or special phrase is needed. `Fixes #<issue>` closes it only when

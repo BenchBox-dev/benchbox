@@ -20,6 +20,15 @@ def test_correlated_aggregate_in_a_grouped_select_becomes_a_left_joined_group_by
     )
 
 
+def test_correlated_decimal_average_is_joined_with_its_scale():
+    sql = "SELECT l1.k AS k, (SELECT AVG(l2.q) FROM l AS l2 WHERE l2.k = l1.k) AS avg_q FROM l AS l1 GROUP BY l1.k"
+    assert rewrite_query(sql, decimal_columns=frozenset({"q"})) == (
+        "SELECT l1.k AS k, MAX(_cs1._cv) AS avg_q FROM l AS l1 "
+        "LEFT JOIN (SELECT AVG(l2.q, 18) AS _cv, l2.k AS _ck0 FROM l AS l2 WHERE NOT l2.k IS NULL GROUP BY l2.k) AS _cs1 "
+        "ON _cs1._ck0 = l1.k GROUP BY l1.k"
+    )
+
+
 def test_count_defaults_to_zero_when_no_group_matches():
     sql = "SELECT s.a, (SELECT COUNT(*) FROM t WHERE t.a = s.a) AS n FROM (SELECT DISTINCT a FROM z) AS s"
     assert rewrite_query(sql) == (

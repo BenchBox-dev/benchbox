@@ -44,7 +44,7 @@ class _StatefulConn:
         if m:
             table = m.group(1)
             if table not in self.counts:
-                raise RuntimeError("table does not exist")
+                raise RuntimeError(f"table {table} does not exist")
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
 
         m = re.search(r"SELECT 1 FROM ([a-zA-Z0-9_]+) LIMIT 1", sql_clean)
@@ -53,6 +53,9 @@ class _StatefulConn:
             if self.counts.get(table, 0) <= 0:
                 raise RuntimeError("table does not exist")
             return SimpleNamespace(fetchone=lambda: (1,), fetchall=lambda: [(1,)])
+
+        if sql_clean.startswith("SELECT source_digest, scale, spec_version, created_at FROM"):
+            return SimpleNamespace(fetchall=lambda: [("0" * 64, "0.01", "1", "2026-08-05T00:00:00Z")])
 
         m = re.search(r"SELECT COUNT\(\*\) FROM \"?([a-zA-Z0-9_]+)\"?", sql_clean)
         if m:
@@ -63,7 +66,7 @@ class _StatefulConn:
 
         m = re.search(r'DROP TABLE IF EXISTS "?([a-zA-Z0-9_]+)"?', sql_clean)
         if m:
-            self.counts[m.group(1)] = 0
+            self.counts.pop(m.group(1), None)
             return SimpleNamespace(fetchone=lambda: None, fetchall=list)
 
         m = re.search(r'INSERT INTO "?([a-zA-Z0-9_]+)"? SELECT .+? FROM "?([a-zA-Z0-9_]+)"?', sql_clean)
@@ -288,11 +291,15 @@ def test_transaction_primitives_reset_and_setup_checks(tmp_path):
 
     populated: list[tuple[str, str]] = []
     bench._populate_staging_table = lambda _c, t, s: populated.append((t, s))
-    bench.reset(conn)
-    assert ("txn_orders", "orders") in populated
+    with pytest.raises(RuntimeError, match="txn_orders"):
+        bench.reset(conn)
+    assert populated == []
 
     manifest = bench._STAGING_MANIFEST_TABLE
-    assert not any(sql.startswith("INSERT INTO") and manifest in sql for sql in conn.executed)
+    recorded = _StatefulConn({**conn.counts, manifest: 1})
+    bench.reset(recorded)
+    assert ("txn_orders", "orders") in populated
+    assert not any(sql.startswith("INSERT INTO") and manifest in sql for sql in recorded.executed)
 
     assert bench.is_setup(conn) is False
     assert any(manifest in sql for sql in conn.executed)
@@ -301,8 +308,10 @@ def test_transaction_primitives_reset_and_setup_checks(tmp_path):
     assert bench.is_setup(conn_zero) is False
     assert not any(manifest in sql for sql in conn_zero.executed)
 
-    bench.load_data(conn)
+    with pytest.raises(RuntimeError, match="txn_orders"):
+        bench.load_data(conn)
     bench.teardown(conn)
+    assert not any(sql.startswith("DROP") for sql in conn.executed)
 
 
 def test_transaction_primitives_execute_operation_and_dataframe_paths(monkeypatch, tmp_path):
