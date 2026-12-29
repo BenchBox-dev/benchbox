@@ -753,13 +753,16 @@ class TestVeloxIdentifierValidation:
 class TestVeloxTuning:
     @pytest.fixture
     def mock_pyspark(self):
-        with patch.dict(
-            "sys.modules",
-            {
-                "pyspark": MagicMock(),
-                "pyspark.sql": MagicMock(SparkSession=MagicMock()),
-                "pyspark.sql.types": MagicMock(),
-            },
+        with (
+            patch.dict(
+                "sys.modules",
+                {
+                    "pyspark": MagicMock(),
+                    "pyspark.sql": MagicMock(SparkSession=MagicMock()),
+                    "pyspark.sql.types": MagicMock(),
+                },
+            ),
+            patch("benchbox.platforms.velox.SparkSession", MagicMock()),
         ):
             yield
 
