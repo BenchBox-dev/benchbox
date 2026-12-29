@@ -68,6 +68,15 @@
       "session": "4fc88eba72d7441eb4682e57b6a6eca1",
       "source": "Joe Harris, choice dialog on vendor publication policy, 2026-12-29",
       "text": "Replication: check automatically that a bundle contains the settings, versions, data recipe and query text. No paid second run is required."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-29T16:15:30Z",
+      "session": "4fc88eba72d7441eb4682e57b6a6eca1",
+      "source": "Joe Harris, choice dialog on the replication check, 2026-12-29",
+      "text": "Replication check, replacing the query-text part of decision 7: require a complete recipe (BenchBox version, benchmark, scale, query IDs, generator version, data hash, dialect, settings), not query text. 0 of 416 published bundles carry query text. First prove that the recorded recipe regenerates the same SQL for the new BigQuery results; stop and report if it does not. Older published results are unaffected."
     }
   ],
   "description": "The 2026-11-17 mandatory-field rule treats three different contracts alike. Read D1–D6 and the current governing terms (including order form, purchase route and effective date); separate contractual obligations from project safeguards. No policy change is authorized by this task. Get a separate owner decision per tradeoff and cite the provision and owner source. Escalate conflicting or uncertain contract rights rather than treating silence as permission.",
@@ -150,6 +159,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7dde433cd1214307a0ce8cb7ceb397f3",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-29T16:15:30Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d9f2e3f15fe4435aa015aa3f043ec824",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
