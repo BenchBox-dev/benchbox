@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Guided runs now pass your platform-option answers and --platform-option values to the database that runs, and the run summary shows the values used. Command-line values win over saved credentials. A guided run stops with an error if you give --platform-option for one platform and then select another."
+    }
+  ]
+}

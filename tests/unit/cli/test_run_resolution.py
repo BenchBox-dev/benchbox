@@ -630,7 +630,8 @@ def test_normal_interactive_finalization_refreshes_plan_when_selectors_and_phase
             concurrency=1,
             options={"seed": 11},
         ),
-        database_config=SimpleNamespace(type="duckdb", execution_mode="sql"),
+        database_config=SimpleNamespace(type="duckdb", execution_mode="sql", options={}),
+        explicit_platform_option_keys=frozenset(),
         stats_reset=None,
         stats_per_table_timing=False,
     )
@@ -782,7 +783,8 @@ def test_finalization_propagates_the_wizard_official_choice_into_the_config() ->
             concurrency=1,
             official=False,
         ),
-        database_config=SimpleNamespace(type="duckdb", execution_mode="sql"),
+        database_config=SimpleNamespace(type="duckdb", execution_mode="sql", options={}),
+        explicit_platform_option_keys=frozenset(),
         stats_reset=None,
         stats_per_table_timing=False,
     )
