@@ -43939,10 +43939,15 @@
       "title": "Never drop a database because the benchmark tables are missing"
     },
     "external-result-publication-rules-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:39:59Z",
+        "generation": "e7ec6aaf677b4721b02d059422636b88",
+        "renewals": 0,
+        "worker": "external-tables-databricks"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Settle two rules before the first external-table result is published"
     },
     "external-review-theseus-031-pin-4765-20261210": {
