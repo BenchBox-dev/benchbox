@@ -11,6 +11,7 @@
     "The same two-run check passes, or is recorded as not applicable with the reason, for LakeSail, Velox and the Spark DataFrame adapter.",
     "Pull request merged with required CI and hosted review."
   ],
+  "closing_note": "#5595 merged as f81f37b915c9bde59c917aa47cd06e5e599a8118 with required CI and hosted review. Tests start real Spark processes; they pass on Spark 4.2.0 and 3.5.6. 21 of 24 benchmarks load twice from the command line on a case-sensitive disk (Spark 4.2.0); the other 3 are refused on the first run too, for unrelated reasons. A user folder without the marker is refused and kept. LakeSail and the Spark DataFrame adapter pass two runs. Velox was not run: no image here; see velox-never-checks-existing-database-20261230.",
   "context": "2026-12-30, cause proven: a new process has an empty table list, CREATE TABLE fails with LOCATION_ALREADY_EXISTS, and the ownership check looked for the marker only in that list. Fix: fb37ae383e on fix/spark-rerun-finds-its-marker.\nCorrection: tuned second runs already failed before #5564, and so probably in 0.6.0 (not run there), because the tuning record table could not be created over its old folder. The same fix covers them and the changelog names it.\nCriterion 2: LakeSail notuning passes two runs and a run after a container restart. Its tuned run fails on the FIRST run for another reason (uint64 row count, PySpark 4.2.0 client). Spark DataFrame adapter passes both. Velox: from reading only, no image here.",
   "description": "## Problem\nSince #5564 (13c04fe09a) the second run of the same benchmark on local Spark fails: \"refusing to replace table(s) region in database ... it has no BenchBox marker\". Reproduced from the command line with TPC-H at scale factor 0.01, Spark 4.2.0 and Java 17: before #5564 both runs exit 0; on #5564 and on develop the second exits 1. No data is lost. 0.6.0 is not affected by this change.\n\nProbable cause, not proven: local Spark keeps its table list in memory, so a new process sees an empty database while the files, including the marker, are still in the warehouse folder.\n\nOn Spark 3.5.7 the marker cannot be created at all, because its CREATE TABLE names no format. That is older than #5564, but reruns only fail since #5564.\n\n## Limits\n- Keep the protection of #5564: a table or folder BenchBox did not make must still be refused.\n- Do not treat a folder as owned only because its name matches.",
   "links": [
@@ -57,6 +58,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "67cb6333eda142d29c9520b29682b6c8",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-30T05:42:56Z",
+      "client": "omp-coding-agent",
+      "generation": "5c06818a76894c3ea261976b7fd19de5",
+      "op": "finish",
+      "op_id": "1d4e8d90d2af40ef8ff93b122e833462",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
