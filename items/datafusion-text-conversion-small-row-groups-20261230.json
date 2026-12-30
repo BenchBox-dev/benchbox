@@ -66,6 +66,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, choice form in the Parquet input review session, 2026-12-30",
       "text": "Publish the DataFusion SQL runs of the 1 January 2027 corpus job as usual. Selected: \"Publish them as usual.\""
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T17:57:24Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
     }
   ],
   "description": "Problem: native generation writes text unless the user passes --table-format. DataFusion SQL then converts that text with its own PyArrow writer, giving machine-dependent row groups, byte-array decimals and int32 keys. MotherDuck, Glue and managed Spark refuse the default text files. MCP users cannot ask for Parquet at all.\n\nOutcome: the format is chosen once, before generation, from what the benchmark can write and the platform can read. The default is native Parquet for DataFusion SQL, MotherDuck, Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric Spark, Synapse Spark, and external runs that read generated files. DataFrame engines change in the same pull request (dataframe-native-parquet-default-20261230).\n\nDesign: one function called from run_benchmark_lifecycle, which the CLI and MCP both reach, and also from dry runs. An explicit user format always wins. Benchmarks without native Parquet use the shared converter; DataFusion also calls it for text left by an earlier run. Delete the private DataFusion writer, its Arrow type map and the data_format setting, and remove the tpcds_obt special case.\n\nWatch for: TPC-DI refuses a table format, so exempt it. Direct Parquet refuses compression levels, so seed-corpus.yml must stop passing zstd:9 where Parquet becomes the default.",
@@ -159,6 +168,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "73f4b0e2280d4b068374fb6f04325ac6",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T17:57:25Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d3560ddcf2de4d55ba7ec289aa5dce23",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
