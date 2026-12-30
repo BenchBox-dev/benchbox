@@ -8,24 +8,30 @@ permissions:
   contents: read
 
 jobs:
-  physical-formats:
+  text-strings:
+    name: text strings ${{ matrix.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [v0.6.0, 46590787ed]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - run: git worktree add --detach ../target "$REF"
+        env:
+          REF: ${{ matrix.ref }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Compare text, plain and sorted Parquet with DuckDB
+      - name: Compare converted and direct text with DuckDB
         run: |
           set -o pipefail
-          uv run --no-sync -- python .github/evidence/physical_formats.py 2>&1 | tee result.log
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
-        with:
-          name: physical-formats
-          path: result.log
+          cp .github/evidence/text_strings.py ../target/text_strings.py
+          cd ../target
+          uv sync --group dev --extra duckdb --extra dataframe-all
+          uv run --no-sync -- python text_strings.py 2>&1 | tee result.log
