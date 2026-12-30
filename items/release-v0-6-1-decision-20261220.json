@@ -9,7 +9,7 @@
     "The inputs listed in the description are collected and summarised on this item, with issue links and fragment names.",
     "The owner's choice is recorded with record_decision, naming its source."
   ],
-  "context": "Paused: native, money. #5506 > #5501. Canary #5488. Notes: #5417 Spark 4 tries replace lost-block limit.",
+  "context": "Scope merged 2c1466e55a.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -138,7 +138,7 @@
       "text": "Resume coordination only: check blockers and evidence, keep the tracker current and report progress. Leave release preparation, runs, approvals and other sessions’ stops unchanged."
     }
   ],
-  "description": "Follow docs/internal/release-guide.md. Ship #5138 (TPC-DS Q36/70/86) and ship-hardcharger-in-0-6-1-20261218. Exact tag evidence. Fresh owner OK each: tag, PyPI, site. Keep v0.6.0 pin until published. Cloud spend only by explicit tracker decision.",
+  "description": "Follow docs/internal/release-guide.md. Exact tag evidence. Fresh owner OK each: tag, PyPI, site. Keep v0.6.0 pin until published. Cloud spend only by explicit tracker decision.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox/pull/5138",
     "https://github.com/BenchBox-dev/benchbox/actions/runs/50556472690",
@@ -585,6 +585,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5faf8f19044e8a3fafcebd8135686405",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:36:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b4f5207c0b05be07ecdc171f6f51340a",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
