@@ -14,7 +14,7 @@ from packaging.version import Version
 import benchbox
 from benchbox.cli.commands.compare import compare
 from benchbox.core.results.comparison_modes import results_money_arithmetic
-from benchbox.core.results.database import ResultDatabase
+from benchbox.core.results.database import RankingConfig, ResultDatabase
 from benchbox.core.results.execution_variant import money_float_exceptions, money_state, published_variant_id
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
@@ -64,8 +64,8 @@ def _write(
     ("timestamp", "state"),
     [
         ("2026-08-26T11:13:03", "float"),
-        ("2026-10-18T23:59:59", "float"),
-        ("2026-10-19T00:00:00", "exact"),
+        ("2026-11-03T23:59:59", "float"),
+        ("2026-11-04T00:00:00", "exact"),
         (None, "float"),
         ("not a date", "float"),
     ],
@@ -232,6 +232,29 @@ def test_a_row_stored_before_the_record_existed_is_ranked_as_float(tmp_path: Pat
     rankings = database.calculate_rankings("tpch", 0.01, include_unofficial=True)
 
     assert sorted(row.rank for row in rankings) == [1, 1]
+
+
+@pytest.mark.parametrize(("ran_at", "ranks"), [(datetime(2026, 9, 1), [1, 1]), (datetime(2026, 12, 1), [1, 2])])
+def test_a_stored_datafusion_row_without_a_record_is_ranked_by_its_run_date(
+    tmp_path: Path, ran_at: datetime, ranks: list[int]
+) -> None:
+    path = tmp_path / "results.db"
+    database = ResultDatabase(path)
+    for platform, score in (("DuckDB", 20.0), ("DataFusion", 10.0)):
+        result = _rankable(platform, platform, "decimal", score)
+        result.timestamp = ran_at
+        database.store_result(result)
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE results SET metadata_json = json_remove(metadata_json, '$.execution_variant.money_arithmetic') "
+            "WHERE execution_id = 'DataFusion'"
+        )
+
+    rankings = database.calculate_rankings(
+        "tpch", 0.01, config=RankingConfig(lookback_days=36500), include_unofficial=True
+    )
+
+    assert sorted(row.rank for row in rankings) == ranks
 
 
 def test_money_benchmarks_match_the_registered_schemas(tmp_path: Path) -> None:

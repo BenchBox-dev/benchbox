@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
-from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +29,7 @@ from benchbox.core.platform_manifest import (
     get_platform_manifest_entry,
 )
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
+from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.utils.environment import EXECUTION_CLASSES
 
 UNKNOWN = "unknown"
@@ -92,7 +92,6 @@ _CLICKHOUSE_FLOAT_EXCEPTIONS = {
 FIRST_MONEY_RECORD_RELEASE = Version("0.6.1")
 _FLOAT_MONEY_SQL_PLATFORMS = frozenset({"sqlite", "questdb"})
 _FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE = Version("0.5.0rc1")
-_LAST_DATAFUSION_FLOAT_LOAD_DATE = date(2026, 10, 18)
 _FLOAT_BULK_LOAD_BENCHMARKS = frozenset({"transaction_primitives", "write_primitives"})
 _DATAFRAME_ONLY_PLATFORMS = frozenset({"polars", "pandas", "dask", "cudf"})
 
@@ -293,13 +292,10 @@ def _records_money_type(bundle: Mapping[str, Any]) -> bool:
 
 def _datafusion_loaded_decimals_as_float(bundle: Mapping[str, Any]) -> bool:
     version = _producer_version(bundle)
-    if version is not None:
-        return version < _FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE
-    try:
-        run_date = date.fromisoformat(str(_mapping(bundle.get("run")).get("timestamp"))[:10])
-    except ValueError:
-        return True
-    return run_date <= _LAST_DATAFUSION_FLOAT_LOAD_DATE
+    if version is None:
+        inferred, _ = resolve_benchbox_version(None, _mapping(bundle.get("run")).get("timestamp"))
+        version = Version(inferred) if inferred else None
+    return version is None or version < _FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE
 
 
 def _bundle_benchmark(bundle: Mapping[str, Any]) -> str | None:
