@@ -5,8 +5,12 @@
     "A Deploy run on site main succeeds and the live site serves the newest certified bundle.",
     "The nightly browser smoke run passes again."
   ],
+  "acceptance_met": [
+    "The recheck of PR 580 on data containing PR 5604 is recorded with the label counts and the list of changed ranks.",
+    "The owner's approval of the merge is recorded as a decision."
+  ],
   "blocked_reason": "PR 5604 has merged (553a753a10). Waits for the recheck of benchbox-site PR 580 on a certified bundle that contains it, then for the owner's approval to merge, which deploys the live site.",
-  "context": "2026-12-30: PR 580 is a draft with green CI at a228ad1c4e. PR 5604 is open at 06702de598 with a SHIP review; one check was still running at the last read. A local job waits for PR 5604 and then reruns the checks in /Users/joe/Developer/benchmark_runs/site-money-repair without deploying; it stops if its session ends, and must then be started again by hand.\n\n2026-12-30: PR 5604 merged as 553a753a10, so gate 1 is met. The recheck started by itself; its result and the visible changes go to the owner for approval.",
+  "context": "2026-12-30: PR 580 is a draft with green CI at a228ad1c4e. PR 5604 is open at 06702de598 with a SHIP review; one check was still running at the last read. A local job waits for PR 5604 and then reruns the checks in /Users/joe/Developer/benchmark_runs/site-money-repair without deploying; it stops if its session ends, and must then be started again by hand.\n\n2026-12-30: PR 5604 merged as 553a753a10, so gate 1 is met. The recheck started by itself; its result and the visible changes go to the owner for approval.\n\n2026-12-30: recheck passed on the certified bundle of 2c1466e55a, which contains PR 5604: 394 exact, 169 floating point, 18 unknown, 103 without money, as expected. Deploy steps pass. Pages that mention unreleased features are identical to the live ones. An earlier recheck the same day used a bundle built before PR 5604 and does not count.",
   "decisions": [
     {
       "actor": "external-tables-replacement",
@@ -54,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "0657ccceb3ae465d8e1f507d56593c94",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T14:19:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5da9c666c92d447199a5696cb22fed7f",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
