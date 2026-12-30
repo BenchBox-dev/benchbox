@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Polars, DataFusion, PySpark, LakeSail, pandas and Dask now load money from text and Parquet as exact decimals, reject amounts that do not fit, and keep sums, differences and products exact. In DataFrame mode, Read Primitives decimal_arithmetic stores unit prices as DECIMAL(38,23), truncating recurring fractions toward zero and rejecting terminating prices that do not fit. Earlier floating-point results are not comparable."
+      "text": "Polars, DataFusion, PySpark and LakeSail DataFrames now load money from text and Parquet as exact decimals, and keep sums, differences and products exact. They, pandas and Dask reject amounts that do not fit. In DataFrame mode, Read Primitives decimal_arithmetic stores unit prices as DECIMAL(38,23), truncating recurring fractions toward zero and rejecting terminating prices that do not fit. Earlier floating-point results are not comparable."
     },
     {
       "category": "changed",

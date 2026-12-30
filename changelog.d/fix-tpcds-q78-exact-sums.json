@@ -4,10 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "TPC-DS Q78 on pandas and Dask DataFrames keeps its exact totals without the long run time that exact money added.",
-      "details": [
-        "The query now adds whole cents for each group. The totals are the same."
-      ],
+      "text": "TPC-DS Q78 on pandas and Dask DataFrames groups its totals once per key, which keeps its run time short.",
       "platforms": ["pandas-df", "dask-df"]
     }
   ]
