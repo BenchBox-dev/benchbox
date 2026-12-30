@@ -1693,7 +1693,8 @@ def _joined_agg_pandas_condition(frame: Any, params: Any, condition: _JoinedAggC
         differs = frame[column].astype(str).str[: condition[3]] != frame[condition[2]].astype(str).str[: condition[3]]
         return differs & both_present
     if op == "starts_with":
-        return frame[column].str.startswith(_resolve_joined_agg_value(params, condition[2]))
+        prefix = _resolve_joined_agg_value(params, condition[2])
+        return frame[column].str[: len(prefix)] == prefix
     if op == "ratio_gt":
         return (frame[condition[1]] / frame[condition[2]]) > _resolve_joined_agg_value(params, condition[3])
     raise ValueError(f"Unsupported joined aggregate condition: {op}")
@@ -10170,9 +10171,8 @@ def _q39_pandas(ctx: DataFrameContext, first_month_min_cov: float | None) -> Any
         mean=("inv_quantity_on_hand", "mean"),
     )
 
-    grouped["cov"] = grouped.apply(lambda r: r["stdev"] / r["mean"] if r["mean"] != 0 else None, axis=1)
-
     inv_cov = grouped[(grouped["mean"] != 0) & (grouped["stdev"] / grouped["mean"] > 1)].copy()
+    inv_cov["cov"] = inv_cov["stdev"] / inv_cov["mean"]
 
     inv1 = inv_cov[inv_cov["d_moy"] == month1]
     if first_month_min_cov is not None:

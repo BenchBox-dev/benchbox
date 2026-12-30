@@ -542,9 +542,8 @@ def _pandas_condition(frame: pd.DataFrame, node: exp.Expression) -> Any:
             _pandas_value(frame, node.this), _pandas_value(frame, node.expression), lambda a, b: a < b
         )
     if isinstance(node, exp.Between):
-        return _pandas_value(frame, node.this).between(
-            _literal_value(node.args["low"]), _literal_value(node.args["high"])
-        )
+        value = _pandas_value(frame, node.this)
+        return value.between(_literal_value(node.args["low"]), _literal_value(node.args["high"])) & value.notnull()
     if isinstance(node, exp.In):
         return _pandas_value(frame, node.this).isin([_literal_value(value) for value in node.expressions])
     if isinstance(node, exp.Like):
