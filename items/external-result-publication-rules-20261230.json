@@ -2,6 +2,7 @@
   "acceptance": [
     "Both owner answers are recorded as decisions."
   ],
+  "closing_note": "Both owner answers are recorded (decisions 3 and 4). Each keeps today's behaviour, so no code changed: external runs count toward the shared minimum of three, and Find runs lists native and external runs together with labels.",
   "context": "2026-12-30: both answers keep today's behaviour, so nothing changes in code. The rule not to publish an external result before read model 27 is the default is on explorer-external-result-check-20261225 and live-site-deploys-refused-read-model-26-20261230.",
   "decisions": [
     {
@@ -98,6 +99,15 @@
       "generation": "e7ec6aaf677b4721b02d059422636b88",
       "op": "take",
       "op_id": "36650f3d159541ca9b31f30272e37edf",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-30T13:40:03Z",
+      "client": "omp-coding-agent",
+      "generation": "e7ec6aaf677b4721b02d059422636b88",
+      "op": "finish",
+      "op_id": "598055a98d7e4b809c4a88b61b7e4e57",
       "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]
