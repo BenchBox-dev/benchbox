@@ -506,6 +506,8 @@ class ResultValidator:
                 return (val1_is_none or val1_is_nan) and (val2_is_none or val2_is_nan)
             return False
 
+        if isinstance(val1, Decimal) and isinstance(val2, Decimal):
+            return val1 == val2
         val1 = float(val1)
         val2 = float(val2)
         if val1 == val2:

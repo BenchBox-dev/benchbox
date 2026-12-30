@@ -4,7 +4,7 @@ import re
 
 from benchbox.platforms.questdb_rewrites import exp
 
-ORDER = 90
+ORDER = 400
 
 _FLOAT_TYPE = re.compile(r"(?i)\bdouble\s+precision\b")
 

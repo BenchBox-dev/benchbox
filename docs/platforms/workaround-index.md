@@ -61,3 +61,63 @@ release notes a matching fix so the workaround does not linger past its need.
   drive-by inside unrelated ClickHouse work.
 - **Verify**: any future swap must show identical ORDER BY clauses for the
   primitives benchmarks and unchanged schema-test output for all others.
+
+## Read Primitives unit prices
+
+`decimal_arithmetic` divides the extended price by the positive quantity
+as `DECIMAL(38,23)`. It keeps terminating prices, including half cents,
+exact. For a recurring price, it truncates toward zero after 23 fractional
+digits. The query stops if an operand does not fit `DECIMAL(15,2)` or a
+terminating price needs more than 23 fractional digits.
+
+In SQL mode, BenchBox supplies exact division for the DuckDB, DataFusion,
+PostgreSQL, ClickHouse and BigQuery dialects. It refuses this query on
+CedarDB, pg_duckdb, pg_mooncake, Firebolt and dialects without an exact
+implementation. Use an adapter-created connection for direct PostgreSQL
+runs: a raw driver connection does not identify the engine behind it.
+
+## pandas groups exact amounts more slowly
+
+- **Symptom**: pandas DataFrame queries that group by many keys take longer
+  than they did with floating-point amounts.
+- **Reason**: pandas adds exact decimals one value at a time. BenchBox keeps
+  pandas' own grouping, so that a result measures pandas and not another
+  library.
+- **Measured cost**: one sum over 200,000 rows took 772 ms with exact amounts
+  and 9.7 ms with floating point for 20,000 groups. For 24 groups it took
+  9.5 ms and 2.0 ms. Your figures will differ.
+- **Comparing results**: do not compare pandas timings from before and after
+  this change.
+
+## Queries that can return floating-point results from exact amounts
+
+- **Symptom**: amounts are stored exactly, but these queries return a
+  floating-point result.
+- **Affected queries**: TPC-DS and TPC-DS OBT Q4, Q23 and Q66; NYC Taxi
+  `passenger-count-analysis`, `cross-fare-comparison`, `tip-analysis` and
+  `revenue-by-payment-type`; the Write Primitives approximate price quantile
+  sketches.
+- **Reason**: the TPC-DS queries divide each row before they add, as their
+  published text does. The NYC Taxi queries average a ratio per trip, which has
+  no exact decimal value. The sketches are estimates.
+- **Statistics**: Read Primitives `statistical_variance_stddev`,
+  `statistical_correlation`, `timeseries_trend_analysis` and
+  `statistical_percentiles`, and H2ODB `Q9`, calculate a statistic from exact
+  amounts. The statistic may be floating point.
+
+## ClickHouse computes some amount arithmetic in floating point
+
+- **Symptom**: ClickHouse reads a fractional literal as `Float64`, so a money
+  amount multiplied by a fractional number is calculated in floating point.
+- **Affected queries**: TPC-H, TPC-H Skew and Data Vault Q11 and Q14;
+  TPC-Havoc `11_v1`, `11_v2`, `11_v3`, `11_v5`, `11_v6`, `11_v7`, `11_v8`,
+  `11_v9`, `11_v10`, `14_v1`, `14_v2`, `14_v3`, `14_v4`, `14_v5`, `14_v6`,
+  `14_v7`, `14_v9` and `14_v10`; TPC-DS and TPC-DS OBT Q58; Read Primitives
+  `list_transform`.
+- **Measured**: at scale factor 1 on chDB (not ClickHouse Server or Cloud),
+  no TPC-H row or amount changed; the largest effect was the last printed
+  digit of Q14.
+- **Not affected**: the four Write Primitives price updates, which have
+  ClickHouse text that stores the same cents as DuckDB.
+- **Verify**: remove this entry when the SQLGlot fork rewrites fractional
+  literals beside amounts to `Decimal` and the queries above return decimals.

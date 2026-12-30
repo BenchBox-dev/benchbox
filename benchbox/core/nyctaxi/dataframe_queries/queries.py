@@ -7,7 +7,14 @@ from typing import Any
 import numpy as np
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import is_decimal, mean, select as pandas_select, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import (
+    is_decimal,
+    mean,
+    ratio,
+    select as pandas_select,
+    to_units,
+    where as pandas_where,
+)
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .parameters import get_parameters
@@ -200,6 +207,10 @@ def _expr_derive(ctx: DataFrameContext, frame: Any, names: str) -> Any:
     return frame
 
 
+def _pickup_time(frame: Any) -> Any:
+    return frame["pickup_datetime"].astype("datetime64[us]")
+
+
 def _pandas_derive(frame: Any, names: str) -> Any:
     for name in _items(names):
         if name == "hour":
@@ -207,21 +218,22 @@ def _pandas_derive(frame: Any, names: str) -> Any:
         elif name == "day":
             frame["day"] = frame["pickup_datetime"].dt.floor("D")
         elif name == "month":
-            frame["month"] = frame["pickup_datetime"].dt.to_period("M").dt.to_timestamp()
+            frame["month"] = _pickup_time(frame).dt.to_period("M").dt.to_timestamp()
         elif name == "day_of_week":
-            frame["day_of_week"] = (frame["pickup_datetime"].dt.dayofweek + 1) % 7
+            frame["day_of_week"] = (_pickup_time(frame).dt.dayofweek + 1) % 7
         elif name in {"tip_pct_nonzero", "tip_pct_positive"}:
             fare = frame["fare_amount"]
             valid = fare.gt(0) if name == "tip_pct_positive" else fare.ne(0)
-            ratio = frame["tip_amount"] / fare.where(valid)
-            frame["tip_pct"] = ratio * (Decimal("100") if is_decimal(ratio) else 100)
+            share = frame["tip_amount"] / fare.where(valid)
+            frame["tip_pct"] = share * (Decimal("100") if is_decimal(share) else 100)
         elif name == "fare_bucket":
-            frame["fare_bucket"] = np.floor(frame["fare_amount"] / 5) * 5
+            fare = frame["fare_amount"]
+            frame["fare_bucket"] = to_units(fare) // 500 * 5 if is_decimal(fare) else np.floor(fare / 5) * 5
         elif name == "distance_miles":
             frame["distance_miles"] = np.floor(frame["trip_distance"])
         elif name == "fare_per_mile":
             frame["fare_per_mile"] = pandas_where(
-                frame["trip_distance"] != 0, frame["total_amount"] / frame["trip_distance"], np.nan
+                frame["trip_distance"] != 0, ratio(frame["total_amount"], frame["trip_distance"]), np.nan
             )
         elif name == "duration":
             frame["duration_sec"] = (frame["dropoff_datetime"] - frame["pickup_datetime"]).dt.total_seconds()
@@ -231,7 +243,7 @@ def _pandas_derive(frame: Any, names: str) -> Any:
         elif name == "day_type":
             frame["hour"] = frame["pickup_datetime"].dt.hour
             frame["day_type"] = pandas_where(
-                ((frame["pickup_datetime"].dt.dayofweek + 1) % 7).isin([0, 6]), "weekend", "weekday"
+                ((_pickup_time(frame).dt.dayofweek + 1) % 7).isin([0, 6]), "weekend", "weekday"
             )
         elif name == "period":
             frame["hour"] = frame["pickup_datetime"].dt.hour
@@ -279,21 +291,7 @@ def _sort_pandas(frame: Any, sort: str, desc: str) -> Any:
 
 
 def _pandas_group(frame: Any, group: list[str], **spec: tuple[str, str]) -> Any:
-    means = {}
-    for name, (column, operation) in spec.items():
-        if operation == "mean" and column in {"tip_amount", "total_amount"} and is_decimal(frame[column]):
-            total = next((key for key, agg in spec.items() if agg == (column, "sum")), None)
-            means[name] = (column, total or f"__sum_{name}")
-            spec[name] = (column, "count")
-    for column, total in means.values():
-        spec.setdefault(total, (column, "sum"))
-    result = frame.groupby(group, as_index=False, dropna=False).agg(**spec)
-    for name, (_, total) in means.items():
-        count = result[name]
-        result[name] = result[total] / count.where(count.gt(0))
-        if total == f"__sum_{name}":
-            result = result.drop(columns=[total])
-    return result
+    return frame.groupby(group, as_index=False, dropna=False).agg(**spec)
 
 
 def _make_group_query(row: list[str]) -> tuple[Any, Any]:
