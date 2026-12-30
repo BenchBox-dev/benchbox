@@ -52,6 +52,7 @@ from benchbox.core.results.subscale_policy import (
     routed_compliance_class,
 )
 from benchbox.core.results.timer_scope import effective_timing_method
+from benchbox.utils.version import get_build_origin
 
 if TYPE_CHECKING:
     pass
@@ -1018,6 +1019,7 @@ class ResultBuilder:
     def _build_execution_metadata(self) -> dict[str, Any]:
         metadata = dict(self._execution_metadata)
 
+        metadata["benchbox_build"] = get_build_origin()
         metadata["mode"] = self._platform.execution_mode
         metadata["execution_mode"] = self._platform.execution_mode
 

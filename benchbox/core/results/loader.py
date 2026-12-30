@@ -545,6 +545,8 @@ def _datagen_fields(benchmark_section: dict[str, Any], benchmark_id: str | None)
 
 def _extract_execution_metadata(execution_section: dict[str, Any]) -> dict[str, Any] | None:
     metadata: dict[str, Any] = {}
+    if isinstance(execution_section.get("benchbox_build"), str):
+        metadata["benchbox_build"] = execution_section["benchbox_build"]
     translation = execution_section.get("translation")
     if isinstance(translation, dict):
         metadata["translation"] = translation
