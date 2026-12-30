@@ -1170,7 +1170,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     if len(df) == 0:
         return pd.DataFrame({"avg_yearly": [None]})
-    return pd.DataFrame({"avg_yearly": [ratio(df["l_extendedprice"].sum(), 7.0)]})
+    return pd.DataFrame({"avg_yearly": [ratio(materialize(df["l_extendedprice"].sum()), 7.0)]})
 
 
 def q18_expression_impl(ctx: DataFrameContext) -> Any:

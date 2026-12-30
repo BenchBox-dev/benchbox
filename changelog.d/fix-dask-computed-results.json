@@ -4,9 +4,9 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Dask DataFrame runs now calculate every value of a one-row result before the query timer stops. Previously six queries reported success although some of their totals were never calculated, so their times were too short.",
+      "text": "Dask DataFrame runs now calculate every value of a one-row result before the query timer stops. Previously seven queries reported success although some of their totals were never calculated, so their times were too short.",
       "details": [
-        "Affected queries: AMPLab 1a, ClickBench Q30, Data Vault Q6 and Q19, H2O.ai Q2 and NYC Taxi single-day-summary. Version 0.6.0 is affected; run these queries again before comparing their times.",
+        "Affected queries: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2O.ai Q2 and NYC Taxi single-day-summary. Version 0.6.0 is affected; run these queries again before comparing their times.",
         "A Dask query that would still return an uncalculated value now fails.",
         "Data Vault Q16 on Dask no longer returns an extra index column."
       ],

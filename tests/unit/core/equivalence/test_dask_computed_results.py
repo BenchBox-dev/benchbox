@@ -69,6 +69,39 @@ def test_every_dask_result_outside_one_collection_is_computed(name, tmp_path):
     assert checked == _ONE_ROW.get(name, set())
 
 
+def test_data_vault_q17_is_computed_when_its_filter_finds_rows(tmp_path, monkeypatch):
+    from benchbox.core.datavault.dataframe_queries import parameters
+
+    data = get_gate("datavault").build(0.01, tmp_path / "data")
+    with (
+        closing(data.connection) as connection,
+        closing(DaskDataFrameAdapter(working_dir=tmp_path / "work", execution_engine="threaded")) as adapter,
+    ):
+        brand, container, expected = connection.execute(
+            """
+            SELECT p_brand, p_container, sum(l_extendedprice) / 7.0
+            FROM (
+                SELECT p_brand, p_container, l_extendedprice, l_quantity,
+                       0.2 * avg(l_quantity) OVER (PARTITION BY hk_part) AS small_quantity
+                FROM link_lineitem
+                JOIN sat_lineitem USING (hk_lineitem_link)
+                JOIN sat_part USING (hk_part)
+                WHERE sat_lineitem.load_end_dts IS NULL AND sat_part.load_end_dts IS NULL
+            )
+            WHERE l_quantity < small_quantity
+            GROUP BY p_brand, p_container
+            ORDER BY 3 DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        monkeypatch.setitem(parameters.DATAVAULT_DEFAULT_PARAMS, "Q17", {"brand": brand, "container": container})
+        context = adapter.load_benchmark_into_context(data.benchmark, data.data_dir, scale_factor=0.01)
+        result = adapter.execute_query(context, data.dataframe_query("Q17"))
+
+    assert result["status"] == "SUCCESS"
+    assert result["first_row"] == (pytest.approx(float(expected)),)
+
+
 @pytest.mark.parametrize("profiled", [False, True])
 def test_a_value_that_stays_uncomputed_fails_the_query(profiled, tmp_path, monkeypatch):
     from benchbox.core.dataframe.query import DataFrameQuery
