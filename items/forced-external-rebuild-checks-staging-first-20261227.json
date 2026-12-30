@@ -78,6 +78,15 @@
       "op": "update",
       "op_id": "7f7f0aab08304fc798a5c1a87720f292",
       "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-30T16:24:38Z",
+      "client": "omp-coding-agent",
+      "generation": "ac68bdbef40b4136999e0ac9176c8d4e",
+      "op": "renew",
+      "op_id": "98baaa5b4f0b4645bce0b2cb237a8cd3",
+      "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
     }
   ]
 }

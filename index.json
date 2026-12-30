@@ -45542,9 +45542,9 @@
     },
     "forced-external-rebuild-checks-staging-first-20261227": {
       "claim": {
-        "expires_at": "2026-12-31T13:40:12Z",
+        "expires_at": "2026-12-31T16:24:38Z",
         "generation": "ac68bdbef40b4136999e0ac9176c8d4e",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "external-tables-synapse"
       },
       "needs": [
