@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Changing the column read by one side of a CedarDB UNION ALL is reported as different (test from a real plan; fails before the fix).",
+    "Repeated plans still compare as identical when generated column names change."
+  ],
+  "context": "Listed as a known limit of 0.6.1. Found by the 12-change engine check; see plan-ignored-details-not-reported-20261230.",
+  "description": "## Problem\nIn CedarDB plans, changing which column one side of a UNION ALL reads compares as identical, although the engine prints the difference.\n\n## Evidence\nLocal CedarDB (PostgreSQL 16.3 compatible), 2026-12-30: select id from t union all select id from u, against ... select k from u. The JSON plans differ in the column references of the set operation and its table scans. The other 11 changes in the same check were detected, and repeats matched.\n\n## Limits\nColumn references carry generated names such as id7, so resolve them to table columns first. Fixing this changes CedarDB fingerprints: if v0.6.1 is already tagged, raise FINGERPRINT_VERSION.",
+  "links": [
+    "benchbox/core/query_plans/parsers/cedardb.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T02:49:38Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fffbb0dc8a854f05b555befab1619dc4",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}
