@@ -3,6 +3,10 @@
     "The two CLI routes agree on supported formats, codec conflicts and actionable refusals; omitted format still writes native text. Explicit requests for unsupported CSV/JSON name the native alternative and create nothing.",
     "Record help and migration guidance, including FlightData below versus at/above 0.1 and NYC Taxi, first-only tables and verification. No change to the native text dialect, unsupported timeouts or downloaded source acquisition."
   ],
+  "acceptance_met": [
+    "The two CLI routes agree on supported formats, codec conflicts and actionable refusals; omitted format still writes native text. Explicit requests for unsupported CSV/JSON name the native alternative and create nothing.",
+    "Record help and migration guidance, including FlightData below versus at/above 0.1 and NYC Taxi, first-only tables and verification. No change to the native text dialect, unsupported timeouts or downloaded source acquisition."
+  ],
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -69,6 +73,14 @@
       "generation": "54c9c21ccc724567bdce7c087c75266c",
       "op": "take",
       "op_id": "fb3b056581704a1eac06ea0bdac5560b",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "40ad9f4a10e04c69bf2096d895b99e7e",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
