@@ -659,9 +659,15 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         return found
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return {name: kind for name, kind in self.relation_objects(connection, names) if name in names}
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         with self.catalog_lookup(names):
             rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
-        return {name: VIEW if engine == "View" else TABLE for name, engine in rows if name in names}
+        objects = ((name, VIEW if engine == "View" else TABLE) for name, engine in rows)
+        if self.table_mode == "external":
+            return [(name, kind) for name, kind in objects if name in names]
+        return self.requested_objects(objects, names)
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:
         from benchbox.platforms.base.data_loading import resolve_adapter_data_source

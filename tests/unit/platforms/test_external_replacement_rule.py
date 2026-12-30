@@ -1296,6 +1296,58 @@ def test_a_case_only_pair_that_the_run_does_not_use_does_not_stop_it(make, tmp_p
     assert platform.load("first") is not None
 
 
+def _native_clickhouse(catalog: list[tuple[str, str]], tuned: bool) -> tuple[object, MagicMock, list[str]]:
+    from benchbox.platforms.clickhouse_cloud import ClickHouseCloudAdapter
+
+    adapter = ClickHouseCloudAdapter(host="h", password="p")
+    statements: list[str] = []
+    rows = [(name, "View" if kind == "view" else "MergeTree") for name, kind in catalog]
+    connection = SimpleNamespace(execute=lambda sql, *_: statements.append(sql) or rows)
+    adapter.benchmark_instance = SimpleNamespace(
+        name="tpch",
+        scale_factor=1.0,
+        get_schema=lambda: {table: {"columns": [{"name": "id", "type": "INTEGER"}]} for table in TABLES},
+    )
+    drop = MagicMock()
+    adapter.__dict__.update(
+        tuning_enabled=tuned,
+        drop_database=drop,
+        check_database_exists=lambda **_: True,
+        check_server_database_exists=lambda **_: True,
+        _create_direct_connection=lambda **_: connection,
+        close_connection=lambda *_: None,
+        _get_existing_tables=lambda *_: [DATABASE_MARKER, "orders"],
+        unlisted_objects_in_database=lambda *_: [],
+        _validate_database_tunings=lambda **_: SimpleNamespace(is_valid=True, errors=[], warnings=[]),
+        _check_pending_load=lambda: None,
+        _server_database_table_count=lambda *_, **__: 2,
+        _finish_cloud_reset=lambda **_: None,
+    )
+    return adapter, drop, statements
+
+
+@pytest.mark.parametrize("tuned", [True, False], ids=["tuned", "untuned"])
+def test_a_native_clickhouse_run_refuses_a_view_whose_name_differs_by_case(tuned) -> None:
+    adapter, drop, statements = _native_clickhouse([("Orders", "view")], tuned)
+
+    with pytest.raises(RuntimeError, match=r"Not native tables: Orders \(view\)"):
+        adapter.handle_existing_database()
+
+    drop.assert_not_called()
+    assert not [sql for sql in statements if "DROP" in sql.upper()]
+
+
+def test_external_clickhouse_mode_ignores_a_real_table_whose_name_differs_by_case(tmp_path) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.real_tables.add("Orders")
+    connection = SimpleNamespace(execute=platform.execute)
+
+    assert platform.adapter.relation_objects(connection, {"orders"}) == []
+    platform.load("first")
+
+    assert list(platform.tables) == ["orders"]
+
+
 def _failing_query(platform: Platform, fragment: str, error: Exception) -> None:
     answer = platform.execute
 
