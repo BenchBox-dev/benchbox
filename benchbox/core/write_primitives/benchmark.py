@@ -1006,33 +1006,44 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         except Exception as e:
-            self._rollback_connection_after_error(connection)
-            error_msg = f"Operation {operation_id} failed: {str(e)}"
-            self.log_verbose(error_msg)
-            cleanup_success, cleanup_duration_ms = False, 0.0
-            cleanup_warning = "Write operation failed during execution. Run reset() to ensure clean state."
-            if saved_rows is not None:
-                cleanup_success, cleanup_warning, cleanup_duration_ms = self._run_operation_cleanup(
-                    operation, connection, operation_id, platform_key=platform_key, saved_rows=saved_rows
-                )
-
-            return OperationResult(
-                operation_id=operation_id,
-                success=False,
-                write_duration_ms=0.0,
-                rows_affected=0,
-                validation_duration_ms=0.0,
-                validation_passed=False,
-                validation_results=[],
-                cleanup_duration_ms=cleanup_duration_ms,
-                cleanup_success=cleanup_success,
-                status="FAILED",
-                error=error_msg,
-                cleanup_warning=cleanup_warning,
-            )
+            return self._failed_operation(operation, connection, operation_id, e, platform_key, saved_rows)
         finally:
             if bulk_inputs is not None:
                 bulk_inputs.close()
+
+    def _failed_operation(
+        self,
+        operation: Any,
+        connection: DatabaseConnection,
+        operation_id: str,
+        error: Exception,
+        platform_key: str | None,
+        saved_rows: SavedRows | None,
+    ) -> OperationResult:
+        self._rollback_connection_after_error(connection)
+        error_msg = f"Operation {operation_id} failed: {error}"
+        self.log_verbose(error_msg)
+        cleanup_success, cleanup_duration_ms = False, 0.0
+        cleanup_warning = "Write operation failed during execution. Run reset() to ensure clean state."
+        if saved_rows is not None:
+            cleanup_success, cleanup_warning, cleanup_duration_ms = self._run_operation_cleanup(
+                operation, connection, operation_id, platform_key=platform_key, saved_rows=saved_rows
+            )
+
+        return OperationResult(
+            operation_id=operation_id,
+            success=False,
+            write_duration_ms=0.0,
+            rows_affected=0,
+            validation_duration_ms=0.0,
+            validation_passed=False,
+            validation_results=[],
+            cleanup_duration_ms=cleanup_duration_ms,
+            cleanup_success=cleanup_success,
+            status="FAILED",
+            error=error_msg,
+            cleanup_warning=cleanup_warning,
+        )
 
     @staticmethod
     def _execute_summing_rowcounts(connection: DatabaseConnection, statements: list[str]) -> SimpleNamespace:
