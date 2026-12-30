@@ -20,6 +20,7 @@ import batch_integration
 import pr_arm
 import pr_combined_tree
 import pr_landing
+import pr_stale_base
 
 CLI_DESCRIPTION = "Bind, record, arm, withdraw, and re-arm a cloud-built pull request from fetched objects alone."
 
@@ -590,6 +591,8 @@ def _arm(
         reasons = _transition_refusals(state, ready=ready)
         found, changes = evaluate(run, repo, checkout, number, head, state, explained)
         reasons.extend(found)
+        if not reasons:
+            reasons.extend(pr_stale_base.stale_base_refusals(run, repo, number, head, BASE_BRANCH))
         if not reasons:
             try:
                 reasons.extend(pr_combined_tree.combined_tree_refusals(run, repo, number, head, BASE_BRANCH))

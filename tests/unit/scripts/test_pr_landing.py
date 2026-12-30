@@ -272,8 +272,10 @@ def test_enqueue_refuses_moved_head() -> None:
 @pytest.fixture(autouse=True)
 def combined_tree_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     import pr_combined_tree
+    import pr_stale_base
 
     monkeypatch.setattr(pr_combined_tree, "combined_tree_refusals", lambda *_args: [])
+    monkeypatch.setattr(pr_stale_base, "stale_base_refusals", lambda *_args: [])
 
 
 LIVE_PR = {"number": 3, "headRefOid": HEAD, "title": "fix: x", "body": "States what changed."}

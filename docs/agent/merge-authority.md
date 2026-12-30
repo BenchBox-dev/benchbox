@@ -287,14 +287,16 @@ whether to arm, and the trunk check before it, are always fresh.
 The `develop` ruleset does not require branches to be up to date, so a PR can
 be green on a base that no longer matches `develop`. Two PRs that each pass
 on their own base can then break `develop` together when they merge minutes
-apart. After every other gate passes, `make pr-arm` reads the commit the newest
-`CI` run for the head really tested, and refuses when it lacks a `develop`
-commit that changed a file the PR also changes. The refusal names each missing
-commit and its files. The way out is `make pr-refresh`, `make pr-preflight` and
-`make pr-open`, in that order, then arm the new head: `make pr-refresh` merges
-`develop` but stops before the push, because the merged tree has no preflight
-receipt yet. Resolve any merge conflict by hand first. While that `CI` run is
-unfinished the outcome is `waiting` instead.
+apart. After every other gate passes, `make pr-arm`, `make pr-arm-remote`,
+`make pr-landing-remote ACTION=ready` and the evidence-backed `make pr-ready`
+read the commit the newest `CI` run for the head really tested, and refuse when
+it lacks a `develop` commit that changed a file the PR also changes. The refusal
+names each missing commit and its files. The way out is `make pr-refresh`,
+`make pr-preflight` and `make pr-open`, in that order, then arm the new head:
+`make pr-refresh` merges `develop` but stops before the push, because the merged
+tree has no preflight receipt yet. Resolve any merge conflict by hand first.
+While that `CI` run is unfinished, `make pr-arm` reports `waiting` instead, and
+the other three commands refuse with the same reason.
 
 - The tested commit is the one the run lists in `referenced_workflows` for
   `refs/pull/<n>/merge`. The start time of a run proves nothing: GitHub can build
@@ -306,7 +308,7 @@ unfinished the outcome is `waiting` instead.
   a merge of `develop` with the PR head, or when local Git cannot get a commit or
   trace the history between them. In a shallow clone, run
   `git fetch --unshallow origin`.
-- When a head has more than one `CI` run, `make pr-arm` arms only when every
+- When a head has more than one `CI` run, these commands arm only when every
   required check has the conclusion `success` in the newest one. Anything else
   there, `skipped` and `neutral` included, is `waiting` while that run is
   unfinished and `refused` once it has ended. Results of older `CI` runs are

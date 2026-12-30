@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import functools
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -198,7 +200,7 @@ class RepositoryGh(LiveGh):
         self.shell(self.origin.parent, "clone", "--quiet", *source)
 
     def git(self, cmd: list[str]) -> tuple[int, str]:
-        if cmd[1] == "fetch" and not self.fetch_works:
+        if "fetch" in cmd and not self.fetch_works:
             return 0, ""
         done = subprocess.run(cmd, cwd=self.clone, encoding="utf-8", capture_output=True, check=False)
         return done.returncode, done.stdout + done.stderr
@@ -486,3 +488,63 @@ def test_an_incomplete_ci_run_record_is_refused(live: LiveGh, row: str, capsys: 
 def test_a_head_without_a_ci_run_is_refused(live: LiveGh, capsys: pytest.CaptureFixture[str]) -> None:
     live.runs[0].listed = False
     assert "no CI run is recorded" in _refusal(live, capsys)
+
+
+def _enqueue(gh: LiveGh, monkeypatch: pytest.MonkeyPatch, landing: ModuleType = pr_arm.pr_landing) -> dict:
+    monkeypatch.setattr(pr_arm.theseus_cli, "gate_refusals", lambda *_a: [])
+    monkeypatch.setattr(pr_arm.pr_combined_tree, "combined_tree_refusals", lambda *_a: [])
+    return landing.enqueue_pr(gh, REPO, 7, gh.head, gh.head)
+
+
+def test_enqueue_refuses_an_overlapping_develop_commit_the_run_did_not_test(
+    repository: RepositoryGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repository.commit("feature", {SHARED: "pr\n" + "a\n" * 9})
+    missing = repository.commit("develop", {SHARED: "a\n" * 9 + "develop\n"})
+    repository.push(repository.first)
+    with pytest.raises(pr_arm.pr_landing.LandingError, match=missing[:10]):
+        _enqueue(repository, monkeypatch)
+    assert repository.merged == []
+
+
+def test_enqueue_arms_an_overlapping_develop_commit_that_the_run_tested(
+    repository: RepositoryGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repository.commit("feature", {SHARED: "pr\n" + "a\n" * 9})
+    repository.push(repository.commit("develop", {SHARED: "a\n" * 9 + "develop\n"}))
+    assert _enqueue(repository, monkeypatch)["enqueued"] is True
+    assert repository.merged == [0]
+
+
+def test_enqueue_run_as_a_script_refuses_an_unreadable_tested_merge(
+    live: LiveGh, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = importlib.util.spec_from_file_location("pr_landing_as_script", ROOT / "scripts" / "pr_landing.py")
+    assert spec is not None and spec.loader is not None
+    script = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, script)
+    spec.loader.exec_module(script)
+    live.runs[0].merges = ()
+    with pytest.raises(script.LandingError, match="the commit it tested cannot be established"):
+        _enqueue(live, monkeypatch, script)
+    assert live.merged == []
+
+
+@pytest.mark.parametrize(
+    ("newest", "reopened"),
+    [
+        (Run(92, MINUTE, "", "in_progress"), []),
+        (Run(92, MINUTE, "success", "", tooling="success"), []),
+        (Run(92, MINUTE, "failure", "failure"), []),
+        (Run(92, MINUTE, "success", "success"), [2 * MINUTE]),
+    ],
+    ids=["pending", "missing", "failed", "reopened-run-not-listed"],
+)
+def test_enqueue_refuses_a_refreshed_head_without_a_passing_newest_run(
+    live: LiveGh, monkeypatch: pytest.MonkeyPatch, newest: Run, reopened: list[float]
+) -> None:
+    live.runs = [Run(91, 0, "success", "success"), newest]
+    live.reopened = reopened
+    with pytest.raises(pr_arm.pr_landing.LandingError, match="CI run"):
+        _enqueue(live, monkeypatch)
+    assert live.merged == []

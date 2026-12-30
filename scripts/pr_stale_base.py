@@ -151,7 +151,8 @@ def _fetch_missing(run: Runner, commits: Sequence[str]) -> None:
 
     absent = missing()
     if absent:
-        _lines(run, ["git", "fetch", "--no-tags", "--quiet", "origin", *absent], f"fetch {', '.join(absent)}")
+        fetch = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags", "--quiet", "origin"]
+        _lines(run, [*fetch, *absent], f"fetch {', '.join(absent)}")
         absent = missing()
     if absent:
         raise pr_landing.LandingError(f"local Git lacks {', '.join(absent)} after a fetch from origin")
