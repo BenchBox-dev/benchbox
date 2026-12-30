@@ -68014,6 +68014,13 @@
       "status": "done",
       "title": "Test Suite Reliability ✅ COMPLETED"
     },
+    "test-suite-value-and-setup-review-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Adversarially review the vacuous-test audit and propose fixes for test value and repeated setup time"
+    },
     "test-translation-source-dialects-timeout-20261028": {
       "claim": null,
       "needs": [],
