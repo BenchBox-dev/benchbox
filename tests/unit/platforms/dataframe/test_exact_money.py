@@ -582,6 +582,19 @@ def test_a_missing_quantity_does_not_turn_a_product_into_a_float(engine: str, so
     assert (type(total), total) == (Decimal, 3 * LARGE)
 
 
+def test_q24_reads_its_totals_from_a_spark_connect_frame() -> None:
+    from benchbox.core.tpcds.dataframe_queries.queries import _only_row
+
+    class ConnectFrame:
+        def __getattr__(self, name: str) -> object:
+            return object()
+
+        def first(self) -> tuple[Decimal, int]:
+            return Decimal("10.00"), 4
+
+    assert _only_row(ConnectFrame()) == (Decimal("10.00"), 4)
+
+
 def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
     from benchbox.platforms.dataframe.unified_frame import UnifiedLazyFrame
 

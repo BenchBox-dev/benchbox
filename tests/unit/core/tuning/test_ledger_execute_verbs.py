@@ -556,6 +556,7 @@ def _record_spark_schema(driver):
         table_format="parquet",
         logger=logging.getLogger("test"),
         _remove_orphaned_table_location=lambda *a, **k: None,
+        _clear_own_orphaned_tables=lambda *_: None,
         claim_database_for_schema=lambda *a, **k: None,
         _staging_ownership_claim=lambda *a, **k: None,
         _record_primitive_ddl=lambda *a, **k: None,

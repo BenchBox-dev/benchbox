@@ -9726,6 +9726,15 @@ def _q24_amount_column(params: Any) -> str:
     return amount
 
 
+def _only_row(collected: Any) -> Any:
+    kind = type(collected)
+    if hasattr(kind, "row"):
+        return collected.row(0)
+    if hasattr(kind, "column"):
+        return [column[0].as_py() for column in collected.columns]
+    return collected.first()
+
+
 def _q24_threshold(total: Any, count: int) -> Any:
     if not count:
         return None
@@ -9790,13 +9799,7 @@ def _q24_expression(ctx: DataFrameContext, color: str) -> Any:
     ).agg(ctx.when(col(amount).count() > lit(0)).then(col(amount).sum()).otherwise(lit(None)).alias("netpaid"))
 
     totals = ssales_agg.select(col("netpaid").sum().alias("total"), col("netpaid").count().alias("n")).collect()
-    if hasattr(totals, "row"):
-        total, count = totals.row(0)
-    elif hasattr(totals, "column"):
-        total, count = (column[0].as_py() for column in totals.columns)
-    else:
-        total, count = totals.first()
-    threshold = _q24_threshold(total, count)
+    threshold = _q24_threshold(*_only_row(totals))
 
     return _sort_null_largest_expression(
         ctx,

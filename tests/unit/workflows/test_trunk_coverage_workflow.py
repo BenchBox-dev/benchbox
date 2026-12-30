@@ -70,7 +70,7 @@ def test_four_coverage_shards_use_ctrace_and_test_phase_contexts() -> None:
     assert job["strategy"]["matrix"]["shard_index"] == [0, 1, 2, 3]
     runs = "\n".join(step.get("run", "") for step in job["steps"])
     envs = [step.get("env", {}) for step in job["steps"] if isinstance(step.get("env"), dict)]
-    assert any(env.get("COVERAGE_CORE") == "ctrace" for env in envs)
+    assert any(env.get("COVERAGE_CORE") == "ctrace" and env.get("BENCHBOX_MAX_XDIST_WORKERS") == "3" for env in envs)
     assert "--cov-context=test" in runs
     assert "scripts/coverage_map.ini" in runs
     assert "--junitxml" in runs

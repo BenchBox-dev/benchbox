@@ -54,6 +54,29 @@ def materialize(*values: Any) -> Any:
     return resolved if len(resolved) > 1 else resolved[0]
 
 
+def materialize_result(result: Any) -> Any:
+    import dask
+    import pandas as pd
+    from dask.base import is_dask_collection
+
+    if isinstance(result, pd.Series):
+        (values,) = dask.compute(result.tolist())
+        return pd.Series(values, index=result.index, name=result.name) if result.dtype == object else result
+    if not isinstance(result, pd.DataFrame):
+        return dask.compute(result)[0]
+    lazy = {
+        position: result.iloc[:, position].tolist()
+        for position, dtype in enumerate(result.dtypes)
+        if dtype == object and any(map(is_dask_collection, result.iloc[:, position]))
+    }
+    if not lazy:
+        return result
+    result = result.copy(deep=False)
+    for position, values in dask.compute(lazy)[0].items():
+        result.isetitem(position, values)
+    return result
+
+
 def to_datetime(series: Any) -> Any:
     if is_lazy_frame(series):
         import dask.dataframe as dd

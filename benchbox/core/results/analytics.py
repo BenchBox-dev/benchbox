@@ -9,11 +9,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.execution_variant import table_mode_label, table_mode_tag
+from benchbox.core.execution_variant import EXACT_MONEY, table_mode_label, table_mode_tag
 from benchbox.core.results.comparison_modes import IncomparableModesError, bundle_mode_differences, modes_comparable
 from benchbox.core.results.execution_variant import (
     IncomparableVariantsError,
     bundle_variant_differences,
+    money_arithmetic,
     read_execution_variant,
     read_table_mode,
     variants_comparable,
@@ -271,6 +272,7 @@ def _load_trend_data_point(
         "value": round(metric_value, 2),
         "_workload_revision": workload_revision,
         "_table_tag": table_mode_tag(*read_table_mode(data)),
+        "_money_arithmetic": money_arithmetic(data),
     }
 
 
@@ -511,6 +513,7 @@ def get_performance_trends(
     runs: list[dict[str, Any]] = []
     target_revision: str | None = None
     target_table_tag: str | None = None
+    target_money: str | None = None
     excluded_other_workload_runs = 0
     excluded_other_table_mode_runs = 0
     for file_path in result_files:
@@ -518,6 +521,11 @@ def get_performance_trends(
             break
         data_point = _load_trend_data_point(file_path, platform, benchmark, metric_lower)
         if data_point is None:
+            continue
+        point_money = data_point.pop("_money_arithmetic")
+        if target_money is None:
+            target_money = point_money
+        elif point_money != target_money:
             continue
         point_revision = data_point.pop("_workload_revision", "")
         point_table_tag = data_point.pop("_table_tag")
@@ -614,6 +622,9 @@ def aggregate_results(
             table_tag = table_mode_tag(*read_table_mode(data))
             if table_tag:
                 group_key = f"{group_key}/{table_tag}"
+            money = money_arithmetic(data)
+            if money != EXACT_MONEY:
+                group_key = f"{group_key}/{money}-money"
             groups.setdefault(group_key, []).append(
                 {
                     "file": file_path.name,

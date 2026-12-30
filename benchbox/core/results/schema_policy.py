@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CURRENT_SCHEMA_VERSION = "2.16"
+CURRENT_SCHEMA_VERSION = "2.17"
 KNOWN_SCHEMA_V2_VERSIONS = (
     "2.0",
     "2.1",
@@ -24,6 +24,7 @@ KNOWN_SCHEMA_V2_VERSIONS = (
     "2.14",
     "2.15",
     "2.16",
+    "2.17",
 )
 _KNOWN_SCHEMA_V2_DESCRIPTION = (
     "schema versions " + ", ".join(KNOWN_SCHEMA_V2_VERSIONS[:-1]) + f", and {CURRENT_SCHEMA_VERSION}"
@@ -248,6 +249,10 @@ def supports_vector_recall_cohort(version: Any) -> bool:
 
 def supports_hnsw_settings_revision(version: Any) -> bool:
     return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 16)
+
+
+def supports_benchbox_build(version: Any) -> bool:
+    return version in KNOWN_SCHEMA_V2_VERSIONS and tuple(map(int, version.split("."))) >= (2, 17)
 
 
 def supports_tpcdi_executed_audit(version: Any) -> bool:

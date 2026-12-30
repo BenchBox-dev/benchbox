@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.core.tuning.applied_ledger import RecordingConnection, harness_connection
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.tuning import make_informational_constraint_applier, supports_named_tuning_type
 from benchbox.utils.input_validation import validate_sql_identifier
 
@@ -41,6 +42,10 @@ class ClickHouseTuningMixin:
         names = self._catalog_names(connection, "SELECT name FROM system.tables WHERE database = currentDatabase()")
         found = self._match_catalog_name(names, logical_name)
         return found if found is not None else super().resolve_physical_table(logical_name, connection)
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        name = validate_sql_identifier(table, "table name")
+        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {name}")]
 
     def resolve_physical_column(self, table_name: str, logical_column: str, connection: Any = None) -> str:
         try:

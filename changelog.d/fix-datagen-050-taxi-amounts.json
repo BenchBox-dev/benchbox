@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "BenchBox now requires benchbox-datagen 0.5 for native generation. Synthetic NYC Taxi stores fares, fees and tips as DECIMAL(10,2) in plain, sorted and partitioned Parquet. Regenerate older synthetic Taxi data before comparing results."
+      "text": "Synthetic NYC Taxi stores fares, fees and tips as DECIMAL(10,2) in plain, sorted and partitioned Parquet. Regenerate older synthetic Taxi data before comparing results."
     }
   ]
 }
