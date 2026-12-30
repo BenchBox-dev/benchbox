@@ -2,79 +2,38 @@ from __future__ import annotations
 
 import re
 
-from benchbox.core.results.platform_options import REDACTED_VALUE, is_secret_option_key
+from benchbox.core.results.platform_options import REDACTED_VALUE
 
-_OPENING = r"(?P<value>(?:u&|[a-z])?(?P<opening>(?:\\{0,15}')+|(?:\\{0,15}\")+))"
-_SECRET_CLAUSE = (
-    r"identified(?:\s+(?:with|via)\s+[\w\\'\"`]{1,99})?\s+(?:by|as|using)|"
-    r"\w{0,99}(?:password|passphrase|passwd|pwd|secret|secret_key|access_key|access_key_id|key_id|api_key|"
-    r"account_key|private_key|auth_?token|_token|connection_string|_credential|credentials)"
+_SECRET_WORD = (
+    r"secret|passw(?:or)?d|pass_?phrase|pwd|credential|delegation|keytab|authori[sz]ation|bearer|"
+    r"connection[_ ]?string|shared[_ ]?access[_ ]?signature|key_?id|encryptkey|"
+    r"(?:access|account|api|auth|encryption|master|private|shared|symmetric)[_. -]?key|"
+    r"(?:_|auth|access|session)token"
 )
-_QUOTED_VALUE_HEAD_RE = re.compile(
-    r"\b(?:"
-    r"(?P<name>[a-z0-9][a-z0-9_.-]{0,99})(?:\s*(?:=>|:=|==?)|[\\'\"`\]]+\s*(?:=>|:=|==?|:))\s*"
-    rf"|(?:{_SECRET_CLAUSE})\s+"
-    rf"){_OPENING}",
+_STORAGE_OR_SERVER_FUNCTION = (
+    r"(?:s3|gcs|oss|cosn|iceberg|paimon|delta_?lake|hudi|azure|remote|mysql|postgresql|mongo|redis|parquet_key)"
+    r"\w{0,30}\s{0,99}\("
+)
+_MENTIONS_SECRET_RE = re.compile(
+    rf"{_SECRET_WORD}|{_STORAGE_OR_SERVER_FUNCTION}|\bidentified\b|\\[nrt]identified\b|(?-i:TOKEN\b)|"
+    r"\btoken\s{0,99}=|\bsas\b|\bsalt\b",
     flags=re.IGNORECASE,
 )
-_STORAGE_FUNCTION_RE = re.compile(
-    r"\b(?:s3|gcs|oss|cosn|iceberg|deltalake|hudi|azureblobstorage)(?:s3|azure|cluster)*\s*\(\s*",
-    flags=re.IGNORECASE,
+_QUOTE = r"(?:['\"`\u2018\u2019\u201c\u201d]|\$\w{0,63}\$|&#39;|&quot;|\\u0027|\\u0022)"
+_FIRST_QUOTE_RE = re.compile(rf"\\*{_QUOTE}")
+_UNQUOTED_SECRET_RE = re.compile(
+    rf"((?:{_SECRET_WORD})[\w.-]{{0,99}}\s{{0,99}}=\s{{0,99}})[^\s,;)<]+", flags=re.IGNORECASE
 )
-_OPENING_RE = re.compile(_OPENING, flags=re.IGNORECASE)
-_UNQUOTED_ARGUMENT_RE = re.compile(r"[^,'\"()]*")
-_ARGUMENT_SEPARATOR_RE = re.compile(r"\s*,\s*")
-_QUOTE_RUNS = {quote: re.compile(rf"(?:\\{{0,15}}{quote})+") for quote in "'\""}
-_BACKSLASHES_BEFORE_QUOTE_RE = re.compile(r"(\\*)['\"]")
-
-
-def _quoted_value_end(text: str, opening: re.Match[str]) -> int:
-    run = opening["opening"]
-    escapes = _BACKSLASHES_BEFORE_QUOTE_RE.findall(run)
-    if len(escapes) % 2 == 0 or len(set(escapes)) > 1:
-        return len(text)
-    for candidate in _QUOTE_RUNS[run[-1]].finditer(text, opening.end("opening")):
-        delimiters = _BACKSLASHES_BEFORE_QUOTE_RE.findall(candidate[0])
-        if set(delimiters) != set(escapes):
-            return len(text)
-        if len(delimiters) % 2:
-            return candidate.end()
-    return len(text)
-
-
-def _redact_named_values(text: str) -> str:
-    parts: list[str] = []
-    kept = position = 0
-    while match := _QUOTED_VALUE_HEAD_RE.search(text, position):
-        if match["name"] is not None and not is_secret_option_key(match["name"]):
-            position = match.start("opening")
-            continue
-        parts += (text[kept : match.start("value")], REDACTED_VALUE)
-        kept = position = _quoted_value_end(text, match)
-    return "".join((*parts, text[kept:]))
-
-
-def _redact_storage_function_keys(text: str) -> str:
-    parts: list[str] = []
-    kept = position = 0
-    while match := _STORAGE_FUNCTION_RE.search(text, position):
-        position = match.end()
-        first = True
-        while True:
-            if opening := _OPENING_RE.match(text, position):
-                position = _quoted_value_end(text, opening)
-                if not first or position == len(text):
-                    parts += (text[kept : opening.start()], REDACTED_VALUE)
-                    kept = position
-            else:
-                position = _UNQUOTED_ARGUMENT_RE.match(text, position).end()
-            separator = _ARGUMENT_SEPARATOR_RE.match(text, position)
-            if separator is None:
-                break
-            position = separator.end()
-            first = False
-    return "".join((*parts, text[kept:]))
+_POINTS_AT_TEXT_VALUE_RE = re.compile(
+    rf"((?:\bposition \d{{1,9}} \(|\b(?:near|input|string)\s{{1,9}}{_QUOTE})\\*{_QUOTE}).*",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_CUT_OFF_EXCERPT_RE = re.compile(rf"(\bLINE \d{{1,9}}: \.\.\.)[^\n]{{0,999}}?{_QUOTE}.*", flags=re.DOTALL)
 
 
 def redact_quoted_secrets(text: str) -> str:
-    return _redact_storage_function_keys(_redact_named_values(text))
+    if _MENTIONS_SECRET_RE.search(text) and (quote := _FIRST_QUOTE_RE.search(text)):
+        text = text[: quote.start()] + REDACTED_VALUE
+    text = _POINTS_AT_TEXT_VALUE_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
+    text = _CUT_OFF_EXCERPT_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
+    return _UNQUOTED_SECRET_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)

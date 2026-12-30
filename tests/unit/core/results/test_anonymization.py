@@ -839,51 +839,46 @@ class TestPublicPayloadSecretMessages:
         assert "AZ-CONNECTION-SENTINEL" not in serialized
 
     @pytest.mark.parametrize(
-        ("message", "expected"),
+        "message",
         [
-            (
-                "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = 'SENTINEL')",
-                "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = <redacted>)",
-            ),
-            ("ENCRYPTION BY PASSWORD = N'SENTINEL';", "ENCRYPTION BY PASSWORD = <redacted>;"),
-            ("(TYPE s3, KEY_ID 'SENTINEL', SECRET 'SENTINEL')", "(TYPE s3, KEY_ID <redacted>, SECRET <redacted>)"),
-            (
-                "ACCESS_KEY_ID 'SENTINEL' SECRET_ACCESS_KEY 'SENTINEL' SESSION_TOKEN 'SENTINEL'",
-                "ACCESS_KEY_ID <redacted> SECRET_ACCESS_KEY <redacted> SESSION_TOKEN <redacted>",
-            ),
-            ("BEARER_TOKEN 'SENTINEL' AUTHTOKEN 'SENTINEL' x", "BEARER_TOKEN <redacted> AUTHTOKEN <redacted> x"),
-            ("CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY", "CREATE USER u IDENTIFIED BY <redacted> HOST ANY"),
-            ("IDENTIFIED WITH sha256_password BY 'SENTINEL'", "IDENTIFIED WITH sha256_password BY <redacted>"),
-            ('api_key = "SENTINEL" rejected', "api_key = <redacted> rejected"),
-            ("PASSWORD 'it''s SENTINEL' at line 1", "PASSWORD <redacted> at line 1"),
-            (r"PASSWORD 'it\'s SENTINEL' at line 1", "PASSWORD <redacted>"),
-            (r"PASSWORD 'ends in \', SECRET 'SENTINEL'", "PASSWORD <redacted>"),
-            (r"PASSWORD 'a\''SENTINEL'", "PASSWORD <redacted>"),
-            ("PASSWORD = '', SECRET = 'SENTINEL'", "PASSWORD = <redacted>"),
-            ("PASSWORD = ''. SECRET = 'SENTINEL'", "PASSWORD = <redacted>"),
-            ("IDENTIFIED WITH 'sha256_password' BY 'SENTINEL' x", "IDENTIFIED WITH 'sha256_password' BY <redacted> x"),
-            ("EXEC('SET PASSWORD = '', SENTINEL''')", "EXEC('SET PASSWORD = <redacted>"),
-            (r"iceberg('warehouse', 'ends in \', 'SENTINEL')", "iceberg('warehouse', <redacted>"),
-            (r"iceberg('ends in \', 'SENTINEL')", "iceberg(<redacted>"),
-            ("syntax error near SECRET 'SENTI", "syntax error near SECRET <redacted>"),
-            ("EXEC('ALTER LOGIN x PASSWORD = ''SENTINEL''')", "EXEC('ALTER LOGIN x PASSWORD = <redacted>"),
-            (r"near \"PASSWORD = \'SENTINEL\' \"", r"near \"PASSWORD = <redacted> \""),
-            ("near \"IDENTIFIED BY 'a\\\\'SENTINEL' x", 'near "IDENTIFIED BY <redacted>'),
-            ("stmt = \"CREATE USER u PASSWORD = 'SENTINEL'\"", 'stmt = "CREATE USER u PASSWORD = <redacted>"'),
-            ("OPTIONS ('password' = 'SENTINEL')", "OPTIONS ('password' = <redacted>)"),
-            ('"aws.s3.secret_key" => "SENTINEL"', '"aws.s3.secret_key" => <redacted>'),
-            ("{'password': 'SENTINEL'}", "{'password': <redacted>}"),
-            (
-                "iceberg('warehouse', 'SENTINEL', 'SENTINEL') WHERE a = 'b'",
-                "iceberg('warehouse', <redacted>, <redacted>) WHERE a = 'b'",
-            ),
+            "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = 'SENTINEL')",
+            "CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'SENTINEL'",
+            "ACCESS_KEY_ID 'SENTINEL' SECRET_ACCESS_KEY 'SENTINEL' SESSION_TOKEN 'SENTINEL'",
+            "(TYPE huggingface, TOKEN 'SENTINEL')",
+            "CREATE USER u IDENTIFIED WITH 'plugin' BY 'SENTINEL'",
+            "SET PASSWORD FOR 'u'@'%' = PASSWORD('SENTINEL')",
+            "OPTIONS ('password' 'SENTINEL')",
+            '"azure.blob.shared_key" = "SENTINEL"',
+            "ENCRYPTION = (TYPE = 'AWS_CSE' MASTER_KEY = 'SENTINEL')",
+            "CREATE ROLE r PASSWORD $$SENTINEL$$",
+            "SELECT * FROM iceberg('https://host/b', 'SENTINEL', 'SENTINEL')",
+            "s3('s3://b/k', 'SENTINEL', ...; load 2: FROM s3('s3://b/k', 'SENTINEL', 'SENTINEL')",
+            "first: PASSWORD = '\n second: PASSWORD = 'SENTINEL",
+            r"PASSWORD 'ends in \', SECRET 'SENTINEL'",
+            "PASSWORD = ''. SECRET = 'SENTINEL'",
+            "at or near \"'SENTINEL'\"\n\nLINE 1: SET s3_secret_access_key 'SENTINEL'",
+            "LINE 1: ... 'SENTINEL', REGION 'us-east-1'",
+            "Syntax error: failed at position 32 ('SENTINEL'): 'SENTINEL'. Expected one of: token",
+            "syntax to use near ''SENTINEL', REGION 'us-east-1')' at line 1",
+            "login failed, password = SENTINEL; retry",
         ],
     )
-    def test_quoted_sql_secrets_are_redacted(self, message, expected):
+    @pytest.mark.parametrize(
+        "quoted_by",
+        [str, repr, json.dumps, lambda message: "EXEC('" + message.replace("'", "''") + "')"],
+        ids=["as-is", "repr", "json", "nested-sql"],
+    )
+    def test_secrets_in_quoted_sql_are_redacted(self, message, quoted_by):
         manager = AnonymizationManager()
-        once = manager.anonymize_result_payload({"error_message": message})["error_message"]
-        assert once == expected
-        assert manager.anonymize_result_payload({"error_message": once})["error_message"] == expected
+        once = manager.anonymize_result_payload({"error_message": quoted_by(message)})["error_message"]
+        assert "SENTINEL" not in once
+        assert manager.anonymize_result_payload({"error_message": once})["error_message"] == once
+
+    def test_message_keeps_the_text_before_the_first_quote(self):
+        out = AnonymizationManager().anonymize_result_payload(
+            {"error_message": "Parser Error at line 3: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}
+        )
+        assert out["error_message"] == "Parser Error at line 3: CREATE USER u IDENTIFIED BY <redacted>"
 
     @pytest.mark.parametrize(
         "message",
@@ -891,8 +886,9 @@ class TestPublicPayloadSecretMessages:
             "syntax error: unexpected token 'FORM' at line 1",
             "syntax error, unexpected token: 'FORM'",
             "read_parquet('part-0', 'part-1') failed",
-            "Credential 'my_credential' does not exist",
-            "password authentication failed for user 'reader'",
+            'syntax error at or near "t"\n\nLINE 1: SELECT 1 FORM t x',
+            "Syntax error: failed at position 15 (t): t. Expected one of: token, Comma, FROM",
+            "Column 'l_partkey' not found; did you mean 'ps_partkey'?",
             "no rows WHERE c_mktsegment = 'BUILDING' GROUP BY 'x'",
         ],
     )
