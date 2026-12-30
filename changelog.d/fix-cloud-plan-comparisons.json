@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Query plan comparisons now account for BigQuery substeps and Snowflake projections, filters, aggregates, sort keys, limits and windows. Unreadable limits and incomplete Snowflake expressions no longer count as matches. Firebolt type annotations no longer appear as extra operators. Recapture plans for these engines made with earlier development builds of fingerprint v3. Synapse distributed plans remain viewable but no longer imply that local execution steps matched. Public exports withhold plans containing private paths."
+    }
+  ]
+}

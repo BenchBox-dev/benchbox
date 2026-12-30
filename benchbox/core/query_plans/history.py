@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.query_plans.comparison import incomplete_plan_reason
+from benchbox.core.query_plans.comparison import incomplete_plan_reason, is_synapse_summary
 from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.query_plan_models import LEGACY_FINGERPRINT_VERSION
 
@@ -123,7 +123,7 @@ class PlanHistory:
                     self._cache[run_id] = entry
 
                 run_platform = entry.get("platform", "unknown")
-                if platform is not None and run_platform != platform:
+                if is_synapse_summary(run_platform) or (platform is not None and run_platform != platform):
                     continue
                 if query_id in entry.get("plan_fingerprints", {}):
                     plan_data = entry["plan_fingerprints"][query_id]
@@ -237,7 +237,8 @@ class PlanHistory:
                         entry = json.load(f)
                     self._cache[run_id] = entry
 
-                query_ids.update(entry.get("plan_fingerprints", {}).keys())
+                if not is_synapse_summary(entry.get("platform", "unknown")):
+                    query_ids.update(entry.get("plan_fingerprints", {}).keys())
             except (json.JSONDecodeError, KeyError):
                 continue
 
