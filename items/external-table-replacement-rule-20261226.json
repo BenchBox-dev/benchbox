@@ -142,6 +142,15 @@
       "op": "decide",
       "op_id": "226d6c45b630e3be392c85b0f8bdb7b0",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T01:34:01Z",
+      "client": "omp-coding-agent",
+      "generation": "c842051886ad402e8873c7c3d02f44c0",
+      "op": "take",
+      "op_id": "d6f57f71a8194b52b3f2ea7d0079cf93",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
 }
