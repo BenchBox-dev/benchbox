@@ -68089,6 +68089,13 @@
       "status": "done",
       "title": "Cover the real combined power->maintenance plan-capture checkpoint call site"
     },
+    "test-repair-hidden-failures-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Repair tests that pass or skip when the product is broken"
+    },
     "test-spark-adapter-session-pollution": {
       "claim": null,
       "needs": [],
