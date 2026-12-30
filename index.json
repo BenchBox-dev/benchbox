@@ -67758,6 +67758,13 @@
       "status": "open",
       "title": "Upgrade pytest past 9.1.1, which silently drops conftest fixtures when a file list returns to a folder"
     },
+    "test-process-repeated-work-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Remove repeated and wasted work from the whole testing process, in CI and locally"
+    },
     "test-real-combined-plan-capture-checkpoint": {
       "claim": null,
       "needs": [
