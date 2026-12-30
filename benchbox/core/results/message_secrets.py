@@ -27,26 +27,50 @@ _MENTIONS_SECRET_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _FROM_FIRST_QUOTE_RE = re.compile(rf"(?<!\\)\\*{_QUOTE}.*", flags=re.DOTALL)
-_NUMBER_OR_DATE = r"(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})"
 _UNQUOTED_SECRET_RE = re.compile(
     rf"((?:{_SECRET_WORD}|\btoken|\bsas)[\w.-]{{0,99}}\s{{0,99}}(?:=>|:=|==?)\s{{0,99}})\S+", flags=re.IGNORECASE
 )
-_POINTS_AT_TEXT_VALUE_RE = re.compile(
-    rf"((?:\bposition \d{{1,9}} \(|{_QUOTE})\\*(?:'|&#39;|\\u0027)|\bstring literal\s{{1,9}}\\*{_QUOTE})"
-    rf"(?![\s,;.)\]]|\Z|(?<=\"')[^'\"\\]{{0,99}}' [a-z]|(?:\\*{_QUOTE}){{0,3}}{_NUMBER_OR_DATE}\\*{_QUOTE}).*",
-    flags=re.IGNORECASE | re.DOTALL,
+_SYNTAX_ERROR_RE = re.compile(
+    r"syntax|unexpected(?! (?:keyword|error|value))|mismatched|extraneous|unclosed|unterminated|unrecognized token|"
+    r"tokenizing|no viable alternative|\bpars(?:e|er|ing)\b|parse(?:r?error|exception)|\bnear\b|at position \d|"
+    r"LINE \d+:|\bexpecting \S+ line \d|\bexpected: .{1,99}, found: |== SQL ==|--> SQL:",
+    flags=re.IGNORECASE,
 )
-_EXCERPT_AFTER_KEYWORD_RE = re.compile(
-    rf"((?:\bfailed at position \d{{1,9}} \(|\bsyntax to use near ')[^'\"]{{0,999}}?)(?<!\\)\\*(?!' at line){_QUOTE}.*",
-    flags=re.IGNORECASE | re.DOTALL,
+_APOSTROPHE_NUMBER_OR_DATE_RE = re.compile(
+    r"(?<=n)'(?=t\b)|(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])"
 )
-_CUT_OFF_EXCERPT_RE = re.compile(rf"((?:\b|(?<=\\n))LINE \d{{1,9}}: \.\.\.)[^\n]{{0,999}}?{_QUOTE}.*", flags=re.DOTALL)
+_SQL_EXCERPT_RE = re.compile(
+    r"position \d{1,9} \(|LINE \d{1,9}:|Line \d{1,9}, Col: \d|string literal|, found: |unrecognized token: |"
+    r"tokenizing |token (?=\[')|== SQL ==|--> SQL:",
+    flags=re.IGNORECASE,
+)
+_NOTHING_OR_ONE_WORD_QUOTED_RE = re.compile(
+    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*(?:(?P<quote>['\"`])[^'\"`$&\\]*(?P=quote)(?![^\s.,:;)\]])"
+    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*)?"
+)
+
+
+def _quotes_more_than_one_word(text: str) -> bool:
+    return not _NOTHING_OR_ONE_WORD_QUOTED_RE.fullmatch(_APOSTROPHE_NUMBER_OR_DATE_RE.sub("", text))
+
+
+def _redact_from_first_quote(text: str) -> str:
+    return _FROM_FIRST_QUOTE_RE.sub(REDACTED_VALUE, text)
+
+
+def _redact_syntax_error(text: str) -> str:
+    excerpt = _SQL_EXCERPT_RE.search(text)
+    if excerpt and not _quotes_more_than_one_word(text[: excerpt.start()]):
+        shown_sql = text[excerpt.end() :]
+        if _FROM_FIRST_QUOTE_RE.search(_APOSTROPHE_NUMBER_OR_DATE_RE.sub("", shown_sql)):
+            shown_sql = _redact_from_first_quote(shown_sql)
+        return text[: excerpt.end()] + shown_sql
+    return _redact_from_first_quote(text) if _quotes_more_than_one_word(text) else text
 
 
 def redact_quoted_secrets(text: str) -> str:
     if _MENTIONS_SECRET_RE.search(text):
-        text = _FROM_FIRST_QUOTE_RE.sub(REDACTED_VALUE, text)
-    text = _POINTS_AT_TEXT_VALUE_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
-    text = _EXCERPT_AFTER_KEYWORD_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
-    text = _CUT_OFF_EXCERPT_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
+        text = _redact_from_first_quote(text)
+    elif _SYNTAX_ERROR_RE.search(text):
+        text = _redact_syntax_error(text)
     return _UNQUOTED_SECRET_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)

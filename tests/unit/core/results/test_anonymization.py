@@ -873,6 +873,13 @@ class TestPublicPayloadSecretMessages:
             "Syntax error: failed at position 49 (,): , 'SENTINEL', 'SENTINEL', 'CSV'). Expected one of: token",
             "syntax to use near '= 'SENTINEL'' at line 1",
             "login failed, password => SENTINEL",
+            'syntax error near "\\"SENTINEL\\""',
+            "syntax error line 1 at position 3 unexpected ''.SENTINEL''.",
+            r"syntax to use near \'= \'SENTINEL\'\' at line 1",
+            "Parser Error: syntax error\n\nLINE 3:  'SENTINEL' oops)",
+            "syntax to use near '= 'SENTINEL",
+            "Expecting ). Line 1, Col: 40.\n  SELECT * FROM f('u', 'SENTINEL'",
+            'unrecognized token: "\'SENTINEL"',
         ],
     )
     @pytest.mark.parametrize(
@@ -891,6 +898,14 @@ class TestPublicPayloadSecretMessages:
             {"error_message": "Parser Error at line 3: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}
         )
         assert out["error_message"] == "Parser Error at line 3: CREATE USER u IDENTIFIED BY <redacted>"
+
+    def test_syntax_error_keeps_the_name_before_the_sql_excerpt(self):
+        out = AnonymizationManager().anonymize_result_payload(
+            {"error_message": "relation \"lineitm\" does not exist\nLINE 1: SELECT 1 FROM lineitm WHERE a = 'SENTINEL'"}
+        )
+        assert out["error_message"] == (
+            'relation "lineitm" does not exist\nLINE 1: SELECT 1 FROM lineitm WHERE a = <redacted>'
+        )
 
     @pytest.mark.parametrize(
         "message",
