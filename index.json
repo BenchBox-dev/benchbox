@@ -58180,10 +58180,15 @@
       "title": "Re-derive corpus to omit residual empty client_host objects after machine_id drop"
     },
     "redshift-external-option-gaps-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T01:20:14Z",
+        "generation": "5a69eb6b6a66400d83f39d0d80a9ef22",
+        "renewals": 0,
+        "worker": "external-tables-redshift"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Fix two Redshift external option gaps: guided attach asks for S3, options ignored in native mode"
     },
     "redshift-external-superseded-worktrees-20261225": {
