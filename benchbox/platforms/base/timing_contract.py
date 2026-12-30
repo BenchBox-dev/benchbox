@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     effective_timing_method,
     outside_query_timer,
 )
+from benchbox.core.results.timing_fields import THROUGHPUT_LOOKUP_SKIPPED
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +82,7 @@ class TimingContractMixin:
             statements = [StatementTiming(request.statement_id, request.kind, request.attempt) for request in requests]
             return unavailable_platform_timing(
                 source,
-                "skipped during throughput stream to preserve stream timing",
+                THROUGHPUT_LOOKUP_SKIPPED,
                 statements,
             )
         deferred = active_deferred_platform_timing()

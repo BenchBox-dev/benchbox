@@ -21,14 +21,15 @@ hold:
    rows within two hours and all 20 tables equal a DuckDB run from the same
    data (`.github/workflows/tpcdi-sf3-evidence.yml`).
 4. **SF5, or a stated limit.** A hosted SF5 run passes the same checks, or the
-   README names the largest scale factor that passed and why SF5 failed.
+   site's TPC-DI guide names the largest scale factor that passed and why SF5
+   failed.
 5. **Audit changes are proven.** Audit SQL changes only through a named
    `benchbox-sqlglot` rule. The broken-warehouse matrix (28 cases) then has no
    disagreement, the original and changed audits agree on DuckDB at SF3 and
    SF5, and the published result lists each change (see
    [Audit modification proof](#audit-modification-proof)). A pull request that
    changes no audit SQL says so.
-6. **What ran is recorded.** README, changelog and scope table name the engine
+6. **What ran is recorded.** Site guide, changelog and scope table name the engine
    version that ran, not a range. The SF3 result is published, the engine's
    seed cell is on, and the recorded largest passing scale factor is current.
 
@@ -37,7 +38,7 @@ warehouse (audit engine `duckdb-export`) and meet the same rules. SQL engines
 have no DuckDB-export audit fallback.
 
 Durability (clause 3.4.6) is not claimed for an engine that keeps the warehouse
-in memory. The README names those engines.
+in memory. The site guide names those engines.
 
 ## Where each engine is defined
 
@@ -51,7 +52,10 @@ in memory. The README names those engines.
   the engine's SQL entry points refusing every call.
 - CI and seed settings: `ENGINE_SETTINGS` in
   `benchbox/core/tpcdi/ci_cells.py`.
-- Admitted versions and largest scale factors: the profiles and the README.
+- Admitted versions and largest scale factors: the profiles, which generate the
+  [scope table](../../quality/tpcdi-scope-table.md). Update the engine table in
+  the [site guide](https://benchbox.dev/docs/benchmarks/tpc-di.html) by hand to
+  match; it is in `docs/benchmarks/tpc-di.md` in `BenchBox-dev/benchbox-site`.
 
 Trino reads staging data through a Hive catalog, so the server must see the
 BenchBox data directory at the same absolute path as the client.

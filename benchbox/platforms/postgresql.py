@@ -333,6 +333,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return connection.execute(
+            "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+            "WHERE attrelid = to_regclass(%s) AND attnum > 0 AND NOT attisdropped",
+            (table,),
+        ).fetchall()
+
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         rows = connection.execute(
             "SELECT DISTINCT c.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "
@@ -575,6 +582,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         cursor.close()
 
         self.log_operation_complete("PostgreSQL connection", details=f"Applied: {', '.join(settings_applied)}")
+        conn.benchbox_platform = self.platform_name
         return conn
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
@@ -607,6 +615,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 self.configure_for_benchmark(conn, benchmark_type)
 
             conn.commit()
+            conn.benchbox_platform = self.platform_name
             return conn
         except Exception:
             conn.close()

@@ -1681,7 +1681,7 @@ def test_tpcdi_layout_honours_the_no_compression_environment(
     monkeypatch: pytest.MonkeyPatch, disabled: str, codec: str
 ):
     monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
-    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, disabled)
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", disabled)
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
     state = _tpcdi_state(
         config,
@@ -1699,7 +1699,7 @@ def test_tpcdi_layout_honours_the_no_compression_environment(
 
 def test_tpcdi_parquet_input_layout_honours_the_no_compression_environment(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
-    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, "1")
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
     state = _tpcdi_state(config, table_format=TableFormatConfig.parse("parquet:gzip"))
 

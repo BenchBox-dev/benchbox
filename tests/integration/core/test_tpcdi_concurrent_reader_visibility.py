@@ -28,6 +28,7 @@ from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
 from benchbox.utils.clock import mono_time
+from tests.utilities.lakesail_server import ENDPOINT as LAKESAIL_ENDPOINT
 from tests.utilities.optional_engines import pyspark_skip_reason
 
 pytestmark = [
@@ -35,6 +36,7 @@ pytestmark = [
     pytest.mark.slow,
     pytest.mark.resource_heavy,
     pytest.mark.tpcdi,
+    pytest.mark.usefixtures("local_spark_gateway", "spark_runtime_environment"),
 ]
 
 SCALE = 0.01
@@ -84,11 +86,6 @@ MESSAGES = "SELECT count(*), max(CASE WHEN messagetype = 'PCR' THEN batchid END)
 WORKING_TABLE = re.compile(r"__(shadow|typed|declared|previous)\b", re.I)
 State = tuple[tuple[Any, ...], ...]
 Query = Callable[[str], tuple[Any, ...]]
-
-
-@pytest.fixture(autouse=True)
-def own_spark_environment(spark_runtime_environment):
-    return None
 
 
 def read_state(query: Query) -> State:
@@ -781,6 +778,7 @@ DATAFRAME_ADAPTERS = {
     "pandas": ("pandas_df", "PandasDataFrameAdapter", "create_etl_context"),
     "dask": ("dask_df", "DaskDataFrameAdapter", "create_etl_context"),
     "pyspark": ("pyspark_df", "PySparkDataFrameAdapter", "create_context"),
+    "lakesail": ("lakesail_df", "LakeSailDataFrameAdapter", "create_context"),
 }
 DATAFRAME_ENGINES = list(DATAFRAME_ADAPTERS)
 
@@ -789,6 +787,9 @@ def dataframe_context(engine: str) -> Any:
     if engine == "pyspark":
         if reason := pyspark_skip_reason():
             unavailable(engine, reason)
+    elif engine == "lakesail":
+        require_package(engine, "pyspark")
+        require_server(engine, *LAKESAIL_ENDPOINT)
     else:
         require_package(engine, engine)
     module, adapter, factory = DATAFRAME_ADAPTERS[engine]
