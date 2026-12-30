@@ -28,11 +28,14 @@ def _context(backend, tables):
         for name, table in tables.items():
             ctx.register_table(name, pl.from_arrow(table).lazy())
     else:
+        import pandas as pd
+
+        from benchbox.core.dataframe.pandas_ops import decimals_to_float
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         ctx = PandasDataFrameAdapter().create_context()
         for name, table in tables.items():
-            ctx.register_table(name, table.to_pandas())
+            ctx.register_table(name, decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype)))
     return ctx
 
 

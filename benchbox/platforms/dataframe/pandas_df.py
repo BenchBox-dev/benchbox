@@ -15,7 +15,7 @@ except ImportError:
     PANDAS_AVAILABLE = False
 
 from benchbox.core.dataframe.data_loader import hive_arrow_keys
-from benchbox.core.dataframe.pandas_ops import widen_decimals
+from benchbox.core.dataframe.pandas_ops import decimals_to_float
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
@@ -290,7 +290,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
             read_kwargs["names"] = extended_names
 
         df = pd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
-        df = widen_decimals(_coerce_date_columns(df, date_columns).astype(decimal_types))
+        df = decimals_to_float(_coerce_date_columns(df, date_columns).astype(decimal_types))
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 
@@ -300,7 +300,7 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         return df
 
     def read_parquet(self, path: Path) -> PandasDF:
-        return widen_decimals(pd.read_parquet(path, dtype_backend="pyarrow"))
+        return decimals_to_float(pd.read_parquet(path, dtype_backend="pyarrow"))
 
     def _load_hive_parquet_files(
         self, file_paths: list[Path], column_types: dict[str, str], columns: list[str] | None
@@ -320,10 +320,10 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         )
         table = dataset.to_table(columns=columns or list(column_types))
         target = pa.schema([keys.field(f.name) if f.name in keys.names else f for f in table.schema])
-        return widen_decimals(table.cast(target).to_pandas(types_mapper=pd.ArrowDtype))
+        return decimals_to_float(table.cast(target).to_pandas(types_mapper=pd.ArrowDtype))
 
     def read_parquet_columns(self, path: Path, columns: list[str]) -> PandasDF:
-        return widen_decimals(pd.read_parquet(path, columns=columns, dtype_backend="pyarrow"))
+        return decimals_to_float(pd.read_parquet(path, columns=columns, dtype_backend="pyarrow"))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)

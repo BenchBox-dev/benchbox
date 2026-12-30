@@ -20,6 +20,8 @@ from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
+    float_cents,
+    from_float_cents,
     from_units,
     group_mean,
     is_decimal,
@@ -1254,11 +1256,7 @@ def _q58_balance_pandas(result: Any) -> Any:
     for left in revenues:
         for right in revenues:
             if left != right:
-                mask = (
-                    mask
-                    & (result[left] >= result[right] * Decimal("0.9"))
-                    & (result[left] <= result[right] * Decimal("1.1"))
-                )
+                mask = mask & (result[left] * 10 >= result[right] * 9) & (result[left] * 10 <= result[right] * 11)
     return result[mask]
 
 
@@ -4517,7 +4515,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     base = base.merge(item, left_on="ss_item_sk", right_on="i_item_sk")
     base = base.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
     base = base[(base["d_month_seq"] >= dms) & (base["d_month_seq"] <= dms + 11)]
-    base["sales_amount"] = (base["ss_sales_price"] * base["ss_quantity"].astype("Int64")).fillna(0)
+    base["sales_amount"] = (float_cents(base["ss_sales_price"]) * base["ss_quantity"].astype("Int64")).fillna(0)
 
     group_cols = [
         "i_category",
@@ -4535,6 +4533,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     rollup_result["rk"] = rollup_result.groupby("i_category", dropna=False)["sumsales"].rank(
         method="min", ascending=False, na_option="top"
     )
+    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"])
 
     result = rollup_result[rollup_result["rk"] <= 100]
     result = result[
@@ -5656,7 +5655,7 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
             how="left",
         )
         joined["sales_cnt"] = joined[quantity_col] - joined[return_qty_col].fillna(0)
-        joined["sales_amt"] = joined[amount_col] - joined[return_amount_col].fillna(0)
+        joined["sales_amt"] = float_cents(joined[amount_col]) - float_cents(joined[return_amount_col]).fillna(0)
         return joined[
             ["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id", "sales_cnt", "sales_amt"]
         ]
@@ -5727,7 +5726,7 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
         prev_yr_cnt=joined["sales_cnt_prev"],
         curr_yr_cnt=joined["sales_cnt"],
         sales_cnt_diff=joined["sales_cnt"] - joined["sales_cnt_prev"],
-        sales_amt_diff=joined["sales_amt"] - joined["sales_amt_prev"],
+        sales_amt_diff=from_float_cents(joined["sales_amt"] - joined["sales_amt_prev"]),
     )[
         [
             "prev_year",

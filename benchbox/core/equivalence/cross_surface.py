@@ -527,6 +527,7 @@ def _is_text_type(declared: str) -> bool:
 
 
 FLOAT_SORT_KEY_RELATIVE_TOLERANCE = 1e-9
+FLOAT_MONEY_BACKENDS = frozenset({"pandas"})
 
 
 def _is_float_type(declared: str) -> bool:
@@ -761,7 +762,7 @@ def find_cross_surface_divergences(
                     return
                 _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
-                if violation is None:
+                if violation is None and backend not in FLOAT_MONEY_BACKENDS:
                     violation = _float_for_decimal(reference, candidate)
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")

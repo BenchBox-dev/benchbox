@@ -1059,5 +1059,5 @@ class TestDateColumnArrowCast:
         assert df["l_shipdate"].isna().tolist() == [False, True]
         assert df["l_commitdate"].tolist() == [date(1996, 2, 12), date(1996, 2, 28)]
         assert df["l_receiptdate"].tolist() == [date(1996, 3, 22), date(1996, 4, 20)]
-        assert df["l_extendedprice"].tolist() == [Decimal("24386.67"), Decimal("58958.28")]
+        assert df["l_extendedprice"].tolist() == [24386.67, 58958.28]
         assert df["l_comment"].isna().tolist() == [False, True]
