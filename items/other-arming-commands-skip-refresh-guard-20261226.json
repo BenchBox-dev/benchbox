@@ -3,6 +3,7 @@
     "Each command that enables auto-merge is listed with its guard.",
     "Tests cover a refresh run that is pending, missing and failed for each command."
   ],
+  "context": "2026-12-30: landing-overlap-check-all-arming-paths-20261226 changes the same two files, scripts/pr_landing.py and scripts/remote_closeout.py, for a different guard. Do both in one pull request, or one directly after the other.",
   "description": "## Problem\nmake pr-arm will not arm a pull request while a CI run started by a refresh is unfinished, because checks that passed in the older run on the same commit could let it merge. scripts/remote_closeout.py and scripts/pr_landing.py also enable auto-merge, without that guard; remote_closeout.py does not use the stale-base check at all. Found by reading on 2026-12-26; no wrong merge is known.\n\n## Change\nUse the same guard in both commands, or route them through pr-arm.\n\n## Decision gates\n- First check whether each command can meet a head with more than one CI run. If not, record why and close.\n- Prefer one shared entry point to a second copy of the rule.\n\n## Verification rubric\nPass: tests show that neither command enables auto-merge while the newest run lacks a completed required check.\nFail: any command can arm on results of an older run alone.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution. This is a soundness path: full hosted review, no stand-in, no waived gate, and no smaller coverage. Do not close, reopen or arm real pull requests as a test.",
   "sessions": [
     {
@@ -12,6 +13,14 @@
       "op": "create",
       "op_id": "36160cf0130c4f99a4529831a9467851",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:22:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8cc051acfb0a4621a437cd1ed1818d0c",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
 }
