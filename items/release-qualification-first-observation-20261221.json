@@ -32,6 +32,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
       "text": "The 0.6.1 preparation pull request must not merge until Joe has approved the release notes."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T22:57:34Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
+      "text": "0.6.1 ships floating-point money on pandas and Dask DataFrame mode only, clearly labelled as floating point; exact money returns there after the release. Every other engine keeps exact money. Reason: acceptance run 52790302325 failed on pandas and Dask time and memory. #5624 and #5625 also go into 0.6.1. Session 82400 (native data) writes the change."
     }
   ],
   "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
@@ -141,6 +150,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7a5b9123adae87efd870c89b308e417c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T22:57:34Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "27bfc833a409c6becaf734550b7e6eff",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
