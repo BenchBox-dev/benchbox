@@ -77646,6 +77646,13 @@
       "status": "done",
       "title": "✅ Write Primitives & Transaction Primitives Split - Test Coverage Improvement"
     },
+    "write-primitives-update-restore-merge-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Merge the exact restore of rows changed by Write Primitives updates and confirm clean scheduled runs"
+    },
     "write-primitives-v2-and-transaction-primitives-split": {
       "claim": null,
       "needs": [],

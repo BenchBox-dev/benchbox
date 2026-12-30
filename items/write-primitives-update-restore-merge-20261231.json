@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "PR #5626 is merged after the 0.6.1 release commit is announced. If its head or the code it touches changes first, repeat CI, review and the eight-engine run.",
+    "A scheduled acceptance run that includes #5626 passes Write Primitives on QuestDB, and its evidence shows whether cleanup gave warnings. If the uploaded logs cannot show that, fix the evidence first; do not assume a clean result.",
+    "The unused QuestDB list_transform text, which casts to DOUBLE, and its integration test are removed. The four approved exclusions stay reported as unsupported."
+  ],
+  "context": "Owner decision: restore actual pre-write values by key outside the timed write, verify them, and fail on loss, on every engine that supports the update. The scope grew from four updates to eight because the other four had the same faulty cleanup.\n\nEvidence so far: #5626 at fee74a2bb1 passed CI and hosted review. Run 52848176022 passed on eight real engines with no failed operations and no cleanup warnings. Not tested on Redshift, Databricks or other cloud platforms.",
+  "description": "Write Primitives updates must put back the exact values they changed. PR #5626 does this for eight updates. It is tested but waits for the 0.6.1 release commit. This item holds the work left when the QuestDB decimal item closed.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T22:59:25Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fe02847b66d24908bb93db522e375654",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}
