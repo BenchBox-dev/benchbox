@@ -59550,6 +59550,13 @@
       "status": "done",
       "title": "Remove the unreachable --describe-platform-options code path"
     },
+    "remove-document-wording-tests-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Remove tests that pin document wording"
+    },
     "remove-excessive-adjective-adverb-usage": {
       "claim": null,
       "needs": [],
