@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "Prove the source and generated versions on isolated real Presto and Trino. Include GROUP BY, DISTINCT, UNION, a cent-sensitive sum, leading and trailing zeros, negatives, precision boundaries, explicit DECIMAL(p,s) and intentional scale-zero casts. Compare result types and rows independently of the insert rule.",
-    "Inventory canonical queries and recorded translations. Require owner review for changes to shipped SQL or digests. Preserve SQLGlot isolation, no platform-specific SQL text workaround, no changing unrelated dialects or skip policies. If this needs an upstream change, use the fork contribution rules."
+    "Inventory canonical queries and recorded translations. Require owner review for changes to shipped SQL or digests. Preserve SQLGlot isolation, no platform-specific SQL text workaround, no changing unrelated dialects or skip policies. If this needs an upstream change, use the fork contribution rules.",
+    "Pass typed-value roundtrip and engine tests, targeted BenchBox money validation, and the production SQL and TPC-DI digest comparisons. Provide explicit evidence if a live workload or validation is affected, and stop for an adoption decision."
   ],
   "context": "First observed on a synthetic literal-only check of #303. .9 and candidate .10 render the same scale-less casts. No canonical DECIMAL string-literal usage or corresponding scale-less fractional string casts were found in the local 3,274-case comparison. This is separate from ClickHouse fractional multiplication and from preservation of row counts for already typed columns.\n\nConfirmed on isolated Presto 0.297-6c8e90a and Trino 484: source DECIMAL string literals produce two rows in GROUP BY, DISTINCT and UNION; their normalized SQL returns one. SUM of 90071992547409.91 and 0.02 is 90071992547409.93 versus 90071992547410.00. Explicit DECIMAL(18,2) controls pass for all five cases on both services, including timestamp grouping.\n\nDec 28: parser-level, nonpersistent trial at TYPE_LITERAL_PARSERS[DType.DECIMAL] preserved 11 typed strings and 3 explicit cast controls per dialect, including signs, leading and trailing zeros, precision 38 and scale 38. Do not merge the generic trial: AthenaTrinoParser inherits the hook and its output also changed. Restrict by read dialect or preserve typed syntax only on named targets. Presto 0.297 and Trino 484 ExpressionAnalyzer.visitDecimalLiteral use Decimals.parse: exclude leading integer zeros, retain fractional zeros, min precision 1. Trino permits digit separators. Still require real-engine proof and negative controls including Athena; no release or .11 inclusion.\n\n2026-12-29: owner chose to deliver this through the deliver action. Draft fork PR #307 at f09e14fbfe. Athena and Dune opt out. All 3,274 rendered BenchBox outputs and 19 TPC-DI digests are identical to the 30.41.0.12 pin; no typed decimal string literal exists in BenchBox. Open: live Presto and Trino proof, and owner approval to merge and release.\n\n2026-12-29: live Trino 484 proof passed on fork PR #307 at d3bf17c680 (run 52561757703): source and rendered SQL gave the same rows and types for 14 literals, GROUP BY, DISTINCT, UNION, a cent-sensitive SUM and explicit casts. Still needed: the same check on live Presto (local containers are paused for the mocker upgrade), then owner approval to merge and release.\n\n2026-12-29: live Presto 0.297-6c8e90a proof passed at d3bf17c680, 19 of 19 comparisons, same cases as Trino 484. The old rendering returned one group for 1.1 and 1.2. No shipped SQL or digest changes. Remaining: owner approval to merge and release from the fork, then normal adoption by the delivery App.\n\n2026-12-29: 30.41.0.13 was released for QuestDB (#306, #308), so this fix is 30.41.0.14 on fork #307 at dd91cab154. The .13 wheel and a .14 candidate render all 3,274 outputs and 19 digests identically. The .13 pin #5568 fails five QuestDB expectations; branch fix/questdb-double-spelling-tests accepts both spellings. After .13 is pinned, narrow that test helper to DOUBLE.",
   "decisions": [
@@ -133,6 +134,14 @@
       "op": "decide",
       "op_id": "c39fa73b208901389e6644e05265973e",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-30T02:02:25Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "730be9c1751a444f954307d5a65bb1dc",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
 }
