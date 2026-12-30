@@ -67476,12 +67476,17 @@
       "title": "Strict-base refresh policy - 07b: transfer to an organization and deploy the selected native merge queue policy"
     },
     "strict-cache-evidence-missing-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:40:30Z",
+        "generation": "532a83fb4e334f9684a7ab0862392d9f",
+        "renewals": 0,
+        "worker": "external-tables-cache"
+      },
       "needs": [
         "redshift-offline-evidence-gaps-20261225"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Decide whether missing cache evidence should fail strict validation"
     },
     "structural-debt-base-layer-tpc-and-module-split": {
