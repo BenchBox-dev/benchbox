@@ -69990,15 +69990,10 @@
       "title": "TPC-DI step 31: Results Explorer shows TPC_DI_RPS and phase throughputs (benchbox-site, with the core read-model check)"
     },
     "tpcdi-accept-dataframe-digests-20261229": {
-      "claim": {
-        "expires_at": "2026-12-31T04:33:25Z",
-        "generation": "b2bba0f81afc4117a7d7bc7c10e29dad",
-        "renewals": 0,
-        "worker": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Accept the current TPC-DI DataFrame ETL digests before v0.6.1"
     },
     "tpcdi-admit-lakesail-df-20261228": {
