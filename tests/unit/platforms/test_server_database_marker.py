@@ -356,6 +356,81 @@ class _SharedSchemaAdapter(_ServerAdapter):
         return True
 
 
+def test_a_shared_schema_with_only_other_tables_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)", "INSERT INTO ledger VALUES (7)")
+    _deny_object_types(monkeypatch)
+
+    _SharedSchemaAdapter(storage).create_connection().close()
+
+    assert _sql(storage, "SELECT id FROM ledger") == [(7,)]
+
+
+def test_a_shared_schema_with_only_tuning_records_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=True)
+    _sql(storage, "DROP TABLE orders")
+    remaining = _tables(storage)
+    assert "benchbox_tuning_metadata" in remaining
+    _deny_object_types(monkeypatch)
+
+    _SharedSchemaAdapter(storage).create_connection().close()
+
+    assert _tables(storage) == remaining
+
+
+def test_a_shared_schema_with_a_partial_load_is_kept_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(storage, "INSERT INTO orders VALUES (7)")
+    _deny_object_types(monkeypatch)
+
+    with pytest.raises(RuntimeError, match="catalog access denied.*will not drop a database it could not inspect"):
+        _SharedSchemaAdapter(storage).create_connection()
+
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+def test_a_database_with_only_bookkeeping_tables_is_not_dropped_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(
+        storage,
+        "DROP TABLE orders",
+        "CREATE TABLE IF NOT EXISTS benchbox_tuning_metadata (id INTEGER)",
+        "CREATE VIEW orders AS SELECT 7 AS id",
+    )
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage)
+
+    with pytest.raises(RuntimeError, match="catalog access denied"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+def test_force_replaces_a_partial_load_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage, force_recreate=True)
+
+    adapter.create_connection().close()
+
+    assert len(adapter.drop_calls) == 1
+
+
 @pytest.mark.parametrize(("other_tables", "reused"), [((), True), (("store_sales",), False)])
 def test_an_older_tuned_schema_is_reused_only_if_no_other_table_shares_it(
     tmp_path: Path, other_tables: tuple[str, ...], reused: bool

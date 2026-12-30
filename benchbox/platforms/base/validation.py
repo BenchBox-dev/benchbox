@@ -95,6 +95,7 @@ class SchemaValidator(BaseValidator):
             result.add_warning("Schema validation skipped: benchmark_instance not set on adapter")
             return result
 
+        existing_tables: set[str] = set()
         try:
             expected_tables = self._get_expected_tables()
             if not expected_tables:
@@ -128,7 +129,11 @@ class SchemaValidator(BaseValidator):
 
         names = created_table_names(self.adapter.benchmark_instance)
         if names:
-            self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
+            names = names | self._tpcdi_staging_names()
+            self._check_object_types(connection, names, result)
+            resets_only_named_tables = getattr(self.adapter, "resets_tables_in_place", False) is True
+            if not (names & existing_tables if resets_only_named_tables else result.holds_tables):
+                result.object_type_check_error = None
 
         return result
 
@@ -496,7 +501,7 @@ class DatabaseValidator:
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
         if refreshed:
             is_valid = can_reuse = False
-        if not is_valid and holds_tables:
+        if not is_valid:
             check_error = check_error or object_type_check_error
 
         status = "valid" if is_valid else ("reusable" if can_reuse else "invalid")
