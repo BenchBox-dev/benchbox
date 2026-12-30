@@ -9,7 +9,16 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "Measured 2026-12-27: 256-bit decimals leave 3 TPC-H differences (query 1 averages, query 8 precision, query 14 float literal) and 23 TPC-DS. One million rows: 32 to 56 ms for a query 1 shape. 256-bit was needed because products pass 38 digits.\n\nEvidence, 2026-12-29:\n- Criterion 7: the shared-scheduler and outliving-frame Dask tests passed on this Mac and in CI 52607740482 (Linux). 45813b99c6 is in #5506.\n- Criterion 5, TPC-H SF 0.1 on pandas, 22 queries, median of 3, same machine: develop 0.65 to 0.74 s, #5506 4.26 s (first pair). Q18 takes 2.1 s and Q20 0.8 s. Kept exact, as the owner decided. Dask timing is queued.\n- pandas matches DuckDB on TPC-H 22, TPC-DS 103 and SSB 13 from text, plain and sorted Parquet at SF 0.01.\n\nDask from Parquet, earlier fixes: TPC-DS Q14, 18, 28 and 53 equal DuckDB. If a Dask adapter is garbage collected without close, its decimal hooks stay in the process so its frames still compute.\n\nCriterion 5, Dask: TPC-H SF 0.1, 22 queries, median of 3, back to back on the same machine: develop 2.00 s, #5506 (aff448f7b6) 10.27 s. Q18 4.1 s, Q20 1.6 s, Q17 1.3 s. On both engines the slow queries add quantities over many small groups.\n\nDask, 2026-12-30:\n- Deferral 1: TPC-DS Q47 and Q57 at SF 0.01 passed the 120 s limit on develop and take 0.48 s and 0.55 s with #5506 (3eae5ceaff changed the plan). Q66 and Q75 pass 120 s on both.\n- Criterion 3, corrected: #5506 broke TPC-DS Q24 and Q24b and four NYC Taxi queries on Dask; 48beaf0c03 fixed them. Seven more differ on develop and in 0.6.0: amplab 1a, clickbench Q30, datavault Q6 and Q19, h2odb Q2 and nyctaxi single-day-summary report success with uncalculated values, and datavault Q16 has an extra column. Fix: 36510febcb, fix/dask-compute-one-row-results; must merge before this closes. Refusals: Vector Search on Dask by design; Modin was removed in #2116.\n- Criterion 2: on pandas every difference is on a gate's approved list.",
+  "acceptance_met": [
+    "Every DECIMAL column of every benchmark arrives as a decimal on the three engines, from text and native Parquet (tests; fail on develop).",
+    "TPC-H 22 of 22, TPC-DS 103 of 103 and SSB 13 of 13 match DuckDB on pandas for text, plain and sorted native Parquet, with equal money totals (tests).",
+    "Every other cross-surface gate for a benchmark with decimals passes on pandas with equal money totals (tests).",
+    "Dask and Modin pass the same check for each benchmark they accept; every refusal is recorded here.",
+    "TPC-H time at SF 0.1 before and after is recorded here.",
+    "Pull request merged with required CI, hosted review and a changelog fragment.",
+    "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
+  ],
+  "context": "Summary, 2026-12-30. Merged in #5506 (cb22688e60) and #5616 (db3cb3c571). Older notes are in this record's history.\n\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 match DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: on pandas every other difference is on a gate's approved list.\n- 3: on Dask, seven one-row queries reported success with uncalculated values, in 0.6.0 too. #5616 fixed them. No published result was affected. Refusals: Vector Search on Dask by design; Modin was removed in #2116.\n- 3, not proven: queries that find no data at SF 0.01. See dataframe-parity-queries-without-rows-20261230.\n- 4: the code compares exactly; #5621 adds the test. Close this item when it merges.\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s. The owner chose to keep this and tell users.\n- 7: tested on macOS and Linux. A Dask adapter collected without close leaves its decimal hooks in the process.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -229,6 +238,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "eb2c0d0f059147a7bd9744eddb84c836",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T15:58:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "56c78113e7854943a0d3e88373da0fd9",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
