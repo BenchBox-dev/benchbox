@@ -42348,6 +42348,13 @@
       "status": "done",
       "title": "Error messages tell users to set SYNAPSE_*, FABRIC_* and DATABRICKS_HTTP_PATH variables that BenchBox never reads"
     },
+    "equivalence-builders-leave-query-dates-set-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Clear the query dates that the NYC Taxi and TSBS DevOps equivalence builders set"
+    },
     "equivalence-comparator-value-widening-opt-in": {
       "claim": null,
       "needs": [],
