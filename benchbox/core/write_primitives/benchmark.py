@@ -36,6 +36,7 @@ from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES_BY_NAME, Dat
 from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
 from benchbox.core.write_primitives.operations import WriteOperationsManager
+from benchbox.core.write_primitives.row_restore import SAVED_ROWS_TABLE, SavedRows
 from benchbox.core.write_primitives.schema import (
     STAGING_TABLES,
     TABLES,
@@ -232,7 +233,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Write Primitives Benchmark"
-        self._version = "2.1"
+        self._version = "2.2"
         self._description = "Write Primitives benchmark - Testing fundamental write operations using TPC-H schema"
 
         if output_dir is None:
@@ -247,6 +248,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.tables: dict[str, Path] = {}
 
         self._setup_dialect: str = "standard"
+        self._restore_failed = False
         self._escape_file_paths = False
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
@@ -336,7 +338,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return quote_identifier_for_dialect(identifier, self._setup_dialect)
 
     def _dialect_base_write_sql(self, operation: Any, platform_key: str | None) -> str:
-        sql = operation.write_sql
+        return self._translate_for_platform(operation.write_sql, platform_key)
+
+    def _translate_for_platform(self, sql: str, platform_key: str | None) -> str:
         if not platform_key:
             return sql
         if platform_key.lower() in self._SCRIPT_TARGET_DIALECTS:
@@ -706,7 +710,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "ddl_truncate_target": "orders",
         }
 
-        for table_name in reset_map:
+        for table_name in (*reset_map, SAVED_ROWS_TABLE):
             try:
                 connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
@@ -737,16 +741,26 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             for table_name in required_tables:
                 if not self._table_exists(connection, table_name):
                     return False
-                quoted = self._quote_identifier(table_name)
-                probe = connection.execute(self._staging_nonempty_probe_sql(quoted))
-                if failed_platform_error(probe) is not None:
-                    return False
-                row = probe.fetchone()
-                if row is None or (self._setup_dialect.lower() in _COUNT_PROBE_DIALECTS and not row[0]):
+                if not self._staging_table_has_rows(connection, table_name):
                     return False
             return self._staging_manifest_matches(connection, ["orders", "lineitem"])
         except Exception:
             return False
+
+    def _staging_table_has_rows(self, connection: DatabaseConnection, table_name: str) -> bool:
+        quoted = self._quote_identifier(table_name)
+        probe = connection.execute(self._staging_nonempty_probe_sql(quoted))
+        if failed_platform_error(probe) is not None:
+            return False
+        row = probe.fetchone()
+        return row is not None and (self._setup_dialect.lower() not in _COUNT_PROBE_DIALECTS or bool(row[0]))
+
+    def _staging_manifest_matches(self, connection: DatabaseConnection, source_tables: list[str]) -> bool:
+        if not super()._staging_manifest_matches(connection, source_tables):
+            return False
+        if self._restore_failed or not self._table_exists(connection, SAVED_ROWS_TABLE):
+            return True
+        return not self._staging_table_has_rows(connection, SAVED_ROWS_TABLE)
 
     def _prepare_operation(
         self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
@@ -893,6 +907,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         )
 
         bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
+        saved_rows: SavedRows | None = None
         try:
             effective_sql, skip_reason = self._get_effective_write_sql(
                 operation,
@@ -918,6 +933,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 effective_sql = rewrite_datasketches_install_sql(effective_sql)
             write_sql = self._replace_placeholders(effective_sql)
+            capture_duration_ms = 0.0
+            if operation.restore_key_span is not None:
+                capture_start = mono_time()
+                saved_rows = self._save_rows(operation.restore_key_span, connection, platform_key or fallback_key)
+                capture_duration_ms = elapsed_seconds(capture_start) * 1000
             summed_statements = (
                 split_sql_statements(write_sql, "sqlite")
                 if operation.category == "merge" and (platform_key or "").lower() in _SUMMED_ROWCOUNT_DIALECTS
@@ -942,21 +962,33 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
             cleanup_success, cleanup_warning, cleanup_duration_ms = self._run_operation_cleanup(
-                operation, connection, operation_id, platform_key=platform_key, platform_fallback_key=fallback_key
+                operation,
+                connection,
+                operation_id,
+                platform_key=platform_key,
+                platform_fallback_key=fallback_key,
+                saved_rows=saved_rows,
             )
+            restore_failed = saved_rows is not None and not cleanup_success
+            if restore_failed:
+                status, error = "FAILED", cleanup_warning
+            elif validation_passed:
+                status, error = "SUCCESS", None
+            else:
+                status, error = "VALIDATION_FAILED", summarize_validation_failures(validation_results)
 
             return OperationResult(
                 operation_id=operation_id,
-                success=validation_passed,
+                success=validation_passed and not restore_failed,
                 write_duration_ms=write_duration_ms,
                 rows_affected=rows_affected,
                 validation_duration_ms=validation_duration_ms,
                 validation_passed=validation_passed,
                 validation_results=validation_results,
-                cleanup_duration_ms=cleanup_duration_ms,
+                cleanup_duration_ms=capture_duration_ms + cleanup_duration_ms,
                 cleanup_success=cleanup_success,
-                status="SUCCESS" if validation_passed else "VALIDATION_FAILED",
-                error=None if validation_passed else summarize_validation_failures(validation_results),
+                status=status,
+                error=error,
                 cleanup_warning=cleanup_warning,
                 executed_sql=write_sql,
             )
@@ -965,6 +997,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             self._rollback_connection_after_error(connection)
             error_msg = f"Operation {operation_id} failed: {str(e)}"
             self.log_verbose(error_msg)
+            cleanup_success, cleanup_duration_ms = False, 0.0
+            cleanup_warning = "Write operation failed during execution. Run reset() to ensure clean state."
+            if saved_rows is not None:
+                cleanup_success, cleanup_warning, cleanup_duration_ms = self._run_operation_cleanup(
+                    operation, connection, operation_id, platform_key=platform_key, saved_rows=saved_rows
+                )
 
             return OperationResult(
                 operation_id=operation_id,
@@ -974,11 +1012,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 validation_duration_ms=0.0,
                 validation_passed=False,
                 validation_results=[],
-                cleanup_duration_ms=0.0,
-                cleanup_success=False,
+                cleanup_duration_ms=cleanup_duration_ms,
+                cleanup_success=cleanup_success,
                 status="FAILED",
                 error=error_msg,
-                cleanup_warning="Write operation failed during execution. Run reset() to ensure clean state.",
+                cleanup_warning=cleanup_warning,
             )
         finally:
             if bulk_inputs is not None:
@@ -1079,6 +1117,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         operation_id: str,
         platform_key: str | None = None,
         platform_fallback_key: str | None = None,
+        saved_rows: SavedRows | None = None,
     ) -> tuple[bool, str | None, float]:
         self.log_verbose(f"Cleaning up operation: {operation_id}")
         cleanup_start = time.perf_counter()
@@ -1092,11 +1131,15 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         if found_override:
             cleanup_sql = override
 
-        if cleanup_sql:
+        if cleanup_sql or saved_rows is not None:
             try:
-                self._execute_cleanup_sql(connection, cleanup_sql, platform_key or platform_fallback_key)
-                self.log_verbose(f"Executed cleanup SQL for {operation_id}")
+                if saved_rows is not None:
+                    saved_rows.restore()
+                else:
+                    self._execute_cleanup_sql(connection, cleanup_sql, platform_key or platform_fallback_key)
+                self.log_verbose(f"Cleanup finished for {operation_id}")
             except Exception as e:
+                self._restore_failed = self._restore_failed or saved_rows is not None
                 cleanup_error = str(e)
                 self.log_verbose(f"Cleanup SQL failed for {operation_id}: {cleanup_error}")
                 cleanup_success = False
@@ -1109,6 +1152,20 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         cleanup_duration_ms = (time.perf_counter() - cleanup_start) * 1000
         return cleanup_success, cleanup_warning, cleanup_duration_ms
+
+    def _save_rows(self, key_span: int, connection: DatabaseConnection, platform_key: str | None) -> SavedRows:
+        def fetch(sql: str) -> list[tuple[Any, ...]]:
+            translated = self._translate_for_platform(sql, platform_key)
+            rows = self._fetch_unsampled_rows(connection, translated, "Failed to read the rows to restore")
+            return [tuple(row) for row in rows]
+
+        def run(sql: str) -> None:
+            self._execute_cleanup_sql(connection, self._translate_for_platform(sql, platform_key), platform_key)
+
+        def clear(table_name: str) -> None:
+            self._clear_owned_staging_table(connection, table_name)
+
+        return SavedRows(key_span, fetch, run, clear)
 
     def supports_dataframe_mode(self) -> bool:
         return True

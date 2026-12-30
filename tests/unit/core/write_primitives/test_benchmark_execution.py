@@ -75,7 +75,7 @@ class TestWritePrimitivesBenchmarkInit:
             wp_benchmark = WritePrimitivesBenchmark()
 
             assert wp_benchmark._name == "Write Primitives Benchmark"
-            assert wp_benchmark._version == "2.1"
+            assert wp_benchmark._version == "2.2"
             assert wp_benchmark.scale_factor == 1.0
             assert wp_benchmark.tables == {}
 
@@ -1753,7 +1753,10 @@ def test_is_setup_returns_true_when_all_tables_populated(fast_bench, fast_conn):
     digest = fast_bench._staging_source_digest(fast_conn, ["orders", "lineitem"])
     fast_conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
 
-    assert fast_bench.is_setup(fast_conn) is True
+    with patch.object(
+        fast_bench, "_staging_table_has_rows", side_effect=lambda _, table: table != "update_ops_orders_pre_write"
+    ):
+        assert fast_bench.is_setup(fast_conn) is True
 
 
 def test_is_setup_returns_false_when_table_empty(fast_bench):

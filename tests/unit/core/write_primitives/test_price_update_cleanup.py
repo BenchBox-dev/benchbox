@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import pytest
 
 from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
@@ -11,7 +14,13 @@ pytest.importorskip("chdb")
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-OPERATIONS = ("update_computed_column", "update_conditional_multi_column")
+RESTORE_INSERT = "INSERT INTO update_ops_orders SELECT"
+OPERATIONS = (
+    "update_single_row_pk",
+    "update_set_multiple_columns",
+    "update_computed_column",
+    "update_conditional_multi_column",
+)
 TABLES = ("region", "nation", "customer", "supplier", "part", "partsupp", "orders", "lineitem")
 ROWS = "SELECT o_orderkey, o_totalprice, o_orderpriority FROM {} ORDER BY o_orderkey"
 
@@ -62,36 +71,246 @@ def client(tmp_path_factory):
     local.close()
 
 
+def _all_rows(connection):
+    query = "SELECT * FROM update_ops_orders ORDER BY o_orderkey"
+    return [tuple(row) for row in connection.execute(query).fetchall()]
+
+
+def _saved_rows(connection):
+    return [tuple(row) for row in connection.execute("SELECT * FROM update_ops_orders_pre_write").fetchall()]
+
+
+def _stage_awkward_rows(connection, engine, benchmark):
+    benchmark.setup(connection, force=True, dialect=engine)
+    for column, clickhouse_type in (
+        ("o_comment", "String"),
+        ("o_clerk", "String"),
+        ("o_totalprice", "Decimal(15, 2)"),
+    ):
+        if engine == "clickhouse":
+            connection.execute(f"ALTER TABLE update_ops_orders MODIFY COLUMN {column} Nullable({clickhouse_type})")
+        else:
+            connection.execute(f"ALTER TABLE update_ops_orders ALTER COLUMN {column} DROP NOT NULL")
+    settings = " SETTINGS mutations_sync = 2" if engine == "clickhouse" else ""
+    first, second, third = [row[0] for row in _all_rows(connection)[:3]]
+    for assignment, key in (
+        ("o_totalprice = 300000.07, o_orderpriority = '2-HIGH', o_comment = NULL, o_clerk = NULL", first),
+        ("o_totalprice = NULL, o_shippriority = 7", second),
+        ("o_totalprice = 0.03, o_orderpriority = '1-URGENT'", third),
+    ):
+        if engine == "clickhouse":
+            connection.execute(f"ALTER TABLE update_ops_orders UPDATE {assignment} WHERE o_orderkey = {key}{settings}")
+        else:
+            connection.execute(f"UPDATE update_ops_orders SET {assignment} WHERE o_orderkey = {key}")
+
+
 @pytest.mark.parametrize("operation_id", OPERATIONS)
 @pytest.mark.parametrize("engine", ENGINES)
-def test_price_update_cleanup_restores_the_staging_rows_on_every_run(source, client, tmp_path, engine, operation_id):
+def test_update_cleanup_restores_every_column_on_every_run(source, client, tmp_path, engine, operation_id):
     connection = ENGINES[engine](source, client)
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
-    original = _rows(connection, "orders")
+    _stage_awkward_rows(connection, engine, benchmark)
+    original = _all_rows(connection)
 
     for _ in range(2):
         result = benchmark.execute_operation(operation_id, connection, platform_key=engine)
 
-        assert (result.success, result.validation_passed, result.cleanup_success) == (True, True, True), result.error
-        assert _rows(connection, "update_ops_orders") == original
+        assert (result.status, result.success, result.cleanup_success) == ("SUCCESS", True, True), result.error
+        assert _all_rows(connection) == original
+        assert _saved_rows(connection) == []
+
+
+@pytest.mark.parametrize("recover", ["reset", "forced_setup"])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "UPDATE update_ops_orders SET o_totalprice = o_totalprice + 0.01",
+        "DELETE FROM update_ops_orders WHERE o_orderkey = 1",
+    ],
+    ids=["altered", "lost"],
+)
+def test_an_unfinished_restore_blocks_later_updates_until_staging_is_rebuilt(source, tmp_path, damage, recover):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    original = _all_rows(connection)
+    interfering = _Interfering(connection, RESTORE_INSERT, lambda raw: raw.execute(damage))
+    benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
+    saved, staged = _saved_rows(connection), _all_rows(connection)
+
+    refused = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
+
+    assert (refused.success, refused.status, refused.cleanup_success) == (False, "FAILED", False)
+    assert "earlier restore did not finish" in refused.error
+    assert saved and _saved_rows(connection) == saved
+    assert _all_rows(connection) == staged
+    assert not WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).is_setup(connection)
+
+    if recover == "reset":
+        benchmark.reset(connection)
+    else:
+        benchmark.setup(connection, force=True, dialect="duckdb")
+    assert _saved_rows(connection) == []
+    result = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
+
+    assert (result.status, result.cleanup_success) == ("SUCCESS", True), result.error
+    assert sorted(_all_rows(connection)) == sorted(original)
+
+
+def _interrupt(_raw):
+    raise KeyboardInterrupt
+
+
+@pytest.mark.parametrize("repair", ["setup", "next_update"])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_the_next_run_rebuilds_staging_after_an_interrupted_update(source, client, tmp_path, engine, repair):
+    connection = ENGINES[engine](source, client)
+    interrupted = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    interrupted.setup(connection, force=True, dialect=engine)
+    with pytest.raises(KeyboardInterrupt):
+        interrupted.execute_operation(
+            "update_set_multiple_columns",
+            _Interfering(connection, "UPDATE update_ops_orders", _interrupt),
+            platform_key=engine,
+        )
+    query = "SELECT * FROM orders ORDER BY o_orderkey"
+    original = [tuple(row) for row in connection.execute(query).fetchall()]
+    assert _all_rows(connection) != original
+    assert _saved_rows(connection)
+    next_run = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    next_run._adopt_dialect(connection, engine)
+
+    assert not next_run.is_setup(connection)
+    if repair == "setup":
+        next_run.setup(connection, dialect=engine)
+    else:
+        result = next_run.execute_operation("update_single_row_pk", connection, platform_key=engine)
+        assert (result.status, result.cleanup_success) == ("SUCCESS", True), result.error
+
+    assert sorted(_all_rows(connection)) == original
+    assert _saved_rows(connection) == []
+    assert next_run.is_setup(connection)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
-def test_computed_price_cleanup_inverts_the_update_for_every_order(source, client, tmp_path, engine):
+def test_setup_leaves_clean_staging_alone(source, client, tmp_path, engine):
     connection = ENGINES[engine](source, client)
-    operation = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).get_operation("update_computed_column")
-    write = operation.platform_overrides.get(engine, operation.write_sql)
-    cleanup = operation.cleanup_platform_overrides.get(engine, operation.cleanup_sql)
-    WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).setup(connection, dialect=engine)
-    original = _rows(connection, "orders")
-    if engine == "clickhouse":
-        connection.prepare_write(write)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, force=True, dialect=engine)
+    settings = " SETTINGS mutations_sync = 2" if engine == "clickhouse" else ""
+    prefix = "ALTER TABLE update_ops_orders UPDATE" if engine == "clickhouse" else "UPDATE update_ops_orders SET"
+    connection.execute(f"{prefix} o_comment = 'kept' WHERE o_orderkey = 1{settings}")
+    marked = _all_rows(connection)
+    next_run = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    next_run._adopt_dialect(connection, engine)
 
-    connection.execute(write.split("\nWHERE ")[0] + "\nWHERE 1 = 1")
-    assert _rows(connection, "update_ops_orders") != original
-    connection.execute(cleanup)
+    assert next_run.is_setup(connection)
+    next_run.setup(connection, dialect=engine)
 
-    assert _rows(connection, "update_ops_orders") == original
+    assert _all_rows(connection) == marked
+
+
+class _Interfering:
+    def __init__(self, connection, after, statement):
+        self.connection, self.after, self.statement = connection, after, statement
+
+    def __getattr__(self, name):
+        return getattr(self.connection, name)
+
+    def execute(self, query):
+        result = self.connection.execute(query)
+        if query.lstrip().startswith(self.after):
+            self.statement(self.connection)
+        return result
+
+
+@pytest.mark.parametrize("operation_id", OPERATIONS)
+@pytest.mark.parametrize(
+    ("after", "damage"),
+    [
+        (RESTORE_INSERT, "UPDATE update_ops_orders SET o_totalprice = o_totalprice + 0.01"),
+        (RESTORE_INSERT, "DELETE FROM update_ops_orders"),
+        ("UPDATE update_ops_orders", "DELETE FROM update_ops_orders_pre_write"),
+    ],
+    ids=["altered_after_restore", "lost_after_restore", "saved_copy_lost"],
+)
+def test_a_restore_that_loses_a_value_fails_the_operation(source, tmp_path, operation_id, after, damage):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    interfering = _Interfering(connection, after, lambda raw: raw.execute(damage))
+
+    result = benchmark.execute_operation(operation_id, interfering, platform_key="duckdb")
+
+    assert (result.success, result.status, result.cleanup_success) == (False, "FAILED", False)
+    assert "cleanup failed" in result.cleanup_warning
+    assert result.error == result.cleanup_warning
+
+
+def test_rows_are_restored_when_the_write_fails_part_way(source, tmp_path):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    original = _all_rows(connection)
+
+    def fail(_raw):
+        raise RuntimeError("connection lost")
+
+    interfering = _Interfering(connection, "UPDATE update_ops_orders", fail)
+
+    result = benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
+
+    assert (result.success, result.status, result.cleanup_success) == (False, "FAILED", True)
+    assert _all_rows(connection) == original
+
+
+class _Recorder:
+    def __init__(self):
+        self.statements = []
+        self.changed = False
+
+    def execute(self, query):
+        self.statements.append(query)
+        if query.startswith("UPDATE"):
+            self.changed = True
+        if query.startswith("INSERT INTO update_ops_orders SELECT"):
+            self.changed = False
+        if "COUNT(" in query and "_pre_write" in query:
+            rows = [(0,)]
+        elif query.startswith("SELECT MIN") or "COUNT(" in query:
+            rows = [(1,)]
+        elif query.startswith("SELECT"):
+            rows = [(1, "changed" if self.changed and "_pre_write" not in query else "original")]
+        else:
+            rows = []
+        return SimpleNamespace(rowcount=1, fetchall=lambda: rows, fetchone=lambda: rows[0] if rows else None)
+
+
+@pytest.mark.parametrize("operation_id", OPERATIONS)
+@pytest.mark.parametrize(
+    ("platform", "removal"),
+    [
+        ("questdb", 'RENAME TABLE "update_ops_orders__keep" TO "update_ops_orders"'),
+        ("starrocks", "DELETE FROM update_ops_orders WHERE o_orderkey >= 1 AND o_orderkey <= "),
+    ],
+)
+def test_restore_statements_fit_engines_with_limited_syntax(tmp_path, platform, removal, operation_id):
+    connection = _Recorder()
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+
+    with patch.object(benchmark, "is_setup", return_value=True):
+        result = benchmark.execute_operation(operation_id, connection, platform_key=platform)
+
+    assert result.cleanup_success, result.cleanup_warning
+    write = connection.statements.index(result.executed_sql)
+    restore = connection.statements[write + 1 :]
+    assert any(statement.startswith(removal) for statement in restore), restore
+    assert not any("UPDATE " in statement for statement in restore)
+    if platform == "questdb":
+        assert not any(statement.startswith("DELETE") for statement in connection.statements)
+    else:
+        lifecycle = [statement for statement in connection.statements if statement != result.executed_sql]
+        assert not any("BETWEEN" in statement for statement in lifecycle if statement.startswith("DELETE"))
 
 
 def test_staging_prices_left_by_the_earlier_catalog_are_rebuilt_by_the_next_setup(source, tmp_path):

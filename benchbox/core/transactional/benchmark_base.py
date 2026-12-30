@@ -402,11 +402,15 @@ class TransactionalBenchmarkBase(GeneratorOutputDirMixin, BaseBenchmark, Operati
             "SELECT source_digest, scale, spec_version, created_at FROM "
             f"{self._quote_identifier(manifest)} WHERE benchmark = '{_sql_escape(benchmark_id)}'"
         )
+        return self._fetch_unsampled_rows(connection, sql, "Failed to read the staging manifest")
+
+    @staticmethod
+    def _fetch_unsampled_rows(connection: DatabaseConnection, sql: str, failure: str) -> list[tuple[Any, ...]]:
         if fetch_all := getattr(type(connection), "fetch_unsampled_rows", None):
             return fetch_all(connection, sql)
         cursor = connection.execute(sql)
         if (error := failed_platform_error(cursor)) is not None:
-            raise RuntimeError(f"Failed to read the staging manifest: {error}")
+            raise RuntimeError(f"{failure}: {error}")
         return cursor.fetchall()
 
     @staticmethod
