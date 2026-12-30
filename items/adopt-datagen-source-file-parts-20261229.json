@@ -13,6 +13,7 @@
     "With the PyPI wheel, TPC-DI at scale factor 3 with parts above 1 matches unsplit output in ordered bytes, schemas, counts and loaded rows for all six split files. This also repeats the SF3 comparison that was not rerun after the last #5550 discovery changes.",
     "The adoption pull request is merged with required CI, hosted review and a changelog fragment naming the required generator version."
   ],
+  "closing_note": "Merged in #5585 as 9304151bcb322debd12d026a95df3a55a703c746 from head 789e483c32, with required CI and hosted review (SHIP, no open findings; the one High finding was withdrawn). BenchBox now requires benchbox-datagen 0.5.1 (>=0.5.1,<0.6) in both locks, and the changelog names it. The OBT SF 0.1 reference checksum changed because the recorded file is stored uncompressed; the data is unchanged. The TPC-DI session collects the scale factor 3 evidence for the final develop commit.",
   "context": "Follows native-part-source-integration-20261228 and native-part-source-writers-20261228, which are done and left this release as separate work. Earlier comparisons used a local build of 8e66dd0e0c.\n\n2026-12-29: release prepared as draft benchbox-datagen #127, release/0.5.1 at 810ee8546f. It changes only the version, lockfile and licence notice; #125 is the only change since v0.5.0. Lockfile, licence and output-contract checks passed locally; wheel CI pending. Nothing is published. Next: CI and review, then ask the owner to approve the v0.5.1 tag. After publication: record its manifests, dispatch datagen-contract.yml, add scale evidence, then adopt it here.\n\n2026-12-29: datagen-file-parts-handling-20261229 must land first. It fixes faults that become reachable only when an adopted version supports parts.\n\nbenchbox-datagen 0.5.1 is on PyPI (2026-12-29): #127 merged as 569fd0cbef, tag v0.5.1, publish run 52610630581, eight wheels and an sdist. It contains #125 (8e66dd0e0c). manylinux x86_64 wheel sha256 a076b8d9ac28f293894a5aa9661feb5a76095204c85449cafd1a7654952b24d5; macOS arm64 cd474dd0b2128482fe512719c0c26e3fe9ecc0e0b2fadebafbc116e142332f7e.\n\nAdoption branch feat/adopt-datagen-051-source-parts (local, no PR): floor and both locks raised to 0.5.1. The contract registry gains nothing, so no recorded output changed. With the PyPI wheel, 221 split and contract tests pass, including those skipped on 0.5.0. At SF 0.01, unsplit OBT is byte-identical to 0.5.0, and three parts load the same 50,335 rows in DuckDB. Running: hosted parity 52615883765 (TPC-H, TPC-DS); queued locally: OBT SF 1 and 10, TPC-DI SF 3.\n\nAdoption PR #5585 at 4df6d3e9da (2026-12-29); cloud preflight and local review passed. Evidence on the published 0.5.1 wheel:\n- TPC-H and TPC-DS parity to SF 10: run 52615883765.\n- OBT, run 52623857150: unsplit Parquet is byte-identical to 0.5.0 at SF 1 and 10. Four parts at SF 0.1 load the same 503,753 rows and 715 columns in DuckDB. The data holds no duplicate rows, so duplicate handling was not exercised.\n- TPC-DI SF 3, same run: split and unsplit sources load the same rows. All 475 unsplit data files match 0.5.0; only the timestamped generator report differs.\nLeft: merge with required CI and hosted review.\n\n#5585 is now at ccc46bbff6. CI on 4df6d3e9da failed one test: the OBT row-count reference at SF 0.1 is stamped with the generator version, so it was recorded again. No row count changed. Its file checksum did (d380b287 to cf48170c), but not because of 0.5.1: 0.5.0 gives the same new checksum with the same command. The old recording used Zstandard Parquet, and the command now writes uncompressed Parquet. The rows are identical. Any later generator adoption must also run: make row-count-references-regen BENCHMARK=tpcds_obt SCALE=0.1.",
   "decisions": [
     {
@@ -120,6 +121,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "271141dd4ac347ad818c20ae548c465a",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T02:57:16Z",
+      "client": "omp-coding-agent",
+      "generation": "521c35806abb42b88c6cf22820bc1334",
+      "op": "finish",
+      "op_id": "86a6eb0a7fb445f2b8ed68f03d7e6969",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
