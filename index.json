@@ -38795,6 +38795,13 @@
       "status": "done",
       "title": "GCP Dataproc Serverless Platform"
     },
+    "dataset-paths-by-format-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Give text and Parquet datasets separate paths"
+    },
     "datavault-benchmark-implementation": {
       "claim": null,
       "needs": [],
