@@ -3,7 +3,7 @@
     "The owner decision is recorded for each platform.",
     "Tests cover present, absent and unavailable cache evidence."
   ],
-  "context": "2026-12-30, owner decision (choice dialog, external-table session): answered above; fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
+  "context": "2026-12-30, owner decision (choice dialog, external-table session): answered above; fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\n2026-12-30: PR 5615 is open at 723b0b44cc. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -25,6 +25,9 @@
     }
   ],
   "description": "## Problem\nResult validation refuses a measured query only when it is recorded as a cache hit. A query with no cache information passes, on Redshift, Snowflake and Databricks (shown on 2026-12-26 by running each kind of record through _validate_measured_cache_hits in benchbox/validation/bundle.py). Snowflake never records cache hits at all.\n\n## Change\nDepends on the decision: refuse, warn, or leave as it is.\n\n## Decision gates\n- Owner: refusing would stop results that pass today, and would refuse every Snowflake result until its collector records cache use. Recommended: fail for Redshift, where the evidence exists, and warn for Snowflake and Databricks.\n- Count how many published bundles each choice would refuse before changing anything.\n\n## Verification rubric\nPass: each platform follows the recorded decision, a missing value is never read as not cached, and published bundles are handled as decided.\nFail: missing evidence passes without being mentioned.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live runs; no change to published results; never loosen a check; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5615"
+  ],
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -81,6 +84,14 @@
       "generation": "532a83fb4e334f9684a7ab0862392d9f",
       "op": "take",
       "op_id": "3b6aed457e8247f89b8d4e91c96fd3fc",
+      "session_id": "9363bb142ad64e45bbdc4f586d52eb9f"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2026-12-30T16:25:18Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a512ec36b9ca4cbe8975e95568b91870",
       "session_id": "9363bb142ad64e45bbdc4f586d52eb9f"
     }
   ]
