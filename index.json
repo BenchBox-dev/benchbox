@@ -48378,7 +48378,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Get benchbox.dev deploying again: merge the read model 26 repair once older results have correct money labels"
     },
     "live-verify-perf-batches-evidence-20261106": {
