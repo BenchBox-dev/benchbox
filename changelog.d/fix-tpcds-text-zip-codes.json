@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-DS on the Polars and DataFusion DataFrame adapters now reads ZIP codes as text when it loads .dat files directly (prefer_parquet=False). Earlier versions, including 0.6.0, read them as numbers. That gave wrong results for Q15, Q45, Q50 and Q81, and for Q71 on DataFusion. Rerun those queries if you used this option. Ordinary runs convert text to Parquet first and were not affected.",
+      "benchmarks": [
+        "tpcds"
+      ]
+    }
+  ]
+}
