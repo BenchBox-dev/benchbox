@@ -6,7 +6,7 @@ from typing import Any
 
 from benchbox.core.execution_engine import NOT_CAPTURED
 from benchbox.core.results import comparison_identity, corpus_rule
-from benchbox.core.results.execution_variant import money_float_exceptions, money_state
+from benchbox.core.results.execution_variant import money_float_exceptions, money_state, read_table_mode
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.core.results.schema import recorded_compliance_class
@@ -84,6 +84,7 @@ def corpus_columns(
     failed_query_count: int,
 ) -> dict[str, Any]:
     identity = comparison_identity.comparison_identity(data, variant_id)
+    table_mode, external_format = read_table_mode(data)
     version = identity.comparison_version
     return {
         "compliance_class": compliance_class(
@@ -108,4 +109,6 @@ def corpus_columns(
         "workload_revision": bundle_query_workload_tag(data),
         "money_arithmetic": money_state(data),
         "money_float_exceptions": money_float_exceptions(data),
+        "table_mode": table_mode,
+        "external_format": external_format,
     }
