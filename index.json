@@ -37559,7 +37559,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Make DataFusion external mode work with generated text files"
     },
     "datafusion-grouped-filtered-n-unique-two-stage-20261117": {
