@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "The tests still prove that a second, separate process finds what the first one left and replaces it, for benchmark tables, tuning records, the staging manifest and the default database, and that a folder without the BenchBox marker is refused and kept.",
+    "With the product change of #5595 undone, the second-run tests fail.",
+    "Every test in the file, including shared setup, stays well under 40 s in a hosted medium shard; the run and times are recorded here.",
+    "No product file, time limit or file of #5603 or #5604 changes; merged PR with green required CI."
+  ],
+  "context": "Plan: one process makes all first loads and a second process repeats them, instead of two processes per case. --dist loadscope keeps the file on one worker, so results can be shared. Worktree BenchBox.wt-test-spark-rerun-fewer-starts, branch test/spark-rerun-fewer-starts from 6a9de2a6b5, no commit yet. A timing probe waits for the host lock (memory pressure 2 on 2026-12-30).",
+  "description": "tests/unit/platforms/test_spark_rerun_processes.py (from #5595, f81f37b915) starts two new Java processes for almost every case. Its slowest test hit the 60 s medium limit on #5603 (run 52752463793, shard 3) and took 43 to 55 s in the last three passing runs, so a slow runner can fail any PR, or trunk on the 0.6.1 release commit. The product code is not at fault.\n\nTests only. Do not raise the limit, change product code, or touch files in #5603 or #5604. The author session is gone; the release session gave this to the TPC-DI lead on 2026-12-30. It may merge before the 0.6.1 release commit.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5595",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52752463793"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:16:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e1122374934849c5aa953f85908530c3",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
