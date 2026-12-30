@@ -7,6 +7,7 @@
     "Verify exact ties, one cent either side, negative and null groups, cancellation, and the failing Q25 seeded query on pandas against a Decimal reference.",
     "Verified change merged with evidence, or concrete proof the suspected fault cannot affect this contract."
   ],
+  "closing_note": "Merged in #5506 as cb22688e600996cfdca68b10e42e22d4e1e6cc74. Q24 exact threshold and Q25 sample deviations are covered by tests/unit/platforms/dataframe/test_datafusion_decimal_queries.py, which passed on 1f13878688. Standard deviations of exact amounts on pandas and Dask are computed from exact sums (52afd0bdd4). TPC-DS matches DuckDB 103 of 103 on pandas, Polars and DataFusion from text, plain and sorted Parquet at SF 0.01 (hosted run 52670708628).",
   "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nLocal #5506 candidate cb48263b0b: adjacent cents above 2^53 produce stddev 0.01 instead of zero; Q24 comparisons avoid approximate monetary thresholds. 32 tests passed with one skipped in Spark/selection/threshold run. Await corrected CI including the original seeded Q25 workload after generator adoption.\n\n35 focused oracle cases passed, including Q24a/b exact tie, cent above/below, cancellation, null and negative groups on pandas, DataFusion and Polars. The original UAT 52339439034 failure was Q25 iteration 1. Replayed its actual SF0.01 seed 1002 binding (1999, stddev_samp) on a populated decimal fixture; exact 0.01, sqrt(8) at 38 digits and NULL matched the independent reference. Not a full UAT replay. #5506 merge still required.",
   "description": "Fix Q24a/b selection on ties and Q25 pandas failure for sample standard deviation. Preserve money before final division or square root. Integrate with #5506.\n\nGuardrails: linked worktree only, human identity, repository locks. Record a failing consumer case before the correction, then rerun focused medium tests. Never add a float fallback, relax a gate or tolerance, skip tests, or change historical bundles or #5384. No paid cloud. Merge only after required CI and review on the same head.",
   "sessions": [
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6e01b1b4746f4e93906480d7dfce92fa",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T04:13:45Z",
+      "client": "omp-coding-agent",
+      "generation": "4f192277bb37482ca94f2c181d328130",
+      "op": "finish",
+      "op_id": "ecc569cd9a5540b8b1e2c189a4a21de1",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]

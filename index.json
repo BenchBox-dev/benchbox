@@ -71440,15 +71440,10 @@
       "title": "TPC-DS and TPC-DS-OBT accept SF 10000 and above, where dsqgen times out on Q9"
     },
     "tpcds-exact-money-thresholds-20261228": {
-      "claim": {
-        "expires_at": "2026-12-31T04:13:36Z",
-        "generation": "4f192277bb37482ca94f2c181d328130",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Preserve TPC-DS money thresholds and sample deviations"
     },
     "tpcds-expression-q41-row-count-differs-from-sql": {
