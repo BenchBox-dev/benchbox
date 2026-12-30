@@ -7,6 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from types import SimpleNamespace
 
+import benchbox
 from benchbox.core.equivalence import cross_surface
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -62,6 +63,10 @@ def expire(*_: object) -> None:
 
 
 def adapter_for(engine: str, folder: Path):
+    if engine == "pandas":
+        from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+        return PandasDataFrameAdapter(), "pandas"
     if engine == "dask":
         from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 
@@ -82,6 +87,7 @@ def has_data(rows: list) -> bool:
 
 
 def main(engine: str, scale: float, wanted: list[str]) -> int:
+    print(f"SOURCE benchbox {benchbox.__version__} {benchbox.__file__}", flush=True)
     signal.signal(signal.SIGALRM, expire)
     outcome: dict[str, list[str]] = {"match": [], "differ": [], "slow": [], "error": [], "empty": []}
     gate = cross_surface.get_gate("tpcds")
@@ -90,6 +96,8 @@ def main(engine: str, scale: float, wanted: list[str]) -> int:
         data = gate.build(scale, folder / "data")
         adapter, family = adapter_for(engine, folder)
         context = adapter.load_benchmark_into_context(data.benchmark, data.data_dir, scale_factor=scale)
+        if wanted == ["all"]:
+            wanted = [str(query) for query in data.query_ids]
         selected = [query for query in data.query_ids if str(query) in wanted]
         assert len(selected) == len(wanted), sorted(set(wanted) - {str(query) for query in data.query_ids})
         with closing(data.connection) as connection:

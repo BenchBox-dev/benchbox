@@ -9,13 +9,14 @@ permissions:
 
 jobs:
   tpcds:
-    name: tpcds ${{ matrix.engine }}
+    name: tpcds ${{ matrix.engine }} ${{ matrix.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
-        engine: [dask, pyspark]
+        engine: [dask, pandas]
+        version: [develop, 0.6.0]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -25,9 +26,18 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Compare the queries that found no data at scale 0.01
+      - name: Compare all queries on this commit
+        if: matrix.version == 'develop'
         env:
           ENGINE: ${{ matrix.engine }}
+        run: uv run --no-sync -- python .github/evidence/tpcds_nonempty.py "$ENGINE" 1 all
+      - name: Install released 0.6.0
+        if: matrix.version != 'develop'
         run: |
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          uv run --no-sync -- python .github/evidence/tpcds_nonempty.py "$ENGINE" 1
+          uv venv --python 3.12 /tmp/released
+          uv pip install --python /tmp/released/bin/python 'benchbox[dask]==0.6.0' duckdb pyarrow
+      - name: Compare all queries on released 0.6.0
+        if: matrix.version != 'develop'
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: /tmp/released/bin/python .github/evidence/tpcds_nonempty.py "$ENGINE" 1 all
