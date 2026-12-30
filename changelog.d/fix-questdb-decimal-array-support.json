@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "QuestDB Read Primitives now reports array_slice, array_min_max, list_transform and list_reduce as unsupported instead of failing during execution. QuestDB supports only DOUBLE arrays, not the exact decimal arrays these queries require."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "QuestDB now runs the Read Primitives queries max_by_simple, max_by_with_ties and max_by_complex with ROW_NUMBER, because its arg_max does not accept a decimal key. statistical_percentiles no longer subtracts a DOUBLE rank from a decimal position, and correlated averages of decimal columns in a grouped select list, such as TPC-Havoc query 1 variant 1, are rewritten as joins."
+    }
+  ]
+}

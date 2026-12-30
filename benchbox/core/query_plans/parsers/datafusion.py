@@ -5,7 +5,13 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estimates
-from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import (
+    NULLS_EQUAL,
+    bracket_content,
+    scan_predicate,
+    sort_key,
+    split_top_level,
+)
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -132,13 +138,16 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if not plan_lines:
             raise ValueError("No plan found in EXPLAIN output")
 
+        if plan_lines[0].lstrip().startswith(("Error:", "DataFusion error:", "Failed to get query plan")):
+            raise ValueError("DataFusion returned a planning error")
+
         parsed_nodes = self._parse_lines(plan_lines)
 
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
         self._name_file_scans(parsed_nodes, logical_lines)
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
         estimated_rows = None
@@ -273,6 +282,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         table_match = re.search(r"^(?:[\w]+\.)*(\w+)(?:\s+projection|\s*$)", details)
         if table_match:
             node["table"] = table_match.group(1)
+        if columns := _bracketed(details, "projection"):
+            node["projection_expressions"] = split_top_level(columns)
+        if predicate := scan_predicate(details):
+            node["scan_filter"] = predicate
 
     @staticmethod
     def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:
@@ -313,9 +326,11 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         keys = _bracketed(details, "on")
         if keys:
             conditions.append(keys)
-        residual = re.search(r"\bfilter=(.+?)(?=,\s*projection=|$)", details, re.IGNORECASE)
+        residual = re.search(r"\bfilter=(.+?)(?=,\s*(?:projection=|NullsEqual:)|$)", details, re.IGNORECASE)
         if residual:
             conditions.append(residual.group(1).strip())
+        if NULLS_EQUAL in details:
+            conditions.append(NULLS_EQUAL)
         if operator.endswith(" join") and details and "join_type=" not in details:
             conditions.append(details.strip())
         if conditions:
@@ -352,33 +367,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if skip_match and int(skip_match.group(1)):
             node["offset_count"] = int(skip_match.group(1))
 
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        if not parsed_nodes:
-            raise ValueError("No nodes to build tree from")
-
-        stack: list[tuple[int, LogicalOperator]] = []
-
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-
-            if not stack:
-                root = logical_op
-            else:
-                parent_indent, parent_op = stack[-1]
-                parent_op.children.append(logical_op)
-
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-
-        return root
-
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
         logical_type = self._map_operator_type(operator_str)
@@ -388,6 +376,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if logical_type == LogicalOperatorType.SCAN:
             if node.get("table"):
                 kwargs["table_name"] = node["table"]
+            if node.get("scan_filter"):
+                kwargs["filter_expressions"] = [node["scan_filter"]]
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)

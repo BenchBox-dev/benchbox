@@ -12,6 +12,7 @@ from zipfile import ZipFile
 import pytest
 
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, QueryPlanDAG
+from benchbox.validation.bundle import PUBLIC_PLAN_ERROR, unanonymized_plans_findings
 from scripts import corpus_compliance_snapshot, generate_corpus_inventory, verify_seed_intake as verifier
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -271,7 +272,15 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
         verifier.COMPLIANCE_PATH: "compliance",
         verifier.LEDGER_PATH: "ledger",
     }
-    assert report["compliance"]["results_reranked"] == 3
+    ranks = {
+        name: entry["today"]["ranks"]["subscale"]
+        for name, entry in json.loads((world.repo / verifier.COMPLIANCE_PATH).read_bytes())["results"].items()
+    }
+    assert sorted((rank["cohort"], rank["total"]) for rank in ranks.values()) == [
+        *[("tpch/sf0.01/power", 3)] * 3,
+        ("tpch/sf0.01/power/float-money", 1),
+    ]
+    assert report["compliance"]["results_reranked"] == 2
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
     assert report["ledger"]["source_advanced"] is False
     assert len(json.dumps(report)) < 4000
@@ -683,14 +692,56 @@ def test_plan_for_unrelated_query_does_not_qualify(tmp_path: Path) -> None:
     assert "roles" not in failing(world, "does not identify a primary result query")
 
 
-@pytest.mark.parametrize("invalid", [{"plan_text": True}, {"logical_root": {}}])
-def test_polars_text_plan_must_match_its_consumer_shape(invalid: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"plan": "private output"},
+        {"plan": {"plan_text": "private output"}},
+        {"plan_format": "dag", "plan": {"plan_data": {"nested": "private output"}}},
+        {"plan_format": "dag", "plan_text": "private output"},
+    ],
+)
+def test_plan_format_cannot_hide_raw_fields(entry):
+    findings = unanonymized_plans_findings({"queries": {"1": entry}})
+    assert any("unrecognised raw engine plan text" in finding for finding in findings)
+    assert "private output" not in str(findings)
+
+
+def test_new_seed_refuses_raw_text_that_the_published_corpus_still_accepts() -> None:
     primary = json.loads(POLARS_TEXT.read_bytes())
     plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
-    verifier.check_plans(primary, plans)
-    next(iter(plans["queries"].values()))["plan"].update(invalid)
-    with pytest.raises(verifier.Refusal, match="not a supported text plan"):
+    assert unanonymized_plans_findings(plans) == []
+    with pytest.raises(verifier.Refusal, match="requires a structural plan"):
         verifier.check_plans(primary, plans)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"plan_text": "Traceback: engine exploded"},
+        {"plan_data": {"logical_plan": {"nested": "unknown"}}},
+    ],
+)
+def test_corpus_validation_refuses_unrecognised_plan_text(change: dict[str, Any]) -> None:
+    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
+    next(iter(plans["queries"].values()))["plan"].update(change)
+    assert any("unrecognised raw engine plan text" in finding for finding in unanonymized_plans_findings(plans))
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "postgresql://bench:hunter2@db.internal/tpch",
+        "Authorization: Bearer abcdefgh12345678",
+        "connect failed token=abc123",
+    ],
+)
+def test_corpus_validation_requires_canonical_plan_diagnostics(secret: str) -> None:
+    payload = {"queries": {}, "errors": [{"query_id": "Q1", "error": secret}]}
+    assert unanonymized_plans_findings(payload) == ["errors contains private plan capture diagnostics"]
+    payload["errors"][0]["error"] = PUBLIC_PLAN_ERROR
+    assert unanonymized_plans_findings(payload, primary={"queries": [{"id": "Q1"}]}) == []
+    assert unanonymized_plans_findings(payload, primary={"queries": [{"id": "Q2"}]})
 
 
 @pytest.mark.parametrize(
@@ -721,7 +772,7 @@ def test_diagnostics_only_companion_can_qualify_without_claiming_a_captured_plan
             queries={},
             plans_captured=0,
             capture_failures=len(ids),
-            errors=[{"query_id": q, "error": "timeout"} for q in ids],
+            errors=[{"query_id": q, "error": PUBLIC_PLAN_ERROR} for q in ids],
         )
         files[NEW_PLANS] = canon(plans)
 
@@ -764,14 +815,6 @@ def test_plan_role_requires_a_successful_bound_execution_and_verifiable_dag(chan
         verifier.check_plans(primary, plans)
 
 
-def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
-    primary = json.loads(POLARS_TEXT.read_bytes())
-    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
-    next(iter(plans["queries"].values()))["fingerprint"] = "0" * 64
-    with pytest.raises(verifier.Refusal, match="fingerprint for the public text"):
-        verifier.check_plans(primary, plans)
-
-
 @pytest.mark.parametrize(
     "change",
     [{"plans_captured": 2}, {"capture_failures": 0}, {"plans_captured": False}, {"capture_failures": -1}],
@@ -779,20 +822,32 @@ def test_public_polars_text_must_match_its_recorded_fingerprint() -> None:
 def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any]) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
-    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    plans.update(
+        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR}]
+    )
     plans.update(change)
     with pytest.raises(verifier.Refusal, match="does not match the distinct queries"):
         verifier.check_plans(primary, plans)
 
 
-@pytest.mark.parametrize("identity", [{"query_id": "unrelated"}, {"stream_id": 17}, {"iteration": 999}])
-def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    ("identity", "reason"),
+    [
+        ({"query_id": "unrelated"}, "private plan capture diagnostics"),
+        ({"stream_id": 17}, "diagnostics do not identify"),
+        ({"iteration": 999}, "diagnostics do not identify"),
+    ],
+)
+def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any], reason: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
     plans.update(
-        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout", **identity}]
+        queries={},
+        plans_captured=0,
+        capture_failures=1,
+        errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR, **identity}],
     )
-    with pytest.raises(verifier.Refusal, match="diagnostics do not identify"):
+    with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
 
 
@@ -891,7 +946,7 @@ def test_cell_the_workflow_runs_without_capture_publishes_its_primary_alone(tmp_
     errors: list[str] = []
     verifier.collect_new_files([cell_with(False)], errors, verifier.Git(world.repo), "main")
     assert errors == []
-    for refused in (cell_with(True), cell_with(False, "Plan capture timed out")):
+    for refused in (cell_with(True), cell_with(False, PUBLIC_PLAN_ERROR)):
         errors.clear()
         verifier.collect_new_files([refused], errors, verifier.Git(world.repo), "main")
         assert any("no plans companion" in reason for reason in errors)
@@ -909,10 +964,67 @@ def test_only_official_and_explicitly_uncaptured_cells_may_omit_plans() -> None:
     assert ("ssb", "duckdb", "0.01") not in cells
 
 
+def _without_tables(plans: dict, *tables: str) -> dict:
+    for entry in plans["queries"].values():
+        pending = [entry["plan"]["logical_root"]]
+        while pending:
+            node = pending.pop()
+            if str(node.get("table_name", "")).rpartition(".")[2] in tables:
+                node["table_name"] = None
+            pending.extend(node.get("children", []))
+        dag = QueryPlanDAG.from_dict(entry["plan"], verify_fingerprint=False)
+        fingerprint = dag.compute_plan_fingerprint()
+        entry["plan"]["plan_fingerprint"] = entry["fingerprint"] = fingerprint
+        entry["fingerprint_normalized"] = dag.normalized_fingerprint
+    return plans
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), ("region",)],
+)
+def test_captured_plans_must_name_every_expected_base_table(tables: tuple[str, ...]) -> None:
+    primary = json.loads(FIXTURE.read_bytes())
+    verifier.check_plans(primary, _without_tables(current_plans()))
+    with pytest.raises(verifier.Refusal, match="no scan of expected base tables"):
+        verifier.check_plans(primary, _without_tables(current_plans(), *tables))
+
+
+def _producer_workflow() -> str:
+    return (Path(verifier.__file__).resolve().parents[1] / verifier.SEED_WORKFLOW).read_text(encoding="utf-8")
+
+
+def test_unrelated_producer_workflow_edits_keep_the_capture_policy() -> None:
+    workflow = _producer_workflow()
+    edited = "# a comment\n" + workflow.replace("timeout-minutes: 60", "timeout-minutes: 90")
+
+    assert verifier._uncaptured_cells(edited.encode()) == verifier._uncaptured_cells(workflow.encode())
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("plan_capture: power", "plan_capture: none"),
+        ('scale_factor: "0.1"', 'scale_factor: "0.2"'),
+        ("        include:\n", "        exclude: []\n        include:\n"),
+        ("jobs:\n", "jobs: [\n"),
+        ("  generate-seed-corpus:\n", "  renamed:\n"),
+    ],
+)
+def test_a_different_or_unreadable_capture_policy_is_refused(old: str, new: str) -> None:
+    workflow = _producer_workflow()
+    assert old in workflow
+
+    with pytest.raises(verifier.Refusal, match="plan capture requirements"):
+        verifier._uncaptured_cells(workflow.replace(old, new, 1).encode())
+
+
 def test_partial_diagnostics_do_not_establish_query_coverage() -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
-    plans.update(queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": "timeout"}])
+    plans.update(
+        queries={}, plans_captured=0, capture_failures=1, errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR}]
+    )
     with pytest.raises(verifier.Refusal, match="21 eligible queries"):
         verifier.check_plans(primary, plans)
 
@@ -930,6 +1042,7 @@ def test_qualified_plan_entries_share_a_single_logical_query_count() -> None:
         and row["run_type"] == entry["run_type"]
     )
     primary["queries"] = [{**row, "stream": 0}, {**row, "stream": 1}]
+    primary["benchmark"]["id"] = "synthetic"
     plans.update(queries={f"Q{qid}#0": entry, f"{qid}#1": {**entry}}, plans_captured=1)
     verifier.check_plans(primary, plans)
     plans["plans_captured"] = 2
@@ -952,16 +1065,8 @@ def test_plan_capture_duration_is_a_finite_nonnegative_measurement(value: Any, t
     primary = json.loads(path.read_bytes())
     plans = json.loads(path.with_suffix(".plans.json").read_bytes())
     next(iter(plans["queries"].values()))["capture_time_ms"] = value
-    with pytest.raises(verifier.Refusal, match="invalid capture duration"):
-        verifier.check_plans(primary, plans)
-
-
-def test_raw_text_cannot_claim_a_normalized_dag_fingerprint() -> None:
-    path = POLARS_TEXT
-    primary = json.loads(path.read_bytes())
-    plans = json.loads(path.with_suffix(".plans.json").read_bytes())
-    next(iter(plans["queries"].values()))["fingerprint_normalized"] = "0" * 64
-    with pytest.raises(verifier.Refusal, match="unsupported text fingerprint"):
+    refusal = "requires a structural plan" if text else "invalid capture duration"
+    with pytest.raises(verifier.Refusal, match=refusal):
         verifier.check_plans(primary, plans)
 
 
@@ -996,10 +1101,10 @@ def test_each_recorded_capture_failure_needs_its_own_execution_evidence() -> Non
         and r["run_type"] == "measurement"
         and r["iter"] != entry["iteration"]
     )
-    row["plan_capture_error"] = "timed out"
+    row["plan_capture_error"] = PUBLIC_PLAN_ERROR
     with pytest.raises(verifier.Refusal, match="no corresponding companion diagnostic"):
         verifier.check_plans(primary, plans)
-    plans.update(capture_failures=1, errors=[{"query_id": qid, "iteration": row["iter"], "error": "timed out"}])
+    plans.update(capture_failures=1, errors=[{"query_id": qid, "iteration": row["iter"], "error": PUBLIC_PLAN_ERROR}])
     verifier.check_plans(primary, plans)
 
 

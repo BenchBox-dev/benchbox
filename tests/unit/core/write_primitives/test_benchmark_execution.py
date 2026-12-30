@@ -2,13 +2,19 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
+import csv
+import re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 
+from benchbox.core.transaction_primitives.benchmark import TransactionPrimitivesBenchmark
 from benchbox.core.write_primitives.benchmark import OperationResult, WritePrimitivesBenchmark
+from benchbox.utils.datagen_backend import DatagenBackendError
+from benchbox.utils.part_publication import publication_lock
 
 pytestmark = [
     pytest.mark.unit,
@@ -69,7 +75,7 @@ class TestWritePrimitivesBenchmarkInit:
             wp_benchmark = WritePrimitivesBenchmark()
 
             assert wp_benchmark._name == "Write Primitives Benchmark"
-            assert wp_benchmark._version == "2.0"
+            assert wp_benchmark._version == "2.1"
             assert wp_benchmark.scale_factor == 1.0
             assert wp_benchmark.tables == {}
 
@@ -1036,6 +1042,7 @@ class TestSetupAndTeardown:
     def test_teardown_drops_tables(self, wp_benchmark):
 
         mock_conn = Mock()
+        mock_conn.execute.return_value.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
 
         wp_benchmark.teardown(mock_conn)
 
@@ -1074,9 +1081,12 @@ class TestSetupAndTeardown:
             def fetchone(self):
                 return self._row
 
+            def fetchall(self):
+                return []
+
         mock_conn = Mock()
         mock_conn.execute.return_value = _Result((1,))
-        monkeypatch.setattr(wp_benchmark, "_table_exists", lambda conn, table_name: False)
+        monkeypatch.setattr(wp_benchmark, "_staging_table_present", lambda conn, table_name: False)
 
         requested_dialects: list[str] = []
 
@@ -1447,6 +1457,18 @@ def fast_conn():
     conn = MagicMock()
     conn.execute.return_value = MagicMock()
     conn.execute.return_value.fetchone.return_value = (100,)
+    cursor = conn.execute.return_value
+    cursor.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    dropped = set()
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE IF EXISTS "):
+            dropped.add(sql.split()[-1])
+        elif sql.startswith("SELECT 1 FROM ") and (table := sql.split()[3]) in dropped:
+            raise RuntimeError(f"table {table} does not exist")
+        return cursor
+
+    conn.execute.side_effect = execute
     return conn
 
 
@@ -1516,10 +1538,16 @@ def test_teardown_drops_all_tables(fast_bench, fast_conn):
     assert len(drop_calls) > 0
 
 
-def test_teardown_ignores_drop_errors(fast_bench):
-    conn = MagicMock()
-    conn.execute.side_effect = Exception("table does not exist")
-    fast_bench.teardown(conn)
+def test_teardown_ignores_drop_errors(fast_bench, fast_conn):
+    result = fast_conn.execute.return_value
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE"):
+            raise RuntimeError("table does not exist")
+        return result
+
+    fast_conn.execute.side_effect = execute
+    fast_bench.teardown(fast_conn)
 
 
 def test_reset_staging_tables_truncates_and_repopulates(fast_bench, fast_conn):
@@ -1706,19 +1734,26 @@ def test_populate_staging_tables_required_empty_source_raises(fast_bench):
         fast_bench._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
 
-def test_reset_truncate_exception_is_silenced(fast_bench):
-    conn = MagicMock()
-    conn.execute.side_effect = Exception("TRUNCATE not supported")
+def test_reset_truncate_exception_is_silenced(fast_bench, fast_conn):
+    result = fast_conn.execute.return_value
+
+    def execute(sql):
+        if sql.startswith("TRUNCATE TABLE"):
+            raise RuntimeError("TRUNCATE not supported")
+        return result
+
+    fast_conn.execute.side_effect = execute
 
     with patch.object(fast_bench, "_populate_staging_tables"):
-        fast_bench.reset(conn)
+        fast_bench.reset(fast_conn)
 
 
-def test_is_setup_returns_true_when_all_tables_populated(fast_bench):
-    conn = MagicMock()
-    conn.execute.return_value.fetchone.return_value = (100,)
+def test_is_setup_returns_true_when_all_tables_populated(fast_bench, fast_conn):
+    _, scale, spec = fast_bench._staging_provenance_key()
+    digest = fast_bench._staging_source_digest(fast_conn, ["orders", "lineitem"])
+    fast_conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
 
-    assert fast_bench.is_setup(conn) is True
+    assert fast_bench.is_setup(fast_conn) is True
 
 
 def test_is_setup_returns_false_when_table_empty(fast_bench):
@@ -1735,24 +1770,9 @@ def test_is_setup_returns_false_on_exception(fast_bench):
     assert fast_bench.is_setup(conn) is False
 
 
-def test_replace_placeholders_substitutes_file_path(fast_bench, tmp_path):
-    sql = "COPY INTO table FROM '{file_path}/data.parquet'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
-    assert "write_primitives_auxiliary" in result
-
-
-def test_replace_placeholders_no_placeholder_unchanged(fast_bench):
-    sql = "SELECT 1"
-    result = fast_bench._replace_placeholders(sql)
-    assert result == sql
-
-
 def test_replace_placeholders_no_output_dir_uses_empty(fast_bench):
-    fast_bench._output_dir = None
-    sql = "COPY INTO t FROM '{file_path}/x'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
+    fast_bench.output_dir = None
+    assert fast_bench._replace_placeholders("COPY INTO t FROM '{file_path}/x'") == "COPY INTO t FROM '/x'"
 
 
 def test_get_schema_returns_normalized_dict(fast_bench):
@@ -2020,22 +2040,125 @@ def test_get_effective_write_sql_duckdb_runs_every_catalog_merge_operation(fast_
         assert sql
 
 
-def test_get_effective_write_sql_skips_when_file_dependencies_missing(fast_bench, tmp_path):
-    fast_bench.data_generator.files_dir = tmp_path
+def test_bulk_operation_skips_missing_file_directory_without_creating_it(tmp_path, monkeypatch):
+    output_dir = tmp_path / "absent"
+    bench = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=output_dir)
     operation = SimpleNamespace(
         id="bulk_load_csv_small_uncompressed",
         write_sql="COPY bulk_load_ops_target FROM 'unused';",
         platform_overrides={},
         category="bulk_load",
         file_dependencies=["csv_small_1k.csv", "csv_missing.csv"],
+        requires_setup=False,
     )
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    connection = Mock()
 
-    sql, skip = fast_bench._get_effective_write_sql(operation)
+    result = bench.execute_operation(operation.id, connection)
 
-    assert sql is None
-    assert skip is not None
-    assert "csv_small_1k.csv" in skip
-    assert "csv_missing.csv" in skip
+    assert result.status == "SKIPPED"
+    assert "csv_small_1k.csv" in result.skip_reason
+    assert "csv_missing.csv" in result.skip_reason
+    assert not output_dir.exists()
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("benchmark_type", [WritePrimitivesBenchmark, TransactionPrimitivesBenchmark])
+@pytest.mark.parametrize("error", [DatagenBackendError("publication busy"), PermissionError("lock denied")])
+def test_unavailable_bulk_lock_skips_before_sql(tmp_path, monkeypatch, benchmark_type, error):
+    bench = benchmark_type(scale_factor=0.01, output_dir=tmp_path)
+    operation = WritePrimitivesBenchmark(output_dir=tmp_path).get_operation("bulk_load_parallel_multi_file")
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    monkeypatch.setattr(bench, "is_setup", lambda _: True)
+    bench.data_generator.files_dir.mkdir(parents=True, exist_ok=True)
+    connection = Mock()
+    with patch("benchbox.core.transactional.benchmark_base.publication_lock", side_effect=error):
+        result = bench.execute_operation(operation.id, connection, platform_key="duckdb")
+    assert result.status == "SKIPPED"
+    assert str(error) in result.skip_reason
+    connection.execute.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("benchmark_type", "fail_read"),
+    [
+        (WritePrimitivesBenchmark, False),
+        (WritePrimitivesBenchmark, True),
+        (TransactionPrimitivesBenchmark, False),
+    ],
+)
+def test_parallel_bulk_reader_pins_verified_generation(tmp_path, monkeypatch, benchmark_type, fail_read):
+    bench = benchmark_type(scale_factor=0.01, output_dir=tmp_path)
+    catalog = bench if benchmark_type is WritePrimitivesBenchmark else WritePrimitivesBenchmark(output_dir=tmp_path)
+    operation = catalog.get_operation("bulk_load_parallel_multi_file")
+    monkeypatch.setattr(bench.operations_manager, "get_operation", lambda _: operation)
+    monkeypatch.setattr(bench, "is_setup", lambda _: True)
+    generator = bench.data_generator
+    generator.source_dir.mkdir(parents=True, exist_ok=True)
+    orders = generator.source_dir / "orders.tbl"
+
+    def write_orders(generation):
+        orders.write_text(
+            "".join(
+                f"{index}|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|{generation}|\n" for index in range(1, 15_001)
+            ),
+            encoding="utf-8",
+        )
+
+    write_orders("first")
+    generator.generate_bulk_load_files()
+    directory = generator.files_dir.resolve()
+    verify = generator.unverified_bulk_load_dependencies
+    attempts = []
+    read_generations = []
+
+    def replace_if_unpinned():
+        try:
+            with publication_lock(directory):
+                pass
+        except DatagenBackendError as error:
+            assert "Part publication in progress" in str(error)
+            return False
+        write_orders("second")
+        generator.generate_bulk_load_files()
+        return True
+
+    with ThreadPoolExecutor(max_workers=1) as publisher:
+
+        def try_switch():
+            attempts.append(publisher.submit(replace_if_unpinned).result(timeout=5))
+
+        def verify_then_try_switch(dependencies):
+            unverified = verify(dependencies)
+            try_switch()
+            return unverified
+
+        class Reader:
+            def prepare_write(self, sql):
+                try_switch()
+
+            def execute(self, sql):
+                filenames = re.findall(r"'([^']+csv_parallel_part\d+\.csv)'", sql)
+                if filenames:
+                    try_switch()
+                    for filename in filenames:
+                        with Path(filename).open(newline="", encoding="utf-8") as stream:
+                            read_generations.append(next(csv.DictReader(stream))["o_comment"])
+                        try_switch()
+                    if fail_read:
+                        raise RuntimeError("parallel SQL failed")
+                return SimpleNamespace(rowcount=4_000, fetchall=lambda: [(4_000,)])
+
+        monkeypatch.setattr(generator, "unverified_bulk_load_dependencies", verify_then_try_switch)
+        result = bench.execute_operation(operation.id, Reader(), platform_key="duckdb")
+        assert attempts and not any(attempts)
+        assert read_generations == ["first"] * 4
+        assert result.success is not fail_read, result.error
+        assert publisher.submit(replace_if_unpinned).result(timeout=5)
+
+    for filename in operation.file_dependencies:
+        with (directory / filename).open(newline="", encoding="utf-8") as stream:
+            assert next(csv.DictReader(stream))["o_comment"] == "second"
 
 
 def test_get_population_sql_merge_ops_target(fast_bench):
@@ -2168,41 +2291,22 @@ def test_get_create_tables_sql_returns_sql_string(fast_bench):
     assert "CREATE TABLE lineitem_stage" in sql
 
 
-def test_ensure_auxiliary_data_files_bulk_files_exist(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = True
-    fast_bench.ensure_auxiliary_data_files()
-    fast_bench.data_generator.generate_bulk_load_files.assert_not_called()
+def test_auxiliary_recovery_keeps_unrelated_files_and_restores_dependencies(tmp_path):
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    source = benchmark.data_generator.source_dir
+    source.mkdir(exist_ok=True)
+    (source / "orders.tbl").write_bytes(b"1|370|O|0.15|1996-01-02|5-LOW|Clerk#000000951|0|comment|\n" * 15_000)
+    folder = benchmark.data_generator.files_dir
+    folder.mkdir(exist_ok=True)
+    unrelated = folder / "report.csv"
+    unrelated.write_bytes(b"user data")
 
-
-def test_ensure_auxiliary_data_files_acquires_lock_and_generates(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = False
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = True
-    fast_bench.data_generator.generate_bulk_load_files.return_value = ["/tmp/f1.parquet"]
-
-    fast_bench.ensure_auxiliary_data_files()
-
-    fast_bench.data_generator.generate_bulk_load_files.assert_called_once()
-
-
-def test_ensure_auxiliary_data_files_lock_timeout_silenced(fast_bench):
-    fast_bench.data_generator.check_bulk_load_files_exist.return_value = False
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = False
-
-    fast_bench.ensure_auxiliary_data_files()
-
-
-def test_ensure_auxiliary_data_files_already_generated_during_lock(fast_bench):
-    call_count = [0]
-
-    def check_side_effect():
-        call_count[0] += 1
-        return call_count[0] > 1
-
-    fast_bench.data_generator.check_bulk_load_files_exist.side_effect = check_side_effect
-    fast_bench.data_generator._acquire_bulk_load_lock.return_value = True
-    fast_bench.data_generator._release_bulk_load_lock = MagicMock()
-
-    fast_bench.ensure_auxiliary_data_files()
+    benchmark.ensure_auxiliary_data_files()
+    assert benchmark.data_generator.check_bulk_load_files_exist()
+    (folder / "csv_upsert_data.csv").unlink()
+    benchmark.ensure_auxiliary_data_files()
+    assert (folder / "csv_upsert_data.csv").is_file()
+    assert unrelated.read_bytes() == b"user data"
 
 
 def test_cleanup_auxiliary_files_removes_directory(fast_bench, tmp_path):
@@ -2220,11 +2324,11 @@ def test_cleanup_auxiliary_files_missing_dir_is_noop(fast_bench, tmp_path):
     fast_bench.cleanup_auxiliary_files()
 
 
-def test_replace_placeholders_unusual_chars_in_path(fast_bench, tmp_path):
-    fast_bench._output_dir = Path("/tmp/test<path>")
+def test_replace_placeholders_unusual_chars_in_path(tmp_path):
+    bench = WritePrimitivesBenchmark(output_dir=tmp_path / "customer's files")
     sql = "COPY INTO t FROM '{file_path}/data'"
-    result = fast_bench._replace_placeholders(sql)
-    assert "{file_path}" not in result
+    result = bench._replace_placeholders(sql)
+    assert "customer''s files" in result
 
 
 def test_execute_operation_none_sql_raises_via_exception_handler(fast_bench, fast_conn):
@@ -2297,10 +2401,8 @@ def test_setup_force_replaces_tables_in_place_on_databricks(fast_bench, fast_con
     staging_drops = [s for s in executed if s.startswith("DROP TABLE") and "manifest" not in s.lower()]
     assert staging_drops == []
     assert any(s.startswith("CREATE OR REPLACE TABLE") for s in executed)
-    manifest_clears = [s for s in executed if s.startswith("DELETE FROM") and "staging_manifest" in s]
-    assert manifest_clears and executed.index(manifest_clears[0]) < next(
-        i for i, s in enumerate(executed) if s.startswith("CREATE OR REPLACE TABLE")
-    )
+    transition = next(i for i, sql in enumerate(executed) if sql.startswith("INSERT INTO") and "'unfinished'" in sql)
+    assert transition < next(i for i, sql in enumerate(executed) if sql.startswith("CREATE OR REPLACE TABLE"))
 
 
 SINGLESTORE_UPSERT_OPERATIONS = [

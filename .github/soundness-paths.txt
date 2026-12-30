@@ -107,6 +107,8 @@ prefix	benchbox/core/tpcdi/etl/
 file	benchbox/core/tpcdi/result_block.py
 file	benchbox/core/tpcdi/ci_cells.py
 file	scripts/tpcdi/compare_cross_engine.py
+file	scripts/tpcdi/select_evidence_engines.py
+file	scripts/tpcdi/evidence_rules.py
 file	scripts/tpcdi/local_server.py
 file	benchbox/core/tpcdi/sources/recount.py
 file	scripts/generate_corpus_rule_data.py
@@ -181,6 +183,8 @@ file	benchbox/utils/datagen_manifest.py
 file	benchbox/utils/datagen_version.py
 prefix	benchbox/utils/format_converters/
 file	scripts/scheduled_incident_report.py
+file	scripts/incident_response.py
+file	scripts/incident_ownership.py
 file	scripts/release_flow.py
 file	scripts/release_artifact_consumer.py
 file	scripts/release_admitted_dist.py

@@ -31,11 +31,13 @@ class PartUsageError(PartSetError):
     pass
 
 
-def check_table_request(table_format: str, codec: str) -> None:
+def check_table_request(table_format: str, codec: str, level: int | None = None) -> None:
     if table_format not in OPEN_TABLE_FORMATS:
         raise PartUsageError(f"--datagen-part writes delimited files, delta or iceberg, not {table_format!r}")
     if codec not in TABLE_CODECS:
         raise PartUsageError(f"Unsupported {table_format} codec {codec!r}; choose one of: {', '.join(TABLE_CODECS)}")
+    if level is not None:
+        raise PartUsageError(f"{table_format} parts take no compression level")
 
 
 def check_table_types(identity: Mapping[str, Any], tables: Iterable[str]) -> None:
@@ -61,15 +63,15 @@ def check_staged_file(entry: Mapping[str, Any]) -> None:
         raise PartSetError(f"Invalid table, owner or boundary for {entry['file']}")
 
 
-def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any]) -> bool:
+def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any], *, hash_contents: bool = True) -> bool:
     path = output_dir / entry["file"]
     try:
         text = path.with_name("receipt.json").read_bytes()
         receipt = json.loads(text)
         (recorded,) = receipt["files"]
         fresh = (
-            recorded["modified_ns"] == path.stat().st_mtime_ns
-            and recorded["sha256"] == entry["sha256"]
+            recorded["sha256"] == entry["sha256"]
+            and (not hash_contents or recorded["modified_ns"] == path.stat().st_mtime_ns)
             and path.with_name(".receipt-sha256").read_text(encoding="ascii") == hashlib.sha256(text).hexdigest()
             and (output_dir / entry["table"] / ".benchbox-owner")
             .read_text(encoding="utf-8")
@@ -77,7 +79,7 @@ def staged_file_is_healthy(output_dir: Path, entry: Mapping[str, Any]) -> bool:
         )
     except (OSError, ValueError, KeyError, TypeError):
         return False
-    return fresh and matches_digest(path, entry["bytes"], entry["sha256"])
+    return fresh and (not hash_contents or matches_digest(path, entry["bytes"], entry["sha256"]))
 
 
 def stage_table_part(

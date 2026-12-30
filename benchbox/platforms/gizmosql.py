@@ -456,10 +456,12 @@ def _fetch_arrow_table(cursor: Any) -> Any:
 class GizmoSQLAdapter(PlatformAdapter):
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
+    reads_duckdb_path_patterns = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     physical_identifier_case = "lower"
     default_fetch_mode = FETCH_MODE_ARROW
     _supported_tuning_type_names = ()
+    _tuning_inventory_in_current_schema = True
 
     @property
     def platform_name(self) -> str:
@@ -718,6 +720,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                         f"Schema '{self.schema}' does not exist on the read-only GizmoSQL server. Set the schema "
                         "option to the schema that holds the preloaded benchmark tables (for example main)."
                     )
+                self._check_pending_load()
                 target = self._namespace_target()
                 self._run_statement(connection, f"CREATE SCHEMA IF NOT EXISTS {target}")
                 connection.commit()
@@ -800,12 +803,16 @@ class GizmoSQLAdapter(PlatformAdapter):
         self._decision_connection = connection
         try:
             self.handle_existing_database(**connection_config)
+        except Exception:
+            self._existing_db_decided = False
+            raise
         finally:
             self._decision_connection = None
 
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
         connection = self._decision_connection
         expected = self._expected_tables()
+        self._managed_load_retains_tables = False
         if connection is None or not expected:
             return False
         present = {
@@ -816,6 +823,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 "WHERE table_catalog = current_database() AND table_schema = current_schema()",
             )
         }
+        self._managed_load_retains_tables = not self.force_recreate and not present.isdisjoint(expected)
         counts = {
             name: int((self._first_row(connection, f"SELECT count(*) FROM {quote_identifier(name)}") or [0])[0])
             if name in present
@@ -927,6 +935,41 @@ class GizmoSQLAdapter(PlatformAdapter):
         if hasattr(connection, "commit"):
             connection.commit()
 
+    def _schema_statements(self, benchmark: Any) -> list[tuple[str, str | None]]:
+        schema = translate_schema_with_tpcds_fk_strip(self, benchmark, GIZMOSQL_DIALECT)
+        return [
+            (statement, match.group(1).strip('"') if (match := _CREATE_TABLE_PATTERN.match(statement)) else None)
+            for statement in split_sql_statements(schema, GIZMOSQL_DIALECT)
+        ]
+
+    def _replace_benchmark_tables(self, connection: Any, statements: list[tuple[str, str | None]]) -> None:
+        self.require_writable("replace the benchmark tables")
+        tables = [table for _, table in statements if table]
+        if not tables:
+            return
+        for table in tables:
+            connection.execute(f"DROP TABLE IF EXISTS {quote_identifier(table)}")
+        existing = {
+            name
+            for (name,) in self._all_rows(
+                connection,
+                "SELECT lower(table_name) FROM information_schema.tables "
+                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+            )
+        }
+        metadata = "benchbox_tuning_metadata"
+        if metadata in existing:
+            for sql in self._clear_tuning_records_statements(
+                metadata, existing, reset_tables={table.lower() for table in tables}
+            ):
+                connection.execute(sql)
+        self._commit(connection)
+
+    def _prepare_tuned_schema(self, benchmark: Any, connection: Any) -> float | None:
+        if self.force_recreate and not self.dry_run_mode:
+            self._replace_benchmark_tables(connection, self._schema_statements(benchmark))
+        return super()._prepare_tuned_schema(benchmark, connection)
+
     def create_schema(self, benchmark: Any, connection: Any) -> float:
         start_time = mono_time()
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
@@ -934,20 +977,19 @@ class GizmoSQLAdapter(PlatformAdapter):
             self.require_writable("create the benchmark schema")
         enable_primary_keys, enable_foreign_keys = self._get_constraint_configuration()
         self._log_constraint_configuration(enable_primary_keys, enable_foreign_keys)
-        schema_sql = translate_schema_with_tpcds_fk_strip(self, benchmark, GIZMOSQL_DIALECT)
+        statements = self._schema_statements(benchmark)
+        if self.force_recreate and not self.dry_run_mode and not getattr(self, "_pending_tuning_generation", None):
+            self._replace_benchmark_tables(connection, statements)
         created = 0
-        for statement in split_sql_statements(schema_sql, GIZMOSQL_DIALECT):
-            match = _CREATE_TABLE_PATTERN.match(statement)
-            table = match.group(1).strip('"') if match else None
+        for statement, table in statements:
             if self.dry_run_mode:
                 self.capture_sql(statement, "create_table", table)
                 continue
             try:
-                if table and self.force_recreate:
-                    connection.execute(f"DROP TABLE IF EXISTS {quote_identifier(table)}")
-                elif table:
+                if table and not self.force_recreate and not self._is_primitive_staging_table(benchmark, table):
                     statement = _CREATE_TABLE_PREFIX_PATTERN.sub(r"\1IF NOT EXISTS ", statement, count=1)
                 connection.execute(statement)
+                self._record_primitive_ddl(benchmark, connection, statement)
                 created += 1
             except GizmoSQLError:
                 raise

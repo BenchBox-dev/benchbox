@@ -5,7 +5,7 @@
 import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pyarrow as pa
 import pytest
@@ -135,9 +135,10 @@ class TestDataFusionAdapter:
                         mock_config.with_parquet_pruning.assert_called_once_with(True)
                         mock_config.with_repartition_joins.assert_called_once_with(True)
                         mock_config.with_batch_size.assert_called_once_with(16384)
-                        mock_config.set.assert_called_once_with(
-                            "datafusion.sql_parser.map_string_types_to_utf8view", "false"
-                        )
+                        assert mock_config.set.call_args_list == [
+                            call("datafusion.sql_parser.map_string_types_to_utf8view", "false"),
+                            call("datafusion.sql_parser.parse_float_as_decimal", "true"),
+                        ]
 
     def test_create_connection_honors_optimization_flags(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -418,20 +419,6 @@ class TestDataFusionAdapter:
 
             assert mock_read_csv.call_args.kwargs["parse_options"].delimiter == ","
 
-    def test_is_parquet_file(self):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with patch("benchbox.platforms.datafusion.SessionContext"):
-                adapter = DataFusionAdapter(working_dir=tmpdir)
-
-            assert adapter._is_parquet_file(Path("customer.parquet")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.zst")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.gz")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.lz4")) is True
-            assert adapter._is_parquet_file(Path("customer.parquet.snappy")) is True
-            assert adapter._is_parquet_file(Path("customer.csv")) is False
-            assert adapter._is_parquet_file(Path("customer.tbl")) is False
-            assert adapter._is_parquet_file(Path("customer.tbl.zst")) is False
-
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_parquet_input(self, mock_session_context):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -448,7 +435,9 @@ class TestDataFusionAdapter:
             row_count = adapter._load_table_parquet(mock_conn, "test_table", [parquet_file], Path(tmpdir))
 
             assert row_count == 3
-            mock_conn.register_parquet.assert_called_once_with("test_table", str(parquet_file))
+            mock_conn.register_parquet.assert_called_once_with(
+                "test_table", parquet_file.absolute().as_uri(), file_extension=""
+            )
 
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_multiple_parquet_files(self, mock_session_context):

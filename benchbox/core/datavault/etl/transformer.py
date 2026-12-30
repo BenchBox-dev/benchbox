@@ -8,14 +8,16 @@ from benchbox.core.datavault.etl.hash_functions import (
     generate_hashdiff_sql,
 )
 from benchbox.core.datavault.schema import LOADING_ORDER, TABLES_BY_NAME
+from benchbox.core.tpch.schema import TABLES as _TPCH_SCHEMA
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_contract import EVIDENCE_CLASS_FIELD, recorded_output_stamp
 from benchbox.utils.datagen_contract_registry import ENTRIES_FIELD
 from benchbox.utils.datagen_manifest import PARQUET_SOURCE_FIELDS, read_source_manifest, select_source_provenance
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list
 from benchbox.utils.file_format import detect_compression
 from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
-from benchbox.utils.organized_publication import owned_table_paths, remove_replaced_files
+from benchbox.utils.organized_publication import owned_table_paths, publishing_files, remove_replaced_files
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,8 @@ _SOURCE_PROVENANCE_KEYS = (
 
 
 _TRANSFORM_REVISION = 2
+
+TPCH_TABLES = {table.name.lower(): table for table in _TPCH_SCHEMA}
 
 
 def datavault_source_provenance(source: dict[str, Any]) -> dict[str, Any]:
@@ -210,37 +214,40 @@ class DataVaultETLTransformer(CompressionMixin):
         owned = owned_table_paths(output_dir, read_source_manifest(output_dir))
 
         conn = duckdb.connect(":memory:")
+        names = [f"{table}.{output_format.lower()}" for table in tables_to_generate]
 
         try:
             self._load_tpch_tables(conn, tpch_dir, tables=tables_to_generate)
 
             output_files = {}
-            for table_name in tables_to_generate:
-                if table_name not in TABLES_BY_NAME:
-                    logger.warning(f"Unknown table: {table_name}, skipping")
-                    continue
+            with publishing_files(output_dir, owned, names) as work:
+                for table_name in tables_to_generate:
+                    if table_name not in TABLES_BY_NAME:
+                        logger.warning(f"Unknown table: {table_name}, skipping")
+                        continue
 
-                output_path = self._generate_dv_table(
-                    conn,
-                    table_name,
-                    load_dts,
-                    output_dir=output_dir,
-                    output_format=output_format,
-                    parquet_codec=parquet_codec,
-                )
-                output_files[table_name] = output_path
-                count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
-                table_counts[table_name] = count
-                logger.debug(f"Generated {table_name}")
+                    output_path = self._generate_dv_table(
+                        conn,
+                        table_name,
+                        load_dts,
+                        output_dir=work,
+                        output_format=output_format,
+                        parquet_codec=parquet_codec,
+                    )
+                    output_files[table_name] = output_path
+                    count = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
+                    table_counts[table_name] = count
+                    logger.debug(f"Generated {table_name}")
 
-            if not parquet and self.should_use_compression():
-                logger.info(f"Compressing output files with {self.compression_type}")
-                compressed_files: dict[str, Path] = {}
-                for table_name, file_path in output_files.items():
-                    compressed_path = self.compress_existing_file(file_path, remove_original=True)
-                    compressed_files[table_name] = compressed_path
-                    logger.debug(f"Compressed {file_path.name} -> {compressed_path.name}")
-                output_files = compressed_files
+                if not parquet and self.should_use_compression():
+                    logger.info(f"Compressing output files with {self.compression_type}")
+                    compressed_files: dict[str, Path] = {}
+                    for table_name, file_path in output_files.items():
+                        compressed_path = self.compress_existing_file(file_path, remove_original=True)
+                        compressed_files[table_name] = compressed_path
+                        logger.debug(f"Compressed {file_path.name} -> {compressed_path.name}")
+                    output_files = compressed_files
+            output_files = {table: output_dir / path.name for table, path in output_files.items()}
 
             for table_name, file_path in output_files.items():
                 remove_replaced_files(output_dir, table_name, owned.get(table_name, ()), [file_path])
@@ -305,6 +312,13 @@ class DataVaultETLTransformer(CompressionMixin):
             f"{table_name}.parquet, {table_name}/"
         )
 
+    def _tpch_decimal_types(self, table_name: str) -> dict[str, str]:
+        return {
+            column.name: column.get_sql_type()
+            for column in TPCH_TABLES[table_name].columns
+            if column.name not in self.INTEGRAL_DECIMALS and column.get_sql_type().startswith("DECIMAL")
+        }
+
     def _load_tpch_tables(self, conn: Any, tpch_dir: Path, tables: Optional[list[str]] = None) -> None:
         from benchbox.utils.datagen_manifest import read_table_source_arrow, resolve_table_source
 
@@ -335,66 +349,46 @@ class DataVaultETLTransformer(CompressionMixin):
                     schema = pq.read_schema(paths[0])
                     names = schema.names
                     decimals = {field.name for field in schema if pa.types.is_decimal(field.type)}
-                    escaped_paths = [str(path).replace("'", "''") for path in paths]
-                    path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
-                    source = f"read_parquet({path_list}, hive_partitioning=false)"
+                    source = f"read_parquet({duckdb_path_list(paths)}, hive_partitioning=false)"
                 projections = []
                 for name in names:
                     quoted = '"' + name.replace('"', '""') + '"'
-                    if name not in decimals:
-                        projections.append(quoted)
-                    elif name in self.INTEGRAL_DECIMALS:
+                    if name in decimals and name in self.INTEGRAL_DECIMALS:
                         projections.append(
                             f"CASE WHEN {quoted} % 1 <> 0 THEN error('{name} holds a fractional value') "
                             f"ELSE CAST({quoted} AS BIGINT) END AS {quoted}"
                         )
                     else:
-                        projections.append(f"CAST({quoted} AS DOUBLE) AS {quoted}")
+                        projections.append(quoted)
                 quoted_table = '"' + table_name.replace('"', '""') + '"'
                 conn.execute(f"CREATE TABLE {quoted_table} AS SELECT {', '.join(projections)} FROM {source}")
             elif fmt in {"delta", "iceberg"}:
                 import pyarrow as pa
 
                 arrow_table = read_table_source_arrow(fmt, paths)
-                decimal_types = {
-                    f.name: pa.int64() if f.name in self.INTEGRAL_DECIMALS else pa.float64()
+                integral = [
+                    f.name
                     for f in arrow_table.schema
-                    if pa.types.is_decimal(f.type)
-                }
-                target_schema = pa.schema(
-                    [
-                        pa.field(f.name, decimal_types[f.name], nullable=f.nullable) if f.name in decimal_types else f
-                        for f in arrow_table.schema
-                    ]
-                )
-                has_decimal = any(pa.types.is_decimal(f.type) for f in arrow_table.schema)
-                reader = pa.RecordBatchReader.from_batches(
-                    target_schema,
-                    (
-                        pa.RecordBatch.from_arrays(
-                            [col.cast(field.type) for col, field in zip(batch.columns, target_schema, strict=True)],
-                            schema=target_schema,
-                        )
-                        if has_decimal
-                        else batch
-                        for batch in arrow_table.to_batches(max_chunksize=65_536)
-                    ),
-                )
+                    if f.name in self.INTEGRAL_DECIMALS and pa.types.is_decimal(f.type)
+                ]
+                if integral:
+                    for name in integral:
+                        index = arrow_table.schema.get_field_index(name)
+                        arrow_table = arrow_table.set_column(index, name, arrow_table.column(index).cast(pa.int64()))
                 view_name = f"_dv_src_{table_name}"
-                conn.register(view_name, reader)
+                conn.register(view_name, arrow_table)
                 conn.execute(f"CREATE TABLE {table_name} AS SELECT * FROM {view_name}")
                 conn.unregister(view_name)
             else:
-                escaped_paths = [str(path).replace("'", "''") for path in paths]
-                path_list = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
                 parallel = "false" if any(detect_compression(str(p)) for p in paths) else "true"
                 sql = f"""
                     CREATE TABLE {table_name} AS
                     SELECT * FROM read_csv(
-                        {path_list},
+                        {duckdb_csv_source(paths)},
                         delim='|',
                         header=false,
                         names={columns},
+                        types={self._tpch_decimal_types(table_name)},
                         parallel={parallel},
                         hive_partitioning=false
                     )

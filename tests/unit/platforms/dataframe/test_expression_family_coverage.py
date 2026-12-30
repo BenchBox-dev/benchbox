@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.query import DataFrameQuery
@@ -51,8 +52,20 @@ class CoverageExpressionAdapter(ExpressionFamilyAdapter[dict, dict, str]):
         has_header: bool = True,
         column_names: list[str] | None = None,
         null_marker: str | None = None,
+        string_columns: list[str] | None = None,
+        temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> dict:
-        return {"kind": "csv", "path": str(path), "delimiter": delimiter, "header": has_header, "cols": column_names}
+        return {
+            "kind": "csv",
+            "path": str(path),
+            "delimiter": delimiter,
+            "header": has_header,
+            "cols": column_names,
+            "strings": string_columns,
+            "temporal": temporal_columns,
+            "decimals": decimal_columns,
+        }
 
     def read_parquet(self, path: Path) -> dict:
         return {"kind": "parquet", "path": str(path)}
@@ -98,6 +111,11 @@ class CoverageExpressionAdapter(ExpressionFamilyAdapter[dict, dict, str]):
 
     def rename_columns(self, df, mapping):
         return {"df": df, "mapping": mapping}
+
+
+class ConcatenatingAdapter(CoverageExpressionAdapter):
+    def _concat_dataframes(self, dfs: list[dict]) -> dict:
+        return {"parts": dfs}
 
 
 class TestExpressionFamilyCoverage:
@@ -218,11 +236,11 @@ class TestExpressionFamilyCoverage:
         assert profile.query_id == "Q2"
 
     def test_concat_and_coalesce_polars_path(self):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         ctx = adapter.create_context()
 
         out = ctx.concat([{"rows": 1}, {"rows": 2}])
-        assert out.native["rows"] == 1
+        assert out.native["parts"] == [{"rows": 1}, {"rows": 2}]
 
         expr = ctx.coalesce(ctx.col("a"), "b", 1)
         assert isinstance(expr, UnifiedExpr)
@@ -287,12 +305,6 @@ class TestContextStandaloneAggFunctions:
         adapter = CoverageExpressionAdapter()
         ctx = adapter.create_context()
         expr = ctx.sum("amount")
-        assert isinstance(expr, UnifiedExpr)
-
-    def test_mean(self):
-        adapter = CoverageExpressionAdapter()
-        ctx = adapter.create_context()
-        expr = ctx.mean("amount")
         assert isinstance(expr, UnifiedExpr)
 
     def test_std(self):
@@ -377,31 +389,24 @@ class TestAdapterHelperMethods:
         result = adapter._concat_dataframes([df])
         assert result is df
 
-    def test_concat_dataframes_multiple_warns_returns_first(self):
-        adapter = CoverageExpressionAdapter()
-        df1 = {"rows": 5}
-        df2 = {"rows": 10}
-        result = adapter._concat_dataframes([df1, df2])
-        assert result is df1
-
     def test_load_parquet_files_multi(self, tmp_path):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         f1 = tmp_path / "a.parquet"
         f2 = tmp_path / "b.parquet"
         f1.touch()
         f2.touch()
         result = adapter._load_parquet_files([f1, f2])
 
-        assert result is not None
+        assert [Path(part["path"]) for part in result["parts"]] == [f1, f2]
 
     def test_load_csv_files_multi(self, tmp_path):
-        adapter = CoverageExpressionAdapter()
+        adapter = ConcatenatingAdapter()
         f1 = tmp_path / "a.tbl"
         f2 = tmp_path / "b.tbl"
         f1.write_text("1|2|\n")
         f2.write_text("3|4|\n")
         result = adapter._load_csv_files([f1, f2], delimiter="|", has_header=False, column_names=None)
-        assert result is not None
+        assert [Path(part["path"]) for part in result["parts"]] == [f1, f2]
 
     def test_execute_query_with_collect_branch(self):
 

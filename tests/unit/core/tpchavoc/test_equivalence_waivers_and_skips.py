@@ -8,9 +8,13 @@ from benchbox.core.tpchavoc.benchmark import TPCHavocBenchmark
 from benchbox.core.tpchavoc.equivalence import (
     DATAFUSION_KNOWN_DIVERGENCES,
     _report,
+    clickhouse_expected_divergences,
+    datafusion_expected_divergences,
+    find_clickhouse_divergences,
     find_datafusion_divergences,
     find_postgres_divergences,
 )
+from benchbox.sql_compat.rules.execution_filter import clickhouse_tpchavoc, datafusion_tpchavoc
 from benchbox.tpch import TPCH
 
 pytestmark = [
@@ -99,6 +103,56 @@ def test_datafusion_waiver_accepts_average_scale_differences(benchmarks, variant
 )
 def test_datafusion_waiver_rejects_other_differences(benchmarks, variant_id, variant_rows):
     assert _datafusion_gate(benchmarks, variant_id, variant_rows) == 1
+
+
+_SKIP_ENGINES = [
+    pytest.param(
+        datafusion_tpchavoc,
+        "DATAFUSION_TPCHAVOC_SKIPS",
+        find_datafusion_divergences,
+        datafusion_expected_divergences,
+        id="datafusion",
+    ),
+    pytest.param(
+        clickhouse_tpchavoc,
+        "CLICKHOUSE_TPCHAVOC_SKIPS",
+        find_clickhouse_divergences,
+        clickhouse_expected_divergences,
+        id="clickhouse",
+    ),
+]
+
+
+@pytest.mark.parametrize(("module", "skips_name", "find", "expected"), _SKIP_ENGINES)
+@pytest.mark.parametrize(
+    ("canonical_rows", "variant_rows", "exit_code", "stale"),
+    [
+        pytest.param([("a", "b", 1)], [("a", "b", 1)], 1, True, id="skipped-variant-now-matches"),
+        pytest.param([("a", "b", 1)], [("a", "b", 2)], 0, False, id="skipped-variant-wrong-rows"),
+        pytest.param([("a", "b", 1)], RuntimeError("unsupported"), 0, False, id="skipped-variant-errors"),
+        pytest.param(RuntimeError("no canonical"), [("a", "b", 1)], 1, False, id="skipped-variant-not-run"),
+    ],
+)
+def test_stale_skip_fails_gate_only_when_the_variant_matches(
+    benchmarks,
+    monkeypatch,
+    capsys,
+    module,
+    skips_name,
+    find,
+    expected,
+    canonical_rows,
+    variant_rows,
+    exit_code,
+    stale,
+):
+    monkeypatch.setattr(module, skips_name, {"3_v2": "unsupported"})
+    connection = _ScriptedConnection([("a", "b", 1)], {0: canonical_rows, 2: variant_rows})
+    divergences = find(connection, *benchmarks, query_ids=[3])
+    known = {key: reason for key, reason in expected().items() if key.startswith("3_")}
+
+    assert _report(divergences, total=10, known=known, engine_label="engine", baseline_name="skips") == exit_code
+    assert ("remove the stale entry in skips: ['3_v2']" in capsys.readouterr().out) is stale
 
 
 def test_ordinary_postgres_runs_every_variant_skipped_on_postgres_extensions(benchmarks):

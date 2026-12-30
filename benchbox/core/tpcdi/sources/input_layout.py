@@ -21,11 +21,18 @@ from benchbox.core.data_organization.config import DataOrganizationConfig, SortC
 from benchbox.core.data_organization.validation import resolve_data_organization
 from benchbox.core.tpcdi.dataframe.common import arrow_type
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_INGEST_STEPS
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, IngestSpec, parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import (
+    FINWIRE_PATTERN,
+    HISTORICAL_PART_TABLES,
+    IngestSpec,
+    historical_text_paths,
+    parse_ingest_spec,
+    resolve_paths,
+)
 from benchbox.core.tpcdi.etl.staging import INGEST_STEPS, IngestStep
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
-SORTABLE = ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "WatchHistory", "DailyMarket")
+SORTABLE = HISTORICAL_PART_TABLES
 CUSTOMER_MGMT = "CustomerMgmt.xml"
 OFFERED = (
     "TPC-DI input layouts offer sort=TABLE.COLUMN, cluster=TABLE.COLUMN (two or more columns, Z-order) "
@@ -55,6 +62,10 @@ class LayoutRequest:
     @property
     def converts(self) -> bool:
         return self.file_format != "text" or self.codec != "none"
+
+    @property
+    def native_parts(self) -> int:
+        return self.parts if not (self.sort or self.cluster or self.converts) else 1
 
     def __str__(self) -> str:
         items = [
@@ -185,6 +196,7 @@ def prepare(staging: Path, parent: Path, request: LayoutRequest) -> InputLayout:
 
 
 def _copy(staging: Path, target: Path, request: LayoutRequest) -> None:
+    native_parts = request.native_parts > 1
     for batch in (1, 2, 3):
         source_dir, target_dir = staging / f"Batch{batch}", target / f"Batch{batch}"
         target_dir.mkdir(parents=True)
@@ -192,7 +204,11 @@ def _copy(staging: Path, target: Path, request: LayoutRequest) -> None:
             source, name = source_dir / step.source, Path(step.source).stem
             parts = request.parts if batch == 1 else 1
             sort, cluster = request.sort.get(name, []), request.cluster.get(name, [])
-            if step.source == FINWIRE_PATTERN and parts > 1:
+            members = historical_text_paths(source) if batch == 1 and native_parts and name in SORTABLE else []
+            if members and members != [source]:
+                for member in members:
+                    _link(member, target_dir / member.name)
+            elif step.source == FINWIRE_PATTERN and parts > 1:
                 tables = [_lines(Path(path)) for path in resolve_paths(str(source))]
                 _write_text(pa.concat_tables(tables), target_dir, "FINWIRE", "", parts, "none")
             elif step.source == CUSTOMER_MGMT and parts > 1:

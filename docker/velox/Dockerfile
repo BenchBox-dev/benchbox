@@ -1,6 +1,6 @@
 FROM apache/spark:4.0.2-scala2.13-java17-python3-ubuntu@sha256:87e5d6062e955a045b68376bbf97487d5057ecd8f4f896fb0590339981645de3
 
-ARG GLUTEN_VERSION=1.6.0
+ARG GLUTEN_VERSION=1.8.0
 ARG SPARK_CONNECT_VERSION=4.0.2
 ARG SPARK_CONNECT_SHA1=1a1a440ef06d278e050fd1129c769307734ce9db
 ARG TARGETARCH
@@ -37,9 +37,15 @@ RUN set -eux; \
     curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -O "${MIRROR}/${RELEASE_TARBALL}"; \
     curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -O "${MIRROR}/${RELEASE_TARBALL}.sha512"; \
     sha512sum -c "${RELEASE_TARBALL}.sha512"; \
-    tar -xOf "${RELEASE_TARBALL}" "${JAR_NAME}" > /opt/gluten.jar; \
+    JAR_MEMBER="$(tar -tf "${RELEASE_TARBALL}" | grep -E "(^|/)${JAR_NAME}\$")"; \
+    tar -xOf "${RELEASE_TARBALL}" "${JAR_MEMBER}" > /opt/gluten.jar; \
     rm -f "${RELEASE_TARBALL}" "${RELEASE_TARBALL}.sha512"; \
     echo "Extracted: ${JAR_NAME} -> /opt/gluten.jar"
+
+COPY docker/velox/fetch-delta.sh /tmp/fetch-delta.sh
+RUN set -eux; \
+    sh /tmp/fetch-delta.sh /opt/spark/jars; \
+    rm -f /tmp/fetch-delta.sh
 
 COPY docker/velox/ZstdJniCodec.java /tmp/ZstdJniCodec.java
 RUN set -eux; \
@@ -56,7 +62,9 @@ RUN set -eux; \
     rm -rf /tmp/codec_build /tmp/ZstdJniCodec.java; \
     echo "Built: /opt/spark/jars/benchbox-zstd-codec.jar"
 
-COPY --chown=spark:spark . /opt/benchbox
+COPY --chown=spark:spark pyproject.toml MANIFEST.in README.md LICENSE /opt/benchbox/
+COPY --chown=spark:spark benchbox /opt/benchbox/benchbox
+ENV GLUTEN_VERSION="${GLUTEN_VERSION}"
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"

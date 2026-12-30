@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -23,6 +24,12 @@ def _mock_databricks_deps():
         patch("benchbox.platforms.databricks.check_platform_dependencies", return_value=(True, [])),
     ):
         yield
+
+
+def _inject_workspace(adapter, workspace):
+    errors = pytest.importorskip("databricks.sdk.errors")
+    workspace.files.delete.side_effect = errors.NotFound("no manifest yet")
+    return patch.object(adapter, "_get_workspace_client", return_value=workspace)
 
 
 def _make_adapter(**kwargs):
@@ -1434,15 +1441,11 @@ class TestUploadManifestToUcVolume:
         adapter = _make_adapter()
 
         manifest_data = {"tables": {"orders": [{"path": "orders.parquet", "rows": 100}]}}
-        manifest_path = tmp_path / "_datagen_manifest.json"
-        import json
-
-        manifest_path.write_text(json.dumps(manifest_data))
 
         mock_workspace = MagicMock()
 
         adapter._upload_manifest_to_uc_volume(
-            manifest_path,
+            manifest_data,
             "dbfs:/Volumes/cat/sch/vol",
             mock_workspace,
         )
@@ -1456,14 +1459,11 @@ class TestUploadManifestToUcVolume:
     def test_raises_on_upload_failure(self, tmp_path):
         adapter = _make_adapter()
 
-        manifest_path = tmp_path / "_datagen_manifest.json"
-        manifest_path.write_bytes(b'{"tables":{}}')
-
         mock_workspace = MagicMock()
         mock_workspace.files.upload.side_effect = RuntimeError("upload failed")
 
         with pytest.raises(RuntimeError, match="Manifest upload failed"):
-            adapter._upload_manifest_to_uc_volume(manifest_path, "dbfs:/Volumes/cat/sch/vol", mock_workspace)
+            adapter._upload_manifest_to_uc_volume({"tables": {}}, "dbfs:/Volumes/cat/sch/vol", mock_workspace)
 
 
 class TestUploadSingleFile:
@@ -1609,14 +1609,6 @@ class TestGetExistingTables:
         assert "orders" in result
         assert "lineitem" in result
         assert "tmp_view" not in result
-
-    def test_returns_empty_list_on_exception(self):
-        adapter = _make_adapter()
-        mock_conn = MagicMock()
-        mock_conn.cursor.side_effect = RuntimeError("fail")
-
-        result = adapter._get_existing_tables(mock_conn)
-        assert result == []
 
 
 class TestGetPlatformMetadata:
@@ -1996,6 +1988,14 @@ class TestGetRemoteFileUrisFromManifest:
             "dbfs:/Volumes/cat/sch/vol/orders/region=ASIA/part-00000.parquet",
             "dbfs:/Volumes/cat/sch/vol/orders/region=EUROPE/part-00000.parquet",
         ]
+
+    def test_version_2_entries_are_read_from_their_format(self):
+        adapter = _make_adapter()
+        manifest = {"tables": {"orders": {"formats": {"parquet": [{"path": "orders.parquet"}]}}}}
+
+        result = adapter._get_remote_file_uris_from_manifest("dbfs:/Volumes/cat/sch/vol", manifest)
+
+        assert result == {"orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"}
 
 
 class TestSupportsTuningType:
@@ -2379,10 +2379,8 @@ class TestUploadToUcVolumeMainBody:
         data_files = {"orders": data_file}
 
         mock_workspace = MagicMock()
-        mock_sdk = MagicMock()
-        mock_sdk.WorkspaceClient.return_value = mock_workspace
 
-        with patch.dict("sys.modules", {"databricks.sdk": mock_sdk}):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     with patch.object(
@@ -2409,7 +2407,8 @@ class TestUploadToUcVolumeMainBody:
             data_files[name] = tmp_path / f"{name}.parquet"
             data_files[name].write_bytes(b"PAR1")
         manifest = tmp_path / "manifest.json"
-        manifest.write_text("{}", encoding="utf-8")
+        tables = {name: [{"path": path.name}] for name, path in data_files.items()}
+        manifest.write_text(json.dumps({"tables": tables}), encoding="utf-8")
 
         def upload(table_name, *_args, **_kwargs):
             if interrupted and steps:
@@ -2418,7 +2417,7 @@ class TestUploadToUcVolumeMainBody:
             return f"dbfs:/Volumes/cat/sch/vol/{table_name}.parquet"
 
         with (
-            patch.dict("sys.modules", {"databricks.sdk": MagicMock()}),
+            _inject_workspace(adapter, MagicMock()),
             patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None),
             patch.object(adapter, "_resolve_uc_manifest_path", return_value=manifest),
             patch.object(adapter, "_upload_table_to_uc", side_effect=upload),
@@ -2435,10 +2434,8 @@ class TestUploadToUcVolumeMainBody:
         data_files = {"orders": tmp_path / "orders_missing.parquet"}
 
         mock_workspace = MagicMock()
-        mock_sdk = MagicMock()
-        mock_sdk.WorkspaceClient.return_value = mock_workspace
 
-        with patch.dict("sys.modules", {"databricks.sdk": mock_sdk}):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     result = adapter._upload_to_uc_volume(
@@ -2456,10 +2453,8 @@ class TestUploadToUcVolumeMainBody:
         reuse_map = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"}
 
         mock_workspace = MagicMock()
-        mock_sdk = MagicMock()
-        mock_sdk.WorkspaceClient.return_value = mock_workspace
 
-        with patch.dict("sys.modules", {"databricks.sdk": mock_sdk}):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=reuse_map):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     result = adapter._upload_to_uc_volume(
@@ -2484,8 +2479,6 @@ class TestUploadToUcVolumeMainBody:
         europe_part.write_bytes(b"europe")
 
         mock_workspace = MagicMock()
-        mock_sdk = MagicMock()
-        mock_sdk.WorkspaceClient.return_value = mock_workspace
 
         uploaded_targets: list[str] = []
 
@@ -2493,7 +2486,7 @@ class TestUploadToUcVolumeMainBody:
             uploaded_targets.append(remote_path)
             return f"dbfs:{volume_path}/{remote_path}"
 
-        with patch.dict("sys.modules", {"databricks.sdk": mock_sdk}):
+        with _inject_workspace(adapter, mock_workspace):
             with patch.object(adapter, "_try_reuse_uc_volume_data", return_value=None):
                 with patch.object(adapter, "_resolve_uc_manifest_path", return_value=tmp_path / "no_manifest.json"):
                     with patch.object(adapter, "_upload_single_file", side_effect=_upload_single_file):
@@ -2518,11 +2511,12 @@ class TestMaybeUploadToUcVolume:
     def test_uploads_when_data_is_local_and_uc_volume_path(self, tmp_path):
         adapter = _make_adapter()
 
-        data_files = {"orders": tmp_path / "orders.parquet"}
+        data_files = {"orders": tmp_path / "orders.tbl"}
+        data_files["orders"].write_text("1|\n")
         stage_root = "dbfs:/Volumes/cat/sch/vol"
 
         mock_conn = MagicMock()
-        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.parquet"}
+        uploaded = {"orders": "dbfs:/Volumes/cat/sch/vol/orders.tbl"}
 
         with patch.object(adapter, "_ensure_uc_volume_exists"):
             with patch.object(adapter, "_upload_to_uc_volume", return_value=uploaded):

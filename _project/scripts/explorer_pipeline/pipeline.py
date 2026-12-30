@@ -20,7 +20,6 @@ from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
-    EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
@@ -48,7 +47,6 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
-from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
@@ -56,8 +54,14 @@ from benchbox.core.results.anonymization import (
     find_public_path_leaks,
 )
 from benchbox.core.results.canonical_json import canonical_json_bytes
+from benchbox.core.results.execution_variant import money_cohort
 from benchbox.core.results.provenance import SOURCE_TO_TRUST_LABEL
-from benchbox.validation.bundle import COMPANION_SUFFIXES, discover_bundles
+from benchbox.validation.bundle import (
+    COMPANION_SUFFIXES,
+    discover_bundles,
+    unanonymized_plans_findings,
+    verify_source_hashes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -218,26 +222,51 @@ def _is_vendor_subtree(bundle_path: Path, bundles_dir: Path) -> bool:
     return len(rel.parts) >= 2 and rel.parts[0] == VENDOR_SUBTREE_COMPONENT
 
 
-def _find_submission_manifest(bundle_path: Path) -> Path | None:
-    per_bundle = bundle_path.parent / f"{bundle_path.stem}{SUBMISSION_MANIFEST_SUFFIX}"
-    if per_bundle.is_file():
-        return per_bundle
-    legacy = bundle_path.parent / SUBMISSION_MANIFEST_FILENAME
-    if legacy.is_file():
-        return legacy
-    return None
-
-
-def _manifest_trust_label(bundle_path: Path, default: str) -> str:
-    manifest_path = _find_submission_manifest(bundle_path)
-    if manifest_path is None:
-        return default
+def _load_submission_manifest(bundle_path: Path) -> dict[str, Any] | None:
+    path = bundle_path.parent / f"{bundle_path.stem}{SUBMISSION_MANIFEST_SUFFIX}"
+    if not path.exists() and not path.is_symlink():
+        path = bundle_path.parent / SUBMISSION_MANIFEST_FILENAME
+    if path.is_symlink():
+        raise PrivacyRejectionError("submission manifest cannot be a symlink")
+    if not path.is_file():
+        return None
     try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = json.loads(path.read_bytes())
     except (OSError, ValueError):
-        return COMMUNITY_TRUST_LABEL
+        return {}
     if not isinstance(manifest, dict):
-        return COMMUNITY_TRUST_LABEL
+        return {}
+    if path.name == SUBMISSION_MANIFEST_FILENAME and manifest.get("bundle_file", bundle_path.name) != bundle_path.name:
+        return {}
+    return manifest
+
+
+def _verify_declared_sources(bundle_path: Path, raw: bytes, manifest: dict[str, Any] | None) -> None:
+    if not manifest or ("bundle_hash" not in manifest and "companion_hashes" not in manifest):
+        return
+    if manifest.get("bundle_file") != bundle_path.name:
+        raise PrivacyRejectionError("source manifest does not cover this bundle")
+    recorded = manifest.get("companion_hashes")
+    hashes = {}
+    if isinstance(recorded, dict) and recorded:
+        for suffix in COMPANION_SUFFIXES:
+            companion = bundle_path.with_suffix(suffix)
+            if companion.name not in recorded:
+                continue
+            if companion.is_symlink() or not companion.is_file():
+                raise PrivacyRejectionError("missing or non-regular file declared by submission manifest")
+            with companion.open("rb") as source:
+                hashes[companion.name] = hashlib.file_digest(source, "sha256").hexdigest()
+    primary = hashlib.sha256(raw).hexdigest() if "bundle_hash" in manifest else None
+    try:
+        verify_source_hashes(manifest, primary, hashes)
+    except ValueError as exc:
+        raise PrivacyRejectionError(f"{bundle_path.name}: {exc}") from exc
+
+
+def _manifest_trust_label(manifest: dict[str, Any] | None, default: str) -> str:
+    if manifest is None:
+        return default
     source = manifest.get("result_source")
     if isinstance(source, str) and source in SOURCE_TO_TRUST_LABEL:
         return SOURCE_TO_TRUST_LABEL[source]
@@ -248,15 +277,8 @@ PRODUCERS = ("ci", "manual")
 PRODUCER_NOT_RECORDED = "not_recorded"
 
 
-def _producer(bundle_path: Path) -> str:
-    manifest_path = _find_submission_manifest(bundle_path)
-    if manifest_path is None:
-        return PRODUCER_NOT_RECORDED
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return PRODUCER_NOT_RECORDED
-    recorded = manifest.get("producer") if isinstance(manifest, dict) else None
+def _producer(manifest: dict[str, Any] | None) -> str:
+    recorded = manifest.get("producer") if manifest else None
     token = recorded.strip().lower() if isinstance(recorded, str) else ""
     return token if token in PRODUCERS else PRODUCER_NOT_RECORDED
 
@@ -342,10 +364,12 @@ def _public_bundle_data_checked(
         raise PrivacyRejectionError(
             f"{bundle_path}: public bundle privacy check failed for fields: " + ", ".join(sorted(set(public_leaks)))
         )
+    if unanonymized_plans_findings(public_bundle, primary=public_bundle):
+        raise PrivacyRejectionError(f"{bundle_path}: public bundle plan diagnostic check failed")
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
 _SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
@@ -391,16 +415,8 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         entry.stream_count if in_lane else detail.stream_count,
         entry.power_sequence,
         entry.workload_revision,
-        entry.table_mode,
+        money_cohort(entry.money_arithmetic),
     )
-
-
-def _missing_read_model_feature(entry: ManifestEntry, detail: DetailResult, read_model_version: int) -> str | None:
-    if read_model_version < EXPLORER_QPH_READ_MODEL_VERSION and canonical_phase(detail.test_type) == "combined":
-        return "composite columns"
-    if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION and entry.table_mode != NATIVE_TABLE_MODE:
-        return "separate ranking for external tables"
-    return None
 
 
 def _build_benchmark_summaries(
@@ -409,9 +425,10 @@ def _build_benchmark_summaries(
 ) -> list[tuple[_SummaryKey, BenchmarkSummary]]:
     summaries = []
     for key, pairs in sorted(
-        accum.items(), key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "", item[0][6])
+        accum.items(),
+        key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "", item[0][6] or ""),
     ):
-        benchmark, scale_factor, phase, stream_count, *_ = key
+        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision, _money = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -529,7 +546,7 @@ def _cohort_label(
     stream_count: int | None,
     power_sequence: str | None,
     workload_revision: str | None = None,
-    table_mode: str = NATIVE_TABLE_MODE,
+    money_arithmetic: str | None = None,
 ) -> str:
     label = f"{_humanize_benchmark(benchmark)} SF{sf}"
     if phase != "power":
@@ -540,7 +557,7 @@ def _cohort_label(
     if power_sequence is not None:
         label = f"{label} ({power_sequence.replace('-', ' ')})"
     label = label if workload_revision is None else f"{label} ({workload_revision})"
-    return label if table_mode == NATIVE_TABLE_MODE else f"{label} ({table_mode} tables)"
+    return label if money_arithmetic is None else f"{label} ({money_arithmetic} money)"
 
 
 def _cohort_href(
@@ -550,13 +567,13 @@ def _cohort_href(
     stream_count: int | None,
     power_sequence: str | None,
     workload_revision: str | None = None,
-    table_mode: str = NATIVE_TABLE_MODE,
+    money_arithmetic: str | None = None,
 ) -> str:
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
     href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
     href = href if workload_revision is None else f"{href}&workload={quote(workload_revision, safe='')}"
-    return href if table_mode == NATIVE_TABLE_MODE else f"{href}&tables={table_mode}"
+    return href if money_arithmetic is None else f"{href}&money={money_arithmetic}"
 
 
 def _rank_platforms_in_cohort(
@@ -601,7 +618,6 @@ def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict
                 "variant_id": pdata.get("variant_id") or pdata["platform_id"],
                 "variant_label": pdata.get("variant_label") or pdata["platform"],
                 "platform": pdata["platform"],
-                "table_mode": pdata["table_mode"],
                 "ranks": ranks,
                 "avg_rank": avg_rank,
                 "n_cohorts": len(ranks),
@@ -652,14 +668,14 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, table_mode = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
         sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
         workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
-        table_suffix = "" if table_mode == NATIVE_TABLE_MODE else f"-{table_mode}"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}{table_suffix}"
-        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, table_mode)
+        money_suffix = "" if money is None else f"-{money}-money"
+        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}{money_suffix}"
+        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, money)
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
@@ -674,7 +690,6 @@ def _build_meta_leaderboard(
                     "variant_id": identity.variant_id,
                     "variant_label": identity.variant_label,
                     "platform": identity.platform,
-                    "table_mode": table_mode,
                     "ranks": {},
                 },
             )["ranks"][cohort_key] = standing
@@ -688,9 +703,8 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
-                "table_mode": table_mode,
                 "href": _cohort_href(
-                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, table_mode
+                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money
                 ),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": primary_metric,
@@ -712,6 +726,26 @@ class BuildStats:
     skipped: int
     cohorts: int
     output_dir: Path
+
+
+def _publish_companions(
+    bundle_path: Path, destination: Path, result_id: str, anonymizer: AnonymizationManager, primary: dict[str, Any]
+) -> bool:
+    plans_published = False
+    for suffix in PUBLISHED_COMPANION_SUFFIXES:
+        try:
+            public = _public_companion_bytes(bundle_path, suffix, anonymizer, primary)
+        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
+            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
+        if public is None:
+            continue
+        companion = (destination / f"{result_id}{suffix}").resolve()
+        if not companion.is_relative_to(destination.resolve()):
+            raise PrivacyRejectionError(f"published companion path escapes bundles directory: {companion.name}")
+        companion.write_bytes(public)
+        if suffix == ".plans.json":
+            plans_published = True
+    return plans_published
 
 
 class ExplorerPipeline:
@@ -759,6 +793,8 @@ class ExplorerPipeline:
             for bundle_path in bundle_files:
                 try:
                     bundle_data, bundle_raw = self._transformer.load_bundle_full(bundle_path)
+                    manifest = _load_submission_manifest(bundle_path)
+                    _verify_declared_sources(bundle_path, bundle_raw, manifest)
 
                     effective_trust = trust_label
                     effective_visibility = visibility
@@ -769,7 +805,7 @@ class ExplorerPipeline:
                             "Vendor subtree bundle %s - using trust_label=%r", bundle_path.name, effective_trust
                         )
                     else:
-                        effective_trust = _manifest_trust_label(bundle_path, trust_label)
+                        effective_trust = _manifest_trust_label(manifest, trust_label)
                         if effective_trust != trust_label:
                             logger.debug(
                                 "Recorded provenance for %s - using trust_label=%r",
@@ -793,7 +829,7 @@ class ExplorerPipeline:
                         data=public_bundle,
                     )
                     entry = entry.model_copy(
-                        update={"applied_receipt": public_receipt, "producer": _producer(bundle_path)}
+                        update={"applied_receipt": public_receipt, "producer": _producer(manifest)}
                     )
                     public_override = _public_override_display(bundle_path)
                     entry = entry.model_copy(update=_override_fields(public_override))
@@ -809,14 +845,15 @@ class ExplorerPipeline:
                     detail = detail.model_copy(update={"applied_receipt": public_receipt})
                     detail = detail.model_copy(update=_override_fields(public_override))
 
-                    missing_feature = _missing_read_model_feature(entry, detail, read_model_version)
-                    if missing_feature is not None:
+                    if (
+                        read_model_version < EXPLORER_QPH_READ_MODEL_VERSION
+                        and canonical_phase(detail.test_type) == "combined"
+                    ):
                         skipped_bundles += 1
                         logger.info(
-                            "Skipping bundle %s: read model %d has no %s",
+                            "Skipping combined bundle %s: read model %d has no composite columns",
                             bundle_path,
                             read_model_version,
-                            missing_feature,
                         )
                         continue
 
@@ -836,23 +873,9 @@ class ExplorerPipeline:
 
                     dest_bundle.write_bytes(public_raw)
 
-                    detail.plans_published = False
-                    for suffix in PUBLISHED_COMPANION_SUFFIXES:
-                        try:
-                            public_companion = _public_companion_bytes(bundle_path, suffix, public_anonymizer)
-                        except (CompanionPrivacyError, UnpseudonymizedPublicValueError) as exc:
-                            raise PrivacyRejectionError(f"{bundle_path} ({suffix} companion): {exc}") from exc
-                        if public_companion is None:
-                            continue
-
-                        companion_dest = (out_bundles_dir / f"{result_id}{suffix}").resolve()
-                        if not companion_dest.is_relative_to(out_bundles_dir.resolve()):
-                            raise PrivacyRejectionError(
-                                f"published companion path escapes bundles directory: {companion_dest.name}"
-                            )
-                        companion_dest.write_bytes(public_companion)
-                        if suffix == ".plans.json":
-                            detail.plans_published = True
+                    detail.plans_published = _publish_companions(
+                        bundle_path, out_bundles_dir, result_id, public_anonymizer, public_bundle
+                    )
 
                     manifest_entries.append(entry)
 

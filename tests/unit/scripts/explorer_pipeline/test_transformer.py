@@ -459,6 +459,16 @@ class TestExtendedManifestFields:
 
         assert entry.platform_version == "1.2.0"
 
+    def test_redacted_platform_version_is_unavailable(self, tmp_path: Path) -> None:
+        data = copy.deepcopy(MINIMAL_BUNDLE)
+        data["platform"]["version"] = "[REDACTED]"
+        bundle = tmp_path / "redacted_version.json"
+        bundle.write_text(json.dumps(data), encoding="utf-8")
+
+        entry = BundleTransformer().to_manifest_entry(bundle)
+
+        assert entry.platform_version is None
+
     def test_execution_mode_none_when_absent(self, bundle_file: Path) -> None:
         transformer = BundleTransformer()
         entry = transformer.to_manifest_entry(bundle_file)

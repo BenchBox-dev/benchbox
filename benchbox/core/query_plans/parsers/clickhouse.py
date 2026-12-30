@@ -70,10 +70,14 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*|.*\bWITH FILL\b.*)"
     )
     _LITERAL_TYPE = re.compile(
-        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?|'(?:[^'\\]|\\.)*')"
-        r"_(?:U?Int\d+|Float\d+|String|Decimal\d*|Nullable\((?:[^()]|\([^()]*\))*\))"
+        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d*)?(?:e[+-]?\d+)?|'(?:[^'\\]|\\.)*')"
+        r"_[A-Z]\w*(?:\((?:[^()]|\([^()]*\))*\))?"
     )
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")
+    _COMPUTED_ACTION = re.compile(r"^(?:COLUMN|FUNCTION|ALIAS|ARRAY JOIN)\b")
+    _UNNAMED_CONSTANT = re.compile(r"^COLUMN (?:-?\d|'|_CAST\()")
+    _ACTION_SLOT = re.compile(r" ::? \d+(?=[,)\s]|$)")
+    _ACTION_TYPE = re.compile(r"Const\(.*?\) -> | [A-Z]\w*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?$")
 
     def __init__(self):
         super().__init__("clickhouse")
@@ -86,7 +90,9 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_under_first_root(parsed_nodes, "indent", self._convert_to_logical_operator)
+        if any(node["fields"].get("Actions") for node in parsed_nodes):
+            root.properties["clickhouse_actions_present"] = True
         return QueryPlanDAG(
             query_id=query_id,
             platform=self.platform_name,
@@ -117,6 +123,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     continue
                 aggregates_indent = None
             if self._ACTION_LINE.match(content):
+                if parsed:
+                    parsed[-1]["actions"].append(content)
                 continue
             detail = self._DETAIL_LINE.match(content)
             if detail and parsed:
@@ -129,6 +137,8 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                 elif key:
                     value = detail.group("value") or detail.group("count") or ""
                     parsed[-1]["fields"].setdefault(key, value.strip())
+                    if key == "Actions":
+                        parsed[-1]["actions"].append(value.strip())
                 continue
 
             paren = re.match(r"^\((?P<inner>[A-Za-z][\w]*)\)$", content)
@@ -144,32 +154,17 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
                     name = head.group(0) if head else content.split()[0]
                     details = content[len(name) :].strip()
             parsed.append(
-                {"indent": indent, "name": name, "details": details, "fields": {}, "aggregates": [], "functions": []}
+                {
+                    "indent": indent,
+                    "name": name,
+                    "details": details,
+                    "fields": {},
+                    "actions": [],
+                    "aggregates": [],
+                    "functions": [],
+                }
             )
         return parsed
-
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        stack: list[tuple[int, LogicalOperator]] = []
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-            if not stack:
-                if root is None:
-                    root = logical_op
-                else:
-                    root.children.append(logical_op)
-                    stack.append((node["indent"], logical_op))
-                    continue
-            else:
-                stack[-1][1].children.append(logical_op)
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-        return root
 
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         name = node["name"]
@@ -208,6 +203,16 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         ]
         if filters:
             kwargs["filter_expressions"] = filters
+        if logical_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.FILTER):
+            computed = [
+                cls._RUNTIME_FILTER_ID.sub(
+                    "_runtime_filter", cls._ACTION_TYPE.sub("", cls._ACTION_SLOT.sub("", action))
+                )
+                for action in node["actions"]
+                if cls._COMPUTED_ACTION.match(action)
+            ]
+            if named := [action for action in computed if not cls._UNNAMED_CONSTANT.match(action)]:
+                kwargs["projection_expressions"] = named
 
         if logical_type == LogicalOperatorType.JOIN:
             join_type = fields.get("Type")

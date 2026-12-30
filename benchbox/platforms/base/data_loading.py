@@ -18,6 +18,7 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from importlib import metadata as importlib_metadata
 from pathlib import Path
@@ -25,10 +26,13 @@ from typing import Any, Protocol
 
 from benchbox.core.loaded_tables import is_data_loading_skipped
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY, merge_entry_metadata, partition_files_by_header
+from benchbox.platforms.base.dataset_upload import require_native_sources
 from benchbox.platforms.base.format_capabilities import normalize_platform_key
 from benchbox.utils.clock import elapsed_seconds, mono_time
+from benchbox.utils.cloud_storage import is_cloud_path
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, compute_entry_size, get_table_files
 from benchbox.utils.duckdb_extensions import fetch_duckdb_arrow_table, finish_unfinished_result
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path_list, duckdb_path_literal
 from benchbox.utils.file_format import (
     get_column_names_with_trailing,
     get_data_extension,
@@ -37,11 +41,13 @@ from benchbox.utils.file_format import (
 )
 from benchbox.utils.hive_paths import hive_parquet_select, hive_partition_keys, require_hive_parquet_support
 from benchbox.utils.iceberg_layout import (
-    local_iceberg_properties,
+    open_iceberg_directory,
     open_static_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.open_table_files import delta_row_count
 from benchbox.utils.printing import quiet_console
+from benchbox.utils.source_files import refuse_repeated_sources
 
 logger = logging.getLogger(__name__)
 
@@ -453,13 +459,14 @@ class ManifestFileSource:
         manifest_path: Path,
         benchmark: Any,
         tables: dict[str, Any],
+        data: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         if not manifest_path.exists():
             return {}
         try:
             from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
 
-            manifest = load_manifest(manifest_path)
+            manifest = load_manifest(manifest_path, data)
             if not isinstance(manifest, ManifestV2):
                 return {}
             result: dict[str, str] = {}
@@ -484,13 +491,14 @@ class ManifestFileSource:
         self,
         manifest_path: Path,
         table_names: list[str],
+        data: dict[str, Any] | None = None,
     ) -> dict[str, dict[str, Any]]:
         if not manifest_path.exists():
             return {}
         try:
             from benchbox.core.manifest import ManifestV2, get_preferred_format, load_manifest
 
-            manifest = load_manifest(manifest_path)
+            manifest = load_manifest(manifest_path, data)
             if not isinstance(manifest, ManifestV2):
                 return {}
             result: dict[str, dict[str, Any]] = {}
@@ -511,6 +519,19 @@ class ManifestFileSource:
             return result
         except Exception:
             return {}
+
+
+CheckedSource = tuple[Any, Path, DataSource]
+_CHECKED_SOURCE: ContextVar[CheckedSource | None] = ContextVar("benchbox_checked_source", default=None)
+
+
+@contextmanager
+def loading_from(checked: CheckedSource | None) -> Iterator[None]:
+    token = _CHECKED_SOURCE.set(checked)
+    try:
+        yield
+    finally:
+        _CHECKED_SOURCE.reset(token)
 
 
 class DataSourceResolver:
@@ -612,7 +633,20 @@ class DataSourceResolver:
         tables = {table: paths for table, paths in files.items() if paths}
         return DataSource(source_type="parquet_loader", tables=tables) if tables else None
 
-    def resolve(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+    def resolve(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
+        checked = _CHECKED_SOURCE.get()
+        if checked is not None and checked[0] is benchmark and checked[1] == Path(data_dir):
+            source = checked[2]
+        else:
+            source = self.locate(benchmark, data_dir, manifest_data)
+        platform = str(self._manifest_source._platform_name or "")
+        key = normalize_platform_key(platform)
+        if source is not None and self._manifest_source._table_mode != "external" and key != "databricks":
+            for table, listed in source.tables.items():
+                require_native_sources(table, listed, platform=platform, loads_cloud_files=key == "bigquery")
+        return source
+
+    def locate(self, benchmark: Any, data_dir: Path, manifest_data: dict[str, Any] | None = None) -> DataSource | None:
         source = self._parquet_loader_source(benchmark, data_dir)
         for provider in self.providers:
             if source:
@@ -625,15 +659,18 @@ class DataSourceResolver:
         manifest_path = Path(data_dir) / "_datagen_manifest.json"
         table_names = list(source.tables.keys())
         if not source.table_formats:
-            source.table_formats = self._manifest_source.read_format_hints(manifest_path, benchmark, source.tables)
+            source.table_formats = self._manifest_source.read_format_hints(
+                manifest_path, benchmark, source.tables, manifest_data
+            )
         if not source.table_metadata:
-            source.table_metadata = self._manifest_source.read_table_metadata_hints(manifest_path, table_names)
+            source.table_metadata = self._manifest_source.read_table_metadata_hints(
+                manifest_path, table_names, manifest_data
+            )
 
         self._select_manifest_override_tables(source, benchmark, data_dir)
-        require_hive_parquet_support(
-            getattr(self._manifest_source, "_platform_name", None),
-            {table: self._normalize_paths(paths) for table, paths in source.tables.items()},
-        )
+        listed = {table: self._normalize_paths(paths) for table, paths in source.tables.items()}
+        refuse_repeated_sources(listed)
+        require_hive_parquet_support(getattr(self._manifest_source, "_platform_name", None), listed)
 
         return source
 
@@ -651,6 +688,7 @@ def manifest_parquet_files(platform: str, data_dir: Path) -> dict[str, list[Path
         ]
         for table in manifest.get("tables", {})
     }
+    refuse_repeated_sources(files)
     require_hive_parquet_support(platform, files)
     return files
 
@@ -783,12 +821,8 @@ class SchemaInspector:
             return len(columns)
 
         first_line = file_handle.readline().rstrip("\r\n")
-        if first_line:
-            column_count = len(first_line.split(delimiter))
-            file_handle.seek(0)
-            return column_count
-
-        return None
+        file_handle.seek(0)
+        return len(first_line.split(delimiter)) if first_line else None
 
 
 _TEXT_TYPE_PREFIXES = ("CHAR", "VARCHAR", "NCHAR", "NVARCHAR", "TEXT", "STRING", "CLOB", "BPCHAR", "CHARACTER")
@@ -1003,7 +1037,7 @@ class DuckDBNativeHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
+        source = duckdb_csv_source([file_path])
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -1018,7 +1052,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                 select_cols = ", ".join([f'"{col}"' for col in col_names])
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT {select_cols} FROM read_csv('{escaped_path}',
+                    SELECT {select_cols} FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1031,7 +1065,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             else:
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT * FROM read_csv('{escaped_path}',
+                    SELECT * FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1044,7 +1078,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             csv_config = self._get_csv_config(validated_table)
             insert_sql = f"""
                 INSERT INTO {validated_table}
-                SELECT * FROM read_csv('{escaped_path}',
+                SELECT * FROM read_csv({source},
                     {csv_config}, hive_partitioning=false
                 )
             """
@@ -1070,8 +1104,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+        source = duckdb_csv_source(file_paths)
 
         if self.delimiter_char == "|":
             result = connection.execute(
@@ -1086,7 +1119,7 @@ class DuckDBNativeHandler(FileFormatHandler):
                 select_cols = ", ".join([f'"{col}"' for col in col_names])
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT {select_cols} FROM read_csv({paths_array},
+                    SELECT {select_cols} FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1099,7 +1132,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             else:
                 insert_sql = f"""
                     INSERT INTO {validated_table}
-                    SELECT * FROM read_csv({paths_array},
+                    SELECT * FROM read_csv({source},
                         delim='|',
                         {self._header_option()},
                         {self._pipe_nullstr_config()},
@@ -1112,7 +1145,7 @@ class DuckDBNativeHandler(FileFormatHandler):
             csv_config = self._get_csv_config(validated_table)
             insert_sql = f"""
                 INSERT INTO {validated_table}
-                SELECT * FROM read_csv({paths_array},
+                SELECT * FROM read_csv({source},
                     {csv_config}, hive_partitioning=false
                 )
             """
@@ -1179,13 +1212,12 @@ class DuckDBParquetHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
 
         insert_sql = (
             self._hive_insert(validated_table, [file_path], connection)
             or f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_parquet('{escaped_path}', hive_partitioning=false)
+            SELECT * FROM read_parquet({duckdb_path_literal(file_path)}, hive_partitioning=false)
         """
         )
 
@@ -1210,8 +1242,7 @@ class DuckDBParquetHandler(FileFormatHandler):
             return self.load_table(table_name, file_paths[0], connection, benchmark, logger)
 
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_paths = [escape_sql_string_literal(str(p)) for p in file_paths]
-        paths_array = "[" + ", ".join(f"'{p}'" for p in escaped_paths) + "]"
+        paths_array = duckdb_path_list(file_paths)
         insert_sql = (
             self._hive_insert(validated_table, file_paths, connection)
             or f"INSERT INTO {validated_table} SELECT * FROM read_parquet({paths_array}, hive_partitioning=false)"
@@ -1424,57 +1455,6 @@ class DuckDBDuckLakeHandler(FileFormatHandler):
                 pass
 
 
-@contextmanager
-def open_iceberg_table(file_path: Path, validated_table: str) -> Iterator[Any]:
-    try:
-        from pyiceberg.catalog.sql import SqlCatalog
-    except ImportError as e:
-        raise RuntimeError(
-            "Iceberg support requires the 'pyiceberg' package with SQL support. "
-            "Install it with: uv add 'pyiceberg[sql-sqlite,pyarrow]' --optional table-formats"
-        ) from e
-
-    import tempfile
-
-    warehouse_path = str(file_path.parent)
-    metadata_file = resolve_iceberg_metadata_file(file_path)
-    if metadata_file is None:
-        raise DataLoadingError(f"Table '{validated_table}': no Iceberg metadata found under {file_path}")
-    catalog_fd = None
-    catalog_db = None
-
-    try:
-        catalog_fd, catalog_db = tempfile.mkstemp(suffix=".db", prefix="benchbox_iceberg_")
-        os.close(catalog_fd)
-        catalog_fd = None
-
-        catalog = SqlCatalog(
-            "benchbox_catalog",
-            uri=f"sqlite:///{catalog_db}",
-            warehouse=warehouse_path,
-            **local_iceberg_properties(metadata_file),
-        )
-        try:
-            table_identifier = ("benchbox", validated_table)
-            catalog.create_namespace_if_not_exists(table_identifier[0])
-            catalog.register_table(table_identifier, str(metadata_file))
-            yield catalog.load_table(table_identifier)
-        finally:
-            catalog.engine.dispose()
-
-    finally:
-        if catalog_fd is not None:
-            try:
-                os.close(catalog_fd)
-            except Exception:
-                pass
-        if catalog_db and os.path.exists(catalog_db):
-            try:
-                os.unlink(catalog_db)
-            except Exception:
-                pass
-
-
 class IcebergFileHandler(FileFormatHandler):
     def get_delimiter(self) -> str:
         return ""
@@ -1482,14 +1462,12 @@ class IcebergFileHandler(FileFormatHandler):
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
 
-        with open_iceberg_table(file_path, validated_table) as iceberg_table:
-            arrow_table = iceberg_table.scan().to_arrow()
-            row_count = arrow_table.num_rows
+        arrow_table = open_iceberg_directory(file_path).scan().to_arrow()
 
-            if row_count == 0:
-                return 0
+        if arrow_table.num_rows == 0:
+            return 0
 
-            return insert_arrow_table(connection, validated_table, arrow_table)
+        return insert_arrow_table(connection, validated_table, arrow_table)
 
 
 class VortexFileHandler(FileFormatHandler):
@@ -1542,7 +1520,6 @@ class DuckDBVortexHandler(FileFormatHandler):
 
     def load_table(self, table_name: str, file_path: Path, connection: Any, benchmark: Any, logger: Any) -> int:
         validated_table = validate_sql_identifier(table_name, "table name")
-        escaped_path = escape_sql_string_literal(str(file_path))
 
         try:
             connection.execute("INSTALL vortex")
@@ -1553,7 +1530,7 @@ class DuckDBVortexHandler(FileFormatHandler):
 
         insert_sql = f"""
             INSERT INTO {validated_table}
-            SELECT * FROM read_vortex('{escaped_path}')
+            SELECT * FROM read_vortex({duckdb_path_literal(file_path)})
         """
 
         if hasattr(self.adapter, "dry_run_mode") and self.adapter.dry_run_mode:
@@ -2087,6 +2064,8 @@ def _live_data_size(path: Path) -> int:
 def _source_row_count(path: Path, has_header: bool) -> tuple[int, bool] | None:
     try:
         if path.is_dir():
+            if (path / "_delta_log").is_dir():
+                return delta_row_count(path), True
             metadata_file = resolve_iceberg_metadata_file(path)
             if metadata_file is None:
                 return None
@@ -2250,9 +2229,9 @@ class DataLoader:
                     shard_paths.append(pp)
                     continue
                 data_globs = ["*.tbl*", "*.csv*", "*.parquet*", "*.tsv*", "*.dat*"]
-                dir_files: list[Path] = []
+                dir_files: set[Path] = set()
                 for pattern in data_globs:
-                    dir_files.extend(pp.glob(pattern))
+                    dir_files.update(pp.glob(pattern))
                 if not dir_files:
                     raise DataLoadingError(
                         f"Table '{table_name}': shard path is a directory with no data files: {pp}. "
@@ -2268,6 +2247,7 @@ class DataLoader:
                 f"but {len(missing_shards)} missing "
                 f"({len(shard_paths)} valid files). Use --force datagen to regenerate."
             )
+        refuse_repeated_sources({table_name: shard_paths})
 
         total = 0
         for group in partition_files_by_header(shard_paths, data_source.table_metadata.get(table_name.lower())):
@@ -2439,7 +2419,6 @@ def run_staged_table_loads(
 
 class SchemaHelpersMixin:
     def _calculate_data_size(self, benchmark: Any) -> float:
-        from benchbox.utils.cloud_storage import is_cloud_path
 
         data_dir = getattr(benchmark, "output_dir", None)
         if data_dir is None or is_cloud_path(str(data_dir)):
@@ -2526,7 +2505,9 @@ class SchemaHelpersMixin:
 
         return schema_sql
 
-    def _execute_schema_statements(self, statements: list[str], cursor: Any) -> tuple[int, list[tuple[str, str]]]:
+    def _execute_schema_statements(
+        self, statements: list[str], cursor: Any, *, on_created: Callable[[str], None] | None = None
+    ) -> tuple[int, list[tuple[str, str]]]:
         tables_created = 0
         failed_tables: list[tuple[str, str]] = []
 
@@ -2544,6 +2525,8 @@ class SchemaHelpersMixin:
                 self.log_very_verbose(f"SQL: {statement[:150]}...")
 
                 cursor.execute(statement)
+                if on_created is not None:
+                    on_created(statement)
                 tables_created += 1
                 self.log_very_verbose(f"✅ Created table {table_name}")
 

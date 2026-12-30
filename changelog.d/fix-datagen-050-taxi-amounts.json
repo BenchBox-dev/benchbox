@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Synthetic NYC Taxi stores fares, fees and tips as DECIMAL(10,2) in plain, sorted and partitioned Parquet. Regenerate older synthetic Taxi data before comparing results."
+    }
+  ]
+}

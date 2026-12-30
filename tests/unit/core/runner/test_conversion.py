@@ -10,6 +10,7 @@ from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats
 from benchbox.core.runner import conversion as conv_module, runner
 from benchbox.core.runner.conversion import FormatConversionOrchestrator
 from benchbox.core.schemas import BenchmarkConfig
+from benchbox.utils.datagen_backend import DatagenBackendError
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
 from benchbox.utils.format_converters import ConversionOptions, ConversionResult
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
@@ -33,7 +34,7 @@ class _FakeConverter:
             source_format="tbl",
             converted_at="2026-02-09T00:00:00Z",
             conversion_options={"compression": options.compression if options else "snappy"},
-            metadata={"row_groups": 1},
+            metadata={"row_groups": 1, "directory_files": []},
         )
 
 
@@ -98,6 +99,19 @@ def test_update_manifest_with_results_adds_target_format_and_preference(tmp_path
     orchestrator._update_manifest_with_results(manifest, results, target_format="parquet", output_dir=tmp_path)
     assert "parquet" in manifest.tables["customer"].formats
     assert manifest.format_preference[0] == "parquet"
+
+
+def test_partitioned_conversion_produces_a_reusable_manifest(tmp_path):
+    path = tmp_path / MANIFEST_FILENAME
+    (tmp_path / "customer.tbl").write_bytes(b"1|Europe|\n")
+    conv_module.write_manifest(_build_manifest_with_tbl(), path)
+    columns = [{"name": "id", "type": "INTEGER"}, {"name": "region", "type": "VARCHAR"}]
+    FormatConversionOrchestrator().convert_benchmark_tables(
+        path, tmp_path, "parquet", {"customer": {"columns": columns}}, ConversionOptions(partition_cols=["region"])
+    )
+    data = json.loads(path.read_bytes())
+    (entry,) = data["tables"]["customer"]["formats"]["parquet"]
+    assert runner._validate_manifest_entry(entry, tmp_path, "customer")
 
 
 def test_convert_benchmark_tables_happy_path(monkeypatch, tmp_path):
@@ -364,11 +378,12 @@ def test_changed_layout_and_missing_manifest_are_reported_differently(tmp_path: 
     ensure("o_orderstatus")
     changed = ensure("o_orderpriority")
     (tmp_path / MANIFEST_FILENAME).unlink()
-    missing = ensure("o_orderpriority")
+    with pytest.raises(DatagenBackendError, match="manifest does not list it"):
+        ensure("o_orderpriority")
 
     assert changed[0].startswith(differs)
-    assert missing[0] == "Generating benchmark data..."
-    assert not any(message.startswith(differs) for message in missing)
+    assert messages[0] == "Generating benchmark data..."
+    assert not any(message.startswith(differs) for message in messages)
 
 
 def test_iceberg_conversion_of_a_sibling_folder_table_records_the_path_written(tmp_path):

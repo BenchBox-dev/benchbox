@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -435,6 +436,27 @@ def test_drift_job_is_weekly_gated_and_covers_all_checks() -> None:
     assert "cross_surface_baseline_autodetect.py" not in text
 
 
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the nightly comparison runs on Ubuntu with jq")
+@pytest.mark.parametrize("case", ["complete", "empty", "duplicate", "skipped", "xfailed", "wrong-suite"])
+def test_cross_engine_needs_every_query_to_pass(tmp_path: Path, case: str) -> None:
+    compare = next(step for step in _steps(_load()["jobs"]["cross-engine"]) if step.get("id") == "compare")
+    suite = "TestDuckDBPolarsDF"
+    tests = [{"nodeid": f"test.py::{suite}::test_query_results_match[Q{n}]", "outcome": "passed"} for n in range(1, 23)]
+    if case == "empty":
+        tests.clear()
+    elif case == "duplicate":
+        tests[-1] = tests[0]
+    elif case in {"skipped", "xfailed"}:
+        tests[0]["outcome"] = case
+    elif case == "wrong-suite":
+        tests[0]["nodeid"] = tests[0]["nodeid"].replace(suite, "TestDuckDBDataFusion")
+    (tmp_path / "report.json").write_text(json.dumps({"tests": tests}), encoding="utf-8")
+    result = _run_workflow_script(
+        "uv() { return 0; }\n" + compare["run"], tmp_path, {"REPORT": "report.json", "TEST_CLASS": suite}
+    )
+    assert result.returncode == (0 if case == "complete" else 1), result.stdout + result.stderr
+
+
 def test_quarantine_job_tolerates_unregistered_marker() -> None:
     text = _run_text(_load()["jobs"]["quarantine"])
     assert "-m quarantine" in text
@@ -482,6 +504,35 @@ def test_quarantine_detect_step_gates_environment_setup(tmp_path: Path, has_mark
     assert len(gated_steps) == 5
     for step in gated_steps:
         assert "steps.detect.outputs.has_tests == 'true'" in str(step.get("if", ""))
+
+
+def test_cedardb_failure_upload_keeps_stream_evidence_without_credentials(tmp_path: Path) -> None:
+    steps = _steps(_load()["jobs"]["fullspec-cedardb"])
+    stage = next(step for step in steps if step.get("id") == "stage-cedardb-failures")
+    upload = next(step for step in steps if str(step.get("uses", "")).startswith("actions/upload-artifact@"))
+    failed = tmp_path / "Developer/benchmark_runs/results/failed"
+    failed.mkdir(parents=True)
+    source = failed / "tpcds_sf1_cedardb_sql_20261223_030459_1b2df91f.failed.json"
+    query = {"id": "81", "stream": 7, "rows": 0, "error": "login failed: password=not-public"}
+    payload = {"result": {"queries": [query], "platform": {"password": "not-public"}}}
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    (failed / source.name.replace("cedardb", "duckdb")).write_text("{}", encoding="utf-8")
+    assert stage["if"] == "failure()" and upload["if"] == "always()" and steps.index(stage) < steps.index(upload)
+    result = _run_workflow_script(
+        f'uv() {{ shift 3; "{sys.executable}" -; }}\n' + stage["run"],
+        tmp_path,
+        {"HOME": str(tmp_path), "PYTHONPATH": str(REPO_ROOT)},
+    )
+    assert result.returncode == 0, result.stderr
+    paths = [
+        path for pattern in upload["with"]["path"].splitlines() for path in tmp_path.glob(pattern.removeprefix("~/"))
+    ]
+    [diagnostic] = paths
+    assert diagnostic.name == source.name
+    text = diagnostic.read_text(encoding="utf-8")
+    assert "not-public" not in text
+    saved = json.loads(text)["result"]["queries"][0]
+    assert (saved["id"], saved["stream"], saved["rows"]) == ("81", 7, 0)
 
 
 def test_every_domain_job_uploads_artifacts() -> None:

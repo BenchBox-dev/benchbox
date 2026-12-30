@@ -316,7 +316,7 @@ class TestCoffeeShopBenchmark:
         benchmark = CoffeeShopBenchmark(scale_factor=scale)
         benchmark.generate_data()
 
-        config = SimpleNamespace(name="CoffeeShop", scale_factor=scale)
+        config = SimpleNamespace(name="CoffeeShop", scale_factor=scale, options={})
         valid, manifest, presence = _validate_manifest_if_present(benchmark, config)
         assert presence == "present"
         assert valid is True

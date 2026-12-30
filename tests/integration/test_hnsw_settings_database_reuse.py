@@ -7,6 +7,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
 
 from tests.integration._cli_e2e_utils import run_cli_command
 
@@ -32,14 +33,23 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def _run(tmp_path: Path, benchmark: str, tuning: str):
+def _run(
+    tmp_path: Path,
+    benchmark: str,
+    tuning: str,
+    platform: str = "duckdb",
+    *,
+    options: tuple[str, ...] = (),
+    env: dict[str, str] | None = None,
+):
     output = tmp_path / "out"
     earlier = set(output.rglob("*.json"))
     completed = run_cli_command(
         [
             "run",
             "--platform",
-            "duckdb",
+            platform,
+            *(part for option in options for part in ("--platform-option", option)),
             "--mode",
             "sql",
             "--benchmark",
@@ -53,7 +63,7 @@ def _run(tmp_path: Path, benchmark: str, tuning: str):
             "--non-interactive",
         ],
         home=_home(tmp_path),
-        env={"BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
+        env={**(env or {}), "BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
         timeout=300,
     )
     written = [
@@ -95,6 +105,13 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
     if "vector_search" not in result["benchmark"]:
         pytest.skip("Q5 needs the DuckDB vss extension")
     assert result["benchmark"]["query_revisions"]["Q5"] == "duckdb-hnsw-ef_search-512"
+    tuning = result["platform"]["tuning"]
+    assert tuning["validation_status"] == "applied_unverified"
+    receipt = tuning["applied"]["receipt"]
+    assert not receipt["corroborated"]
+    assert "reused database" in receipt["error"]
+    [entry] = [row for row in receipt["entries"] if row["verdict"] == "corroborated"]
+    assert entry["evidence"] == {"ef_search": 512}
 
 
 def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_opened(tmp_path):
@@ -118,3 +135,41 @@ def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_o
     assert (database.stat().st_ino, hashlib.sha256(database.read_bytes()).hexdigest()) == before
     with duckdb.connect(str(database), read_only=True) as connection:
         assert connection.execute("SELECT count(*) FROM lineitem").fetchone()[0] > 0
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            "{clickhouse_query_settings: {tpch: {'6': {max_threads: 2}}}}",
+            "{clickhouse_query_settings: {tpch: {'6': {max_threads: 4}}}}",
+        ),
+        (
+            "{clickhouse_settings: {max_threads: 2, max_insert_threads: 1}}",
+            "{clickhouse_settings: {max_threads: 4, max_insert_threads: 2}}",
+        ),
+    ],
+)
+def test_changing_only_clickhouse_settings_keeps_the_loaded_database(tmp_path, before, after):
+    pytest.importorskip("chdb")
+    first, _ = _run(
+        tmp_path,
+        "tpch",
+        _tuning_file(tmp_path, "before", f"platform_optimizations: {before}\n"),
+        platform="clickhouse-local",
+    )
+    assert first.returncode == 0, first.stdout + first.stderr
+
+    second, results = _run(
+        tmp_path,
+        "tpch",
+        _tuning_file(tmp_path, "after", f"platform_optimizations: {after}\n"),
+        platform="clickhouse-local",
+    )
+
+    assert second.returncode == 0, second.stdout + second.stderr
+    [result] = results
+    assert result["phases"]["data_loading"]["database_reused"] is True
+    requested = result["platform"]["tuning"]["requested"]["platform_optimizations"]
+    expected = yaml.safe_load(after)
+    assert {key: requested[key] for key in expected} == expected

@@ -104,7 +104,7 @@ class TestPySparkCoverageMocked:
             execution=ExecutionConfiguration(streaming_mode=True),
         )
         adapter = _mod.PySparkDataFrameAdapter(tuning_config=tuning)
-        assert adapter._master == "local[6]"
+        assert adapter._master == "local[6,4]"
         assert adapter._shuffle_partitions == 6
         assert adapter._driver_memory == "8GB"
 
@@ -332,10 +332,13 @@ def test_native_to_arrow_realigns_decimal_buffers_delta_cannot_import():
     assert result.equals(misaligned)
 
 
-def test_lakesail_neither_takes_pyspark_tpcdi_admission_nor_stages_arrow_on_disk():
+@pytest.mark.parametrize(
+    ("endpoint", "stages"), [("sc://localhost:50051", True), ("sc://127.0.0.1:50051", True), ("sc://sail:50051", False)]
+)
+def test_lakesail_stages_arrow_on_disk_only_for_a_server_on_this_host(endpoint, stages):
     from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
 
     adapter = object.__new__(LakeSailDataFrameAdapter)
+    adapter._endpoint = endpoint
 
-    assert adapter.tpcdi_hooks() is None
-    assert adapter._runs_in_local_mode() is False
+    assert adapter._runs_in_local_mode() is stages

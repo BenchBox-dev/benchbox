@@ -732,8 +732,8 @@ def generate(
     target = float(scale_factor)
     if target not in TARGET_SCALES:
         raise DownsampleError(f"target scale {scale_factor!r} is not one of {', '.join(map(str, TARGET_SCALES))}")
-    out = Path(output_dir).resolve()
-    shared = Path(source_dir).resolve()
+    out = staging.staging_directory(output_dir)
+    shared = staging.staging_directory(source_dir)
     library_version = str(staging.load_benchbox_datagen().__version__)
     manifest = _reusable(out, library_version, target, seed, covered_tax_rates)
     reused = manifest is not None

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.query_plans.comparison import incomplete_plan_reason, is_synapse_summary
 from benchbox.core.results.loader import iter_query_results
 from benchbox.core.results.query_plan_models import LEGACY_FINGERPRINT_VERSION
 
@@ -92,6 +93,9 @@ class PlanHistory:
             plan = execution.get("query_plan")
             if plan and hasattr(plan, "plan_fingerprint") and plan.plan_fingerprint:
                 query_id = execution.get("query_id")
+                if reason := incomplete_plan_reason(plan):
+                    logger.warning("Skipping plan history for query %s. %s", query_id, reason)
+                    continue
                 history_entry["plan_fingerprints"][query_id] = {
                     "fingerprint": plan.plan_fingerprint,
                     "estimated_cost": getattr(plan, "estimated_cost", None),
@@ -119,7 +123,7 @@ class PlanHistory:
                     self._cache[run_id] = entry
 
                 run_platform = entry.get("platform", "unknown")
-                if platform is not None and run_platform != platform:
+                if is_synapse_summary(run_platform) or (platform is not None and run_platform != platform):
                     continue
                 if query_id in entry.get("plan_fingerprints", {}):
                     plan_data = entry["plan_fingerprints"][query_id]
@@ -233,7 +237,8 @@ class PlanHistory:
                         entry = json.load(f)
                     self._cache[run_id] = entry
 
-                query_ids.update(entry.get("plan_fingerprints", {}).keys())
+                if not is_synapse_summary(entry.get("platform", "unknown")):
+                    query_ids.update(entry.get("plan_fingerprints", {}).keys())
             except (json.JSONDecodeError, KeyError):
                 continue
 
@@ -246,7 +251,3 @@ class PlanHistory:
         for entry_file in self.storage_path.glob("*.json"):
             entry_file.unlink()
         self._cache.clear()
-
-
-def create_plan_history(storage_path: str | Path) -> PlanHistory:
-    return PlanHistory(Path(storage_path))

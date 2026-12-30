@@ -16,7 +16,7 @@ from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.data_loading import CsvDialect
 from benchbox.platforms.questdb import QUESTDB_DIALECT, QuestDBAdapter
 
-_REAL_ILP_TIMESTAMP_COLUMNS = QuestDBAdapter._ilp_timestamp_columns
+_REAL_ILP_TYPED_COLUMNS = QuestDBAdapter._ilp_typed_columns
 
 pytestmark = [
     pytest.mark.unit,
@@ -25,8 +25,16 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def _no_ilp_timestamp_columns(monkeypatch):
-    monkeypatch.setattr(QuestDBAdapter, "_ilp_timestamp_columns", lambda self, table_name, designated: frozenset())
+def _unguarded_schema_creation(monkeypatch):
+    monkeypatch.setattr(QuestDBAdapter, "write_database_marker", lambda self, connection, **kwargs: None)
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda self, connection: [])
+
+
+@pytest.fixture(autouse=True)
+def _no_ilp_typed_columns(monkeypatch):
+    monkeypatch.setattr(
+        QuestDBAdapter, "_ilp_typed_columns", lambda self, table_name, designated: (frozenset(), frozenset())
+    )
 
 
 @pytest.fixture()
@@ -37,6 +45,20 @@ def questdb_stubs(monkeypatch):
     monkeypatch.setattr(questdb_module, "psycopg", mock_psycopg)
 
     return mock_psycopg
+
+
+@pytest.fixture()
+def empty_schema(monkeypatch):
+    monkeypatch.setattr(QuestDBAdapter, "_get_existing_tables", lambda *_: [])
+
+
+@pytest.fixture()
+def empty_tuning_connection():
+    connection = Mock()
+    cursor = connection.cursor.return_value
+    cursor.fetchall.return_value = []
+    cursor.fetchone.side_effect = [(1,), (0,), None]
+    return connection
 
 
 class TestQuestDBAdapter:
@@ -52,6 +74,16 @@ class TestQuestDBAdapter:
         assert adapter.username == "admin"
         assert adapter.password == "quest"
         assert adapter.skip_database_management is True
+
+    def test_requested_layout_requires_manual_reset_without_metadata_storage(self, questdb_stubs):
+        adapter = QuestDBAdapter()
+        adapter.load_file_layout = "two-parts"
+        adapter.load_layout_requested = True
+        connection = Mock()
+        adapter.record_loaded_file_layout(connection)
+        with pytest.raises(RuntimeError, match="reset the benchmark tables yourself"):
+            adapter.require_loaded_file_layout(connection)
+        assert not connection.mock_calls
 
     def test_initialization_with_config(self, questdb_stubs):
         adapter = QuestDBAdapter(
@@ -421,7 +453,7 @@ class TestQuestDBAdapter:
         assert adapter.tuning_source == "explicit_file"
         assert adapter.tuning_source_file == "examples/tunings/questdb/tpch_tuned.yaml"
 
-    def test_create_schema_skips_foreign_keys(self, questdb_stubs):
+    def test_create_schema_skips_foreign_keys(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -532,7 +564,7 @@ class TestQuestDBAdapter:
             benchmark.csv_has_header = False
             benchmark.csv_normalize_booleans = None
             with (
-                patch.object(QuestDBAdapter, "_ilp_timestamp_columns", _REAL_ILP_TIMESTAMP_COLUMNS),
+                patch.object(QuestDBAdapter, "_ilp_typed_columns", _REAL_ILP_TYPED_COLUMNS),
                 patch.object(questdb_module, "_http_get", side_effect=fake_get),
                 patch.object(questdb_module, "_ILP_VERIFY_TIMEOUT_SECONDS", 0.0),
             ):
@@ -565,24 +597,24 @@ class TestQuestDBAdapter:
             with pytest.raises(RuntimeError, match="lost rows: sent 1, table holds 0"):
                 self._lineitem_load(tmp_path, rows)
 
-    def test_ilp_timestamp_columns_come_from_the_table_types(self, questdb_stubs):
+    def test_ilp_typed_columns_come_from_the_table_types(self, questdb_stubs):
         adapter = QuestDBAdapter(host="localhost", loading_method="ilp")
         response = Mock()
         response.json.return_value = {"dataset": [[k, v, "false"] for k, v in self.LINEITEM_TYPES.items()]}
 
-        with patch.object(QuestDBAdapter, "_ilp_timestamp_columns", _REAL_ILP_TIMESTAMP_COLUMNS):
+        with patch.object(QuestDBAdapter, "_ilp_typed_columns", _REAL_ILP_TYPED_COLUMNS):
             with patch.object(questdb_module, "_http_get", return_value=response):
-                columns = adapter._ilp_timestamp_columns("lineitem", "l_shipdate")
+                columns = adapter._ilp_typed_columns("lineitem", "l_shipdate")
 
-        assert columns == frozenset({"l_commitdate", "l_receiptdate"})
+        assert columns == (frozenset({"l_commitdate", "l_receiptdate"}), frozenset())
 
-    def test_ilp_timestamp_columns_raise_when_types_are_unreadable(self, questdb_stubs):
+    def test_ilp_typed_columns_raise_when_types_are_unreadable(self, questdb_stubs):
         adapter = QuestDBAdapter(host="localhost", loading_method="ilp")
 
-        with patch.object(QuestDBAdapter, "_ilp_timestamp_columns", _REAL_ILP_TIMESTAMP_COLUMNS):
+        with patch.object(QuestDBAdapter, "_ilp_typed_columns", _REAL_ILP_TYPED_COLUMNS):
             with patch.object(questdb_module, "_http_get", side_effect=ConnectionError("down")):
                 with pytest.raises(RuntimeError, match="Cannot read the column types"):
-                    adapter._ilp_timestamp_columns("lineitem", "l_shipdate")
+                    adapter._ilp_typed_columns("lineitem", "l_shipdate")
 
     def test_ilp_unparseable_designated_timestamp_fails_the_load(self, questdb_stubs, tmp_path):
         rows = ["1|not-a-date|1994-02-03|1994-03-04|first|\n"]
@@ -826,7 +858,7 @@ class TestQuestDBAdapter:
 
         mock_cursor.close.assert_called_once()
 
-    def test_cursor_closed_on_create_schema_failure(self, questdb_stubs):
+    def test_cursor_closed_on_create_schema_failure(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_cursor.execute.side_effect = [None, KeyboardInterrupt("interrupted")]
@@ -841,7 +873,7 @@ class TestQuestDBAdapter:
 
         mock_cursor.close.assert_called_once()
 
-    def test_create_schema_raises_on_create_table_failure(self, questdb_stubs):
+    def test_create_schema_raises_on_create_table_failure(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_cursor.execute.side_effect = Exception("Syntax error")
@@ -856,7 +888,7 @@ class TestQuestDBAdapter:
             mock_schema.return_value = "CREATE TABLE lineitem (id INT)"
             adapter.create_schema(Mock(), mock_conn)
 
-    def test_create_schema_strips_fk_constraints(self, questdb_stubs):
+    def test_create_schema_strips_fk_constraints(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -873,7 +905,7 @@ class TestQuestDBAdapter:
         assert "CREATE TABLE" in executed_sql
         assert "FOREIGN KEY" not in executed_sql
 
-    def test_create_schema_pre_drops_schema_defined_tables(self, questdb_stubs):
+    def test_create_schema_pre_drops_schema_defined_tables(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -881,6 +913,12 @@ class TestQuestDBAdapter:
         adapter = QuestDBAdapter()
         benchmark = Mock()
         benchmark.tables = {"orders": "orders.tbl"}
+        adapter._get_existing_tables = lambda _: [
+            "benchbox_database_marker",
+            "orders",
+            "batch_metadata",
+            "ddl_truncate_target",
+        ]
 
         with patch.object(adapter, "_create_schema_with_tuning") as mock_schema:
             mock_schema.return_value = (
@@ -900,7 +938,7 @@ class TestQuestDBAdapter:
         first_create = next(i for i, sql in enumerate(executed) if sql.startswith("CREATE TABLE"))
         assert executed.index(drops[-1]) < first_create
 
-    def test_create_schema_maps_time_columns_to_varchar(self, questdb_stubs):
+    def test_create_schema_maps_time_columns_to_varchar(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -914,7 +952,7 @@ class TestQuestDBAdapter:
         executed_sql = mock_cursor.execute.call_args[0][0]
         assert executed_sql.upper() == "CREATE TABLE DIMTIME (ID BIGINT, TIMEVALUE VARCHAR, TM VARCHAR)"
 
-    def test_create_schema_maps_decimal_columns_to_double(self, questdb_stubs):
+    def test_create_schema_preserves_decimal_precision(self, questdb_stubs, empty_schema):
         mock_conn = Mock()
         mock_cursor = Mock()
         mock_conn.cursor.return_value = mock_cursor
@@ -923,12 +961,15 @@ class TestQuestDBAdapter:
 
         with patch.object(adapter, "_create_schema_with_tuning") as mock_schema:
             mock_schema.return_value = (
-                "CREATE TABLE lineitem (l_orderkey BIGINT, l_discount DECIMAL(15,2), l_tax DECIMAL)"
+                "CREATE TABLE lineitem (l_orderkey BIGINT, l_discount DECIMAL(15,2), l_tax DECIMAL(10,4))"
             )
             adapter.create_schema(Mock(), mock_conn)
 
         executed_sql = mock_cursor.execute.call_args[0][0]
-        assert executed_sql.upper() == "CREATE TABLE LINEITEM (L_ORDERKEY BIGINT, L_DISCOUNT DOUBLE, L_TAX DOUBLE)"
+        assert (
+            executed_sql.upper()
+            == "CREATE TABLE LINEITEM (L_ORDERKEY BIGINT, L_DISCOUNT DECIMAL(15, 2), L_TAX DECIMAL(10, 4))"
+        )
 
     def test_platform_registry_requirements_include_requests(self):
         info = PlatformRegistry.get_platform_info("questdb")
@@ -963,7 +1004,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
@@ -974,53 +1015,57 @@ class TestQuestDBAdapter:
         assert adapter.database_was_reused is False
         mock_conn.close.assert_called_once()
 
-    def test_handle_existing_database_full_tables_match(self, questdb_stubs):
+    def test_handle_existing_database_full_tables_match(self, questdb_stubs, empty_tuning_connection):
         mock_cursor = MagicMock()
         mock_cursor.__enter__.return_value = mock_cursor
         mock_cursor.fetchall.return_value = [("region",), ("nation",), ("lineitem",)]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        with patch.object(adapter, "check_benchmark_tables_exist", wraps=adapter.check_benchmark_tables_exist) as hook:
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
             adapter.handle_existing_database()
 
-        hook.assert_called_once()
         assert adapter.database_was_reused is True
         mock_conn.close.assert_called_once()
 
     @pytest.mark.parametrize(
         ("existing_columns", "expected_reuse"),
         [
-            ([("customer", "c_custkey"), ("customer", "c_name"), ("customer", "extra")], True),
-            ([("customer", "c_customer_sk"), ("customer", "c_name")], False),
-            ([("customer", "c_custkey")], False),
+            ([("c_custkey", "DECIMAL(15,2)"), ("c_name", "VARCHAR"), ("extra", "INT")], True),
+            ([("c_custkey", "DOUBLE"), ("c_name", "VARCHAR")], False),
+            ([("c_custkey", "DECIMAL(10,2)"), ("c_name", "VARCHAR")], False),
+            ([("c_customer_sk", "INT"), ("c_name", "VARCHAR")], False),
+            ([("c_custkey", "INT")], False),
             ([], False),
         ],
     )
-    def test_handle_existing_database_checks_column_names(self, questdb_stubs, existing_columns, expected_reuse):
+    def test_handle_existing_database_checks_column_names(
+        self, questdb_stubs, existing_columns, expected_reuse, empty_tuning_connection
+    ):
         mock_cursor = MagicMock()
         mock_cursor.__enter__.return_value = mock_cursor
         mock_cursor.fetchall.side_effect = [[("customer",)], existing_columns]
         mock_conn = Mock()
         mock_conn.cursor.return_value = mock_cursor
-        questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.get_schema.return_value = {
-            "customer": {"name": "customer", "columns": [{"name": "c_custkey"}, {"name": "c_name"}]}
+            "customer": {
+                "name": "customer",
+                "columns": [{"name": "c_custkey", "type": "DECIMAL(15,2)"}, {"name": "c_name"}],
+            }
         }
-
         adapter = QuestDBAdapter()
         adapter.benchmark = mock_benchmark
 
-        adapter.handle_existing_database()
+        with patch.object(adapter, "_open_connection", side_effect=[mock_conn, empty_tuning_connection]):
+            adapter.handle_existing_database()
 
         assert adapter.database_was_reused is expected_reuse
 
@@ -1032,7 +1077,7 @@ class TestQuestDBAdapter:
         mock_conn.cursor.return_value = mock_cursor
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None, "nation": None, "lineitem": None}
 
         adapter = QuestDBAdapter()
@@ -1047,7 +1092,7 @@ class TestQuestDBAdapter:
         questdb_stubs.Error = Exception
         questdb_stubs.connect.side_effect = questdb_stubs.Error("Connection refused")
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {"region": None}
 
         adapter = QuestDBAdapter()
@@ -1083,7 +1128,7 @@ class TestQuestDBAdapter:
         mock_conn = Mock()
         questdb_stubs.connect.return_value = mock_conn
 
-        mock_benchmark = Mock()
+        mock_benchmark = Mock(output_dir="s3://bucket/data")
         mock_benchmark.tables = {}
 
         adapter = QuestDBAdapter()

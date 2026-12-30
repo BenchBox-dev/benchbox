@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import csv
 import logging
-from collections.abc import Collection
 from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
@@ -22,8 +21,9 @@ from benchbox.core.flightdata.queries import FlightDataQueryManager
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA, get_create_tables_sql
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
-    file_names,
+    flatten_table_paths,
     library_synthetic_provenance,
+    owning_a_failed_download,
     settle_source_binding,
 )
 from benchbox.core.query_catalog_base import TranslatableQueryMixin
@@ -153,9 +153,9 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         if self._library_only:
             self.tables = self._synthetic_tables(reuse=not self.force_regenerate)
         else:
-            names_before_download = file_names(Path(self.output_dir))
             try:
-                self.tables = self.downloader.download()
+                with owning_a_failed_download(self.downloader, Path(self.output_dir), FLIGHT_SCHEMA):
+                    self.tables = self.downloader.download()
                 settle_source_binding(self, synthetic=False)
             except BtsSourceUnavailable as error:
                 if not self.allow_synthetic_fallback:
@@ -165,13 +165,13 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
                         f"{error}; the synthetic fallback is verified up to SF {FLIGHTDATA_FALLBACK_MAX_SCALE_FACTOR:g} only"
                     ) from error
                 self.log_verbose("BTS download failed; generating synthetic flight data with benchbox-datagen")
-                self.tables = self._synthetic_tables(reuse=False, names_before_download=names_before_download)
+                self.tables = self._synthetic_tables(reuse=False)
         stats = self.get_download_stats()
         self.log_verbose(
             f"Flight data ready: {stats['total_flights']:,} flights, "
             f"{stats['months_downloaded']} downloaded, {stats['months_synthetic']} synthetic"
         )
-        return self._flatten_table_paths(self.tables)
+        return flatten_table_paths(self.tables)
 
     def _synthetic_months(self) -> list[str]:
         return [f"{year}-{month:02d}" for year, month in self.downloader.months]
@@ -179,12 +179,14 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
     def _synthetic_provenance(self) -> dict[str, Any]:
         return synthetic_provenance(self.scale_factor)
 
+    def _validate_source_layout(self) -> None:
+        if self._library_only or self.allow_synthetic_fallback:
+            self._synthetic_source().validate_native_organization()
+
     def _synthetic_source(self) -> LibrarySyntheticSource:
         return LibrarySyntheticSource.for_benchmark(self, "flightdata", "Flight Data", FLIGHT_SCHEMA)
 
-    def _synthetic_tables(
-        self, *, reuse: bool, names_before_download: Collection[str] | None = None
-    ) -> dict[str, Path | list[Path]]:
+    def _synthetic_tables(self, *, reuse: bool) -> dict[str, Path | list[Path]]:
         source = self._synthetic_source()
         tables = list(FLIGHT_SCHEMA)
         provenance = self._synthetic_provenance()
@@ -194,7 +196,6 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
                 self.output_dir,
                 tables,
                 extra_metadata={"source_provenance": provenance},
-                names_before_download=names_before_download,
             )
         self._synthetic_stats = {
             "source": "synthetic",
@@ -248,16 +249,6 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         if manifest.get("generator_backend") == NATIVE_BACKEND_NAME:
             return self._synthetic_manifest_matches(manifest)
         return self.downloader.manifest_matches_source_identity(manifest)
-
-    @staticmethod
-    def _flatten_table_paths(tables: dict[str, Path | list[Path]]) -> list[Path]:
-        paths: list[Path] = []
-        for table_path in tables.values():
-            if isinstance(table_path, list):
-                paths.extend(table_path)
-            else:
-                paths.append(table_path)
-        return paths
 
     def get_csv_loading_config(self, table_name: str) -> list[str]:
         return ["delim=','", "header=true", "auto_detect=true", "ignore_errors=true"]

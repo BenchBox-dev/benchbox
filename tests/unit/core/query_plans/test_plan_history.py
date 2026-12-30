@@ -13,8 +13,8 @@ from benchbox.core.query_plans.history import (
     PlanHistory,
     PlanHistoryEntry,
     _parse_history_timestamp,
-    create_plan_history,
 )
+from benchbox.core.query_plans.parsers.spark import SparkQueryPlanParser
 from benchbox.core.results.query_plan_models import (
     FINGERPRINT_VERSION,
     LEGACY_FINGERPRINT_VERSION,
@@ -144,6 +144,49 @@ class TestPlanHistory:
             assert data["run_id"] == "run1"
             assert "q1" in data["plan_fingerprints"]
             assert data["plan_fingerprints"]["q1"]["fingerprint"] == "a" * 64
+
+    @pytest.mark.parametrize("platform", ["Azure Synapse", "synapse", "azure_synapse", "azure-synapse"])
+    def test_saved_synapse_summaries_do_not_participate_in_history(self, tmp_path, platform):
+        entry = {
+            "platform": platform,
+            "timestamp": "2024-03-10T02:30:00Z",
+            "run_id": "saved",
+            "plan_fingerprints": {"q1": {"fingerprint": "a" * 64}},
+        }
+        saved = tmp_path / "saved.json"
+        raw = json.dumps(entry)
+        saved.write_text(raw, encoding="utf-8")
+        history = PlanHistory(tmp_path)
+        assert history.get_all_query_ids() == set()
+        assert history.query_plan_history("q1", platform=platform) == []
+        assert history.count_unique_plans("q1") == 0
+        assert history.get_plan_version_history("q1") == []
+        assert not history.detect_plan_flapping("q1")
+        assert saved.read_text(encoding="utf-8") == raw
+
+    def test_truncated_filters_do_not_create_a_false_stable_history(self, tmp_path, caplog):
+        parser = SparkQueryPlanParser()
+        history = PlanHistory(tmp_path)
+        for run, predicate in enumerate(("k#1 > 1...", "k#1 < 9...")):
+            partial = parser.parse_explain_output("q1", f"PhotonScan parquet db.t[k#1] DataFilters: [{predicate}]")
+            complete = parser.parse_explain_output("q2", "PhotonScan parquet db.t[k#1] DataFilters: [k#1 > 1]")
+            shortened = parser.parse_explain_output("q3", "Project [k#1, ... 3 more fields]")
+            history.add_run(
+                make_benchmark_results(
+                    execution_id=f"run{run}",
+                    query_results=[
+                        _qr("q1", query_plan=partial),
+                        _qr("q2", query_plan=complete),
+                        _qr("q3", query_plan=shortened),
+                    ],
+                )
+            )
+        saved = PlanHistory(tmp_path)
+        assert saved.get_all_query_ids() == {"q2"}
+        assert "truncated scan filters" in caplog.text
+        assert "truncated a field list" in caplog.text
+        assert len(saved.query_plan_history("q2")) == 2
+        assert saved.count_unique_plans("q2") == 1
 
     def test_add_run_without_execution_id_is_a_noop(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -450,21 +493,6 @@ class TestPlanHistory:
             history.clear()
 
             assert history.get_run_count() == 0
-
-
-class TestCreatePlanHistory:
-    def test_creates_history_instance(self) -> None:
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            history = create_plan_history(tmpdir)
-            assert isinstance(history, PlanHistory)
-
-    def test_creates_directory_if_not_exists(self) -> None:
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            new_dir = Path(tmpdir) / "subdir" / "history"
-            create_plan_history(new_dir)
-            assert new_dir.exists()
 
 
 class TestAddRunEndToEndViaCLI:

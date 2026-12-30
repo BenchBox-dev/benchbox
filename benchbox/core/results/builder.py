@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.corpus_rule import row_count_reference_exists
@@ -138,6 +138,7 @@ class RunConfigInput:
     table_format: str | None = None
     table_format_compression: str | None = None
     table_format_partition_cols: list[str] | None = None
+    money_type: str | None = None
     query_parameters: str | None = None
     query_generator: dict[str, Any] | None = None
     execution_engine: str | None = None
@@ -168,7 +169,7 @@ class RunConfigInput:
             data["table_format"] = self.table_format
             self._copy_set_fields(data, "table_format_partition_cols")
         self._copy_set_fields(
-            data, "table_format_compression", "query_parameters", "query_generator", "execution_engine"
+            data, "table_format_compression", "money_type", "query_parameters", "query_generator", "execution_engine"
         )
         return data
 
@@ -194,8 +195,10 @@ class ResultBuilder:
 
         self._validation_status: str = "PASSED"
         self._validation_details: dict[str, Any] | None = None
+        self._failed_task_attempts: int | str | None = None
         self._execution_metadata: dict[str, Any] = {}
         self._run_config: RunConfigInput | None = None
+        self._loaded_data: dict[str, str] = {}
         self._query_generator_source: Callable[[], dict[str, Any] | None] | None = None
         self._phase_status: dict[str, dict[str, Any]] = {}
         self._system_profile: dict[str, Any] | None = None
@@ -274,6 +277,9 @@ class ResultBuilder:
     def mark_started(self) -> None:
         self._start_time = datetime.now()
 
+    def set_failed_task_attempts(self, attempts: int | str | None) -> None:
+        self._failed_task_attempts = attempts
+
     def mark_completed(self) -> None:
         self._end_time = datetime.now()
 
@@ -293,6 +299,9 @@ class ResultBuilder:
 
     def set_run_config(self, config: RunConfigInput) -> None:
         self._run_config = config
+
+    def set_loaded_data(self, record: Mapping[str, str]) -> None:
+        self._loaded_data.update(record)
 
     def set_query_generator_source(self, source: Callable[[], dict[str, Any] | None]) -> None:
         self._query_generator_source = source
@@ -402,7 +411,6 @@ class ResultBuilder:
 
     def build(self) -> BenchmarkResults:
         duration_seconds = self._calculate_duration()
-
         measurement_results = [r for r in self._query_results if r.run_type == "measurement" and r.iteration > 0]
         results_for_stats = measurement_results if measurement_results else self._query_results
         successful_queries = [r for r in results_for_stats if r.status == "SUCCESS"]
@@ -478,6 +486,7 @@ class ResultBuilder:
                 self._validation_details = {"reason": rolled_reason, **(self._validation_details or {})}
 
         return BenchmarkResults(
+            failed_task_attempts=self._failed_task_attempts,
             benchmark_name=self._benchmark.display_name or self._benchmark.name,
             platform=format_platform_display_name(
                 self._platform.name,
@@ -1018,13 +1027,14 @@ class ResultBuilder:
                 metadata["dataframe_family"] = self._platform.family
 
         provenance = self._query_generator_source() if self._query_generator_source is not None else None
-        if self._run_config or provenance:
+        if self._run_config or provenance or self._loaded_data:
             run_config = {}
             existing_run_config = metadata.get("run_config")
             if isinstance(existing_run_config, dict):
                 run_config.update(existing_run_config)
             if self._run_config:
                 run_config.update(self._run_config.to_dict())
+            run_config.update(self._loaded_data)
             if provenance:
                 run_config["query_generator"] = provenance
             metadata["run_config"] = run_config

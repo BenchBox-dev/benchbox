@@ -46,6 +46,7 @@ jobs:
               MERGE_SHA="$HEAD_SHA"
             else
               BASE_SHA=$(git rev-parse --verify "${MERGE_SHA}^1")
+              git checkout --quiet --detach "$BASE_SHA"
             fi
           else
             echo "::warning::Could not fetch origin pull/${PR_NUMBER}/merge (likely conflicts), falling back to head SHA"

@@ -7,6 +7,7 @@
 import importlib
 import re
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
         DataFrameWriteOperationsManager,
     )
 
+from benchbox.core.benchmark_mixins import is_duckdb_connection
 from benchbox.core.connection import DatabaseConnection
 from benchbox.core.primitives_benchmark_utils import (
     build_tpch_staging_tables_sql,
@@ -62,6 +64,7 @@ from benchbox.utils.duckdb_extensions import (
     datasketches_skip_reason,
     rewrite_datasketches_install_sql,
 )
+from benchbox.utils.duckdb_paths import duckdb_csv_source, duckdb_path, duckdb_path_list
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
@@ -178,7 +181,6 @@ def _resolve_validation_sql(
 
 
 _SINGLE_STATEMENT_SETUP_DIALECTS = frozenset({"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse"})
-_NO_TRUNCATE_DIALECTS = frozenset({"sqlite"})
 _COUNT_PROBE_DIALECTS = frozenset({"clickhouse"})
 _SUMMED_ROWCOUNT_DIALECTS = frozenset({"sqlite"})
 
@@ -216,6 +218,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     _staging_tables = STAGING_TABLES
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
 
+    _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -228,7 +232,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Write Primitives Benchmark"
-        self._version = "2.0"
+        self._version = "2.1"
         self._description = "Write Primitives benchmark - Testing fundamental write operations using TPC-H schema"
 
         if output_dir is None:
@@ -243,7 +247,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         self.tables: dict[str, Path] = {}
 
         self._setup_dialect: str = "standard"
-        self._manifest_verified_connection: Any = None
+        self._escape_file_paths = False
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
     def _acquire_setup_lock(
@@ -346,6 +350,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         sql_override: str | None = None,
         connection: DatabaseConnection | None = None,
         platform_fallback_key: str | None = None,
+        bulk_inputs: ExitStack | None = None,
     ) -> tuple[str | None, str | None]:
         if getattr(operation, "aggregate_state", None) is not None:
             platform_label = platform_key or "SQL"
@@ -379,10 +384,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 return None, f"Operation '{operation.id}' is unsupported on platform '{platform_key}'."
             platform_override_sql = override
 
-        if (missing_file := self._check_bulk_load_file_dependencies(operation)) is not None:
-            return None, (
-                f"Operation '{operation.id}' is skipped because required bulk-load files are missing: {missing_file}"
-            )
+        if (skip_reason := self._bulk_file_skip_reason(operation, bulk_inputs)) is not None:
+            return None, skip_reason
 
         if sql_override is not None:
             effective_sql = sql_override
@@ -412,34 +415,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     f"staging table '{table_name}' is empty (source data was unavailable at setup): {capability_note}"
                 )
         return None
-
-    def _check_bulk_load_file_dependencies(self, operation: Any) -> str | None:
-        dependencies = list(getattr(operation, "file_dependencies", []))
-        if not dependencies:
-            return None
-
-        files_dir = getattr(self.data_generator, "files_dir", None)
-        if files_dir is None:
-            return ", ".join(dependencies)
-
-        missing: list[str] = []
-        for filename in dependencies:
-            try:
-                if "*" in filename:
-                    matches = list(files_dir.glob(filename))
-                    if not matches:
-                        missing.append(filename)
-                else:
-                    dependency_path = files_dir / filename
-                    if not dependency_path.exists():
-                        missing.append(filename)
-            except Exception:
-                missing.append(filename)
-
-        if not missing:
-            return None
-
-        return ", ".join(missing)
 
     def _table_exists(self, connection: DatabaseConnection, table_name: str) -> bool:
         return table_exists(connection, table_name, self.log_verbose, getattr(self, "_setup_dialect", None))
@@ -591,22 +566,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return status
 
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
-        self._setup_dialect = dialect
-        self._manifest_verified_connection = None
+        dialect = self._adopt_dialect(connection, dialect)
         self.log_verbose("Setting up Write Primitives benchmark...")
 
         required_tables = ["orders", "lineitem"]
-        for table in required_tables:
-            try:
-                probe_res = connection.execute(f"SELECT 1 FROM {table} LIMIT 1")
-                if (err := failed_platform_error(probe_res)) is not None:
-                    raise RuntimeError(f"Source table check failed: {err}")
-            except Exception as e:
-                raise RuntimeError(
-                    f"Required TPC-H table '{table}' not found. "
-                    f"Please load TPC-H data first using generate_data() and loading the files. "
-                    f"Error: {e}"
-                ) from e
+        self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
             raise RuntimeError(
@@ -616,14 +580,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild = force or not self._staging_manifest_matches(connection, required_tables)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
-                reason = "force mode" if force else "stale/absent staging manifest"
-                self._drop_legacy_staging_manifests(connection)
-                if replace_in_place:
-                    self._invalidate_staging_manifest(connection)
+                reason = "force mode" if force else "stale staging manifest"
                 for table_name in [] if replace_in_place else STAGING_TABLES:
                     try:
                         quoted = self._quote_identifier(table_name)
@@ -634,16 +595,24 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
             created_tables = []
             for table_name in STAGING_TABLES:
-                table_existed = self._table_exists(connection, table_name)
+                table_existed = self._staging_table_present(connection, table_name)
+                if table_existed and not replace_in_place:
+                    self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        self._clear_owned_staging_table(connection, table_name)
+                    continue
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))
                     if replace_in_place
-                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True)
+                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True).replace(
+                        "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1
+                    )
                 )
                 try:
                     create_res = connection.execute(create_sql)
                     if (err := failed_platform_error(create_res)) is not None:
                         raise RuntimeError(f"Failed to create {table_name}: {err}")
+                    self.record_created_staging_table(connection, table_name)
                     if not table_existed:
                         created_tables.append(table_name)
                         self.log_verbose(f"Created {table_name}")
@@ -689,8 +658,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             self._release_setup_lock(connection, dialect=dialect)
 
     def teardown(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Tearing down Write Primitives benchmark...")
-        self._manifest_verified_connection = None
+
+        if self._remove_nothing_unless_owned(connection):
+            return
 
         for table_name in STAGING_TABLES:
             try:
@@ -717,7 +689,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return self.setup(connection, force=False, dialect=kwargs.get("dialect", "standard"))
 
     def reset(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Resetting Write Primitives staging tables...")
+        self.require_staging_ownership(connection)
 
         reset_map = {
             "update_ops_orders": "orders",
@@ -732,11 +706,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "ddl_truncate_target": "orders",
         }
 
-        clear_verb = "DELETE FROM" if self._setup_dialect.lower() in _NO_TRUNCATE_DIALECTS else "TRUNCATE TABLE"
         for table_name in reset_map:
             try:
-                quoted = self._quote_identifier(table_name)
-                connection.execute(f"{clear_verb} {quoted}")
+                connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")
@@ -750,6 +722,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return f"SELECT 1 FROM {quoted_table} LIMIT 1"
 
     def is_setup(self, connection: DatabaseConnection) -> bool:
+        self._adopt_dialect(connection)
         try:
             required_tables = [
                 "update_ops_orders",
@@ -771,19 +744,25 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 row = probe.fetchone()
                 if row is None or (self._setup_dialect.lower() in _COUNT_PROBE_DIALECTS and not row[0]):
                     return False
-            if self._manifest_verified_connection is connection:
-                return True
-            if self._staging_manifest_matches(connection, ["orders", "lineitem"]):
-                self._manifest_verified_connection = connection
-                return True
-            return False
+            return self._staging_manifest_matches(connection, ["orders", "lineitem"])
         except Exception:
             return False
+
+    def _prepare_operation(
+        self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
+    ) -> tuple[Any, Optional[str], Optional[str]]:
+        duckdb = is_duckdb_connection(connection)
+        self._escape_file_paths = kwargs.get("escape_duckdb_paths", duckdb)
+        if duckdb and not kwargs.get("platform_key"):
+            kwargs["platform_key"] = "duckdb"
+        return super()._prepare_operation(operation_id, connection, **kwargs)
 
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "write_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
+                if self._escape_file_paths:
+                    file_path = duckdb_path(file_path)
             else:
                 file_path = ""
 
@@ -913,6 +892,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             operation_id, connection, **kwargs
         )
 
+        bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         try:
             effective_sql, skip_reason = self._get_effective_write_sql(
                 operation,
@@ -920,41 +900,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 sql_override=sql_override,
                 connection=connection,
                 platform_fallback_key=fallback_key,
+                bulk_inputs=bulk_inputs,
             )
             if skip_reason is not None:
-                self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                return OperationResult(
-                    operation_id=operation_id,
-                    success=True,
-                    write_duration_ms=0.0,
-                    rows_affected=0,
-                    validation_duration_ms=0.0,
-                    validation_passed=True,
-                    validation_results=[],
-                    cleanup_duration_ms=0.0,
-                    cleanup_success=True,
-                    status="SKIPPED",
-                    skip_reason=skip_reason,
-                )
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             if effective_sql is not None and (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 skip_reason = datasketches_skip_reason(effective_sql, bool(kwargs.get("allow_third_party_extensions")))
                 if skip_reason is not None:
                     skip_reason = f"Operation '{operation_id}' is skipped: {skip_reason}"
-                    self.log_verbose(skip_reason)
-                    return OperationResult(
-                        operation_id=operation_id,
-                        success=True,
-                        write_duration_ms=0.0,
-                        rows_affected=0,
-                        validation_duration_ms=0.0,
-                        validation_passed=True,
-                        validation_results=[],
-                        cleanup_duration_ms=0.0,
-                        cleanup_success=True,
-                        status="SKIPPED",
-                        skip_reason=skip_reason,
-                    )
+                    return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             self.log_verbose(f"Executing write operation: {operation_id}")
             if effective_sql is None:
@@ -1025,6 +980,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 error=error_msg,
                 cleanup_warning="Write operation failed during execution. Run reset() to ensure clean state.",
             )
+        finally:
+            if bulk_inputs is not None:
+                bulk_inputs.close()
 
     @staticmethod
     def _execute_summing_rowcounts(connection: DatabaseConnection, statements: list[str]) -> SimpleNamespace:
@@ -1262,6 +1220,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             return results
 
         parity_adapter = DuckDBAdapter(database_path=str(parity_db_path))
+        parity_adapter.benchmark_instance = self
         connection = parity_adapter.create_connection(database_path=str(parity_db_path), force_recreate=True)
         try:
             parity_adapter.create_schema(self, connection)
@@ -1575,7 +1534,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "paths": path_stamps,
             "identity": source_manifest.get("data_generation_identity_hash"),
             "layout_hash": (source_manifest.get("layout_hashes") or {}).get(source_table),
-            "target_format": "parquet_zstd",
+            "target_format": "parquet_zstd_decimal",
         }
         return hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
@@ -1584,7 +1543,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         import duckdb
 
-        from benchbox.platforms.base.data_loading import escape_sql_string_literal
         from benchbox.utils.datagen_manifest import read_table_source_arrow
 
         cache_dir.mkdir(parents=True, exist_ok=True)
@@ -1595,18 +1553,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if fmt == "tbl":
                 column_specs = self._tbl_column_specs(source_table)
                 column_list = ", ".join(f"'{name}': '{type_}'" for name, type_ in column_specs)
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_csv({path_list}, delim='|', "
+                    f"COPY (SELECT * FROM read_csv({duckdb_csv_source(source_paths)}, delim='|', "
                     f"columns={{{column_list}}}, header=false, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             elif fmt == "parquet":
-                escaped_paths = [escape_sql_string_literal(str(path)) for path in source_paths]
-                path_list = "[" + ", ".join(f"'{path}'" for path in escaped_paths) + "]"
                 conn.execute(
-                    f"COPY (SELECT * FROM read_parquet({path_list}, hive_partitioning=false)) "
+                    f"COPY (SELECT * FROM read_parquet({duckdb_path_list(source_paths)}, hive_partitioning=false)) "
                     f"TO '{tmp_file}' (FORMAT PARQUET, COMPRESSION ZSTD)"
                 )
             else:
@@ -1647,10 +1601,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 ("l_partkey", "BIGINT"),
                 ("l_suppkey", "BIGINT"),
                 ("l_linenumber", "INTEGER"),
-                ("l_quantity", "DOUBLE"),
-                ("l_extendedprice", "DOUBLE"),
-                ("l_discount", "DOUBLE"),
-                ("l_tax", "DOUBLE"),
+                ("l_quantity", "DECIMAL(15,2)"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_tax", "DECIMAL(15,2)"),
                 ("l_returnflag", "VARCHAR"),
                 ("l_linestatus", "VARCHAR"),
                 ("l_shipdate", "DATE"),

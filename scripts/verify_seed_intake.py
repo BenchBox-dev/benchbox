@@ -21,13 +21,13 @@ from zipfile import BadZipFile, ZipFile
 
 import yaml
 
-from benchbox.core.dataframe.profiling import PlanCaptureSupport, plan_capture_support
-from benchbox.core.execution_variant import resolve_variant_platform_id
+from benchbox.core.execution_variant import resolve_variant_platform_id, without_sql_mode_suffix
+from benchbox.core.platform_manifest import get_platform_alias_modes
 from benchbox.core.results.corpus_rule import row_run
 from benchbox.core.results.loader import (
     _attach_plan,
     _index_plan_entries,
-    _lookup_plan_entry,
+    plan_entry_for_execution,
     reconstruct_benchmark_results,
 )
 from benchbox.core.results.plans_companion import (
@@ -40,10 +40,14 @@ from benchbox.core.results.query_execution import query_execution_from_compact_v
 from benchbox.core.results.query_normalizer import normalize_query_id
 from benchbox.core.results.query_plan_models import FINGERPRINT_VERSION, FingerprintIntegrity
 from benchbox.core.results.schema_policy import LOADER_SCHEMA_POLICY, result_schema_version_value
+from benchbox.core.ssb.schema import TABLES as SSB_TABLES
+from benchbox.core.tpcds.schema.registry import TABLES_BY_NAME as TPCDS_TABLES
+from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES
 from benchbox.validation.bundle import (
     TranslatorVersionError,
     ValidationResult,
     _validate_bundle,
+    contains_raw_plan_text,
     export_anonymized_errors,
     find_public_path_leaks,
     resolve_translator_version,
@@ -88,6 +92,13 @@ ELIGIBLE = "eligible"
 LEDGER_FREE_FIELDS = ("generated_at", "source_resolved_at")
 LEDGER_MAIN_SOURCE = "working-tree"
 SEED_WORKFLOW = ".github/workflows/seed-corpus.yml"
+CAPTURE_POLICY_KEYS = ("benchmark", "platform", "scale_factor", "official", "plan_capture", "capture_plans")
+BASE_TABLES = {
+    "ssb": frozenset(SSB_TABLES),
+    "tpcds": frozenset(TPCDS_TABLES) - {"dbgen_version"},
+    "tpch": frozenset(TPCH_TABLES),
+}
+TABLE_NAMING_PLATFORMS = frozenset({"cedardb", "clickhouse-local", "datafusion", "duckdb"})
 
 
 class Refusal(Exception):
@@ -394,7 +405,9 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
     omitted = payload.get(RAW_EXPLAIN_OMITTED_KEY)
     if omitted is not None and omitted is not True:
         raise Refusal(f"companion {RAW_EXPLAIN_OMITTED_KEY} must be true when present")
-    findings = unanonymized_plans_findings(payload)
+    if contains_raw_plan_text(payload):
+        raise Refusal("companion holds raw engine plan text; a new seed requires a structural plan")
+    findings = unanonymized_plans_findings(payload, primary=primary)
     findings.extend(f"private path leak at {path}" for path in sorted(set(find_public_path_leaks(payload))))
     if findings:
         raise Refusal("; ".join(findings))
@@ -419,7 +432,6 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         if type(payload.get(field)) is not int or payload[field] != count:
             raise Refusal(f"{field} does not match the distinct queries in the companion")
     platform = primary["platform"]["name"].lower()
-    supports_text = plan_capture_support(platform) == PlanCaptureSupport.RAW_TEXT
     mode = primary["config"].get("execution_mode") or primary["config"].get("mode")
     expected_platform = resolve_variant_platform_id((platform,), mode)
     for key, entry in queries.items():
@@ -430,31 +442,13 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         _check_capture_metadata(key, entry)
         if "fingerprint_varied" in entry or "fingerprint_variants" in entry:
             raise Refusal(f"plan entry {key!r} contains earlier fingerprints without their plan bodies")
-        if entry.get("plan_format") == "text" and supports_text:
-            text = plan.get("plan_text")
-            hints = plan.get("optimization_hints")
-            if (
-                "logical_root" in plan
-                or plan.get("platform") != platform
-                or not isinstance(plan.get("plan_type"), str)
-                or not isinstance(text, str)
-                or not text.strip()
-                or not isinstance(hints, list)
-                or any(not isinstance(hint, str) for hint in hints)
-                or (plan.get("plan_data") is not None and not isinstance(plan["plan_data"], dict))
-            ):
-                raise Refusal(f"plan entry {key!r} is not a supported text plan")
-            if "fingerprint_normalized" in entry or "fingerprint_version" in entry:
-                raise Refusal(f"plan entry {key!r} claims unsupported text fingerprint metadata")
-            if entry.get("fingerprint_kind") != "text" or entry.get("fingerprint") != sha256_hex(text.encode("utf-8")):
-                raise Refusal(f"plan entry {key!r} has a mismatching fingerprint for the public text")
-            continue
         if (
             entry.get("plan_format") != "dag"
             or not isinstance(plan.get("logical_root"), dict)
             or not plan["logical_root"]
             or not _plan_identifier(plan.get("platform"))
             or resolve_variant_platform_id((plan["platform"],), mode) != expected_platform
+            or (mode and _named_mode(plan["platform"]) not in (None, mode))
             or not _plan_identifier(plan.get("query_id"))
             or normalize_query_id(plan["query_id"]) != normalize_query_id(query_id)
         ):
@@ -462,6 +456,22 @@ def check_plans(primary: dict[str, Any], payload: dict[str, Any]) -> None:
         _check_serialized_dag(key, entry, plan)
 
     check_plan_attachments(primary["queries"], payload, power_only=_power_only_capture(primary, queries))
+    _check_scanned_tables(primary["benchmark"]["id"], expected_platform, payload)
+
+
+def _check_scanned_tables(benchmark: str, platform: str, payload: dict[str, Any]) -> None:
+    pending = [entry["plan"]["logical_root"] for entry in payload["queries"].values()]
+    if not pending or platform not in TABLE_NAMING_PLATFORMS:
+        return
+    expected = BASE_TABLES.get(benchmark, frozenset())
+    named: set[str] = set()
+    while pending:
+        node = pending.pop()
+        if table := node.get("table_name"):
+            named.add(table.rpartition(".")[2].strip('"`').lower())
+        pending.extend(node.get("children", []))
+    if missing := expected - named:
+        raise Refusal(f"captured plans name no scan of expected base tables: {', '.join(sorted(missing))}")
 
 
 def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> bool:
@@ -475,6 +485,13 @@ def _power_only_capture(primary: dict[str, Any], queries: dict[str, Any]) -> boo
     ):
         raise Refusal("companion declares power-only capture but holds entries outside the power phase")
     return power_only
+
+
+def _named_mode(platform: str) -> str | None:
+    token = platform.strip().lower().replace(" ", "-")
+    if without_sql_mode_suffix(token) != token:
+        return "sql"
+    return get_platform_alias_modes("cli").get(token)
 
 
 def _plan_identifier(value: Any) -> bool:
@@ -635,10 +652,9 @@ def check_plan_attachments(rows: list[dict[str, Any]], payload: dict[str, Any], 
         group = (qid, str(stream), str(test_type or ""), row_run(row))
         if eligible:
             expected.add(group)
-        entry = _lookup_plan_entry(indexed, execution.query_id, stream, test_type, row.get("run"))
+        entry = plan_entry_for_execution(indexed, row)
         result: dict[str, Any] = {}
-        if entry is not None:
-            _attach_plan(result, entry, iteration=row.get("iter"), run_type=row.get("run_type"))
+        _attach_plan(result, entry)
         if entry is None or not result:
             if execution.plan_capture_error is not None and not eligible:
                 raise Refusal("capture diagnostic cannot be bound to an eligible primary result query execution")
@@ -687,11 +703,23 @@ def _matches_row(claim: dict[str, Any], row: dict[str, Any]) -> bool:
     return True
 
 
+def _capture_policy(workflow: bytes) -> tuple[list[dict[str, Any]], list[str]]:
+    matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]
+    if set(matrix) != {"include"}:
+        raise ValueError("the seed matrix must list its cells under include only")
+    cells = matrix["include"]
+    return cells, sorted(json.dumps([item.get(key) for key in CAPTURE_POLICY_KEYS]) for item in cells)
+
+
 def _uncaptured_cells(workflow: bytes) -> set[tuple[str, str, str]]:
     trusted = Path(__file__).resolve().parents[1] / SEED_WORKFLOW
-    if workflow != trusted.read_bytes():
-        raise Refusal("cannot establish plan capture requirements for the producer workflow")
-    matrix = yaml.safe_load(workflow)["jobs"]["generate-seed-corpus"]["strategy"]["matrix"]["include"]
+    try:
+        matrix, policy = _capture_policy(workflow)
+        _, trusted_policy = _capture_policy(trusted.read_bytes())
+    except (yaml.YAMLError, KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise Refusal(f"cannot establish plan capture requirements for the producer workflow: {exc}") from exc
+    if policy != trusted_policy:
+        raise Refusal("cannot establish plan capture requirements: the producer workflow's capture policy differs")
     return {
         (item["benchmark"], item["platform"], str(item["scale_factor"]))
         for item in matrix

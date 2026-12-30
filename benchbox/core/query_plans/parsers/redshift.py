@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -62,6 +63,8 @@ class RedshiftQueryPlanParser(QueryPlanParser):
     )
 
     FILTER_PATTERN = re.compile(r"^\s*(?:Filter|Join Filter|Hash Cond|Merge Cond|Index Cond):\s*(.+)$")
+    SORT_KEY_PATTERN = re.compile(r"^\s*(?:Sort Key|Merge Key|Order):\s*(.+)$")
+    PARTITION_PATTERN = re.compile(r"^\s*Partition:\s*(.+)$")
 
     def __init__(self):
         super().__init__("redshift")
@@ -77,7 +80,7 @@ class RedshiftQueryPlanParser(QueryPlanParser):
         if not parsed_nodes:
             raise ValueError("No operators found in EXPLAIN output")
 
-        root = self._build_tree(parsed_nodes)
+        root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
         estimated_rows = None
@@ -107,6 +110,14 @@ class RedshiftQueryPlanParser(QueryPlanParser):
                 if "filters" not in current_node:
                     current_node["filters"] = []
                 current_node["filters"].append(filter_match.group(1))
+                continue
+            sort_match = self.SORT_KEY_PATTERN.match(line)
+            if sort_match and current_node:
+                current_node["sort_keys"] = [sort_key(key) for key in split_top_level(sort_match.group(1))]
+                continue
+            partition_match = self.PARTITION_PATTERN.match(line)
+            if partition_match and current_node:
+                current_node["partition"] = split_top_level(partition_match.group(1))
                 continue
 
             op_match = self.OPERATOR_PATTERN.match(line)
@@ -138,33 +149,6 @@ class RedshiftQueryPlanParser(QueryPlanParser):
 
         return parsed
 
-    def _build_tree(self, parsed_nodes: list[dict[str, Any]]) -> LogicalOperator:
-        if not parsed_nodes:
-            raise ValueError("No nodes to build tree from")
-
-        stack: list[tuple[int, LogicalOperator]] = []
-
-        root: LogicalOperator | None = None
-
-        for node in parsed_nodes:
-            logical_op = self._convert_to_logical_operator(node)
-
-            while stack and stack[-1][0] >= node["indent"]:
-                stack.pop()
-
-            if not stack:
-                root = logical_op
-            else:
-                parent_indent, parent_op = stack[-1]
-                parent_op.children.append(logical_op)
-
-            stack.append((node["indent"], logical_op))
-
-        if root is None:
-            raise ValueError("Could not determine root operator")
-
-        return root
-
     def _convert_to_logical_operator(self, node: dict[str, Any]) -> LogicalOperator:
         operator_str = node["operator"]
         logical_type = self._map_operator_type(operator_str)
@@ -180,8 +164,10 @@ class RedshiftQueryPlanParser(QueryPlanParser):
             if node.get("filters"):
                 kwargs["join_conditions"] = node["filters"]
 
-        elif logical_type == LogicalOperatorType.AGGREGATE or logical_type == LogicalOperatorType.SORT:
-            pass
+        if node.get("sort_keys"):
+            kwargs["sort_keys"] = node["sort_keys"]
+        if node.get("partition"):
+            kwargs["group_by_keys"] = node["partition"]
 
         if node.get("filters") and logical_type != LogicalOperatorType.JOIN:
             kwargs["filter_expressions"] = node["filters"]

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from benchbox.core.results.corpus_rule import (
+    HELD_RETIRED_MARKET_HISTORY,
     HELD_RETIRED_TABLE_PUBLICATION,
     HELD_RETIRED_XML_READER,
     LANE_OWN,
@@ -55,6 +56,19 @@ def test_a_result_published_by_the_current_profile_is_ranked(platform: str) -> N
     assert (outcome.lanes, outcome.held_reason) == ((LANE_OWN,), None)
 
 
+def test_earlier_market_history_runs_remain_admitted_but_do_not_set_the_current_score() -> None:
+    bundle = next((BUNDLES / "tpcdi" / "clickhouse-local" / "sf3").glob("*_5484ad8d.json"))
+    payload = json.loads(bundle.read_text(encoding="utf-8"))
+    outcome = _outcome(payload)
+
+    assert outcome.public_admission and outcome.maintainer_admission
+    assert (outcome.lanes, outcome.score_source, outcome.held_reason) == ((), None, HELD_RETIRED_MARKET_HISTORY)
+    assert "market history" in outcome.labels[-1]
+
+    payload["run"]["timestamp"] = "2026-12-26T00:00:00.000000"
+    assert _outcome(payload).ranked
+
+
 def _expected_hold(payload: dict) -> str | None:
     etl = ((payload.get("benchmark") or {}).get("tpcdi") or {}).get("etl") or {}
     strategies = etl.get("strategies") or {}
@@ -62,6 +76,8 @@ def _expected_hold(payload: dict) -> str | None:
         return HELD_RETIRED_XML_READER
     if etl.get("platform") in SWAPPING_PLATFORMS and strategies.get("apply") == "shadow_swap":
         return HELD_RETIRED_TABLE_PUBLICATION
+    if etl.get("platform") == "clickhouse-local" and payload["run"]["id"] in ("5484ad8d", "08a780dd", "5e494e70"):
+        return HELD_RETIRED_MARKET_HISTORY
     return None
 
 

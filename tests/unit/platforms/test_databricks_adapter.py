@@ -455,6 +455,7 @@ class TestDatabricksAdapter:
                 "CREATE TABLE table1 (id BIGINT, name STRING);\nCREATE TABLE table2 (id BIGINT, data STRING);"
             )
 
+            adapter._get_existing_tables = lambda _connection: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
@@ -466,7 +467,7 @@ class TestDatabricksAdapter:
         assert any("CREATE CATALOG" in sql for sql in setup_sqls)
         assert any("CREATE SCHEMA" in sql for sql in setup_sqls)
 
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_load_data_with_delta_tables(self, mock_databricks_sql):
@@ -1999,16 +2000,13 @@ class TestGetExistingTables:
         assert tables == ["orders", "lineitem"]
         assert "tmp_view" not in tables
 
-    def test_handles_error_returns_empty(self):
+    def test_a_failed_listing_is_not_an_empty_schema(self):
         adapter = self._make_adapter()
         conn = Mock()
-        cursor = Mock()
-        conn.cursor.return_value = cursor
-        cursor.execute.side_effect = Exception("connection lost")
+        conn.cursor.return_value.execute.side_effect = RuntimeError("connection lost")
 
-        tables = adapter._get_existing_tables(conn)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="connection lost"):
+            adapter._get_existing_tables(conn)
 
 
 class TestUnityCatalogNaming:
@@ -2060,6 +2058,7 @@ class TestUnityCatalogNaming:
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"):
             with patch.object(adapter, "_execute_schema_statements", return_value=(1, [])):
+                adapter._get_existing_tables = lambda _connection: []
                 adapter.create_schema(mock_benchmark, conn)
 
         calls = [c.args[0] for c in cursor.execute.call_args_list]
@@ -2085,6 +2084,7 @@ class TestUnityCatalogNaming:
 
         with patch.object(adapter, "_create_schema_with_tuning", return_value="CREATE TABLE t (id INT)"):
             with patch.object(adapter, "_execute_schema_statements", return_value=(1, [])):
+                adapter._get_existing_tables = lambda _connection: []
                 adapter.create_schema(mock_benchmark, conn)
 
         calls = [c.args[0] for c in cursor.execute.call_args_list]

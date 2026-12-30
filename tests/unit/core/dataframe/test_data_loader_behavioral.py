@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -17,8 +16,6 @@ from benchbox.core.dataframe.data_loader import (
     DataLoadResult,
     FormatConverter,
     LoadedTable,
-    SchemaMapper,
-    _compute_source_hash,
     get_tpch_column_names,
 )
 from benchbox.core.dataframe.tuning.write_config import (
@@ -30,32 +27,6 @@ pytestmark = [
     pytest.mark.unit,
     pytest.mark.fast,
 ]
-
-
-class TestSchemaMapperTypeMaps:
-    def test_polars_type_map_keys(self):
-
-        expected_sql_types = {"INTEGER", "DECIMAL(15,2)", "VARCHAR", "CHAR", "DATE", "TIMESTAMP", "TIME"}
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == expected_sql_types
-
-    def test_polars_type_map_values_are_valid_polars_types(self):
-        valid_polars_types = {"Int64", "Float64", "Utf8", "Date", "Datetime"}
-        for polars_type in SchemaMapper.POLARS_TYPE_MAP.values():
-            assert polars_type in valid_polars_types, f"Unexpected Polars type: {polars_type}"
-
-    def test_pandas_type_map_values_are_valid(self):
-        valid_pandas_types = {"int64", "float64", "object", "datetime64[ns]"}
-        for pandas_type in SchemaMapper.PANDAS_TYPE_MAP.values():
-            assert pandas_type in valid_pandas_types, f"Unexpected Pandas type: {pandas_type}"
-
-    def test_pyarrow_type_map_values_are_valid(self):
-        valid_arrow_types = {"int64", "float64", "string", "date32", "timestamp[us]"}
-        for arrow_type in SchemaMapper.PYARROW_TYPE_MAP.values():
-            assert arrow_type in valid_arrow_types, f"Unexpected Arrow type: {arrow_type}"
-
-    def test_all_maps_have_same_keys(self):
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == set(SchemaMapper.PANDAS_TYPE_MAP.keys())
-        assert set(SchemaMapper.POLARS_TYPE_MAP.keys()) == set(SchemaMapper.PYARROW_TYPE_MAP.keys())
 
 
 class TestFormatConverterFormats:
@@ -154,13 +125,6 @@ class TestResolveArrowTypes:
         assert result["col_c"] == pa.float64()
         assert result["col_d"] == pa.string()
 
-    def test_resolve_unknown_type_falls_back_to_string(self):
-        import pyarrow as pa
-
-        result = FormatConverter._resolve_arrow_types({"col_x": "unknown_type"})
-        assert result is not None
-        assert result["col_x"] == pa.string()
-
 
 class TestBuildWriteKwargs:
     def test_default_no_config(self):
@@ -206,7 +170,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is True
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is not None
 
     def test_has_cached_data_with_missing_shard(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -231,7 +195,7 @@ class TestDataCacheShardedManifest:
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
     def test_get_cached_files_sharded(self, tmp_path):
         cache = DataCache(tmp_path)
@@ -250,6 +214,9 @@ class TestDataCacheShardedManifest:
                 },
             },
         }
+
+        for name in ("lineitem.1.parquet", "lineitem.2.parquet"):
+            (cache_path / name).touch()
 
         with open(cache_path / "_manifest.json", "w", encoding="utf-8") as fh:
             json.dump(manifest, fh)
@@ -283,7 +250,7 @@ class TestDataCacheShardedManifest:
         manifest_path = cache_path / "_manifest.json"
         manifest_path.write_text("not valid json")
 
-        assert cache.has_cached_data("tpch", 1.0, DataFormat.PARQUET) is False
+        assert cache.get_cached_files("tpch", 1.0, DataFormat.PARQUET) is None
 
 
 class TestDataCacheClearBranches:
@@ -358,35 +325,6 @@ class TestCacheManifestEdgeCases:
         }
         manifest = CacheManifest.from_dict(data)
         assert manifest.tables == {}
-
-
-class TestSourceHashShards:
-    @staticmethod
-    def _manifest(root, shards, digests=True):
-        entries = [
-            {"path": shard.name, **({"sha256": hashlib.sha256(shard.read_bytes()).hexdigest()} if digests else {})}
-            for shard in shards
-        ]
-        (root / "_datagen_manifest.json").write_text(json.dumps({"tables": {"customer": entries}}))
-
-    def test_hash_with_list_paths(self, tmp_path):
-        shard1 = tmp_path / "customer.tbl.1"
-        shard2 = tmp_path / "customer.tbl.2"
-        shard1.write_text("shard1")
-        shard2.write_text("shard2")
-        self._manifest(tmp_path, [shard1, shard2])
-
-        hash_val = _compute_source_hash(tmp_path, {"customer": [shard1, shard2]})
-
-        assert isinstance(hash_val, str)
-        assert len(hash_val) == 12
-
-    def test_hash_with_shard_missing_from_manifest_is_none(self, tmp_path):
-        real_file = tmp_path / "customer.tbl.1"
-        real_file.write_text("data")
-        self._manifest(tmp_path, [real_file])
-
-        assert _compute_source_hash(tmp_path, {"customer": [real_file, tmp_path / "missing.tbl.2"]}) is None
 
 
 class TestDataLoaderFormatDetection:

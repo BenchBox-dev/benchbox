@@ -42,6 +42,7 @@ from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
 from .base.data_loading import DataSourceResolver, FileFormatRegistry
 from .base.dataset_upload import upload_benchmark_tables
+from .base.local_sources import parquet_source_files
 from .base.remote_work import StartedRemoteWork, cancel_cursor_query
 from .base.runtime_metadata import build_default_normalized_result_metadata
 from .presto_trino_utils import normalize_existing_files, show_tables_lower
@@ -79,6 +80,10 @@ ATHENA_STATISTICS_FIELDS = (
 
 
 class AthenaAdapter(PlatformAdapter):
+    connection_target_keys = ("database",)
+    load_staging_suffix = "_staging"
+    guards_unmarked_tables = True
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -476,7 +481,7 @@ class AthenaAdapter(PlatformAdapter):
 
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)
@@ -598,6 +603,7 @@ class AthenaAdapter(PlatformAdapter):
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
                         if table_name:
+                            self.require_ownership_to_drop(connection, table_name)
                             self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                             cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                             cursor.execute(statement)
@@ -692,6 +698,13 @@ class AthenaAdapter(PlatformAdapter):
 
             is_parquet_mode = self.data_format == "parquet"
             self._check_load_folders(s3_client, data_files, is_parquet_mode)
+            if is_parquet_mode:
+                folders = {
+                    name: f"s3://{self.s3_bucket}/{self._build_s3_table_path(table, staging)}"
+                    for table in map(str.lower, data_files)
+                    for name, staging in ((table, False), (f"{table}_staging", True))
+                }
+                self._refuse_to_replace_managed_athena_tables(cursor, set(folders), folders)
 
             tables_to_convert = []
             effective_tuning = self.get_effective_tuning_configuration()
@@ -825,38 +838,36 @@ class AthenaAdapter(PlatformAdapter):
             relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
         return relations
 
-    def _refuse_to_replace_managed_athena_tables(self, cursor: Any, names: set[str]) -> set[str]:
+    def _refuse_to_replace_managed_athena_tables(
+        self, cursor: Any, names: set[str], native_folders: Mapping[str, str] | None = None
+    ) -> set[str]:
+        subject = "External mode" if native_folders is None else "Loading"
         relations = self._athena_relations(cursor, names)
-        self.refuse_real_tables(name for name, kind, _ in relations if kind == _ICEBERG_TABLE)
-        self.refuse_views(name for name, kind, _ in relations if kind == VIEW)
+        self.refuse_real_tables((name for name, kind, _ in relations if kind == _ICEBERG_TABLE), subject)
+        self.refuse_views((name for name, kind, _ in relations if kind == VIEW), subject)
         locations = {}
         for name, kind, ddl in relations:
             if kind == EXTERNAL_TABLE:
                 location = _LOCATION_CLAUSE.search(ddl)
                 locations[name] = location[1] if location else ""
-        self.refuse_foreign_external_tables(locations.items(), self._external_upload_root())
+        foreign = {
+            name: location
+            for name, location in locations.items()
+            if location.rstrip("/") != (native_folders or {}).get(name, "").rstrip("/") or not location
+        }
+        self.refuse_foreign_external_tables(foreign.items(), self._external_upload_root(), subject)
         return set(locations)
 
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")
 
-    def _normalize_parquet_files(self, file_paths: Any) -> list[Path]:
-        valid_files = self._normalize_existing_files(file_paths)
-        return [path for path in valid_files if path.suffix.lower() == ".parquet"]
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, list[tuple[Path, str]]]:
+        return parquet_source_files(tables, platform="Athena")
 
     def _upload_external_tables(self, benchmark: Any, data_files: dict[str, Any], data_dir: Path) -> dict[str, str]:
         from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 
-        files: dict[str, list[tuple[Path, str]]] = {}
-        for table_name, file_paths in data_files.items():
-            table = table_name.lower()
-            files[table] = [(path, path.name) for path in self._normalize_parquet_files(file_paths)]
-            if not files[table]:
-                raise ValueError(
-                    f"Athena external mode requires Parquet source files for table '{table}'. "
-                    "Generate or convert data to Parquet before using --table-mode external."
-                )
-
+        files = self._select_external_sources(benchmark, data_files)
         root = self._external_upload_root()
         staging = CloudSparkStaging.from_uri(root)
         staging._client = self._get_s3_client()

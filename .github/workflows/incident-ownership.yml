@@ -1,0 +1,39 @@
+name: Incident ownership
+
+on:
+  schedule:
+    - cron: '37 2,8,14,20 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: incident-ownership
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.repository == 'BenchBox-dev/BenchBox' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - name: Install pinned tracker client and server
+        run: uv sync --project _project/scripts --locked
+      - name: Reconcile incidents and report overdue responses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git --hostname github.com
+          uv run --project _project/scripts --no-sync -- python -m scripts.incident_ownership --apply

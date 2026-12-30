@@ -1,0 +1,87 @@
+{
+  "bundles": [
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date; results-data/CORPUS_NOTES.md names PySail 0.7.1 for this bundle",
+      "file": "tpcds_obt_sf001_lakesail_sql_20261111_110322_a1896614.json",
+      "manifest_updated": true,
+      "new_result_id": "tpcds_obt-lakesail-sf0.01-20261111-a6124811",
+      "new_sha256": "a6124811647a93365c5871957662f0f6f9365600f38fa4de6c6127a65dedc824",
+      "new_version": "0.7.1",
+      "old_result_id": "tpcds_obt-lakesail-sf0.01-20261111-afd50243",
+      "old_sha256": "afd5024329a0768cdad6db690cd69565428cc841db8a5001ca7d68246b905097",
+      "old_version": "4.2.0",
+      "spark_client_version": "4.2.0",
+      "status": "inferred"
+    },
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date",
+      "file": "tpcds_obt_sf001_lakesail_sql_20261209_234747_07386ab2.json",
+      "manifest_updated": true,
+      "new_result_id": "tpcds_obt-lakesail-sf0.01-20261209-bb6e718d",
+      "new_sha256": "bb6e718d4af17b49143d64c3a1a37bcdfa60bd12b0c1f04b20e7d2d673abede1",
+      "new_version": "0.7.1",
+      "old_result_id": "tpcds_obt-lakesail-sf0.01-20261209-dd70fde9",
+      "old_sha256": "dd70fde9976a057c8d09170304d9dda39804a85382c616862c0ce4e5bcc8ce76",
+      "old_version": "4.2.0",
+      "spark_client_version": "4.2.0",
+      "status": "inferred"
+    },
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date",
+      "file": "tpcds_obt_sf01_lakesail_sql_20261117_201241_312e8b59.json",
+      "manifest_updated": true,
+      "new_result_id": "tpcds_obt-lakesail-sf0.1-20261117-2a97c8da",
+      "new_sha256": "2a97c8da393e1f84bcc277c74f52402e431a44f5a1f2ac2df7dc77ae262597af",
+      "new_version": "0.7.1",
+      "old_result_id": "tpcds_obt-lakesail-sf0.1-20261117-72f9a09f",
+      "old_sha256": "72f9a09f9557829e94513672984c07be4f1f4c9694ba962173475ccea4b1e514",
+      "old_version": "4.2.0",
+      "spark_client_version": "4.2.0",
+      "status": "inferred"
+    },
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date",
+      "file": "tpcds_obt_sf01_lakesail_sql_20261209_234826_b93c5816.json",
+      "manifest_updated": true,
+      "new_result_id": "tpcds_obt-lakesail-sf0.1-20261209-ad52d9f3",
+      "new_sha256": "ad52d9f33017409fc28a9ea953d5c56f8020c6903ba16c6ff505aa9394e9bcaa",
+      "new_version": "0.7.1",
+      "old_result_id": "tpcds_obt-lakesail-sf0.1-20261209-adb3bc7b",
+      "old_sha256": "adb3bc7ba31cf6f6fbc9e991d5f443bbc2c8747e30c012a76afd202899235431",
+      "old_version": "4.2.0",
+      "spark_client_version": "4.2.0",
+      "status": "inferred"
+    },
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date",
+      "file": "tpch/lakesail/sf0.01/tpch_sf001_lakesail_sql_20261210_190429_bee07cb2.json",
+      "manifest_updated": true,
+      "new_result_id": "tpch-lakesail-sf0.01-20261210-c06f8d6d",
+      "new_sha256": "c06f8d6d4db3a64e02b19f61b14850484e046b1c4de952dd6751f003a775cec2",
+      "new_version": "0.7.1",
+      "old_result_id": "tpch-lakesail-sf0.01-20261210-336ee228",
+      "old_sha256": "336ee228445fce9946ecda1ebbe6a05ebba203d9b0ac2fccf86768c144591ac7",
+      "old_version": "4.2.0",
+      "spark_client_version": "4.2.0",
+      "status": "inferred"
+    },
+    {
+      "basis": "docker/lakesail PYSAIL_VERSION on origin/develop at the run's date",
+      "file": "tpch_sf001_lakesail_sql_20260825_092257_ede75588.json",
+      "manifest_updated": true,
+      "new_result_id": "tpch-lakesail-sf0.01-20260825-0e70d79c",
+      "new_sha256": "0e70d79cc86fd5c2492a42571d029505ae7ab75f3cbe4adc4575fa1dc0d81462",
+      "new_version": "0.6.2",
+      "old_result_id": "tpch-lakesail-sf0.01-20260825-b1e4e2ee",
+      "old_sha256": "b1e4e2ee6edba4437442a2f7e2e5e8b9f40ac8bc8a4e3f2ee62e6a00e90d58d4",
+      "old_version": "4.1.1",
+      "spark_client_version": "4.1.0",
+      "status": "inferred"
+    }
+  ],
+  "reason": "LakeSail bundles recorded the Spark version that the Sail server reports as the platform version. No run recorded the Sail version, so the platform version now holds the version inferred afterwards from the repository's Sail pin at the run's date, marked inferred. platform.client_version keeps the Spark client version.",
+  "totals": {
+    "corrected": 6,
+    "manifests_updated": 6
+  }
+}

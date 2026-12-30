@@ -30,7 +30,7 @@ from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import (
@@ -38,7 +38,12 @@ from benchbox.core.tpcdi.schema import (
     get_all_create_table_sql,
 )
 from benchbox.core.tpcdi.sources import downsample, input_layout
-from benchbox.core.tpcdi.sources.staging import StagingResult, generate as generate_staging, source_generator
+from benchbox.core.tpcdi.sources.staging import (
+    StagingOutputError,
+    StagingResult,
+    generate as generate_staging,
+    source_generator,
+)
 from benchbox.core.tpcdi.validity import Validity, combined_status, evaluate_validity
 from benchbox.core.tpcdi.visibility import VisibilityRunner
 from benchbox.utils.clock import elapsed_seconds, mono_time
@@ -112,6 +117,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        self._server_version: str | None = None
         self._profile: TPCDIPlatformProfile | None = None
         if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
             self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
@@ -139,6 +145,14 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         return self._input_layout.directory if self._input_layout else self.source_staging_dir
 
     def _prepare_input_layout(self) -> None:
+        assert self._staging_manifest is not None
+        recorded = self._staging_manifest.get("source", {}).get("requested_parts")
+        requested = self._native_source_parts()
+        if recorded is not None and recorded != requested:
+            raise StagingOutputError(
+                f"TPC-DI staging was generated with parts={recorded}, not parts={requested}; "
+                "regenerate staging with the requested input layout"
+            )
         if self._layout_request is not None:
             assert self._profile is not None
             input_layout.refuse_untested_platform(self._profile.platform)
@@ -321,6 +335,25 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def skip_dataframe_data_loading(self) -> bool:
         return True
 
+    def _check_server_version(self, profile: TPCDIPlatformProfile) -> None:
+        from packaging.version import InvalidVersion, Version
+
+        from benchbox.core.run_service import RunRefusedError
+
+        found = self._server_version
+        try:
+            actual = Version(found or "")
+        except InvalidVersion as error:
+            raise RunRefusedError(
+                f"Cannot verify the TPC-DI server version for {profile.platform}: {found!r}"
+            ) from error
+        if actual >= Version(profile.qualified_version):
+            return
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs server version {profile.qualified_version} or newer; found {found}. "
+            f"Start the tested server, for example with docker/{profile.platform}/docker-compose.yml."
+        )
+
     def execute_dataframe_workload(
         self,
         *,
@@ -334,6 +367,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
         _ = (benchmark_config, query_filter, monitor, run_options)
+        server_version = getattr(adapter, "server_version", None)
+        self._server_version = server_version() if server_version else None
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
@@ -358,9 +393,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         configuration = dict(platform_info.get("configuration") or {})
         packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
         configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        if self._server_version:
+            platform_info["platform_version"] = self._server_version
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        if profile.server_engine and profile.execution_mode == EXECUTION_DATAFRAME:
+            self._check_server_version(profile)
         self._profile = profile
         self._measured_phases = None
         self._power_evidence = None
@@ -424,6 +463,11 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             return datagen_base / name
         return self.config.source_dir / name
 
+    def _native_source_parts(self) -> int:
+        if self._layout_request is None or self.scale_factor < downsample.SOURCE_SCALE:
+            return 1
+        return self._layout_request.native_parts
+
     def generate_source_data(self, timeout_seconds: Optional[int] = None) -> StagingResult:
         with own_run_deadline(timeout_seconds):
             enter_run_phase("generate")
@@ -431,5 +475,5 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             reject_legacy_backend_request("tpcdi", backend)
             staging = self.config.source_dir / SOURCE_STAGING_DIRECTORY
             if self.scale_factor >= downsample.SOURCE_SCALE:
-                return generate_staging(self.scale_factor, staging)
+                return generate_staging(self.scale_factor, staging, parts=self._native_source_parts())
             return downsample.generate(self.scale_factor, staging, self.shared_native_source_dir())

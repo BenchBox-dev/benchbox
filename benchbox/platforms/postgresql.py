@@ -41,10 +41,11 @@ from .base.data_loading import (
     prepare_local_load_file,
     resolve_csv_dialect,
 )
-from .base.drop_scope import unlisted_postgres_relations
+from .base.drop_scope import unlisted_postgres_relations, unlisted_postgres_standalone_objects
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
+_IN_FAILED_SQL_TRANSACTION = "25P02"
 
 try:
     import psycopg
@@ -175,7 +176,7 @@ def _add_postgres_compatible_arguments(
 
 
 def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: int = 5432) -> dict[str, Any]:
-    from benchbox.utils.scale_factor import format_benchmark_name
+    from benchbox.utils.database_naming import server_database_name
 
     result: dict[str, Any] = {
         "host": config.get("host", "localhost"),
@@ -197,8 +198,7 @@ def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: i
     if config.get("database"):
         result["database"] = config["database"]
     elif config.get("benchmark") and config.get("scale_factor") is not None:
-        benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-        result["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+        result["database"] = server_database_name(config)
     else:
         result["database"] = "benchbox"
 
@@ -292,7 +292,24 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
+_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
+SELECT t.table_name
+FROM information_schema.tables t
+WHERE t.table_schema = %s AND t.table_type = 'BASE TABLE'
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = t.table_schema AND c.relname = t.table_name AND (
+      c.relispartition OR EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_class'::regclass AND d.objid = c.oid AND d.deptype = 'e'
+      )
+    )
+  )
+"""
+
+
 class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, PlatformAdapter):
+    marks_server_database = True
     explain_analyze_options: tuple[str, ...] = ("ANALYZE", "BUFFERS")
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
@@ -315,6 +332,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return connection.execute(
+            "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+            "WHERE attrelid = to_regclass(%s) AND attnum > 0 AND NOT attisdropped",
+            (table,),
+        ).fetchall()
 
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         rows = connection.execute(
@@ -420,11 +444,29 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         except Exception as e:
             self.logger.debug(f"Failed to check database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        if not self.supports_extensions:
+            return super()._get_existing_tables(connection)
+        cursor = connection.cursor()
+        try:
+            cursor.execute(_TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS, (self.schema,))
+            return [row[0].lower() for row in cursor.fetchall()]
+        finally:
+            cursor.close()
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
-        connection.rollback()
-        return unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        try:
+            objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) != _IN_FAILED_SQL_TRANSACTION:
+                raise
+            connection.rollback()
+            objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        if self.supports_extensions:
+            objects.extend(unlisted_postgres_standalone_objects(connection))
+        return objects
 
     def drop_database(
         self,
@@ -491,13 +533,14 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("PostgreSQL connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         if not self.check_server_database_exists():
             self._create_database()
 
         params = self._get_connection_params()
         conn = psycopg.connect(**params)
+        conn.dialect = self.get_target_dialect()
 
         cursor = conn.cursor()
         settings_applied = []
@@ -539,6 +582,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         cursor.close()
 
         self.log_operation_complete("PostgreSQL connection", details=f"Applied: {', '.join(settings_applied)}")
+        conn.benchbox_platform = self.platform_name
         return conn
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
@@ -571,6 +615,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 self.configure_for_benchmark(conn, benchmark_type)
 
             conn.commit()
+            conn.benchbox_platform = self.platform_name
             return conn
         except Exception:
             conn.close()
@@ -587,6 +632,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
 
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="standard")
+        if self._marker_is_pending(connection):
+            schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
         if re.search(r"\bVECTOR\s*\(", schema_sql, re.IGNORECASE):
             require_postgres_extension(connection, "vector", "https://github.com/pgvector/pgvector")
@@ -612,9 +659,17 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.rollback()
                     self.logger.error(f"Schema statement failed even without FK constraints: {e2}")
                     raise
+            name = self.remember_created_table(stmt)
+            if name is not None:
+                self._record_primitive_table_created(benchmark, connection, name)
             for child in partition_children:
                 cursor.execute(child)
 
+        self._finish_pending_marker(
+            connection,
+            should_commit=False,
+            transaction=getattr(self._raw_schema_connection(connection), "transaction", None),
+        )
         connection.commit()
         cursor.close()
 

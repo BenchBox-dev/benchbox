@@ -605,7 +605,7 @@ class TestRedshiftAdapter:
             adapter.drop_database(database="test_db")
 
         mock_timeout.assert_called_once_with()
-        mock_admin_conn.assert_called_once_with(connect_timeout=321)
+        mock_admin_conn.assert_called_once_with(database="test_db", connect_timeout=321)
 
     def test_drop_database_retry_on_active_connection(self):
         try:
@@ -848,13 +848,16 @@ class TestRedshiftAdapter:
         with patch.object(adapter, "translate_sql") as mock_translate:
             mock_translate.return_value = "CREATE TABLE table1 (id INTEGER, name VARCHAR(100)) DISTKEY(id) SORTKEY(id);\nCREATE TABLE table2 (id INTEGER, data TEXT) DISTSTYLE EVEN;"
 
+            adapter._get_existing_tables = lambda _connection: []
+
+            adapter._native_tables = lambda _cursor: []
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
         assert schema_time >= 0
 
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        mock_cursor.close.assert_called()
 
     def test_load_data_with_copy_command(self):
         try:
@@ -2321,6 +2324,7 @@ class TestSchemaDdl:
     def _executed(self, ddl):
         adapter = _make_adapter()
         cursor = MagicMock()
+        cursor.fetchall.return_value = [("benchbox_database_marker",), ("orders",)]
         connection = MagicMock()
         connection.cursor.return_value = cursor
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):

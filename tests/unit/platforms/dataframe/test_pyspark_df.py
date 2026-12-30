@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -61,6 +62,50 @@ class TestPySparkDataFrameAdapter:
         )
         yield adapter
         adapter.close()
+
+    @pytest.mark.parametrize("allow_precision_loss", ["true", "false"])
+    def test_fixed_quotient_retains_terminating_prices_and_truncates_recurring_prices(
+        self, pyspark_test_environment, allow_precision_loss
+    ):
+        from pyspark.sql import functions
+
+        from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, wrap_dataframe
+
+        adapter = PySparkDataFrameAdapter(master="local[1]", driver_memory="512m")
+        spark = adapter.spark
+        config_key = "spark.sql.decimalOperations.allowPrecisionLoss"
+        previous = spark.conf.get(config_key)
+        spark.conf.set(config_key, allow_precision_loss)
+        try:
+            raw = spark.createDataFrame(
+                [
+                    (k, Decimal(a), Decimal(b))
+                    for k, (a, b) in enumerate(
+                        [("9999999999999.99", ".01"), (".01", "2"), ("-.04", "3"), ("1", "0"), (".01", "503316.48")]
+                    )
+                ],
+                "id int, amount decimal(15,2), quantity decimal(15,2)",
+            )
+            col = lambda name: UnifiedExpr(functions.col(name))
+            quotient = col("amount").fixed_quotient(col("quantity")).alias("unit_price")
+            result = wrap_dataframe(raw, adapter).select(col("id"), quotient).native
+            assert result.schema["unit_price"].dataType.simpleString() == "decimal(38,23)"
+            assert [row.unit_price for row in result.orderBy("id").collect()] == [
+                Decimal("999999999999999"),
+                Decimal(".005"),
+                Decimal("-.01333333333333333333333"),
+                None,
+                Decimal(".00000001986821492513020"),
+            ]
+            for amount in (Decimal(".03"), Decimal("-.03")):
+                excess = spark.createDataFrame(
+                    [(amount, Decimal("503316.48"))], "amount decimal(15,2), quantity decimal(15,2)"
+                )
+                with pytest.raises(Exception, match="fractional places"):
+                    wrap_dataframe(excess, adapter).select(quotient).native.collect()
+        finally:
+            spark.conf.set(config_key, previous)
+            adapter.close()
 
     def test_initialization(self, adapter):
 
@@ -151,6 +196,34 @@ class TestPySparkDataFrameAdapter:
 
         adapter.close()
 
+    def test_typed_timestamps_sent_to_a_remote_master_keep_their_wall_clock(self, monkeypatch):
+        pa = pytest.importorskip("pyarrow")
+        table = pa.table(
+            {"at": pa.array([datetime(2017, 3, 12, 2, 30), None, datetime(2017, 11, 5, 1, 30)], pa.timestamp("us"))}
+        )
+        try:
+            with monkeypatch.context() as environment:
+                environment.setenv("TZ", "Asia/Kolkata")
+                time.tzset()
+                with PySparkDataFrameAdapter(
+                    master="local[2]", app_name="BenchBox-Tests", driver_memory="1g", shuffle_partitions=2
+                ) as adapter:
+                    monkeypatch.setattr(adapter, "_runs_in_local_mode", lambda: False)
+                    conf = adapter.spark.conf
+                    previous = conf.get("spark.sql.session.timeZone")
+                    conf.set("spark.sql.session.timeZone", "America/New_York")
+                    try:
+                        ctx = adapter.create_context()
+                        frame = ctx.from_arrow(table)
+
+                        texts = [row[0] for row in frame.native.selectExpr("cast(at as string)").collect()]
+                        assert sorted(texts, key=str) == ["2017-03-12 02:30:00", "2017-11-05 01:30:00", None]
+                        assert ctx.to_arrow(frame).equals(table)
+                    finally:
+                        conf.set("spark.sql.session.timeZone", previous)
+        finally:
+            time.tzset()
+
     def test_arrow_tables_are_read_from_disk_and_keep_their_values(self):
         pa = pytest.importorskip("pyarrow")
         table = pa.table(
@@ -190,12 +263,12 @@ class TestPySparkDataFrameAdapterConfigAndLifecycle:
             verbose=False,
         )
 
-        assert adapter._master == "local[6]"
+        assert adapter._master == "local[2]"
         assert adapter._shuffle_partitions == 6
         assert adapter._driver_memory == "3GB"
 
         summary = adapter.get_tuning_summary()
-        assert summary["master"] == "local[6]"
+        assert summary["master"] == "local[2]"
         assert summary["driver_memory"] == "3GB"
         assert summary["shuffle_partitions"] == 6
 

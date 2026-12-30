@@ -67,6 +67,10 @@ def load_dispositions(path: Path = DISPOSITIONS_PATH) -> list[dict[str, Any]]:
     return entries
 
 
+def repeated_engine(platform: str) -> str | None:
+    return next((entry.get("repeats") for entry in load_dispositions() if entry["platform"] == platform), None)
+
+
 def _detail(entry: Mapping[str, Any]) -> str:
     fields = DETAIL_FIELDS[entry["disposition"]]
     values = [str(entry[field]) for field in fields if entry.get(field)]
@@ -77,7 +81,10 @@ def _detail(entry: Mapping[str, Any]) -> str:
 
 def _supported_detail(profile: TPCDIPlatformProfile) -> str:
     engine = "server" if profile.server_engine else profile.engine_package
-    return f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode, {engine} {profile.qualified_version}"
+    return (
+        f"admitted profile, {MODE_LABELS[profile.execution_mode]} mode, {engine} {profile.qualified_version}, "
+        f"largest scale factor passed {profile.largest_scale_passed:g}"
+    )
 
 
 def _recorded(

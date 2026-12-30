@@ -24,14 +24,13 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION as _READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS as _HARDWARE_RESULT_COLUMNS,
     IDENTITY_MEDIAN_COLUMNS as _IDENTITY_MEDIAN_COLUMNS,
+    MONEY_RESULT_COLUMNS as _MONEY_RESULT_COLUMNS,
     QPH_RESULT_COLUMNS as _QPH_RESULT_COLUMNS,
     RESOURCE_SETTINGS_COLUMNS as _RESOURCE_SETTINGS_COLUMNS,
     RESULT_LANE_SCORE_COLUMNS as _RESULT_LANE_SCORE_COLUMNS,
     RESULT_PRODUCER_COLUMNS as _RESULT_PRODUCER_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS as _SELECTABLE_READ_MODEL_VERSIONS,
     SEQUENCE_COHORT_COLUMNS as _SEQUENCE_COHORT_COLUMNS,
-    TABLE_MODE_COHORT_COLUMNS as _TABLE_MODE_COHORT_COLUMNS,
-    TABLE_MODE_RESULT_COLUMNS as _TABLE_MODE_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS as _TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS as _WORKLOAD_COHORT_COLUMNS,
 )
@@ -494,12 +493,12 @@ TABLE_COLUMNS_V25: dict[str, dict[str, str]] = {
     "result_producer": dict(_RESULT_PRODUCER_COLUMNS),
 }
 
+
 TABLE_COLUMNS_V26: dict[str, dict[str, str]] = {
     **TABLE_COLUMNS_V25,
-    "results": {**TABLE_COLUMNS_V25["results"], **dict(_TABLE_MODE_RESULT_COLUMNS)},
     **{
-        table: {**TABLE_COLUMNS_V25[table], **dict(_TABLE_MODE_COHORT_COLUMNS)}
-        for table in ("benchmark_matrix_cells", "benchmark_rankings", "cohort_metadata", "meta_leaderboard")
+        table: {**TABLE_COLUMNS_V25[table], **dict(_MONEY_RESULT_COLUMNS)}
+        for table in ("results", "benchmark_rankings", "cohort_metadata")
     },
 }
 
@@ -618,7 +617,15 @@ REQUIRED_VIEW_COLUMNS_V23: dict[str, list[str]] = {
     ],
 }
 
+REQUIRED_VIEW_COLUMNS_V26: dict[str, list[str]] = {
+    "result_detail_metrics": [
+        *REQUIRED_VIEW_COLUMNS_V23["result_detail_metrics"],
+        *(name for name, _ in _MONEY_RESULT_COLUMNS),
+    ],
+}
+
 _VIEW_COLUMN_REQUIREMENTS_BY_MIN_VERSION: tuple[tuple[int, dict[str, list[str]]], ...] = (
+    (26, REQUIRED_VIEW_COLUMNS_V26),
     (23, REQUIRED_VIEW_COLUMNS_V23),
     (21, REQUIRED_VIEW_COLUMNS_V21),
     (20, REQUIRED_VIEW_COLUMNS_V20),
@@ -950,14 +957,6 @@ RESOURCE_SETTINGS_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ),
 ]
 
-TABLE_MODE_EXPLORER_QUERIES: list[tuple[str, str]] = [
-    ("Table mode results", "SELECT result_id, table_mode, external_format FROM result_detail_metrics LIMIT 50"),
-    ("Table mode cohort rankings", "SELECT cohort_key, table_mode, result_id, rank FROM benchmark_rankings LIMIT 50"),
-    ("Table mode cohort matrix cells", "SELECT table_mode, result_id, query_id FROM benchmark_matrix_cells LIMIT 50"),
-    ("Table mode cohort metadata", "SELECT cohort_key, table_mode, result_id FROM cohort_metadata LIMIT 50"),
-    ("Table mode leaderboard", "SELECT table_mode, variant_id, avg_rank FROM meta_leaderboard LIMIT 50"),
-]
-
 PRODUCER_EXPLORER_QUERIES: list[tuple[str, str]] = [
     ("Result producer", "SELECT result_id, producer FROM result_producer LIMIT 50"),
 ]
@@ -985,7 +984,6 @@ def validate_database_queries(con: Any, version: int) -> list[str]:
         + (WORKLOAD_EXPLORER_QUERIES if version >= 23 else [])
         + (RESOURCE_SETTINGS_EXPLORER_QUERIES if version >= 24 else [])
         + (PRODUCER_EXPLORER_QUERIES if version >= 25 else [])
-        + (TABLE_MODE_EXPLORER_QUERIES if version >= 26 else [])
     )
     for label, sql in queries:
         try:

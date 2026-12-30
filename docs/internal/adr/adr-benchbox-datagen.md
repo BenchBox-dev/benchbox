@@ -534,16 +534,30 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      place, a file listed in the previous manifest may be replaced, and any
      other file in a table directory stops publication before a change. The
      same rule resumes an interrupted publication, because generation is
-     deterministic. Reuse checks every recorded digest and regenerates only
-     tables with a missing or changed file.
+     deterministic. Before reusing local organized Parquet data, check the
+     recorded layout and each file's size. A missing or resized file triggers
+     repair. Repair checks digests to identify which tables to regenerate.
+   - **Content verification.** Routine reuse does not read data files to
+     detect changes that preserve their size. Dataset reuse also ignores
+     modification times; only the DataFrame cache uses them. A manifest that
+     lacks a table the benchmark needs is not reused. To compare file contents
+     without modifying the dataset, run
+     `benchbox datagen --verify-digests DIRECTORY`. It checks generated files
+     against their manifest digests, converted folders against their
+     conversion receipts and TPC-DI data against its staging manifest. Use
+     `--verify-parts` to check and finalize a part set before its first load.
    - **Organized Delta and Iceberg repair.** The manifest records the table
      version and each live file's size and SHA-256 as the writer computed them.
-     Reuse checks the data files, all table metadata and, for Iceberg, that the
-     recorded location is the current directory, because a copied table would
-     read the original's files. A damaged file is regenerated and committed as a
-     new version of the same table, and healthy files keep their paths and
-     timestamps. Changed metadata, layout, options or library version starts a
-     new table directory instead. Nothing deletes the old one.
+     Reuse checks live data file sizes and the digest of the Delta log or
+     Iceberg metadata. Iceberg's recorded location must also match the current
+     directory, or a copied table would read the original's files. Repair
+     writes the damaged table to a fresh directory and leaves healthy tables
+     alone. A layout change also creates new directories.
+     After publishing the manifest and at the start of a run, BenchBox removes
+     a superseded directory only if the current manifest no longer names it,
+     no reader holds a lease on it and the complete folder matches its
+     inventory in `_datagen_superseded_tables.json`. Without a readable manifest
+     or proof of ownership, BenchBox keeps the directory.
    - **Hive readers.** Partition columns exist only in directory names, so a
      loader must supply their declared types and column order. DuckDB, Polars
      and pandas do this. Other platforms refuse the files instead of loading a
@@ -769,10 +783,12 @@ non-quiesced development host; cutover enforcement requires 3-run medians
    - BenchBox keeps no join-based OBT build. The DuckDB build in
      `benchbox/core/tpcds_obt/etl/transformer.py` and its scratch and spill
      handling are deleted, `tpcds_obt` generates no TPC-DS tables, and an
-     explicit `tpcds_source_dir` is rejected with a migration error. A run
-     that cannot use the library (no wheel for the platform, delimited
-     compression, data organization, TPC-DS scale below 0.01, or an explicit
-     `legacy` backend) fails with an actionable error instead of falling back.
+     explicit `tpcds_source_dir` is rejected with a migration error. The
+     generator can split the output into multiple files in generation order.
+     A run that cannot use the library (no compatible wheel, delimited
+     compression, sorting, partitioning, clustering, a scale below the
+     TPC-DS minimum or an explicit `legacy` backend) fails with an actionable
+     error instead of falling back.
      Historical OBT results stay reproducible by installing the last BenchBox
      release that has the build.
    - The specification is `crates/benchbox-datagen-core/src/tpcds_obt/spec.json`
@@ -852,8 +868,8 @@ non-quiesced development host; cutover enforcement requires 3-run medians
      - **Part sets.** `benchbox datagen --datagen-part` writes selected parts of a
        native dataset and a per-part stamp, `_datagen_manifest.part-<k>-of-<n>.json`,
        that records the output-contract entries, library version, benchmark,
-       scale, seed, options, `n`, one logical part, its driver ranges, and each
-       file's name, rows, bytes and SHA-256. Worker assignments are not part of
+       scale, seed, options, any compression, `n`, one logical part, its driver
+       ranges, and each file's name, rows, bytes and SHA-256. Worker assignments are not part of
        dataset identity. An identical retry preserves healthy files and repairs
        only damaged or missing output. Verification checks ownership against
        the actual partition plan even outside the examples pinned

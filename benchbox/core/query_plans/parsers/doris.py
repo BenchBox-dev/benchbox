@@ -70,10 +70,7 @@ class DorisQueryPlanParser(QueryPlanParser):
         super().__init__("doris")
 
     def _parse_impl(self, query_id: str, explain_output: str) -> QueryPlanDAG:
-        if not explain_output or not explain_output.strip():
-            raise ValueError("Empty EXPLAIN output")
-        if explain_output.lstrip().startswith(("Failed to get query plan", "Could not get query plan")):
-            raise ValueError("EXPLAIN returned an error message, not a plan")
+        self._require_plan_text(explain_output)
 
         if self._FRAGMENT_RE.search(explain_output):
             root = self._parse_fragments(explain_output)
@@ -163,10 +160,6 @@ class DorisQueryPlanParser(QueryPlanParser):
                     kwargs["table_name"] = table.group(1)
                 elif line.startswith("PREDICATES:"):
                     kwargs["filter_expressions"] = [line.removeprefix("PREDICATES:").strip()]
-        elif logical_type == LogicalOperatorType.SORT:
-            for line in lines:
-                if line.startswith("order by:"):
-                    kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(line.removeprefix("order by:"))]
         elif logical_type == LogicalOperatorType.JOIN:
             for line in lines:
                 join_op = self._VERBOSE_JOIN_RE.match(line)
@@ -181,9 +174,14 @@ class DorisQueryPlanParser(QueryPlanParser):
                 elif line.startswith("output:"):
                     kwargs["aggregation_functions"] = split_top_level(line.removeprefix("output:"))
         for line in lines:
-            bound = re.fullmatch(r"(limit|offset): (\d+)", line)
-            if bound and (bound.group(1) == "limit" or int(bound.group(2))):
-                kwargs[f"{bound.group(1)}_count"] = int(bound.group(2))
+            if line.startswith("final projections:"):
+                kwargs["projection_expressions"] = split_top_level(line.removeprefix("final projections:"))
+            elif logical_type == LogicalOperatorType.SORT and line.startswith("order by:"):
+                kwargs["sort_keys"] = [sort_key(key) for key in split_top_level(line.removeprefix("order by:"))]
+            elif bound := re.fullmatch(r"(limit|offset): (\d+)", line):
+                key, count = bound.groups()
+                if key == "limit" or int(count):
+                    kwargs[f"{key}_count"] = int(count)
         physical_op = self._create_physical_operator(
             name_text,
             properties={},

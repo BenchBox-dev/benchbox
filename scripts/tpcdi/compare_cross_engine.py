@@ -18,6 +18,8 @@ from benchbox.core.tpcdi.ci_cells import (
     sync_extras,
 )
 from benchbox.core.tpcdi.platform_profile import tpcdi_profiles
+from benchbox.core.tpcdi.step_timings import TIMINGS_FILE
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 COMPARE = Path(__file__).with_name("compare_warehouses.py")
 
@@ -46,8 +48,9 @@ def own_job_engines() -> list[str]:
     return [cell.run_platform for cell in admitted_ci_cells() if cell.needs_own_job]
 
 
-def compared_engines() -> list[str]:
-    return [cell.run_platform for cell in admitted_ci_cells() if cell.run_platform != REFERENCE_PLATFORM]
+def compared_engines(cells: list[CiCell] | None = None) -> list[str]:
+    cells = admitted_ci_cells() if cells is None else cells
+    return [cell.run_platform for cell in cells if cell.run_platform != REFERENCE_PLATFORM]
 
 
 def cell_lines(engine: str | None = None) -> list[str]:
@@ -78,11 +81,21 @@ def load_reference(export: Path, database: Path) -> Path:
     return module.load_export(export, database)
 
 
+def record_comparison(export: Path, seconds: float) -> None:
+    path = export / TIMINGS_FILE
+    if not path.is_file():
+        return
+    entries = json.loads(path.read_text(encoding="utf-8"))
+    entries.append({"phase": "comparison", "step": "warehouse", "part": "comparison", "seconds": seconds})
+    path.write_text(json.dumps(entries, indent=1) + "\n", encoding="utf-8")
+
+
 def compare_exports(reference: Path, others: list[Path]) -> int:
     failed = []
     with tempfile.TemporaryDirectory() as scratch:
         database = load_reference(reference, Path(scratch) / "reference.duckdb")
         for other in others:
+            started = mono_time()
             status = subprocess.run(
                 [
                     sys.executable,
@@ -96,7 +109,11 @@ def compare_exports(reference: Path, others: list[Path]) -> int:
                 ],
                 check=False,
             ).returncode
-            print(f"{reference.name} vs {other.name}: {'identical' if status == 0 else f'FAILED ({status})'}")
+            seconds = elapsed_seconds(started)
+            record_comparison(other, seconds)
+            print(
+                f"{reference.name} vs {other.name}: {'identical' if status == 0 else f'FAILED ({status})'} {seconds:.1f}s"
+            )
             if status:
                 failed.append(other.name)
     return 1 if failed else 0
@@ -121,9 +138,6 @@ def main(argv: list[str]) -> int:
         return 0
     if argv == ["--mirror-env"]:
         print("\n".join(mirrored_image_variables(Path(__file__).resolve().parents[2])))
-        return 0
-    if argv == ["--engines"]:
-        print(json.dumps(compared_engines()))
         return 0
     if argv[:1] == ["--needs-jvm"] and len(argv) == 2:
         print(json.dumps(any(cell.needs_jvm for cell in cells_for(argv[1]))))

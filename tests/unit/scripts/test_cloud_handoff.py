@@ -4,7 +4,9 @@ import importlib.util
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -33,6 +35,141 @@ def _load():
 
 
 handoff = _load()
+
+
+@pytest.fixture(autouse=True)
+def isolated_usage(monkeypatch):
+    monkeypatch.setattr(handoff, "_usage_json", lambda *args: {})
+
+
+@pytest.fixture
+def quota(monkeypatch):
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    login = {"loggedIn": True, "authMethod": "claude.ai", "email": "private@example.org", "orgId": "org"}
+    window = {
+        "id": "anthropic:7d",
+        "scope": {"shared": True},
+        "status": "exhausted",
+        "amount": {"remainingFraction": 0},
+        "window": {"resetsAt": now + 7200000},
+    }
+    report = {"provider": "anthropic", "metadata": login.copy(), "fetchedAt": now, "limits": [window]}
+    usage = {"reports": [report]}
+    monkeypatch.setattr(handoff, "shutil", SimpleNamespace(which=lambda name: name))
+    monkeypatch.setattr(handoff, "_usage_json", lambda command, deadline: login if command[0] == "claude" else usage)
+    return usage, report, window
+
+
+def test_exhaustion_blocks_before_push_and_reports_latest_shared_reset(tmp_path, monkeypatch, capsys, quota):
+    _, report, window = quota
+    report["limits"].append(dict(window, id="anthropic:5h", window={"resetsAt": report["fetchedAt"] + 3600000}))
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo: [])
+    monkeypatch.setattr(handoff, "create_session", lambda *args: pytest.fail("unexpected launch"))
+    assert handoff.main(["start"]) == 2
+    assert _git(repo, "ls-remote", "origin", "refs/heads/fix/example") == ""
+    message = capsys.readouterr().err
+    assert "exhausted" in message and "private@example.org" not in message
+    assert datetime.fromtimestamp(window["window"]["resetsAt"] / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC") in message
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["wrong-login", "wrong-org", "duplicate", "expired", "stale", "future", "tier", "missing", "available", "timeout"],
+)
+def test_unknown_or_irrelevant_usage_never_blocks(case, quota, monkeypatch):
+    usage, report, window = quota
+    if case == "wrong-login":
+        report["metadata"]["email"] = "different@example.org"
+    elif case == "wrong-org":
+        report["metadata"]["orgId"] = "different"
+    elif case == "duplicate":
+        usage["reports"].append(report)
+    elif case == "expired":
+        window["window"]["resetsAt"] = report["fetchedAt"]
+    elif case == "stale":
+        report["fetchedAt"] -= 1000000
+    elif case == "future":
+        report["fetchedAt"] += 1000000
+    elif case == "tier":
+        window["id"] = "anthropic:7d:fable"
+    elif case == "missing":
+        window.clear()
+    elif case == "available":
+        window["status"] = "ok"
+    else:
+        monkeypatch.setattr(handoff, "_usage_json", lambda *args: (_ for _ in ()).throw(TimeoutError()))
+    assert handoff._usage_reset() is None
+
+
+def test_pending_usage_stop_keeps_receipt_and_session_link(tmp_path, monkeypatch, capsys, quota, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "pending: started\n\nSession: https://claude.ai/code/session_01AB")
+    receipt = handoff.read_report(SHA)
+    assert handoff.wait(SHA, 90, 60) == handoff.STALLED_EXIT
+    assert wait_clock.now == 0 and handoff.read_report(SHA) == receipt
+    output = capsys.readouterr().out
+    assert "session_01AB" in output and "may still be running" in output
+
+
+def test_later_usage_exhaustion_stops_a_pending_wait(monkeypatch, wait_clock, capsys):
+    probes = []
+
+    def check():
+        probes.append(wait_clock.now)
+        return "2026-12-29 07:00 UTC" if len(probes) == 2 else None
+
+    monkeypatch.setattr(handoff, "_usage_reset", check)
+    monkeypatch.setattr(handoff, "read_report", lambda sha: ("pending-oid", "pending: started"))
+    assert handoff.wait(SHA, 90, 60) == handoff.STALLED_EXIT
+    assert probes == [0, 300]
+    assert "07:00 UTC" in capsys.readouterr().out
+
+
+def test_final_report_wins_during_usage_check(tmp_path, monkeypatch, quota, wait_clock, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "pending: started")
+    check = handoff._usage_reset
+
+    def finish():
+        _git(repo, "push", "origin", "--delete", handoff.REPORT_REF.format(sha=SHA))
+        handoff.push_report(SHA, "failure: real result")
+        return check()
+
+    monkeypatch.setattr(handoff, "_usage_reset", finish)
+    assert handoff.wait(SHA, 90, 60) == 1
+    assert "failure: real result" in capsys.readouterr().out
+    assert handoff.read_report(SHA) is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Cloud sessions use a POSIX terminal")
+def test_explicit_quota_refusal_is_redacted(tmp_path, monkeypatch):
+    (tmp_path / "claude").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(handoff.HandoffError, match="Claude reported a usage limit") as failure:
+        handoff.create_session(
+            ["claude", "-c", 'print("You\'ve hit your limit · resets 7am private-output")'], tmp_path
+        )
+    assert "private-output" not in str(failure.value)
+
+
+@pytest.mark.parametrize(
+    ("output", "shown"),
+    [
+        ("You've hit your weekly limit", True),
+        ("\x1b[2K\x1b[1GYou've\x1b[1Chit\x1b[1Cyour\x1b[1Cweekly\x1b[1Climit\r\n", True),
+        ("Claude\x1b[8Gusage\x1b[14Glimit\x1b[20Greached", True),
+        ("\x1b[31mClaude usage\r\n  limit\x1b[0m reached", True),
+        ("Usage\x1b[1Climits\x1b[1Care\x1b[1Cshown\x1b[1Cin\x1b[1C/usage", False),
+        (CLI_OUTPUT, False),
+    ],
+)
+def test_usage_limit_is_recognized_however_the_terminal_draws_it(output: str, shown: bool) -> None:
+    assert handoff.usage_limit_shown(output) is shown
 
 
 def test_session_id_is_read_from_cli_output_with_terminal_codes() -> None:
@@ -146,6 +283,156 @@ def _with_bare_origin(tmp_path: Path) -> Path:
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "--quiet", "--bare", str(origin))
     return _repo(tmp_path, str(origin))
+
+
+@pytest.mark.parametrize("state", ["pending", "success", "error", "failure"])
+def test_restart_refuses_an_existing_report_and_names_the_wait_command(tmp_path, monkeypatch, capsys, state):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo: [])
+    monkeypatch.setattr(handoff, "create_session", lambda *args: pytest.fail("duplicate session"))
+    head = _git(repo, "rev-parse", "HEAD")
+    handoff.push_report(head, f"{state}: previous session")
+    before = handoff.read_report(head)
+    assert handoff.main(["start"]) == 2
+    assert f"make cloud-handoff ACTION=wait SHA={head}" in capsys.readouterr().err
+    assert handoff.read_report(head) == before
+
+
+def test_immediate_final_survives_late_pending_and_failed_retry_push(tmp_path, monkeypatch, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(handoff, "repository_slug", lambda url: "acme/widgets")
+    monkeypatch.setattr(handoff, "open_fork_pulls", lambda repo: [])
+    monkeypatch.setattr(handoff, "prepare_clone", lambda *args: repo)
+    head = _git(repo, "rev-parse", "HEAD")
+    handoff.push_report(head, "error: earlier session")
+    assert handoff.wait(head, 1, 0) == 1
+    capsys.readouterr()
+
+    def complete(*args):
+        handoff.push_report(head, "failure: immediate result")
+        return "session_01AB"
+
+    monkeypatch.setattr(handoff, "create_session", complete)
+    assert handoff.main(["start"]) == 2
+    assert "do not start another one" in capsys.readouterr().err
+    assert handoff.wait(head, 1, 0) == 1
+    out = capsys.readouterr().out
+    assert "immediate result" in out and "earlier session" not in out
+
+
+def test_wait_does_not_delete_a_successor_or_lose_success(tmp_path, monkeypatch, capsys):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "success: PR #12 opened")
+    ref = handoff.REPORT_REF.format(sha=SHA)
+
+    def replace(*args):
+        _git(repo, "push", "origin", "--delete", ref)
+        handoff.push_report(SHA, "pending: next session")
+
+    monkeypatch.setattr(handoff, "opened_pr_problem", replace)
+    assert handoff.wait(SHA, 1, 0) == 0
+    captured = capsys.readouterr()
+    assert "PR #12 opened" in captured.out and "warning: could not remove" in captured.err
+    assert handoff.read_report(SHA)[1] == "pending: next session"
+
+
+@pytest.fixture
+def wait_clock(monkeypatch):
+    clock = SimpleNamespace(now=0.0)
+
+    def advance(seconds):
+        clock.now += seconds
+
+    monkeypatch.setattr(handoff, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(handoff, "sleep", advance)
+    return clock
+
+
+def test_missing_report_wait_announces_sha_and_stops_at_grace(monkeypatch, capsys, wait_clock):
+    def missing(sha):
+        if wait_clock.now == 0:
+            assert sha in capsys.readouterr().out
+
+    monkeypatch.setattr(handoff, "read_report", missing)
+    assert handoff.wait(SHA, 90, 200) == 3
+    assert wait_clock.now == 300
+    out = capsys.readouterr().out
+    assert SHA in out and "wrong commit" in out and "already consumed" in out
+
+
+def test_remote_failure_does_not_count_as_absence(tmp_path, monkeypatch, capsys, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: eventually visible")
+    read = handoff.read_report
+    events = iter([None, handoff.HandoffError("network down"), None, read(SHA)])
+
+    def poll(sha):
+        event = next(events)
+        if isinstance(event, Exception):
+            raise event
+        return event
+
+    monkeypatch.setattr(handoff, "read_report", poll)
+    assert handoff.wait(SHA, 90, 200) == 1
+    captured = capsys.readouterr()
+    assert "network down" in captured.err and "eventually visible" in captured.out
+
+
+def test_wait_bounds_git_and_does_not_guess_the_branch_is_missing(monkeypatch, capsys):
+    def slow_remote(sha):
+        handoff._run([sys.executable, "-c", "import time; time.sleep(5)"])
+
+    monkeypatch.setattr(handoff, "read_report", slow_remote)
+    assert handoff.wait(SHA, 0.001, 60) == 3
+    captured = capsys.readouterr()
+    assert "exceeded the wait deadline" in captured.err
+    assert "wrong commit" not in captured.out
+
+
+def test_hung_read_leaves_time_to_recover_a_final_report(tmp_path, monkeypatch, capsys, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    handoff.push_report(SHA, "failure: recovered result")
+    read = handoff.read_report
+
+    def hang_once(sha):
+        monkeypatch.setattr(handoff, "read_report", read)
+        wait_clock.now += 46
+        return read(sha)
+
+    monkeypatch.setattr(handoff, "read_report", hang_once)
+    assert handoff.wait(SHA, 1, 60) == 1
+    captured = capsys.readouterr()
+    assert "wait deadline reached" in captured.err and "recovered result" in captured.out
+
+
+def test_report_in_last_interval_still_gets_pr_validation_and_cleanup(tmp_path, monkeypatch, wait_clock):
+    repo = _with_bare_origin(tmp_path)
+    monkeypatch.chdir(repo)
+    head_branch = _git(repo, "branch", "--show-current")
+    read = handoff.read_report
+    polls = []
+
+    def report(sha):
+        polls.append(wait_clock.now)
+        if len(polls) == 1:
+            return None
+        handoff.push_report(sha, "success: PR #12 opened")
+        wait_clock.now += 3
+        result = read(sha)
+        wait_clock.now = 61
+        return result
+
+    monkeypatch.setattr(handoff, "read_report", report)
+    monkeypatch.setattr(handoff, "pr_text", lambda number: ("fix: late result", "", SHA, head_branch))
+    assert handoff.wait(SHA, 1, 60) == 0
+    assert len(polls) == 2 and 0 < polls[-1] < 60
+    assert read(SHA) is None
 
 
 def test_wait_returns_the_final_report_and_removes_its_branch(tmp_path: Path, monkeypatch, capsys) -> None:
@@ -384,6 +671,38 @@ def test_start_stops_before_any_session_when_an_earlier_step_fails(
     captured = capsys.readouterr()
     assert "stale info" in captured.err
     assert "claude.ai/code" not in captured.out + captured.err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Cloud sessions use a POSIX terminal")
+@pytest.mark.parametrize(
+    ("program", "state", "detail"),
+    [
+        ("print('private-output'); raise SystemExit(7)", "exited with status 7", "bytes received"),
+        ("import time; time.sleep(30)", "still running", "0 bytes received"),
+        ("input('private-prompt')", "still running", "14 bytes received"),
+    ],
+)
+def test_no_session_id_redacts_output_and_reports_status(tmp_path, monkeypatch, program, state, detail):
+    (tmp_path / "claude").symlink_to(sys.executable)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    if state == "still running":
+        elapsed = 0.0
+
+        def wait_for_input(readers, writers, errors, timeout):
+            nonlocal elapsed
+            ready = select(readers, writers, errors, timeout if detail != "0 bytes received" else 0.01)
+            elapsed += 2 if ready[0] else timeout
+            return ready
+
+        select = handoff.select.select
+        monkeypatch.setattr(handoff, "select", SimpleNamespace(select=wait_for_input))
+        monkeypatch.setattr(handoff, "monotonic", lambda: elapsed)
+    with pytest.raises(handoff.HandoffError) as failure:
+        handoff.create_session(["claude", "-c", program], tmp_path, timeout=2)
+    message = str(failure.value)
+    assert state in message and detail in message
+    assert "A session may exist" in message and "https://claude.ai/code" in message
+    assert "private-" not in message
 
 
 def test_start_shows_the_running_session_when_its_report_push_fails(tmp_path: Path, monkeypatch, capsys) -> None:

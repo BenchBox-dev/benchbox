@@ -402,6 +402,26 @@ text and operator platform metadata and redacts local paths) and
 The publish step rewrites companion keys from `Q<id>#<stream>:<test_type>` to
 the bare query id; the plan content and fingerprints are unchanged.
 
+## LakeSail Sail versions inferred (2026-12-27)
+
+Six LakeSail SQL bundles recorded `platform.version` as 4.2.0 or 4.1.1. That is the Spark
+version the Sail server reports, not the Sail version. No bundle, sidecar or retained run
+artifact records the Sail version. The owner decided on 2026-12-26 to fill in the likely
+version, say that it was inferred afterwards, and keep the bundles ranked.
+
+`platform.version` and `platform.engine_version` now hold the version pinned in
+`docker/lakesail` on `develop` at the run's date (PySail 0.7.1, or 0.6.2 for the 2026-08-25
+run), with `platform.engine_version_source: inferred`. The note on `a1896614` above also names
+PySail 0.7.1. This is an inference: a run that used a locally installed server could have used
+another version. `platform.client_version` keeps the Spark client version.
+
+`_project/scripts/results_lakesail_sail_version_correction.py` made the edit and records every
+old and new value, SHA-256 and result ID in
+`bundles/lakesail-sail-version-correction.manifest.json`. All six result IDs changed. The four
+TPC-DS OBT digests in the retained-archive lists of `benchbox/core/results/corpus_rule.py`
+were replaced with the digests of the corrected bytes. No timing, query, validation, class or
+rank changed; the LakeSail identity medians are now keyed by the Sail versions.
+
 ## TPC-DS OBT at SF 0.01 and SF 0.1 (2026-11-11)
 
 TPC-DS OBT has accepted scales below 1 since 2026-11-11 (#4088), so these are

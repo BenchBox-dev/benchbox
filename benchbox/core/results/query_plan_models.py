@@ -32,6 +32,8 @@ def _normalize_literal_text(text: str) -> str:
     return normalized
 
 
+_GENERATED_STEP_ID_RE = re.compile(r"#\d+|\s*\(\d+\)$")
+
 _logged_unknown_operator_types: set[str] = set()
 _logged_unknown_join_types: set[str] = set()
 
@@ -112,6 +114,10 @@ class PhysicalOperator:
     operator_id: str
     properties: dict[str, Any] = field(default_factory=dict)
     platform_metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def nested_plan_omitted(self) -> bool:
+        return bool(self.properties.get("nested_plan_omitted", self.operator_type.startswith("Custom Scan")))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -221,6 +227,14 @@ class LogicalOperator:
             offset_count=data.get("offset_count"),
         )
 
+    @property
+    def unrecognized_step(self) -> str | None:
+        if self.physical_operator is None:
+            return None
+        if get_operator_type_str(self.operator_type) != LogicalOperatorType.OTHER.value:
+            return None
+        return _GENERATED_STEP_ID_RE.sub("", self.physical_operator.operator_type).strip() or None
+
     def get_structural_signature(self, normalize_literals: bool = False) -> str:
         return json.dumps(
             self._structural_signature_obj(normalize_literals=normalize_literals),
@@ -233,6 +247,9 @@ class LogicalOperator:
         norm = _normalize_literal_text if normalize_literals else (lambda value: value)
 
         node: dict[str, Any] = {"op": get_operator_type_str(self.operator_type)}
+
+        if step := self.unrecognized_step:
+            node["step"] = step
 
         if self.table_name:
             node["table"] = self.table_name
@@ -516,43 +533,6 @@ def validate_plan_tree(root: LogicalOperator) -> list[str]:
     return errors
 
 
-def validate_root_operator(root: LogicalOperator) -> list[str]:
-    warnings: list[str] = []
-
-    op_type = (
-        root.operator_type.value if isinstance(root.operator_type, LogicalOperatorType) else str(root.operator_type)
-    )
-
-    unusual_roots = {"Scan", "Filter", "SCAN", "FILTER"}
-    if op_type in unusual_roots:
-        warnings.append(
-            f"Root operator is {op_type}, which is unusual. Plan may be incomplete. "
-            "Expected: Project, Sort, Limit, or similar result-producing operator."
-        )
-
-    return warnings
-
-
-def describe_tree(root: LogicalOperator, max_depth: int = 5) -> str:
-    lines: list[str] = []
-
-    def describe_node(node: LogicalOperator, depth: int, prefix: str) -> None:
-        if depth > max_depth:
-            lines.append(f"{prefix}... (truncated)")
-            return
-
-        op_type = get_operator_type_str(node.operator_type)
-        lines.append(f"{prefix}{op_type}[{node.operator_id}]")
-
-        for i, child in enumerate(node.children):
-            is_last = i == len(node.children) - 1
-            child_prefix = prefix + ("  " if is_last else "  ")
-            describe_node(child, depth + 1, child_prefix)
-
-    describe_node(root, 0, "")
-    return "\n".join(lines)
-
-
 def get_operator_type_str(operator_type: LogicalOperatorType | str, *, warn_unknown: bool = True) -> str:
     if isinstance(operator_type, LogicalOperatorType):
         return operator_type.value
@@ -589,19 +569,5 @@ def get_join_type_str(join_type: JoinType | str | None, *, warn_unknown: bool = 
     return jt_str
 
 
-def normalize_operator_type(operator_type: LogicalOperatorType | str) -> LogicalOperatorType | str:
-    if isinstance(operator_type, LogicalOperatorType):
-        return operator_type
-    try:
-        return LogicalOperatorType(operator_type)
-    except ValueError:
-        return operator_type
-
-
 def is_operator_type_match(left: LogicalOperatorType | str, right: LogicalOperatorType | str) -> bool:
     return get_operator_type_str(left, warn_unknown=False) == get_operator_type_str(right, warn_unknown=False)
-
-
-def clear_unknown_type_warnings() -> None:
-    _logged_unknown_operator_types.clear()
-    _logged_unknown_join_types.clear()

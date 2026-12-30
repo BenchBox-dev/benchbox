@@ -111,6 +111,44 @@ def _write_manifest(
     return manifest
 
 
+@pytest.mark.parametrize("table_format", ["dat", "parquet"])
+def test_reuse_reads_only_one_manifest_and_no_data_files(tmp_path, benchmark_config, monkeypatch, table_format):
+    import builtins
+    import io
+    from types import SimpleNamespace
+
+    from benchbox.core.runner.runner import _loaded_table_codec
+    from benchbox.utils.datagen_manifest import MANIFEST_FILENAME
+
+    benchmark = SimpleNamespace(output_dir=tmp_path, tables={})
+    manifest = _write_manifest(tmp_path, table_names=["customer", "orders"])
+    if table_format == "parquet":
+        manifest.update(parquet_writer="pyarrow", parquet_row_group_size=122_880, formats=["parquet"])
+        benchmark_config.options = {"table_format": "parquet"}
+        for name, table in manifest["tables"].items():
+            entries = table["formats"].pop("dat")
+            path = tmp_path / entries[0]["path"]
+            entries[0].update(path=path.rename(tmp_path / f"{name}.parquet").name, compression="gzip")
+            table["formats"]["parquet"] = entries
+        (tmp_path / MANIFEST_FILENAME).write_text(json.dumps(manifest))
+    reads = []
+    original = builtins.open
+
+    def observe(file, *args, **kwargs):
+        if isinstance(file, (str, Path)) and Path(file).parent == tmp_path:
+            reads.append(Path(file).name)
+        return original(file, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(io, "open", observe)
+        patch.setattr(builtins, "open", observe)
+        assert _ensure_data_generated(benchmark, benchmark_config, platform_name="duckdb") == (False, True)
+    assert reads == [MANIFEST_FILENAME]
+    assert set(benchmark.tables) == {"customer", "orders"}
+    if table_format == "parquet":
+        assert _loaded_table_codec(benchmark, benchmark_config.options, "duckdb", None) == "gzip"
+
+
 def test_bound_native_backend_generates_and_reuses_without_config_override(tmp_path, benchmark_config):
     from types import SimpleNamespace
 

@@ -66,6 +66,8 @@ def _minimal_resolved_run_plan() -> ResolvedRunPlan:
         concurrency=1,
         seed=None,
         non_replayable_options=(),
+        datagen_backend=None,
+        requested_table_codec=None,
     )
 
 

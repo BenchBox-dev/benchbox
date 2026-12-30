@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import logging
 import os
@@ -19,6 +20,8 @@ from typing import Any
 try:
     import dask.dataframe as dd
     from dask.distributed import Client, LocalCluster
+
+    from benchbox.platforms.dataframe.dask_decimals import DecimalSupport
 
     DASK_AVAILABLE = True
 except ImportError:
@@ -37,6 +40,7 @@ except ImportError:
     pa = None
     PANDAS_AVAILABLE = False
 
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, widen_decimals
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.execution_engine import (
     ExecutionEngineReceipt,
@@ -45,7 +49,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.removed_options import reject_removed_keywords
-from benchbox.platforms.dataframe.pandas_df import _pandas_string_columns
+from benchbox.platforms.dataframe.pandas_df import _pandas_exact_types, _pandas_string_columns
 from benchbox.platforms.dataframe.pandas_family import (
     PandasFamilyAdapter,
 )
@@ -107,6 +111,10 @@ _LOCAL_SCHEDULER_ENGINES = {
 }
 
 
+def _dask_path(path: Path) -> str:
+    return glob.escape(str(path)) if "*" in str(path) else str(path)
+
+
 class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
     def __init__(
         self,
@@ -156,6 +164,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
         self._client: Client | None = None
         self._cluster: LocalCluster | None = None
+        self._decimal_support: DecimalSupport | None = None
 
         self._validate_and_apply_tuning()
         self._apply_local_resource_envelope_defaults()
@@ -165,6 +174,11 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             self._record_distributed_tuning()
         else:
             self._warn_cluster_only_options()
+
+        self._decimal_support = DecimalSupport()
+        self._decimal_support.setup(None)
+        if self._client is not None:
+            self._client.register_plugin(self._decimal_support)
 
     def _warn_cluster_only_options(self) -> None:
         from benchbox.core.option_notices import warn_option_not_applied
@@ -371,12 +385,24 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return json.dumps(state, indent=2, sort_keys=True, default=str)
 
     def __del__(self) -> None:
-        self.close()
+        self._close_cluster()
 
     def close(self) -> None:
+        self._close_cluster()
+        if support := getattr(self, "_decimal_support", None):
+            self._decimal_support = None
+            support.teardown(None)
+
+    def _close_cluster(self) -> None:
         if not hasattr(self, "_client"):
             return
         if self._client is not None:
+            support = getattr(self, "_decimal_support", None)
+            if self.scheduler_address and support:
+                try:
+                    self._client.unregister_worker_plugin(support.name)
+                except Exception as e:
+                    logger.warning(f"Failed to remove Dask decimal support from shared workers: {e}")
             try:
                 self._client.close()
             except Exception as e:
@@ -461,19 +487,25 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
             read_kwargs["header"] = None
 
         string_columns: list[str] = []
+        decimal_types, integer_types = _pandas_exact_types(names, column_types)
         if names:
             read_kwargs["names"] = names
             string_columns = _pandas_string_columns(names, column_types, set())
-            if string_columns:
-                read_kwargs["dtype"] = dict.fromkeys(string_columns, "object")
+            read_kwargs["dtype"] = {
+                **dict.fromkeys(string_columns, "object"),
+                **dict.fromkeys(decimal_types, "string[pyarrow]"),
+                **integer_types,
+            }
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):
             extended_names = names + [TRAILING_DUMMY_COLUMN]
             read_kwargs["names"] = extended_names
 
-        df = dd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
+        df = dd.read_csv(_dask_path(path), **read_kwargs, **csv_null_options(null_marker))
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
+        if decimal_types:
+            df = widen_decimals(df.astype(decimal_types))
 
         if TRAILING_DUMMY_COLUMN in df.columns:
             df = df.drop(columns=[TRAILING_DUMMY_COLUMN])
@@ -481,15 +513,9 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        import pyarrow.types as pa_types
-
-        df = dd.read_parquet(path, dataset={"partitioning": None})
-        decimal_columns = [
-            name
-            for name, dtype in df.dtypes.items()
-            if isinstance(dtype, pd.ArrowDtype) and pa_types.is_decimal(dtype.pyarrow_dtype)
-        ]
-        return df.assign(**{name: df[name].astype("float64") for name in decimal_columns}) if decimal_columns else df
+        return widen_decimals(
+            dd.read_parquet(_dask_path(path), dtype_backend="pyarrow", dataset={"partitioning": None})
+        )
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)
@@ -519,6 +545,17 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
 
     def get_row_count(self, df: DaskDF) -> int:
         return self._run_with_resource_diagnostics("row count", lambda: len(df))
+
+    def _count_loaded_text_rows(self, df: DaskDF) -> int | None:
+        decimal_columns = [
+            name
+            for name, dtype in df.dtypes.items()
+            if isinstance(dtype, pd.ArrowDtype) and pa.types.is_decimal(dtype.pyarrow_dtype)
+        ]
+        if not decimal_columns:
+            return None
+        lengths = df[decimal_columns].map_partitions(len, meta=("rows", "int64"))
+        return int(self._run_with_resource_diagnostics("row count", lengths.sum().compute))
 
     def _get_first_row(self, df: DaskDF) -> tuple | None:
         head_df = self._run_with_resource_diagnostics("first row", lambda: df.head(1))
@@ -643,7 +680,18 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         **kwargs: Any,
     ) -> DaskDF:
         by_list = [by] if isinstance(by, str) else list(by)
+        return aggregate_exactly(
+            df, agg_spec, lambda source, spec: self._groupby_agg_native(source, by_list, spec, as_index, **kwargs)
+        )
 
+    def _groupby_agg_native(
+        self,
+        df: DaskDF,
+        by_list: list[str],
+        agg_spec: dict[str, Any],
+        as_index: bool,
+        **kwargs: Any,
+    ) -> DaskDF:
         nunique_aggs = {}
         regular_aggs = {}
 
@@ -660,6 +708,14 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
                 df, by_list, regular_aggs, nunique_aggs, list(agg_spec), as_index, **kwargs
             )
 
+        result = self._agg_distinct(df, by_list, regular_aggs, **kwargs)
+
+        if not as_index:
+            result = result.reset_index()
+
+        return result
+
+    def _agg_distinct(self, df: DaskDF, by_list: list[str], regular_aggs: dict[str, Any], **kwargs: Any) -> DaskDF:
         is_named_agg = any(isinstance(v, tuple) for v in regular_aggs.values())
 
         if is_named_agg:
@@ -677,9 +733,6 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         else:
             result = df.groupby(by_list, **kwargs).agg(regular_aggs)
 
-        if not as_index:
-            result = result.reset_index()
-
         return result
 
     def _groupby_agg_with_nunique(
@@ -693,7 +746,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         **kwargs: Any,
     ) -> DaskDF:
         if regular_aggs:
-            result = df.groupby(by, **kwargs).agg(**regular_aggs).reset_index()
+            result = self._agg_distinct(df, by, regular_aggs, **kwargs).reset_index()
         else:
             size_result = df.groupby(by, **kwargs).size().reset_index()
             size_cols = [c for c in size_result.columns if c not in by]

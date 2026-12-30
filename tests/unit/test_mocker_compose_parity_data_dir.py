@@ -13,12 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 PARITY_SCRIPT = REPO_ROOT / "_project" / "scripts" / "mocker_compose_parity.sh"
 
 _FAKE_MAKE_SCRIPT = """#!/usr/bin/env bash
-# Fake `make` for mocker_compose_parity.sh DATA_DIR-wiring tests. Never
-# invokes a real container engine: logs the argv it receives (one line per
-# invocation) and exits 0 unconditionally, as if `up -d --wait` / teardown
-# always succeeded. Deliberately never writes a <plat>.project tracking
-# file, so the parity script's own fresh-state checks take their SKIP path
-# instead of shelling out to a real `docker`/`mocker` CLI.
+if [ -n "$FAKE_PROJECT" ]; then
+  echo "$FAKE_PROJECT" > "$DOCKER_TEST_STATE_DIR/questdb.project"
+fi
 printf '%s\\n' "$*" >> "$FAKE_MAKE_LOG"
 exit 0
 """
@@ -37,6 +34,10 @@ def _run_parity_script(
     *,
     platform: str,
     benchmark_data_dir: str | None,
+    engine: str = "docker",
+    failure: str = "",
+    volume_names: str = "",
+    version: str = "0.9.10",
 ) -> tuple[subprocess.CompletedProcess[str], Path]:
     bin_dir = tmp_path / "fake-bin"
     _write_fake_make(bin_dir)
@@ -48,18 +49,79 @@ def _run_parity_script(
     env.pop("BENCHBOX_DATA_DIR", None)
     if benchmark_data_dir is not None:
         env["BENCHBOX_DATA_DIR"] = benchmark_data_dir
+    env["FAKE_PROJECT"] = "sample" if platform == "questdb" else ""
+    env["FAKE_FAILURE"] = failure
+    env["VOLUME_NAMES"] = volume_names
+    env["ENGINE_VERSION"] = version
+    for command in ("curl", "mocker", "docker"):
+        stub = bin_dir / command
+        stub.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [[ "${0##*/} $1" == "$FAKE_FAILURE" ]]; then exit 2; fi\n'
+            'if [[ "$*" == "volume ls -q" ]]; then printf "%s\\n" "$VOLUME_NAMES"; fi\n'
+            'if [[ "$*" == "--version" ]]; then echo "$ENGINE_VERSION"; fi\n'
+        )
+        stub.chmod(0o700)
     env["FAKE_MAKE_LOG"] = str(log_file)
     env["DOCKER_TEST_STATE_DIR"] = str(state_dir)
     env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
 
     result = subprocess.run(
-        ["bash", str(PARITY_SCRIPT), "docker", platform],
+        ["bash", str(PARITY_SCRIPT), engine, platform],
         capture_output=True,
         text=True,
         timeout=60,
         env=env,
     )
     return result, log_file
+
+
+@pytest.mark.parametrize(
+    "engine,failure,missing",
+    [
+        ("docker", "docker ps", "no container"),
+        ("docker", "docker volume", "no named volume"),
+        ("mocker", "mocker ps", "no container"),
+        ("mocker", "mocker volume", "no named volume"),
+    ],
+)
+def test_parity_refuses_incomplete_inventory(tmp_path, engine, failure, missing):
+    result, _ = _run_parity_script(
+        tmp_path, platform="questdb", benchmark_data_dir=None, engine=engine, failure=failure
+    )
+    assert result.returncode == 1
+    assert failure in result.stdout + result.stderr
+    assert f"PASS: {missing}" not in result.stdout
+    assert "PARITY FAILURES" in result.stdout
+
+
+@pytest.mark.parametrize("engine", ["docker", "mocker"])
+def test_parity_fails_when_a_named_volume_survives(tmp_path, engine):
+    result, _ = _run_parity_script(
+        tmp_path,
+        platform="questdb",
+        benchmark_data_dir=None,
+        engine=engine,
+        volume_names="unrelated\nsample_data",
+    )
+    assert result.returncode == 1
+    assert "sample_data" in result.stderr
+    assert "PASS: no named volume" not in result.stdout
+
+
+def test_parity_refuses_a_mocker_that_hides_volumes(tmp_path):
+    result, _ = _run_parity_script(
+        tmp_path, platform="questdb", benchmark_data_dir=None, engine="mocker", version="0.7.2"
+    )
+    assert result.returncode == 1
+    assert "mocker 0.9.10 or newer is required" in result.stderr
+    assert "PASS: no named volume" not in result.stdout
+
+
+def test_parity_accepts_an_empty_volume_list(tmp_path):
+    result, _ = _run_parity_script(tmp_path, platform="questdb", benchmark_data_dir=None, engine="mocker")
+    assert result.returncode == 0, result.stderr
+    assert "PARITY OK" in result.stdout
 
 
 def _data_dir_arg(log_line: str) -> str | None:

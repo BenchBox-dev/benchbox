@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
@@ -25,7 +26,7 @@ REQUIRED_FROM_CONFIG_KEYS: frozenset[str] = frozenset(
 )
 
 
-DATABASE_ONLY_PLATFORM_OPTIONS: frozenset[str] = frozenset({"force_recreate"})
+DATABASE_ONLY_PLATFORM_OPTIONS: frozenset[str] = frozenset({"force_recreate", "drop_unrelated_tables"})
 
 OPTION_CONFIG_KEYS: dict[str, dict[str, str]] = {"duckdb": {"threads": "thread_limit"}}
 
@@ -64,6 +65,15 @@ def adapter_capability(platform: str, attribute: str) -> frozenset[str]:
     return frozenset(getattr(adapter_class, attribute, ()))
 
 
+def config_attaches_external_tables(platform: str, config: Mapping[str, Any]) -> bool:
+    try:
+        adapter_class = PlatformRegistry.get_adapter_class(platform)
+    except ValueError:
+        return False
+    rule = getattr(adapter_class, "config_attaches_external_tables", None)
+    return rule is not None and rule(config)
+
+
 def applied_system_defaults(platform: str) -> frozenset[str]:
     return adapter_capability(platform, "applied_system_defaults")
 
@@ -77,7 +87,7 @@ def get_platform_config(
 ) -> dict[str, Any]:
     platform_config = {}
 
-    db_config_dict = database_config.model_dump(exclude_none=False)
+    db_config_dict = database_config.model_dump(exclude_none=True)
 
     for field in ["type", "name", "connection_string"]:
         db_config_dict.pop(field, None)
@@ -89,6 +99,8 @@ def get_platform_config(
         platform_config["force_recreate"] = True
     if platform_config.get("force_recreate"):
         platform_config["force"] = True
+    if options.get("drop_unrelated_tables"):
+        platform_config["drop_unrelated_tables"] = True
     if options.get("force_upload"):
         platform_config["force_upload"] = True
 

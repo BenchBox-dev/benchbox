@@ -695,7 +695,7 @@ def test_a_doris_result_named_apache_doris_has_no_problems() -> None:
     etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
     etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
     audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
-    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["executed_sql_sha256_by_platform"][key][-1]
+    audit["executed_sql_sha256"] = rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"]
     assert corpus_rule.tpcdi_evidence_problems(payload) == ()
 
 
@@ -914,16 +914,7 @@ def test_foreign_benchmark_cannot_carry_a_tpcdi_block(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("name", sorted(BROKEN))
-def test_every_gap_in_the_evidence_is_a_problem(name: str) -> None:
-    breakage, expected = BROKEN[name]
-    payload = complete_payload()
-    breakage(payload)
-
-    assert expected in corpus_rule.tpcdi_evidence_problems(payload)
-
-
-@pytest.mark.parametrize("name", sorted(BROKEN))
-def test_the_validator_refuses_every_broken_bundle_with_one_error_per_problem(
+def test_every_gap_in_the_evidence_refuses_the_bundle(
     name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     open_tpcdi_status(monkeypatch)
@@ -931,31 +922,17 @@ def test_the_validator_refuses_every_broken_bundle_with_one_error_per_problem(
     payload = complete_payload()
     breakage(payload)
 
-    (result,) = validate_bundles([_write(tmp_path, payload)])
+    problems = corpus_rule.tpcdi_evidence_problems(payload)
+    (validated,) = validate_bundles([_write(tmp_path, payload)])
 
-    assert not result.ok
-    assert expected in result.errors
-    for problem in corpus_rule.tpcdi_evidence_problems(payload):
-        assert problem in result.errors
-
-
-@pytest.mark.parametrize("name", sorted(BROKEN))
-def test_a_broken_result_never_reads_passed_and_is_not_admitted(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    open_tpcdi_status(monkeypatch)
-    breakage, expected = BROKEN[name]
-    payload = complete_payload()
-    breakage(payload)
+    assert expected in problems
+    assert not validated.ok
+    assert set(problems) <= set(validated.errors)
     if name == "old schema":
-        payload["benchmark"]["tpcdi"] = copy.deepcopy(payload["benchmark"]["tpcdi"])
-
-    try:
-        result = _load(tmp_path, payload)
-    except Exception as error:
-        assert "requires schema version 2.10" in str(error)
+        with pytest.raises(Exception, match="requires schema version 2\\.10"):
+            _load(tmp_path, payload)
         return
-
+    result = _load(tmp_path, payload)
     assert result.validation_status == "NOT_VALIDATED"
     decision = publish_admission(result, "community")
     assert not decision.allowed

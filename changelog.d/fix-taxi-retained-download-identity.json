@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "After an interrupted NYC Taxi download, BenchBox now refuses to replace a file whose contents and modification time match the old trip file but whose change time differs or was not recorded. Move the named file aside or use a fresh output folder to retry."
+    }
+  ]
+}

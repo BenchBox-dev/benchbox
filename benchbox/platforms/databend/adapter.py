@@ -54,6 +54,7 @@ _QUOTED_INTERVAL = re.compile(r"\bINTERVAL\s+'\s*(-?\d+)\s+([A-Za-z]+)\s*'", re.
 
 
 class DatabendAdapter(PlatformAdapter):
+    marks_server_database = True
     physical_identifier_case = "lower"
     timing_method = TIMING_METHOD_QUERY_ONLY
 
@@ -240,7 +241,7 @@ class DatabendAdapter(PlatformAdapter):
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Databend connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database()
 
         dsn = self._build_dsn(self.admin_database)
         self.log_very_verbose(f"Databend connection: host={self.host}, database={self.database}")
@@ -281,21 +282,29 @@ class DatabendAdapter(PlatformAdapter):
         try:
             connection.exec(f"CREATE DATABASE IF NOT EXISTS {self._quote_identifier(self.database)}")
             connection.exec(f"USE {self._quote_identifier(self.database)}")
+            self.claim_database_for_schema(benchmark, connection)
+            self._scope_created_tables(connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            for statement in self._translate_schema_ddl(schema_sql):
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     connection.exec(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            connection.exec(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            connection.exec(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        connection.exec(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        connection.exec(statement)
                     else:
                         raise
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
             self.logger.info("Schema created")
 
@@ -323,6 +332,7 @@ class DatabendAdapter(PlatformAdapter):
         try:
             connection.exec(f"USE {self._quote_identifier(self.database)}")
             data_source = self._resolve_data_files(benchmark, data_dir)
+            self.require_ownership_to_overwrite(connection, data_source.tables)
 
             for table_name, file_paths in data_source.tables.items():
                 if not isinstance(file_paths, list):
@@ -644,13 +654,9 @@ class DatabendAdapter(PlatformAdapter):
         return [self._row_tuple(row) for row in connection.query_iter(sql)]
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            database = self.database.replace("'", "''")
-            rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
-            return [str(row[0]).lower() for row in rows]
-        except Exception as e:
-            self.logger.debug(f"Failed to list Databend tables: {e}")
-            return []
+        database = self.database.replace("'", "''")
+        rows = self.fetch_rows(connection, f"SELECT name FROM system.tables WHERE database = '{database}'")
+        return [str(row[0]).lower() for row in rows]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:
@@ -787,7 +793,7 @@ class DatabendAdapter(PlatformAdapter):
             return False
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return False
+            return self._existence_check_failed(e)
         finally:
             if connection and hasattr(connection, "close"):
                 connection.close()

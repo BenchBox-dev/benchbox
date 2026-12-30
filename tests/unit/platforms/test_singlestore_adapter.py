@@ -154,6 +154,14 @@ class TestSingleStoreFromConfig:
         assert adapter.port == 3306
         assert adapter.database == "test_db"
 
+    def test_run_database_preserves_explicit_and_environment_overrides(self, monkeypatch):
+        config = {"benchmark": "tpch", "run_benchmark_name": "tpchavoc", "scale_factor": 0.01}
+        monkeypatch.delenv("SINGLESTORE_DATABASE", raising=False)
+        assert SingleStoreAdapter.from_config(config).database == "benchbox_tpchavoc_sf001"
+        monkeypatch.setenv("SINGLESTORE_DATABASE", "configured")
+        assert SingleStoreAdapter.from_config(config).database == "configured"
+        assert SingleStoreAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self):
         config = {
             "benchmark": "tpch",
@@ -476,25 +484,16 @@ class TestSingleStoreDataLoading:
         mock_benchmark.csv_null_marker = None
         return mock_benchmark
 
-    def test_load_data_rejects_invalid_identifiers(self):
+    def test_load_data_rejects_invalid_identifiers(self, tmp_path):
         adapter = SingleStoreAdapter()
 
-        mock_benchmark = self._make_benchmark({"invalid; drop": "/path/to/file"})
+        source = tmp_path / "orders.tbl"
+        source.write_text("1|\n", encoding="utf-8")
+        mock_benchmark = self._make_benchmark({"invalid; drop": str(source)})
         mock_connection = Mock()
 
         with pytest.raises(ValueError, match="Invalid table identifier"):
             adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-    def test_load_data_skips_missing_files(self):
-        adapter = SingleStoreAdapter()
-
-        mock_benchmark = self._make_benchmark({"orders": "/nonexistent/path/orders.tbl"})
-        mock_connection = Mock()
-
-        table_stats, _, per_table = adapter.load_data(mock_benchmark, mock_connection, Path("/tmp"))
-
-        assert table_stats["orders"] == 0
-        assert per_table["orders"]["total_ms"] == 0
 
     def test_load_data_returns_per_table_timings(self):
         adapter = SingleStoreAdapter()

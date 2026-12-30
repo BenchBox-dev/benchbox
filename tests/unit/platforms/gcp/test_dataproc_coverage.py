@@ -8,6 +8,7 @@ import pytest
 
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.gcp import DataprocAdapter
+from tests.utilities.spark_row_counts import answer_row_counts
 
 pytestmark = [
     pytest.mark.unit,
@@ -145,23 +146,6 @@ def test_get_platform_info_basic_fields() -> None:
     assert info["platform"] == "dataproc"
     assert info["vendor"] == "Google Cloud"
     assert info["project_id"] == "proj"
-
-
-def test_retrieve_results_parses_json_lines() -> None:
-    adapter = _adapter()
-    mock_storage = MagicMock()
-    mock_bucket = MagicMock()
-    mock_blob = MagicMock()
-    mock_blob.name = "results/job-abc/part-0.json"
-    mock_blob.download_as_string.return_value = b'{"a": 1}\n{"a": 2}\n'
-    mock_storage.bucket.return_value = mock_bucket
-    mock_bucket.list_blobs.return_value = [mock_blob]
-
-    with patch.object(adapter, "_get_storage_client", return_value=mock_storage):
-        results = adapter._retrieve_results("job-abc")
-
-    assert len(results) == 2
-    assert results[0]["a"] == 1
 
 
 def test_create_cluster_calls_client_and_waits() -> None:
@@ -320,17 +304,14 @@ def test_delete_cluster_skips_when_not_created_by_us() -> None:
     client.delete_cluster.assert_not_called()
 
 
-def test_create_schema_submits_spark_sql_job() -> None:
+def test_create_schema_reports_failed_job() -> None:
     adapter = _adapter()
     with (
         patch.object(adapter, "_ensure_cluster_exists"),
-        patch.object(adapter, "_submit_spark_sql_job", return_value=("job-1", "DONE")) as mock_submit,
+        patch.object(adapter, "_submit_spark_sql_job", return_value=("job-1", "ERROR")),
+        pytest.raises(RuntimeError, match="database setup failed"),
     ):
-        adapter.database = "my_db"
         adapter.create_schema(_benchmark(), None)
-
-    mock_submit.assert_called_once()
-    assert "my_db" in mock_submit.call_args[0][0]
 
 
 def test_submit_spark_sql_job_with_wait() -> None:
@@ -365,19 +346,19 @@ def test_submit_spark_sql_job_without_wait() -> None:
     assert state == "PENDING"
 
 
-def test_load_data_returns_zero_counts_and_uploaded_uris(tmp_path) -> None:
+def test_load_data_returns_counted_rows_and_uploaded_uris(tmp_path) -> None:
     adapter = _adapter()
     adapter._staging = MagicMock()
     adapter._staging.stage_dataset.return_value = {"lineitem": "gs://bucket/path/fp/lineitem/"}
 
     with (
-        patch.object(adapter, "execute_query", return_value={"status": "SUCCESS", "results": []}),
+        patch.object(adapter, "execute_query", side_effect=answer_row_counts({"lineitem": 60175})),
         patch.object(adapter, "_ensure_cluster_exists"),
         patch.object(adapter, "_submit_spark_sql_job", return_value=("j1", "DONE")),
     ):
         stats, _, metadata = adapter.load_data(_benchmark("lineitem"), None, tmp_path)
 
-    assert stats == {"lineitem": 0}
+    assert stats == {"lineitem": 60175}
     assert metadata == {"table_uris": {"lineitem": "gs://bucket/path/fp/lineitem/"}}
 
 

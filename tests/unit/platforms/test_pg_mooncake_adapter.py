@@ -3,6 +3,8 @@
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
 import inspect
+import sqlite3
+from contextlib import closing
 from unittest.mock import Mock, patch
 
 import pytest
@@ -554,6 +556,26 @@ class TestPgMooncakeValidationCatalog:
         conn.rollback.assert_not_called()
         cursor.close.assert_called_once()
 
+    def test_a_partitioned_table_is_listed(self, pg_mooncake_stubs):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(
+                """
+                ATTACH ':memory:' AS pg_catalog;
+                CREATE TABLE pg_catalog.pg_namespace (oid, nspname);
+                INSERT INTO pg_catalog.pg_namespace VALUES (1, 'public'), (2, 'sales');
+                CREATE TABLE pg_catalog.pg_class (relname, relnamespace, relkind);
+                INSERT INTO pg_catalog.pg_class VALUES
+                    ('events', 1, 'p'), ('orders', 1, 'r'), ('orders_key', 1, 'i'), ('invoices', 2, 'p');
+                """
+            )
+            cursor = db.cursor()
+            connection = Mock()
+            connection.cursor.return_value = Mock(
+                execute=lambda sql, params: cursor.execute(sql.replace("%s", "?"), params), fetchall=cursor.fetchall
+            )
+
+            assert PgMooncakeAdapter()._get_existing_tables(connection) == ["events", "orders"]
+
     def test_get_existing_tables_rolls_back_catalog_failure(self, pg_mooncake_stubs):
         adapter = PgMooncakeAdapter()
         conn = Mock()
@@ -561,9 +583,8 @@ class TestPgMooncakeValidationCatalog:
         cursor.execute.side_effect = RuntimeError("catalog failed")
         conn.cursor.return_value = cursor
 
-        tables = adapter._get_existing_tables(conn)
-
-        assert tables == []
+        with pytest.raises(RuntimeError, match="catalog failed"):
+            adapter._get_existing_tables(conn)
         conn.rollback.assert_called_once()
         conn.commit.assert_not_called()
         cursor.close.assert_called_once()

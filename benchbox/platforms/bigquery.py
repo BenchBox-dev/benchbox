@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     outside_query_timer,
 )
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
+from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
@@ -45,7 +46,12 @@ from benchbox.utils.printing import emit
 from ..utils.dependencies import check_platform_dependencies, get_dependency_error_message
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.data_loading import NO_BENCHMARK, DataSource, resolve_adapter_data_source, resolve_csv_dialect
-from .base.dataset_upload import refuse_ignored_sources, table_source_files, upload_benchmark_tables
+from .base.dataset_upload import (
+    refuse_ignored_sources,
+    require_native_sources,
+    table_source_files,
+    upload_benchmark_tables,
+)
 from .base.runtime_metadata import build_default_normalized_result_metadata
 
 try:
@@ -95,6 +101,7 @@ BIGQUERY_JOB_STATS_RETRY_DELAY_SECONDS = 0.25
 
 
 class BigQueryAdapter(PlatformAdapter):
+    marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     physical_identifier_case = "upper"
@@ -255,9 +262,9 @@ class BigQueryAdapter(PlatformAdapter):
         except (ImportError, AttributeError):
             return None
 
-    def _collect_bigquery_dataset_metadata(self, connection: Any) -> dict[str, Any]:
+    def _collect_bigquery_dataset_metadata(self, connection: Any, project_id: str) -> dict[str, Any]:
         try:
-            dataset_ref = f"{self.project_id}.{self.dataset_id}"
+            dataset_ref = f"{project_id}.{self.dataset_id}"
             dataset = connection.get_dataset(dataset_ref)
             self.logger.debug(f"Successfully captured BigQuery dataset metadata for {dataset_ref}")
             return {
@@ -276,59 +283,93 @@ class BigQueryAdapter(PlatformAdapter):
                 "dataset_metadata_error_message": str(e),
             }
 
-    @staticmethod
-    def _determine_bigquery_pricing(
-        reservation_info: dict[str, Any] | None,
-        commitment_info: dict[str, Any] | None,
-    ) -> tuple[str, str]:
-        if not reservation_info:
-            return "on-demand", "ON_DEMAND"
+    def _capacity_row(self, connection: Any, resource: str, query: str, job_config: Any, location: str) -> Any:
+        try:
+            rows = list(connection.query(query, job_config=job_config, location=location).result())
+        except Exception as error:
+            code = getattr(error, "code", None)
+            if code in (401, 403) or isinstance(error, PermissionError):
+                reason = "permission denied"
+            elif code == 400:
+                reason = "invalid query or request"
+            else:
+                reason = type(error).__name__
+            self.logger.warning("BigQuery %s metadata unavailable: %s", resource, reason)
+            return None
 
-        edition = reservation_info.get("edition") or "STANDARD"
-        if not commitment_info:
-            return "flat-rate", edition
+        if len(rows) > 1:
+            self.logger.debug("Multiple BigQuery %s records; no unique match", resource)
+        return rows[0] if len(rows) == 1 else None
 
-        commitment_plan_map = {
-            "FLEX": "flex-slots",
-            "MONTHLY": "monthly-commitment",
-            "ANNUAL": "annual-commitment",
-            "THREE_YEAR": "three-year-commitment",
-        }
-        pricing_model = commitment_plan_map.get(commitment_info.get("commitment_plan", ""), "flat-rate")
-        return pricing_model, edition
+    def _collect_bigquery_compute(self, connection: Any, project_id: str, location: str) -> dict[str, Any]:
+        compute = self._collect_bigquery_dataset_metadata(connection, project_id)
+        compute.update(pricing_model=None, edition=None, slot_capacity=None, autoscale_max_slots=None)
+        region = location.lower()
+        if not region.replace("-", "").isalnum() or not region.isascii():
+            self.logger.warning("Invalid BigQuery region for capacity metadata")
+            return compute
 
-    def _apply_bigquery_compute_configuration(
-        self,
-        platform_info: dict[str, Any],
-        dataset_metadata: dict[str, Any] | None,
-        reservation_info: dict[str, Any] | None,
-        commitment_info: dict[str, Any] | None,
-        assignment_info: dict[str, Any] | None,
-    ) -> None:
-        compute: dict[str, Any] = dict(dataset_metadata) if dataset_metadata else {}
-        pricing_model, edition = self._determine_bigquery_pricing(reservation_info, commitment_info)
-        self.logger.debug(f"Detected BigQuery pricing model: {pricing_model}, edition: {edition}")
-
-        compute["pricing_model"] = pricing_model
-        compute["edition"] = edition
-        compute["slot_capacity"] = reservation_info.get("slot_capacity") if reservation_info else None
-        compute["autoscale_max_slots"] = reservation_info.get("autoscale_max_slots") if reservation_info else None
-
-        if reservation_info:
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[bigquery.ScalarQueryParameter("project_id", "STRING", project_id)]
+        )
+        reservation = self._capacity_row(
+            connection,
+            "reservation",
+            f"""
+            SELECT a.assignment_id, a.assignee_type, a.job_type, r.reservation_name,
+                   r.slot_capacity, r.ignore_idle_slots, r.edition, r.autoscale.max_slots AS autoscale_max_slots
+            FROM `region-{region}`.INFORMATION_SCHEMA.ASSIGNMENTS_BY_PROJECT AS a
+            JOIN `region-{region}`.INFORMATION_SCHEMA.RESERVATIONS AS r
+              ON r.project_id = a.project_id AND r.reservation_name = a.reservation_name
+            WHERE a.project_id = @project_id AND a.assignee_id = @project_id
+              AND LOWER(a.assignee_type) = 'project' AND a.job_type = 'QUERY' AND a.principal IS NULL
+            LIMIT 2
+            """,
+            job_config,
+            location,
+        )
+        if reservation is not None:
+            compute["edition"] = reservation.edition
+            compute["slot_capacity"] = reservation.slot_capacity
+            compute["autoscale_max_slots"] = reservation.autoscale_max_slots
             compute["reservation_details"] = {
-                "name": reservation_info.get("reservation_name"),
-                "slot_capacity": reservation_info.get("slot_capacity"),
-                "ignore_idle_slots": reservation_info.get("ignore_idle_slots"),
-                "autoscale_max_slots": reservation_info.get("autoscale_max_slots"),
-                "creation_time": reservation_info.get("creation_time"),
-                "update_time": reservation_info.get("update_time"),
+                "name": reservation.reservation_name,
+                "slot_capacity": reservation.slot_capacity,
+                "ignore_idle_slots": reservation.ignore_idle_slots,
+                "autoscale_max_slots": reservation.autoscale_max_slots,
+                "creation_time": None,
+                "update_time": None,
             }
-        if commitment_info:
-            compute["capacity_commitment"] = commitment_info
-        if assignment_info:
-            compute["assignment"] = assignment_info
+            compute["assignment"] = {
+                "assignment_id": reservation.assignment_id,
+                "assignee_type": reservation.assignee_type,
+                "job_type": reservation.job_type,
+                "reservation_name": reservation.reservation_name,
+            }
 
-        platform_info["compute_configuration"] = compute
+        commitment = self._capacity_row(
+            connection,
+            "capacity commitment",
+            f"""
+            SELECT capacity_commitment_id, slot_count, commitment_plan, state, renewal_plan
+            FROM `region-{region}`.INFORMATION_SCHEMA.CAPACITY_COMMITMENTS
+            WHERE project_id = @project_id AND state = 'ACTIVE'
+            LIMIT 2
+            """,
+            job_config,
+            location,
+        )
+        if commitment is not None:
+            compute["capacity_commitment"] = {
+                "commitment_id": commitment.capacity_commitment_id,
+                "slot_count": commitment.slot_count,
+                "commitment_plan": commitment.commitment_plan,
+                "state": commitment.state,
+                "renewal_plan": commitment.renewal_plan,
+                "commitment_start_time": None,
+                "commitment_end_time": None,
+            }
+        return compute
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
@@ -354,171 +395,14 @@ class BigQueryAdapter(PlatformAdapter):
         }
 
         if connection:
-            try:
-                dataset_metadata = self._collect_bigquery_dataset_metadata(connection)
-
-                reservation_info = None
-                try:
-                    query = f"""
-                        SELECT
-                            reservation_name,
-                            slot_capacity,
-                            ignore_idle_slots,
-                            edition,
-                            autoscale_max_slots,
-                            creation_time,
-                            update_time
-                        FROM `region-{self.location}`.INFORMATION_SCHEMA.RESERVATIONS
-                        WHERE project_id = @project_id
-                        LIMIT 1
-                    """
-
-                    from google.cloud.bigquery import ScalarQueryParameter
-
-                    job_config = bigquery.QueryJobConfig(
-                        query_parameters=[ScalarQueryParameter("project_id", "STRING", self.project_id)]
-                    )
-
-                    query_job = connection.query(query, job_config=job_config)
-                    results = list(query_job.result())
-
-                    if results:
-                        row = results[0]
-                        reservation_info = {
-                            "reservation_name": row.reservation_name if hasattr(row, "reservation_name") else None,
-                            "slot_capacity": int(row.slot_capacity)
-                            if hasattr(row, "slot_capacity") and row.slot_capacity
-                            else None,
-                            "ignore_idle_slots": row.ignore_idle_slots if hasattr(row, "ignore_idle_slots") else None,
-                            "edition": row.edition if hasattr(row, "edition") else None,
-                            "autoscale_max_slots": int(row.autoscale_max_slots)
-                            if hasattr(row, "autoscale_max_slots") and row.autoscale_max_slots
-                            else None,
-                            "creation_time": row.creation_time.isoformat()
-                            if hasattr(row, "creation_time") and row.creation_time
-                            else None,
-                            "update_time": row.update_time.isoformat()
-                            if hasattr(row, "update_time") and row.update_time
-                            else None,
-                        }
-                        self.logger.debug(
-                            f"Successfully captured BigQuery reservation info: {reservation_info['reservation_name']}"
-                        )
-
-                except Exception as e:
-                    self.logger.debug(
-                        f"Could not fetch BigQuery reservation info (insufficient permissions or not configured): {e}"
-                    )
-
-                commitment_info = None
-                try:
-                    commitment_query = f"""
-                        SELECT
-                            commitment_id,
-                            slot_count,
-                            commitment_plan,
-                            state,
-                            renewal_plan,
-                            commitment_start_time,
-                            commitment_end_time
-                        FROM `region-{self.location}`.INFORMATION_SCHEMA.CAPACITY_COMMITMENTS
-                        WHERE project_id = @project_id
-                            AND state = 'ACTIVE'
-                        ORDER BY commitment_start_time DESC
-                        LIMIT 1
-                    """
-
-                    job_config = bigquery.QueryJobConfig(
-                        query_parameters=[ScalarQueryParameter("project_id", "STRING", self.project_id)]
-                    )
-
-                    commitment_job = connection.query(commitment_query, job_config=job_config)
-                    commitment_results = list(commitment_job.result())
-
-                    if commitment_results:
-                        row = commitment_results[0]
-                        commitment_info = {
-                            "commitment_id": row.commitment_id if hasattr(row, "commitment_id") else None,
-                            "slot_count": int(row.slot_count)
-                            if hasattr(row, "slot_count") and row.slot_count
-                            else None,
-                            "commitment_plan": row.commitment_plan if hasattr(row, "commitment_plan") else None,
-                            "state": row.state if hasattr(row, "state") else None,
-                            "renewal_plan": row.renewal_plan if hasattr(row, "renewal_plan") else None,
-                            "commitment_start_time": row.commitment_start_time.isoformat()
-                            if hasattr(row, "commitment_start_time") and row.commitment_start_time
-                            else None,
-                            "commitment_end_time": row.commitment_end_time.isoformat()
-                            if hasattr(row, "commitment_end_time") and row.commitment_end_time
-                            else None,
-                        }
-                        self.logger.debug(
-                            f"Successfully captured capacity commitment: {commitment_info['commitment_plan']}"
-                        )
-
-                except Exception as e:
-                    error_msg = str(e).lower()
-                    if "permission" in error_msg or "access denied" in error_msg:
-                        self.logger.warning(
-                            f"Unable to query capacity commitments (insufficient permissions): {e}. "
-                            "Grant bigquery.capacityCommitments.list permission for complete platform metadata."
-                        )
-                    else:
-                        self.logger.debug(f"Could not fetch capacity commitment info: {e}")
-
-                assignment_info = None
-                try:
-                    assignment_query = f"""
-                        SELECT
-                            assignment_id,
-                            assignee_id,
-                            assignee_type,
-                            job_type,
-                            reservation_name
-                        FROM `region-{self.location}`.INFORMATION_SCHEMA.ASSIGNMENTS_BY_PROJECT
-                        WHERE assignee_id = @project_id
-                        LIMIT 1
-                    """
-
-                    job_config = bigquery.QueryJobConfig(
-                        query_parameters=[ScalarQueryParameter("project_id", "STRING", self.project_id)]
-                    )
-
-                    assignment_job = connection.query(assignment_query, job_config=job_config)
-                    assignment_results = list(assignment_job.result())
-
-                    if assignment_results:
-                        row = assignment_results[0]
-                        assignment_info = {
-                            "assignment_id": row.assignment_id if hasattr(row, "assignment_id") else None,
-                            "assignee_type": row.assignee_type if hasattr(row, "assignee_type") else None,
-                            "job_type": row.job_type if hasattr(row, "job_type") else None,
-                            "reservation_name": row.reservation_name if hasattr(row, "reservation_name") else None,
-                        }
-                        self.logger.debug(
-                            f"Successfully captured reservation assignment: {assignment_info['assignment_id']}"
-                        )
-
-                except Exception as e:
-                    error_msg = str(e).lower()
-                    if "permission" in error_msg or "access denied" in error_msg:
-                        self.logger.warning(
-                            f"Unable to query reservation assignments (insufficient permissions): {e}. "
-                            "Grant bigquery.reservationAssignments.list permission for complete platform metadata."
-                        )
-                    else:
-                        self.logger.debug(f"Could not fetch reservation assignment info: {e}")
-
-                self._apply_bigquery_compute_configuration(
-                    platform_info,
-                    dataset_metadata,
-                    reservation_info,
-                    commitment_info,
-                    assignment_info,
-                )
-
-            except Exception as e:
-                self.logger.debug(f"Error collecting BigQuery platform info: {e}")
+            config = platform_info["configuration"]
+            for attribute, key in (("project", "project_id"), ("location", "location")):
+                value = getattr(connection, attribute, None)
+                if isinstance(value, str) and value:
+                    config[key] = value
+            platform_info["compute_configuration"] = self._collect_bigquery_compute(
+                connection, config["project_id"], config["location"]
+            )
 
         return platform_info
 
@@ -583,7 +467,7 @@ class BigQueryAdapter(PlatformAdapter):
         )
         dataset_metadata_unavailable = compute.get("dataset_metadata_collection_status") == "unavailable"
         collection_status = "available" if observed else "partial"
-        if dataset_metadata_unavailable:
+        if dataset_metadata_unavailable or not compute.get("pricing_model"):
             collection_status = "partial"
         payload = {
             "serverless_slots": compute.get("slot_capacity"),
@@ -709,15 +593,15 @@ class BigQueryAdapter(PlatformAdapter):
 
             return dataset_id in dataset_names
 
-        except Exception:
-            return False
+        except Exception as e:
+            return self._existence_check_failed(e)
 
     def drop_database(self, **connection_config) -> None:
         try:
             client = self._create_admin_client(**connection_config)
             dataset_id = connection_config.get("dataset", self.dataset_id)
 
-            dataset_ref = client.dataset(dataset_id)
+            dataset_ref = client.dataset(dataset_id, project=connection_config.get("project_id", self.project_id))
 
             client.delete_dataset(dataset_ref, delete_contents=True, not_found_ok=True)
 
@@ -738,7 +622,7 @@ class BigQueryAdapter(PlatformAdapter):
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
 
             try:
-                tables = list(client.list_tables(dataset_ref))
+                tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
             except Exception as e:
                 self.log_very_verbose(f"Could not list tables for empty table check: {e}")
                 return result
@@ -774,66 +658,12 @@ class BigQueryAdapter(PlatformAdapter):
 
         return result
 
-    def _cleanup_empty_tables_if_needed(self, client) -> None:
-        try:
-            self.logger.debug(f"Starting empty table cleanup check for dataset {self.dataset_id}")
-            dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-            self.logger.debug(f"Listing tables in dataset {self.dataset_id}")
-            tables = list(client.list_tables(dataset_ref))
-            self.logger.debug(f"Found {len(tables)} tables in dataset")
-
-            if not tables:
-                self.logger.debug("No tables found - nothing to clean up")
-                return
-
-            empty_count = 0
-            empty_tables = []
-
-            self.logger.debug(f"Checking {len(tables)} tables for empty rows")
-            for table_info in tables:
-                try:
-                    table = client.get_table(table_info.reference)
-                    if table.num_rows == 0:
-                        empty_count += 1
-                        empty_tables.append(table.table_id)
-                        self.logger.debug(f"Table {table.table_id} is empty (0 rows)")
-                except Exception as e:
-                    self.logger.warning(f"Failed to check table {table_info.table_id}: {e}")
-
-            self.logger.debug(f"Empty table count: {empty_count}/{len(tables)}")
-
-            if empty_count > len(tables) / 2:
-                self.logger.warning(
-                    f"Found {empty_count}/{len(tables)} empty tables - cleaning up failed previous load"
-                )
-
-                for table_id in empty_tables:
-                    try:
-                        table_ref = dataset_ref.table(table_id)
-                        client.delete_table(table_ref, not_found_ok=True)
-                        self.logger.info(f"Dropped empty table: {table_id}")
-                    except Exception as e:
-                        self.logger.warning(f"Failed to drop empty table {table_id}: {e}")
-
-                self.database_was_reused = False
-                self.logger.info(f"Dropped {len(empty_tables)} empty tables - forcing schema and data recreation")
-            elif empty_count > 0:
-                self.logger.info(
-                    f"Found {empty_count} empty tables (out of {len(tables)} total) - not enough to trigger cleanup"
-                )
-            else:
-                self.logger.debug("No empty tables found")
-
-        except Exception as e:
-            import traceback
-
-            self.logger.error(f"Empty table cleanup check failed: {e}")
-            self.logger.error(f"Traceback: {traceback.format_exc()}")
-
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("BigQuery connection")
 
-        self.handle_existing_database(**connection_config)
+        self.handle_existing_database(
+            **{key: value for key, value in connection_config.items() if key not in ("dataset", "project_id")}
+        )
 
         params = self._get_connection_params(**connection_config)
         self.log_very_verbose(
@@ -855,13 +685,6 @@ class BigQueryAdapter(PlatformAdapter):
 
             self.logger.info(f"Connected to BigQuery project: {params['project_id']}")
 
-            self.logger.debug(
-                f"Checking if cleanup needed: database_was_reused={getattr(self, 'database_was_reused', False)}"
-            )
-            if getattr(self, "database_was_reused", False):
-                self.logger.info("Database was reused - checking for empty tables from failed previous loads")
-                self._cleanup_empty_tables_if_needed(client)
-
             self.log_operation_complete("BigQuery connection", details=f"Connected to project {params['project_id']}")
 
             return client
@@ -881,13 +704,8 @@ class BigQueryAdapter(PlatformAdapter):
         return kinds
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
-        try:
-            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
-            tables = list(connection.list_tables(dataset_ref))
-            return [table.table_id.lower() for table in tables]
-        except Exception as e:
-            self.log_very_verbose(f"Failed to list tables: {e}")
-            return []
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        return [table.table_id.lower() for table in connection.list_tables(dataset_ref)]
 
     def _validate_data_integrity(
         self, benchmark, connection: Any, table_stats: dict[str, int]
@@ -925,6 +743,10 @@ class BigQueryAdapter(PlatformAdapter):
             validation_details["integrity_error"] = str(e)
             return "FAILED", validation_details
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        _, _, target = self._lookup_target_table(connection, table)
+        return [(field.name, field.field_type) for field in target.schema] if target is not None else []
+
     def get_table_row_count(self, connection: Any, table: str) -> int:
         try:
             resolved_name, _ = self._resolve_target_table(connection, table)
@@ -937,38 +759,47 @@ class BigQueryAdapter(PlatformAdapter):
             self.log_very_verbose(f"Could not get row count for {table}: {e}")
             return 0
 
+    def _create_database_container(self, connection: Any) -> None:
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
+        try:
+            connection.get_dataset(dataset_ref)
+            self.logger.info(f"Dataset {self.dataset_id} already exists")
+        except NotFound:
+            dataset = bigquery.Dataset(dataset_ref)
+            dataset.location = self.location
+            name = getattr(self._current_benchmark(), "_name", "benchmark")
+            dataset.description = f"BenchBox benchmark data for {name}"
+            connection.create_dataset(dataset)
+            self.logger.info(f"Created dataset {self.dataset_id}")
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
-
-            try:
-                connection.get_dataset(dataset_ref)
-                self.logger.info(f"Dataset {self.dataset_id} already exists")
-            except NotFound:
-                dataset = bigquery.Dataset(dataset_ref)
-                dataset.location = self.location
-                dataset.description = (
-                    f"BenchBox benchmark data for {benchmark._name if hasattr(benchmark, '_name') else 'benchmark'}"
-                )
-
-                dataset = connection.create_dataset(dataset)
-                self.logger.info(f"Created dataset {self.dataset_id}")
+            self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            from benchbox.platforms.cloud_shared import split_leading_sql_comments
+            replace = self.may_replace_schema_tables(connection)
+            statements = self.schema_statements(
+                translate_ddl(
+                    schema_sql,
+                    self.get_target_dialect(),
+                    **(self._ddl_options() | {"or_replace": replace}),
+                ),
+                replace=replace,
+            )
 
-            statements = [
-                statement
-                for statement in translate_ddl(schema_sql, self.get_target_dialect(), **self._ddl_options())
-                if split_leading_sql_comments(statement)[1].strip()
-            ]
-
+            self._scope_created_tables(connection)
             for statement in statements:
                 query_job = connection.query(statement)
                 query_job.result()
+                name = self.remember_created_table(
+                    statement, created=lambda job=query_job: getattr(job, "ddl_operation_performed", None) == "CREATE"
+                )
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
 
                 self.logger.debug(f"Executed schema statement: {statement[:100]}...")
 
@@ -1001,6 +832,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_overwrite(connection, data_source.tables)
             self._validate_compression_support(data_source.tables, benchmark)
 
             if self.storage_bucket:
@@ -1029,6 +861,9 @@ class BigQueryAdapter(PlatformAdapter):
                 "or provide --platform-option staging_root=gs://bucket/path)."
             )
 
+    def _select_external_sources(self, benchmark: Any, tables: Mapping[str, Any]) -> dict[str, Any]:
+        return {table_name: self._external_table_sources(table_name, paths) for table_name, paths in tables.items()}
+
     def create_external_tables(
         self, benchmark: Any, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -1041,10 +876,7 @@ class BigQueryAdapter(PlatformAdapter):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
         self.refuse_to_replace_real_tables(connection, data_source.tables)
 
-        sources = {
-            table_name: self._external_table_sources(table_name, file_paths)
-            for table_name, file_paths in data_source.tables.items()
-        }
+        sources = self._select_external_sources(benchmark, data_source.tables)
         for source_format, *_ in sources.values():
             self.record_external_format("delta" if source_format == "DELTA_LAKE" else source_format.lower())
         self._refuse_foreign_external_sources(connection, {name.upper(): source[1] for name, source in sources.items()})
@@ -1083,6 +915,22 @@ class BigQueryAdapter(PlatformAdapter):
         self.refuse_foreign_external_tables(
             locations, posixpath.join(f"gs://{self.storage_bucket}", self.storage_prefix.strip("/"), "datasets")
         )
+
+    def _resolve_load_source(self, benchmark: Any, data_dir: Path) -> DataSource | None:
+        source = super()._resolve_load_source(benchmark, data_dir)
+        if source is not None and self.table_mode != "external" and not self.storage_bucket:
+            self._require_local_sources(source.tables)
+        return source
+
+    def _require_local_sources(self, tables: Mapping[str, Any]) -> None:
+        for table_name, file_paths in tables.items():
+            require_native_sources(
+                table_name,
+                file_paths,
+                platform=self.platform_name,
+                loads_cloud_files=False,
+                remedy="Set --platform-option storage_bucket=<bucket>, or list local files.",
+            )
 
     def _resolve_data_files(self, benchmark: Any, data_dir: Path) -> Any:
         return resolve_adapter_data_source(self, benchmark, data_dir)
@@ -1134,7 +982,7 @@ class BigQueryAdapter(PlatformAdapter):
 
     def _lookup_target_table(self, connection: Any, table_name: str) -> tuple[str, Any, Any]:
         table_name_upper = table_name.upper()
-        dataset_ref = connection.dataset(self.dataset_id)
+        dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         try:
             table_obj = connection.get_table(dataset_ref.table(table_name_upper))
             return table_name_upper, dataset_ref.table(table_name_upper), table_obj
@@ -1172,6 +1020,12 @@ class BigQueryAdapter(PlatformAdapter):
         result = list(query_job.result())
         return result[0][0] if result else 0
 
+    def _resolve_load_target(self, connection: Any, table_name: str) -> tuple[str, Any]:
+        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        if resolved_name != table_name.upper() and not self.may_replace_schema_tables(connection):
+            self._refuse_to_replace({resolved_name})
+        return resolved_name, table_ref
+
     def _load_table_via_cloud_storage(
         self,
         connection: Any,
@@ -1185,7 +1039,7 @@ class BigQueryAdapter(PlatformAdapter):
             raise ValueError(f"No source files for BigQuery table {table_name}")
         if len(valid_files) > 10_000:
             raise ValueError(f"BigQuery table {table_name} exceeds the 10,000 source URI limit")
-        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        resolved_name, table_ref = self._resolve_load_target(connection, table_name)
 
         job_configs = [
             self._build_load_job_config(
@@ -1262,7 +1116,7 @@ class BigQueryAdapter(PlatformAdapter):
         data_source: Any | None = None,
         benchmark: Any | None = None,
     ) -> int:
-        resolved_name, table_ref = self._resolve_target_table(connection, table_name)
+        resolved_name, table_ref = self._resolve_load_target(connection, table_name)
 
         for file_idx, file_path in enumerate(valid_files):
             chunk_info = f" (chunk {file_idx + 1}/{len(valid_files)})" if len(valid_files) > 1 else ""
@@ -1399,6 +1253,8 @@ class BigQueryAdapter(PlatformAdapter):
         if not isinstance(data_source, DataSource):
             data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
 
+        self._require_local_sources(data_source.tables)
+
         for table_name, file_paths in data_source.tables.items():
             valid_files_any = self._filter_valid_files(file_paths, allow_cloud=False)
             valid_files = [file_path for file_path in valid_files_any if isinstance(file_path, Path)]
@@ -1430,9 +1286,9 @@ class BigQueryAdapter(PlatformAdapter):
     def _external_table_sources(
         self, table_name: str, file_paths: Any
     ) -> tuple[str, list[str], list[tuple[Path, str]], Path | None]:
-        valid_files = self._filter_valid_files(file_paths, allow_cloud=True)
-        cloud = [str(path) for path in valid_files if is_cloud_path(str(path))]
-        local = [path for path in valid_files if not is_cloud_path(str(path))]
+        listed = self._ensure_file_list(file_paths)
+        cloud = [str(path) for path in listed if is_cloud_path(str(path))]
+        local = [Path(path) for path in listed if not is_cloud_path(str(path))]
         local_format, files, directory = table_source_files(table_name.lower(), local)
         delta_uris = list(dict.fromkeys(uri.split("/_delta_log", 1)[0] + "/" for uri in cloud if "/_delta_log" in uri))
         metadata_uris = [uri for uri in cloud if uri.lower().endswith(".metadata.json")]
@@ -1634,7 +1490,7 @@ class BigQueryAdapter(PlatformAdapter):
                 if "`" in translated_query:
                     translated_query = self._normalize_table_names_case(translated_query)
 
-                translated_query = self._translate_create_table(translated_query)
+                translated_query = self._translate_create_table(translated_query, or_replace=False)
 
                 job_config = getattr(connection, "_default_job_config", bigquery.QueryJobConfig())
                 if hasattr(job_config, "dry_run") and job_config.dry_run != self.dry_run:
@@ -1727,7 +1583,7 @@ class BigQueryAdapter(PlatformAdapter):
             options["default_layout"] = layout
         return options
 
-    def _translate_create_table(self, statement: str) -> str:
+    def _translate_create_table(self, statement: str, *, or_replace: bool = True) -> str:
         from benchbox.platforms.cloud_shared import split_leading_sql_comments
 
         if not split_leading_sql_comments(statement)[1].upper().startswith("CREATE"):
@@ -1738,7 +1594,7 @@ class BigQueryAdapter(PlatformAdapter):
                 self.get_target_dialect(),
                 source_dialect="bigquery",
                 identify=False,
-                **self._ddl_options(),
+                **(self._ddl_options() | {"or_replace": or_replace}),
             )
         )
 
@@ -2000,7 +1856,7 @@ class BigQueryAdapter(PlatformAdapter):
         }
 
         try:
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             dataset = connection.get_dataset(dataset_ref)
 
             metadata["dataset_info"] = {
@@ -2226,7 +2082,7 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             from benchbox.core.tuning.interface import TuningType
 
-            dataset_ref = connection.dataset(self.dataset_id)
+            dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
             table_ref = dataset_ref.table(table_name)
 
             try:

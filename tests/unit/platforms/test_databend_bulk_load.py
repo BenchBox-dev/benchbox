@@ -23,7 +23,9 @@ class _Stats:
 
 
 class _NativeConnection:
-    def __init__(self):
+    def __init__(self, table="t", *, count_unavailable=False):
+        self.table = table
+        self.count_unavailable = count_unavailable
         self.rows = []
         self.calls = []
         self.methods = []
@@ -38,6 +40,10 @@ class _NativeConnection:
             raise AssertionError(f"unexpected exec: {sql[:80]}")
 
     def query_iter(self, sql):
+        if sql.startswith("SELECT name FROM system.tables"):
+            return iter([(self.table,), ("benchbox_database_marker",)])
+        if self.count_unavailable:
+            raise RuntimeError("no count")
         return iter([(len(self.rows),)])
 
     def load_file(self, sql, fp, method=None, format_options=None, copy_options=None):
@@ -74,6 +80,8 @@ class _ValuesConnection:
             self.rows.append(tuple(None if n else v.replace("''", "'") for v, n in fields))
 
     def query_iter(self, sql):
+        if sql.startswith("SELECT name FROM system.tables"):
+            return iter([("t",), ("benchbox_database_marker",)])
         return iter([(len(self.rows),)])
 
 
@@ -94,10 +102,6 @@ def _checksums(rows):
     return [hashlib.sha256("\x1f".join("\\N" if v is None else v for v in col).encode()).hexdigest() for col in columns]
 
 
-def _run(adapter, connection, benchmark, tmp_path):
-    return adapter.load_data(benchmark, connection, tmp_path)
-
-
 TPCH_TBL = "1|Customer#000000001|IVhzIApeRb ot,c,E|15|25-989-741-2988|711.56|BUILDING|regular deposits\n" * 3 + (
     "2|Customer#000000002|XSTf4,NCwDVaWNe6tEgvwfmRchLXak|13|23-768-687-3665|121.65|AUTOMOBILE|special requests\n"
 )
@@ -107,9 +111,9 @@ class TestNativeLoadPath:
     def test_tbl_trailing_delimiter_uses_load_file_without_row_handling(self, adapter, tmp_path):
         content = "".join(line.rstrip("\n") + "|\n" for line in TPCH_TBL.splitlines())
         benchmark = _benchmark(tmp_path, "customer", content, ".tbl")
-        connection = _NativeConnection()
+        connection = _NativeConnection("customer")
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["customer"] == 4
         sql, file, options = connection.calls[0]
@@ -124,7 +128,7 @@ class TestNativeLoadPath:
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n", ".csv")
         connection = _NativeConnection()
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
         options = connection.calls[0][2]
@@ -143,7 +147,7 @@ class TestNativeLoadPath:
 
         connection = _Capturing()
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
         assert uploaded == [b"1,a\n2,b\n"]
@@ -153,7 +157,7 @@ class TestNativeLoadPath:
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n", ".csv.gz", opener=gzip.open)
         connection = _NativeConnection()
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
         assert connection.calls[0][2]["compression"] == "NONE"
@@ -167,7 +171,7 @@ class TestNativeLoadPath:
         benchmark.tables = {"t": [str(one), str(two)]}
         connection = _NativeConnection()
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 3
         assert len(connection.calls) == 2
@@ -183,33 +187,31 @@ class TestNativeLoadPath:
 
         connection.load_file = load_file
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
 
     def test_row_count_uses_stats_when_count_unavailable(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n", ".csv")
-        connection = _NativeConnection()
-        connection.query_iter = Mock(side_effect=RuntimeError("no count"))
+        connection = _NativeConnection(count_unavailable=True)
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
 
     def test_row_count_unknown_is_a_failure(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n", ".csv")
-        connection = _NativeConnection()
-        connection.query_iter = Mock(side_effect=RuntimeError("no count"))
+        connection = _NativeConnection(count_unavailable=True)
         connection.load_file = Mock(return_value=_Stats(0))
 
         with pytest.raises(RuntimeError, match="Could not determine rows loaded"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
     def test_positional_format_options_would_fail_against_driver_signature(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n", ".csv")
         connection = _NativeConnection()
 
-        _run(adapter, connection, benchmark, tmp_path)
+        adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.methods == ["stage"]
 
@@ -226,7 +228,7 @@ class TestNativeLoadPath:
         connection.load_file = dropping
 
         with pytest.raises(RuntimeError, match="source has 3, loaded 2"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
     def test_row_count_mismatch_truncates_the_partial_table_and_says_so(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n3,c\n", ".csv")
@@ -241,7 +243,7 @@ class TestNativeLoadPath:
         connection.load_file = dropping
 
         with pytest.raises(RuntimeError, match=r"t: table truncated: Row count mismatch .*source has 3, loaded 2"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.rows == []
         assert connection.truncated == ["TRUNCATE TABLE `t`"]
@@ -266,7 +268,7 @@ class TestNativeLoadPath:
         connection.exec = failing_exec
 
         with pytest.raises(RuntimeError, match=r"t: table left partially loaded, truncate failed: Row count mismatch"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
         assert len(connection.rows) == 2
 
@@ -282,7 +284,7 @@ class TestNativeLoadPath:
         connection = _NativeConnection()
 
         with pytest.raises(RuntimeError, match="column count mismatch"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.rows == []
 
@@ -290,7 +292,7 @@ class TestNativeLoadPath:
         benchmark = _benchmark(tmp_path, "t", "1|a|\n", ".tbl")
         connection = _NativeConnection()
 
-        _run(adapter, connection, benchmark, tmp_path)
+        adapter.load_data(benchmark, connection, tmp_path)
 
         options = connection.calls[0][2]
         assert options["empty_field_as"] == "null"
@@ -300,8 +302,9 @@ class TestNativeLoadPath:
         content = "1|NULL|x|\n2|null|Null|\n3||nullable|\n4|nul|NULLS|\n"
         native, values = _NativeConnection(), _ValuesConnection()
 
-        _run(adapter, native, _benchmark(tmp_path, "t", content, ".tbl"), tmp_path)
-        _run(adapter, values, _benchmark(tmp_path, "t", content, ".tbl"), tmp_path)
+        benchmark = _benchmark(tmp_path, "t", content, ".tbl")
+        adapter.load_data(benchmark, native, tmp_path)
+        adapter.load_data(benchmark, values, tmp_path)
 
         assert native.rows == [
             ("1", None, "x"),
@@ -314,9 +317,11 @@ class TestNativeLoadPath:
     def test_double_quote_in_unquoted_data_uses_values_path(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", '1|say "hi"|\n2|plain|\n', ".tbl")
         connection = Mock(spec=["exec", "query_iter", "load_file"])
-        connection.query_iter.return_value = iter([(0,)])
+        connection.query_iter.side_effect = lambda sql: iter(
+            [("t",), ("benchbox_database_marker",)] if sql.startswith("SELECT name FROM system.tables") else [(0,)]
+        )
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
         connection.load_file.assert_not_called()
@@ -332,7 +337,7 @@ class TestNativeLoadPath:
                 delimiter=",", encoding="utf-8", has_header=False, null_marker=None, quote="'", normalize_booleans=False
             ),
         ):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.calls[0][2]["quote"] == "'"
 
@@ -342,15 +347,16 @@ class TestNativeLoadPath:
         connection = _NativeConnection()
 
         with pytest.raises(RuntimeError, match="Unsafe delimiter"):
-            _run(adapter, connection, benchmark, tmp_path)
+            adapter.load_data(benchmark, connection, tmp_path)
 
         assert connection.calls == []
 
     def test_connection_without_load_file_uses_values_fallback(self, adapter, tmp_path):
         benchmark = _benchmark(tmp_path, "t", "1,a\n2,b\n", ".csv")
         connection = Mock(spec=["exec", "query_iter"])
+        connection.query_iter.return_value = [("t",), ("benchbox_database_marker",)]
 
-        stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+        stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 2
         assert any("INSERT INTO" in str(c) for c in connection.exec.call_args_list)
@@ -359,11 +365,12 @@ class TestNativeLoadPath:
         benchmark = _benchmark(tmp_path, "t", "1,a\n", ".csv")
         benchmark.csv_encoding = "latin-1"
         connection = Mock(spec=["exec", "query_iter", "load_file"])
+        connection.query_iter.return_value = [("t",), ("benchbox_database_marker",)]
         with patch(
             "benchbox.platforms.base.data_loading.resolve_csv_dialect",
             return_value=Mock(delimiter=",", encoding="latin-1", has_header=False, null_marker=None),
         ):
-            stats, _, _ = _run(adapter, connection, benchmark, tmp_path)
+            stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
         assert stats["t"] == 1
         connection.load_file.assert_not_called()
@@ -385,8 +392,8 @@ class TestNativeValuesParity:
         native = _NativeConnection()
         values = _ValuesConnection()
 
-        native_stats, _, _ = _run(adapter, native, benchmark, tmp_path)
-        values_stats, _, _ = _run(adapter, values, benchmark, tmp_path)
+        native_stats, _, _ = adapter.load_data(benchmark, native, tmp_path)
+        values_stats, _, _ = adapter.load_data(benchmark, values, tmp_path)
 
         assert native_stats == values_stats
         assert len(native.rows) == len(values.rows)

@@ -13,6 +13,17 @@ SOURCE_DIALECT = "duckdb"
 DEFAULT_DELIMITER = ","
 DEFAULT_QUOTE = '"'
 FINWIRE_PATTERN = "FINWIRE[0-9][0-9][0-9][0-9]Q[1-4]"
+HISTORICAL_PART_TABLES = ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "WatchHistory", "DailyMarket")
+_TEXT_PART = re.compile(rf"({'|'.join(HISTORICAL_PART_TABLES)})_[0-9]{{2,}}\.txt")
+
+
+def historical_part_table(path: Path) -> str | None:
+    if path.parent.name != "Batch1":
+        return None
+    match = _TEXT_PART.fullmatch(path.name)
+    return match[1] if match else None
+
+
 READ_CSV_OPTIONS = frozenset({"delim", "header", "quote", "escape", "nullstr", "filename", "columns"})
 
 
@@ -95,9 +106,30 @@ def resolve_paths(value: str | Sequence[str]) -> list[str]:
 
 
 def prepared_paths(path: Path) -> list[str]:
-    if path.is_file():
+    historical = path.parent.name == "Batch1" and path.suffix == ".txt" and path.stem in HISTORICAL_PART_TABLES
+    plain = path.is_file()
+    if plain and not historical:
         return []
     stem = "FINWIRE" if path.name == FINWIRE_PATTERN else path.stem
     suffix = re.escape(path.suffix)
-    name = re.compile(rf"{stem}(_\d{{2,}})?(\.parquet|{suffix}\.zst)|{stem}_\d{{2,}}{suffix}")
-    return sorted(str(match) for match in path.parent.glob(f"{stem}*") if name.fullmatch(match.name))
+    name = re.compile(rf"{re.escape(stem)}(?:(?:_([0-9]{{2,}}))?(?:\.parquet|{suffix}\.zst)|_([0-9]{{2,}}){suffix})")
+    matches = [
+        (int(match[1] or match[2] or -1), str(member))
+        for member in path.parent.glob(f"{stem}*")
+        if (match := name.fullmatch(member.name)) and member.is_file()
+    ]
+    matches.sort()
+    if len({tuple(Path(member).suffixes) for _, member in matches}) > 1:
+        raise IngestSpecError(f"Source parts of {stem} mix file formats in {path.parent}")
+    if historical and matches:
+        if plain or (len(matches) > 1 and matches[0][0] == -1):
+            raise IngestSpecError(f"Ambiguous plain and split historical sources for {path}")
+        if matches[0][0] >= 0 and any(number != index for index, (number, _) in enumerate(matches)):
+            raise IngestSpecError(f"Expected consecutive historical parts from 00 without duplicates for {path}")
+    return [member for _, member in matches]
+
+
+def historical_text_paths(path: Path) -> list[Path]:
+    if path.parent.name == "Batch1" and path.suffix == ".txt" and path.stem in HISTORICAL_PART_TABLES:
+        return [Path(member) for member in prepared_paths(path) if Path(member).suffix == ".txt"] or [path]
+    return [path]

@@ -64,6 +64,40 @@ class TestFireboltParserBasics:
 
 
 class TestFireboltParserDetailExtraction:
+    def test_documented_logical_fields_survive_round_trip(self, parser):
+        text = (
+            "[0] [Projection] k, total\n"
+            " \\_[1] [Sort] OrderBy: [total Descending First]\n"
+            "    \\_[2] [Aggregate] GroupBy: [k] Aggregates: [total: sum(v)]\n"
+            "       \\_[3] [Filter] (v > 1)\n"
+            "          \\_[4] [Join] Mode: Left [(x.l_quantity = y.n)]\n"
+            '             \\_[5] [StoredTable] Name: "x"\n'
+            '             \\_[6] [StoredTable] Name: "y"'
+        )
+        dag = parser.parse_explain_output("q", text)
+        restored = type(dag).from_dict(dag.to_dict())
+        project, sort, aggregate, predicate, join, left, right = _collect(restored.logical_root)
+        assert project.projection_expressions == ["k", "total"]
+        assert sort.sort_keys == [{"expr": "total NULLS FIRST", "direction": "DESC"}]
+        assert aggregate.group_by_keys == ["k"] and aggregate.aggregation_functions == ["total: sum(v)"]
+        assert predicate.filter_expressions == ["(v > 1)"]
+        assert join.join_conditions == ["(x.l_quantity = y.n)"] and join.join_type == JoinType.LEFT
+        assert (left.table_name, right.table_name) == ("x", "y")
+        assert dag.plan_fingerprint == parser.parse_explain_output("q", text).plan_fingerprint
+        for old, new in [("Left", "Inner"), ("[k]", "[k, v]"), ("v > 1", "v > 2"), ('"x"', '"z"')]:
+            assert parser.parse_explain_output("q", text.replace(old, new)).plan_fingerprint != dag.plan_fingerprint
+
+    def test_types_describe_the_preceding_step_without_changing_structure(self, parser):
+        aggregate = "[0] [Aggregate] GroupBy: [k] Aggregates: [total: sum(v)]"
+        scan = ' \\_[1] [StoredTable] Name: "orders"'
+        plain = parser.parse_explain_output("q", f"{aggregate}\n{scan}")
+        typed = parser.parse_explain_output("q", f"{aggregate}\n |   [Types]: total: int\n{scan}\n    [Types]: v: int")
+        group, table = _collect(typed.logical_root)
+        assert group.physical_operator.properties["types"] == "total: int"
+        assert table.physical_operator.properties["types"] == "v: int"
+        assert table.table_name == "orders"
+        assert typed.plan_fingerprint == plain.plan_fingerprint
+
     def test_join_condition_with_nested_parens_not_truncated(self, parser):
         text = (
             "Join [type=inner] [condition: lower(o_comment) = lower(l_comment)]\n"

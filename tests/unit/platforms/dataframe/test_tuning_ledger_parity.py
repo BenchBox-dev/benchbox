@@ -169,7 +169,10 @@ class TestRuntimeSettingsRecorded:
 
     @pytest.mark.skipif(not DASK_AVAILABLE, reason="Dask not installed")
     def test_tuned_dask_existing_scheduler_does_not_record_cluster_settings(self, monkeypatch):
-        monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", lambda _address: object())
+        monkeypatch.setattr(
+            "benchbox.platforms.dataframe.dask_df.Client",
+            lambda _address: SimpleNamespace(register_plugin=lambda _: None),
+        )
         adapter = DaskDataFrameAdapter(
             execution_engine="distributed",
             scheduler_address="tcp://scheduler:8786",
@@ -191,6 +194,9 @@ class TestRuntimeSettingsRecorded:
             def __init__(self, cluster):
                 self.cluster = cluster
 
+            def register_plugin(self, plugin):
+                pass
+
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.LocalCluster", FakeCluster)
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", FakeClient)
         adapter = DaskDataFrameAdapter(
@@ -209,6 +215,9 @@ class TestRuntimeSettingsRecorded:
             def __init__(self, **_kwargs):
                 self.scheduler = SimpleNamespace(address="tcp://fixture:8786")
                 self.workers = {}
+
+            def register_plugin(self, plugin):
+                pass
 
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.LocalCluster", FakeCluster)
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", lambda cluster: cluster)
@@ -246,6 +255,9 @@ class TestRuntimeSettingsRecorded:
         class FakeClient:
             def __init__(self, cluster):
                 self.cluster = cluster
+
+            def register_plugin(self, plugin):
+                pass
 
             def close(self):
                 pass
@@ -300,6 +312,9 @@ class TestRuntimeSettingsRecorded:
             def __init__(self, cluster):
                 self.cluster = cluster
 
+            def register_plugin(self, plugin):
+                pass
+
             def close(self):
                 pass
 
@@ -349,6 +364,9 @@ class TestRuntimeSettingsRecorded:
             def __init__(self, cluster):
                 self.cluster = cluster
 
+            def register_plugin(self, plugin):
+                pass
+
             def close(self):
                 pass
 
@@ -378,6 +396,9 @@ class TestRuntimeSettingsRecorded:
         class FakeClient:
             def __init__(self, cluster):
                 self.cluster = cluster
+
+            def register_plugin(self, plugin):
+                pass
 
             def close(self):
                 pass
@@ -525,6 +546,9 @@ class TestRunBenchmarkCarriesLedger:
                 self.scheduler = SimpleNamespace(address="tcp://fixture:8786")
                 self.workers = {}
 
+            def register_plugin(self, plugin):
+                pass
+
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.LocalCluster", FakeCluster)
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", lambda cluster: cluster)
         adapter = DaskDataFrameAdapter(
@@ -554,6 +578,9 @@ class TestRunBenchmarkCarriesLedger:
             def __init__(self, **_kwargs):
                 self.scheduler = SimpleNamespace(address="tcp://fixture:8786")
                 self.workers = {}
+
+            def register_plugin(self, plugin):
+                pass
 
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.LocalCluster", FakeCluster)
         monkeypatch.setattr("benchbox.platforms.dataframe.dask_df.Client", lambda cluster: cluster)
@@ -640,6 +667,9 @@ def test_a_default_dask_cluster_records_the_limit_its_workers_got(monkeypatch):
     class FakeClient:
         def __init__(self, cluster):
             self.cluster = cluster
+
+        def register_plugin(self, plugin):
+            pass
 
         def scheduler_info(self):
             return {"workers": {"tcp://a": {"memory_limit": 8 << 30}}}

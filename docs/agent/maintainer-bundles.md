@@ -57,6 +57,21 @@ unsafe remains. Keep `OUT` outside the repository. Copying staged files into
 `results-data/bundles/` needs the owner's approval. Published bundle JSON is
 never modified.
 
+Public results withhold engine diagnostics in both query rows and plan
+companions. They keep failure counts, execution scope and recognized reasons.
+Re-stage older bundles from the original local run into a fresh `OUT` even if
+they are marked anonymized. Validate the new manifest before submission.
+The offline privacy migration also withholds these diagnostics. Migration
+stops before writing any files if a plan companion is not a JSON object,
+a legacy error map names queries missing from the primary result, or a
+private path or diagnostic remains. Use the exact lowercase companion
+suffixes the publisher expects. Malformed plan entries and applied
+receipts stop migration. Rewriting a plan companion requires a submission
+manifest. Migration verifies existing source hashes before updating them.
+It adds missing legacy bindings and refuses mismatched or missing files.
+Re-stage from the original instead of editing a fingerprinted plan.
+Do not rewrite published files.
+
 `--trust-internal-source` is what admits a subscale internal bundle. Without it
 the validator answers `only compliance_class=official may be submitted`.
 `benchbox publish run` is not needed for the corpus path.
@@ -127,6 +142,11 @@ times must match.
 
 Qualification refuses an existing scratch database. After the check it closes and removes
 the scratch database, or clears the separate DataFrame context, even if qualification failed.
+After a failed load, BenchBox requires its marker before dropping a server database. It also keeps the
+database if the platform reports unrelated objects or a listing error. The check covers only objects
+the platform lists. For example, Snowflake lists tables in the current schema, not views or objects in
+other schemas. Use a dedicated, unused database name. If cleanup refuses, inspect the named database
+before removing it yourself.
 Server platforms may require additional privileges to create and drop that database.
 
 ### Second performance run (schema 2.9)

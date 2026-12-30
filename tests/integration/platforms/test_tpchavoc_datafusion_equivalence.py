@@ -10,11 +10,12 @@ from __future__ import annotations
 import pytest
 
 from benchbox.core.tpchavoc.equivalence import (
-    DATAFUSION_KNOWN_DIVERGENCES,
     EQUIVALENCE_SCALE,
     _close_quietly,
     build_datafusion_with_tpch,
+    datafusion_expected_divergences,
     find_datafusion_divergences,
+    stale_keys,
     unexplained_keys,
 )
 from benchbox.sql_compat.rules.execution_filter.datafusion_tpchavoc import DATAFUSION_TPCHAVOC_SKIPS
@@ -38,16 +39,17 @@ def datafusion_divergences(tmp_path_factory):
 
 
 def test_all_executable_variants_equivalent_on_datafusion(datafusion_divergences):
-    unexpected = unexplained_keys(datafusion_divergences, DATAFUSION_KNOWN_DIVERGENCES)
+    unexpected = unexplained_keys(datafusion_divergences, datafusion_expected_divergences())
     assert not unexpected, "Variant(s) diverge from canonical TPC-H on DataFusion: " + ", ".join(
         f"{d.key} ({d.detail})" for d in datafusion_divergences if d.key in unexpected
     )
 
 
-def test_skipped_variants_are_excluded_never_marked_equivalent(datafusion_divergences):
-    reported = {d.key for d in datafusion_divergences}
-    assert reported.isdisjoint(set(DATAFUSION_TPCHAVOC_SKIPS)), (
-        "Un-executable (skip-list) variants must be excluded, not evaluated"
+def test_classified_divergences_and_skips_still_diverge(datafusion_divergences):
+    stale = stale_keys(datafusion_divergences, datafusion_expected_divergences())
+    assert not stale, (
+        f"Variants now match canonical TPC-H - remove them from DATAFUSION_KNOWN_DIVERGENCES or "
+        f"DATAFUSION_TPCHAVOC_SKIPS: {stale}"
     )
 
 

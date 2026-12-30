@@ -8,6 +8,7 @@ import contextlib
 import io
 import logging
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
@@ -41,13 +42,19 @@ else:
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
+from benchbox.platforms.dataframe.shared_loading import (
+    decimal_arrow_types,
+    decimal_text_pattern,
+    resolve_empty_string_restore_columns,
+)
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
+    import pyarrow as pa
     from pyspark.sql.window import WindowSpec
 
 logger = logging.getLogger(__name__)
@@ -75,6 +82,10 @@ def _with_aligned_decimals(table: Any) -> Any:
     return table
 
 
+def _spark_path(path: Path) -> str:
+    return re.sub(r"([*?\[\]{}])", r"\\\1", str(path))
+
+
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
     timing_method = TIMING_METHOD_LEGACY
 
@@ -84,7 +95,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         verbose: bool = False,
         very_verbose: bool = False,
         tuning_config: DataFrameTuningConfiguration | None = None,
-        master: str = "local[*]",
+        master: str | None = None,
         app_name: str = "BenchBox-TPC-H",
         driver_memory: str = "4g",
         executor_memory: str | None = None,
@@ -105,7 +116,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             tuning_config=tuning_config,
         )
 
-        self._master = master
+        self._user_master = master
+        self._master = master or local_master()
         self._app_name = app_name
         self._driver_memory = driver_memory
         self._executor_memory = executor_memory
@@ -124,7 +136,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         config = self._tuning_config
 
         if config.parallelism.thread_count is not None:
-            self._master = f"local[{config.parallelism.thread_count}]"
+            self._master = self._user_master or local_master(config.parallelism.thread_count)
             self._shuffle_partitions = config.parallelism.thread_count
             self._log_verbose(f"Set master={self._master}, shuffle_partitions={self._shuffle_partitions}")
 
@@ -159,6 +171,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
+            self.begin_task_attempt_count()
 
             if self.verbose and self._spark is not None:
                 master = self._spark.sparkContext.master
@@ -170,10 +183,25 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def spark(self) -> SparkSession:
         return self._get_or_create_session()
 
-    def close(self) -> None:
+    def begin_task_attempt_count(self) -> None:
+        if self._spark is not None and getattr(self, "_master", "").startswith("local"):
+            self._failed_task_baseline = failed_task_total(self._spark)
+
+    def failed_task_attempts(self) -> int | str | None:
+        if self._spark is None or not getattr(self, "_master", "").startswith("local"):
+            return None
+        return failed_task_attempts(self._spark, self._failed_task_baseline)
+
+    def _discard_staged(self) -> None:
         if self._staged is not None:
             self._staged.cleanup()
             self._staged = None
+
+    def _staging_root(self) -> Path | None:
+        return None
+
+    def close(self) -> None:
+        self._discard_staged()
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -258,8 +286,9 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> PySparkLazyDF:
-        path_str = str(path)
+        path_str = _spark_path(path)
 
         reader = self.spark.read.option("delimiter", delimiter).option("header", str(has_header).lower())
 
@@ -278,13 +307,21 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
-        return df
+        amounts = {}
+        for name, kind in decimal_arrow_types(column_types or {}).items():
+            declared = f"decimal({kind.precision},{kind.scale})"
+            text = F.when(F.col(name) != (null_marker or ""), F.col(name))
+            amount = text.cast(declared)
+            refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
+            problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
+            amounts[name] = F.when(refused, problem).otherwise(amount)
+        return df.withColumns(amounts) if amounts else df
 
     def _build_schema(self, column_names: list[str]) -> StructType:
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
-        return self.spark.read.parquet(str(path))
+        return self.spark.read.parquet(_spark_path(path))
 
     def collect(self, df: PySparkLazyDF) -> PySparkDF:
         _ = df.count()
@@ -292,6 +329,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
     def get_row_count(self, df: PySparkLazyDF | PySparkDF) -> int:
         return df.count()
+
+    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
+        counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
+        return counts.collect()[0][0]
 
     def scalar(self, df: PySparkDF, column: str | None = None) -> Any:
         rows = df.limit(2).collect()
@@ -474,10 +515,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 text = pc.replace_substring_regex(text, r"\.0+$", "")
                 table = table.set_column(index, field.with_type(pa.string()), text)
 
-        local = self._runs_in_local_mode()
-        if not local and not (PYSPARK_VERSION or "").startswith("3."):
-            return self.spark.createDataFrame(table)
-
         from pyspark.sql.pandas.types import from_arrow_type
 
         schema = StructType(
@@ -486,9 +523,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 for field in table.schema
             ]
         )
-        if local:
+        if self._runs_in_local_mode():
             return self._read_from_disk(table, schema)
-        return self.spark.createDataFrame(table.to_pylist(), schema=schema)
+        rows = table.to_pylist() if (PYSPARK_VERSION or "").startswith("3.") else table
+        return self.spark.createDataFrame(rows, schema=schema)
 
     def _runs_in_local_mode(self) -> bool:
         return self._master.startswith("local")
@@ -497,7 +535,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         import pyarrow.parquet as pq
 
         if self._staged is None:
-            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-pyspark-")
+            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-arrow-", dir=self._staging_root())
         path = Path(self._staged.name) / f"{uuid4().hex}.parquet"
         pq.write_table(table, path)
         return self.spark.read.schema(schema).parquet(str(path))
@@ -618,17 +656,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         partition_by: list[str] | None = None,
     ) -> PySparkExpr:
         return self._over_ordered_window(F.cume_dist, order_by, partition_by)
-
-    def union_all(self, *dataframes: PySparkLazyDF) -> PySparkLazyDF:
-        if len(dataframes) == 0:
-            raise ValueError("At least one DataFrame required for union")
-        if len(dataframes) == 1:
-            return dataframes[0]
-
-        result = dataframes[0]
-        for df in dataframes[1:]:
-            result = result.union(df)
-        return result
 
     def rename_columns(self, df: PySparkLazyDF, mapping: dict[str, str]) -> PySparkLazyDF:
         result = df

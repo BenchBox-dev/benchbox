@@ -5,8 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.benchmark_loader import get_core_benchmark_class
 from benchbox.core.dataframe.load_validation import validate_dataframe_loaded_tables
-from benchbox.core.validation.expected_tables import expected_table_names
+from benchbox.core.validation.expected_tables import created_table_names, expected_table_names
 from benchbox.utils.datagen_backend import BoundDatagenBackend
 from benchbox.utils.datagen_manifest import DataGenerationManifest
 

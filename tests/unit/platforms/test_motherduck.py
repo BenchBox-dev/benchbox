@@ -128,7 +128,7 @@ class TestMotherDuckAdapter:
 
         adapter = MotherDuckAdapter(token="test-token")
         parquet_path = tmp_path / "customer.parquet"
-        parquet_path.touch()
+        parquet_path.write_bytes(b"data")
 
         benchmark = Mock()
         benchmark.tables = {"customer": parquet_path}
@@ -140,6 +140,7 @@ class TestMotherDuckAdapter:
         def _execute(sql, *args, **kwargs):
             executed_sql.append(str(sql))
             result = Mock()
+            result.fetchall.return_value = []
             if str(sql).strip().upper().startswith("SELECT COUNT(*)"):
                 result.fetchone.return_value = (3,)
             else:

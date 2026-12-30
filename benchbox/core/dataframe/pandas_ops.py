@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
+
+_DIGITS_FOR_LARGE_SUMS = 12
+_PRODUCT_SAFE_DIGITS = 17
+_SQL_DECIMAL_DIGITS = 38
 
 
 def is_lazy_frame(value: Any) -> bool:
@@ -17,6 +23,10 @@ def _partition_where(condition: Any, if_true: Any, if_false: Any) -> Any:
 
 
 def where(condition: Any, if_true: Any, if_false: Any) -> Any:
+    if is_decimal(if_true):
+        return if_true.where(condition.fillna(False), if_false)
+    if is_decimal(if_false):
+        return if_false.where(~condition.fillna(False), if_true)
     if not is_lazy_frame(condition):
         return np.where(condition, if_true, if_false)
     import dask.dataframe as dd
@@ -52,3 +62,178 @@ def to_datetime(series: Any) -> Any:
     import pandas as pd
 
     return pd.to_datetime(series)
+
+
+def is_decimal(values: Any) -> bool:
+    arrow_type = getattr(getattr(values, "dtype", None), "pyarrow_dtype", None)
+    if arrow_type is None:
+        return False
+    import pyarrow as pa
+
+    return pa.types.is_decimal(arrow_type)
+
+
+def to_float(value: Any) -> Any:
+    if is_decimal(value):
+        import pandas as pd
+        import pyarrow as pa
+
+        return value.astype(pd.ArrowDtype(pa.string())).astype("float64[pyarrow]")
+    return float(value) if isinstance(value, Decimal) else value
+
+
+def ratio(numerator: Any, denominator: Any) -> Any:
+    if any(is_decimal(value) or isinstance(value, Decimal) for value in (numerator, denominator)):
+        return to_float(numerator) / to_float(denominator)
+    return numerator / denominator
+
+
+def fixed_quotient(numerator: Any, denominator: Any) -> Any:
+    if not (is_decimal(numerator) or is_decimal(denominator)):
+        return numerator / denominator
+    import pandas as pd
+    import pyarrow as pa
+
+    from benchbox.core.dataframe.fixed_quotient import divide_fixed, fixed_quotient_type
+
+    dtype = pd.ArrowDtype(fixed_quotient_type())
+    if is_lazy_frame(numerator):
+        return numerator.map_partitions(fixed_quotient, denominator, meta=(numerator.name, dtype))
+    values = divide_fixed(pa.array(numerator.array), pa.array(denominator.array))
+    return pd.Series(values, index=numerator.index, name=numerator.name, dtype=dtype)
+
+
+def round_half_up(values: Any, decimals: int) -> Any:
+    if not is_decimal(values):
+        return values.round(decimals)
+    if is_lazy_frame(values):
+        return values.map_partitions(round_half_up, decimals)
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    rounded = pc.round(pa.array(values.array), ndigits=decimals, round_mode="half_towards_infinity")
+    return pd.Series(rounded, index=values.index, name=values.name, dtype=values.dtype)
+
+
+def narrow_decimal(values: Any) -> Any:
+    if not is_decimal(values) or values.dtype.pyarrow_dtype.precision <= _SQL_DECIMAL_DIGITS:
+        return values
+    import pandas as pd
+    import pyarrow as pa
+
+    return values.astype(pd.ArrowDtype(pa.decimal256(_SQL_DECIMAL_DIGITS, values.dtype.pyarrow_dtype.scale)))
+
+
+def mean(values: Any, *, total: Any = None) -> Any:
+    if not is_decimal(values):
+        return values.mean()
+    import pandas as pd
+
+    total, count = materialize(values.sum() if total is None else total, values.count())
+    return float(total) / count if count else pd.NA
+
+
+def _averages(totals: Any, counts: Any) -> Any:
+    return to_float(totals) / counts.where(counts > 0)
+
+
+def group_mean(groups: Any, *, transform: bool = False) -> Any:
+    if not is_decimal(groups.sum() if is_lazy_frame(groups.obj) else groups.obj):
+        return groups.transform("mean") if transform else groups.mean()
+    if transform:
+        return _averages(groups.transform("sum"), groups.transform("count"))
+    return _averages(groups.sum(), groups.count())
+
+
+def _deviations(totals: Any, squares: Any, counts: Any) -> Any:
+    enough = counts.where(counts > 1)
+    return (to_float(squares * counts - totals * totals) / enough / (enough - 1)) ** 0.5
+
+
+def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[[Any, Any], Any]) -> Any:
+    if not all(isinstance(spec, str | tuple) for spec in agg_spec.values()):
+        return aggregate(frame, agg_spec)
+    named = {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
+    exact = {
+        name: (column, function)
+        for name, (column, function) in named.items()
+        if function in ("mean", "std") and is_decimal(frame[column])
+    }
+    if not exact:
+        return aggregate(frame, agg_spec)
+    spec = dict(named)
+    for name, (column, function) in exact.items():
+        if function == "std":
+            wide = frame[column].astype(loaded_decimal(frame[column].dtype.pyarrow_dtype))
+            frame = frame.assign(**{f"__wide_{name}": wide, f"__square_{name}": wide * wide})
+            column = f"__wide_{name}"
+            spec[f"__square_{name}"] = (f"__square_{name}", "sum")
+        spec[name] = (column, "sum")
+        spec[f"__count_{name}"] = (column, "count")
+    result = aggregate(frame, spec)
+    values = {
+        name: _deviations(result[name], result[f"__square_{name}"], result[f"__count_{name}"])
+        if function == "std"
+        else _averages(result[name], result[f"__count_{name}"])
+        for name, (_, function) in exact.items()
+    }
+    return result.assign(**values).drop(columns=[name for name in spec if name not in named])
+
+
+def to_units(values: Any) -> Any:
+    if not is_decimal(values):
+        return values
+    return (values * 10**values.dtype.pyarrow_dtype.scale).astype("int64[pyarrow]")
+
+
+def _accumulate(values: Any, keys: Any, how: str) -> Any:
+    if keys is None:
+        return getattr(values, how)()
+    return getattr(values.groupby(keys, sort=False), how)()
+
+
+def _exact_accumulate(values: Any, keys: Any, how: str) -> Any:
+    if not is_decimal(values):
+        return _accumulate(values, keys, how)
+    import pandas as pd
+    import pyarrow as pa
+
+    scale = values.dtype.pyarrow_dtype.scale
+    totals = _accumulate(to_units(values.fillna(Decimal(0))), keys, how).astype(pd.ArrowDtype(pa.decimal256(19, 0)))
+    return (totals * Decimal(1).scaleb(-scale)).astype(values.dtype).where(values.notna())
+
+
+def running_total(values: Any, keys: Any = None) -> Any:
+    return _exact_accumulate(values, keys, "cumsum")
+
+
+def running_max(values: Any, keys: Any) -> Any:
+    return _exact_accumulate(values, keys, "cummax")
+
+
+def window_sums(values: Any, starts: Any) -> Any:
+    import pandas as pd
+
+    running = running_total(values)
+    before = (running - values).iloc[starts]
+    return running - pd.Series(before.array, index=values.index)
+
+
+def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:
+    return aggregate_exactly(frame, aggregates, lambda source, spec: source.groupby(keys, as_index=False).agg(**spec))
+
+
+def loaded_decimal(kind: Any) -> Any:
+    import pandas as pd
+    import pyarrow as pa
+
+    digits = max(kind.precision, min(kind.precision + _DIGITS_FOR_LARGE_SUMS, _PRODUCT_SAFE_DIGITS))
+    return pd.ArrowDtype(pa.decimal256(digits, kind.scale))
+
+
+def widen_decimals(frame: Any) -> Any:
+    types = {
+        name: loaded_decimal(dtype.pyarrow_dtype) for name, dtype in frame.dtypes.items() if is_decimal(frame[name])
+    }
+    return frame.astype(types) if types else frame

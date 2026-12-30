@@ -17,6 +17,7 @@ from typing import Any
 from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
+from benchbox.core.dataframe.pandas_ops import mean, ratio
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 TPCH_DEFAULT_PARAMS: dict[int, dict[str, Any]] = {
@@ -149,6 +150,10 @@ def get_tpch_parameters(query_id: int) -> dict[str, Any]:
     if overrides is not None and query_id in overrides:
         params.update(overrides[query_id])
     return params
+
+
+def exact_share(total: Any, fraction: float) -> Decimal:
+    return Decimal(total) * Decimal(str(fraction))
 
 
 def q1_expression_impl(ctx: DataFrameContext) -> Any:
@@ -365,7 +370,7 @@ def q14_expression_impl(ctx: DataFrameContext) -> Any:
         .join(part, left_on="l_partkey", right_on="p_partkey")
         .select(
             (
-                lit(100.0)
+                lit(100)
                 * (col("l_extendedprice") * (lit(1) - col("l_discount")))
                 .filter(col("p_type").str.starts_with("PROMO"))
                 .sum()
@@ -673,7 +678,7 @@ def q11_expression_impl(ctx: DataFrameContext) -> Any:
     )
 
     total_value = ctx.scalar(nation_stock.select(col("value").sum().alias("total")))
-    threshold = float(total_value) * fraction
+    threshold = exact_share(total_value, fraction)
 
     return (
         nation_stock.group_by("ps_partkey")
@@ -701,13 +706,9 @@ def q15_expression_impl(ctx: DataFrameContext) -> Any:
 
     max_revenue = ctx.scalar(revenue.select(col("total_revenue").max().alias("max_rev")))
 
-    if isinstance(max_revenue, Decimal):
-        tolerance = 0
-    else:
-        tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
     return (
         supplier.join(revenue, left_on="s_suppkey", right_on="supplier_no")
-        .filter((col("total_revenue") - lit(max_revenue)).abs() <= lit(tolerance))
+        .filter(col("total_revenue") == lit(max_revenue))
         .select("s_suppkey", "s_name", "s_address", "s_phone", "total_revenue")
         .sort("s_suppkey")
     )
@@ -1230,7 +1231,7 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
 
     result = yearly.merge(brazil_volume, on="o_year", how="left")
     result["nation_volume"] = result["nation_volume"].fillna(0)
-    result["mkt_share"] = result["nation_volume"] / result["total_volume"]
+    result["mkt_share"] = ratio(result["nation_volume"], result["total_volume"])
     return result[["o_year", "mkt_share"]].sort_values("o_year")
 
 
@@ -1292,7 +1293,7 @@ def q11_pandas_impl(ctx: DataFrameContext) -> Any:
 
     total_value = joined["value"].sum()
     total_value_computed = total_value.compute() if hasattr(total_value, "compute") else total_value
-    threshold = total_value_computed * fraction
+    threshold = exact_share(total_value_computed, fraction)
 
     aggregated = joined.groupby("ps_partkey", as_index=False).agg(value=("value", "sum"))
     return aggregated[aggregated["value"] > threshold].sort_values("value", ascending=False)
@@ -1369,13 +1370,13 @@ def q14_pandas_impl(ctx: DataFrameContext) -> Any:
 
     joined = joined.copy()
     joined["revenue"] = joined["l_extendedprice"] * (1 - joined["l_discount"])
-    joined["promo_revenue"] = joined["revenue"] * joined["p_type"].str.startswith("PROMO").astype(float)
+    joined["promo_revenue"] = joined["revenue"].where(joined["p_type"].str.startswith("PROMO"), 0)
 
     total_revenue = joined["revenue"].sum()
     promo_revenue = joined["promo_revenue"].sum()
     total_val = total_revenue.compute() if hasattr(total_revenue, "compute") else total_revenue
     promo_val = promo_revenue.compute() if hasattr(promo_revenue, "compute") else promo_revenue
-    promo_percent = 100.0 * promo_val / total_val if total_val > 0 else 0
+    promo_percent = ratio(100 * promo_val, total_val) if total_val > 0 else 0
 
     return pd.DataFrame({"promo_revenue": [promo_percent]})
 
@@ -1461,8 +1462,9 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     if len(joined) == 0:
         return pd.DataFrame({"avg_yearly": [None]})
-    avg_yearly = joined["l_extendedprice"].sum() / 7.0
-    avg_yearly_val = avg_yearly.compute() if hasattr(avg_yearly, "compute") else avg_yearly
+    total = joined["l_extendedprice"].sum()
+    total = total.compute() if hasattr(total, "compute") else total
+    avg_yearly_val = ratio(total, 7.0)
 
     return pd.DataFrame({"avg_yearly": [avg_yearly_val]})
 
@@ -1570,7 +1572,7 @@ def q20_pandas_impl(ctx: DataFrameContext) -> Any:
     shipped_qty = filtered_lineitem.groupby(["l_partkey", "l_suppkey"], as_index=False).agg(
         threshold=("l_quantity", "sum")
     )
-    shipped_qty["threshold"] = shipped_qty["threshold"] * 0.5
+    shipped_qty["threshold"] = shipped_qty["threshold"] / 2
 
     forest_partsupp = partsupp[partsupp["ps_partkey"].isin(forest_parts)]
 
@@ -1649,7 +1651,7 @@ def q22_pandas_impl(ctx: DataFrameContext) -> Any:
     customer["cntrycode"] = customer["c_phone"].str[:2]
 
     positive_accounts = customer[(customer["c_acctbal"] > 0) & (customer["cntrycode"].isin(country_codes))]
-    avg_balance = positive_accounts["c_acctbal"].mean()
+    avg_balance = mean(positive_accounts["c_acctbal"])
     avg_balance = avg_balance.compute() if hasattr(avg_balance, "compute") else avg_balance
 
     customers_with_orders = _to_list(orders["o_custkey"].unique())

@@ -149,8 +149,12 @@ def _sql_text(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _bounded_varchar_projection(name: str, type_name: str) -> str | None:
-    limit = _varchar_limit(type_name) if base_type(type_name) == "varchar" else None
+def _text_limit(type_name: str) -> int | None:
+    return _varchar_limit(type_name) if base_type(type_name) in {"varchar", "char"} else None
+
+
+def _bounded_text_projection(name: str, type_name: str) -> str | None:
+    limit = _text_limit(type_name)
     if limit is None:
         return None
     column = _quote(name)
@@ -160,18 +164,18 @@ def _bounded_varchar_projection(name: str, type_name: str) -> str | None:
 
 
 def _external_parquet_type(type_name: str) -> str:
-    return "varchar" if _bounded_varchar_projection("c", type_name) is not None else type_name
+    return "varchar" if _text_limit(type_name) is not None else type_name
 
 
 def _parquet_projection(name: str, type_name: str) -> str:
-    return _bounded_varchar_projection(name, type_name) or _quote(name)
+    return _bounded_text_projection(name, type_name) or _quote(name)
 
 
 def _text_projection(name: str, type_name: str, null_token: str | None) -> str:
     column = _quote(name)
     kind = base_type(type_name)
-    if kind == "varchar":
-        return _bounded_varchar_projection(name, type_name) or column
+    if kind in {"varchar", "char"}:
+        return _bounded_text_projection(name, type_name) or column
     trimmed = f"trim({column})"
     is_null = f"{trimmed} = {_sql_text(null_token or '')} OR lower({trimmed}) = 'null'"
     if kind == "boolean":

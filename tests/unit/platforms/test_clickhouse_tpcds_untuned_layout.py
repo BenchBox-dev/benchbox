@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -36,7 +36,7 @@ def clickhouse_dependencies():
 def untuned_tpcds_ddl(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     benchmark = TPCDSBenchmark(scale_factor=0.01, output_dir=tmp_path_factory.mktemp("tpcds"))
     with patch("benchbox.platforms.clickhouse.setup.ClickHouseClient") as client_class:
-        client = Mock()
+        client = MagicMock()
         client_class.return_value = client
         adapter = ClickHouseAdapter(_deployment_selector="server")
         adapter.tuning_enabled = False

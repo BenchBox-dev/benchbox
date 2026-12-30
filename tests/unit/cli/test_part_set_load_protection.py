@@ -150,10 +150,101 @@ def test_native_parts_match_local_files_and_load(tmp_path: Path, suite: str) -> 
     assert _snapshot(directory) == before
 
 
-def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[str, tuple]:
+def test_local_empty_ranges_must_be_present_and_recorded_as_empty(tmp_path: Path) -> None:
     import duckdb
 
-    result = _run(directory, suite)
+    from benchbox.core.exceptions import ConfigurationError
+    from benchbox.platforms.base.dataset_upload import require_source_files
+
+    suite = "joinorder_synthetic"
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    result = _run(directory, suite, "--file-layout", "parts=8", "--compression", "none")
+    assert result.exit_code == 0, result.output
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
+    files = get_table_files(_manifest(directory), "company_type")
+    empty = next(directory / entry["path"] for entry in files if entry["size_bytes"] == 0)
+    nonempty = next(directory / entry["path"] for entry in files if entry["row_count"])
+    require_source_files("company_type", [empty, nonempty])
+    nonempty.write_bytes(b"")
+    with pytest.raises(ConfigurationError, match=nonempty.name):
+        require_source_files("company_type", [empty, nonempty])
+    empty.unlink()
+    with pytest.raises(ConfigurationError, match=empty.name):
+        require_source_files("company_type", [empty])
+
+
+@pytest.mark.parametrize("mode", ["native", "external"])
+def test_verified_empty_ranges_load_but_must_still_exist(tmp_path: Path, mode: str) -> None:
+    import duckdb
+
+    suite = "joinorder_synthetic"
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-8/8"))
+    verify_part_set(directory)
+    entries = get_table_files(_manifest(directory), "company_type")
+    empty = next(directory / entry["path"] for entry in entries if entry["row_count"] == 0)
+    assert empty.stat().st_size == 0
+
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code == 0, result.output
+    (database,) = (directory / "databases").rglob("*.duckdb")
+    with duckdb.connect(str(database), read_only=True) as db:
+        assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
+
+    empty.unlink()
+    result = _run(directory, suite, "--table-mode", mode)
+    assert result.exit_code != 0
+    assert empty.name in _flat(result)
+
+
+@pytest.mark.parametrize(
+    ("suite", "choices"),
+    [
+        ("flightdata", ["--compression", "zstd"]),
+        ("joinorder_synthetic", ["--compression", "zstd:9"]),
+        ("tpch_skew", ["--benchmark-option", "skew_preset=heavy"]),
+        ("vector_search", ["--benchmark-option", "dimensions=256"]),
+        (
+            "tsbs_devops",
+            [
+                *("--seed", "23", "--compression", "zstd"),
+                *("--benchmark-option", "num_hosts=3", "--benchmark-option", "duration-days=1"),
+                *("--benchmark-option", "interval_seconds=600", "--benchmark-option", "start_time=2025-03-01"),
+            ],
+        ),
+    ],
+)
+def test_split_run_matches_an_ordinary_run_with_the_same_choices(
+    tmp_path: Path, suite: str, choices: list[str]
+) -> None:
+    from benchbox.utils.datagen_manifest import file_sha256
+
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    ordinary = tmp_path / "ordinary" / directory.name
+    for part in (2, 1):
+        command = ["run", "--benchmark", suite, "--scale", "0.01", "--phases", "generate", *choices]
+        written = CliRunner().invoke(cli, [*command, "--datagen-part", f"{part}/2", "--output", str(directory)])
+        assert written.exit_code == 0, written.output
+    verify_part_set(directory)
+    rows, before = _manifest_rows(directory), _snapshot(directory)
+
+    loaded = _load_and_query(directory, suite, rows, *choices)
+
+    assert loaded == _load_and_query(ordinary, suite, rows, *choices, "--file-layout", "parts=2")
+    assert _snapshot(directory) == before
+    split, whole = (
+        {path.name: file_sha256(path) for path in root.iterdir() if path.is_file() and not path.name.startswith("_")}
+        for root in (directory, ordinary)
+    )
+    assert split == whole
+
+
+def _load_and_query(directory: Path, suite: str, rows: dict[str, int], *extra: str) -> dict[str, tuple]:
+    import duckdb
+
+    result = _run(directory, suite, *extra)
     assert result.exit_code == 0, result.output
     (database,) = (directory / "databases").rglob("*.duckdb")
     with duckdb.connect(str(database), read_only=True) as db:
@@ -165,17 +256,23 @@ def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[s
 
 
 @pytest.mark.parametrize(
-    ("suite", "extra"),
+    ("suite", "choices", "extra"),
     [
-        ("flightdata", ["--seed", "23"]),
-        ("tsbs_devops", ["--seed", "23"]),
-        ("vector_search", ["--benchmark-option", "dimensions=256"]),
-        ("tpch_skew", ["--benchmark-option", "skew_preset=heavy"]),
+        ("flightdata", {}, ["--seed", "23"]),
+        ("tsbs_devops", {}, ["--seed", "23"]),
+        ("vector_search", {}, ["--benchmark-option", "dimensions=256"]),
+        ("tpch_skew", {}, ["--benchmark-option", "skew_preset=heavy"]),
+        ("tpch_skew", {"options": {"skew_preset": "heavy"}}, []),
+        ("vector_search", {"options": {"dimensions": 256}}, []),
+        ("tsbs_devops", {"options": {"num_hosts": 3}}, ["--benchmark-option", "num_hosts=4"]),
+        ("amplab", {"compression": "zstd"}, []),
     ],
 )
-def test_incompatible_source_is_refused_without_writes(tmp_path: Path, suite: str, extra: list[str]) -> None:
+def test_incompatible_source_is_refused_without_writes(
+    tmp_path: Path, suite: str, choices: dict, extra: list[str]
+) -> None:
     directory = tmp_path / "data" / f"{suite}_sf001"
-    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-2/2"))
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-2/2"), **choices)
     verify_part_set(directory)
     before = _snapshot(directory)
     result = _run(directory, suite, *extra)

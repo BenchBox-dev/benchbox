@@ -128,6 +128,7 @@ class TestExecuteSchemaStatements:
             _logger(),
             extract_table_name=extract,
             log_notice=notices,
+            require_ownership_to_drop=MagicMock(),
         )
         return notices
 
