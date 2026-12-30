@@ -70,7 +70,7 @@ class ClickHouseQueryPlanParser(QueryPlanParser):
         r"|(?:Prewhere|Row level filter|Per-stream|Virtual row conversions)\b.*|.*\bWITH FILL\b.*)"
     )
     _LITERAL_TYPE = re.compile(
-        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?|'(?:[^'\\]|\\.)*')"
+        r"(?<![A-Za-z0-9_.])(-?\d+(?:\.\d*)?(?:e[+-]?\d+)?|'(?:[^'\\]|\\.)*')"
         r"_[A-Z]\w*(?:\((?:[^()]|\([^()]*\))*\))?"
     )
     _RUNTIME_FILTER_ID = re.compile(r"_runtime_filter_\d+")

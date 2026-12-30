@@ -120,7 +120,15 @@ class TestClickHouseProjections:
         constant = "         COLUMN Const(UInt8) -> 2_UInt8 UInt8 : 2\n"
         extra = constant + "         COLUMN Const(UInt8) -> 7_UInt8 UInt8 : 5\n"
         assert signature(CAPTURED_PROJECTION.replace(constant, extra)) == signature(CAPTURED_PROJECTION)
-        for literal in ("300_UInt16", "0.25_Float64", "1e30_Float64", "9131_Date", "-5_Decimal(15, 2)"):
+        for literal in (
+            "300_UInt16",
+            "0.25_Float64",
+            "100._Float64",
+            "-3._Float32",
+            "1e-7_Float64",
+            "9131_Date",
+            "-5_Decimal(15, 2)",
+        ):
             changed = CAPTURED_PROJECTION.replace("2_UInt8", literal)
             assert signature(changed) == signature(CAPTURED_PROJECTION), literal
         assert signature(CAPTURED_PROJECTION.replace("multiply", "divide")) != signature(CAPTURED_PROJECTION)
