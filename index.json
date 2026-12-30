@@ -50616,17 +50616,12 @@
       "title": "Preserve selected tables through native Parquet conversion"
     },
     "native-part-choices-20261229": {
-      "claim": {
-        "expires_at": "2026-12-30T21:03:34Z",
-        "generation": "628f76922bf6442dba4610fc3b28d2d7",
-        "renewals": 0,
-        "worker": "native-part-choices-20261229"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-extensions-decision-20261220"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Give split native generation the compression, options and format choices of an ordinary run"
     },
     "native-part-cli-formats-20261228": {
