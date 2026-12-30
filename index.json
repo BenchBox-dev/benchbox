@@ -67046,6 +67046,13 @@
       "status": "open",
       "title": "Make the Write Primitives and Transaction Primitives benchmarks set up their staging tables on Databend"
     },
+    "staging-setup-fails-doris-pg-duckdb-20261230-deferral-2": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Mark the database during staging setup on Citus, so an interrupted load can be replaced"
+    },
     "stale-agent-identity-instruction-sweep": {
       "claim": null,
       "needs": [],

@@ -22,7 +22,9 @@
       "from_item": "staging-setup-fails-doris-pg-duckdb-20261230",
       "id": 2,
       "reason": "New since ownership recording was added; TPC-H does not warn. Benchmarks pass and the marker exists afterwards, so only an interrupted load is affected. The check before marking declines; objects added by the Citus extension are the likely reason, not confirmed. Run 52674634611.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-30T04:19:43Z",
+      "resolved_item": "staging-setup-fails-doris-pg-duckdb-20261230-deferral-2",
       "summary": "Citus: every staging benchmark warns that the database could not be marked as made by BenchBox."
     }
   ],
@@ -87,6 +89,14 @@
       "client": "omp-coding-agent",
       "op": "promote",
       "op_id": "d17ab63b451440c8b3b83a7bc2db2dd8",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T04:19:49Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "fb992ac1af9f411f8ae8f07911251c71",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
