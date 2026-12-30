@@ -42,7 +42,7 @@ def test_q19_sums_preserve_null_zero_and_populated_groups(monkeypatch, family):
             [(row + 1, row // 2 + 1, 1, 1, 1, value) for row, value in enumerate(_AMOUNTS)],
         ),
     }
-    assert _check(monkeypatch, family, 19, params, spec, sql, float_money=True) == [
+    assert _check(monkeypatch, family, 19, params, spec, sql) == [
         (10, "brand1", 100, "m1", None),
         (30, "brand3", 300, "m3", 5),
         (20, "brand2", 200, "m2", 0),
@@ -65,7 +65,7 @@ def test_q15_sums_preserve_null_zero_and_populated_groups(monkeypatch, family):
             [(row + 1, 1, row // 2 + 1, 1, value) for row, value in enumerate(_AMOUNTS)],
         ),
     }
-    assert _check(monkeypatch, family, 15, params, spec, sql, float_money=True) == [
+    assert _check(monkeypatch, family, 15, params, spec, sql) == [
         ("11111", None),
         ("22222", 0),
         (None, 5),
@@ -97,7 +97,7 @@ def test_q91_sums_preserve_null_zero_and_populated_groups(monkeypatch, family):
             [(row + 1, 1, row // 2 + 1, 1, 1, value) for row, value in enumerate(_AMOUNTS)],
         ),
     }
-    assert _check(monkeypatch, family, 91, params, spec, sql, float_money=True) == [
+    assert _check(monkeypatch, family, 91, params, spec, sql) == [
         ("CC1", "Center1", "Manager1", None),
         ("CC3", "Center3", "Manager3", 5),
         ("CC2", "Center2", "Manager2", 0),

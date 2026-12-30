@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     from benchbox.platforms.base.models import ConnectionConfig
 
 DATABASE_MARKER = "benchbox_database_marker"
-BOOKKEEPING_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__", DATABASE_MARKER})
+TUNING_METADATA_TABLE = "benchbox_tuning_metadata"
+BOOKKEEPING_TABLES = frozenset({TUNING_METADATA_TABLE, "__benchbox_refresh_state__", DATABASE_MARKER})
 _NO_SERVER_MARKER = (
     f"it has no BenchBox marker (a table named {DATABASE_MARKER}; benchbox_tuning_metadata does not count)"
 )

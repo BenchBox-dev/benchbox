@@ -477,8 +477,9 @@ class TestPgMooncakeLoadPromotion:
         ):
             adapter.load_data(Mock(), conn, tmp_path)
 
-        assert "channel closed" in caplog.text
-        assert 'relation "orders" already exists' in caplog.text
+        warnings = " ".join(caplog.messages)
+        assert "channel closed" in warnings
+        assert 'relation "orders" already exists' in warnings
 
     def test_load_data_rejects_invalid_schema_identifier(self, pg_mooncake_stubs, tmp_path):
         adapter = PgMooncakeAdapter(schema='public";drop')

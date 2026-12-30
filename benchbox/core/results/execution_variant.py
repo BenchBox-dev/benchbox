@@ -6,10 +6,17 @@ from dataclasses import dataclass, fields, is_dataclass
 from pathlib import Path
 from typing import Any
 
+from packaging.version import InvalidVersion, Version
+
 from benchbox.core.execution_variant import (
+    EXACT_MONEY,
+    FLOAT_MONEY,
+    MONEY_TYPE_KEY,
     NATIVE_EXECUTION_CLASS,
     NATIVE_TABLE_MODE,
     NO_GATEWAY,
+    NO_MONEY,
+    UNKNOWN_MONEY,
     append_variant_suffix,
     manifest_default_deployment,
     resolve_variant_platform_id,
@@ -21,6 +28,8 @@ from benchbox.core.platform_manifest import (
     get_all_platform_aliases,
     get_platform_manifest_entry,
 )
+from benchbox.core.results.corpus_rule import normalize_benchmark_id
+from benchbox.core.results.release_history import resolve_benchbox_version
 from benchbox.utils.environment import EXECUTION_CLASSES
 
 UNKNOWN = "unknown"
@@ -31,6 +40,63 @@ _ATHENA_PLATFORM_NAME = "athena"
 _NULLABLE_RECEIPT_KEYS = frozenset({"applied", "applied_class"})
 MANIFEST_SUFFIX = ".manifest.json"
 _MANIFEST_ENVIRONMENT_KEYS = ("execution_class", "container_runtime", "container_host_os", "execution_class_evidence")
+FLOAT_ERA_MONEY_BENCHMARKS = frozenset(
+    {
+        "ai_primitives",
+        "amplab",
+        "coffeeshop",
+        "datavault",
+        "h2odb",
+        "metadata_primitives",
+        "nyctaxi",
+        "read_primitives",
+        "tpcdi",
+        "tpcds",
+        "tpcds_obt",
+        "tpch",
+        "tpch_skew",
+        "tpchavoc",
+        "transaction_primitives",
+        "write_primitives",
+    }
+)
+MONEY_BENCHMARKS = FLOAT_ERA_MONEY_BENCHMARKS | {"ssb"}
+_TPCDS_FLOAT_EXCEPTIONS = ("Q4", "Q23", "Q66")
+_FLOAT_EXCEPTIONS = {
+    "tpcds": _TPCDS_FLOAT_EXCEPTIONS,
+    "tpcds_obt": _TPCDS_FLOAT_EXCEPTIONS,
+    "write_primitives": ("KLL and REQ price quantile sketches",),
+    "nyctaxi": ("passenger-count-analysis", "cross-fare-comparison", "tip-analysis", "revenue-by-payment-type"),
+    "read_primitives": (
+        "statistical_variance_stddev",
+        "statistical_correlation",
+        "timeseries_trend_analysis",
+        "statistical_percentiles",
+    ),
+    "h2odb": ("Q9",),
+}
+_TPCH_CLICKHOUSE_EXCEPTIONS = ("Q11", "Q14")
+_CLICKHOUSE_FLOAT_EXCEPTIONS = {
+    "tpch": _TPCH_CLICKHOUSE_EXCEPTIONS,
+    "tpch_skew": _TPCH_CLICKHOUSE_EXCEPTIONS,
+    "datavault": _TPCH_CLICKHOUSE_EXCEPTIONS,
+    "tpchavoc": tuple(
+        f"{query}_v{variant}"
+        for query, variants in ((11, (1, 2, 3, 5, 6, 7, 8, 9, 10)), (14, (1, 2, 3, 4, 5, 6, 7, 9, 10)))
+        for variant in variants
+    ),
+    "tpcds": ("Q58",),
+    "tpcds_obt": ("Q58",),
+    "read_primitives": ("list_transform",),
+}
+FIRST_MONEY_RECORD_RELEASE = Version("0.6.1")
+_FLOAT_MONEY_SQL_PLATFORMS = frozenset({"sqlite", "questdb"})
+_FLOAT_DIVISION_SQL_PLATFORMS = frozenset(
+    {"duckdb", "ducklake", "motherduck", "gizmosql", "hardcharger", "pg-duckdb", "pg-mooncake", "datafusion"}
+)
+_FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE = Version("0.5.0rc1")
+_FLOAT_BULK_LOAD_BENCHMARKS = frozenset({"transaction_primitives", "write_primitives"})
+_DATAFRAME_ONLY_PLATFORMS = frozenset({"polars", "pandas", "dask", "cudf"})
 
 
 class ExecutionClassError(Exception):
@@ -212,6 +278,108 @@ def read_table_mode(bundle: Mapping[str, Any]) -> tuple[str, str | None]:
     return table_mode, str(external_format).strip().lower()
 
 
+def _producer_version(bundle: Mapping[str, Any]) -> Version | None:
+    version = _mapping(bundle.get("export")).get("benchbox_version")
+    if not isinstance(version, str):
+        return None
+    try:
+        return Version(version)
+    except InvalidVersion:
+        return None
+
+
+def _records_money_type(bundle: Mapping[str, Any]) -> bool:
+    version = _producer_version(bundle)
+    return version is not None and version >= FIRST_MONEY_RECORD_RELEASE
+
+
+def _datafusion_loaded_decimals_as_float(bundle: Mapping[str, Any]) -> bool:
+    version = _producer_version(bundle)
+    if version is None:
+        inferred, _ = resolve_benchbox_version(None, _mapping(bundle.get("run")).get("timestamp"))
+        version = Version(inferred) if inferred else None
+    return version is None or version < _FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE
+
+
+def _bundle_benchmark(bundle: Mapping[str, Any]) -> str | None:
+    block = _mapping(bundle.get("benchmark"))
+    return normalize_benchmark_id(block.get("id") or block.get("name"))
+
+
+def read_money_type(bundle: Mapping[str, Any]) -> str | None:
+    config = _mapping(bundle.get("config"))
+    recorded = config.get(MONEY_TYPE_KEY)
+    if isinstance(recorded, str) and recorded:
+        return recorded
+    if _records_money_type(bundle):
+        return None
+    benchmark = _bundle_benchmark(bundle)
+    if benchmark not in FLOAT_ERA_MONEY_BENCHMARKS:
+        return None
+    platform = _variant_platform_id(bundle) or ""
+    dataframe = (
+        (config.get("execution_mode") or config.get("mode")) == "dataframe"
+        or platform.endswith("-df")
+        or platform in _DATAFRAME_ONLY_PLATFORMS
+    )
+    if benchmark == "nyctaxi" or dataframe or platform in _FLOAT_MONEY_SQL_PLATFORMS:
+        return FLOAT_MONEY
+    if platform == "datafusion" and _datafusion_loaded_decimals_as_float(bundle):
+        return FLOAT_MONEY
+    return UNKNOWN_MONEY if benchmark in _FLOAT_BULK_LOAD_BENCHMARKS else None
+
+
+def recorded_money_state(recorded: Any, benchmark_id: str | None) -> str:
+    if recorded in (FLOAT_MONEY, UNKNOWN_MONEY, NO_MONEY):
+        return recorded
+    if recorded in (EXACT_MONEY, "decimal", "integer"):
+        return EXACT_MONEY
+    if recorded:
+        return UNKNOWN_MONEY
+    return UNKNOWN_MONEY if normalize_benchmark_id(benchmark_id) in MONEY_BENCHMARKS else NO_MONEY
+
+
+def money_state(bundle: Mapping[str, Any]) -> str:
+    recorded = read_money_type(bundle)
+    benchmark = _bundle_benchmark(bundle)
+    if recorded is None and not _records_money_type(bundle):
+        return EXACT_MONEY if benchmark in MONEY_BENCHMARKS else NO_MONEY
+    return recorded_money_state(recorded, benchmark)
+
+
+def money_ranking(state: str) -> str:
+    return EXACT_MONEY if state == NO_MONEY else state
+
+
+def money_cohort(state: str | None) -> str | None:
+    return state if state in (FLOAT_MONEY, UNKNOWN_MONEY) else None
+
+
+def money_arithmetic(bundle: Mapping[str, Any]) -> str:
+    return money_ranking(money_state(bundle))
+
+
+def _divides_decimals_as_float(bundle: Mapping[str, Any], platform: str) -> bool:
+    if platform == "pg-duckdb" and read_execution_engine(bundle).get("applied") == "postgres":
+        return False
+    return platform in _FLOAT_DIVISION_SQL_PLATFORMS
+
+
+def money_float_exceptions(bundle: Mapping[str, Any]) -> str | None:
+    benchmark = _bundle_benchmark(bundle)
+    if benchmark is None or money_state(bundle) != EXACT_MONEY:
+        return None
+    names = _FLOAT_EXCEPTIONS.get(benchmark, ())
+    platform = _variant_platform_id(bundle) or ""
+    if platform.startswith(("clickhouse", "chdb")):
+        names += _CLICKHOUSE_FLOAT_EXCEPTIONS.get(benchmark, ())
+    elif platform == "questdb" and benchmark == "read_primitives":
+        names += ("list_transform",)
+    elif benchmark == "read_primitives" and _divides_decimals_as_float(bundle, platform):
+        names += ("decimal_arithmetic",)
+    return ", ".join(names) or None
+
+
 def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path | None = None) -> str:
     mode = non_default_execution_mode(bundle)
     return append_variant_suffix(
@@ -220,6 +388,7 @@ def published_variant_id(bundle: Mapping[str, Any], base: str, bundle_path: Path
         *read_requested_variant(bundle),
         read_execution_class(bundle, bundle_path),
         table_mode_tag(*read_table_mode(bundle)),
+        money_arithmetic(bundle),
     )
 
 
@@ -232,6 +401,7 @@ class ExecutionVariant:
     execution_class: str = NATIVE_EXECUTION_CLASS
     table_mode: str = NATIVE_TABLE_MODE
     external_format: str | None = None
+    money_arithmetic: str = EXACT_MONEY
 
     @property
     def deployment_choice(self) -> str | None:
@@ -241,8 +411,15 @@ class ExecutionVariant:
     def table_tag(self) -> str | None:
         return table_mode_tag(self.table_mode, self.external_format)
 
-    def comparison_key(self) -> tuple[str | None, str, str, str, str | None]:
-        return (self.deployment_choice, self.execution_engine, self.gateway, self.execution_class, self.table_tag)
+    def comparison_key(self) -> tuple[str | None, str, str, str, str | None, str]:
+        return (
+            self.deployment_choice,
+            self.execution_engine,
+            self.gateway,
+            self.execution_class,
+            self.table_tag,
+            self.money_arithmetic,
+        )
 
     def describe(self) -> str:
         description = (
@@ -253,6 +430,8 @@ class ExecutionVariant:
             description += f", execution class={self.execution_class}"
         if self.table_tag:
             description += f", table mode={table_mode_label(self.table_tag)}"
+        if self.money_arithmetic != EXACT_MONEY:
+            description += f", money arithmetic={self.money_arithmetic}"
         return description
 
 
@@ -262,7 +441,7 @@ class IncomparableVariantsError(ValueError):
         super().__init__(
             "Runs use different execution variants: "
             + "; ".join(self.differences)
-            + ". Compare runs of the same deployment, execution engine, gateway, execution class and table mode."
+            + ". Compare runs of the same deployment, execution engine, gateway, execution class, table mode and money arithmetic."
         )
 
 
@@ -276,6 +455,7 @@ def read_execution_variant(bundle: Mapping[str, Any]) -> ExecutionVariant:
         gateway or NO_GATEWAY,
         read_recorded_execution_class(bundle) or NATIVE_EXECUTION_CLASS,
         *read_table_mode(bundle),
+        money_arithmetic(bundle),
     )
 
 

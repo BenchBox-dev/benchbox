@@ -79,6 +79,7 @@ def _compare_fields(left: LogicalOperator, right: LogicalOperator) -> dict[str, 
                 "right_only": sorted((right_vals - left_vals).elements()),
             }
     for attr in (
+        "unrecognized_step",
         "table_name",
         "group_by_keys",
         "sort_keys",

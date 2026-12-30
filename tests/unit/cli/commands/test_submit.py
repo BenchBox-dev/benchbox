@@ -682,7 +682,7 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     _write_valid_submission_bundle(src)
     fake = _fake_result()
     fake.platform = platform
-    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {}))
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {"result_schema_version": "2.14"}))
     monkeypatch.setattr(sub, "_submission_timestamp", lambda: "2026-11-18T00:00:00+00:00")
 
     out_dir = tmp_path / "submission"
@@ -699,6 +699,7 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
             "--vendor-notice-ref",
             "ticket-1",
             "--self-run",
+            "--released-build",
         ],
     )
 
@@ -706,6 +707,29 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
     assert manifest["self_run"] is True
     assert manifest["plan_tier"] == "paid"
+
+
+@pytest.mark.parametrize(
+    ("options", "accepted"), [(["--released-build"], True), ([], False)], ids=["declared", "undeclared"]
+)
+def test_submit_older_result_needs_a_released_build_declaration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: list[str], accepted: bool
+) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    _write_valid_submission_bundle(src)
+    fake = _fake_result()
+    fake.platform = "bigquery"
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {"result_schema_version": "2.14"}))
+    out_dir = tmp_path / "submission"
+    result = CliRunner().invoke(
+        sub.submit, [str(src), "--output", str(out_dir), "--plan-tier", "paid", "--self-run", *options]
+    )
+    assert (result.exit_code == 0) == accepted, result.output
+    if accepted:
+        manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
+        assert manifest["released_build"] is True
+    else:
+        assert "--released-build" in result.output.replace("\n", "")
 
 
 @pytest.mark.parametrize("platform", ["bigquery", "snowflake", "databricks"])

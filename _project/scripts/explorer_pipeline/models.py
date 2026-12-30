@@ -10,7 +10,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_valid
 
 from benchbox.core.cost.models import NormalizedCost
 from benchbox.core.cost.pricing import PRICING_VERSION
-from benchbox.core.execution_variant import platform_name_without_sql_mode, table_mode_label
+from benchbox.core.execution_variant import (
+    FLOAT_MONEY,
+    MONEY_SEPARATOR,
+    NATIVE_TABLE_MODE,
+    UNKNOWN_MONEY,
+    platform_name_without_sql_mode,
+    table_mode_label,
+)
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MODE_VARIANT_SUFFIXES
 from benchbox.core.results.status import validation_status_is_non_clean
@@ -90,7 +97,8 @@ def variant_label(
     container_os: str | None = None,
     container_host_os: str | None = None,
 ) -> str:
-    native_id, execution_class = _split_execution_class(variant_id)
+    money_free_id, _, money = variant_id.partition(MONEY_SEPARATOR)
+    native_id, execution_class = _split_execution_class(money_free_id)
     variant_base, _, table_tag = native_id.partition(_TABLE_MODE_SEPARATOR)
     stem = re.split(r"[~+@]", variant_base, maxsplit=1)[0]
     platform_id = _platform_id(platform)
@@ -110,6 +118,8 @@ def variant_label(
     qualifiers = [table_mode_label(table_tag)] if table_tag else []
     if execution_class:
         qualifiers.append(_execution_class_label(execution_class, container_os, container_host_os))
+    if money in (FLOAT_MONEY, UNKNOWN_MONEY):
+        qualifiers.append(f"{money} money")
     if not qualifiers:
         return label
     qualifier = ", ".join(qualifiers)
@@ -232,6 +242,10 @@ class ManifestEntry(BaseModel):
     ranking_lane: str | None = None
     power_sequence: str | None = None
     workload_revision: str | None = None
+    money_arithmetic: str | None = None
+    money_float_exceptions: str | None = None
+    table_mode: str = NATIVE_TABLE_MODE
+    external_format: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:

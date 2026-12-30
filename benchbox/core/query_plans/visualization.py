@@ -355,6 +355,8 @@ class QueryPlanVisualizer:
 
     def _format_operator(self, operator: LogicalOperator) -> str:
         op_type = get_operator_type_str(operator.operator_type)
+        if operator.unrecognized_step:
+            op_type = f"{op_type}: {operator.unrecognized_step}"
 
         details = []
 

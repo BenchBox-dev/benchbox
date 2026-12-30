@@ -12,10 +12,14 @@ from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.aws.glue_adapter import AWSGlueAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.doris import DorisAdapter, _DorisConnectionWrapper
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
+from benchbox.platforms.singlestore import SingleStoreAdapter
+from benchbox.platforms.starrocks import StarRocksAdapter
+from benchbox.platforms.starrocks.setup import _StarRocksConnectionWrapper
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -124,6 +128,52 @@ def test_tsql_records_ownership_without_limit_or_if_not_exists(benchmark_class):
         assert benchmark_class(scale_factor=0.01).record_staging_ownership(connection, "tsql")
 
     assert sum(sql.startswith("CREATE TABLE") for sql in connection.statements) == 1
+
+
+@pytest.mark.parametrize("benchmark_class", _BENCHMARKS)
+@pytest.mark.parametrize(
+    ("adapter", "wrap", "expected"),
+    [
+        (
+            DorisAdapter(host="localhost", replication_num=2),
+            lambda raw, adapter: _DorisConnectionWrapper(raw, ddl_optimizer=adapter._translate_create_table),
+            "'replication_num'='2'",
+        ),
+        (
+            StarRocksAdapter(host="localhost"),
+            lambda raw, adapter: _StarRocksConnectionWrapper(raw, ddl_optimizer=adapter._translate_schema_statement),
+            "DISTRIBUTED BY HASH",
+        ),
+    ],
+    ids=["doris", "starrocks"],
+)
+def test_manifest_table_gets_the_layout_the_connection_adds(adapter, wrap, expected, benchmark_class, monkeypatch):
+    statements: list[str] = []
+
+    class Cursor:
+        description = None
+        rowcount = 0
+
+        def execute(self, sql: str, _params: Any = None) -> None:
+            statements.append(sql)
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return []
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(adapter, "claim_database_for_schema", lambda *_, **__: None)
+    benchmark = benchmark_class(scale_factor=0.01)
+    monkeypatch.setattr(benchmark, "_present_staging_tables", lambda _connection: [])
+    connection = wrap(SimpleNamespace(cursor=Cursor, commit=lambda: None, rollback=lambda: None), adapter)
+
+    adapter._staging_ownership_claim(benchmark, connection)
+
+    created = [sql for sql in statements if sql.startswith("CREATE TABLE")]
+    assert len(created) == 1
+    assert "staging_manifest" in created[0]
+    assert expected in created[0]
 
 
 @pytest.mark.parametrize("benchmark_class", _BENCHMARKS)

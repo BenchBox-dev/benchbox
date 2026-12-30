@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import operator
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Callable
 
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, mean
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 if TYPE_CHECKING:
@@ -83,15 +85,15 @@ def _make_pandas_impl(spec: _ObtQuerySpec) -> Callable[[DataFrameContext], Any]:
             mask = _FILTER_OPS[op](table[column], value)
             table = table[mask]
         if spec.group_keys:
-            means = {
-                alias: table[column].astype("float64") for alias, column, func in spec.aggregations if func == "mean"
-            }
-            table = table.assign(**means)
             named_aggs = {
-                alias: (alias if alias in means else column, "nunique" if func == "n_unique" else func)
-                for alias, column, func in spec.aggregations
+                alias: (column, "nunique" if func == "n_unique" else func) for alias, column, func in spec.aggregations
             }
-            result = table.groupby(list(spec.group_keys), as_index=False, dropna=False).agg(**named_aggs)
+            keys = list(spec.group_keys)
+            result = aggregate_exactly(
+                table,
+                named_aggs,
+                lambda source, named: source.groupby(keys, as_index=False, dropna=False).agg(**named),
+            )
         else:
             result = pd.DataFrame(
                 {alias: [_pandas_scalar(table, column, func)] for alias, column, func in spec.aggregations}
@@ -114,14 +116,17 @@ def _materialize(value: Any) -> Any:
 
 
 def _pandas_scalar(table: Any, column: str, func: str) -> Any:
+    import pandas as pd
+
     if func == "count":
         return int(_materialize(table[column].count()))
     values = table[column]
-    if func == "mean":
-        values = values.astype("float64")
     if func == "n_unique":
         return int(_materialize(values.nunique()))
-    return float(_materialize(getattr(values, func)()))
+    result = _materialize(mean(values) if func == "mean" else getattr(values, func)())
+    if isinstance(result, Decimal):
+        return result
+    return float("nan") if pd.isna(result) else float(result)
 
 
 def _register_spec(spec: _ObtQuerySpec) -> None:

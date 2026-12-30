@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 import json
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from benchbox.core.expected_results.models import ValidationMode, ValidationResult
-from benchbox.core.results.result_digest import compute_result_digest, digests_match
+from benchbox.core.results.result_digest import (
+    EMIT_RESULT_DIGEST_ENV,
+    EXACT_RESULT_DIGEST_VERSION,
+    LEGACY_RESULT_DIGEST_VERSION,
+    compute_result_digest,
+    digests_match,
+)
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -107,7 +113,46 @@ def test_digest_couples_value_with_numeric_type():
 
     assert int_digest != float_digest, "int and float of equal value must (today) differ -- value+type coupling"
     assert int_digest != decimal_digest, "int and Decimal of equal value must (today) differ -- value+type coupling"
-    assert float_digest == compute_result_digest([(Decimal("37734107.00"),)])
+    assert float_digest != decimal_digest
+    assert decimal_digest == compute_result_digest([(Decimal("37734107.00"),)])
+
+
+def test_exact_digest_preserves_decimal_cents_under_small_context():
+    with localcontext() as context:
+        context.prec = 6
+        first = compute_result_digest([(Decimal("9007199254740992.01"), Decimal("-0.000"))])
+        other_scale = compute_result_digest([(Decimal("9007199254740992.0100"), Decimal("0E+30"))])
+        adjacent = compute_result_digest([(Decimal("9007199254740992.02"), Decimal("0"))])
+
+    assert first == other_scale
+    assert first != adjacent
+    assert first != compute_result_digest([("9007199254740992.01", Decimal("0"))])
+
+
+def test_exact_digest_ignores_and_restores_decimal_exponent_capitalization():
+    rows = [(Decimal("100.00"),)]
+    with localcontext(capitals=1) as uppercase:
+        expected = compute_result_digest(rows)
+        assert uppercase.capitals == 1
+    with localcontext(capitals=0) as lowercase:
+        assert compute_result_digest(rows) == expected
+        assert lowercase.capitals == 0
+        assert str(Decimal("1E+2")) == "1e+2"
+
+
+def test_legacy_digest_remains_reproducible():
+    rows = [(Decimal("9007199254740992.01"), None, 7)]
+    assert compute_result_digest(rows, version=LEGACY_RESULT_DIGEST_VERSION) == "cf8c978f43eaa3a0a878809637258c62"
+
+
+def test_mixed_digest_versions_do_not_match_even_with_identical_checksum():
+    rows = [(None, 7, 1.25)]
+    legacy = compute_result_digest(rows, version=LEGACY_RESULT_DIGEST_VERSION)
+    exact = compute_result_digest(rows)
+
+    assert exact == f"{EXACT_RESULT_DIGEST_VERSION}:md5:{legacy}"
+    assert not digests_match(legacy, exact)
+    assert not digests_match(exact, legacy)
 
 
 _GATE_ROWS = {"1": 4, "6": 1, "3": 10}
@@ -166,7 +211,9 @@ def _stored_digests():
         "6": [(123456.789,)],
         "3": [(i, float(i) * 1.5, f"k{i}") for i in range(10)],
     }
-    return {qid: compute_result_digest(rows) for qid, rows in sources.items()}, sources
+    return {
+        qid: compute_result_digest(rows, version=LEGACY_RESULT_DIGEST_VERSION) for qid, rows in sources.items()
+    }, sources
 
 
 def test_gate_goes_red_on_value_mutation_with_unchanged_cardinality(monkeypatch):
@@ -184,7 +231,7 @@ def test_gate_goes_red_on_value_mutation_with_unchanged_cardinality(monkeypatch)
     mutated_rows = _perturb_aggregate(sources["1"])
     assert len(mutated_rows) == len(sources["1"])
     mutated_emitted = dict(stored)
-    mutated_emitted["1"] = compute_result_digest(mutated_rows)
+    mutated_emitted["1"] = compute_result_digest(mutated_rows, version=LEGACY_RESULT_DIGEST_VERSION)
 
     with pytest.raises(AssertionError, match="VALUE DIGEST mismatch"):
         matrix._validate_against_expected_results(
@@ -331,6 +378,9 @@ def test_only_bounded_digest_gate_binds_snapshot_seed(
 
     def capture_cli(args, **kwargs):
         command.extend(args)
+        uses_legacy = benchmark_name == "tpch" and scale == 1.0 and emit
+        expected_env = {EMIT_RESULT_DIGEST_ENV: LEGACY_RESULT_DIGEST_VERSION} if uses_legacy else None
+        assert kwargs["env"] == expected_env
         raise RuntimeError("command captured")
 
     monkeypatch.setattr(matrix, "run_cli_command", capture_cli)

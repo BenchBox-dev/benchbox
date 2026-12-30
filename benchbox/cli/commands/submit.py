@@ -65,6 +65,7 @@ from benchbox.core.results.submit_classification import (
 from benchbox.core.results.tpcdi_audit import LEGACY_TPCDI_REFUSAL, legacy_tpcdi_note
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
 from benchbox.validation.bundle import (
+    BUNDLE_BENCHBOX_BUILD_KEY,
     COMPANION_SUFFIXES,
     PLAN_TIERS,
     SUBMISSION_NOTES_MAX_LEN,
@@ -72,6 +73,7 @@ from benchbox.validation.bundle import (
     VENDOR_PROVENANCE_FIELDS,
     _hash_bytes,
     _hash_file,
+    bundle_benchbox_build,
     contains_raw_plan_text,
     evaluate_vendor_conditions,
     export_anonymized_errors,
@@ -218,8 +220,9 @@ def _vendor_condition_fields(
     vendor_notice_date: str | None,
     vendor_notice_ref: str | None,
     self_run: bool,
+    released_build: bool,
 ) -> dict:
-    fields: dict = {}
+    fields: dict = {"submitted_at": _submission_timestamp()}
     if plan_tier:
         fields["plan_tier"] = plan_tier.lower()
     if preview_features:
@@ -230,15 +233,20 @@ def _vendor_condition_fields(
         fields["vendor_notice"] = {"sent_on": vendor_notice_date, "reference": vendor_notice_ref}
     if self_run:
         fields["self_run"] = True
+    if released_build:
+        fields["released_build"] = True
     return fields
 
 
-def _enforce_vendor_conditions(ctx: click.Context, result, vendor_conditions: dict, funding: str | None) -> None:
+def _enforce_vendor_conditions(
+    ctx: click.Context, result, raw: dict, vendor_conditions: dict, funding: str | None
+) -> None:
     resolved_funding = normalize_funding(funding or getattr(result, "funding", None))
     declared = {
         "platform": result.platform,
         "funding": resolved_funding,
         "result_source": "community",
+        BUNDLE_BENCHBOX_BUILD_KEY: bundle_benchbox_build(raw),
         **vendor_conditions,
     }
     recorded = {
@@ -824,6 +832,12 @@ def _print_submission_summary(
     default=False,
     help=f"Attest that you ran the benchmark yourself, not on behalf of a cloud provider. Required for BigQuery, Snowflake and Databricks submissions dated on or after {VENDOR_CONDITIONS_MANDATORY_FROM}.",
 )
+@click.option(
+    "--released-build",
+    is_flag=True,
+    default=False,
+    help="Declare that a BigQuery, Snowflake or Databricks result was run with a released BenchBox version. Only for results made before BenchBox recorded this itself; it has no effect on later ones.",
+)
 @click.pass_context
 def submit(
     ctx,
@@ -846,6 +860,7 @@ def submit(
     vendor_notice_date,
     vendor_notice_ref,
     self_run,
+    released_build,
     acknowledge_hosted_submission,
 ):
     if service_url is not None:
@@ -894,7 +909,7 @@ def submit(
         return
 
     try:
-        result, _raw = load_result_file(source_path)
+        result, raw = load_result_file(source_path)
         console.print(f"[green]✓[/green] Loaded: {result.benchmark_name} ({result.platform})")
         console.print(
             f"  Scale: {result.scale_factor}, Queries: {result.total_queries}, Duration: {result.duration_seconds:.2f}s"
@@ -930,18 +945,16 @@ def submit(
         _refuse_non_submittable_result(ctx, result, submit_state)
         return
 
-    vendor_conditions = {
-        **_vendor_condition_fields(
-            plan_tier=plan_tier,
-            preview_features=preview_features,
-            vendor_permission=vendor_permission,
-            vendor_notice_date=vendor_notice_date,
-            vendor_notice_ref=vendor_notice_ref,
-            self_run=self_run,
-        ),
-        "submitted_at": _submission_timestamp(),
-    }
-    _enforce_vendor_conditions(ctx, result, vendor_conditions, funding)
+    vendor_conditions = _vendor_condition_fields(
+        plan_tier=plan_tier,
+        preview_features=preview_features,
+        vendor_permission=vendor_permission,
+        vendor_notice_date=vendor_notice_date,
+        vendor_notice_ref=vendor_notice_ref,
+        self_run=self_run,
+        released_build=released_build,
+    )
+    _enforce_vendor_conditions(ctx, result, raw, vendor_conditions, funding)
 
     companions = [
         p for suffix in COMPANION_SUFFIXES if (p := source_path.with_name(source_path.stem + suffix)).exists()

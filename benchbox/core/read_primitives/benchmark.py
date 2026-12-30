@@ -141,11 +141,13 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         params: Optional[dict[str, Any]] = None,
     ) -> Any:
         if query_id in SAMPLING_QUERIES:
-            driver = type(connection).__module__.split(".")[0].lstrip("_")
+            driver = type(connection).__module__.removeprefix("benchbox.platforms.").split(".")[0].lstrip("_")
             dialect = getattr(connection, "dialect", None) or {
                 "sqlite3": "sqlite",
                 "psycopg": "postgres",
                 "psycopg2": "postgres",
+                "chdb": "clickhouse",
+                "clickhouse_connect": "clickhouse",
             }.get(driver, driver)
             sql = translate_sampling_query(str(query_id), dialect)
         else:
