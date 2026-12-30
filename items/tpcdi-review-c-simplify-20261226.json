@@ -11,7 +11,7 @@
   "acceptance_met": [
     "Named-parameter binding exists once, and the Doris replication setting goes through a registered DDL rule."
   ],
-  "context": "Merged #5423 (24025d8339). One named-parameter binder with explicit escaping policies; Doris staging and CTAS now honor the configured replication through the registered DDL rule. Hosted review, both engine checks, all 18 SF3 comparisons and release acceptance passed. Other profile and shared DataFrame changes remain separate.\n\nLocal preparation only during the release pause: cf7f12076f (#5422) matches all 19 existing profiles, 69 tests passed. e95c006cde on the LakeSail parent removes duplicated hooks, checks the previous PCR, restores failed startup, and includes the declared schema in both families. 207 tests passed. Neither is a landed change. Combined source must generate and qualify every current digest; do not reuse intermediate catalogs.\n\nTimed joint Dask candidate b3ddb9b7a8 atop 9e222a236a, not landed. 64 focused tests passed serially: joint materialization, Decimal/NULL, timing, PySpark Arrow, pandas-family, cash/watches, four-engine canonical parity and failure cases. Needs final exact-money integration and hosted evidence.\n\nDecision 1: depend on qualified LakeSail DF, not its published score. Keep the original engine item open through the final campaign.\n\nPublication correctness identified by execution-architecture-20261228. Coordinate with #5506's DataFusion session changes and Group B visibility evidence. This is separate from audit-only settings and audit-session isolation.",
+  "context": "Merged #5423 (24025d8339). One named-parameter binder with explicit escaping policies; Doris staging and CTAS now honor the configured replication through the registered DDL rule. Hosted review, both engine checks, all 18 SF3 comparisons and release acceptance passed. Other profile and shared DataFrame changes remain separate.\n\n#5422 merged (981c4380cf). LakeSail DF admitted (#5411, 2434a84642).\n\nLocal branch refactor/tpcdi-one-dataframe-hook 3f9e288446 on develop 0bf9059c23, seven commits, NOT published: one DataFrame hooks class, previous-batch completion record required, environment restored after a failed start or close, input layout released after any failure, declared schema in the ETL digest, DataFusion publishing in the active catalog and schema (two new tests fail on the old code). 33 fewer production lines. Lint, types and comment policy pass. 1235 tests pass; test_sf3_evidence[as-run] fails only because the DuckDB digest is new and not accepted yet.\nThe schema change alters ALL 20 digests, SQL and DataFrame, so every engine needs new SF3 evidence before acceptance. Hold until the v0.6.1 release commit is chosen (agreed with the release session 2026-12-30). It also shares DataFrame adapters with #5501. Refresh after both.\n\nTimed joint Dask candidate b3ddb9b7a8 atop 9e222a236a, not landed. 64 focused tests passed serially: joint materialization, Decimal/NULL, timing, PySpark Arrow, pandas-family, cash/watches, four-engine canonical parity and failure cases. Needs final exact-money integration and hosted evidence.\n\nDecision 1: depend on qualified LakeSail DF, not its published score. Keep the original engine item open through the final campaign.\n\nPublication correctness identified by execution-architecture-20261228. Coordinate with #5506's DataFusion session changes and Group B visibility evidence. This is separate from audit-only settings and audit-session isolation.",
   "decisions": [
     {
       "actor": "tpcdi-lead-01a2346d-393e-700b-99a2-9dcd31974fd7",
@@ -83,6 +83,14 @@
       "op": "update",
       "op_id": "ea202612280000000000000000000101",
       "session_id": "00ab558a97aa4c23b515db02da5c182d"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T02:11:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c0fe38de833a4b4ea6a7ee3bba5976c7",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
