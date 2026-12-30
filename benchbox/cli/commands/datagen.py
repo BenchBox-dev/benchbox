@@ -11,6 +11,7 @@ from benchbox.cli.composite_params import COMPRESSION, TableFormatConfig
 from benchbox.cli.datagen_parts import refuse_unsupported_options
 from benchbox.cli.exit_codes import ExitCode
 from benchbox.cli.host_lock_optin import host_guarded
+from benchbox.cli.run_platform_resolution import _organized_codec, normalize_benchmark_name
 from benchbox.cli.shared import console
 from benchbox.core.native_parts import require_verified_part_set, verify_part_set
 from benchbox.core.run_service import resolve_lifecycle_phases
@@ -86,9 +87,10 @@ from benchbox.utils.organized_publication import verify_dataset_digests
     "data_format",
     type=click.Choice(["parquet", "csv", "json", "delta", "iceberg"], case_sensitive=False),
     default=None,
+    metavar="[parquet|delta|iceberg]",
     help=(
-        "Data format. 'parquet' writes Parquet files directly; 'delta' and 'iceberg' require --datagen-part; "
-        "omit for the generator's delimited output."
+        "Data format: parquet, delta or iceberg (with --datagen-part: delta or iceberg). "
+        "Omit for the benchmark's native delimited text; csv and json are refused."
     ),
 )
 @click.option(
@@ -99,7 +101,8 @@ from benchbox.utils.organized_publication import verify_dataset_digests
     metavar="CODEC",
     help=(
         "Parquet codec with --format parquet, delta or iceberg (snappy, gzip, zstd, none; default: zstd); "
-        "otherwise delimited compression."
+        "otherwise delimited compression (zstd, zstd:9, gzip:6, none; default: none). "
+        "Delimited --datagen-part output takes zstd or none."
     ),
 )
 @click.option(
@@ -188,14 +191,14 @@ def datagen(
         except DatagenBackendError as exc:
             console.print(f"[red]❌ {escape(str(exc))}[/red]")
             sys.exit(ExitCode.USAGE)
-    if datagen_part is not None and data_format not in (None, *OPEN_TABLE_FORMATS):
+    if data_format in ("csv", "json"):
+        choices = "delta or iceberg" if datagen_part is not None else "parquet, delta or iceberg"
         raise click.UsageError(
-            "--datagen-part writes the native delimited format; omit --format or use delta or iceberg."
+            f"--format {data_format} is not supported; omit --format for the benchmark's native delimited text, "
+            f"or choose {choices}."
         )
-    if datagen_part is None and data_format in OPEN_TABLE_FORMATS:
-        raise click.UsageError(f"--format {data_format} requires --datagen-part.")
-    if benchmark.lower() == "tpcdi":
-        refused = ["--format parquet"] if data_format == "parquet" else []
+    if datagen_part is None and normalize_benchmark_name(benchmark) == "tpcdi":
+        refused = [f"--format {data_format}"] if data_format is not None else []
         if compression is not None and compression.enabled:
             refused.append("--compression")
         if refused:
@@ -204,17 +207,17 @@ def datagen(
                 "Pass it to 'benchbox run', whose load phase converts the files."
             )
 
+    table_format = TableFormatConfig(format=data_format) if data_format is not None else None
+    if data_format in OPEN_TABLE_FORMATS and compression is not None:
+        codec = _organized_codec(table_format, compression)
+        table_format = TableFormatConfig(format=data_format, compression=codec, compression_explicit=True)
+        compression = None
+
     console.print("[bold blue]Running data generation...[/bold blue]")
     console.print(f"Benchmark: {benchmark}, Scale: {scale}")
 
     if output_dir:
         console.print(f"Output: {output_dir}")
-
-    if data_format not in (None, "parquet", *OPEN_TABLE_FORMATS):
-        console.print(
-            f"[yellow]Note: Format '{data_format}' requested but may not be supported. "
-            "Default format will be used.[/yellow]"
-        )
 
     _phases = resolve_lifecycle_phases(["generate"])
     assert _phases.generate, "generate phase must be enabled for datagen"
@@ -246,9 +249,7 @@ def datagen(
         stats_reset=None,
         stats_per_table_timing=False,
         compression=compression,
-        table_format=(
-            TableFormatConfig(format=data_format) if data_format in ("parquet", *OPEN_TABLE_FORMATS) else None
-        ),
+        table_format=table_format,
         presort=None,
         file_layout=None,
         validation=None,

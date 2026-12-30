@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import types
+from collections.abc import Iterable
 from typing import Any
 
 import click
@@ -24,6 +26,7 @@ from benchbox.core.benchmark_registry import (
     get_presort_table_configs,
     presort_capable_benchmarks,
 )
+from benchbox.core.constants import NO_COMPRESSION_ENV_VAR
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
@@ -33,7 +36,9 @@ from benchbox.platforms.adapter_factory import _reject_removed_platform
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
-from benchbox.utils.native_datagen import native_output_request
+from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS, native_output_request
+
+SUITES_WITHOUT_OPEN_TABLE_GENERATION = frozenset({"semi_structured", "transaction_primitives", "write_primitives"})
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -55,6 +60,20 @@ BENCHMARK_ALIASES: dict[str, str] = {
 def normalize_benchmark_name(name: str) -> str:
     normalized = name.lower()
     return BENCHMARK_ALIASES.get(normalized, normalized)
+
+
+def parse_benchmark_options(benchmark: str, pairs: Iterable[tuple[str, str]]) -> dict[str, Any]:
+    from benchbox.core.benchmark_loader import get_core_benchmark_class
+
+    try:
+        get_core_benchmark_class(benchmark)
+    except (ValueError, ImportError):
+        pass
+    return BenchmarkHookRegistry.parse_options(benchmark, pairs)
+
+
+def env_disables_compression() -> bool:
+    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
 
 
 def _reject_external_tuned(console: Any, logger: logging.Logger | None, ctx: click.Context) -> None:
@@ -193,13 +212,7 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
     s.parsed_benchmark_options = {}
     if s.benchmark and s.benchmark_option_pairs:
         try:
-            from benchbox.core.benchmark_loader import get_core_benchmark_class
-
-            get_core_benchmark_class(s.benchmark)
-        except (ValueError, ImportError):
-            pass
-        try:
-            s.parsed_benchmark_options = BenchmarkHookRegistry.parse_options(s.benchmark, s.benchmark_option_pairs)
+            s.parsed_benchmark_options = parse_benchmark_options(s.benchmark, s.benchmark_option_pairs)
         except BenchmarkOptionError as exc:
             console.print(f"[red]❌ {exc}[/red]")
             if s.logger:
@@ -685,6 +698,17 @@ def _organized_codec(table_format: Any, compression: Any) -> str | None:
     if compression is not None and compression.level is not None:
         raise _compression_level_refusal()
     return codec
+
+
+def refuse_unwritable_table_format(s: types.SimpleNamespace) -> None:
+    if s.table_format is None or s.phases_to_run != ["generate"]:
+        return
+    table_format = s.table_format.format
+    if s.benchmark in SUITES_WITHOUT_OPEN_TABLE_GENERATION and table_format in OPEN_TABLE_FORMATS:
+        raise click.BadParameter(
+            f"{s.benchmark} cannot generate {table_format} tables; choose parquet or omit the format",
+            param_hint="table format",
+        )
 
 
 def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:

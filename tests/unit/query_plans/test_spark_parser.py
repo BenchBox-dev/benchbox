@@ -121,9 +121,8 @@ class TestSparkPhysicalPlan:
 
 
 class TestSparkOperatorNormalization:
-    @pytest.mark.parametrize(
-        ("name", "expected"),
-        [
+    def test_map_operator_type(self):
+        cases = [
             ("FileScan", LogicalOperatorType.SCAN),
             ("BatchScan", LogicalOperatorType.SCAN),
             ("InMemoryTableScan", LogicalOperatorType.SCAN),
@@ -145,10 +144,8 @@ class TestSparkOperatorNormalization:
             ("Exchange", LogicalOperatorType.OTHER),
             ("BroadcastExchange", LogicalOperatorType.OTHER),
             ("ColumnarToRow", LogicalOperatorType.OTHER),
-        ],
-    )
-    def test_map_operator_type(self, name, expected):
-        assert SparkQueryPlanParser._map_operator_type(name) == expected
+        ]
+        assert [(name, SparkQueryPlanParser._map_operator_type(name)) for name, _ in cases] == cases
 
 
 class TestSparkErrorRecovery:

@@ -601,25 +601,6 @@ class TestDatagenParseRunArgs:
 
 
 class TestDatagenCommandBranches:
-    def test_non_parquet_format_note_in_console(self):
-        from unittest.mock import MagicMock, patch as _patch
-
-        from benchbox.cli.commands.datagen import _parse_run_args
-
-        runner = CliRunner()
-        with (
-            _patch.object(_datagen_module, "console") as mock_console,
-            _patch.object(_datagen_module, "run"),
-        ):
-            calls = []
-            mock_console.print.side_effect = lambda *a, **k: calls.append(str(a))
-            runner.invoke(
-                cli,
-                ["datagen", "--benchmark", "tpch", "--scale", "0.01", "--format", "csv"],
-            )
-        all_output = " ".join(calls)
-        assert "csv" in all_output.lower() or "format" in all_output.lower()
-
     def test_seed_forwarded_in_run_args(self):
         from benchbox.cli.commands.datagen import _parse_run_args
 

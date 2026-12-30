@@ -375,11 +375,15 @@ def _public_scan_detector(roots: Iterable[str | Path], home: Path | None) -> Loc
     return local_path_detector(scan_roots, redact_home=False)
 
 
-def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+def public_path_detector(roots: Iterable[str | Path] = ()) -> LocalPathDetector:
     home = None
     with contextlib.suppress(OSError, RuntimeError):
         home = Path.home()
-    return _public_scan_detector(roots, home).find_leaks(value, key_path)
+    return _public_scan_detector(roots, home)
+
+
+def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+    return public_path_detector(roots).find_leaks(value, key_path)
 
 
 PATH_PRIVACY_CONTRACT_VERSION = 1
@@ -4362,6 +4366,8 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parse_error",
         "serialization_error",
         "raw_plan_withheld",
+        "private_path_withheld",
+        "credential_withheld",
     }
 )
 
@@ -4537,7 +4543,7 @@ def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
 def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
     fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
     if isinstance(plan, dict):
-        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints", "logical_root")]
     findings: list[str] = []
     if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
         findings.append(f"plans.queries[{query_id}].plan exposes a credential")
