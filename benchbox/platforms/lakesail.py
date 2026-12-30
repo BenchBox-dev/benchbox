@@ -518,10 +518,10 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
                 del self._managed_server_atexit
 
     def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
-        if not is_dml_query(query) or not hasattr(result_df, "toArrow"):
-            return super()._fetch_statement_rows(result_df, query)
-        columns = [column.to_pylist() for column in result_df.toArrow().columns]
-        return list(zip(*columns, strict=True))
+        if is_dml_query(query):
+            counts = [f"CAST(`{name}` AS BIGINT) AS `{name}`" for name in result_df.columns]
+            result_df = result_df.selectExpr(*counts) if counts else result_df
+        return super()._fetch_statement_rows(result_df, query)
 
     def test_connection(self) -> bool:
         try:

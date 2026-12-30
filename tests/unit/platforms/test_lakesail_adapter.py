@@ -405,14 +405,12 @@ class TestLakeSailAdapterExecution:
         ["INSERT INTO t VALUES (1)", "-- marker\nINSERT INTO t VALUES (1)", "DELETE FROM t WHERE a = 1"],
     )
     def test_write_statement_with_unsigned_row_count_succeeds(self, mock_pyspark, statement):
-        import pyarrow as pa
-
         from benchbox.platforms.lakesail import LakeSailAdapter
 
         _, mock_spark_session = mock_pyspark
-        write_result = MagicMock()
+        write_result = MagicMock(columns=["count"])
         write_result.collect.side_effect = TypeError("uint64 is not supported in conversion to Arrow")
-        write_result.toArrow.return_value = pa.table({"count": pa.array([3], pa.uint64())})
+        write_result.selectExpr.return_value.collect.return_value = [(3,)]
         mock_spark_session.sql.return_value = write_result
 
         result = LakeSailAdapter().execute_query(mock_spark_session, statement, "metadata")
@@ -420,6 +418,7 @@ class TestLakeSailAdapterExecution:
         assert result["status"] == "SUCCESS", result
         assert result["first_row"] == (3,)
         mock_spark_session.sql.assert_called_once_with(statement)
+        write_result.selectExpr.assert_called_once_with("CAST(`count` AS BIGINT) AS `count`")
 
     def test_rejected_write_statement_still_fails(self, mock_pyspark):
         from benchbox.platforms.lakesail import LakeSailAdapter
