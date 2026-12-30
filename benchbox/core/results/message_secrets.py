@@ -17,7 +17,7 @@ _STORAGE_OR_SERVER_FUNCTION = (
 )
 _QUOTE = r"(?:['\"`\u2018\u2019\u201c\u201d]|\$\w{0,63}\$|&#39;|&quot;|\\u0027|\\u0022)"
 _TOKEN_OPTION = (
-    r"(?<!expected )(?<!invalid )(?<!unknown )(?<!illegal )(?<!unrecognized )(?<!mismatched )(?<!next )"
+    r"(?<!expected )(?<!illegal )(?<!unrecognized )(?<!mismatched )(?<!next )"
     r"(?<!last )(?<!got )"
     rf"token(?:\\*{_QUOTE})?\s{{0,99}}(?:=>|:=|[=:,(]|\bto\b)?\s{{0,99}}\\*{_QUOTE}"
 )

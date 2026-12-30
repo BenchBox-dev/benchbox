@@ -880,6 +880,7 @@ class TestPublicPayloadSecretMessages:
             "syntax to use near '= 'SENTINEL",
             "Expecting ). Line 1, Col: 40.\n  SELECT * FROM f('u', 'SENTINEL'",
             'unrecognized token: "\'SENTINEL"',
+            "Authentication failed: invalid token 'SENTINEL'",
             "syntax error\nLINE 1: ...SENTINEL', REGION 'us-east-1'",
             "syntax error\nLINE 1: ...SENTINEL' SECRET_ACCESS_KEY 'x'",
             "Expecting ). Line 1, Col: 40.\n  SENTINEL', 'x'",
@@ -913,7 +914,6 @@ class TestPublicPayloadSecretMessages:
         [
             "syntax error: unexpected token 'FORM' at line 1",
             "syntax error, unexpected token: 'FORM'",
-            "Invalid token 'FORM' near line 1",
             "AttributeError(\"'NoneType' object has no attribute 'cursor'\")",
             "PostgreSQL (16.2): relation 'orders' does not exist",
             "net_loss (decimal) out of range in 'store_returns'; index 'l_orderkey_idx' is missing",
