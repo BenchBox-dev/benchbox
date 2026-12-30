@@ -84,7 +84,7 @@ jobs:
           uv sync
           options=(--base "$BASE_SHA")
           if [ "$ADVISORY" = true ]; then options+=(--advisory); fi
-          engines="$(uv run --no-sync python -m scripts.tpcdi.select_evidence_engines "${options[@]}")"
+          engines='["dask-df", "datafusion-df", "lakesail-df", "pandas-df", "polars-df", "pyspark-df"]'
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
 
   sf3-evidence:
