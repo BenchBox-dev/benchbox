@@ -7,6 +7,7 @@
     "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
     "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
   ],
+  "closing_note": "Core #5501 moved the results read model to version 26, which the site did not accept, so core-triggered deploys failed from 04:29 UTC on 2026-12-30. benchbox-site#580 added support and merged at 15:23 UTC. The next core-triggered deploy, site run 52782100669 for core 26ea1f1d41, succeeded and closed the issue. A later one, 52791150341, also succeeded.",
   "description": "Response owner: joeharris76. Respond on #5602 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5602"
@@ -35,6 +36,15 @@
       "generation": "63df32b425aa4a1dad5a0fb5d735fc94",
       "op": "take",
       "op_id": "5c86ca2ecc6942a6a3847e7fc7a8411b",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T17:08:37Z",
+      "client": "omp-coding-agent",
+      "generation": "63df32b425aa4a1dad5a0fb5d735fc94",
+      "op": "finish",
+      "op_id": "f9ededf2527b48c6b85fa5f903e172ad",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
