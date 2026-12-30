@@ -2,7 +2,7 @@
   "acceptance": [
     "An ordinary join and a null-safe join compare as different (test from real DataFusion output; fails before the fix).",
     "Changing only a filter that is printed on the scan is reported as different (test; fails before the fix).",
-    "A filter printed on both the scan and a filter step is not counted twice, and repeated plans stay identical.",
+    "A filter printed on both the scan and a filter step is reported on each, and repeated plans stay identical. Hiding the repeat could hide a real difference.",
     "LakeSail, which prints the same scan format, is checked and fixed or recorded as not affected."
   ],
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 7 and one of its three suspicions, both since reproduced live.",
@@ -37,6 +37,14 @@
       "op": "decide",
       "op_id": "a2f1f6170dae9c2c308e00abe4844370",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T02:49:42Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d6253f6ff62c4650b0eda7050e0f79a0",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
 }
