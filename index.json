@@ -71065,17 +71065,12 @@
       "title": "TPC-DI CI: compare against the tested merge parent and run only the engines a change affects"
     },
     "tpcdi-review-b-evidence-20261226": {
-      "claim": {
-        "expires_at": "2026-12-31T01:56:11Z",
-        "generation": "cac7ecc28e294a21bfe548cf050e6093",
-        "renewals": 1,
-        "worker": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1"
-      },
+      "claim": null,
       "needs": [
         "tpcdi-datafusion-audit-proof-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "TPC-DI: timing breakdowns, truthful audit proofs and one shared publication contract test"
     },
     "tpcdi-review-c-simplify-20261226": {
