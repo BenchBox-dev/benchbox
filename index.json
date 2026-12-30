@@ -60950,12 +60950,17 @@
       "title": "Make Results Explorer Vitest an enforced develop-PR merge gate"
     },
     "results-keep-table-format-and-codec-20261225": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T04:14:37Z",
+        "generation": "b4286aed3e0347e1bc2db04535371762",
+        "renewals": 0,
+        "worker": "native061-recovery-01a2b34b"
+      },
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Record money type, table format and codec on results, and keep float results in their own series"
     },
     "results-machine-index-decision-20261113": {

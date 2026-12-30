@@ -105,6 +105,15 @@
       "op": "decide",
       "op_id": "da87293e6a3144d48bf7f02378a5df9e",
       "session_id": "a46397d59fb74119bc66378509f829a5"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T04:14:38Z",
+      "client": "omp-coding-agent",
+      "generation": "b4286aed3e0347e1bc2db04535371762",
+      "op": "take",
+      "op_id": "02584bb032d345ae99c7a58164cfc8e4",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
 }
