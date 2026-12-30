@@ -11,6 +11,8 @@ from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark
 from benchbox.core.dataframe.data_loader import SchemaMapper
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
+from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 from tests.uat import matrix
 from tests.uat.compatibility import compatibility_rule_for
 from tests.unit.platforms.dataframe.test_exact_money import _ADAPTERS
@@ -133,3 +135,19 @@ def test_every_dataframe_engine_has_an_exact_money_test_or_refuses_decimals():
     shares_pyspark_loading = {"lakesail_df"}
     refuses_decimals = {"cudf_df"}
     assert engines == tested | shares_pyspark_loading | refuses_decimals
+
+
+def test_lakesail_replaces_only_session_settings_of_the_tested_pyspark_adapter():
+    assert issubclass(LakeSailDataFrameAdapter, PySparkDataFrameAdapter)
+    replaced = {name for name in vars(LakeSailDataFrameAdapter) if not name.startswith("__")}
+    assert replaced & set(dir(PySparkDataFrameAdapter)) - {"_abc_impl"} == {
+        "_apply_tuning",
+        "_get_or_create_session",
+        "_runs_in_local_mode",
+        "_staging_root",
+        "close",
+        "get_platform_info",
+        "get_tuning_summary",
+        "platform_name",
+        "tpcdi_hooks",
+    }
