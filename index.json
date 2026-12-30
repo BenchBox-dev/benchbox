@@ -37637,7 +37637,7 @@
         "dataset-paths-by-format-20261230"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Use native Parquet by default where timed queries scan generated files"
     },
     "datafusion-tpch-money-columns-double-20261017": {
