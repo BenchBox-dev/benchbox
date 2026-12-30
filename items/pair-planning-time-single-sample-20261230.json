@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "PostgreSQL planning time is the median of repeated EXPLAIN calls after a discarded first call, and the sample count is recorded (test).",
+    "Query timing is unaffected."
+  ],
+  "context": "Source: comparison with the Delphi project, 2026-12-29. The review recommended this for later.",
+  "description": "Paired predicate checks record one planning time per query. One reading is too noisy to show how planning cost grows with predicate width.\n\nSmallest design: repeat the existing EXPLAIN, discard the first result and report the median. Start with PostgreSQL. DuckDB planning time needs the query to run.\n\nDo this only when planning-time results from the width checks will be used in a published claim.",
+  "links": [
+    "benchbox/platforms/paired_sql.py",
+    "benchbox/core/read_primitives/pair_plans.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:11Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c1617ed529db4857a63cf9a76c68511a",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}
