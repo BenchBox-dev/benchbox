@@ -8,6 +8,7 @@
     "At SF 1, conversion time against the DataFusion writer is recorded, and peak memory is at most 512 MiB.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "context": "2026-12-30: implementation started on branch fix/parquet-converter-native-layout.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -56,6 +57,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "8e856608d18c4ef39fa52cb074d82d94",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T17:59:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "64798bcad1ab4ba9968dc786fb879695",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
