@@ -31,7 +31,7 @@ from benchbox.core.dataframe.tuning.write_config import (
 )
 from benchbox.core.manifest.file_headers import FILE_HEADERS_KEY
 from benchbox.core.results import normalize_benchmark_id
-from benchbox.utils.compression import CompressionError, CompressionManager
+from benchbox.utils.compression import CompressionManager
 from benchbox.utils.datagen_manifest import read_source_manifest, recorded_sha256
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
@@ -247,11 +247,14 @@ class FormatConverter:
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
         has_header: bool = False,
+        raise_errors: bool = False,
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
         except ImportError as e:
             logger.error(f"PyArrow not installed: {e}")
+            if raise_errors:
+                raise
             return ConversionStatus.FAILED, 0
 
         try:
@@ -303,8 +306,6 @@ class FormatConverter:
 
             if write_config and write_config.sort_by:
                 table = FormatConverter._read_csv_source(source_path, read_options, parse_options, convert_options, pv)
-                if table is None:
-                    return ConversionStatus.FAILED, 0
                 row_count = FormatConverter._write_with_layout(finalize(table), target_path, write_config, compression)
             else:
                 row_count = FormatConverter._stream_csv_to_parquet(
@@ -315,8 +316,6 @@ class FormatConverter:
                     compression,
                     write_config,
                 )
-                if row_count is None:
-                    return ConversionStatus.FAILED, 0
 
             logger.info(f"Converted {source_path.name} → {target_path.name}: {row_count:,} rows")
 
@@ -324,6 +323,8 @@ class FormatConverter:
 
         except Exception as e:
             logger.error(f"Conversion failed for {source_path}: {e}")
+            if raise_errors:
+                raise
             return ConversionStatus.FAILED, 0
 
     @staticmethod
@@ -442,17 +443,13 @@ class FormatConverter:
     def _read_csv_source(
         source_path: Path, read_options: Any, parse_options: Any, convert_options: Any, pv: Any
     ) -> Any:
-        try:
-            with FormatConverter._csv_input(source_path) as source:
-                return pv.read_csv(
-                    source,
-                    read_options=read_options,
-                    parse_options=parse_options,
-                    convert_options=convert_options,
-                )
-        except CompressionError as err:
-            logger.error(f"Failed to read compressed file {source_path}: {err}")
-            return None
+        with FormatConverter._csv_input(source_path) as source:
+            return pv.read_csv(
+                source,
+                read_options=read_options,
+                parse_options=parse_options,
+                convert_options=convert_options,
+            )
 
     @staticmethod
     def _stream_csv_to_parquet(
@@ -462,7 +459,7 @@ class FormatConverter:
         finalize: Callable[[Any], Any],
         compression: str,
         write_config: DataFrameWriteConfiguration | None,
-    ) -> int | None:
+    ) -> int:
         import pyarrow.csv as pv
         import pyarrow.parquet as pq
 
@@ -470,30 +467,26 @@ class FormatConverter:
 
         read_options, parse_options, convert_options = csv_options
         row_group_size = (write_config.row_group_size if write_config else None) or DEFAULT_PARQUET_ROW_GROUP_SIZE
-        try:
-            with FormatConverter._csv_input(source_path) as source:
-                reader = pv.open_csv(
-                    source,
-                    read_options=read_options,
-                    parse_options=parse_options,
-                    convert_options=convert_options,
-                )
-                schema = finalize(reader.schema.empty_table()).schema
-                write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, schema.empty_table())
-                write_kwargs.pop("row_group_size", None)
-                row_count = 0
-                logger.debug(f"Streaming {target_path}")
-                with _atomic_cache_write(target_path) as tmp_path:
-                    with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
-                        raw_schema = reader.schema
-                        for group in _row_groups(iter(reader), raw_schema, row_group_size):
-                            group = finalize(group)
-                            writer.write_table(group, row_group_size=row_group_size)
-                            row_count += group.num_rows
-                return row_count
-        except CompressionError as err:
-            logger.error(f"Failed to read compressed file {source_path}: {err}")
-            return None
+        with FormatConverter._csv_input(source_path) as source:
+            reader = pv.open_csv(
+                source,
+                read_options=read_options,
+                parse_options=parse_options,
+                convert_options=convert_options,
+            )
+            schema = finalize(reader.schema.empty_table()).schema
+            write_kwargs = FormatConverter._build_write_kwargs(compression, write_config, schema.empty_table())
+            write_kwargs.pop("row_group_size", None)
+            row_count = 0
+            logger.debug(f"Streaming {target_path}")
+            with _atomic_cache_write(target_path) as tmp_path:
+                with pq.ParquetWriter(tmp_path, schema, **write_kwargs) as writer:
+                    raw_schema = reader.schema
+                    for group in _row_groups(iter(reader), raw_schema, row_group_size):
+                        group = finalize(group)
+                        writer.write_table(group, row_group_size=row_group_size)
+                        row_count += group.num_rows
+            return row_count
 
     @staticmethod
     def _apply_write_config(
@@ -704,14 +697,10 @@ def _supported_write_layout(write_config: DataFrameWriteConfiguration | None) ->
 
 def _require_layout_applied(
     write_config: DataFrameWriteConfiguration,
-    table_metadata: Mapping[str, Mapping[str, Any]],
     converted_files: Mapping[str, Path | list[Path]],
 ) -> None:
     import pyarrow.parquet as pq
 
-    failed = sorted(table for table, entry in table_metadata.items() if entry.get("status") == "FAILED")
-    if failed:
-        raise WriteLayoutError(f"Cannot apply the requested write layout: conversion failed for {', '.join(failed)}")
     written: set[str] = set()
     for paths in converted_files.values():
         for path in paths if isinstance(paths, list) else [paths]:
@@ -1030,11 +1019,9 @@ class DataFrameDataLoader:
 
             if table_write_config and not table_write_config.is_default():
                 table_metadata[table_name]["write_config"] = table_write_config.to_dict()
-            if any(entry.get("status") == "FAILED" for entry in table_entries):
-                table_metadata[table_name]["status"] = "FAILED"
 
         if layout_requested:
-            _require_layout_applied(write_config, table_metadata, converted_files)
+            _require_layout_applied(write_config, converted_files)
 
         self.cache.save_manifest(
             benchmark=benchmark_name,
@@ -1088,34 +1075,39 @@ class DataFrameDataLoader:
 
             target_path = cache_path / _prepared_file_name(table_name, base_name, source_entry)
 
+            failure = f"Failed to convert table {table_name} from {source_entry.name} to Parquet"
             if format_type == "parquet":
-                status = ConversionStatus.SUCCESS
-                row_count = FormatConverter.rewrite_parquet(
-                    source_entry, target_path, table_write_config, declared_types or {}
-                )
+                try:
+                    row_count = FormatConverter.rewrite_parquet(
+                        source_entry, target_path, table_write_config, declared_types or {}
+                    )
+                except WriteLayoutError:
+                    raise
+                except Exception as exc:
+                    raise RuntimeError(f"{failure}: {exc}") from exc
             else:
-                status, row_count = FormatConverter.convert_csv_to_parquet(
-                    source_path=source_entry,
-                    target_path=target_path,
-                    column_names=column_names,
-                    delimiter=delimiter,
-                    write_config=table_write_config,
-                    column_types=column_types,
-                    null_marker=dialect.null_marker,
-                    has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
-                )
+                try:
+                    _, row_count = FormatConverter.convert_csv_to_parquet(
+                        source_path=source_entry,
+                        target_path=target_path,
+                        column_names=column_names,
+                        delimiter=delimiter,
+                        write_config=table_write_config,
+                        column_types=column_types,
+                        null_marker=dialect.null_marker,
+                        has_header=(file_headers or {}).get(source_entry.name, dialect.has_header)
+                        and format_type == "csv",
+                        raise_errors=True,
+                    )
+                except WriteLayoutError:
+                    raise
+                except Exception as exc:
+                    sorting = table_write_config is not None and not table_write_config.is_default()
+                    error = WriteLayoutError if sorting else RuntimeError
+                    raise error(f"{failure}: {exc}") from exc
 
-            if status == ConversionStatus.SUCCESS:
-                converted_list.append(target_path)
-                table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
-            else:
-                if FLOAT_ARRAY_ARROW_TYPE in (column_types or {}).values():
-                    raise ValueError(f"Failed to convert {table_name} float arrays from {source_entry.name}")
-                logger.error(f"Failed to convert {table_name}, using source file")
-                converted_list.append(source_entry)
-                table_entries.append(
-                    {"file": source_entry.name, "row_count": 0, "source": source_entry.name, "status": "FAILED"}
-                )
+            converted_list.append(target_path)
+            table_entries.append({"file": target_path.name, "row_count": row_count, "source": source_entry.name})
 
         return converted_list, table_entries
 

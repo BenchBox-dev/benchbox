@@ -70,6 +70,7 @@ class QuantonAdapter(
     cloud_platform: ClassVar[CloudPlatform] = CloudPlatform.QUANTON
 
     table_format: ClassVar[SparkTableFormat] = SparkTableFormat.ICEBERG
+    refused_format_advice: ClassVar[str] = "--table-format delta --platform-option table_format=delta"
 
     def __init__(
         self,
@@ -235,7 +236,7 @@ class QuantonAdapter(
         return self._load_staged_tables(benchmark, connection, data_dir, file_format, self.table_format_str)
 
     def _readable_format_options(self, table_format: str) -> str:
-        return "--table-format delta --platform-option table_format=delta"
+        return self.refused_format_advice
 
     def _create_table_statement(self, qualified_name: str, table: str, location: str, file_format: str) -> str:
         if file_format != "hudi":
