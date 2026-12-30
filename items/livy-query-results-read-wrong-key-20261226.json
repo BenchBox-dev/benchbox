@@ -33,6 +33,15 @@
       "op": "update",
       "op_id": "d9fa7f54b3974133ab3a7115160bb7b7",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-30T13:39:37Z",
+      "client": "omp-coding-agent",
+      "generation": "1996353b43d3463899239265c8fef2ab",
+      "op": "take",
+      "op_id": "36e48f11978f423d9f3e7e6bd4450cb3",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]
 }
