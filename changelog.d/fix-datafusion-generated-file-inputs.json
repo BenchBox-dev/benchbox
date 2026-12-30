@@ -24,6 +24,14 @@
       "platforms": [
         "datafusion"
       ]
+    },
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "DataFusion SQL and DataFrame results now record the layout of the files the queries scan: format, codec, largest row-group size, writer and physical decimal type per table, read from the files, in config.queried_file_layout.",
+      "details": [
+        "The DataFusion platform setting conversion_parquet_compression, a fixed value, is no longer recorded."
+      ]
     }
   ]
 }

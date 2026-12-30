@@ -31,6 +31,7 @@ except ImportError:
 
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.errors import PlanCaptureError
+from benchbox.core.loaded_data import queried_file_layout
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
 from benchbox.platforms.base import DriverIsolationCapability, PlatformAdapter
@@ -370,7 +371,17 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.repartition_joins = bool(config.get("repartition_joins", True))
 
         self._table_schemas = {}
+        self._queried_files: dict[str, list[Path]] = {}
         self.working_dir.mkdir(parents=True, exist_ok=True)
+
+    def collect_queried_file_layout(self) -> dict[str, dict[str, Any]]:
+        return queried_file_layout(self._queried_files)
+
+    def apply_ctas_sort(self, table_name: str, tuning_config: Any, connection: Any) -> bool:
+        applied = super().apply_ctas_sort(table_name, tuning_config, connection)
+        if applied:
+            self._queried_files.pop(table_name, None)
+        return applied
 
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info = {
@@ -382,9 +393,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
                 "data_format": self.data_format,
-                "conversion_parquet_compression": (
-                    DEFAULT_OUTPUT_COMPRESSION_TYPE if self.data_format == "parquet" else None
-                ),
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,
@@ -754,6 +762,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         data_source = resolver.resolve(benchmark, data_dir)
         if self.table_mode == "external":
             self._table_schemas = self._get_benchmark_schema(benchmark)
+        self._queried_files = {}
         deferred_staging = {name for name in self._table_schemas if self._is_primitive_staging_table(benchmark, name)}
 
         if not data_source or not data_source.tables:
@@ -939,6 +948,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         if trailing and get_data_extension(file_paths[0]) in {".tbl", ".dat"}:
             options.append("'quote' '\x01'")
 
+        self._queried_files[table_name] = file_paths
         header_flags = path_header_flags(source, table_name, file_paths, bm)
         direct = len(file_paths) == 1 and not trailing
         parts = [table_name] if direct else [f"{table_name}__shard_{index}" for index in range(len(file_paths))]
@@ -1037,6 +1047,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         order = [name.lower() for name in names[0]]
         renamed = any(name != name.lower() for file_names in names for name in file_names)
         directory = self._exact_parquet_directory(file_paths)
+        self._queried_files[table_name] = file_paths
         if directory is not None and all(file_names == names[0] for file_names in names):
             sources = [(directory, names[0], ".parquet")]
         else:
@@ -1344,6 +1355,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Created Parquet file: {parquet_file} ({total_rows:,} rows)")
 
         self._register_parquet_or_cleanup(connection, table_name, parquet_file)
+        self._queried_files[table_name] = [parquet_file]
         return total_rows
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
