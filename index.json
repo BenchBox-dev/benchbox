@@ -64638,10 +64638,15 @@
       "title": "Decide Snowpark tuning surface: warehouse sizing and session params"
     },
     "sorted-open-tables-stage-delimited-files-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T05:34:54Z",
+        "generation": "7dbcb65c4f5f48668986409ff0ad75e5",
+        "renewals": 0,
+        "worker": "sorted-open-tables-20261230"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Write unsorted tables directly in sorted Delta Lake and Iceberg runs"
     },
     "soundness-3125-fixture-entry-text-20261022": {
