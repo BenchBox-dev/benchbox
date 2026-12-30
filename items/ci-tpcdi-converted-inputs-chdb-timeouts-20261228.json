@@ -7,7 +7,7 @@
     "No shared DB mutation, production work or release hold. Follow worktree and heavy-lock requirements. Any code change closes at a reviewed merged PR."
   ],
   "blocked_reason": "Do not start TPC-DI diagnosis during the current stop on overlapping TPC-DI work. Await clearance from its owner.",
-  "context": "Attempt 2 of run 52329146443 on the same head c733ecebe1 completed successfully. This is a timeout that did not repeat on the immediate rerun, not a wrong answer or a proven root cause.\n\nClosure candidate: same test and same clickhouse-local output2/output7 timeouts as tpcdi-converted-inputs-clickhouse-timeout-20261228, done through #5539 (c29944b5794f). Medium PR run 52379959432 and trunk 52383619161 passed both formats, 258 of 258. Its owner should finish or drop this item.",
+  "context": "Attempt 2 of run 52329146443 on the same head c733ecebe1 completed successfully. This is a timeout that did not repeat on the immediate rerun, not a wrong answer or a proven root cause.\n\nClosure candidate: same test and same clickhouse-local output2/output7 timeouts as tpcdi-converted-inputs-clickhouse-timeout-20261228, done through #5539 (c29944b5794f). Medium PR run 52379959432 and trunk 52383619161 passed both formats, 258 of 258. Its owner should finish or drop this item.\n\n2026-12-30: margin is still thin. In the last three passing medium runs these two cases took up to 42.6 s and 42.1 s of the 60 s limit. Weigh that before closing.",
   "description": "CI 52329146443 attempt 1, medium-test shard 0, on c733ecebe1: tests/unit/core/tpcdi/test_input_layout.py::test_every_offered_engine_passes_the_audit_on_converted_inputs timed out on clickhouse-local output2 (Parquet/zstd) and output7 (zstd). Both stacks ended in chdb query ArrowStream via clickhouse/client.py:249. No wrong answer established. Separate from the native table change and the DataFusion decimal issue.",
   "sessions": [
     {
@@ -40,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "3f6f2f07925046e59b51a12765a2a382",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:15:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "622b0786023849f8b82c2fbce777f5a6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
