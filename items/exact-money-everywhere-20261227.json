@@ -153,6 +153,15 @@
       "session": "dc6fa7f49424407ba0c47be8182bb33b",
       "source": "Joe, form in release session, 2026-12-30",
       "text": "QuestDB: float ratios accepted in TPC-H Q8 and TPC-DS Q2, 11, 12, 20, 31, 36, 47, 53, 57-59, 63, 74, 89, 98; state in release notes."
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "id": 17,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:19:44Z",
+      "session": "dc6fa7f49424407ba0c47be8182bb33b",
+      "source": "Joe, form in release session, 2026-12-30",
+      "text": "BenchBox may change queries it wrote itself if documented and old and new timings stay apart."
     }
   ],
   "description": "Exact money everywhere; divide exact totals once. Exceptions as decided below.",
@@ -436,6 +445,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "e1dae6d32e11401699f15574f13b66c2",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:19:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9969410b92464c8286b18d0b6ef96ea8",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
