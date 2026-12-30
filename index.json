@@ -50625,18 +50625,13 @@
       "title": "Give split native generation the compression, options and format choices of an ordinary run"
     },
     "native-part-cli-formats-20261228": {
-      "claim": {
-        "expires_at": "2026-12-31T00:21:52Z",
-        "generation": "54c9c21ccc724567bdce7c087c75266c",
-        "renewals": 0,
-        "worker": "native-part-choices-20261229"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-extensions-decision-20261220",
         "native-part-choices-20261229"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Make explicit datagen formats consistent with the generation phase of run"
     },
     "native-part-contract-compatibility-20261228": {

@@ -7,6 +7,7 @@
     "The two CLI routes agree on supported formats, codec conflicts and actionable refusals; omitted format still writes native text. Explicit requests for unsupported CSV/JSON name the native alternative and create nothing.",
     "Record help and migration guidance, including FlightData below versus at/above 0.1 and NYC Taxi, first-only tables and verification. No change to the native text dialect, unsupported timeouts or downloaded source acquisition."
   ],
+  "closing_note": "PR #5579, merged to develop as db5baed9a2 on 2026-12-30 UTC. datagen and run --phases generate share codec checks and refusals. csv and json are refused with the native alternative named. Omitting the format still writes native text. Help, the part-set guide and an upgrade note are included. Follow-up: primitives-open-table-conversion-20261229.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -81,6 +82,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "40ad9f4a10e04c69bf2096d895b99e7e",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:22:01Z",
+      "client": "omp-coding-agent",
+      "generation": "54c9c21ccc724567bdce7c087c75266c",
+      "op": "finish",
+      "op_id": "a3badee6c7ab4f91a09d1eddd754a77b",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
