@@ -5,6 +5,7 @@
     "A Deploy run on site main succeeds and the live site serves the newest certified bundle.",
     "The nightly browser smoke run passes again."
   ],
+  "blocked_reason": "Waits for BenchBox PR 5604 to merge, then a recheck of benchbox-site PR 580 on data that contains it, then the owner's approval to merge, which deploys the live site.",
   "context": "2026-12-30: PR 580 is a draft with green CI at a228ad1c4e. PR 5604 is open at 06702de598 with a SHIP review; one check was still running at the last read. A local job waits for PR 5604 and then reruns the checks in /Users/joe/Developer/benchmark_runs/site-money-repair without deploying; it stops if its session ends, and must then be started again by hand.",
   "description": "## Problem\nEvery Deploy run on benchbox-site main has failed since 04:29 UTC on 2026-12-30. BenchBox develop builds Explorer read model 26 by default since PR 5501, and site main accepts only 17 to 25. The live pages still work but are frozen; no new result, page or fix can go live. The nightly browser smoke run fails for the same reason (run 52756692864).\n\n## Change\nMerge benchbox-site PR 580, which brings the two merged read model 26 changes from next to main, plus the result schema 2.17 test fixture. It changes no score, but ranks exact, floating-point and unverified money apart, so some published ranks and first places change.\n\n## Decision gates\n1. BenchBox PR 5604 merges first. Without it, 34 floating-point results would be labelled exact and 18 results would carry an unproven label.\n2. Recheck PR 580 on a certified bundle that contains PR 5604. Expected labels: 394 exact, 169 floating point, 18 unverified, 103 without money. Explain any difference.\n3. The owner approves the merge after seeing the list of visible changes. Merging deploys the live site.\n\n## Verification rubric\nPass: after the merge a Deploy run succeeds, the live site serves read model 26, and the rank changes match the list the owner approved.\nFail: wrong labels go live, or PR 580 merges before gates 1 to 3.\n\n## Guardrails\nNo merge, deploy or approval on the owner's behalf. No external result is published while read model 26 is the default. The class of failure belongs to autogen-site-contract-bump-sequencing-20261018, not here.",
   "links": [
@@ -18,6 +19,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "88775da149354f779eb69433523847b9",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:20:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "855d53b5d8b5430f8cdb8b31e2b1b578",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
