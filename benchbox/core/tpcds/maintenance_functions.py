@@ -87,10 +87,13 @@ _LF_SS = _insert(
         ("ss_ext_sales_price", "plin_sale_price * plin_quantity"),
         ("ss_ext_wholesale_cost", "i_wholesale_cost * plin_quantity"),
         ("ss_ext_list_price", "i_current_price * plin_quantity"),
-        ("ss_ext_tax", "i_current_price * s_tax_percentage"),
+        ("ss_ext_tax", "ROUND(i_current_price * s_tax_percentage, 2)"),
         ("ss_coupon_amt", "plin_coupon_amt"),
         ("ss_net_paid", "(plin_sale_price * plin_quantity) - plin_coupon_amt"),
-        ("ss_net_paid_inc_tax", "((plin_sale_price * plin_quantity) - plin_coupon_amt) * (1 + s_tax_percentage)"),
+        (
+            "ss_net_paid_inc_tax",
+            "ROUND(((plin_sale_price * plin_quantity) - plin_coupon_amt) * (1 + s_tax_percentage), 2)",
+        ),
         ("ss_net_profit", "((plin_sale_price * plin_quantity) - plin_coupon_amt) - (plin_quantity * i_wholesale_cost)"),
     ),
     "s_purchase "
@@ -173,11 +176,14 @@ _LF_WS = _insert(
         ("ws_ext_sales_price", "wlin_sales_price * wlin_quantity"),
         ("ws_ext_wholesale_cost", "i_wholesale_cost * wlin_quantity"),
         ("ws_ext_list_price", "i_current_price * wlin_quantity"),
-        ("ws_ext_tax", "i_current_price * web_tax_percentage"),
+        ("ws_ext_tax", "ROUND(i_current_price * web_tax_percentage, 2)"),
         ("ws_coupon_amt", "wlin_coupon_amt"),
         ("ws_ext_ship_cost", "wlin_ship_cost * wlin_quantity"),
         ("ws_net_paid", "(wlin_sales_price * wlin_quantity) - wlin_coupon_amt"),
-        ("ws_net_paid_inc_tax", "((wlin_sales_price * wlin_quantity) - wlin_coupon_amt) * (1 + web_tax_percentage)"),
+        (
+            "ws_net_paid_inc_tax",
+            "ROUND(((wlin_sales_price * wlin_quantity) - wlin_coupon_amt) * (1 + web_tax_percentage), 2)",
+        ),
         (
             "ws_net_paid_inc_ship",
             "((wlin_sales_price * wlin_quantity) - wlin_coupon_amt) - (wlin_quantity * i_wholesale_cost)",
@@ -185,7 +191,7 @@ _LF_WS = _insert(
         (
             "ws_net_paid_inc_ship_tax",
             "(wlin_sales_price * wlin_quantity) - wlin_coupon_amt + (wlin_ship_cost * wlin_quantity)"
-            " + i_current_price * web_tax_percentage",
+            " + ROUND(i_current_price * web_tax_percentage, 2)",
         ),
         (
             "ws_net_profit",
@@ -281,11 +287,14 @@ _LF_CS = _insert(
         ("cs_ext_sales_price", "clin_sales_price * clin_quantity"),
         ("cs_ext_wholesale_cost", "i_wholesale_cost * clin_quantity"),
         ("cs_ext_list_price", "i_current_price * clin_quantity"),
-        ("cs_ext_tax", "i_current_price * cc_tax_percentage"),
+        ("cs_ext_tax", "ROUND(i_current_price * cc_tax_percentage, 2)"),
         ("cs_coupon_amt", "clin_coupon_amt"),
         ("cs_ext_ship_cost", "clin_ship_cost * clin_quantity"),
         ("cs_net_paid", "(clin_sales_price * clin_quantity) - clin_coupon_amt"),
-        ("cs_net_paid_inc_tax", "((clin_sales_price * clin_quantity) - clin_coupon_amt) * (1 + cc_tax_percentage)"),
+        (
+            "cs_net_paid_inc_tax",
+            "ROUND(((clin_sales_price * clin_quantity) - clin_coupon_amt) * (1 + cc_tax_percentage), 2)",
+        ),
         (
             "cs_net_paid_inc_ship",
             "(clin_sales_price * clin_quantity) - clin_coupon_amt + (clin_ship_cost * clin_quantity)",
@@ -293,7 +302,7 @@ _LF_CS = _insert(
         (
             "cs_net_paid_inc_ship_tax",
             "(clin_sales_price * clin_quantity) - clin_coupon_amt + (clin_ship_cost * clin_quantity)"
-            " + i_current_price * cc_tax_percentage",
+            " + ROUND(i_current_price * cc_tax_percentage, 2)",
         ),
         (
             "cs_net_profit",

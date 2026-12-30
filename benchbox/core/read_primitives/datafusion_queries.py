@@ -201,7 +201,11 @@ def timeseries_trend_analysis(ctx: DataFrameContext) -> Any:
         col("avg_order_value"),
         f.regr_slope(col("monthly_revenue"), col("month_epoch")).over(Window()).alias("revenue_trend_slope"),
         previous,
-        ((col("monthly_revenue") - previous) / f.nullif(previous, lit(0)) * lit(100)).alias("mom_growth_pct"),
+        (
+            (col("monthly_revenue") - previous).cast(pa.float64())
+            / f.nullif(previous.cast(pa.float64()), lit(0.0))
+            * lit(100)
+        ).alias("mom_growth_pct"),
     ).sort(col("order_month").sort())
     return _wrap(ctx, frame, "orders")
 

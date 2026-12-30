@@ -967,6 +967,18 @@ def test_skipped_row_counts_beside_passed_ones_keep_the_summary_passed_and_valid
     assert validation.ok, validation.errors
 
 
+def test_result_records_its_build_without_the_cli_runner():
+    from benchbox.core.results.schema import build_result_payload
+    from benchbox.utils.version import get_build_origin
+
+    builder = ResultBuilder(
+        benchmark=BenchmarkInfoInput(name="TPC-H", scale_factor=0.01),
+        platform=PlatformInfoInput(name="bigquery", platform_version="3.45.1"),
+    )
+    payload = build_result_payload(builder.build())
+    assert payload["execution"]["benchbox_build"] == get_build_origin()
+
+
 def test_all_skipped_row_counts_are_never_summarised_as_passed():
     from benchbox.core.results.schema import build_result_payload
     from benchbox.validation.bundle import ValidationResult, _validate_execution_consistency

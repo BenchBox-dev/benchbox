@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Registered platform aliases and display names now select the same file formats as their platform keys. Native loads accept Delta and Iceberg folders on Starburst and DuckLake, and DuckLake folders on DuckLake. Starburst folder loads were tested offline, not on a live server."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Checking column counts no longer consumes a blank first line. DataFusion DataFrame loads of CSV and TBL files stay lazy, honor the configured null marker, keep leading zeros and empty strings in string columns, and read DECIMAL(p,s) columns as exact decimals. Polars DataFrame loads of these files keep leading zeros in string columns too."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Trino and Presto external mode now offers only Parquet, the format their external tables are registered as."
+    }
+  ]
+}

@@ -116,12 +116,32 @@ def _resolve_groups(select: exp.Select) -> list[exp.Expr] | None:
     return resolved
 
 
-def _always_one_row(select: exp.Select) -> bool:
-    if select.args.get("group") is not None or select.args.get("having") is not None:
-        return False
-    if select.args.get("limit") is not None or select.args.get("offset") is not None:
+def _visible_ctes(node: exp.Expr | None) -> dict[str, exp.Expr]:
+    ctes: dict[str, exp.Expr] = {}
+    while node is not None:
+        clause = node.args.get("with_")
+        for cte in clause.expressions if clause else ():
+            ctes.setdefault(cte.alias.lower(), cte.this)
+        node = node.parent
+    return ctes
+
+
+def _keyless_aggregate(select: exp.Select) -> bool:
+    if any(select.args.get(arg) is not None for arg in ("group", "having", "limit", "offset")):
         return False
     return _has_own_aggregate(select.expressions[0])
+
+
+def _always_one_row(select: exp.Select, ctes: dict[str, exp.Expr]) -> bool:
+    if _keyless_aggregate(select):
+        return True
+    if any(value for arg, value in select.args.items() if arg not in ("expressions", "from_")):
+        return False
+    source = select.args["from_"].this if select.args.get("from_") else None
+    if not isinstance(source, exp.Table) or source.db or source.args.get("joins"):
+        return False
+    query = ctes.get(source.name.lower())
+    return isinstance(query, exp.Select) and _keyless_aggregate(query)
 
 
 def _has_own_aggregate(node: exp.Expr) -> bool:
@@ -134,7 +154,7 @@ def _has_own_aggregate(node: exp.Expr) -> bool:
     return any(_has_own_aggregate(child) for child in node.iter_expressions())
 
 
-def _hoist_scalar_subqueries(condition: exp.Expr) -> tuple[exp.Expr, list[exp.Join]]:
+def _hoist_scalar_subqueries(condition: exp.Expr, ctes: dict[str, exp.Expr]) -> tuple[exp.Expr, list[exp.Join]]:
     joins: list[exp.Join] = []
     holder = exp.Paren(this=condition)
 
@@ -144,7 +164,7 @@ def _hoist_scalar_subqueries(condition: exp.Expr) -> tuple[exp.Expr, list[exp.Jo
                 isinstance(child, exp.Subquery)
                 and isinstance(child.this, exp.Select)
                 and len(child.this.expressions) == 1
-                and _always_one_row(child.this)
+                and _always_one_row(child.this, ctes)
                 and not isinstance(node, (exp.In, exp.Exists, exp.Any, exp.All))
             ):
                 index = len(joins) + 1
@@ -205,7 +225,9 @@ def _rewrite_select(select: exp.Select) -> exp.Select | None:
     having = select.args["having"].this.copy()
 
     projections = [_output_alias(projection, extractor.replace(projection.copy())) for projection in select.expressions]
-    where, scalar_joins = _hoist_scalar_subqueries(extractor.replace(having, expand_aliases=True))
+    where, scalar_joins = _hoist_scalar_subqueries(
+        extractor.replace(having, expand_aliases=True), _visible_ctes(select)
+    )
 
     order = select.args.get("order")
     new_order = None

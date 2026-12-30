@@ -21,6 +21,7 @@ from benchbox.core.flightdata.queries import FlightDataQueryManager
 from benchbox.core.flightdata.schema import FLIGHT_SCHEMA, get_create_tables_sql
 from benchbox.core.library_synthetic import (
     LibrarySyntheticSource,
+    flatten_table_paths,
     library_synthetic_provenance,
     owning_a_failed_download,
     settle_source_binding,
@@ -170,7 +171,7 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             f"Flight data ready: {stats['total_flights']:,} flights, "
             f"{stats['months_downloaded']} downloaded, {stats['months_synthetic']} synthetic"
         )
-        return self._flatten_table_paths(self.tables)
+        return flatten_table_paths(self.tables)
 
     def _synthetic_months(self) -> list[str]:
         return [f"{year}-{month:02d}" for year, month in self.downloader.months]
@@ -248,16 +249,6 @@ class FlightDataBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         if manifest.get("generator_backend") == NATIVE_BACKEND_NAME:
             return self._synthetic_manifest_matches(manifest)
         return self.downloader.manifest_matches_source_identity(manifest)
-
-    @staticmethod
-    def _flatten_table_paths(tables: dict[str, Path | list[Path]]) -> list[Path]:
-        paths: list[Path] = []
-        for table_path in tables.values():
-            if isinstance(table_path, list):
-                paths.extend(table_path)
-            else:
-                paths.append(table_path)
-        return paths
 
     def get_csv_loading_config(self, table_name: str) -> list[str]:
         return ["delim=','", "header=true", "auto_detect=true", "ignore_errors=true"]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import sys
 from datetime import datetime
+from decimal import Decimal
 
 import pytest
 
@@ -372,6 +373,42 @@ class TestNYCTaxiParameters:
                 "avg_tip": 4.0,
             },
         ]
+
+    @pytest.mark.parametrize("family", ["expression", "pandas"])
+    def test_fare_buckets_use_cents_before_grouping(self, family):
+        pa = pytest.importorskip("pyarrow")
+
+        from benchbox.core.equivalence.dataframe_surface import materialize_rows
+        from benchbox.core.nyctaxi.dataframe_queries import get_nyctaxi_query
+
+        fares = list(map(Decimal, ["-.01", "0", "4.99", "5", "5.01", "99.99", "100", "100.01"]))
+        table = pa.table(
+            {
+                "pickup_datetime": [datetime(2019, 1, 1)] * len(fares),
+                "fare_amount": pa.array(fares, type=pa.decimal128(10, 2)),
+                "trip_distance": [1.0] * len(fares),
+                "tip_amount": pa.array([Decimal(0)] * len(fares), type=pa.decimal128(10, 2)),
+            }
+        )
+        if family == "expression":
+            pl = pytest.importorskip("polars")
+
+            from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+            ctx = PolarsDataFrameAdapter().create_context()
+            ctx.register_table("trips", pl.from_arrow(table))
+        else:
+            pd = pytest.importorskip("pandas")
+
+            from benchbox.core.dataframe.pandas_ops import widen_decimals
+            from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+            ctx = PandasDataFrameAdapter().create_context()
+            ctx.register_table("trips", widen_decimals(table.to_pandas(types_mapper=pd.ArrowDtype)))
+        result = getattr(get_nyctaxi_query("Q10"), f"{family}_impl")(ctx)
+        rows = materialize_rows(result)
+        assert [(bucket, count) for bucket, count, *_ in rows] == [(0, 2), (5, 2), (95, 1), (100, 1)]
+        assert all(isinstance(bucket, int) for bucket, *_ in rows)
 
     def test_weekday_weekend_query_runs_end_to_end_on_polars(self):
         pl = pytest.importorskip("polars")
