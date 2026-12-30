@@ -388,3 +388,16 @@ def test_a_missing_benchmark_column_is_refused_before_any_table_is_created(adapt
             adapter.load_data(benchmark, None, tmp_path)
 
     client.create_table.assert_not_called()
+
+
+def test_csv_the_glue_catalog_entry_cannot_describe_is_refused_before_upload(adapter, tmp_path):
+    (tmp_path / "lineitem.csv").write_text("1|2\n", encoding="utf-8")
+    adapter.requested_table_format = "csv"
+    adapter._staging = MagicMock()
+    schema = {"lineitem": {"columns": [{"name": "a", "type": "INTEGER"}, {"name": "b", "type": "INTEGER"}]}}
+    benchmark = SimpleNamespace(tables=["lineitem"], csv_delimiter="|", csv_has_header=False, get_schema=lambda: schema)
+
+    with patch.object(adapter, "create_schema"), pytest.raises(ConfigurationError, match="Nothing was uploaded"):
+        adapter.create_external_tables(benchmark, None, tmp_path)
+
+    adapter._staging.stage_dataset.assert_not_called()

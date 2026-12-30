@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import codecs
 import logging
 import time
 import uuid
@@ -334,6 +335,26 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 )
             files.extend(nested)
         return files
+
+    def _prepare_csv_tables(
+        self,
+        benchmark: Any,
+        source_dir: Path,
+        tables: list[str],
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> dict[str, tuple[str, str]]:
+        for table, _, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
+            if (
+                dialect.delimiter != ","
+                or dialect.has_header
+                or dialect.null_marker
+                or dialect.quote not in (None, '"')
+                or codecs.lookup(dialect.encoding).name != "utf-8"
+            ):
+                raise self._csv_refusal(
+                    table, "the Glue catalog entry BenchBox writes reads only comma-delimited UTF-8 without a header"
+                )
+        return {}
 
     @staticmethod
     def _source_columns(benchmark: Any, table: str, file_format: str, files: list[Path]) -> list[dict[str, str]]:
