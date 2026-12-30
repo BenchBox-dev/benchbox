@@ -324,7 +324,7 @@ def test_every_consumer_refuses_a_velox_tpcdi_result_without_a_measured_share(en
     for problems in (
         bundle.errors,
         [check.message for check in checks],
-        corpus_rule.facts_from_result(data).tpcdi_problems,
+        corpus_rule.facts_from_result(data).tpcdi_problems or (),
     ):
         assert any("share of operators" in problem for problem in problems) is refused
 
