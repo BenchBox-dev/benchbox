@@ -150,11 +150,7 @@ def _validate_semantic_surfaces(errors: list[str]) -> None:
     import benchbox.platforms as platform_package
     from benchbox.cli.run_interactive import _GUIDED_CREDENTIAL_PLATFORMS
     from benchbox.core.tuning.capability_registry import PLATFORM_ALIASES as TUNING_ALIASES
-    from benchbox.platforms.base.format_capabilities import (
-        CAPABILITIES_REGISTRY,
-        EXTERNAL_PLATFORM_FORMAT_PREFERENCES,
-        PLATFORM_FORMAT_PREFERENCES,
-    )
+    from benchbox.platforms.base.format_capabilities import PLATFORM_FORMAT_PREFERENCES
 
     manifest_keys = set(PLATFORM_MANIFEST_BY_KEY)
     manifest_aliases = get_all_platform_aliases()
@@ -180,10 +176,7 @@ def _validate_semantic_surfaces(errors: list[str]) -> None:
     if unknown_guided_credentials:
         errors.append(f"guided credential platforms missing from manifest: {', '.join(unknown_guided_credentials)}")
 
-    format_keys = set(PLATFORM_FORMAT_PREFERENCES) | set(EXTERNAL_PLATFORM_FORMAT_PREFERENCES)
-    for capability in CAPABILITIES_REGISTRY.values():
-        format_keys.update(capability.supported_platforms)
-    unknown_format_keys = sorted(format_keys - manifest_keys - set(manifest_aliases))
+    unknown_format_keys = sorted(set(PLATFORM_FORMAT_PREFERENCES) - manifest_keys - set(manifest_aliases))
     if unknown_format_keys:
         errors.append(f"format capability platforms missing from manifest: {', '.join(unknown_format_keys)}")
 

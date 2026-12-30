@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -123,6 +123,31 @@ def declared_string_columns(
     ]
 
 
+def declared_arrow_types(
+    benchmark: Any | None,
+    table_name: str,
+    column_names: list[str] | None,
+) -> dict[str, pa.DataType]:
+    import pyarrow as pa
+
+    from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+    arrow_types: dict[str, pa.DataType] = {}
+    for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items():
+        arrow_type = ArrowTypeMapper.map_sql_type_to_arrow(sql_type)
+        if pa.types.is_floating(arrow_type):
+            arrow_type = pa.float64()
+        if not (pa.types.is_string(arrow_type) or pa.types.is_boolean(arrow_type)):
+            arrow_types[name] = arrow_type
+    return arrow_types
+
+
+def decimal_arrow_types(column_types: Mapping[str, pa.DataType]) -> dict[str, pa.Decimal128Type]:
+    import pyarrow as pa
+
+    return {name: kind for name, kind in column_types.items() if pa.types.is_decimal(kind)}
+
+
 def declared_temporal_columns(
     benchmark: Any | None,
     table_name: str,
@@ -136,22 +161,6 @@ def declared_temporal_columns(
         if normalized_type in {"date32", "timestamp[us]"}:
             temporal_columns[name] = normalized_type
     return temporal_columns
-
-
-def declared_decimal_columns(
-    benchmark: Any | None,
-    table_name: str,
-    column_names: list[str] | None,
-) -> dict[str, pa.Decimal128Type]:
-    import pyarrow as pa
-
-    from benchbox.utils.format_converters.base import ArrowTypeMapper
-
-    types = {
-        name: ArrowTypeMapper.map_sql_type_to_arrow(sql_type)
-        for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items()
-    }
-    return {name: arrow_type for name, arrow_type in types.items() if pa.types.is_decimal(arrow_type)}
 
 
 def decimal_text_pattern(scale: int) -> str:
