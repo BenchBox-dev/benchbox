@@ -48026,9 +48026,9 @@
     },
     "landing-overlap-check-all-arming-paths-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T13:40:21Z",
+        "expires_at": "2026-12-31T16:25:01Z",
         "generation": "9849d5da34e34cc3a6ea93e2ab970dbe",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "external-tables-guards"
       },
       "needs": [
