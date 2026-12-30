@@ -128,7 +128,7 @@
       "text": "NYC Taxi hvfhv-base-dispatch-patterns and hvfhv-driver-pay-analysis are approved exceptions, like decision 8."
     }
   ],
-  "description": "All benchmarks/platforms: exact money storage, sums, differences and products. Divide exact totals once for final averages and ratios. Restrict exceptions to decisions 4–10. Audit loaders, queries, rewrites, TPC-DI and capture. Derive coverage from the registry; no parallel list in code. Type names alone prove nothing. Refuse unsupported combinations or mark not run. Link each new defect as a prerequisite.\nFollow repo gates. Reproduce on develop, add medium tests. No relaxed assertions, skips, costs, limits or lock bypass. Keep bundles and #5384 intact. Include SF3 proof with ETL identity changes. Delete temporary data.",
+  "description": "All benchmarks and platforms: exact money storage, sums, differences and products; divide exact totals once for averages and ratios. Exceptions only as decided below. Follow repo gates; no relaxed assertions, skips, limits or lock bypass. Keep bundles and #5384 intact.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -353,6 +353,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b393c9f3b5f34cae8a19eb1c4d7cf510",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:13:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2d3adb8d717b40bc920843a7fbe3f31a",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
