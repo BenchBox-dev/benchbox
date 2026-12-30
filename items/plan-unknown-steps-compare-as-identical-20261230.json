@@ -13,6 +13,7 @@
     "The displayed plan shows the engine name of an unrecognised step.",
     "The changelog names the engines whose fingerprints change."
   ],
+  "closing_note": "Merged in PR #5594 (46590787ed), before any v0.6.1 tag. The printed name of an unrecognised step now counts, on every parser, apart from ids the engine generates. Repeats stayed identical in live checks on 14 local engines. Hosted review: SHIP.",
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 6. #5571 fixed only its sample-rate part. Settle this before publishing new DuckDB plans (publish-duckdb-plans-in-current-format-20261226), or those plans may need publishing again.",
   "decisions": [
     {
@@ -79,6 +80,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c5e48870168d48d2b46d84bdbbf53b20",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T02:59:39Z",
+      "client": "omp-coding-agent",
+      "generation": "c82eb56f3c1e41909101c7a6fcf773bc",
+      "op": "finish",
+      "op_id": "a5a6c033ecb54861bc92f06484d5c2c9",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
