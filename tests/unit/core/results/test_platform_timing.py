@@ -66,6 +66,24 @@ def test_valid_platform_timing_sums_requests_and_conforms_to_the_contract():
     assert platform_timing_problems(timing) == []
 
 
+@pytest.mark.parametrize(
+    ("observed", "recorded"),
+    [
+        ((False, False), False),
+        ((True, False), False),
+        ((True, True), True),
+        ((True, None), True),
+        ((False, None), None),
+        ((None, False), None),
+        ((True, False, None), None),
+        ((None, None), None),
+    ],
+)
+def test_cache_use_is_recorded_only_when_every_request_reports_it_or_a_hit_is_all_that_was_seen(observed, recorded):
+    statements = [StatementTiming(str(n), platform_ms=1.0, cache_hit=value) for n, value in enumerate(observed)]
+    assert build_platform_timing("redshift.sys_query_history", statements, client_ms=100.0).get("cache_hit") is recorded
+
+
 def test_platform_time_above_client_time_is_marked_suspect_not_deleted():
     timing = build_platform_timing("src", [_statement(platform_ms=80.0)], client_ms=40.0)
     assert timing["status"] == "suspect"

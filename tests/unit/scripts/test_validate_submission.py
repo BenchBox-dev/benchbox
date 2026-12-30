@@ -2164,6 +2164,47 @@ class TestCacheControlGate:
             assert ("rerun" in message.lower()) is True
         assert self._cache_findings(data, allow_partial_validation=True) == ([], [])
 
+    @pytest.mark.parametrize(
+        ("platform_name", "source"),
+        [
+            ("Redshift", "redshift.sys_query_history"),
+            ("Snowflake", "snowflake.query_history"),
+            ("Databricks", "databricks.query_history_api"),
+        ],
+    )
+    def test_query_with_cache_information_for_only_some_requests_is_reported(self, platform_name, source):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        data["queries"][5]["platform_timing"] = build_platform_timing(
+            source,
+            [
+                StatementTiming("900", platform_ms=2.0, cache_hit=False),
+                StatementTiming("901", platform_ms=2.0, cache_hit=None),
+            ],
+            client_ms=100.0,
+        )
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors + warnings
+        assert message.startswith(f"1 measured {platform_name} queries have no cache information")
+        assert bool(errors) is (platform_name == "Redshift")
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    def test_one_iteration_or_stream_without_cache_information_is_reported(self, platform_name):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        repeated = json.loads(json.dumps(data["queries"][5]))
+        repeated.update(iter=2, stream=1)
+        repeated["platform_timing"].pop("cache_hit")
+        data["queries"].append(repeated)
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors + warnings
+        assert message.startswith(f"1 measured {platform_name} queries have no cache information")
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    @pytest.mark.parametrize("value", ["false", 0])
+    def test_cache_hit_that_is_not_a_boolean_counts_as_missing(self, platform_name, value):
+        errors, warnings = self._cache_findings(self._bundle_with_cache_hits(platform_name, value))
+        (message,) = errors + warnings
+        assert "no cache information" in message
+
     @pytest.mark.parametrize("platform_name", ["BigQuery", "DuckDB"])
     def test_other_platforms_need_no_cache_information(self, platform_name):
         assert self._cache_findings(self._bundle_with_cache_hits(platform_name, None)) == ([], [])
