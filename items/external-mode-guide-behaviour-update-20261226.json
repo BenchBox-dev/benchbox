@@ -3,7 +3,7 @@
     "Every rule changed by the listed items is described correctly.",
     "The site checks pass."
   ],
-  "context": "2026-12-27: a draft is ready on local branch docs/external-tables-behaviour in benchbox-site (a995f316cc), checked against the code of each branch. Publish only after the described changes merge, and check it again against merged develop.\n\n2026-12-30, owner decision recorded on external-table-replacement-rule-20261226: --force may still replace benchmark-named external tables that BenchBox cannot show it made. State this in the guide, next to the rule that an ordinary run refuses them. The table definition is lost; the data files are not deleted.",
+  "context": "2026-12-27: a draft is ready on local branch docs/external-tables-behaviour in benchbox-site (a995f316cc), checked against the code of each branch. Publish only after the described changes merge, and check it again against merged develop.\n\n2026-12-30, owner decision recorded on external-table-replacement-rule-20261226: --force may still replace benchmark-named external tables that BenchBox cannot show it made. State this in the guide, next to the rule that an ordinary run refuses them. The table definition is lost; the data files are not deleted.\n\n2026-12-30, correction to the --force note: --force replaces such tables only where BenchBox supports it. It does not replace external tables on Redshift, and managed Spark services reject it. Take the wording and the one-time upgrade steps from changelog.d/fix-external-table-replacement-rule.json on fix/external-table-replacement-rule (6b5d0ec7d6), which was checked against the code.",
   "description": "## Problem\ndocs/guides/external-tables.md on benchbox-site `next` describes behaviour that the planned fixes change: view replacement, table replacement, upload reuse, cleanup, Synapse credentials and how external results are ranked.\n\n## Change\nUpdate the page once those fixes are merged. Describe only merged behaviour.\n\n## Decision gates\n- Follow benchbox-site's AGENTS.md; target `next` while the behaviour is unreleased.\n- Keep every cloud platform marked not verified live.\n\n## Verification rubric\nPass: each changed statement matches a merged PR, and the site's documentation checks pass against the newest core bundle.\nFail: the page describes unmerged behaviour or claims a live check.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -28,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7a8882eda4094d1e984b7ebe9ed95c72",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T06:40:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "567983257a1b4b92bb26f4b8cc33e2d1",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
