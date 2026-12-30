@@ -10,7 +10,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "Read Primitives: DataFrame callers preserve DECIMAL(38,23) unit prices, truncate recurring values toward zero, and refuse overflow and unsupported paths, with no intermediate float. The SQL text keeps its original division (#5604)."
   ],
-  "context": "2026-12-30: #5506 merged (cb22688e60). On develop 6a9de2a6b5, 332 focused exact-money tests and 365 DataFusion, equivalence and guard tests pass. Before closing, map each criterion to its test on the final tree. Criterion 3 waits for #5603 (Q24 on LakeSail; comparison passed in run 52682319350, job tpcdi-engine (lakesail-df)). Criterion 8 waits for #5604 (owner decision 15 on exact-money-everywhere-20261227).\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
+  "context": "2026-12-30: #5506 (cb22688e60) and #5604 (553a753a10) merged. Before closing, map each criterion to its test on the final tree. Criterion 3: LakeSail TPC-DS matches 103 of 103 in CI on #5603. PySpark is NOT proven: hosted run 52633464118 read 0 of 103 results, so its \"nothing worse\" means nothing. Probe: run the #5603 comparison (toArrow()) with PySparkDataFrameAdapter on develop; pass is TPC-H 22 of 22 and TPC-DS 103 of 103.\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -651,6 +651,14 @@
       "op": "update",
       "op_id": "63452e61be68432aad44161b69aedfe1",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T13:22:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0d587bbf0662488eb6674e123d8516b9",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
 }
