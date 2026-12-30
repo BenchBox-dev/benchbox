@@ -42507,17 +42507,12 @@
       "title": "Prove that no platform or benchmark stores or adds money as a float"
     },
     "exact-money-nyctaxi-20261227": {
-      "claim": {
-        "expires_at": "2026-12-31T14:28:18Z",
-        "generation": "977c0318f6d74d2b9a8b90355cace534",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "done",
       "title": "Store NYC Taxi fares, fees and tips as exact decimals"
     },
     "exact-money-pandas-dask-modin-20261227": {

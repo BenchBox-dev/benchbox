@@ -15,6 +15,7 @@
     "Every money column in actual synthetic files is decimal(10,2) in converted Parquet, and sorted or partitioned synthetic data is refused before a file is written, until the generator writes decimals (tests on real files).",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "Merged in #5506 (cb22688e60). Evidence on develop 2c1466e55a: test_exact_money.py covers 0 (DDL, 26 columns, 5 dialects; text and Parquet), 1 (rounding once to cents), 3 (old manifests are stale) and 4 (synthetic, sorted and partitioned files hold decimal(10,2); generator 0.5.0 and later write decimals, so nothing is refused). 2: trunk 52760533605 passed the NYC Taxi gate on Polars, pandas and DataFusion. Dask is tracked on exact-money-pandas-dask-modin-20261227.",
   "context": "trip_distance and passenger_count are not money and stay as they are. ADR: adr-benchbox-datagen.md describes the source download.\n\nCorrection 2026-12-27: 26 columns hold money, not nine. trips: the nine listed. green_trips: fare_amount, extra, mta_tax, tip_amount, tolls_amount, ehail_fee, improvement_surcharge, congestion_surcharge, total_amount. hvfhv_trips: base_passenger_fare, tolls, bcf, sales_tax, congestion_surcharge, airport_fee, tips, driver_pay. All become DECIMAL(10,2). Criterion 0 covers all 26. Range: local yellow data (9.39M rows) -1472.8 to 36090.3; a sample of public green and hvfhv files -130.39 to 2017.3; none held a fraction of a cent, so rounding changed no value. Missing amounts were already written as 0 and still are. Work is committed locally on fix/exact-money-nyctaxi (536853d0db), stacked on fix/exact-money-dataframes; the DataFrame loader must first stop mapping decimals to floats.\n\n2026-12-29: #5506 carries this work. Its branch and #5548 both change core/nyctaxi/dataframe_queries/queries.py and core/dataframe/pandas_ops.py. When integrating develop after #5548 merges, keep #5548's reviewed exact grouped means and percentages, then rerun the Taxi comparisons on the merged result.\n\n2026-12-30: merged in #5506 (cb22688e60). The two NYC Taxi exact-money test files pass on develop 6a9de2a6b5. Criterion 1: 0 values changed in the data checked, because none held a fraction of a cent. Before closing, map each criterion to its test on the final tree. Waits for dataframe-loads-native-parquet-decimal-20261212.",
   "decisions": [
     {
@@ -109,6 +110,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "915cd8f1895a40dfa82ad3e26c853fe2",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T14:28:27Z",
+      "client": "omp-coding-agent",
+      "generation": "977c0318f6d74d2b9a8b90355cace534",
+      "op": "finish",
+      "op_id": "3037d962223c4da4a7c385808fd3475b",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
