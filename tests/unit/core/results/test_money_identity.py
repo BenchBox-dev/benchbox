@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -449,7 +450,7 @@ def test_reimport_repairs_old_money_identity_once(tmp_path: Path) -> None:
                 "statistical_variance_stddev, statistical_correlation, timeseries_trend_analysis, "
                 "statistical_percentiles, decimal_arithmetic",
             )
-            for platform in ("GizmoSQL", "Hardcharger", "DataFusion")
+            for platform in ("GizmoSQL", "Hardcharger", "pg_duckdb", "pg_mooncake", "DataFusion")
         ),
         ("DuckDB", "tpch", "decimal", None),
         ("ClickHouse", "tpch", "float", None),
@@ -461,3 +462,17 @@ def test_approved_float_queries_are_named_on_exact_results(
     path = _write(tmp_path / "b.json", platform, benchmark=workload, version="0.6.1", money_type=money_type)
 
     assert money_float_exceptions(json.loads(path.read_text(encoding="utf-8"))) == expected
+
+
+@pytest.mark.parametrize(("engine", "named"), [("default", True), ("duckdb", True), ("postgres", False)])
+def test_pg_duckdb_names_the_float_division_only_when_duckdb_ran_the_query(
+    tmp_path: Path, engine: str, named: bool
+) -> None:
+    from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
+
+    receipt = asdict(PgDuckDBAdapter.resolve_execution_engine(PgDuckDBAdapter.__new__(PgDuckDBAdapter), engine))
+    path = _write(tmp_path / "b.json", "pg_duckdb", benchmark="read_primitives", version="0.6.1", money_type="decimal")
+    bundle = json.loads(path.read_text(encoding="utf-8"))
+    bundle["platform"]["execution_engine"] = {**receipt, "applied_native": dict(receipt["applied_native"])}
+
+    assert ("decimal_arithmetic" in money_float_exceptions(bundle)) is named

@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Read Primitives decimal_arithmetic keeps its original SQL, so each engine uses its own division for unit prices. DuckDB and DataFusion return floating point, and ClickHouse drops anything below one cent. New results on DuckDB and DataFusion name the query as a floating-point exception.",
+      "text": "Read Primitives decimal_arithmetic keeps its original SQL, so each engine uses its own division for unit prices. DataFusion and platforms that run the query in DuckDB return floating point, and ClickHouse drops anything below one cent. New results that use floating point here name the query as an exception.",
       "benchmarks": [
         "read_primitives"
       ]
