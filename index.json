@@ -37570,7 +37570,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Make DataFusion SQL query native Parquet files unchanged and keep text values intact"
     },
     "datafusion-paths-with-glob-characters-20261225": {
