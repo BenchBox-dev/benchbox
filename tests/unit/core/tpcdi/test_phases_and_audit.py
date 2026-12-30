@@ -61,6 +61,11 @@ class Console:
 
 
 class DuckDBTarget:
+    declared_decimal_money_type = None
+
+    def loaded_column_types(self, connection, table):
+        return ()
+
     def get_target_dialect(self) -> str:
         return "duckdb"
 
