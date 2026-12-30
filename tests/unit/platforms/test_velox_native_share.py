@@ -10,9 +10,10 @@ from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.core.results.integrity_validator import ResultIntegrityValidator
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.schema import build_result_payload
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.platforms import velox_native_share as share
 from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
-from tests.fixtures.tpcdi_result import as_engine, complete_payload, open_tpcdi_status
+from tests.fixtures.tpcdi_result import as_engine, complete_payload, native_manifest, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -334,12 +335,25 @@ def test_every_consumer_refuses_a_velox_tpcdi_result_without_a_measured_share(en
         assert any("share of operators" in problem for problem in problems) is refused
 
 
+def _as_a_run_builds_it(saved, directory):
+    benchmark = TPCDIBenchmark(scale_factor=saved.scale_factor, output_dir=directory)
+    benchmark._staging_manifest = native_manifest(saved.scale_factor)
+    benchmark._power_evidence = (saved.tpcdi, saved.tpcdi_metrics, "PASSED")
+    return benchmark.create_enhanced_benchmark_result(
+        platform=saved.platform,
+        query_results=saved.query_results,
+        execution_metadata={"mode": "sql"},
+        platform_info=saved.platform_info,
+        validation_status="PASSED",
+    )
+
+
 @pytest.mark.parametrize(("native_share", "validation"), [(_MEASURED, "passed"), (None, "NOT_VALIDATED")])
 def test_a_complete_velox_result_is_valid_only_with_a_measured_share_when_built_and_reloaded(
     tmp_path, monkeypatch, native_share, validation
 ):
     open_tpcdi_status(monkeypatch)
-    payload = as_engine(complete_payload(), "Velox", "sql")
+    payload = as_engine(complete_payload(native=True), "Velox", "sql")
     measured = {"observed": "mixed", "observed_source": "runtime_state", "observed_native_share": native_share}
     unmeasured = {"observed": "not_captured", "observed_source": "not_captured"}
     payload["platform"]["execution_engine"] = {
@@ -355,8 +369,10 @@ def test_a_complete_velox_result_is_valid_only_with_a_measured_share_when_built_
     reloaded, _ = load_result_file(path)
     rebuilt = replace(reloaded)
     written = build_result_payload(rebuilt)
+    live = _as_a_run_builds_it(reloaded, tmp_path)
 
     assert [reloaded.validation_status, rebuilt.validation_status] == [validation, validation]
+    assert (live.validation_status == "PASSED") is (native_share is not None)
     assert (written["summary"]["validation"] == "passed") is (native_share is not None)
     assert (corpus_rule.tpcdi_evidence_problems(written) == ()) is (native_share is not None)
 
