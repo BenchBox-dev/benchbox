@@ -110,7 +110,7 @@ class SparkQueryPlanParser(QueryPlanParser):
     _METADATA_FILTERS_RE = re.compile(
         r"(?:DataFilters|PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.))(?=, \w+: |$)"
     )
-    _ATTRIBUTE_LIST_RE = re.compile(r"(?:(?:File|Photon)Scan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
+    _ATTRIBUTE_LIST_RE = re.compile(r"(?:\w*Scan\b[^\[\n]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
     _ALIAS_REFERENCE_RE = re.compile(r"""'[^']*'|"[^"]*"|(?<![A-Za-z0-9_])#(\d+)""")
 
     def __init__(self):

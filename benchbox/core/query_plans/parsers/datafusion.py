@@ -36,9 +36,6 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
 }
 
 
-_COLUMN_POSITION_RE = re.compile(r"(?<=\w)@\d+")
-
-
 def _bracketed(details: str, key: str) -> str | None:
     opening = re.search(rf"(?<![A-Za-z0-9_]){key}=\[", details)
     if opening is None:
@@ -150,7 +147,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in EXPLAIN output")
 
         self._name_file_scans(parsed_nodes, logical_lines)
-        self._drop_repeated_scan_filters(parsed_nodes)
         root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
@@ -290,17 +286,6 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             node["projection_expressions"] = split_top_level(columns)
         if predicate := scan_predicate(details):
             node["scan_filter"] = predicate
-
-    @staticmethod
-    def _drop_repeated_scan_filters(nodes: list[dict[str, Any]]) -> None:
-        filters = {
-            _COLUMN_POSITION_RE.sub("", re.split(r", (?:projection|fetch)=", node["filter_expression"])[0])
-            for node in nodes
-            if "filter_expression" in node
-        }
-        for node in nodes:
-            if _COLUMN_POSITION_RE.sub("", node.get("scan_filter", "")) in filters:
-                del node["scan_filter"]
 
     @staticmethod
     def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:

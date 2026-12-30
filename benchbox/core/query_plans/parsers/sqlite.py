@@ -215,6 +215,9 @@ class SQLiteQueryPlanParser(QueryPlanParser):
         if logical_type == LogicalOperatorType.SORT or logical_type == LogicalOperatorType.AGGREGATE:
             kwargs["properties"] = {"temp_btree": "TEMP B-TREE" in text.upper()}
 
+        if logical_type == LogicalOperatorType.OTHER:
+            op_type_str = text
+
         physical_op = self._create_physical_operator(
             op_type_str,
             properties=details.copy(),

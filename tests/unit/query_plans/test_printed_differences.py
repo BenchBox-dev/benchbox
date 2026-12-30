@@ -50,6 +50,12 @@ LAKESAIL_CONSTRUCTED_CALCULATION = """== Physical Plan ==
 ProjectionExec: expr=[#3@0 as x]
   DataSourceExec: file_groups={1 group: [[data/t.parquet]]}, projection=[id@0 + 1 as #3], file_type=parquet
 """
+SPARK_CAPTURED_CACHED_SCAN = """== Physical Plan ==
+Scan In-memory table t [id#9955L]
+   +- InMemoryRelation [id#9955L, k#9956L, v#9957L], StorageLevel(disk, memory, deserialized, 1 replicas)
+         +- *(1) ColumnarToRow
+            +- BatchScan parquet file:/tmp/t.parquet[id#9955L, k#9956L, v#9957L] ParquetScan DataFilters: [], Format: parquet
+"""
 DATABEND_CAPTURED_CALCULATION = """EvalScalar
 ├── output columns: [x (#3)]
 ├── expressions: [t.id (#0) + 1]
@@ -415,14 +421,23 @@ def test_a_changed_scan_column_differs_on_spark_while_new_expression_ids_do_not(
     assert not compare_query_plans(original, changed).plans_identical
 
 
-def test_datafusion_reports_a_filter_printed_on_two_steps_once():
-    parser = get_parser_for_platform("datafusion")
-    root = parser.parse_explain_output("q1", DATAFUSION_CAPTURED_FILTER).logical_root
-    scan = root.children[0].children[0]
-    assert root.filter_expressions and not scan.filter_expressions
-    assert parser.parse_explain_output("q1", DATAFUSION_CONSTRUCTED_SCAN).logical_root.filter_expressions == [
-        "v@2 > 10"
-    ]
+def test_new_expression_ids_leave_cached_spark_tables_identical():
+    parser = get_parser_for_platform("spark")
+    original = parser.parse_explain_output("q1", SPARK_CAPTURED_CACHED_SCAN)
+    renumbered = parser.parse_explain_output("q1", re.sub(r"#99(\d+)", r"#12\1", SPARK_CAPTURED_CACHED_SCAN))
+    changed = parser.parse_explain_output("q1", SPARK_CAPTURED_CACHED_SCAN.replace("t [id#9955L]", "t [k#9956L]"))
+    assert compare_query_plans(original, renumbered).plans_identical
+    assert not compare_query_plans(original, changed).plans_identical
+
+
+def test_unrecognised_sqlite_steps_differ_by_text():
+    parser = get_parser_for_platform("sqlite")
+    original, repeated, changed = (
+        parser.parse_explain_output("q1", f"2|0|{step} recent\n3|2|SCAN t")
+        for step in ("CO-ROUTINE", "CO-ROUTINE", "MATERIALIZE")
+    )
+    assert compare_query_plans(original, repeated).plans_identical
+    assert not compare_query_plans(original, changed).plans_identical
 
 
 def test_lakesail_calculation_pushed_into_the_scan_is_compared():
