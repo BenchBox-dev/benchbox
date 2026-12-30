@@ -53556,7 +53556,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Remove leftover format conversions and duplicate TPC-DI type maps"
     },
     "patch-and-redistribute-tpcds-dsdgen-subscale-support": {
