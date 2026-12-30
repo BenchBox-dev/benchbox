@@ -42380,7 +42380,12 @@
       "title": "Keep money exact when ClickHouse and CedarDB divide inside a total"
     },
     "exact-money-everywhere-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T01:33:54Z",
+        "generation": "2556ca814bd644148f1b6c2e9cba1950",
+        "renewals": 0,
+        "worker": "split-exact-money-20261230"
+      },
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212",
         "exact-money-pandas-dask-modin-20261227",
@@ -42397,7 +42402,7 @@
         "result-digest-decimal-identity-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Prove that no platform or benchmark stores or adds money as a float"
     },
     "exact-money-nyctaxi-20261227": {
