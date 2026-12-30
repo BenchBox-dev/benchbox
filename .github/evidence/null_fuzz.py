@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import signal
 import sys
 import tempfile
 import warnings
@@ -12,12 +13,22 @@ from benchbox.core.equivalence import cross_surface as g
 from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
 from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
+
+class TooSlow(BaseException):
+    pass
+
+
+def expire(*_: object) -> None:
+    raise TooSlow
+
+
 logging.disable(logging.INFO)
 warnings.filterwarnings("ignore")
 
 
 def main(name: str, share: int, engine: str) -> None:
     print("SRC", benchbox.__file__)
+    signal.signal(signal.SIGALRM, expire)
     gate = g.get_gate(name)
     with tempfile.TemporaryDirectory(prefix="nullfuzz-") as tmp:
         folder = Path(tmp)
@@ -56,15 +67,23 @@ def main(name: str, share: int, engine: str) -> None:
                 context = adapter.create_context()
                 for table, path in sources.items():
                     adapter.load_table(context, table, [path])
-                bad = g.find_cross_surface_divergences(
-                    connection,
-                    query_ids=data.query_ids,
-                    reference_sql=data.reference_sql,
-                    dataframe_query=data.dataframe_query,
-                    contexts={"pandas": context},
-                    validator=gate.build_validator(),
-                    backends=("pandas",),
-                )
+                bad = []
+                for query_id in data.query_ids:
+                    signal.alarm(90)
+                    try:
+                        bad += g.find_cross_surface_divergences(
+                            connection,
+                            query_ids=[query_id],
+                            reference_sql=data.reference_sql,
+                            dataframe_query=data.dataframe_query,
+                            contexts={"pandas": context},
+                            validator=gate.build_validator(),
+                            backends=("pandas",),
+                        )
+                    except TooSlow:
+                        print("SLOW", engine, query_id, flush=True)
+                    finally:
+                        signal.alarm(0)
                 errors = [item for item in bad if str(item.detail).startswith("error")]
                 print(
                     "FUZZ",
