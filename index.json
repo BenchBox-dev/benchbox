@@ -37319,6 +37319,18 @@
       "status": "blocked",
       "title": "Eleven platforms advertise DataFrame mode that cannot start"
     },
+    "dataframe-native-parquet-default-20261230": {
+      "claim": null,
+      "needs": [
+        "queried-file-layout-in-results-20261230",
+        "load-failures-and-format-lists-20261230",
+        "shared-parquet-converter-fixes-20261230",
+        "dataset-paths-by-format-20261230"
+      ],
+      "priority": "high",
+      "status": "open",
+      "title": "Use native Parquet by default for DataFrame engines"
+    },
     "dataframe-parameter-substitution-parity": {
       "claim": null,
       "needs": [
