@@ -7,6 +7,17 @@
   ],
   "blocked_reason": "PR 5604 has merged (553a753a10). Waits for the recheck of benchbox-site PR 580 on a certified bundle that contains it, then for the owner's approval to merge, which deploys the live site.",
   "context": "2026-12-30: PR 580 is a draft with green CI at a228ad1c4e. PR 5604 is open at 06702de598 with a SHIP review; one check was still running at the last read. A local job waits for PR 5604 and then reruns the checks in /Users/joe/Developer/benchmark_runs/site-money-repair without deploying; it stops if its session ends, and must then be started again by hand.\n\n2026-12-30: PR 5604 merged as 553a753a10, so gate 1 is met. The recheck started by itself; its result and the visible changes go to the owner for approval.",
+  "decisions": [
+    {
+      "actor": "external-tables-replacement",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T14:19:20Z",
+      "session": "a5268e2856ee49c0851817e78815cbf1",
+      "source": "Joe Harris, owner choice dialog, 2026-12-30, external-table session (live-site approval form)",
+      "text": "\"Yes, once its rerun checks are green.\" Merge benchbox-site PR 580 and deploy. Shown to the owner: 684 results and all scores unchanged, 66 ranking groups become 93, 115 ranks change, first place changes in TPC-DI SF3 (Polars to DataFusion) and TPC-H Skew SF0.01 (SQLite to DataFusion)."
+    }
+  ],
   "description": "## Problem\nEvery Deploy run on benchbox-site main has failed since 04:29 UTC on 2026-12-30. BenchBox develop builds Explorer read model 26 by default since PR 5501, and site main accepts only 17 to 25. The live pages still work but are frozen; no new result, page or fix can go live. The nightly browser smoke run fails for the same reason (run 52756692864).\n\n## Change\nMerge benchbox-site PR 580, which brings the two merged read model 26 changes from next to main, plus the result schema 2.17 test fixture. It changes no score, but ranks exact, floating-point and unverified money apart, so some published ranks and first places change.\n\n## Decision gates\n1. BenchBox PR 5604 merges first. Without it, 34 floating-point results would be labelled exact and 18 results would carry an unproven label.\n2. Recheck PR 580 on a certified bundle that contains PR 5604. Expected labels: 394 exact, 169 floating point, 18 unverified, 103 without money. Explain any difference.\n3. The owner approves the merge after seeing the list of visible changes. Merging deploys the live site.\n\n## Verification rubric\nPass: after the merge a Deploy run succeeds, the live site serves read model 26, and the rank changes match the list the owner approved.\nFail: wrong labels go live, or PR 580 merges before gates 1 to 3.\n\n## Guardrails\nNo merge, deploy or approval on the owner's behalf. No external result is published while read model 26 is the default. The class of failure belongs to autogen-site-contract-bump-sequencing-20261018, not here.",
   "links": [
     "https://github.com/BenchBox-dev/benchbox-site/pull/580",
@@ -35,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f1776a4fce8044ea8fe29de878358300",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T14:19:20Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "0657ccceb3ae465d8e1f507d56593c94",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
