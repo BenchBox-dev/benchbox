@@ -50644,13 +50644,18 @@
       "title": "Reverify part sets across compatible generator patches without accepting altered manifests"
     },
     "native-part-generator-options-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T00:21:40Z",
+        "generation": "e24d85b488494a2ca72658fdbd3d1b0c",
+        "renewals": 0,
+        "worker": "native-part-choices-20261229"
+      },
       "needs": [
         "datagen-part-set-extensions-decision-20261220",
         "native-part-choices-20261229"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Honor native Skew presets, vector dimensions and TSBS settings in worker slices"
     },
     "native-part-source-integration-20261228": {
