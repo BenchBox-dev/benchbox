@@ -37491,6 +37491,13 @@
       "status": "done",
       "title": "DataFusion DataFrame Adapter Implementation"
     },
+    "datafusion-decimal-division-regression-test-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Test that DataFusion SQL keeps decimal division exact"
+    },
     "datafusion-external-text-has-no-column-names-20261230": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A test runs the cancellation case through DataFusionAdapter.execute_query, for SUM(a / b) and SUM(a * b / c), and expects a decimal 0.01. It reuses assert_sales_totals if that fits DataFusion.",
+    "The test fails when decimal_division_to_double is added to the DataFusion rewrites again.",
+    "Merged with required CI and hosted review."
+  ],
+  "context": "Follow-up to datafusion-preserve-decimal-quotients-in-aggregates-20261228 (done).",
+  "description": "DataFusion SQL once returned 0.0 instead of 0.01 when large amounts that cancel were divided before adding, because the adapter converted decimals to floating point. The cause was removed in #5506, and a manual run through DataFusionAdapter.execute_query on develop 6a9de2a6b5 gives the exact result. No committed test covers it: assert_sales_totals (tests/integration/platforms/sales_totals.py) runs only on CedarDB and ClickHouse, and the money guard reads DuckDB plans.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:05:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "448ad7a51fd449c38c77b04d5488d4c9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
