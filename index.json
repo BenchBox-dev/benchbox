@@ -62435,10 +62435,15 @@
       "title": "Verify scheduled Trunk UAT producer evidence for #4985"
     },
     "scheduled-incident-remediation-ownership-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:42:42Z",
+        "generation": "c159bda1230b4f459eee41206e25f150",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "active",
       "title": "Reconcile automated incidents to owned, deduplicated tracker tasks every six hours"
     },
     "scheduled-run-confirmation-20261026": {
