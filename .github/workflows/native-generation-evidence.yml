@@ -9,14 +9,14 @@ permissions:
 
 jobs:
   tpcds:
-    name: tpcds ${{ matrix.engine }} ${{ matrix.version }}
+    name: tpcds ${{ matrix.engine }} ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
         engine: [dask, pandas]
-        version: [develop, 0.6.0]
+        check: [scale-1, missing-values]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -27,17 +27,12 @@ jobs:
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - run: uv sync --group dev --extra duckdb --extra dataframe-all
       - name: Compare all queries on this commit
-        if: matrix.version == 'develop'
+        if: matrix.check == 'scale-1'
         env:
           ENGINE: ${{ matrix.engine }}
         run: uv run --no-sync -- python .github/evidence/tpcds_nonempty.py "$ENGINE" 1 all
-      - name: Install released 0.6.0
-        if: matrix.version != 'develop'
-        run: |
-          uv venv --python 3.12 /tmp/released
-          uv pip install --python /tmp/released/bin/python 'benchbox[dask]==0.6.0' duckdb pyarrow
-      - name: Compare all queries on released 0.6.0
-        if: matrix.version != 'develop'
+      - name: Compare all queries with missing values at random
+        if: matrix.check == 'missing-values'
         env:
           ENGINE: ${{ matrix.engine }}
-        run: /tmp/released/bin/python .github/evidence/tpcds_nonempty.py "$ENGINE" 1 all
+        run: uv run --no-sync -- python .github/evidence/null_fuzz.py tpcds 10 "$ENGINE"
