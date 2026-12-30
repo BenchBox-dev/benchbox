@@ -8,14 +8,14 @@ permissions:
   contents: read
 
 jobs:
-  lakesail:
-    name: lakesail ${{ matrix.gate }}
+  pyspark:
+    name: pyspark ${{ matrix.gate }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        gate: [tests/integration/platforms/test_lakesail_dataframe_queries.py]
+        gate: [tpch, tpcds, ssb, datavault, tpch_skew, amplab, coffeeshop, h2odb]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -24,9 +24,10 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev --extra duckdb --extra dataframe-all --extra lakesail
-      - run: uv pip install pysail==0.8.0
+      - run: uv sync --group dev --extra duckdb --extra dataframe-all
       - name: Compare every query with DuckDB
         env:
           GATE: ${{ matrix.gate }}
-        run: uv run --no-sync -- python .github/evidence/lakesail_results.py "$GATE"
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          uv run --no-sync -- python .github/evidence/pyspark_results.py "$GATE"
