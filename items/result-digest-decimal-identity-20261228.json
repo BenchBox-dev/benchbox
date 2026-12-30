@@ -9,6 +9,7 @@
     "Verify version and exact identity through export, reload and re-export, reject incompatible digest versions in comparisons, and leave historical bundles unchanged.",
     "Merge only after independent review and required current-head CI."
   ],
+  "closing_note": "Merged in #5501 as 1f1387868814ba3c5bed22bc1c1fe05538717055 with required CI and hosted review (SHIP, no open findings). One versioned digest per result keeps exact decimals: test_duckdb_arrow_fetch.py (adjacent cents in both fetch modes; legacy digest only on request), test_query_execution_contract.py (export, reload, re-export) and semi_structured/test_report.py (mixed versions refused). These passed on the merge commit in a run of 420 tests. The compliance snapshot matches all 684 published bundles, which are unchanged.",
   "context": "Parent: exact-money-everywhere-20261227. The owner requires exact monetary values on all platforms and benchmarks.\n\nLocal 82e99ff899 evidence: 221 passed across the query contract, DuckDB Arrow materialization, identity, format and variant, historical money cohorts and correctness oracle, including adjacent cents above 2^53, signed zero, equivalent scales and incompatible versions. The final integrated producer on #5501 is still required.\n\nCombined #5501 branch prepared locally at 5f398bee6e (feat/exact-result-storage-and-digests, not pushed). It contains the result identity work, #5506 at 871430fe37 and the published #5501 head 2331cc6012, and merges cleanly with develop c1407b8916. Passed: 1,405 reader, adapter and identity tests; 647 loader, money and format tests; 1,194 Explorer, results and comparison tests. External-table results still stay separate from native ones. Push it to #5501 after #5506 merges.\n\nCombined #5501 branch is now at 9dc2d16f40 (local). Fixed there on 2026-12-29: Polars read declared text such as postcodes as numbers (TPC-DS Q15, 45, 50 and 81 from text; also wrong on develop), and DataFusion Q42 and Q52 failed in planning when integers were converted from text, so they are now read directly. TPC-DS 103, TPC-H 22 and SSB 13 match DuckDB from text, plain and sorted Parquet on pandas, Polars and DataFusion at SF 0.01.\n\n2026-12-30: the combined #5501 branch now includes #5506 at 6fe36643b1 (local, not pushed). 1,952 tests passed after that merge, and 452 loader tests after the memory change below.\nMemory check for platform-format-profiles-and-slow-test-ci-20261226, criterion 10. Input SHA-256 753825160c43 (97,999,983 bytes, 786,043 rows), DataFusion 55, fresh processes on one Mac. Memory added by loading: develop without exact money 62.8 MB; #5506 352.8 MB; #5501 57.4 MB. #5501 is below both.\n\n2026-12-30: 98 MB DataFusion text load (TPC-H lineitem, 786,043 rows, SHA-256 753825160c43), 3 alternating runs on one Mac. #5501 at 529ff50f77 adds 56-60 MB. develop with #5506 (cb22688e60) adds 319-329 MB, because #5506 reads decimal text eagerly. develop before #5506 added 63 MB. 0.6.1 needs #5501. Published head 1474130bea adds only SQLGlot .14. This is the evidence for criteria 7 and 10 of platform-format-profiles-and-slow-test-ci-20261226, whose text is at its size limit.",
   "decisions": [
     {
@@ -102,6 +103,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c74137818dee42e4b9d9904b7004dc5f",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T04:13:31Z",
+      "client": "omp-coding-agent",
+      "generation": "54737df65ab8446ab856fa6f08b2bf66",
+      "op": "finish",
+      "op_id": "35e8de28b5084a4c9f0c0e4da40a9345",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]

@@ -59781,15 +59781,10 @@
       "title": "Result-bundle compat: shared Python/TS bundle-field contract"
     },
     "result-digest-decimal-identity-20261228": {
-      "claim": {
-        "expires_at": "2026-12-31T04:13:21Z",
-        "generation": "54737df65ab8446ab856fa6f08b2bf66",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Separate exact monetary verification from approximate result digests"
     },
     "result-export-explicit-raw-config-egress-sentinel-gate": {
