@@ -606,7 +606,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         cursor.close()
 
         self.log_operation_complete("PostgreSQL connection", details=f"Applied: {', '.join(settings_applied)}")
-        conn.benchbox_platform = self.platform_name
         return conn
 
     def new_stream_connection(self, connection: Any, *, benchmark_type: str | None = None) -> Any:
@@ -639,7 +638,6 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 self.configure_for_benchmark(conn, benchmark_type)
 
             conn.commit()
-            conn.benchbox_platform = self.platform_name
             return conn
         except Exception:
             conn.close()

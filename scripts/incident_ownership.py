@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from scripts.incident_response import GAP, REPOSITORY, Record, github, last_opening, overdue, timeline
 from scripts.release_canary_freshness import tested_commit
@@ -18,6 +19,8 @@ from scripts.scheduled_incident_report import LIVE_PLATFORM_REPORT, MANUAL_RECOV
 REMOTE = f"https://github.com/{REPOSITORY}.git"
 PREFIX = "github-incident-"
 BOT_ID = 41898282
+SITE_APP_ID = 340334455
+REPORTERS = ("github-actions[bot]", "benchbox-site-bridge[bot]")
 WORKER = "incident-ownership"
 REPORTS_ONLY = {"Soundness merge digest", "Green-but-unmerged PR sweep"}
 SCHEDULED_REPORTS = {f"incident:{workflow}-red": (workflow, *report) for workflow, report in REPORTS.items()}
@@ -34,10 +37,18 @@ def actions(user: Record) -> bool:
     return user.get("id") == BOT_ID and user.get("type") == "Bot"
 
 
+def site_app(user: Record) -> bool:
+    return user.get("id") == SITE_APP_ID and user.get("type") == "Bot"
+
+
 def category(issue: Record) -> str | None:
-    if "pull_request" in issue or not actions(issue["user"]):
+    if "pull_request" in issue:
         return None
     labels = {label["name"] for label in issue["labels"]}
+    if site_app(issue["user"]):
+        return "automation" if "site-bundle-undeployed" in labels else "triage"
+    if not actions(issue["user"]):
+        return None
     title = issue["title"]
     if GAP in labels:
         return "review"
@@ -296,7 +307,11 @@ def _record_failure(number: int, failures: list[str]) -> Iterator[None]:
 
 
 async def reconcile(tracker: Tracker, *, apply: bool) -> None:
-    issues = github("issues?state=open&creator=github-actions%5Bbot%5D&per_page=100", pages=True)
+    issues = [
+        issue
+        for reporter in REPORTERS
+        for issue in github(f"issues?state=open&creator={quote(reporter)}&per_page=100", pages=True)
+    ]
     opened = {int(issue["number"]) for issue in issues}
     failures: list[str] = []
     for issue in issues:
