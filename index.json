@@ -38844,7 +38844,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Give text and Parquet datasets separate paths"
     },
     "datavault-benchmark-implementation": {
