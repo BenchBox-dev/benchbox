@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "Investigate first, change nothing: take the findings from the backup reviews of 28-29 December on at least 5 PRs, at most 5 findings per PR, and judge each against the code without showing the judge which model wrote it. Judge a matching set from Claude on the same PRs where one exists.",
+    "Record for each finding: real, minor or overstated, or false; whether the author fixed, disputed or ignored it; and how many review rounds the PR needed.",
+    "Pass: at least half of the sampled backup findings are real at a severity that should block. Then close with the evidence and no change.",
+    "Decision gate, if it fails: the owner chooses between keeping Astra first, putting Sol first for large reviews, a different effort, or guidance on severity. Recommend one with its cost.",
+    "Guardrail: do not weaken the blocking rule, dispute limits or gate. No change to the chains without the owner's decision."
+  ],
+  "description": "Claude's quota ran out on 28-29 December 2026 and GPT models reviewed instead. Hosted verdicts from 27 Dec 16:00 to 30 Dec 13:00 UTC: large reviews, Astra blocked 68 of 75 (9 PRs) and Claude 39 of 133 (47 PRs); medium reviews, Sol blocked 9 of 14 (5 PRs) and Claude 19 of 78 (48 PRs). PR 5523 alone had 30 of the Astra verdicts; without it the rate is 39 of 45. The PRs differ, so this does not prove the extra findings are wrong. In the blind comparison of 29 December, Astra found more real defects than Claude (12 against 8), but 20 of its 37 findings were minor or overstated.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5523",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5537"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:23:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "1dccabd9fd58452d8a5058a579ed2065",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    }
+  ]
+}

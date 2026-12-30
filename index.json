@@ -28956,6 +28956,13 @@
       "status": "blocked",
       "title": "Triage CH-benCHmark scope: full concurrent HTAP vs analytical-only workload (#4499)"
     },
+    "backup-reviewer-blocks-more-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Find out why reviews by the backup model block far more often than Claude"
+    },
     "ballista-distributed-adapter": {
       "claim": null,
       "needs": [],
