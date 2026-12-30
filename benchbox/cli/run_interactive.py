@@ -562,8 +562,11 @@ def _effective_platform_options(s: types.SimpleNamespace, names: Set[str]) -> di
 def _adapter_platform_values(s: types.SimpleNamespace) -> dict[str, Any]:
     specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
     options = s.database_config.options or {}
-    held = ((name, getattr(s.database_config, name, None)) for name in specs if name in options)
-    return {name: value for name, value in held if value is not None}
+    names = [name for name in specs if name in options]
+    if not names:
+        return {}
+    fields = s.database_config.model_dump(exclude_none=True)
+    return {name: fields[name] for name in names if name in fields}
 
 
 def _summary_platform_options(s: types.SimpleNamespace, table_mode: str) -> dict[str, Any]:

@@ -1199,13 +1199,15 @@ def _prompt_single_option(name: str, spec: Any, current: Any = None) -> Any:
     default_display = f" [default: {spec.default}]" if spec.default is not None else ""
     console.print(f"\n[cyan]{name}[/cyan]: {description}{default_display}")
 
-    if current is not None and sanitize_platform_options({name: current})[name] != current:
+    if current not in (None, "", spec.default) and sanitize_platform_options({name: current})[name] != current:
         value = Prompt.ask(
             f"Enter {name} (a value is saved; leave empty to keep it)", default="", password=True, show_default=False
         )
         return spec.parse(value) if value.strip() else _SENTINEL
 
     shown = spec.default if current is None else current
+    if isinstance(shown, (list, tuple)):
+        shown = ",".join(str(item) for item in shown)
     shown_text = "" if shown is None else str(shown)
 
     if spec.choices:
@@ -1226,8 +1228,8 @@ def _prompt_single_option(name: str, spec: Any, current: Any = None) -> Any:
         value = Confirm.ask(f"Enable {name}?", default=enabled)
         return _SENTINEL if value == enabled else value
 
-    if isinstance(spec.default, int):
-        number = int(shown)
+    if isinstance(spec.default, int) and shown_text.removeprefix("-").isdigit():
+        number = int(shown_text)
         value = IntPrompt.ask(f"Enter {name}", default=number)
         return _SENTINEL if value == number else value
 
@@ -1274,7 +1276,7 @@ def prompt_platform_options(platform: str, current: Mapping[str, Any] | None = N
     if options:
         console.print("\n[green]✓ Platform options configured:[/green]")
         for name, value in sanitize_platform_options(options).items():
-            console.print(f"  {name}: {value}")
+            console.print(f"  {name}: {value}", markup=False)
     else:
         console.print("[dim]Keeping the current platform configuration[/dim]")
 
