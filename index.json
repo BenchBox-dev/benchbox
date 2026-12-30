@@ -66433,15 +66433,10 @@
       "title": "Guard against SQLGlot version overlays that the vendored runtime ignores"
     },
     "sqlglot-presto-trino-typed-decimal-literal-scale-20261228": {
-      "claim": {
-        "expires_at": "2026-12-31T02:02:45Z",
-        "generation": "febb5d149725458f9be782de150c540b",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Preserve fractional scale when round-tripping Presto and Trino DECIMAL literals"
     },
     "sqlglot-refresh-model-decision-record-20261201": {
