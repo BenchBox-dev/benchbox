@@ -5,7 +5,13 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estimates
-from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import (
+    NULLS_EQUAL,
+    bracket_content,
+    scan_predicate,
+    sort_key,
+    split_top_level,
+)
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -28,6 +34,9 @@ _DECLARED_JOIN_TYPES: dict[str, JoinType] = {
     "leftmark": JoinType.MARK,
     "rightmark": JoinType.MARK,
 }
+
+
+_COLUMN_POSITION_RE = re.compile(r"(?<=\w)@\d+")
 
 
 def _bracketed(details: str, key: str) -> str | None:
@@ -141,6 +150,7 @@ class DataFusionQueryPlanParser(QueryPlanParser):
             raise ValueError("No operators found in EXPLAIN output")
 
         self._name_file_scans(parsed_nodes, logical_lines)
+        self._drop_repeated_scan_filters(parsed_nodes)
         root = self._tree_from_last_root(parsed_nodes, "indent", self._convert_to_logical_operator)
 
         estimated_cost = None
@@ -276,6 +286,21 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         table_match = re.search(r"^(?:[\w]+\.)*(\w+)(?:\s+projection|\s*$)", details)
         if table_match:
             node["table"] = table_match.group(1)
+        if columns := _bracketed(details, "projection"):
+            node["projection_expressions"] = split_top_level(columns)
+        if predicate := scan_predicate(details):
+            node["scan_filter"] = predicate
+
+    @staticmethod
+    def _drop_repeated_scan_filters(nodes: list[dict[str, Any]]) -> None:
+        filters = {
+            _COLUMN_POSITION_RE.sub("", re.split(r", (?:projection|fetch)=", node["filter_expression"])[0])
+            for node in nodes
+            if "filter_expression" in node
+        }
+        for node in nodes:
+            if _COLUMN_POSITION_RE.sub("", node.get("scan_filter", "")) in filters:
+                del node["scan_filter"]
 
     @staticmethod
     def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:
@@ -316,9 +341,11 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         keys = _bracketed(details, "on")
         if keys:
             conditions.append(keys)
-        residual = re.search(r"\bfilter=(.+?)(?=,\s*projection=|$)", details, re.IGNORECASE)
+        residual = re.search(r"\bfilter=(.+?)(?=,\s*(?:projection=|NullsEqual:)|$)", details, re.IGNORECASE)
         if residual:
             conditions.append(residual.group(1).strip())
+        if NULLS_EQUAL in details:
+            conditions.append(NULLS_EQUAL)
         if operator.endswith(" join") and details and "join_type=" not in details:
             conditions.append(details.strip())
         if conditions:
@@ -364,6 +391,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if logical_type == LogicalOperatorType.SCAN:
             if node.get("table"):
                 kwargs["table_name"] = node["table"]
+            if node.get("scan_filter"):
+                kwargs["filter_expressions"] = [node["scan_filter"]]
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)

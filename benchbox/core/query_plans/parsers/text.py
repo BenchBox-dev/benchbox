@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import re
 
+NULLS_EQUAL = "NullsEqual: true"
+
 _OPENING = "([{"
 _CLOSING = ")]}"
 _SORT_DIRECTION_RE = re.compile(r"\s+(ASC|DESC)((?:\s+[\w'\"]+)*)$", re.IGNORECASE)
+_SCAN_PREDICATE_RE = re.compile(r"(?<!\w)predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)")
+_DYNAMIC_FILTER_RE = re.compile(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?")
 
 
 def split_top_level(text: str, separator: str = ",", quotes: str = "'\"`") -> list[str]:
@@ -58,6 +62,11 @@ def bracket_content(text: str, start: int = 0) -> str | None:
             if depth == 0:
                 return text[begin + 1 : index]
     return None
+
+
+def scan_predicate(details: str) -> str | None:
+    predicate = _SCAN_PREDICATE_RE.search(details)
+    return _DYNAMIC_FILTER_RE.sub("", predicate.group(1)).strip() or None if predicate else None
 
 
 def sort_key(text: str) -> dict[str, str]:
