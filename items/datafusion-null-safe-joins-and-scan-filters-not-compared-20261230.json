@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "An ordinary join and a null-safe join compare as different (test from real DataFusion output; fails before the fix).",
+    "Changing only a filter that is printed on the scan is reported as different (test; fails before the fix).",
+    "A filter printed on both the scan and a filter step is not counted twice, and repeated plans stay identical.",
+    "LakeSail, which prints the same scan format, is checked and fixed or recorded as not affected."
+  ],
+  "context": "Source: comparison with the Delphi project, 2026-12-29, defect 7 and one of its three suspicions, both since reproduced live.",
+  "description": "## Problem\nTwo details that DataFusion prints are not compared, so different plans are reported as identical.\n\n## Evidence (live DataFusion 55.0.0 on Parquet, develop e54227e2d4)\n- Null handling: a = b and a IS NOT DISTINCT FROM b compare as identical. DataFusion prints NullsEqual: true on the join. INTERSECT also uses it, so this affects default settings.\n- Scan filter: with pushdown_filters on, id > 10 and id > 20 compare as identical, because the filter is printed only on the scan. BenchBox does not turn this setting on by default.\n\n## Limits\n- Fixing this changes plan fingerprints. If v0.6.1 is already tagged, raise FINGERPRINT_VERSION so saved plans are reported as not comparable instead of changed.\n- Same parser file as plan-scan-projections-not-compared-20261229. Do both in one change if possible, so fingerprints change once.",
+  "links": [
+    "benchbox/core/query_plans/parsers/datafusion.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:04:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "50ecf42cdfd54c24ae9575c335ca7929",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}
