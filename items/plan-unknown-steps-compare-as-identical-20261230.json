@@ -15,6 +15,16 @@
       "recorded_at": "2026-12-30T01:06:00Z",
       "session": "b07be01c6ff845668ffcabe7bd1a5173",
       "text": "Should this fix also go into v0.6.1, before the tag and before new DuckDB plans are published? After the tag it needs a new fingerprint version."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T01:33:04Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
+      "text": "Fix in one pull request together with the other two remaining query-plan gaps, before v0.6.1 is tagged. 0.6.1 waits for it, so the fingerprint version stays at 3."
     }
   ],
   "description": "## Problem\nA step the parser does not recognise is stored as Other and its name is not compared. Two plans with different steps can then be reported as identical and comparable.\n\n## Evidence (develop e54227e2d4)\n- Spark: replacing Exchange hashpartitioning with BroadcastExchange compares as identical (sample text).\n- DataFusion, DuckDB, PostgreSQL and Redshift: two different unknown step names compare as identical (sample text).\n- Recorded plans from Trino, Doris, SingleStore, Spark, CedarDB, QuestDB and Synapse contain steps stored as Other, including exchange types. A live DataFusion 55.0.0 UNNEST plan does too.\n\n## Limits\n- Fixing this changes plan fingerprints. If v0.6.1 is already tagged, raise FINGERPRINT_VERSION so saved plans are reported as not comparable instead of changed.\n- Decide per step whether a name is a real plan difference or noise that varies between runs, such as a partition-count exchange. Record the choice.\n- DuckDB sample rates were fixed in #5571; keep that behaviour.",
@@ -38,6 +48,14 @@
       "op": "decide",
       "op_id": "1d7bbc5062704313a05989a20dedf1e2",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T01:33:04Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c55a4f5a62e10452ce2e23fed1d64fdd",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
