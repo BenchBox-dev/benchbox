@@ -2187,6 +2187,23 @@ class TestCacheControlGate:
         assert message.startswith(f"1 measured {platform_name} queries have no cache information")
         assert bool(errors) is (platform_name == "Redshift")
 
+    @pytest.mark.parametrize("other", [False, None])
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    def test_query_with_a_cache_hit_on_any_request_is_refused(self, platform_name, other):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        data["queries"][5]["platform_timing"] = build_platform_timing(
+            "redshift.sys_query_history",
+            [
+                StatementTiming("900", platform_ms=2.0, cache_hit=other),
+                StatementTiming("901", platform_ms=2.0, cache_hit=True),
+            ],
+            client_ms=100.0,
+        )
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors
+        assert message.startswith("1 measured queries were served from the result cache (Q6)")
+        assert warnings == []
+
     @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
     def test_one_iteration_or_stream_without_cache_information_is_reported(self, platform_name):
         data = self._bundle_with_cache_hits(platform_name, False)

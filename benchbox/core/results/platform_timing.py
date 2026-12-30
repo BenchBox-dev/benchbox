@@ -228,9 +228,10 @@ def build_platform_timing(
         if total is not None:
             timing[name] = total
     cache_hits = [statement.cache_hit for statement in statements]
-    known = [hit for hit in cache_hits if hit is not None]
-    if known and (len(known) == len(cache_hits) or all(known)):
-        timing["cache_hit"] = all(known)
+    if True in cache_hits:
+        timing["cache_hit"] = True
+    elif None not in cache_hits:
+        timing["cache_hit"] = False
     platform_ms = timing["platform_ms"]
     if client_ms is not None and platform_ms > client_ms + CLOCK_SKEW_TOLERANCE_MS:
         timing["status"] = "suspect"

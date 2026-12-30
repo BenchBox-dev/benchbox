@@ -15,7 +15,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "A query that ran several statements is no longer recorded as not cached when the platform did not report cache use for all of them; the cache value is now left out."
+      "text": "A query that ran several statements is now recorded as served from the result cache when any of them was, so strict validation refuses it. It is recorded as not cached only when the platform reports that for all of them."
     }
   ]
 }
