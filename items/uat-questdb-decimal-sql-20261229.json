@@ -7,9 +7,11 @@
     "Require fresh scheduled evidence for all nine workloads, with positive execution, no new failures or cleanup warnings and four explicit unsupported outcomes. Do not conclude from a deferred or empty run."
   ],
   "acceptance_met": [
-    "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners."
+    "Map all failed operation IDs for TPC-H, TPC-DS, H2ODB, Read/Write Primitives, CoffeeShop, Havoc, Skew and Data Vault to distinct root causes and owners.",
+    "On QuestDB only report array_slice, array_min_max, list_transform and list_reduce as unsupported, not passes. Match the DECIMAL(15,2) ARRAY_AGG error on 10.4.0. Assert the complete inventory and unaffected controls. Revisit on engine support.",
+    "Verify exact decimal predicates, ratios and wide averages, statistical overloads and percentiles, NULL and NOT IN, ARG_MAX and correlated projections with fork and adapter tests and real QuestDB. Merge reviewed PRs. Do not pin until a maintainer release."
   ],
-  "context": "Condensed history; earlier wording is in the todo-state branch history of this item.\n\nEvidence of the fault: Trunk UAT run 52420010292 at 5a37ef1a2397, nine failed QuestDB workloads.\n\nFixed and merged:\n- benchbox-sqlglot#306 (9b9df6485adf), released as 30.41.0.13: named rewrites for decimal division, averages, IN lists, statistical functions and assignments. BenchBox adopted it in #5584 (9a463c820c).\n- #5574 (0b6c1d86335c): ARG_MAX by a decimal key, percentiles and one correlated query. array_slice, array_min_max, list_transform and list_reduce are reported as unsupported.\n- #5588 (55cafc399ca9): BenchBox calls the fork rewrites. It also fixes DOUBLE ratios compared with decimal literals (TPC-DS 11, 47, 53, 57, 63, 89), HAVING against a one-row CTE (TPC-DS 14), correlated decimal ratios and DOUBLE PRECISION operands.\n\nReal QuestDB 10.4.0, hosted run 52652515253 at scale 0.01 on 3060879543: all nine workloads passed. TPC-DS ran 103 queries, TPC-H 22, TPC-Havoc 220 and Read Primitives 196. The four array queries were not counted as passes. The later review fixes left the SQL of all 558 TPC-H, TPC-DS, TPC-Havoc and Read Primitives statements unchanged.\n\nStill needed:\n- An acceptance run on a commit that includes #5588, with all nine workloads passing and the four array queries unsupported. The next scheduled Trunk UAT is Thursday 31 December, 17:00 UTC. The release coordinator will ask the owner whether the release acceptance run can count instead.\n- The shared update restore for four operations, being written on fix/update-restores-original-rows. #5506 merged as cb22688e60 and changed two of the four cleanups.\n- The unused QuestDB list_transform text in the Read Primitives catalog casts prices to DOUBLE. The query is reported as unsupported, so it never runs; remove the text.\n\nLimits: no blanket DOUBLE casts, no SQL text substitution, no further skips.\n\nOwner: worker nightly-01a1da40-445a-7411-97b7-827334956871. Do not reassign.",
+  "context": "Condensed history; earlier wording is in the todo-state branch history of this item.\n\nEvidence of the fault: Trunk UAT run 52420010292 at 5a37ef1a2397, nine failed QuestDB workloads.\n\nFixed and merged:\n- benchbox-sqlglot#306 (9b9df6485adf), released as 30.41.0.13, adopted in #5584 (9a463c820c): named decimal rewrites.\n- #5574 (0b6c1d86335c): ARG_MAX, percentiles, one correlated query, the four approved exclusions.\n- #5588 (55cafc399ca9): BenchBox calls the fork rewrites; more decimal ratio and HAVING fixes.\n\nProof: the owner agreed that the manually started release acceptance run counts. Run 52790302325 on db3cb3c571, artifact 18259129546: all nine workloads passed first time with no failed queries, as did all 17 QuestDB cells. QuestDB's server log shows 196 of 213 Read Primitives queries finished; the other 17 are declared exclusions, 13 from 0.6.0 plus the four approved. TPC-H 22 of 22, TPC-Havoc 220 of 220. Apart from stale-plan notices, the only server errors were table-existence probes.\n\nStill needed:\n- Criterion 4: the uploaded logs do not show whether Write Primitives cleanup gave warnings.\n- Criterion 2: the shared update restore, finished on fix/update-restores-original-rows; publish after the 0.6.1 release commit.\n- Remove the unused QuestDB list_transform text, which casts prices to DOUBLE and never runs.\n\nLimits: no blanket DOUBLE casts, no SQL text substitution, no further skips.\n\nOwner: worker nightly-01a1da40-445a-7411-97b7-827334956871. Do not reassign.\n",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -367,6 +369,14 @@
       "op": "decide",
       "op_id": "35d2099639f65bd2b6ec6914de1ace5f",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T17:04:27Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a0dbb6c5d717440aa4a7e1c440d7727e",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
