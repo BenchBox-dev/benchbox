@@ -3,6 +3,10 @@
     "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
     "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
   ],
+  "acceptance_met": [
+    "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
+    "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
+  ],
   "description": "Response owner: joeharris76. Respond on #5602 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/issues/5602"
@@ -15,6 +19,14 @@
       "op": "create",
       "op_id": "ba35c0cab1544d848eb1bb30d35da168",
       "session_id": "6418f610d526488cb5924de3eda7602e"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T17:08:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "767efc78aba445bb96403d1f65c70351",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }
