@@ -4,8 +4,11 @@
     "Command-line platform options reach the adapter in a guided run.",
     "The run summary matches the options used."
   ],
-  "context": "2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
+  "context": "2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\n2026-12-30: PR 5620 is open at 76b028c50e. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item.",
   "description": "## Problem\nIn a guided run, answers to platform-option questions do not reach the adapter. On Redshift, answering external_table_action=create asks for storage, but the run still attaches to existing tables. By reading, --platform-option values given on the command line look lost in the same way when the guide chooses the database. It probably affects other platforms. Found on 2026-12-26; it is older than the current work.\n\n## Change\nMerge guided answers and command-line platform options into the database configuration the run uses, in one place.\n\n## Decision gates\n- Reproduce first through the guided flow with a recording adapter, on Redshift and one other platform.\n- An explicit command-line value wins over a guided answer or a saved credential.\n- If some options were meant to be left out, list them and record why.\n\n## Verification rubric\nPass: tests that fail on develop show that a guided answer and a command-line option both reach the adapter on at least two platforms, and the summary shown to the user matches what runs.\nFail: an option is shown or asked for but not used.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution; no live cloud call; never loosen a check; never print credentials; arm only after CI and hosted review pass and the 0.6.1 merge pause has ended.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5620"
+  ],
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -30,6 +33,14 @@
       "generation": "7ca3c3851c2d49efbe156d6c6efe9d73",
       "op": "take",
       "op_id": "6e8f5c14724f440ab17737fdd98e3484",
+      "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2026-12-30T16:24:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3fd3ea572687480fb72035217cbb4c56",
       "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
     }
   ]
