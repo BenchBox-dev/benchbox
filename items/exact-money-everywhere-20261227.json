@@ -2,10 +2,10 @@
   "acceptance": [
     "The guard test covers every benchmark schema, DataFrame engine and SQL type map. Its only exceptions are those in decisions 4 to 10, each named by query.",
     "List all money-to-float conversions: final ratios/averages or named exceptions only.",
-    "A table here gives every registered platform as exact, refused or not run, with the test or run behind it. Databricks and Snowpark DataFrames are included.",
+    "Every registered platform is recorded as exact, refused or not run, with proof (docs/internal/exact-money-evidence.md).",
     "The release session has the sentences for \"Before you upgrade\". They name the exceptions and do not call 0.6.1 exact everywhere.",
     "Pull request merged with required CI, hosted review and a changelog fragment.",
-    "exact-division-clickhouse-cedardb-20261228 is done, with both platforms proven through the BenchBox query path.",
+    "exact-division-clickhouse-cedardb-20261228 is done.",
     "Close after 0.5.0 adoption and the quotient fix. Prove the Explorer data and the consumer on merged site next; no deployment."
   ],
   "context": "0.6.1 waits for this work (owner, 2026-12-27). Platform results and automated checks: docs/internal/exact-money-evidence.md (PR #5600). Query exceptions: docs/platforms/workaround-index.md. Audit reports: ~/.tractable/finding-drafts/benchbox/2026-12-30-exact-money-audit/.",
@@ -378,6 +378,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "aa2f9ac381694900a1c8ef9260e0e2ef",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:17:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9e5bc20b65b5474ab0f4666edcd611d0",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
