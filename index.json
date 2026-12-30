@@ -48363,9 +48363,9 @@
     },
     "local-spark-second-run-refused-20261230": {
       "claim": {
-        "expires_at": "2026-12-31T01:28:59Z",
-        "generation": "c52120dd5eb04f22ae646a74780685ad",
-        "renewals": 0,
+        "expires_at": "2026-12-31T05:42:47Z",
+        "generation": "5c06818a76894c3ea261976b7fd19de5",
+        "renewals": 1,
         "worker": "load-safety-20261229"
       },
       "needs": [],
