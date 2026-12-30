@@ -9,8 +9,11 @@
     "Explorer data proven; fix/datafusion-old-money-label merged. Compare: site item compare-money-types-before-061-promotion-20261230."
   ],
   "acceptance_met": [
+    "Guard test names every exception (#5600).",
     "Conversions listed.",
     "Platforms proven exact, refused or not run.",
+    "Upgrade text names the exceptions.",
+    "PR merged with CI, review, changelog.",
     "exact-division item done."
   ],
   "context": "Evidence: docs/internal/exact-money-evidence.md",
@@ -482,6 +485,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "b1bf90d4e3834c8cb962b08a57052ea0",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T07:39:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "868c1926d811436788d9d96befee9e0b",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
