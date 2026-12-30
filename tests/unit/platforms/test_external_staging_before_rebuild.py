@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -65,24 +65,26 @@ class _Benchmark:
         return {name: {"columns": [{"name": "key", "type": "BIGINT"}]} for name in self.tables}
 
 
-@pytest.fixture
-def connect():
-    with patch("benchbox.platforms.snowflake.snowflake") as module:
-        yield module.connector.connect
+class _SessionReached(Exception):
+    pass
 
 
-def _adapter() -> SnowflakeAdapter:
-    return SnowflakeAdapter(
-        account="acct",
-        username="user",
-        password="pw",
-        compute_resource="WH",
-        database="DB",
-        schema="PUBLIC",
-        staging_root=ROOT,
-        table_mode="external",
-        force_recreate=True,
-    )
+def _adapter(server: _Snowflake) -> SnowflakeAdapter:
+    with patch("benchbox.platforms.snowflake.check_platform_dependencies", return_value=(True, [])):
+        adapter = SnowflakeAdapter(
+            account="acct",
+            username="user",
+            password="pw",
+            compute_resource="WH",
+            database="DB",
+            schema="PUBLIC",
+            staging_root=ROOT,
+            table_mode="external",
+            force_recreate=True,
+        )
+    adapter._create_admin_connection = lambda **_: server
+    adapter._connect_params = Mock(side_effect=_SessionReached)
+    return adapter
 
 
 @pytest.mark.parametrize(
@@ -95,13 +97,12 @@ def _adapter() -> SnowflakeAdapter:
     ids=["missing-folder", "missing-table", "unreadable"],
 )
 def test_forced_external_rebuild_keeps_the_tables_when_staging_is_unusable(
-    tmp_path: Path, connect: Any, staged: list[str] | Exception, folder: str, table: str
+    tmp_path: Path, staged: list[str] | Exception, folder: str, table: str
 ) -> None:
     server = _Snowflake(staged)
-    connect.return_value = server
 
     with pytest.raises(Exception) as failure:
-        _adapter().run_enhanced_benchmark(_Benchmark(tmp_path))
+        _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path))
 
     assert folder in str(failure.value)
     assert f"table {table}" in str(failure.value)
@@ -114,25 +115,23 @@ def test_forced_external_rebuild_keeps_the_tables_when_staging_is_unusable(
     ids=["nothing-staged", "unreadable"],
 )
 def test_an_empty_table_needs_no_files_but_the_next_table_with_rows_does(
-    tmp_path: Path, connect: Any, staged: list[str] | Exception, folder: str
+    tmp_path: Path, staged: list[str] | Exception, folder: str
 ) -> None:
     server = _Snowflake(staged)
-    connect.return_value = server
 
     with pytest.raises(Exception) as failure:
-        _adapter().run_enhanced_benchmark(_Benchmark(tmp_path, orders_rows=0))
+        _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path, orders_rows=0))
 
     assert folder in str(failure.value)
     assert "table lineitem" in str(failure.value)
     assert server.drops() == []
 
 
-def test_an_unreadable_folder_refuses_even_when_every_table_is_empty(tmp_path: Path, connect: Any) -> None:
+def test_an_unreadable_folder_refuses_even_when_every_table_is_empty(tmp_path: Path) -> None:
     server = _Snowflake(PermissionError("access denied"))
-    connect.return_value = server
 
     with pytest.raises(Exception, match="cannot read the staging folder"):
-        _adapter().run_enhanced_benchmark(_Benchmark(tmp_path, 0, 0))
+        _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path, 0, 0))
 
     assert server.drops() == []
 
@@ -147,14 +146,12 @@ def test_an_unreadable_folder_refuses_even_when_every_table_is_empty(tmp_path: P
     ids=["complete", "empty-table-has-no-files", "every-table-empty-and-nothing-staged"],
 )
 def test_forced_external_rebuild_with_usable_staging_lists_once_then_drops(
-    tmp_path: Path, connect: Any, staged: list[str], orders_rows: int, lineitem_rows: int
+    tmp_path: Path, staged: list[str], orders_rows: int, lineitem_rows: int
 ) -> None:
     server = _Snowflake(staged)
-    connect.return_value = server
-    adapter = _adapter()
-    adapter.benchmark = adapter.benchmark_instance = _Benchmark(tmp_path, orders_rows, lineitem_rows)
 
-    adapter.create_connection()
+    with pytest.raises(_SessionReached):
+        _adapter(server).run_enhanced_benchmark(_Benchmark(tmp_path, orders_rows, lineitem_rows))
 
     listings = [statement for statement in server.statements if statement.startswith("LIST ")]
     assert len(listings) == 1
