@@ -416,6 +416,11 @@ jobs:
           python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
             --changelog "$PWD/CHANGELOG.md" \
             --require-empty-unreleased
+      - name: Check the default read model against the live site
+        env:
+          EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
+        run: python scripts/check_read_model_default.py --base-ref "$EVENT_BASE_SHA"
+
 
       - name: Flag changed paths read by later jobs
         id: path-flags

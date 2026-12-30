@@ -128,6 +128,11 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
 }
 
 MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
+    ("ci.yml", "ci-paths", "Check the default read model against the live site"): (
+        "Compares the default with the pull request's tested base commit and reads benchbox-site main only when it "
+        "changed; run it locally with "
+        "uv run -- python scripts/check_read_model_default.py --base-ref origin/develop."
+    ),
     ("ci.yml", "snowflake-connector5", "Run Snowflake unit tests on snowflake-connector-python 5.x"): (
         "The Snowflake unit tests that make test-fast and pr-preflight already run, repeated against "
         "snowflake-connector-python 5.x while the lock stays on 4.x; run the step's command locally to reproduce."
