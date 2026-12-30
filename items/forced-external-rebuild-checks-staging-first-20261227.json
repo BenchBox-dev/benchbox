@@ -4,7 +4,7 @@
     "The error names the folder and the first missing table.",
     "Runs that reuse a database, and runs with a complete staging folder, behave as before."
   ],
-  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.",
+  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
   "description": "In external mode a forced rebuild on Snowflake, Trino or Presto can drop the old database before BenchBox finds that the staging folder is missing files or cannot be read. The run then stops with the old database gone. Other adapters check their listed source files first (fix/native-missing-sources); these three read a staging folder and not the listed files, so that check does not cover them. Found by reading the code on 2026-12-27; not run.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "b3ed57aac8fd40d7b05c1361691d45d4",
       "session_id": "223c1cf0c9c042699e98e232b3076584"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:38:05Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6dd52aadf722493bbf40e7ea79f12942",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
 }
