@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A result exported again with a different BenchBox version still names the version that ran the benchmark; the exporting version is stored separately.",
+    "Export, publish and submit are each tested with a run version that differs from the installed version.",
+    "Readers of export.benchbox_version, including money classification and the explorer pipeline, use the run version. Published bundles read as before.",
+    "The advice in the site's vendor checklist to export with the version that ran the benchmark is removed or updated."
+  ],
+  "context": "Approved by the owner on 2026-12-30 as work for after 0.6.1.",
+  "description": "ResultExporter writes export.benchbox_version from the installed package on every export (benchbox/core/results/exporter.py). A result run with one version and exported or anonymized for publishing with another then names the wrong version, while execution.benchbox_build keeps the original value. This weakens the released-version rule for BigQuery, Snowflake and Databricks. Changing only the version on 93 published DataFusion results moved 87 to unverified money arithmetic and made none wrongly exact, so it fails safely. Start after BenchBox 0.6.1 is released.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/pull/583"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-30T14:17:00Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "282483c0325f7a1a0001dc3cd15f8c0e",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    }
+  ]
+}

@@ -43844,6 +43844,13 @@
       "status": "done",
       "title": "Root-cause the WebKit benchmark-index data-binding failure on /results/tpch/"
     },
+    "export-keeps-run-version-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Keep the BenchBox version that ran the benchmark when a result is exported again"
+    },
     "export-text-plan-result-fails-loader-query-plan-raw-20261108": {
       "claim": null,
       "needs": [],
