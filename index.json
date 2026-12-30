@@ -37484,6 +37484,13 @@
       "status": "done",
       "title": "DataFusion DataFrame Adapter Implementation"
     },
+    "datafusion-external-text-has-no-column-names-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make DataFusion external mode work with generated text files"
+    },
     "datafusion-grouped-filtered-n-unique-two-stage-20261117": {
       "claim": null,
       "needs": [],
