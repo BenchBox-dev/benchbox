@@ -25,6 +25,15 @@
       "session": "ae13e34a5a264bbf8c8ec93f83ac06ef",
       "source": "Owner choice dialog, 2026-12-26, external-table session",
       "text": "External results get their own ranking in Explorer, separate from native results."
+    },
+    {
+      "actor": "external-tables-explorer",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T14:20:35Z",
+      "session": "54f213cbb6964876b9743e1abc6ab868",
+      "source": "Joe Harris, owner choice dialog, 2026-12-30, external-table session (live-site approval form)",
+      "text": "\"Yes, if a recheck on current data still shows no visible change, and its checks and review pass.\" Merge benchbox-site PR 581 after PR 580. If anything visible changes, ask again."
     }
   ],
   "description": "## Problem\nExplorer ranks an external run beside native runs with no label, and pools both in medians. Confirmed on 2026-12-26 with two synthetic DuckDB bundles in a local build. No published result is affected yet.\n\n## Change\nCore: put table mode in the read model, and give external runs their own cohort and medians. Site: show the external ranking and label external runs on list, compare and detail pages. One PR per repository, core first.\n\n## Decision gates\n- Decided by the owner: a separate external ranking.\n- Hide the external ranking while no external result is eligible.\n- Follow the site's rules for a read-model change; if old bundles cannot be read by the new site, stop and ask.\n- Do not publish any external result.\n\n## Verification rubric\nPass: in a local build with native, Parquet external and Iceberg external synthetic bundles, screenshots show separate rankings and labels; existing published rankings and medians are identical before and after.\nFail: a native ranking changes, an external run appears in one, or a missing figure is shown as zero.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
@@ -228,6 +237,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "402954ae78dd412cbe9020896dd5579a",
+      "session_id": "54f213cbb6964876b9743e1abc6ab868"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-30T14:20:35Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f13c9a16f227473091d034440ce91afd",
       "session_id": "54f213cbb6964876b9743e1abc6ab868"
     }
   ]
