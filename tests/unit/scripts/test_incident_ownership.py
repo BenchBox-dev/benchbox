@@ -63,6 +63,52 @@ def test_only_actions_incidents_are_imported():
     assert ownership.category(dict(issue, labels=[*issue["labels"], {"name": "soundness-review-gap"}])) == "review"
 
 
+def test_the_website_app_reports_incidents_but_cannot_prove_recovery():
+    site_app = {"type": "Bot", "id": 340334455, "login": "benchbox-site-bridge[bot]"}
+    undeployed = dict(
+        incident(),
+        user=site_app,
+        labels=[{"name": "site-bundle-undeployed"}],
+        title="Site could not deploy a core bundle",
+    )
+    assert ownership.category(undeployed) == "automation"
+    assert ownership.category(dict(undeployed, labels=[])) == "triage"
+    assert ownership.category(dict(incident(), user=site_app)) == "triage"
+    assert ownership.category(dict(undeployed, user=dict(site_app, id=12))) is None
+    assert ownership.category(dict(undeployed, user=dict(site_app, type="User"))) is None
+    assert not ownership.actions(site_app)
+
+
+def test_reconcile_gives_website_incidents_an_owner_and_a_task(monkeypatch):
+    issue = dict(
+        incident(),
+        number=9,
+        user={"type": "Bot", "id": 340334455, "login": "benchbox-site-bridge[bot]"},
+        labels=[{"name": "site-bundle-undeployed"}],
+        assignees=[],
+        title="Site could not deploy a core bundle",
+    )
+    assigned = []
+
+    def github(path, *, pages=False, assign=None):
+        if assign:
+            assigned.append((path, assign))
+            issue["assignees"] = [{"login": assign}]
+            return issue
+        if pages:
+            return [issue] if "creator=benchbox-site-bridge%5Bbot%5D&" in path else []
+        return issue
+
+    monkeypatch.setattr(ownership, "github", github)
+    monkeypatch.setattr(ownership, "timeline", lambda number: [])
+    store = Store()
+
+    asyncio.run(ownership.reconcile(store, apply=True))
+
+    assert assigned == [("issues/9/assignees", ownership.OWNER)]
+    assert store.tasks["github-incident-9"]["status"] == "open"
+
+
 def test_first_response_window_ignores_bots_and_resets_on_reopen():
     issue = incident()
     deadline = datetime.fromisoformat(OPENED) + timedelta(hours=24)

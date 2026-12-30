@@ -11,9 +11,6 @@ _NO_TABLESAMPLE = (
 )
 
 FIREBOLT_READ_PRIMITIVES_SKIPS: dict[str, str] = {
-    "decimal_arithmetic": (
-        "Firebolt's PostgreSQL translation dialect does not provide the exact DECIMAL(38,23) quotient."
-    ),
     "sampling_system": _NO_TABLESAMPLE,
     "sampling_bernoulli": _NO_TABLESAMPLE,
     "sampling_system_random": _NO_TABLESAMPLE,

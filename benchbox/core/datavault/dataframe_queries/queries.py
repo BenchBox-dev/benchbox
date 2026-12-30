@@ -1109,7 +1109,7 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     df = parts.merge(lps, on="hk_part")
     df = df[~df["hk_supplier"].isin(bad)]
 
-    result = df.groupby(["p_brand", "p_type", "p_size"]).agg(supplier_cnt=("hk_supplier", "nunique")).reset_index()
+    result = df.groupby(["p_brand", "p_type", "p_size"], as_index=False).agg(supplier_cnt=("hk_supplier", "nunique"))
     return result.sort_values(["supplier_cnt", "p_brand", "p_type", "p_size"], ascending=[False, True, True, True])
 
 
@@ -1170,7 +1170,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     if len(df) == 0:
         return pd.DataFrame({"avg_yearly": [None]})
-    return pd.DataFrame({"avg_yearly": [ratio(df["l_extendedprice"].sum(), 7.0)]})
+    return pd.DataFrame({"avg_yearly": [ratio(materialize(df["l_extendedprice"].sum()), 7.0)]})
 
 
 def q18_expression_impl(ctx: DataFrameContext) -> Any:
