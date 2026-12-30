@@ -9,6 +9,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
@@ -16,6 +18,7 @@ from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTab
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
+from benchbox.utils.format_converters.base import ArrowTypeMapper
 from tests.unit.platforms._object_store import ObjectStore
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -31,6 +34,7 @@ COLUMNS = [
     ("ratio", "REAL"),
 ]
 HIVE_TYPES = ["bigint", "string", "string", "decimal(15,2)", "float"]
+DESCRIBED_TYPES = ["bigint", "string", "string", "decimal(15,2)", "float"]
 ENGINE_TYPES = ["bigint", "char(1)", "varchar(25)", "decimal(15,2)", "real"]
 SYNAPSE_TYPES = [
     ("bigint", 8, 19, 0),
@@ -272,12 +276,13 @@ class ClickHouse(Platform):
         self.adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://stage/bench/")
         self.adapter.table_mode = "external"
         self.count_error: Exception | None = None
+        self.real_tables: set[str] = set()
 
     def execute(self, sql):
         if "as_select" in sql:
             return list(self.tables.items())
         if "system.tables" in sql:
-            return [(name, "View") for name in self.tables]
+            return [(name, "View") for name in self.tables] + [(name, "MergeTree") for name in self.real_tables]
         if "COUNT(*)" in sql and self.count_error:
             raise self.count_error
         if created := re.fullmatch(r"CREATE (OR REPLACE )?VIEW (\w+) AS (.*)", sql):
@@ -615,6 +620,8 @@ class Databricks(Platform):
         self.created_volumes: list[str] = []
         self.views: set[str] = set()
         self.statements: list[str] = []
+        self.described = list(zip([name for name, _ in COLUMNS], DESCRIBED_TYPES, strict=True))
+        self.files_in_folder: list[tuple] = []
 
     def execute(self, sql):
         self.statements.append(sql)
@@ -624,13 +631,13 @@ class Databricks(Platform):
         elif sql.startswith("DESCRIBE"):
             location = self.tables[sql.split(".")[-1].lower()]
             self.rows = [
-                *zip([name for name, _ in COLUMNS], ENGINE_TYPES, strict=True),
+                *self.described,
                 ("# Detailed Table Information", ""),
                 ("Provider", "parquet"),
                 ("Location", location),
             ]
         elif "_metadata.file_path" in sql:
-            self.rows = []
+            self.rows = self.files_in_folder
         elif created := re.search(r"CREATE TABLE (\w+) USING PARQUET LOCATION '([^']+)'", sql):
             self.writes.append(sql)
             assert created[1].lower() not in self.tables
@@ -644,7 +651,7 @@ class Databricks(Platform):
         for table in tables:
             path = self.tmp_path / "local" / table / f"{table}.parquet"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"{version} {table}", encoding="utf-8")
+            _write_parquet(path, f"{version} {table}")
             paths[table] = [path]
         return paths
 
@@ -1002,7 +1009,9 @@ def _supplied_file(uri: str = "s3://data/orders.parquet") -> SimpleNamespace:
 def test_snowflake_replaces_only_marked_tables_when_the_staging_root_changes(tmp_path, remark, replaced) -> None:
     platform = Snowflake(ObjectStore(), tmp_path)
     assert platform.load("first")
-    assert re.fullmatch(r"BenchBox external table benchmark=tpch definition=[0-9a-f]{16}", platform.comments["ORDERS"])
+    assert re.fullmatch(
+        r"BenchBox external table benchmark=tpch definition=[0-9a-f]{16}", str(platform.comments["ORDERS"])
+    )
     platform.statements.clear()
     assert platform.load("first") == []
     assert "ALTER EXTERNAL TABLE ORDERS REFRESH" in platform.statements
@@ -1195,22 +1204,257 @@ def test_clickhouse_says_to_drop_a_kept_view_it_cannot_read_without_showing_keys
     assert "NEWSECRET" not in "".join(traceback.format_exception(refused.value))
 
 
-@pytest.mark.parametrize("keys_after", ["NEWKEY", None], ids=["rotated", "removed"])
-def test_clickhouse_reissues_its_own_view_when_credentials_change(tmp_path, monkeypatch, keys_after) -> None:
+def _clickhouse_loaded_with_old_keys(tmp_path, monkeypatch) -> ClickHouse:
     platform = ClickHouse(ObjectStore(), tmp_path)
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "OLDKEY")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "OLDSECRET")
     platform.load("first")
-    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
-        if keys_after:
-            monkeypatch.setenv(name, keys_after)
-        else:
-            monkeypatch.delenv(name)
+    return platform
+
+
+def test_clickhouse_reissues_its_own_view_when_credentials_change(tmp_path, monkeypatch) -> None:
+    platform = _clickhouse_loaded_with_old_keys(tmp_path, monkeypatch)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "NEWKEY")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "NEWKEY")
 
     [write] = platform.load("first")
 
     assert write.startswith("CREATE OR REPLACE VIEW orders")
     assert "OLDKEY" not in platform.tables["orders"]
+
+
+def test_clickhouse_keeps_a_credentialed_view_when_the_run_has_no_credentials(tmp_path, monkeypatch) -> None:
+    platform = _clickhouse_loaded_with_old_keys(tmp_path, monkeypatch)
+    view = platform.tables["orders"]
+    monkeypatch.delenv("AWS_ACCESS_KEY_ID")
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY")
+
+    assert platform.load("first") == []
+    assert platform.tables["orders"] == view
+
+
+def test_clickhouse_refuses_a_real_table_with_a_requested_name(tmp_path) -> None:
+    platform = ClickHouse(ObjectStore(), tmp_path)
+    platform.real_tables.add("orders")
+
+    with pytest.raises(RuntimeError, match="will not replace the existing table.*orders"):
+        platform.run(_supplied_file())
+
+    assert platform.writes == []
+
+
+@pytest.mark.parametrize("make", [Synapse, BigQuery, Snowflake], ids=["synapse", "bigquery", "snowflake"])
+@pytest.mark.parametrize("twin_first", [False, True], ids=["twin listed last", "twin listed first"])
+def test_external_tables_whose_names_differ_only_by_case_are_refused(make, twin_first, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+    name = next(name for name in platform.tables if name.lower() == "orders")
+    twin = name.swapcase()
+    ours, foreign = platform.tables[name], platform.tables[name].replace("datasets", "elsewhere")
+    platform.tables.clear()
+    platform.tables.update({twin: foreign, name: ours} if twin_first else {name: ours, twin: foreign})
+    for extra in ("data_sources", "comments"):
+        if name in (catalog := getattr(platform, extra, {})):
+            catalog[twin] = catalog[name]
+    before = dict(platform.tables)
+
+    with pytest.raises(REFUSED) as refused:
+        platform.load("second", 10.0)
+
+    assert f"{name} (external table)" in str(refused.value)
+    assert f"{twin} (external table)" in str(refused.value)
+    assert platform.writes == []
+    assert platform.tables == before
+
+
+@pytest.mark.parametrize("make", [Synapse, BigQuery, Snowflake], ids=["synapse", "bigquery", "snowflake"])
+@pytest.mark.parametrize("view_name", ["Orders", "oRDERS"])
+def test_a_view_and_a_table_that_differ_only_by_case_both_count(make, view_name, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.views.add(view_name)
+
+    with pytest.raises(REFUSED, match=f"{view_name} \\(view\\)") as refused:
+        platform.load("second", 10.0)
+
+    assert "(external table)" in str(refused.value)
+    assert platform.writes == []
+
+
+def _failing_query(platform: Platform, fragment: str, error: Exception) -> None:
+    answer = platform.execute
+
+    def execute(sql, *params):
+        if fragment in " ".join(sql.split()):
+            raise error
+        return answer(sql, *params)
+
+    platform.execute = execute
+
+
+def _failing_glue_lookup(platform: Platform, error: Exception) -> None:
+    platform.get_table = MagicMock(side_effect=error)
+
+
+@pytest.mark.parametrize(
+    ("make", "break_lookup"),
+    [
+        (Athena, lambda platform, error: _failing_query(platform, "information_schema.tables", error)),
+        (Athena, lambda platform, error: _failing_query(platform, "SHOW CREATE TABLE", error)),
+        (Synapse, lambda platform, error: _failing_query(platform, "FROM sys.views", error)),
+        (Synapse, lambda platform, error: _failing_query(platform, "SELECT t.name, s.location", error)),
+        (Glue, _failing_glue_lookup),
+    ],
+    ids=["athena list", "athena definition", "synapse kinds", "synapse definitions", "glue"],
+)
+def test_a_failed_catalog_lookup_names_the_tables_and_changes_nothing(make, break_lookup, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first", tables=TABLES)
+    error = RuntimeError("catalog unavailable")
+    break_lookup(platform, error)
+    platform.writes = []
+
+    with pytest.raises(REFUSED, match="lineitem, orders.*no table was changed.*catalog unavailable") as refused:
+        platform.load("second", 10.0, TABLES)
+
+    assert refused.value.__cause__ is error
+    assert platform.writes == []
+
+
+@pytest.mark.parametrize("platform", ["athena", "synapse", "bigquery", "spark", "glue"], indirect=True)
+def test_a_table_over_another_tables_folder_is_refused(platform) -> None:
+    platform.load("first", tables=TABLES)
+    other = platform.tables[_key(platform, "lineitem")]
+    platform.tables[_key(platform, "orders")] = other
+    if isinstance(platform, Glue):
+        platform.definitions["orders"]["StorageDescriptor"]["Location"] = other
+        _unlist_table_marks(platform)
+
+    _assert_refused(platform, TABLES)
+
+
+def _key(platform: Platform, table: str) -> str:
+    return next(name for name in platform.tables if name.lower() == table)
+
+
+def test_databricks_does_not_drop_a_kept_table_that_reads_an_unexpected_file(tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    before = dict(platform.tables)
+    platform.files_in_folder = [("dbfs:/Volumes/main/bench/data/stray.parquet",)]
+
+    with pytest.raises(ValueError, match="also reads"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert platform.tables == before
+
+
+@pytest.mark.parametrize(("column", "reported"), [("id", "int"), ("price", "decimal(10,2)"), ("ratio", "double")])
+def test_databricks_refuses_a_table_with_another_column_type(column, reported, tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.described = [(name, reported if name == column else kind) for name, kind in platform.described]
+    before = _state(platform)
+    platform.statements.clear()
+
+    _assert_refused(platform, ("orders",))
+
+    assert _state(platform) == before
+    assert not [sql for sql in platform.statements if sql.startswith("REFRESH")]
+
+
+def test_databricks_keeps_a_partitioned_table(tmp_path) -> None:
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.described += [
+        ("region", "string"),
+        ("# Partition Information", ""),
+        ("# col_name", "data_type"),
+        ("region", "string"),
+        ("", ""),
+    ]
+
+    assert platform.load("first") == []
+
+
+SPARK_READS = [
+    (pa.int8(), "tinyint"),
+    (pa.int16(), "smallint"),
+    (pa.int32(), "int"),
+    (pa.int64(), "bigint"),
+    (pa.uint8(), "smallint"),
+    (pa.uint32(), "bigint"),
+    (pa.uint64(), "decimal(20,0)"),
+    (pa.float32(), "float"),
+    (pa.float64(), "double"),
+    (pa.bool_(), "boolean"),
+    (pa.string(), "string"),
+    (pa.large_string(), "string"),
+    (pa.dictionary(pa.int32(), pa.string()), "string"),
+    (pa.binary(), "binary"),
+    (pa.date32(), "date"),
+    (pa.timestamp("us"), "timestamp_ntz"),
+    (pa.timestamp("us", tz="UTC"), "timestamp"),
+    (pa.list_(pa.float32()), "array<float>"),
+    (pa.decimal128(38, 0), "decimal(38,0)"),
+]
+BENCHMARK_TYPES = [
+    "BIGINT",
+    "BOOLEAN",
+    "CHAR(1)",
+    "CHAR(100)",
+    "DATE",
+    "DECIMAL(5,2)",
+    "DECIMAL(6,0)",
+    "DECIMAL(6,5)",
+    "DECIMAL(8,2)",
+    "DECIMAL(10,2)",
+    "DECIMAL(15,2)",
+    "DECIMAL(15,5)",
+    "DECIMAL(18,14)",
+    "DOUBLE",
+    "FLOAT_ARRAY",
+    "INTEGER",
+    "SMALLINT",
+    "TEXT",
+    "TIME",
+    "TIMESTAMP",
+    "VARCHAR",
+    "VARCHAR(543)",
+    "VARIANT",
+]
+
+
+def _spark_reads(arrow_type: pa.DataType) -> str:
+    if pa.types.is_decimal(arrow_type):
+        return f"decimal({arrow_type.precision},{arrow_type.scale})"
+    return next(described for known, described in SPARK_READS if known == arrow_type)
+
+
+def test_databricks_keeps_its_own_table_with_every_column_type_benchmarks_write(tmp_path) -> None:
+    written = [(arrow_type, described) for arrow_type, described in SPARK_READS]
+    for declared in BENCHMARK_TYPES:
+        arrow_type = ArrowTypeMapper.map_sql_type_to_arrow(declared)
+        written.append((arrow_type, _spark_reads(arrow_type)))
+    names = [f"c{index}" for index in range(len(written))]
+    source = tmp_path / "orders.parquet"
+    pq.write_table(pa.table({name: pa.array([None], kind) for name, (kind, _) in zip(names, written)}), source)
+    platform = Databricks(ObjectStore(), tmp_path)
+    platform.described = [(name, described) for name, (_, described) in zip(names, written)]
+    platform.tables["orders"] = "dbfs:/Volumes/main/bench/data/orders.parquet"
+    existing = SimpleNamespace(
+        execute=platform.execute, fetchall=lambda: platform.rows, fetchone=lambda: platform.rows[0], close=lambda: None
+    )
+
+    actions = platform.adapter._plan_external_locations(
+        SimpleNamespace(cursor=lambda: existing),
+        _benchmark({"orders": [source]}, 1.0),
+        {"orders": platform.tables["orders"]},
+        {"orders": [source]},
+    )
+
+    assert actions == {"orders": "keep"}
 
 
 def test_snowflake_names_every_table_of_the_wrong_format_before_any_statement(tmp_path) -> None:

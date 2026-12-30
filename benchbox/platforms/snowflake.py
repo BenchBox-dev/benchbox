@@ -2096,10 +2096,8 @@ class SnowflakeAdapter(PlatformAdapter):
             rows = cursor.fetchall()
         finally:
             cursor.close()
-        kinds: dict[str, str] = {}
+        objects = []
         for name, table_type, is_iceberg, comment in rows:
-            if name.lower() not in names:
-                continue
             if table_type in ("VIEW", "MATERIALIZED VIEW"):
                 kind = VIEW
             elif table_type == "EXTERNAL TABLE" or (
@@ -2108,9 +2106,8 @@ class SnowflakeAdapter(PlatformAdapter):
                 kind = EXTERNAL_TABLE
             else:
                 kind = TABLE
-            if kinds.get(name.lower()) != TABLE:
-                kinds[name.lower()] = kind
-        return kinds
+            objects.append((name, kind))
+        return self.requested_relation_kinds(objects, names)
 
     @staticmethod
     def _schema_tables_sql(information_schema: str, schema: str) -> str:

@@ -517,7 +517,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         root = posixpath.join(f"{scheme}://{bucket}", prefix.strip("/"), "datasets")
         sources = self._select_external_sources(benchmark, data_files)
         self.record_external_formats({table: source[0] for table, source in sources.items()})
-        existing, credentialed = self._existing_file_views(connection, set(sources))
+        existing = self._existing_file_views(connection, set(sources))
 
         key_variable, secret_variable = (
             ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY") if use_s3 else ("GCS_HMAC_ACCESS_KEY", "GCS_HMAC_SECRET")
@@ -588,7 +588,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             for table in sources
             if actions[table] == KEEP
             and not (
-                (key or secret or table in credentialed)
+                (key or secret)
                 and (manifests.read(table, existing[table].location) or {}).get("benchmark")
                 == dataset_identity(benchmark)[0]
             )
@@ -630,14 +630,13 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         rows = connection.execute(f"SELECT COUNT(*) FROM {table}")
         return rows[0][0] if rows and rows[0] else 0
 
-    def _existing_file_views(self, connection: Any, names: set[str]) -> tuple[dict[str, ExternalDefinition], set[str]]:
+    def _existing_file_views(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         kinds = self.relation_kinds(connection, names)
         self.refuse_real_tables(name for name, kind in kinds.items() if kind == TABLE)
         views = {name for name, kind in kinds.items() if kind == VIEW}
         found: dict[str, ExternalDefinition] = {}
-        credentialed: set[str] = set()
         if not views:
-            return found, credentialed
+            return found
         rows = connection.execute(
             "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
         )
@@ -656,9 +655,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             )
             file_format = ("iceberg" if function == "iceberg" else "parquet") if written else ""
             found[name] = ExternalDefinition(url, file_format)
-            if written and any(item != "''" for item in credentials):
-                credentialed.add(name)
-        return found, credentialed
+        return found
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")

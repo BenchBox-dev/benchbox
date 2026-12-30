@@ -493,7 +493,7 @@ def _clickhouse_setup(requested, tmp_path):
     connection.execute.return_value = [(1,)]
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://bucket/bench/")
     adapter.table_mode, adapter.requested_table_format = "external", requested
-    adapter._existing_file_views = MagicMock(return_value=({}, set()))
+    adapter._existing_file_views = MagicMock(return_value={})
     benchmark = SimpleNamespace(tables={"orders": ["gs://bucket/data/orders.parquet"]})
     with patch.dict("sys.modules", {"google.cloud": MagicMock(), "google.cloud.storage": MagicMock()}):
         adapter._create_external_views(benchmark, connection, tmp_path)

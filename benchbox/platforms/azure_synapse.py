@@ -826,23 +826,25 @@ class AzureSynapseAdapter(PlatformAdapter):
 
     def _existing_external_tables(self, cursor: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         escaped_schema = self.schema.replace("'", "''")
-        cursor.execute(
-            "SELECT t.name, s.location, t.location, f.format_type, s.name FROM sys.external_tables t "
-            "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
-            "JOIN sys.external_file_formats f ON f.file_format_id = t.file_format_id "
-            f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
-        )
-        rows = [row for row in cursor.fetchall() if row[0].lower() in names]
-        if not rows:
-            return {}
-        cursor.execute(
-            "SELECT t.name, c.name, ty.name, c.max_length, c.precision, c.scale FROM sys.external_tables t "
-            "JOIN sys.columns c ON c.object_id = t.object_id "
-            "JOIN sys.types ty ON ty.user_type_id = c.user_type_id "
-            f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}') ORDER BY t.name, c.column_id"
-        )
+        with self.catalog_lookup(names):
+            cursor.execute(
+                "SELECT t.name, s.location, t.location, f.format_type, s.name FROM sys.external_tables t "
+                "JOIN sys.external_data_sources s ON s.data_source_id = t.data_source_id "
+                "JOIN sys.external_file_formats f ON f.file_format_id = t.file_format_id "
+                f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}')"
+            )
+            rows = [row for row in cursor.fetchall() if row[0].lower() in names]
+            if not rows:
+                return {}
+            cursor.execute(
+                "SELECT t.name, c.name, ty.name, c.max_length, c.precision, c.scale FROM sys.external_tables t "
+                "JOIN sys.columns c ON c.object_id = t.object_id "
+                "JOIN sys.types ty ON ty.user_type_id = c.user_type_id "
+                f"WHERE t.schema_id = SCHEMA_ID('{escaped_schema}') ORDER BY t.name, c.column_id"
+            )
+            column_rows = cursor.fetchall()
         columns: dict[str, list[tuple[str, str]]] = {}
-        for table, column, kind, length, precision, scale in cursor.fetchall():
+        for table, column, kind, length, precision, scale in column_rows:
             if kind in ("varchar", "char"):
                 kind = f"{kind}({length})"
             elif kind in ("decimal", "numeric"):
@@ -1194,14 +1196,16 @@ class AzureSynapseAdapter(PlatformAdapter):
         cursor = connection.cursor()
         try:
             escaped_schema = self.schema.replace("'", "''")
-            cursor.execute(
-                f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
-                "AND is_external = 0"
-            )
+            with self.catalog_lookup(names):
+                cursor.execute(
+                    f"SELECT name, 0 FROM sys.external_tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    f"UNION ALL SELECT name, 1 FROM sys.views WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    f"UNION ALL SELECT name, 2 FROM sys.tables WHERE schema_id = SCHEMA_ID('{escaped_schema}') "
+                    "AND is_external = 0"
+                )
+                rows = cursor.fetchall()
             object_kinds = (EXTERNAL_TABLE, VIEW, TABLE)
-            return {name.lower(): object_kinds[code] for name, code in cursor.fetchall() if name.lower() in names}
+            return self.requested_relation_kinds(((name, object_kinds[code]) for name, code in rows), names)
         finally:
             cursor.close()
 

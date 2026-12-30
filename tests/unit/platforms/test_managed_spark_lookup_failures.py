@@ -16,7 +16,7 @@ def _load_with_a_failed_lookup(adapter, tmp_path) -> None:
     adapter._query_table_details = MagicMock(side_effect=RuntimeError("throttled"))
     adapter._execute_statement = MagicMock()
 
-    with pytest.raises(ConfigurationError, match="no table was changed.*throttled"):
+    with pytest.raises(ConfigurationError, match="orders, so no table was changed.*throttled"):
         adapter.load_data(MagicMock(tables={"orders": None}), None, tmp_path)
 
     assert not [call for call in adapter._execute_statement.call_args_list if "CREATE TABLE" in str(call)]

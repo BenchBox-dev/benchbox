@@ -149,7 +149,7 @@ def _spark_type(arrow_type: Any) -> str:
     return _SPARK_TYPES.get(str(arrow_type), "")
 
 
-def _parquet_source_columns(sources: Iterable[Path]) -> tuple[tuple[str, str], ...]:
+def parquet_source_columns(sources: Iterable[Path]) -> tuple[tuple[str, str], ...]:
     for source in sources:
         for path in sorted(source.rglob("*.parquet")) if source.is_dir() else [source]:
             if path.suffix == ".parquet" and not path.name.startswith((".", "_")) and path.is_file():
@@ -359,7 +359,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
             return tuple((f"_c{index}", "string") for index in range(len(existing.columns)))
         if file_format.lower() != "parquet" or self._source_paths is None:
             return ()
-        return _parquet_source_columns(self._source_paths(table))
+        return parquet_source_columns(self._source_paths(table))
 
     def _registration_database(self) -> str:
         return getattr(self, "database", "") or ""
@@ -367,7 +367,7 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
     def _lookup_spark_tables(self, connection: Any, database: str, tables: list[str]) -> dict[str, dict[str, str]]:
         scope = f" IN {database}" if database else ""
         statement = f"SHOW TABLE EXTENDED{scope} LIKE '{'|'.join(tables)}'"
-        try:
+        with self.catalog_lookup(tables):
             rows = self._query_table_details(connection, statement)
             if rows is None:
                 raise ValueError("the lookup returned no result")
@@ -375,8 +375,6 @@ class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
             if rows and not details:
                 raise ValueError(f"no table entry can be read from the lookup result: {str(rows)[:200]}")
             return details
-        except Exception as e:
-            raise ConfigurationError(f"Cannot list the existing tables, so no table was changed: {e}") from e
 
     def _query_table_details(self, connection: Any, statement: str) -> Any:
         result = self.execute_query(connection, statement, query_id="spark-table-lookup")

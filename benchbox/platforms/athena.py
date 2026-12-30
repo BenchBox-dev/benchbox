@@ -863,14 +863,17 @@ class AthenaAdapter(PlatformAdapter):
 
     def _athena_relations(self, cursor: Any, names: set[str]) -> list[tuple[str, str, str]]:
         relations = []
-        for name, table_type in self._athena_table_types(cursor, names):
-            if table_type == "VIEW":
-                relations.append((name, VIEW, ""))
-                continue
-            cursor.execute(f"SHOW CREATE TABLE {name}")
-            ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-            external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(ddl)
-            relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
+        with self.catalog_lookup(names):
+            for name, table_type in self._athena_table_types(cursor, names):
+                if table_type == "VIEW":
+                    relations.append((name, VIEW, ""))
+                    continue
+                cursor.execute(f"SHOW CREATE TABLE {name}")
+                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                external = ddl.lstrip().upper().startswith("CREATE EXTERNAL TABLE") and not _ICEBERG_PROPERTY.search(
+                    ddl
+                )
+                relations.append((name, EXTERNAL_TABLE if external else _ICEBERG_TABLE, ddl))
         return relations
 
     def _existing_athena_externals(self, cursor: Any, names: set[str]) -> dict[str, ExternalDefinition]:

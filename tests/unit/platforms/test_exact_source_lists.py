@@ -630,7 +630,7 @@ def _bigquery(paths: list[Any]) -> Any:
 def _clickhouse(paths: list[Any]) -> Any:
     adapter = clickhouse_cloud.ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/bench/")
     adapter.table_mode, adapter.s3_region = "external", "us-east-1"
-    adapter._existing_file_views = lambda *_: ({}, set())
+    adapter._existing_file_views = lambda *_: {}
     return adapter
 
 

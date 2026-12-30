@@ -139,7 +139,7 @@ def _clickhouse_upload(store: ObjectStore, folder: Path, data_dir: Path) -> str:
     benchmark = SimpleNamespace(name="tpch", scale_factor=1, tables={"orders": [str(folder)]})
     with (
         patch.dict("sys.modules", {"boto3": SimpleNamespace(client=lambda *_, **__: store)}),
-        patch.object(adapter, "_existing_file_views", return_value=({}, set())),
+        patch.object(adapter, "_existing_file_views", return_value={}),
     ):
         adapter.create_external_tables(benchmark, connection, data_dir)
     return "\n".join(call.args[0] for call in connection.execute.call_args_list)

@@ -706,12 +706,10 @@ class BigQueryAdapter(PlatformAdapter):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         known = {"VIEW": VIEW, "MATERIALIZED_VIEW": VIEW, "EXTERNAL": EXTERNAL_TABLE}
-        kinds: dict[str, str] = {}
-        for table in connection.list_tables(dataset_ref):
-            name = table.table_id.lower()
-            if name in names and kinds.get(name) != TABLE:
-                kinds[name] = known.get(table.table_type, TABLE)
-        return kinds
+        return self.requested_relation_kinds(
+            ((table.table_id, known.get(table.table_type, TABLE)) for table in connection.list_tables(dataset_ref)),
+            names,
+        )
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
@@ -933,7 +931,7 @@ class BigQueryAdapter(PlatformAdapter):
         found: dict[str, ExternalDefinition] = {}
         for table in connection.list_tables(dataset_ref):
             name = table.table_id.upper()
-            if name in names and table.table_type == "EXTERNAL" and (name not in found or table.table_id == name):
+            if name in names and table.table_type == "EXTERNAL":
                 details = connection.get_table(table.reference)
                 configuration = details.external_data_configuration
                 found[name] = ExternalDefinition(

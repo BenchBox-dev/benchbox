@@ -412,11 +412,13 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         existing: dict[str, dict[str, Any]] = {}
         for table in table_uris:
             self._validate_external_identifier(table, "table name")
-            try:
-                existing[table] = client.get_table(DatabaseName=self.database, Name=table)["Table"]
-            except ClientError as e:
-                if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
-                    raise
+        with self.catalog_lookup(table_uris):
+            for table in table_uris:
+                try:
+                    existing[table] = client.get_table(DatabaseName=self.database, Name=table)["Table"]
+                except ClientError as e:
+                    if e.response.get("Error", {}).get("Code") != "EntityNotFoundException":
+                        raise
 
         self.refuse_replacing(
             (table for table, found in existing.items() if found.get("TableType") != "EXTERNAL_TABLE"), "table"

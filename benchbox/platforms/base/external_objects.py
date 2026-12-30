@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from functools import cache
 from typing import Any, NamedTuple
 
@@ -243,6 +244,31 @@ class ExternalObjectGuardMixin:
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return {}
+
+    @contextmanager
+    def catalog_lookup(self, names: Iterable[str]) -> Iterator[None]:
+        try:
+            yield
+        except Exception as error:
+            raise self.external_refusal_error(
+                f"Cannot look up the existing table(s) {', '.join(sorted(names))}, so no table was changed: {error}"
+            ) from error
+
+    def requested_relation_kinds(self, objects: Iterable[tuple[str, str]], names: set[str]) -> dict[str, str]:
+        found: dict[str, set[tuple[str, str]]] = {}
+        for name, kind in objects:
+            if name.lower() in names:
+                found.setdefault(name.lower(), set()).add((name, kind))
+        collisions = sorted(
+            f"{name} ({kind})" for matches in found.values() if len(matches) > 1 for name, kind in matches
+        )
+        if collisions:
+            raise self.external_refusal_error(
+                f"External mode will not replace any of {', '.join(collisions)}: their names differ only by case, "
+                "so BenchBox cannot tell which one the run would change. Nothing was changed. Use another database "
+                "or schema, or drop or rename them yourself."
+            )
+        return {folded: next(iter(matches))[1] for folded, matches in found.items()}
 
     def refuse_to_replace_real_tables(self, connection: Any, table_names: Iterable[str]) -> None:
         kinds = self.relation_kinds(connection, {name.lower() for name in table_names})

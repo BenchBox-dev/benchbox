@@ -142,7 +142,7 @@ def _clickhouse(scheme):
             connection.execute.return_value = [(1,)]
             with (
                 patch.dict("sys.modules", modules),
-                patch.object(adapter, "_existing_file_views", return_value=({}, set())),
+                patch.object(adapter, "_existing_file_views", return_value={}),
             ):
                 adapter.create_external_tables(_benchmark(paths, scale), connection, tmp_path)
             return "\n".join(call.args[0] for call in connection.execute.call_args_list)

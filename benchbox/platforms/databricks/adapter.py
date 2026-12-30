@@ -17,6 +17,7 @@ from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.platforms.base.cloud_spark.external_tables import parquet_source_columns
 from benchbox.platforms.base.external_objects import (
     EXTERNAL_TABLE,
     KEEP,
@@ -293,6 +294,9 @@ def _select_databricks_platform_version(parsed: Mapping[str, Any] | None) -> str
 _QUERY_HISTORY_BUDGET_SECONDS = 20.0
 _QUERY_HISTORY_INITIAL_DELAY_SECONDS = 0.5
 _QUERY_HISTORY_MAX_DELAY_SECONDS = 4.0
+
+
+_DESCRIBED_TYPES = {"tinyint": "byte", "smallint": "short", "int": "integer", "bigint": "long", "float": "real"}
 
 
 class DatabricksAdapter(PlatformAdapter):
@@ -2460,14 +2464,25 @@ class DatabricksAdapter(PlatformAdapter):
         return next((str(row[1]).strip() for row in details if str(row[0]).strip().lower() == name), "")
 
     @staticmethod
-    def _recorded_columns(description: list[Any]) -> list[str]:
-        columns = []
+    def _recorded_columns(description: list[Any]) -> list[tuple[str, str]]:
+        columns: dict[str, str] = {}
+        section = "columns"
         for row in description:
             name = str(row[0]).strip()
-            if not name or name.startswith("#"):
-                break
-            columns.append(name)
-        return columns
+            if name.lower() == "# partition information":
+                section = "partitions"
+            elif name.lower() == "# col_name":
+                continue
+            elif not name or name.startswith("#"):
+                if section == "partitions":
+                    break
+                section = "between"
+            elif section == "columns":
+                kind = str(row[1]).strip().lower()
+                columns[name] = _DESCRIBED_TYPES.get(kind, kind)
+            elif section == "partitions":
+                columns.pop(name, None)
+        return list(columns.items())
 
     def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         kinds = self.relation_kinds(connection, names)
@@ -2480,20 +2495,24 @@ class DatabricksAdapter(PlatformAdapter):
                 found[name] = ExternalDefinition(
                     self._comparable_uri(self._recorded_detail(description, "location")),
                     self._recorded_detail(description, "provider"),
-                    tuple((column, "") for column in self._recorded_columns(description)),
+                    tuple(self._recorded_columns(description)),
                 )
         finally:
             cursor.close()
         return found
 
-    def _plan_external_locations(self, connection: Any, benchmark: Any, locations: Mapping[str, str]) -> dict[str, str]:
+    def _plan_external_locations(
+        self, connection: Any, benchmark: Any, locations: Mapping[str, str], tables: Mapping[str, Any]
+    ) -> dict[str, str]:
         existing = self._existing_external_definitions(connection, set(locations))
+        files = {name.lower(): self._normalize_table_file_inputs(paths) for name, paths in tables.items()}
         declared = get_benchmark_schema_columns(benchmark)
         requested = {
             name: ExternalDefinition(
                 self._comparable_uri(location),
                 "parquet",
-                tuple((column["name"], "") for column in declared.get(name, [])),
+                (parquet_source_columns(Path(path) for path in files[name]) if name in existing else ())
+                or tuple((column["name"], "") for column in declared.get(name, [])),
             )
             for name, location in locations.items()
         }
@@ -2568,7 +2587,7 @@ class DatabricksAdapter(PlatformAdapter):
             self.record_external_format("parquet")
             locations, _ = self._external_sources(planned, stage_root)
             self.refuse_to_replace_tables_or_views(connection, planned)
-            actions = self._plan_external_locations(connection, benchmark, locations)
+            actions = self._plan_external_locations(connection, benchmark, locations, data_source.tables)
 
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
             locations, sources = self._external_sources(data_source.tables, stage_root)
