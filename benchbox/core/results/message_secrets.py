@@ -7,8 +7,8 @@ from benchbox.core.results.platform_options import REDACTED_VALUE, is_secret_opt
 _OPENING = r"(?P<value>(?:u&|[a-z])?(?P<opening>(?:\\{0,15}')+|(?:\\{0,15}\")+))"
 _SECRET_CLAUSE = (
     r"identified(?:\s+(?:with|via)\s+[\w\\'\"`]{1,99})?\s+(?:by|as|using)|"
-    r"\w{0,99}(?:password|secret|secret_key|access_key|access_key_id|key_id|api_key|account_key|private_key|"
-    r"session_token|sas_token|connection_string|credentials)"
+    r"\w{0,99}(?:password|passphrase|passwd|pwd|secret|secret_key|access_key|access_key_id|key_id|api_key|"
+    r"account_key|private_key|auth_?token|_token|connection_string|_credential|credentials)"
 )
 _QUOTED_VALUE_HEAD_RE = re.compile(
     r"\b(?:"

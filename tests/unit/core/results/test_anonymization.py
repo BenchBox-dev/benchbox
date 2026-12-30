@@ -851,6 +851,7 @@ class TestPublicPayloadSecretMessages:
                 "ACCESS_KEY_ID 'SENTINEL' SECRET_ACCESS_KEY 'SENTINEL' SESSION_TOKEN 'SENTINEL'",
                 "ACCESS_KEY_ID <redacted> SECRET_ACCESS_KEY <redacted> SESSION_TOKEN <redacted>",
             ),
+            ("BEARER_TOKEN 'SENTINEL' AUTHTOKEN 'SENTINEL' x", "BEARER_TOKEN <redacted> AUTHTOKEN <redacted> x"),
             ("CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY", "CREATE USER u IDENTIFIED BY <redacted> HOST ANY"),
             ("IDENTIFIED WITH sha256_password BY 'SENTINEL'", "IDENTIFIED WITH sha256_password BY <redacted>"),
             ('api_key = "SENTINEL" rejected', "api_key = <redacted> rejected"),
