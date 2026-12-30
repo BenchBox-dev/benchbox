@@ -143,9 +143,11 @@ tests and the net.
 file, or one in other units than the baseline, rejects the run). The tier total
 is the committed-baseline p50 over the base IDs that are in the baseline plus
 this run's normalized time for base IDs absent from the baseline (tests other PRs
-merged since the refresh, measured because they are also in head), divided by the
-run's median per-test ratio so the verdict does not depend on runner speed; base IDs
-absent from the baseline and not measured count 0 s and are reported by count.
+merged since the refresh, measured because they are also in head). When the run's
+median per-test ratio is above 1, that measured time is divided by it, so a slow
+runner does not raise the total. A ratio of 1 or below leaves it unchanged: dividing
+by a small ratio would raise the total after a change that makes most tests faster.
+Base IDs absent from the baseline and not measured count 0 s and are reported by count.
 The summary shows the three parts separately.
 A PR would block when its net added seconds (added minus removed baseline time
 plus the growth of paired moved tests, reported as moved-test growth) are greater than zero

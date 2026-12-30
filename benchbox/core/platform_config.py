@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from benchbox.core.hooks.platform_hooks import PlatformHookRegistry
@@ -62,6 +63,15 @@ def adapter_capability(platform: str, attribute: str) -> frozenset[str]:
     except ValueError:
         return frozenset()
     return frozenset(getattr(adapter_class, attribute, ()))
+
+
+def config_attaches_external_tables(platform: str, config: Mapping[str, Any]) -> bool:
+    try:
+        adapter_class = PlatformRegistry.get_adapter_class(platform)
+    except ValueError:
+        return False
+    rule = getattr(adapter_class, "config_attaches_external_tables", None)
+    return rule is not None and rule(config)
 
 
 def applied_system_defaults(platform: str) -> frozenset[str]:
