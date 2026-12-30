@@ -56,6 +56,7 @@ _build_motherduck_config = make_platform_config_builder(
 
 
 class MotherDuckAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
     reads_duckdb_path_patterns = True
