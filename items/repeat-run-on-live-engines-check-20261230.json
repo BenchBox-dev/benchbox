@@ -4,9 +4,10 @@
     "Local Spark is covered in two separate processes.",
     "Engines and benchmarks left out are listed with the reason.",
     "A deliberately broken second run makes the job fail (shown once, linked here).",
-    "The added runner time per week is measured and recorded here before the job is enabled."
+    "The added runner time per week is measured and recorded here before the job is enabled.",
+    "The job records whether each second run reused, reloaded or rebuilt the database. A second run that drops or reloads it fails, unless that engine and benchmark are listed with a reason."
   ],
-  "context": "Starting point: the one-off workflow on branch test/primitives-baseline-once, run 52690617373 on develop f81f37b915 (14 engines, 65 of 66 runs passed). It is a temporary branch, not part of develop. Decide first whether this is a UAT option or its own workflow; prefer extending UAT. Expect ClickHouse Server to fail until its item is fixed.",
+  "context": "Starting point: the one-off workflow on branch test/primitives-baseline-once, run 52690617373 on develop f81f37b915 (14 engines, 65 of 66 runs passed). It is a temporary branch, not part of develop. Decide first whether this is a UAT option or its own workflow; prefer extending UAT. Expect ClickHouse Server to fail until its item is fixed.\n\n2026-12-30: exit codes alone are not enough. In run 52690617373 eight engines dropped and reloaded the Write Primitives database on the second run and were reported as ok (clickhouse-server-repeat-write-primitives-refused-20261230).",
   "description": "No scheduled job runs a benchmark a second time on the same live database. The release-gate UAT configs load each cell once and delete the database (cleanup.prune_databases). Faults that appear only on the second run therefore reach develop. Two were found by hand on 2026-12-29 and 2026-12-30: a second local Spark run was refused (#5595), and a second Write Primitives run on ClickHouse Server is still refused (clickhouse-server-repeat-write-primitives-refused-20261230). A one-off hosted check found the second.",
   "sessions": [
     {
@@ -15,6 +16,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "72a3436366ee6eb4d8a3b8905c601d8a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:28:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1cee6734306f51f04cc8bfeccb7aa278",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
