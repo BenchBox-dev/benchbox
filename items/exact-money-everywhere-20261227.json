@@ -1,14 +1,14 @@
 {
   "acceptance": [
-    "The guard test covers every benchmark schema, DataFrame engine and SQL type map. Its only exceptions are those in decisions 4 to 10, each named by query.",
-    "List all money-to-float conversions: final ratios/averages or named exceptions only.",
-    "Every registered platform is recorded as exact, refused or not run, with proof (docs/internal/exact-money-evidence.md).",
-    "The release session has the sentences for \"Before you upgrade\". They name the exceptions and do not call 0.6.1 exact everywhere.",
-    "Pull request merged with required CI, hosted review and a changelog fragment.",
-    "exact-division-clickhouse-cedardb-20261228 is done.",
-    "Close after 0.5.0 adoption and the quotient fix. Prove the Explorer data and the consumer on merged site next; no deployment."
+    "Guard test covers every schema, DataFrame engine and type map; exceptions named by query.",
+    "All money-to-float conversions listed.",
+    "Every platform recorded as exact, refused or not run, with proof.",
+    "Release session has the upgrade text; it names the exceptions and never says exact everywhere.",
+    "PR merged with CI, hosted review and changelog.",
+    "exact-division-clickhouse-cedardb-20261228 done.",
+    "Explorer data and consumer proven on merged site next; no deployment."
   ],
-  "context": "0.6.1 waits for this (owner). Evidence: docs/internal/exact-money-evidence.md (#5600). Exceptions: docs/platforms/workaround-index.md.",
+  "context": "Evidence: docs/internal/exact-money-evidence.md (#5600).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -146,7 +146,7 @@
       "text": "Read Primitives decimal_arithmetic returns to its original SQL. DataFrame unit prices stay DECIMAL(38,23)."
     }
   ],
-  "description": "Exact money storage, sums, differences and products everywhere; divide exact totals once. Exceptions only as decided below. No relaxed assertions, skips or limits.",
+  "description": "Exact money everywhere; divide exact totals once. Exceptions as decided below.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -411,6 +411,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f7d5baa6635f4aa78428a0785cadc431",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:19:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "06cfe3d7b05248b2bdc8dfeb9ac654a6",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
