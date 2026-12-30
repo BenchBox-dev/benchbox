@@ -334,6 +334,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return connection.execute(
+            "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+            "WHERE attrelid = to_regclass(%s) AND attnum > 0 AND NOT attisdropped",
+            (table,),
+        ).fetchall()
+
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         rows = connection.execute(
             "SELECT DISTINCT c.relname FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid "

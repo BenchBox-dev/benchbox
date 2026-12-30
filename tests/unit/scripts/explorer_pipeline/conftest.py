@@ -130,7 +130,9 @@ def with_power(data: dict, power: float) -> dict:
 
 
 def scored_minimal_bundle(power: float = 1234.56) -> dict:
-    return with_power(copy.deepcopy(MINIMAL_BUNDLE), power)
+    bundle = with_power({**copy.deepcopy(MINIMAL_BUNDLE), "export": {"benchbox_version": "0.6.1"}}, power)
+    bundle["config"]["money_type"] = "decimal"
+    return bundle
 
 
 def throughput_phase_ms(throughput: float, executed: int, scale_factor: float = 1.0) -> float:
@@ -150,6 +152,7 @@ def throughput_bundle(
 ) -> dict:
     data = copy.deepcopy(MINIMAL_BUNDLE)
     data["version"] = "2.2"
+    data["export"] = {"benchbox_version": "0.6.1"}
     data["run"] = {
         "id": "2a8045c8",
         "timestamp": timestamp,
@@ -166,7 +169,7 @@ def throughput_bundle(
         "compliance_class": compliance_class,
     }
     data["platform"] = {"name": platform, "version": "4.2.0"}
-    data["config"] = {"mode": "sql", "seed": 20260709, "tuning_mode": "notuning"}
+    data["config"] = {"mode": "sql", "seed": 20260709, "tuning_mode": "notuning", "money_type": "decimal"}
     data["queries"] = [
         {
             "id": query_id,

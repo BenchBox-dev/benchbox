@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 PathLike = Union[Path, "CloudPath", "DatabricksPath"]
 
+from benchbox.core.execution_variant import EXACT_MONEY, MONEY_TYPE_KEY
 from benchbox.core.results.anonymization import (
     AnonymizationConfig,
     AnonymizationManager,
@@ -276,6 +277,9 @@ class ResultExporter:
 
     def _export_json_v2(self, result: ResultLike, filename_base: str) -> Path:
         payload = build_result_payload(result, sanitize_platform_secrets=self.anonymize)
+        metadata = result.execution_metadata or {}
+        if metadata.get("loaded_money_state") == EXACT_MONEY:
+            payload.setdefault("config", {}).setdefault(MONEY_TYPE_KEY, EXACT_MONEY)
 
         tuning_payload = self._build_export_tuning_payload(result)
         applied_payload = self._build_export_applied_payload(result)

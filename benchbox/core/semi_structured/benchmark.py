@@ -201,7 +201,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
         warmup_iterations: int = GENERIC_POWER_DEFAULT_WARMUP_ITERATIONS,
     ) -> BenchmarkResults:
         from benchbox.core.results.platform_timing import rows_result_bytes
-        from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
+        from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
         from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, effective_timing_method
         from benchbox.core.semi_structured.engines import engine_version, query_gaps, read_external
         from benchbox.core.semi_structured.queries import external_queries
@@ -225,7 +225,7 @@ class SemiStructuredBenchmark(BaseBenchmark):
             self.validate_query_result(query_id, rows)
             entry: dict[str, Any] = {"rows_returned": len(rows), "result_bytes": rows_result_bytes(rows)}
             if digests:
-                entry["result_digest"] = compute_result_digest(rows)
+                entry["result_digest"] = compute_emitted_result_digest(rows)
             evidence[round_index, query_id] = entry
 
         attempts: list[int | str] = []
