@@ -1,12 +1,16 @@
 {
   "acceptance": [
-    "A compressed and an uncompressed text source both give groups of 122,880 rows, except the last. A test fails on the current code.",
+    "The owner question on this item is answered.",
+    "On default, compressed and multi-shard text sources, converted tables have 122,880 rows per group except the last group of the table, not of each shard. A test fails on the current code.",
+    "Decimals that fit are stored as integers, as in native Parquet (test on file metadata).",
+    "If native Parquet becomes the default: every benchmark that supports it uses it on DataFusion SQL without --table-format, and the others still run from text (tests).",
     "Memory stays bounded by one row group for a source larger than 256 MiB.",
-    "Values and row counts are unchanged, and tables that come from several source files still load completely.",
-    "The layout change is in the changelog and separates old and new results where identity requires it. Merged with CI and review."
+    "Values and row counts are unchanged, checked over all TPC-H queries, and tables from several source files load completely.",
+    "The result records the layout of converted files, and results with the old and new layouts are not ranked together (test).",
+    "The changelog says timings are not comparable. Merged with CI and review."
   ],
-  "context": "Found by the published layout inventory for native-layout-publication-reconciliation. All 72 published text-loaded DataFusion SQL results predate #5427.",
-  "description": "Problem: since #5427 (7fb449760c, first released in 0.6.1), DataFusion SQL streams every compressed text file to Parquet and writes one row group per 1 MiB CSV block. BenchBox text output is compressed by default, so this is the normal path. It ignores the 122,880-row standard that native Parquet uses.\n\nMeasured 2026-12-30 on TPC-H SF 1 lineitem, DataFusion 55.0.0, Zstandard, median of 5, files rewritten to each layout: 8,735 rows per group gives 688 groups and 201 MiB; 122,880 gives 49 groups and 178 MiB; 1,048,576 gives 6 groups and 155 MiB. Five scan and aggregate queries were 9% to 46% slower with 688 groups than with 49. Against 6 groups, close to the 0.6.0 layout, they were between 15% faster and 20% slower.\n\nCause: DataFusionAdapter._write_csv_file_to_parquet calls write_batch once per reader batch.\n\nOutcome: rows are collected to the standard group size before writing, without holding a whole file in memory. The layout is recorded, because timings before and after are not comparable.",
+  "context": "Found by the published layout inventory for native-layout-publication-reconciliation. All 72 published text-loaded DataFusion SQL results predate #5427.\n\nMeasured on develop 6a9de2a6b5, TPC-H SF 0.1 lineitem: default 4 groups, --compression zstd 72, native Parquet 5. 0.6.0 also writes 4 by default, with Snappy instead of Zstandard; decimals are the same in both versions.\nQuery medians of 25 (Q1-like, Q6-like): 122,880 rows with byte decimals 8.77 and 5.70 ms; the same with integer decimals 5.89 and 2.63 ms; native file 5.78 and 2.62 ms; 8,391 rows with byte decimals 7.14 and 5.03 ms. So decimal encoding cost more than group size here. Nothing was measured at SF 1 or above with adapter-written files; an earlier SF 1 comparison used rewritten files only.\n\nCorpus: seed-corpus.yml runs on the 1st of each month, next 2027-01-01 07:00 UTC. It includes DataFusion with --compression zstd:9 and opens a draft PR. Leave the DataFusion SQL bundles out of that PR.\nComparisons: ExecutionVariant.comparison_key has no field for the converted layout or codec, so old and new runs can be ranked together today.",
+  "description": "Problem: DataFusion SQL queries Parquet files that the adapter converts from text with its own PyArrow writer (benchbox/platforms/datafusion.py, _write_csv_file_to_parquet). These files do not follow the 122,880-row layout that ADR adr-benchbox-datagen.md records as the default for all runs (owner decision, 2026-11-24), and they store decimals as FIXED_LEN_BYTE_ARRAY where native Parquet uses INT64. Published DataFusion SQL results from text therefore probably understate the engine.\n\nCorrected cause, 2026-12-30: a default run converts uncompressed text, because native generation turns off compression that comes only from configuration (run.py:877). It gets one group per text shard, so the layout depends on the CPU count. One group per 1 MiB reader block happens only for compressed text, since #5427, or for files over 256 MiB, which 0.6.0 also did.\n\nOutcome: one deliberate layout change that sets group size, decimal encoding and codec together, so published results are rerun once. The recorded question decides between native Parquet as the default and a repaired text conversion. Either way text stays available as a fallback for benchmarks without native Parquet and for user text.\n\nGuardrail: publish no new DataFusion SQL results from text until this is done.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5427"
   ],
@@ -18,6 +22,14 @@
       "op": "create",
       "op_id": "038cdedc99a449dcacf93f187fb09203",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:04:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9412d33895794491a8ab836de97cf0d8",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }

@@ -37591,7 +37591,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Write normal Parquet row groups when DataFusion SQL converts text files"
+      "title": "Give DataFusion SQL the standard Parquet layout when the source is text"
     },
     "datafusion-tpch-money-columns-double-20261017": {
       "claim": null,
