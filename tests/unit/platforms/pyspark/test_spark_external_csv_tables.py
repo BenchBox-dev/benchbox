@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from benchbox.core.exceptions import ConfigurationError
+from benchbox.core.manifest import ConvertedFileEntry, ManifestV2, TableFormats, write_manifest
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
 from benchbox.platforms.base.cloud_spark.staging import CloudProvider, LocalStaging, StagingConfig
 from tests.unit.platforms.pyspark.conftest import PYSPARK_SQL_SKIP_REASON, PYSPARK_SQL_TESTS_SKIPPED
@@ -147,6 +148,42 @@ def test_external_csv_with_a_trailing_delimiter_in_any_file_is_refused_before_up
         adapter.create_external_tables(
             _benchmark(source / "nation", csv_delimiter="|", csv_has_header=False), None, source
         )
+
+    assert not (tmp_path / "staging").exists()
+
+
+@pytest.mark.parametrize(
+    "second_part",
+    [{"csv_delimiter": "|", "csv_null_marker": "NULL"}, {"csv_delimiter": ",", "csv_null_marker": ""}],
+    ids=["null-marker", "delimiter"],
+)
+def test_external_csv_parts_that_declare_different_settings_are_refused_before_upload(tmp_path, second_part):
+    source = tmp_path / "source"
+    source.mkdir()
+    declared = [{"csv_delimiter": "|", "csv_null_marker": ""}, second_part]
+    entries = []
+    for index, metadata in enumerate(declared):
+        part = source / f"nation_{index}.csv"
+        row = f"{index}|ALGERIA|1.50|1996-01-02\n".replace("|", metadata["csv_delimiter"])
+        part.write_text(row, encoding="utf-8")
+        entries.append(
+            ConvertedFileEntry(
+                path=part.name,
+                size_bytes=part.stat().st_size,
+                row_count=1,
+                metadata={**metadata, "csv_has_header": False},
+            )
+        )
+    write_manifest(
+        ManifestV2(benchmark="tpch", scale_factor=0.01, tables={"nation": TableFormats({"csv": entries})}),
+        source / "_datagen_manifest.json",
+    )
+    benchmark = _benchmark([source / entry.path for entry in entries])
+    adapter = SparkExternalRegistrar(None, tmp_path / "staging")
+    adapter.create_schema = lambda benchmark, connection: None
+
+    with pytest.raises(ConfigurationError, match="'nation'.*differ.*Nothing was uploaded"):
+        adapter.create_external_tables(benchmark, None, source)
 
     assert not (tmp_path / "staging").exists()
 

@@ -5,12 +5,34 @@ from pathlib import Path
 from typing import Any
 
 FILE_HEADERS_KEY = "csv_file_headers"
+CONFLICTING_SETTINGS_KEY = "csv_conflicting_settings"
+_TABLE_WIDE_SETTINGS = (
+    "csv_delimiter",
+    "csv_quote",
+    "csv_encoding",
+    "csv_null_marker",
+    "csv_normalize_booleans",
+)
+
+
+def _conflicting_settings(entries: Sequence[Any]) -> list[str]:
+    declared = [entry.metadata or {} for entry in entries]
+    return [
+        key
+        for key in _TABLE_WIDE_SETTINGS
+        if len({(key in metadata, repr(metadata.get(key))) for metadata in declared}) > 1
+    ]
 
 
 def merge_entry_metadata(entries: Sequence[Any]) -> dict[str, Any] | None:
-    if not entries or not entries[0].metadata:
+    if not entries:
         return None
+    conflicting = _conflicting_settings(entries)
+    if not entries[0].metadata:
+        return {CONFLICTING_SETTINGS_KEY: conflicting} if conflicting else None
     merged = dict(entries[0].metadata)
+    if conflicting:
+        merged[CONFLICTING_SETTINGS_KEY] = conflicting
     headers = {
         Path(entry.path).name: bool(entry.metadata["csv_has_header"])
         for entry in entries
