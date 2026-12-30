@@ -1730,7 +1730,7 @@ class TestThroughputPhaseCreation:
 class TestGetExistingTables:
     def test_get_existing_tables_raises_when_the_listing_fails(self):
         adapter = MockPlatformAdapter()
-        mock_conn = Mock()
+        mock_conn = Mock(spec=["execute"])
 
         mock_conn.execute.side_effect = Exception("Database error")
 

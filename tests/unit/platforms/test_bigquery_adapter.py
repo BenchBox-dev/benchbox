@@ -1326,14 +1326,11 @@ class TestBigQueryAdapter:
             mock_dataset_ref = Mock()
             mock_client.dataset.return_value = mock_dataset_ref
 
-            mock_table_info1 = Mock()
-            mock_table_info1.reference = Mock()
-            mock_table_info2 = Mock()
-            mock_table_info2.reference = Mock()
-            mock_table_info3 = Mock()
-            mock_table_info3.reference = Mock()
-            mock_table_info4 = Mock()
-            mock_table_info4.reference = Mock()
+            adapter.benchmark_instance = Mock(get_schema=lambda: {f"table{n}": {} for n in range(1, 5)})
+            mock_table_info1 = Mock(table_id="table1")
+            mock_table_info2 = Mock(table_id="table2")
+            mock_table_info3 = Mock(table_id="table3")
+            mock_table_info4 = Mock(table_id="table4")
 
             mock_client.list_tables.return_value = [
                 mock_table_info1,

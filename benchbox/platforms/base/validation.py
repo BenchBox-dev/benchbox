@@ -381,7 +381,11 @@ class RowCountValidator(BaseValidator):
         try:
             actual_rows = self.adapter.get_table_row_count(connection, table)
         except Exception as e:
-            result.check_error = result.check_error or f"Could not count the rows in table {table}: {e}"
+            problem = f"Could not count the rows in table {table}: {e}"
+            if getattr(self.adapter, "table_mode", "native") == "external":
+                result.add_error(problem)
+            else:
+                result.check_error = result.check_error or problem
             return
 
         try:

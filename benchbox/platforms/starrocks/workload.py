@@ -243,6 +243,8 @@ class StarRocksWorkloadMixin:
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
         self._refuse_stream_load_elsewhere(connection, names)
 
+    case_sensitive_table_names = True
+
     def _get_existing_tables(self, connection) -> list[str]:
         cursor = connection.cursor()
         try:

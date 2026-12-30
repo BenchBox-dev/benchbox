@@ -219,6 +219,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
 
     _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+    _SOURCE_TABLE_NAMES = ("orders", "lineitem")
 
     def __init__(
         self,
@@ -566,7 +567,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         dialect = self._adopt_dialect(connection, dialect)
         self.log_verbose("Setting up Write Primitives benchmark...")
 
-        required_tables = ["orders", "lineitem"]
+        required_tables = list(self._SOURCE_TABLE_NAMES)
         self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
@@ -741,7 +742,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 row = probe.fetchone()
                 if row is None or (self._setup_dialect.lower() in _COUNT_PROBE_DIALECTS and not row[0]):
                     return False
-            return self._staging_manifest_matches(connection, ["orders", "lineitem"])
+            return self._staging_manifest_matches(connection, list(self._SOURCE_TABLE_NAMES))
         except Exception:
             return False
 

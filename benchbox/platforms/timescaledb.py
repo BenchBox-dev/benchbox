@@ -12,6 +12,7 @@ from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
 from benchbox.core.validation.expected_tables import created_table_names
+from benchbox.platforms.base.phase_tracking import staging_tables_that_may_be_empty
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .base import DriverIsolationCapability
@@ -239,8 +240,8 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
         expected = set(self._get_expected_tables(benchmark) or created_table_names(benchmark))
         if not expected:
             return None
-        family_benchmark = getattr(benchmark, "_impl", benchmark)
-        may_be_empty = {name.lower() for name in getattr(family_benchmark, "_STAGING_TABLE_NAMES", ())}
+        expected |= set(getattr(getattr(benchmark, "_impl", benchmark), "_SOURCE_TABLE_NAMES", ()))
+        may_be_empty = staging_tables_that_may_be_empty(benchmark)
 
         from benchbox.platforms.base.validation import ConnectionValidator
 

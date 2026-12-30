@@ -23,8 +23,8 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.platforms.base.config_utils import make_registered_platform_config_builder
-from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
@@ -620,7 +620,8 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             client = self._create_admin_client(**connection_config)
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-            tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
+            names = created_table_names(self._current_benchmark())
+            tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() in names]
             empty_tables = [info.table_id for info in tables if client.get_table(info.reference).num_rows == 0]
         except Exception as e:
             result.check_error = f"Could not check for empty tables: {str(e) or type(e).__name__}"

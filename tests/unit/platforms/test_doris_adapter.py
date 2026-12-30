@@ -1983,17 +1983,17 @@ CREATE TABLE vectors (
         mock_connection = Mock()
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
+        mock_cursor.fetchall.return_value = [("DimCustomer",)]
 
         status, details = adapter._validate_data_integrity(
             None,
             mock_connection,
-            {"DimCustomer": 3},
+            {"dimcustomer": 3},
         )
 
         assert status == "PASSED"
-        assert details["accessible_tables"] == ["DimCustomer"]
-        mock_cursor.execute.assert_called_once_with("SELECT 1 FROM `DimCustomer` LIMIT 1")
-        mock_cursor.close.assert_called_once()
+        assert details["accessible_tables"] == ["dimcustomer"]
+        mock_cursor.execute.assert_called_with("SELECT 1 FROM `DimCustomer` LIMIT 1")
 
 
 class TestDorisBackendReadiness:

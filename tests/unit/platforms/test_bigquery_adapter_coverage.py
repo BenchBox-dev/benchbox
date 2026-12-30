@@ -488,6 +488,7 @@ class TestDropDatabase:
 class TestValidateDatabaseCompatibility:
     def test_empty_table_detected_as_failed_load(self):
         adapter = _make_adapter(dataset_id="test_ds", project_id="test-proj")
+        adapter.benchmark_instance = Mock(get_schema=lambda: {"lineitem": {}, "orders": {}})
 
         from unittest.mock import MagicMock
 

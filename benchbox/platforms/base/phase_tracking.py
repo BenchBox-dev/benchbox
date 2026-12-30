@@ -76,8 +76,14 @@ def reused_tables(per_table_timings: Any) -> set[str]:
     return {name for name, timing in per_table_timings.items() if isinstance(timing, dict) and timing.get("reused")}
 
 
+def staging_tables_that_may_be_empty(benchmark: Any) -> set[str]:
+    names = getattr(getattr(benchmark, "_impl", benchmark), "_STAGING_TABLE_NAMES", ())
+    return {name.lower() for name in names} if isinstance(names, tuple) else set()
+
+
 class PhaseTrackingMixin:
     logger: logging.Logger
+    case_sensitive_table_names = False
 
     def _create_enhanced_data_generation_phase(self, benchmark) -> DataGenerationPhase | None:
         if not hasattr(benchmark, "tables") and not hasattr(getattr(benchmark, "_impl", None), "tables"):
@@ -262,12 +268,13 @@ class PhaseTrackingMixin:
         failed_tables = []
         empty_tables = []
         uncounted_tables = []
+        may_be_empty = staging_tables_that_may_be_empty(benchmark)
 
         for table_name, actual_rows in table_stats.items():
             if actual_rows is None:
                 uncounted_tables.append(table_name)
                 continue
-            if actual_rows == 0:
+            if actual_rows == 0 and table_name.lower() not in may_be_empty:
                 empty_tables.append(table_name)
                 continue
 
@@ -345,7 +352,7 @@ class PhaseTrackingMixin:
                 try:
                     cursor = connection.cursor()
                     try:
-                        cursor.execute(f"SELECT 1 FROM {table_name} LIMIT 1")
+                        cursor.execute(f"SELECT 1 FROM {self.listed_table_name(connection, table_name)} LIMIT 1")
                         accessible_tables.append(table_name)
                     finally:
                         cursor.close()
@@ -371,9 +378,23 @@ class PhaseTrackingMixin:
             return benchmark.expected_row_counts
         return None
 
-    def get_table_row_count(self, connection: Any, table: str) -> int:
+    def listed_table_name(self, connection: Any, table: str) -> str:
+        if not self.case_sensitive_table_names:
+            return table
         cursor = connection.cursor()
-        cursor.execute(f"SELECT COUNT(*) FROM {table}")
+        try:
+            cursor.execute("SHOW TABLES")
+            names = [str(row[0]) for row in cursor.fetchall()]
+        finally:
+            cursor.close()
+        if table in names:
+            return f"`{table}`"
+        return next((f"`{name}`" for name in names if name.lower() == table.lower()), table)
+
+    def get_table_row_count(self, connection: Any, table: str) -> int:
+        name = self.listed_table_name(connection, table)
+        cursor = connection.cursor()
+        cursor.execute(f"SELECT COUNT(*) FROM {name}")
         result = cursor.fetchone()
         if not result:
             raise RuntimeError(f"The row count query for table {table} returned no rows")
@@ -391,12 +412,14 @@ class PhaseTrackingMixin:
         """
         try:
             cursor = connection.cursor()
-            cursor.execute(query)
-            rows = cursor.fetchall()
-            cursor.close()
-            return [row[0].lower() for row in rows]
         except Exception:
             if not hasattr(connection, "execute"):
                 raise
-        result = connection.execute(query).fetchall()
-        return [row[0].lower() for row in result]
+            rows = connection.execute(query).fetchall()
+        else:
+            try:
+                cursor.execute(query)
+                rows = cursor.fetchall()
+            finally:
+                cursor.close()
+        return [row[0].lower() for row in rows]

@@ -1131,7 +1131,7 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
                 try:
                     cursor = connection.cursor()
                     try:
-                        cursor.execute(f"SELECT 1 FROM `{table_name}` LIMIT 1")
+                        cursor.execute(f"SELECT 1 FROM {self.listed_table_name(connection, table_name)} LIMIT 1")
                         accessible_tables.append(table_name)
                     finally:
                         cursor.close()

@@ -119,6 +119,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     _staging_tables = STAGING_TABLES
 
     _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+    _SOURCE_TABLE_NAMES = ("orders", "lineitem", "customer")
 
     def __init__(
         self,
@@ -294,7 +295,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
 
         dialect = self._adopt_dialect(connection, dialect)
 
-        required_tables = ["orders", "lineitem", "customer"]
+        required_tables = list(self._SOURCE_TABLE_NAMES)
         self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
@@ -422,7 +423,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted}")
                 if count <= 0:
                     return False
-            return self._staging_manifest_matches(connection, ["orders", "lineitem", "customer"])
+            return self._staging_manifest_matches(connection, list(self._SOURCE_TABLE_NAMES))
         except Exception:
             return False
 

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from contextlib import closing, nullcontext
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import duckdb
 import pytest
 
 from benchbox.clickbench import ClickBench
@@ -18,16 +19,23 @@ from benchbox.core.runner.runner import _collect_reused_table_stats
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.base.models import DatabaseValidationResult
+from benchbox.platforms.base.validation import DatabaseValidator, RowCountValidator
 from benchbox.platforms.bigquery import BigQueryAdapter
 from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
+from benchbox.platforms.doris import DorisAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.influxdb.adapter import InfluxDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 from benchbox.platforms.questdb import QuestDBAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
+from benchbox.platforms.singlestore import SingleStoreAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
+from benchbox.platforms.starrocks.adapter import StarRocksAdapter
 from benchbox.platforms.timescaledb import TimescaleDBAdapter
+from benchbox.transaction_primitives import TransactionPrimitives
 from benchbox.write_primitives import WritePrimitives
 from tests.unit.platforms.test_no_implicit_database_drop import _Server
 from tests.unit.platforms.test_server_database_marker import _ServerAdapter
@@ -311,11 +319,43 @@ def test_a_missing_tuning_table_is_not_a_failed_check(missing):
     assert manager.has_refresh_marker() is False
 
 
-def test_a_denied_tuning_table_is_still_a_failed_check():
-    spark = SimpleNamespace(sql=MagicMock(side_effect=PermissionError("denied on benchbox_tuning_metadata")))
-    manager = TuningMetadataManager(SQLiteAdapter(database_path=":memory:"), connection=spark)
+DENIALS = {
+    "bigquery": "403 Access Denied: Table p:d.benchbox_tuning_metadata: User does not have permission to query table "
+    "p:d.benchbox_tuning_metadata, or perhaps it does not exist.",
+    "snowflake": "002003 (42S02): SQL compilation error: Object 'BENCHBOX_TUNING_METADATA' does not exist or not "
+    "authorized.",
+}
 
-    with pytest.raises(RuntimeError, match="denied"):
+
+def _manager_over(message: str, listing: Any) -> TuningMetadataManager:
+    adapter = SQLiteAdapter(database_path=":memory:")
+    adapter._get_existing_tables = listing
+    connection = SimpleNamespace(sql=MagicMock(side_effect=RuntimeError(message)))
+    return TuningMetadataManager(adapter, connection=connection)
+
+
+@pytest.mark.parametrize("probe", ["has_tuned_run_marker", "has_refresh_marker"])
+@pytest.mark.parametrize("platform", DENIALS)
+def test_a_denial_worded_like_a_missing_table_stops_when_the_table_is_listed(platform, probe):
+    manager = _manager_over(DENIALS[platform], lambda _: ["orders", "benchbox_tuning_metadata"])
+
+    with pytest.raises(RuntimeError, match="does not exist"):
+        getattr(manager, probe)()
+
+
+@pytest.mark.parametrize("probe", ["has_tuned_run_marker", "has_refresh_marker"])
+@pytest.mark.parametrize("platform", DENIALS)
+def test_an_empty_database_with_the_same_wording_has_no_records(platform, probe):
+    manager = _manager_over(DENIALS[platform], lambda _: [])
+
+    assert getattr(manager, probe)() is False
+
+
+@pytest.mark.parametrize("platform", DENIALS)
+def test_a_denial_stops_when_the_listing_fails_too(platform):
+    manager = _manager_over(DENIALS[platform], MagicMock(side_effect=PermissionError("listing denied")))
+
+    with pytest.raises(RuntimeError, match="does not exist"):
         manager.has_tuned_run_marker()
 
 
@@ -324,15 +364,27 @@ class _CloudTables:
         self.tables, self.error, self.row = tables, error, None
 
     def cursor(self) -> Any:
-        return nullcontext(self)
+        return self
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        pass
 
     def execute(self, sql: str) -> None:
         _raise(self.error)
-        rows = self.tables[sql.split('"')[-2]]
-        self.row = (1,) if rows else None
+        rows = self.tables[sql.replace('"', "").removesuffix(" LIMIT 1").split("FROM ")[1].split(".")[-1]]
+        if sql.startswith("SELECT COUNT(*)"):
+            self.row = (len(rows),)
+        else:
+            self.row = (1,) if rows else None
 
     def fetchone(self) -> tuple | None:
         return self.row
+
+    def close(self) -> None:
+        pass
 
 
 @pytest.mark.parametrize(
@@ -360,17 +412,42 @@ def test_timescaledb_cloud_stops_when_its_tables_cannot_be_checked(monkeypatch):
         adapter.handle_existing_database()
 
 
-def test_timescaledb_cloud_reuses_a_finished_write_primitives_database(tmp_path, monkeypatch):
-    benchmark = WritePrimitives(scale_factor=0.01, output_dir=tmp_path)
+def _primitives_database(benchmark: Any, *, loaded_sources: bool) -> dict[str, list[int]]:
     staging = set(benchmark._impl._STAGING_TABLE_NAMES)
-    tables = {name: [] if name in staging else [1] for name in benchmark.get_schema()}
-    adapter = _timescale_cloud(monkeypatch, _CloudTables(tables))
+    sources = ("region", "nation", "customer", "supplier", "part", "partsupp", "orders", "lineitem")
+    tables = {name: [1] if loaded_sources else [] for name in sources}
+    tables.update(dict.fromkeys(staging, []))
+    return tables
+
+
+@pytest.mark.parametrize("benchmark_class", [WritePrimitives, TransactionPrimitives])
+def test_timescaledb_cloud_reuses_a_loaded_primitives_database_and_passes_validation(
+    tmp_path, monkeypatch, benchmark_class
+):
+    benchmark = benchmark_class(scale_factor=0.01, output_dir=tmp_path)
+    connection = _CloudTables(_primitives_database(benchmark, loaded_sources=True))
+    adapter = _timescale_cloud(monkeypatch, connection)
     adapter.benchmark_instance = benchmark
 
-    assert adapter.check_benchmark_tables_exist() is True
+    adapter.handle_existing_database()
+    assert adapter.database_was_reused is True
 
-    del tables[sorted(staging)[0]]
-    assert adapter.check_benchmark_tables_exist() is False
+    table_stats = adapter._setup_reused_database_phases(benchmark, connection)[3]
+    validation = adapter._create_enhanced_validation_phase(benchmark, connection, table_stats)
+
+    assert 0 in table_stats.values()
+    assert adapter._check_validation_failure(validation) is False
+
+
+@pytest.mark.parametrize("benchmark_class", [WritePrimitives, TransactionPrimitives])
+def test_timescaledb_cloud_does_not_reuse_an_interrupted_primitives_load(tmp_path, monkeypatch, benchmark_class):
+    benchmark = benchmark_class(scale_factor=0.01, output_dir=tmp_path)
+    adapter = _timescale_cloud(monkeypatch, _CloudTables(_primitives_database(benchmark, loaded_sources=False)))
+    adapter.benchmark_instance = benchmark
+
+    adapter.handle_existing_database()
+
+    assert adapter.database_was_reused is False
 
 
 def test_timescaledb_cloud_checks_the_declared_tables_before_the_data_is_resolved(monkeypatch):
@@ -476,3 +553,107 @@ def test_the_loaded_row_total_survives_a_reload(tmp_path, total, saved):
 
     assert payload["summary"].get("data", {}).get("rows_loaded") == saved
     assert reloaded.total_rows_loaded == saved
+
+
+class _CaseSensitiveServer:
+    def __init__(self) -> None:
+        self.rows: list[tuple] = []
+
+    def cursor(self) -> Any:
+        return self
+
+    def execute(self, sql: str) -> None:
+        if sql == "SHOW TABLES":
+            self.rows = [("DimAccount",)]
+            return
+        name = sql.split("FROM ")[1].split()[0].strip("`")
+        if name != "DimAccount":
+            raise LookupError(f"Unknown table '{name}'")
+        self.rows = [(3,)]
+
+    def fetchone(self) -> tuple:
+        return self.rows[0]
+
+    def fetchall(self) -> list[tuple]:
+        return self.rows
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize("adapter_class", [DorisAdapter, StarRocksAdapter, SingleStoreAdapter])
+def test_a_case_sensitive_server_is_asked_for_the_table_name_it_lists(adapter_class):
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.logger = logging.getLogger(__name__)
+    adapter.scale_factor = 1.0
+    adapter.benchmark_instance = SimpleNamespace()
+    server = _CaseSensitiveServer()
+
+    result = RowCountValidator(adapter, {}).validate(server, {"dimaccount"})
+    status, _ = adapter._validate_data_integrity(None, server, {"dimaccount": 3})
+
+    assert (result.check_error, result.errors, status) == (None, [], "PASSED")
+
+
+def test_an_external_rerun_replaces_views_whose_files_are_gone(tmp_path: Path):
+    database = tmp_path / "bench.duckdb"
+    data = tmp_path / "lineitem.parquet"
+    with closing(duckdb.connect(str(database))) as connection:
+        connection.execute(f"COPY (SELECT 1 AS id) TO '{data}' (FORMAT parquet)")
+        connection.execute(f"CREATE VIEW lineitem AS SELECT * FROM read_parquet('{data}')")
+    data.unlink()
+    adapter = DuckDBAdapter(database_path=str(database))
+    adapter.table_mode = "external"
+    adapter.benchmark_instance = SimpleNamespace(get_schema=lambda: {"lineitem": {}})
+    adapter.scale_factor = 1.0
+
+    adapter.handle_existing_database()
+
+    assert adapter.database_was_reused is False
+    assert database.exists()
+
+
+def test_bigquery_does_not_inspect_tables_outside_the_benchmark(monkeypatch):
+    adapter = BigQueryAdapter.__new__(BigQueryAdapter)
+    adapter.project_id, adapter.dataset_id = "p", "d"
+    adapter.benchmark_instance = WITH_SCHEMA
+    listed = [SimpleNamespace(table_id=name, reference=name) for name in ("orders", "lineitem", "hr_salaries")]
+
+    def get_table(name: str) -> Any:
+        if name == "hr_salaries":
+            raise PermissionError("tables.get denied on hr_salaries")
+        return SimpleNamespace(num_rows=5)
+
+    client = MagicMock(list_tables=lambda _: listed, get_table=get_table)
+    adapter._create_admin_client = lambda **_: client
+    valid = DatabaseValidationResult(is_valid=True, can_reuse=True, issues=[], warnings=[])
+    monkeypatch.setattr(DatabaseValidator, "validate", lambda self: valid)
+
+    result = adapter._validate_database_compatibility()
+
+    assert (result.is_valid, result.check_error) == (True, None)
+
+
+def test_a_denied_listing_is_reported_with_its_own_cause():
+    cursor = MagicMock()
+    cursor.execute.side_effect = PermissionError("permission denied for schema")
+    connection = MagicMock()
+    connection.cursor.return_value = cursor
+    connection.execute.side_effect = RuntimeError("current transaction is aborted")
+
+    with pytest.raises(PermissionError, match="permission denied for schema"):
+        SQLiteAdapter.__mro__[1]._get_existing_tables(SQLiteAdapter(database_path=":memory:"), connection)
+
+
+def test_a_failed_influxdb_count_or_listing_is_not_empty(monkeypatch):
+    monkeypatch.setattr("benchbox.platforms.influxdb.adapter.INFLUXDB_AVAILABLE", True)
+    adapter = InfluxDBAdapter(token="t", _deployment_selector="core", host="localhost", ssl=False)
+    connection = MagicMock()
+    connection.execute.return_value = []
+
+    with pytest.raises(RuntimeError, match="returned no rows"):
+        adapter.get_table_row_count(connection, "cpu")
+
+    connection.execute.side_effect = ConnectionError("down")
+    with pytest.raises(ConnectionError, match="down"):
+        adapter.get_tables(connection)
