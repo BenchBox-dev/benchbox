@@ -120,40 +120,38 @@ def test_update_cleanup_restores_every_column_on_every_run(source, client, tmp_p
         assert _saved_rows(connection) == []
 
 
-@pytest.mark.parametrize("recover", ["reset", "forced_setup"])
+@pytest.mark.parametrize("recover", ["next_operation", "setup", "reset"])
 @pytest.mark.parametrize(
-    "damage",
+    ("after", "damage"),
     [
-        "UPDATE update_ops_orders SET o_totalprice = o_totalprice + 0.01",
-        "DELETE FROM update_ops_orders WHERE o_orderkey = 1",
+        (RESTORE_INSERT, "UPDATE update_ops_orders SET o_totalprice = o_totalprice + 0.01"),
+        (RESTORE_INSERT, "DELETE FROM update_ops_orders WHERE o_orderkey = 1"),
+        ("UPDATE update_ops_orders", "DELETE FROM update_ops_orders_pre_write"),
     ],
-    ids=["altered", "lost"],
+    ids=["altered", "lost", "saved_copy_lost"],
 )
-def test_an_unfinished_restore_blocks_later_updates_until_staging_is_rebuilt(source, tmp_path, damage, recover):
+def test_staging_is_rebuilt_before_it_is_used_after_a_failed_restore(source, tmp_path, after, damage, recover):
     connection = _duckdb(source, None)
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
     benchmark.setup(connection, dialect="duckdb")
     original = _all_rows(connection)
-    interfering = _Interfering(connection, RESTORE_INSERT, lambda raw: raw.execute(damage))
-    benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
-    saved, staged = _saved_rows(connection), _all_rows(connection)
+    interfering = _Interfering(connection, after, lambda raw: raw.execute(damage))
+    failed = benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
+    assert failed.status == "FAILED"
+    assert _all_rows(connection) != original
+    assert not benchmark.is_setup(connection)
 
-    refused = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
-
-    assert (refused.success, refused.status, refused.cleanup_success) == (False, "FAILED", False)
-    assert "earlier restore did not finish" in refused.error
-    assert saved and _saved_rows(connection) == saved
-    assert _all_rows(connection) == staged
-    assert not WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path).is_setup(connection)
-
-    if recover == "reset":
+    if recover == "setup":
+        benchmark.setup(connection, dialect="duckdb")
+        assert benchmark.is_setup(connection)
+        assert sorted(_all_rows(connection)) == sorted(original)
+    elif recover == "reset":
         benchmark.reset(connection)
-    else:
-        benchmark.setup(connection, force=True, dialect="duckdb")
-    assert _saved_rows(connection) == []
     result = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
 
     assert (result.status, result.cleanup_success) == ("SUCCESS", True), result.error
+    assert benchmark.is_setup(connection)
+    assert _saved_rows(connection) == []
     assert sorted(_all_rows(connection)) == sorted(original)
 
 

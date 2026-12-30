@@ -8,7 +8,7 @@
       "details": [
         "Earlier runs could leave changed prices, priorities, comments, ship priorities and clerks in the update_ops_orders staging table, so later runs started from different data. The staging tables are rebuilt from the TPC-H tables on the next run, so there is nothing to do.",
         "Setup now also creates the staging table update_ops_orders_pre_write, which holds a copy of the rows while an update runs. Cleanup times for these four operations are higher; the timed write is unchanged.",
-        "After an interrupted run, the next run rebuilds the staging tables."
+        "After an interrupted run or a failed restore, the staging tables are rebuilt before they are used again."
       ],
       "benchmarks": [
         "write_primitives"

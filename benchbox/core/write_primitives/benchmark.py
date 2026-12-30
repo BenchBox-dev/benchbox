@@ -652,6 +652,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                         status[table_name] = 0
 
             self._write_staging_manifest(connection, required_tables)
+            self._restore_failed = False
 
             self.log_verbose(f"Setup complete: {status}")
 
@@ -758,11 +759,12 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return row is not None and (self._setup_dialect.lower() not in _COUNT_PROBE_DIALECTS or bool(row[0]))
 
     def _staging_manifest_matches(self, connection: DatabaseConnection, source_tables: list[str]) -> bool:
-        if not super()._staging_manifest_matches(connection, source_tables):
+        if self._restore_failed or not super()._staging_manifest_matches(connection, source_tables):
             return False
-        if self._restore_failed or not self._table_exists(connection, SAVED_ROWS_TABLE):
-            return True
-        return not self._staging_table_has_rows(connection, SAVED_ROWS_TABLE)
+        return not (
+            self._table_exists(connection, SAVED_ROWS_TABLE)
+            and self._staging_table_has_rows(connection, SAVED_ROWS_TABLE)
+        )
 
     def _prepare_operation(
         self, operation_id: str, connection: DatabaseConnection, **kwargs: Any

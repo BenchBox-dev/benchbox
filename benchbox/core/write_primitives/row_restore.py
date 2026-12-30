@@ -18,11 +18,6 @@ class SavedRows:
         self._fetch = fetch
         self._run = run
         self._clear = clear
-        if fetch(f"SELECT COUNT(*) FROM {SAVED_ROWS_TABLE}")[0][0]:
-            raise RuntimeError(
-                f"{SAVED_ROWS_TABLE} is not empty, so an earlier restore did not finish. "
-                f"Run reset() to rebuild the staging tables."
-            )
         first = fetch(f"SELECT MIN(o_orderkey) FROM {RESTORE_TABLE}")
         if not first or first[0][0] is None:
             raise RuntimeError(f"No rows to save: {RESTORE_TABLE} is empty")
