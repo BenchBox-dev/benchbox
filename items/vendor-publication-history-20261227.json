@@ -24,6 +24,14 @@
       "session": "4fc88eba72d7441eb4682e57b6a6eca1",
       "source": "Joe, choice form in this session, 2026-12-30",
       "text": "Leave the earlier results published and labelled pre_policy, including the 50 Snowflake results without a recorded notice. No separate review. The second half of the question, closing the exemption to new submissions with an old date, was not answered."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "id": 3,
+      "kind": "question",
+      "recorded_at": "2026-12-30T14:16:54Z",
+      "session": "4fc88eba72d7441eb4682e57b6a6eca1",
+      "text": "May the pre_policy exemption be closed to new submissions that carry a date before 2026-11-18? Results already published would keep their status."
     }
   ],
   "description": "A pre-cutoff timestamp does not prove previous publication. Establish a frozen, reviewed inventory using the published corpus and immutable identity, not a run date alone. Review published Snowflake receipts privately. Apply current rules to new publications, replacements and resubmissions. Never silently edit existing manifests or infer a missing communication.",
@@ -63,6 +71,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7a2bf550f0e37dd47278d956c73cf095",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-30T14:16:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "2169f0e893d3d55c9e282041ad9604f1",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
