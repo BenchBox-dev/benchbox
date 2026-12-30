@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Decision gate: the owner chooses one: qualify the current proposal now; first adopt the stronger check (adopt-theseus-0-3-16-20261230), which is recommended; or stay on 19.8.9 and close it. Take no step before that.",
+    "Verify, before merge: the candidate check passes on the owner's Mac on the exact head, every other platform's build matches its pinned hash, and the unedited evidence line uses the contract version the gate asks for. The owner starts the required CI with Approve workflows to run.",
+    "Verify, before merge: with the new omp, one local review in which Claude's quota error is simulated is answered by Astra. The candidate check uses a stub for the backup, so it does not test the real Codex protocol.",
+    "Verify, after merge: restart the gateway between reviews, confirm it serves every model in the chains, then see one ordinary review in each of the four repositories.",
+    "Guardrail: change only the omp section. Rollback is a revert plus a gateway restart on 19.8.9. If any repository's reviews fail, stop and ask the owner.",
+    "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
+  ],
+  "description": "PR 5608 proposes omp 19.9.0. Its hosted review says SHIP. The review gate refuses it because the owner's candidate evidence is missing, which is correct. The workflow closed the 19.8.15 proposal (PR 5515) and opened this one, and it will replace this one when a newer version is out. This item covers the upgrade, not one PR number. The BenchBox pin applies to all four repositories. omp 19.8.9 supports every model in use.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5608",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5515"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:22:57Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "61bb7eb478ca4b38b8c10c948073d831",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    }
+  ]
+}
