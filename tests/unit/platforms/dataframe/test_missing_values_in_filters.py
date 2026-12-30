@@ -129,6 +129,9 @@ def test_q91_skips_customers_without_a_buying_group_or_time_zone(adapter, tmp_pa
         ("t.title LIKE '%a%' AND t.year BETWEEN 2000 AND 2010", [1]),
         ("t.title LIKE '%a%' OR t.year BETWEEN 2000 AND 2010", [1, 2, 3, 5]),
         ("t.title NOT LIKE '%a%' AND t.year BETWEEN 2000 AND 2010", [3]),
+        ("NOT (t.year BETWEEN 2002 AND 2010)", [1]),
+        ("t.title LIKE '%a%' AND NOT (t.year BETWEEN 2002 AND 2010)", [1]),
+        ("t.year BETWEEN 2000 AND 2010 AND t.title LIKE '%a%'", [1]),
     ],
 )
 def test_join_order_filters_treat_a_missing_value_as_sql_does(predicate: str, expected: list[int]) -> None:
@@ -143,3 +146,68 @@ def test_join_order_filters_treat_a_missing_value_as_sql_does(predicate: str, ex
         assert connection.execute(f"SELECT id FROM t WHERE {predicate} ORDER BY id").fetchall() == [
             (value,) for value in expected
         ], t.shape
+
+
+Q50_TABLES = {
+    "store": """
+        SELECT 1::BIGINT AS s_store_sk, 'Main' AS s_store_name, 1 AS s_company_id, '5' AS s_street_number,
+               'Oak' AS s_street_name, 'Ave' AS s_street_type, 'A' AS s_suite_number, 'Ada' AS s_city,
+               'Kent' AS s_county, 'MI' AS s_state, '49301' AS s_zip
+    """,
+    "date_dim": "SELECT d::BIGINT AS d_date_sk, 2000 AS d_year, CASE WHEN d > 5 THEN 9 ELSE 8 END AS d_moy FROM range(1, 9) t(d)",
+    "store_sales": """
+        SELECT i::BIGINT AS ss_ticket_number, 1::BIGINT AS ss_item_sk, 1::BIGINT AS ss_store_sk, 1::BIGINT AS ss_sold_date_sk,
+               CASE i WHEN 2 THEN NULL ELSE i END::BIGINT AS ss_customer_sk FROM range(1, 4) t(i)
+    """,
+    "store_returns": """
+        SELECT i::BIGINT AS sr_ticket_number, 1::BIGINT AS sr_item_sk, 7::BIGINT AS sr_returned_date_sk,
+               CASE i WHEN 2 THEN NULL ELSE i END::BIGINT AS sr_customer_sk FROM range(1, 4) t(i)
+    """,
+}
+Q50_SQL = """
+    SELECT s_store_name, count(*) FROM store_sales, store_returns, store, date_dim
+    WHERE ss_ticket_number = sr_ticket_number AND ss_item_sk = sr_item_sk AND ss_customer_sk = sr_customer_sk
+      AND ss_store_sk = s_store_sk AND sr_returned_date_sk = d_date_sk AND d_year = 2000 AND d_moy = 9
+    GROUP BY ALL
+"""
+Q83_TABLES = {
+    "item": "SELECT i::BIGINT AS i_item_sk, 'I' || i AS i_item_id FROM range(1, 4) t(i)",
+    "date_dim": "SELECT 1::BIGINT AS d_date_sk, DATE '1998-01-02' AS d_date, 1 AS d_week_seq",
+    **{
+        table: f"""
+            SELECT i::BIGINT AS {prefix}_item_sk, 1::BIGINT AS {prefix}_returned_date_sk,
+                   CASE WHEN i = {missing} OR n = 1 AND i = 3 THEN NULL ELSE i + n END::INTEGER AS {quantity}
+            FROM range(1, 4) t(i), range(2) r(n)
+        """
+        for table, prefix, quantity, missing in (
+            ("store_returns", "sr", "sr_return_quantity", 1),
+            ("catalog_returns", "cr", "cr_return_quantity", 2),
+            ("web_returns", "wr", "wr_return_quantity", 0),
+        )
+    },
+}
+Q83_SQL = """
+    WITH sr AS (SELECT i_item_id, sum(sr_return_quantity) AS s FROM store_returns JOIN item ON sr_item_sk = i_item_sk GROUP BY 1),
+         cr AS (SELECT i_item_id, sum(cr_return_quantity) AS c FROM catalog_returns JOIN item ON cr_item_sk = i_item_sk GROUP BY 1),
+         wr AS (SELECT i_item_id, sum(wr_return_quantity) AS w FROM web_returns JOIN item ON wr_item_sk = i_item_sk GROUP BY 1)
+    SELECT i_item_id, s, s / (s + c + w) / 3.0 * 100, c, c / (s + c + w) / 3.0 * 100, w, w / (s + c + w) / 3.0 * 100,
+           (s + c + w) / 3.0
+    FROM sr JOIN cr USING (i_item_id) JOIN wr USING (i_item_id) ORDER BY 1
+"""
+
+
+def test_q50_does_not_match_a_missing_customer_to_another(adapter, tmp_path: Path) -> None:
+    actual, expected = _rows(adapter, tmp_path, "Q50", Q50_TABLES, Q50_SQL)
+
+    assert expected == [("Main", 2)]
+    assert [(row[0], sum(row[10:])) for row in actual] == expected
+
+
+def test_q83_leaves_a_total_empty_when_every_quantity_is_missing(adapter, tmp_path: Path) -> None:
+    actual, expected = _rows(adapter, tmp_path, "Q83", Q83_TABLES, Q83_SQL)
+
+    assert [sum(value is None for value in row) for row in expected] == [5, 5, 0]
+    assert [
+        tuple(None if value is None else pytest.approx(value) if not isinstance(value, str) else value for value in row)
+        for row in expected
+    ] == actual
