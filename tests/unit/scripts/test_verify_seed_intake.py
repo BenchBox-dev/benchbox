@@ -272,7 +272,15 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
         verifier.COMPLIANCE_PATH: "compliance",
         verifier.LEDGER_PATH: "ledger",
     }
-    assert report["compliance"]["results_reranked"] == 3
+    ranks = {
+        name: entry["today"]["ranks"]["subscale"]
+        for name, entry in json.loads((world.repo / verifier.COMPLIANCE_PATH).read_bytes())["results"].items()
+    }
+    assert sorted((rank["cohort"], rank["total"]) for rank in ranks.values()) == [
+        *[("tpch/sf0.01/power", 3)] * 3,
+        ("tpch/sf0.01/power/float-money", 1),
+    ]
+    assert report["compliance"]["results_reranked"] == 2
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
     assert report["ledger"]["source_advanced"] is False
     assert len(json.dumps(report)) < 4000

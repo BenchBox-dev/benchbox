@@ -909,8 +909,7 @@ class TestAnalyzeResultsAggregate:
         result = fn(analysis="aggregate", group_by="platform")
 
         assert result["status"] == "success"
-        assert "duckdb" in result["aggregates"]
-        assert "sqlite" in result["aggregates"]
+        assert set(result["aggregates"]) == {"duckdb", "sqlite/float-money"}
         assert result["aggregates"]["duckdb"]["run_count"] == 1
         assert "query_stats" in result["aggregates"]["duckdb"]
         assert "mean_ms" in result["aggregates"]["duckdb"]["query_stats"]

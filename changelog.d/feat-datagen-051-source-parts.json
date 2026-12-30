@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "text": "BenchBox now requires benchbox-datagen 0.5.1 for native generation. This version can split TPC-DS OBT and TPC-DI source files while it generates them. Output without parts is the same as with 0.5.0.",
+      "benchmarks": [
+        "tpcds_obt",
+        "tpcdi"
+      ]
+    }
+  ]
+}

@@ -325,7 +325,7 @@ def test_timeout_preserves_receipt_through_actual_adapter_export(adapter, tmp_pa
             "_execute_queries_by_type": {"side_effect": execute_workload},
             "_collect_post_measurement_metadata": {"side_effect": timeout_after_measurement},
             "_get_dialect_queries": {"return_value": {"1": "SELECT 1"}},
-            "_build_execution_metadata": {"return_value": ({}, {}, None)},
+            "_build_execution_metadata": {"return_value": ({"run_config": {}}, {}, None)},
             "_collect_resource_utilization": {"return_value": {}},
             "_close_run_connection": {"return_value": None},
             "get_platform_info": {"side_effect": AssertionError("live platform metadata must not be queried")},

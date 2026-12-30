@@ -1239,6 +1239,7 @@ _CONFIG_RUN_ONLY = [
     "table_format",
     "table_format_compression",
     "table_format_partition_cols",
+    "money_type",
     "query_parameters",
     "query_generator",
 ]
