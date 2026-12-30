@@ -37534,12 +37534,17 @@
       "title": "Handle data folders whose names contain [, ? or * on DataFusion"
     },
     "datafusion-preserve-decimal-quotients-in-aggregates-20261228": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T12:43:13Z",
+        "generation": "b520a8d5d9c34d9f84dca20fb39ca752",
+        "renewals": 0,
+        "worker": "split-prereqs-20261230"
+      },
       "needs": [
         "exact-division-clickhouse-cedardb-20261228"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Stop DataFusion SQL losing cents by converting divisions inside aggregates to double"
     },
     "datafusion-select-var-quantile-aggregate-routing-20261117": {
