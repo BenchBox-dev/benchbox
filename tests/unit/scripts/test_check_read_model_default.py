@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
@@ -45,35 +44,22 @@ def _repo(tmp_path: Path, base: int, head: int) -> Path:
 
 
 @pytest.fixture
-def requests(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    seen: list[str] = []
-
-    class Response:
-        def __enter__(self) -> Response:
-            return self
-
-        def __exit__(self, *args: Any) -> None:
-            return None
-
-        def read(self) -> bytes:
-            return SITE_SOURCE.encode()
-
-    def urlopen(request: Any, **kwargs: Any) -> Response:
-        seen.append(request.full_url)
-        return Response()
-
-    monkeypatch.setattr(check.urllib.request, "urlopen", urlopen)
-    return seen
+def requests() -> list[str]:
+    return []
 
 
-def _run(root: Path) -> int:
-    return check.main(["--base-ref", "HEAD", "--root", str(root)])
+def _run(root: Path, requests: list[str], base_ref: str = "HEAD") -> int:
+    def fetch(url: str) -> str:
+        requests.append(url)
+        return SITE_SOURCE
+
+    return check.main(["--base-ref", base_ref, "--root", str(root)], fetch=fetch)
 
 
 def test_raising_the_default_above_the_site_range_is_refused(
     tmp_path: Path, requests: list[str], capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert _run(_repo(tmp_path, 26, 27)) == 1
+    assert _run(_repo(tmp_path, 26, 27), requests) == 1
 
     err = capsys.readouterr().err
     assert "from 26 to 27" in err
@@ -83,40 +69,50 @@ def test_raising_the_default_above_the_site_range_is_refused(
     assert requests == [check.SITE_CONTRACT_URL]
 
 
-@pytest.mark.parametrize(("base", "head"), [(24, 25), (27, 26)])
-def test_supported_default_or_rollback_passes(tmp_path: Path, requests: list[str], base: int, head: int) -> None:
-    assert _run(_repo(tmp_path, base, head)) == 0
+@pytest.mark.parametrize(("base", "head"), [(24, 25), (26, 25), (26, 17)])
+def test_a_changed_default_inside_the_site_range_passes(
+    tmp_path: Path, requests: list[str], base: int, head: int
+) -> None:
+    assert _run(_repo(tmp_path, base, head), requests) == 0
     assert len(requests) == 1
 
 
-def test_default_below_the_site_range_is_refused(tmp_path: Path, requests: list[str]) -> None:
-    assert _run(_repo(tmp_path, 17, 16)) == 1
+@pytest.mark.parametrize(("base", "head"), [(17, 16), (26, 16), (27, 26)])
+def test_a_lowered_default_outside_the_site_range_is_refused(
+    tmp_path: Path, requests: list[str], base: int, head: int
+) -> None:
+    assert _run(_repo(tmp_path, base, head), requests) == 1
 
 
 def test_unchanged_default_above_the_site_range_makes_no_request(tmp_path: Path, requests: list[str]) -> None:
-    assert _run(_repo(tmp_path, 26, 26)) == 0
+    assert _run(_repo(tmp_path, 26, 26), requests) == 0
     assert requests == []
 
 
 @pytest.mark.parametrize("failure", ["unreachable", "renamed"])
 def test_changed_default_is_refused_when_the_site_range_cannot_be_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], failure: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: str
 ) -> None:
     def fetch(url: str) -> str:
         if failure == "unreachable":
             raise check.SiteUnreadableError(f"cannot fetch {url}: timed out")
         return "export const NEWEST = 30;\n"
 
-    monkeypatch.setattr(check, "fetch_site_source", fetch)
+    root = _repo(tmp_path, 24, 25)
 
-    assert _run(_repo(tmp_path, 24, 25)) == 1
+    assert check.main(["--base-ref", "HEAD", "--root", str(root)], fetch=fetch) == 1
     assert "Cannot confirm that benchbox-site main reads read model 25" in capsys.readouterr().err
+
+
+def test_a_failed_fetch_is_reported_as_an_unreadable_site(tmp_path: Path) -> None:
+    with pytest.raises(check.SiteUnreadableError, match="cannot fetch"):
+        check.fetch_site_source((tmp_path / "missing.mjs").as_uri())
 
 
 def test_an_unknown_base_is_an_error_without_a_request(tmp_path: Path, requests: list[str]) -> None:
     root = _repo(tmp_path, 26, 26)
 
-    assert check.main(["--base-ref", "0" * 40, "--root", str(root)]) == 2
+    assert _run(root, requests, "0" * 40) == 2
     assert requests == []
 
 
@@ -136,4 +132,6 @@ def test_pull_request_ci_runs_the_check_against_the_tested_base() -> None:
 
     assert "if" not in step
     assert step["env"]["EVENT_BASE_SHA"] == "${{ steps.merge-base.outputs.sha }}"
-    assert step["run"] == 'python scripts/check_read_model_default.py --base-ref "$EVENT_BASE_SHA"'
+    run = step["run"]
+    assert 'git show "${EVENT_BASE_SHA}:${guard}" > "$RUNNER_TEMP/read_model_default_guard.py"' in run
+    assert 'python -I -S "$RUNNER_TEMP/read_model_default_guard.py" --root "$GITHUB_WORKSPACE"' in run

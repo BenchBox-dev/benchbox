@@ -9,7 +9,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -86,7 +86,7 @@ def refusal(base: int, head: int, lowest: int, latest: int) -> str:
     )
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, fetch: Callable[[str], str] = fetch_site_source) -> int:
     parser = argparse.ArgumentParser(description=CLI_DESCRIPTION)
     parser.add_argument("--base-ref", required=True)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
@@ -101,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"default read model unchanged at {head}")
         return 0
     try:
-        lowest, latest = site_range(fetch_site_source(SITE_CONTRACT_URL))
+        lowest, latest = site_range(fetch(SITE_CONTRACT_URL))
     except SiteUnreadableError as error:
         print(
             f"Cannot confirm that benchbox-site main reads read model {head}: {error}\n"
@@ -111,7 +111,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_REFUSED
-    if lowest <= head <= latest or latest < head < base:
+    if lowest <= head <= latest:
         print(f"default read model {base} -> {head} accepted: benchbox-site main reads {lowest} through {latest}")
         return 0
     print(refusal(base, head, lowest, latest), file=sys.stderr)
