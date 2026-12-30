@@ -897,6 +897,20 @@ class TestPublicPayloadSecretMessages:
         assert "SENTINEL" not in once
         assert manager.anonymize_result_payload({"error_message": once})["error_message"] == once
 
+    @pytest.mark.parametrize(
+        ("message", "error_type", "expected"),
+        [
+            ("PASSWORD 'SENTINEL' rejected", "PASSWORD 'SENTINEL' rejected", "PASSWORD <redacted>"),
+            ("bad value 'SENTINEL': SECRET 'x'", "bad value 'SENTINEL'", "bad value <redacted>"),
+            ('near "FROM": syntax error', 'near "FROM"', 'near "FROM"'),
+            ("PASSWORD 'SENTINEL' rejected", "OperationalError", "OperationalError"),
+        ],
+    )
+    def test_error_type_does_not_repeat_a_hidden_message(self, message, error_type, expected):
+        out = AnonymizationManager().anonymize_result_payload({"errors": [{"type": error_type, "message": message}]})
+        assert out["errors"][0]["type"] == expected
+        assert "SENTINEL" not in json.dumps(out)
+
     def test_message_keeps_the_text_before_the_first_quote(self):
         out = AnonymizationManager().anonymize_result_payload(
             {"error_message": "Load failed: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}

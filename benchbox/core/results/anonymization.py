@@ -122,6 +122,7 @@ _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     r"\b([a-z0-9][a-z0-9_.-]*)=[^&\s,;)]*",
     flags=re.IGNORECASE,
 )
+_ERROR_NAME_RE = re.compile(r"[\w.]+")
 RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
@@ -516,6 +517,7 @@ class AnonymizationManager:
     ) -> dict[str, Any]:
         anonymized = self._anonymize_public_value(payload, ())
         if isinstance(anonymized, dict):
+            _redact_error_types(anonymized.get("errors"))
             if plan_primary is not None:
                 _redact_plan_errors(anonymized, plan_primary, payload)
             _redact_plan_errors(
@@ -886,6 +888,16 @@ _APPLIED_RECEIPT_ENTRY_DROP_KEYS = (
 )
 _APPLIED_RECEIPT_OBSERVED_DROP_KEYS = ("table", "name", "columns", "evidence")
 _APPLIED_DRIFT_DROP_KEYS = ("errors", "warnings", "configuration_mismatches", "missing_tables", "extra_tables")
+
+
+def _redact_error_types(errors: Any) -> None:
+    for entry in errors if isinstance(errors, list) else ():
+        if not isinstance(entry, dict) or not isinstance(entry.get("type"), str):
+            continue
+        message = entry.get("message")
+        cleaned = message if isinstance(message, str) else ""
+        if not _ERROR_NAME_RE.fullmatch(entry["type"]) and not cleaned.startswith(entry["type"]):
+            entry["type"] = cleaned.split(":")[0] or "UnknownError"
 
 
 def _redact_applied_intents(payload: Any, key: str) -> None:
