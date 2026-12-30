@@ -238,7 +238,7 @@ class SparkTableRegistrationMixin:
             }
             if dialect.has_header:
                 options["enforceSchema"] = "false"
-            if dialect.null_marker:
+            if dialect.null_marker is not None:
                 options["nullValue"] = dialect.null_marker
             if codecs.lookup(dialect.encoding).name != "utf-8":
                 options["encoding"] = codecs.lookup(dialect.encoding).name

@@ -390,12 +390,18 @@ def test_a_missing_benchmark_column_is_refused_before_any_table_is_created(adapt
     client.create_table.assert_not_called()
 
 
-def test_csv_the_glue_catalog_entry_cannot_describe_is_refused_before_upload(adapter, tmp_path):
-    (tmp_path / "lineitem.csv").write_text("1|2\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("row", "dialect"),
+    [("1|2\n", {"csv_delimiter": "|"}), ("1,\n", {"csv_delimiter": ",", "csv_null_marker": ""})],
+    ids=["pipe", "empty-null-marker"],
+)
+def test_csv_the_glue_catalog_entry_cannot_describe_is_refused_before_upload(adapter, tmp_path, row, dialect):
+    (tmp_path / "lineitem.csv").write_text(row, encoding="utf-8")
     adapter.requested_table_format = "csv"
     adapter._staging = MagicMock()
+    adapter._staging.stage_dataset.side_effect = AssertionError("uploaded")
     schema = {"lineitem": {"columns": [{"name": "a", "type": "INTEGER"}, {"name": "b", "type": "INTEGER"}]}}
-    benchmark = SimpleNamespace(tables=["lineitem"], csv_delimiter="|", csv_has_header=False, get_schema=lambda: schema)
+    benchmark = SimpleNamespace(tables=["lineitem"], csv_has_header=False, get_schema=lambda: schema, **dialect)
 
     with patch.object(adapter, "create_schema"), pytest.raises(ConfigurationError, match="Nothing was uploaded"):
         adapter.create_external_tables(benchmark, None, tmp_path)

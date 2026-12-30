@@ -107,6 +107,15 @@ def test_external_csv_tables_read_the_declared_columns_rows_and_values(tmp_path,
             assert [tuple(row) for row in table.orderBy("n_nationkey").collect()] == ROWS, name
             assert stats == {"nation": 2}, name
 
+        source = tmp_path / "empty_fields"
+        source.mkdir()
+        (source / "nation.csv").write_text("0,,,\n", encoding="utf-8")
+        benchmark = _benchmark(source / "nation.csv", csv_delimiter=",", csv_has_header=False, csv_null_marker="")
+
+        adapter.create_external_tables(benchmark, None, source)
+
+        assert [tuple(row) for row in spark.table(f"{DATABASE}.nation").collect()] == [(0, None, None, None)]
+
         good = "0|ALGERIA|1.50|1996-01-02\n"
         bad_rows = {
             "bad_number": "1|BRAZIL|abc|1997-03-04\n",

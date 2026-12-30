@@ -347,7 +347,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             if (
                 dialect.delimiter != ","
                 or dialect.has_header
-                or dialect.null_marker
+                or dialect.null_marker is not None
                 or dialect.quote not in (None, '"')
                 or codecs.lookup(dialect.encoding).name != "utf-8"
             ):
