@@ -927,6 +927,8 @@ class TestPublicPayloadSecretMessages:
         "message",
         [
             "syntax error: unexpected token 'FORM' at line 1",
+            "line 1:15: mismatched input 'FORM'",
+            "line 1:8: Column 'l_shipmod' cannot be resolved",
             "syntax error, unexpected token: 'FORM'",
             "AttributeError(\"'NoneType' object has no attribute 'cursor'\")",
             "PostgreSQL (16.2): relation 'orders' does not exist",

@@ -40,7 +40,7 @@ _APOSTROPHE_NUMBER_OR_DATE_RE = re.compile(
     r"(?<=n)'(?=t\b)|(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])"
 )
 _SQL_EXCERPT_RE = re.compile(
-    r"(?:position \d{1,9} \(|LINE \d{1,9}:|Line \d{1,9}, Col: \d{1,9}\.?|string literal|, found:|unrecognized token:|"
+    r"(?:position \d{1,9} \(|LINE \d{1,9}:(?!\d)|Line \d{1,9}, Col: \d{1,9}\.?|string literal|, found:|unrecognized token:|"
     r"tokenizing|token (?=\[')|== SQL ==|--> SQL:)\s{0,99}",
     flags=re.IGNORECASE,
 )
