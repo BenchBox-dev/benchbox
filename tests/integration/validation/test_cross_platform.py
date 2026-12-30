@@ -92,13 +92,10 @@ def datafusion_ctx(tpch_parquet_dir):
     yield ctx
 
 
-def _datafusion_rows(ctx, sql: str) -> list[tuple]:
-    batches = ctx.sql(sql).collect()
+def _arrow_rows(batches) -> list[tuple]:
     rows: list[tuple] = []
     for batch in batches:
-        for i in range(batch.num_rows):
-            row = tuple(batch.column(j)[i].as_py() for j in range(batch.num_columns))
-            rows.append(row)
+        rows.extend(zip(*(column.to_pylist() for column in batch.columns), strict=True))
     return rows
 
 
@@ -113,7 +110,7 @@ class TestDuckDBDataFusion:
         tolerance = tolerance_for("tpch", query_id)
 
         reference_rows = _fetchall_as_tuples(duckdb_reference_conn, sql)
-        comparison_rows = _datafusion_rows(datafusion_ctx, sql)
+        comparison_rows = _arrow_rows(datafusion_ctx.sql(sql).collect())
 
         report = compare_query_results(
             query_id=query_id,
@@ -130,7 +127,7 @@ class TestDuckDBDataFusion:
 @pytest.mark.live_integration
 class TestDuckDBPolarsDF:
     @pytest.fixture(scope="class")
-    def polars_adapter(self, tpch_parquet_dir):
+    def polars_ctx(self, tpch_parquet_dir):
         pytest.importorskip("polars", reason="polars not installed")
         from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
 
@@ -138,37 +135,26 @@ class TestDuckDBPolarsDF:
         ctx = adapter.create_context()
         for table in _TPCH_TABLES:
             adapter.load_table(ctx, table, [tpch_parquet_dir / f"{table}.parquet"])
-        return adapter, ctx
+        return ctx
 
     @pytest.mark.parametrize("query_id", TPCH_QUERY_IDS)
-    def test_query_results_match(self, query_id, duckdb_reference_conn, polars_adapter):
-        from benchbox.core.tpch.dataframe_queries import get_query, list_query_ids
+    def test_query_results_match(self, query_id, duckdb_reference_conn, polars_ctx):
+        from benchbox.core.tpch.dataframe_queries import get_query
         from benchbox.core.validation.cross_platform import tolerance_for
 
-        adapter, ctx = polars_adapter
-        qn = int(query_id[1:])
-
-        if query_id not in list_query_ids():
-            pytest.skip(f"polars-df: {query_id} not supported by expression runner")
-
-        sql = _tpch_sql(qn)
+        sql = _tpch_sql(int(query_id[1:]))
         tolerance = tolerance_for("tpch", query_id)
-
         reference_rows = _fetchall_as_tuples(duckdb_reference_conn, sql)
-
-        try:
-            result_df = adapter.execute_query(ctx, get_query(query_id))
-            comparison_rows = result_df.collect().rows() if hasattr(result_df, "collect") else result_df.rows()
-        except Exception as exc:
-            pytest.xfail(f"polars-df runner raised on Q{qn}: {exc}")
-            return
+        impl = get_query(query_id).get_impl_for_family("expression")
+        assert impl is not None, f"No Polars expression for {query_id}"
+        comparison_rows = impl(polars_ctx).collect().rows()
 
         report = compare_query_results(
             query_id=query_id,
             reference_platform="duckdb",
             comparison_platform="polars-df",
             reference_rows=reference_rows,
-            comparison_rows=list(comparison_rows),
+            comparison_rows=comparison_rows,
             tolerance=tolerance,
         )
 
@@ -199,16 +185,6 @@ def clickhouse_session(tpch_parquet_dir):
         sess.close()
 
 
-def _clickhouse_rows(sess, sql: str) -> list[tuple]:
-    result = sess.query(sql, "Arrow")
-    table = result.to_pyarrow()
-    rows: list[tuple] = []
-    for i in range(table.num_rows):
-        row = tuple(table.column(j)[i].as_py() for j in range(table.num_columns))
-        rows.append(row)
-    return rows
-
-
 @pytest.mark.live_integration
 @pytest.mark.parametrize("query_id", TPCH_QUERY_IDS)
 class TestDuckDBClickHouseLocal:
@@ -222,13 +198,11 @@ class TestDuckDBClickHouseLocal:
 
         reference_rows = _fetchall_as_tuples(duckdb_reference_conn, sql)
 
-        ch_sql = rewrite_query_for_clickhouse(sql)
+        ch_sql = rewrite_query_for_clickhouse(
+            sql, additional_settings={"join_use_nulls": 1, "aggregate_functions_null_for_empty": 1}
+        )
 
-        try:
-            comparison_rows = _clickhouse_rows(clickhouse_session, ch_sql)
-        except Exception as exc:
-            pytest.xfail(f"ClickHouse-local raised on Q{qn}: {exc}")
-            return
+        comparison_rows = _arrow_rows([clickhouse_session.query(ch_sql, "ArrowTable")])
 
         report = compare_query_results(
             query_id=query_id,

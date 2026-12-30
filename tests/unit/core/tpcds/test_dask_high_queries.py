@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -63,6 +65,104 @@ def test_grouped_sum_or_null_keeps_all_null_groups_null(family):
     assert rows[0][1] == 1.0
     assert rows[1][1] is None or rows[1][1] != rows[1][1]
     assert rows[2][1] == 4.0
+
+
+_ROLLING_PARAMS = {
+    "year": 2000,
+    "select_one": "v1.i_category",
+    "select_two": ",v1.d_year, v1.d_moy",
+    "order_by": "nsum",
+}
+
+
+def _rolling_tables(query_id, margin):
+    import pandas as pd
+    import pyarrow as pa
+
+    prior = Decimal("1000000000000000.07")
+    january = Decimal("900000000000000.00") - margin
+    february = Decimal("1100000000000000.00") + margin
+    prices = [
+        january - Decimal("0.01"),
+        Decimal(120),
+        prior,
+        None,
+        february,
+        Decimal(80),
+        Decimal(17),
+        Decimal("0.01"),
+        Decimal(90),
+        Decimal(110),
+        Decimal(95),
+        None,
+    ]
+    if query_id == 47:
+        sales_table, prefix, channel, channel_key = "store_sales", "ss", "store", "store_sk"
+        channel_data = {"s_store_sk": [1], "s_store_name": ["store"], "s_company_name": ["company"]}
+    else:
+        sales_table, prefix, channel, channel_key = "catalog_sales", "cs", "call_center", "call_center_sk"
+        channel_data = {"cc_call_center_sk": [1], "cc_name": ["center"]}
+    tables = {
+        "date_dim": {
+            "d_date_sk": [1, 2, 3, 4, 5, 6, 7],
+            "d_year": [1999, 2000, 2000, 2000, 2000, 2000, 2001],
+            "d_moy": [12, 1, 2, 3, 11, 12, 1],
+        },
+        "item": {"i_item_sk": [1, 2, 3], "i_category": ["a", "b", "c"], "i_brand": ["brand"] * 3},
+        channel: channel_data,
+        sales_table: {
+            f"{prefix}_sold_date_sk": [2, 6, 1, 4, 3, 5, 7, 2, 2, 3, 1, 4],
+            f"{prefix}_item_sk": [1, 2, 1, 1, 1, 2, 2, 1, 3, 3, 3, 3],
+            f"{prefix}_{channel_key}": [1] * len(prices),
+            f"{prefix}_sales_price": pd.array(prices, dtype=pd.ArrowDtype(pa.decimal128(21, 2))),
+        },
+    }
+    expected = [
+        ("a", 2000, 1, 1e15, january, prior, february),
+        ("b", 2000, 12, 100.0, Decimal(120), Decimal(80), Decimal(17)),
+        ("a", 2000, 2, 1e15, february, january, None),
+    ]
+    return tables, expected
+
+
+def _rolling_rows(query_id, family, tables):
+    from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
+
+    with parameter_overrides({query_id: _ROLLING_PARAMS}):
+        return _rows(_impl(f"Q{query_id}")(_context(family, tables)))
+
+
+@pytest.mark.parametrize("query_id", [47, 57])
+@pytest.mark.parametrize("family", FAMILIES)
+def test_rolling_query_preserves_exact_neighbors_and_threshold(query_id, family):
+    tables, expected = _rolling_tables(query_id, Decimal("0.01"))
+
+    assert _rolling_rows(query_id, family, tables) == expected
+
+
+@pytest.mark.parametrize("query_id", [47, 57])
+def test_dask_rolling_query_matches_duckdb(query_id):
+    import pandas as pd
+
+    from benchbox.core.tpcds.queries import TPCDSQueryManager
+    from benchbox.utils.dialect_utils import translate_sql_query
+
+    duckdb = pytest.importorskip("duckdb")
+    tables, expected = _rolling_tables(query_id, Decimal("10.01"))
+    params = {
+        "YEAR.01": _ROLLING_PARAMS["year"],
+        "SELECTONE.01": _ROLLING_PARAMS["select_one"],
+        "SELECTTWO.01": _ROLLING_PARAMS["select_two"],
+        "ORDERBY.01": _ROLLING_PARAMS["order_by"],
+    }
+    sql = translate_sql_query(TPCDSQueryManager().generate_with_parameters(query_id, params), "duckdb", strict=True)
+    with duckdb.connect(config={"threads": "1"}) as conn:
+        for name, data in tables.items():
+            conn.register(name, pd.DataFrame(data))
+        sql_rows = conn.execute(sql).fetchall()
+
+    assert sql_rows == expected
+    assert _rolling_rows(query_id, "dask", tables) == sql_rows
 
 
 @pytest.mark.parametrize("family", FAMILIES)

@@ -4,11 +4,12 @@ import re
 from collections.abc import Mapping, Sequence
 from functools import partial
 from threading import Lock
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.tpcdi.hooks import TPCDIHooks
 from benchbox.core.tpcdi.platform_profile import SHARED_APPEND_TABLE
-from benchbox.platforms.datafusion import DataFusionConnectionCompat, DataFusionCursorCompat
+from benchbox.platforms.datafusion import DECIMAL_LITERALS_SETTING, DataFusionConnectionCompat, DataFusionCursorCompat
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -17,16 +18,21 @@ if TYPE_CHECKING:
     from benchbox.core.tpcdi.etl.ingest_spec import IngestSpec
 
 
+_AUDIT_SETTINGS = MappingProxyType({DECIMAL_LITERALS_SETTING: "false"})
 _CTAS = re.compile(r"^CREATE (OR REPLACE )?TABLE (\w+) AS\s+", re.IGNORECASE)
 
 
-class _VisibilitySession(DataFusionConnectionCompat):
-    def __init__(self, writer: DataFusionConnectionCompat):
+class _SharedCatalogSession(DataFusionConnectionCompat):
+    def __init__(self, writer: DataFusionConnectionCompat, settings: Mapping[str, str] = MappingProxyType({})):
         from datafusion import SessionContext
 
-        context = SessionContext(writer.session_config, writer.runtime)
-        context.register_catalog_provider("datafusion", writer.catalog())
-        super().__init__(context, writer.session_config, writer.runtime)
+        config = writer.copied_config()
+        for name, value in settings.items():
+            config = config.set(name, value)
+        context = SessionContext(config, writer.runtime)
+        for name in writer.catalog_names():
+            context.register_catalog_provider(name, writer.catalog(name))
+        super().__init__(context, config, writer.runtime)
 
     def close(self) -> None:
         del self._context
@@ -95,8 +101,14 @@ class DataFusionTPCDIHooks(TPCDIHooks):
     def __init__(self) -> None:
         self._visibility_lock = Lock()
 
-    def visibility_session(self, connection: DataFusionConnectionCompat) -> _VisibilitySession:
-        return _VisibilitySession(connection)
+    def harness_settings(self) -> Mapping[str, str | int]:
+        return {f"{name} (audit session only)": value for name, value in _AUDIT_SETTINGS.items()}
+
+    def visibility_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
+        return _SharedCatalogSession(connection)
+
+    def audit_session(self, connection: DataFusionConnectionCompat) -> _SharedCatalogSession:
+        return _SharedCatalogSession(connection, _AUDIT_SETTINGS)
 
     def execute(
         self,
@@ -105,7 +117,7 @@ class DataFusionTPCDIHooks(TPCDIHooks):
         parameters: Mapping[str, Any] | None = None,
     ) -> DataFusionCursorCompat:
         bound = dict(parameters) if parameters else None
-        if isinstance(connection, _VisibilitySession):
+        if isinstance(connection, _SharedCatalogSession):
             with self._visibility_lock:
                 return self._execute(connection, sql, bound, eager=True)
         statement = connection._strip_leading_comments(sql)

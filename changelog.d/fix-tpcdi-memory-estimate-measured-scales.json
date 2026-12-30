@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The TPC-DI DataFrame memory check scales from the measurement nearest above the requested scale factor, so a small scale's fixed memory no longer inflates larger ones. Polars, pandas and Dask estimates above scale factor 3 are lower, and LakeSail runs scale factor 5 on a 16 GB host."
+    }
+  ]
+}

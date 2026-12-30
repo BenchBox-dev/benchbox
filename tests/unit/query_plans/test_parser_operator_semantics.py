@@ -47,7 +47,7 @@ def _snowflake(join, expression):
 
 def _stage(number, name, steps, inputs=()):
     return {
-        "name": f"S{number:02d}: {name}",
+        "name": f"S{number:02X}: {name}",
         "id": str(number),
         "inputStages": list(inputs),
         "steps": [{"kind": kind, "substeps": substeps} for kind, substeps in steps],
@@ -153,6 +153,97 @@ def test_redshift_sort_merge_is_not_a_join():
     assert plan.logical_root.operator_type == LogicalOperatorType.SORT
 
 
+def test_bigquery_stage_keeps_printed_fields_in_the_fingerprint():
+    steps = [
+        ("READ", ["$1:k, $2:v", "FROM orders", "WHERE equal($2, 7)"]),
+        ("READ", ["$3:k", "FROM items"]),
+        ("JOIN", ["INNER HASH JOIN EACH WITH ALL ON $1 = $3"]),
+        ("FILTER", ["greater($2, 12)"]),
+        ("AGGREGATE", ["GROUP BY $4 := $1", "$5 := SUM($2)"]),
+        ("SORT", ["$5 DESC", "LIMIT 100"]),
+    ]
+    stage = _stage(0, "Join+", steps)
+    plan = _bigquery(stage)
+    sort = plan.logical_root
+    aggregate = sort.children[0]
+    predicate = aggregate.children[0]
+    join = predicate.children[0]
+    scan = join.children[0]
+    assert scan.filter_expressions == ["equal($2, 7)"] and scan.projection_expressions == ["$1:k, $2:v"]
+    assert join.join_conditions == ["$1 = $3"]
+    assert predicate.filter_expressions == ["greater($2, 12)"]
+    assert aggregate.group_by_keys == ["$4 := $1"] and aggregate.aggregation_functions == ["$5 := SUM($2)"]
+    assert sort.sort_keys == [{"expr": "$5", "direction": "DESC"}] and sort.limit_count == 100
+    for old, new in [
+        ("$2:v", "$2:x"),
+        ("$2, 7", "$2, 8"),
+        ("$1 =", "$2 ="),
+        ("12", "13"),
+        ("$4 := $1", "$4 := $2"),
+        ("SUM", "AVG"),
+        ("DESC", "ASC"),
+        ("100", "101"),
+    ]:
+        assert _bigquery(json.loads(json.dumps(stage).replace(old, new))).plan_fingerprint != plan.plan_fingerprint
+
+
+@pytest.mark.parametrize(
+    ("lines", "kind"),
+    [
+        (["left_code = right_code"], None),
+        (["LEFT OUTER HASH JOIN EACH WITH EACH", "ON left_code = right_code"], JoinType.LEFT),
+        (["inner hash join on left_code = right_code"], JoinType.INNER),
+        (["INNER HASH JOIN EACH WITH ALL left_code = right_code"], JoinType.INNER),
+    ],
+)
+def test_bigquery_join_preserves_predicates_without_inferring_type_from_columns(lines, kind):
+    steps = [("READ", ["FROM a"]), ("READ", ["FROM b"]), ("JOIN", lines)]
+    stage = _stage(0, "Join+", steps)
+    first = _bigquery(stage)
+    assert first.logical_root.join_conditions == ["left_code = right_code"]
+    assert first.logical_root.join_type == kind
+    assert first.plan_fingerprint == _bigquery(stage).plan_fingerprint
+    changed = json.loads(json.dumps(stage).replace("right_code", "right_id"))
+    assert first.plan_fingerprint != _bigquery(changed).plan_fingerprint
+
+
+def test_bigquery_sort_recognizes_separate_keys_but_not_nested_commas():
+    def ordered(keys):
+        return _bigquery(_stage(0, "Sort+", [("READ", ["FROM a"]), ("SORT", keys)]))
+
+    first = ordered(["COALESCE($1, 'x,y') DESC, $2 ASC"])
+    assert first.logical_root.sort_keys == [
+        {"expr": "COALESCE($1, 'x,y')", "direction": "DESC"},
+        {"expr": "$2", "direction": "ASC"},
+    ]
+    assert first.plan_fingerprint == ordered(["COALESCE($1, 'x,y') DESC", "$2 ASC"]).plan_fingerprint
+    assert first.plan_fingerprint != ordered(["COALESCE($1, 'x,y') ASC, $2 ASC"]).plan_fingerprint
+    assert first.plan_fingerprint != ordered(["$2 ASC, COALESCE($1, 'x,y') DESC"]).plan_fingerprint
+
+
+def test_bigquery_coalesced_reads_bind_by_printed_label_not_input_order():
+    plan = _bigquery(
+        _stage(1, "Input", [("READ", ["FROM a"]), ("WRITE", ["TO __stage01_output"])]),
+        _stage(2, "Input", [("READ", ["FROM b"]), ("WRITE", ["TO __stage02_output"])]),
+        _stage(9, "Coalesce", [("READ", ["FROM __stage01_output"])], ["1"]),
+        _stage(10, "Coalesce", [("READ", ["FROM __stage02_output"])], ["2"]),
+        _stage(
+            11,
+            "Join",
+            [
+                ("READ", ["$1", "FROM __stage0A_output", "WHERE equal($1, 8)"]),
+                ("READ", ["$2", "FROM __stage09_output"]),
+                ("JOIN", ["INNER HASH JOIN ON $1 = $2"]),
+            ],
+            ["9", "10"],
+        ),
+    )
+    left, right = plan.logical_root.children
+    assert left.filter_expressions == ["equal($1, 8)"]
+    assert left.children[0].children[0].table_name == "b"
+    assert right.children[0].children[0].table_name == "a"
+
+
 def test_bigquery_stage_keeps_every_operation_it_runs():
     plan = _bigquery(
         _stage(0, "Input", [("READ", ["FROM tpch.orders"]), ("WRITE", ["TO __stage00_output"])]),
@@ -251,7 +342,57 @@ def test_bigquery_stage_inputs_keep_the_order_they_are_read_in():
         ),
     )
 
-    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", "b"))
+    assert _shape(plan.logical_root) == ("Join", "a", ("Filter", ("Project", ("Project", "b"))))
+    assert plan.logical_root.children[1].children[0].projection_expressions == ["$1"]
+
+
+@pytest.mark.parametrize("write", [[], [("WRITE", ["TO __stage00_output"])]])
+def test_bigquery_intermediate_read_keeps_predicate_and_column_order(write):
+    source = _stage(0, "Input", [("READ", ["$1:k, $2:v", "FROM orders"]), *write])
+
+    def read_stage(columns, threshold):
+        read = ("READ", [columns, "FROM __stage00_output", f"WHERE equal($1, {threshold})"])
+        return _bigquery(source, _stage(1, "Output", [read, ("WRITE", ["TO __stage01_output"])], ["0"]))
+
+    base = read_stage("$1, $2", 10)
+    assert _shape(base.logical_root) == ("Project", "orders")
+    assert base.logical_root.filter_expressions == ["equal($1, 10)"]
+    assert base.logical_root.projection_expressions == ["$1, $2"]
+    changed = read_stage("$1, $2", 11)
+    assert changed.plan_fingerprint != base.plan_fingerprint
+    assert QueryPlanComparator().compare_plans(base, changed).similarity.overall_similarity < 1.0
+    assert read_stage("$2, $1", 10).plan_fingerprint != base.plan_fingerprint
+    assert read_stage("$1, $2", 10).plan_fingerprint == base.plan_fingerprint
+
+
+def test_bigquery_window_and_ordered_output_are_not_stage_routing_metadata():
+    def capture(analytic, output, target):
+        return _bigquery(
+            _stage(
+                0,
+                "Output",
+                [
+                    ("READ", ["$1:k, $2:v", "FROM orders"]),
+                    ("ANALYTIC_FUNCTION", [analytic]),
+                    ("WRITE", [*output, f"TO {target}", "BY HASH($1)"]),
+                ],
+            )
+        )
+
+    expression = "$3 := RANK() OVER (PARTITION BY $1 ORDER BY $2)"
+    base = capture(expression, ["$1", "$3"], "__output")
+    assert base.logical_root.projection_expressions == ["$1", "$3"]
+    window = base.logical_root.children[0]
+    assert window.operator_type == LogicalOperatorType.WINDOW
+    assert window.projection_expressions == [expression]
+    assert base.plan_fingerprint == capture(expression, ["$1", "$3"], "__stage02_output").plan_fingerprint
+    for other in (
+        capture(expression, ["$3", "$1"], "__output"),
+        capture(expression.replace("RANK", "DENSE_RANK"), ["$1", "$3"], "__output"),
+        capture(expression.replace("BY $1", "BY $2"), ["$1", "$3"], "__output"),
+    ):
+        assert base.plan_fingerprint != other.plan_fingerprint
+        assert QueryPlanComparator().compare_plans(base, other).similarity.overall_similarity < 1.0
 
 
 def test_bigquery_reading_a_stage_output_is_not_a_table_scan():

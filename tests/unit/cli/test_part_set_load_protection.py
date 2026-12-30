@@ -199,10 +199,52 @@ def test_verified_empty_ranges_load_but_must_still_exist(tmp_path: Path, mode: s
     assert empty.name in _flat(result)
 
 
-def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[str, tuple]:
+@pytest.mark.parametrize(
+    ("suite", "choices"),
+    [
+        ("flightdata", ["--compression", "zstd"]),
+        ("joinorder_synthetic", ["--compression", "zstd:9"]),
+        ("tpch_skew", ["--benchmark-option", "skew_preset=heavy"]),
+        ("vector_search", ["--benchmark-option", "dimensions=256"]),
+        (
+            "tsbs_devops",
+            [
+                *("--seed", "23", "--compression", "zstd"),
+                *("--benchmark-option", "num_hosts=3", "--benchmark-option", "duration-days=1"),
+                *("--benchmark-option", "interval_seconds=600", "--benchmark-option", "start_time=2025-03-01"),
+            ],
+        ),
+    ],
+)
+def test_split_run_matches_an_ordinary_run_with_the_same_choices(
+    tmp_path: Path, suite: str, choices: list[str]
+) -> None:
+    from benchbox.utils.datagen_manifest import file_sha256
+
+    directory = tmp_path / "data" / f"{suite}_sf001"
+    ordinary = tmp_path / "ordinary" / directory.name
+    for part in (2, 1):
+        command = ["run", "--benchmark", suite, "--scale", "0.01", "--phases", "generate", *choices]
+        written = CliRunner().invoke(cli, [*command, "--datagen-part", f"{part}/2", "--output", str(directory)])
+        assert written.exit_code == 0, written.output
+    verify_part_set(directory)
+    rows, before = _manifest_rows(directory), _snapshot(directory)
+
+    loaded = _load_and_query(directory, suite, rows, *choices)
+
+    assert loaded == _load_and_query(ordinary, suite, rows, *choices, "--file-layout", "parts=2")
+    assert _snapshot(directory) == before
+    split, whole = (
+        {path.name: file_sha256(path) for path in root.iterdir() if path.is_file() and not path.name.startswith("_")}
+        for root in (directory, ordinary)
+    )
+    assert split == whole
+
+
+def _load_and_query(directory: Path, suite: str, rows: dict[str, int], *extra: str) -> dict[str, tuple]:
     import duckdb
 
-    result = _run(directory, suite)
+    result = _run(directory, suite, *extra)
     assert result.exit_code == 0, result.output
     (database,) = (directory / "databases").rglob("*.duckdb")
     with duckdb.connect(str(database), read_only=True) as db:
@@ -214,17 +256,23 @@ def _load_and_query(directory: Path, suite: str, rows: dict[str, int]) -> dict[s
 
 
 @pytest.mark.parametrize(
-    ("suite", "extra"),
+    ("suite", "choices", "extra"),
     [
-        ("flightdata", ["--seed", "23"]),
-        ("tsbs_devops", ["--seed", "23"]),
-        ("vector_search", ["--benchmark-option", "dimensions=256"]),
-        ("tpch_skew", ["--benchmark-option", "skew_preset=heavy"]),
+        ("flightdata", {}, ["--seed", "23"]),
+        ("tsbs_devops", {}, ["--seed", "23"]),
+        ("vector_search", {}, ["--benchmark-option", "dimensions=256"]),
+        ("tpch_skew", {}, ["--benchmark-option", "skew_preset=heavy"]),
+        ("tpch_skew", {"options": {"skew_preset": "heavy"}}, []),
+        ("vector_search", {"options": {"dimensions": 256}}, []),
+        ("tsbs_devops", {"options": {"num_hosts": 3}}, ["--benchmark-option", "num_hosts=4"]),
+        ("amplab", {"compression": "zstd"}, []),
     ],
 )
-def test_incompatible_source_is_refused_without_writes(tmp_path: Path, suite: str, extra: list[str]) -> None:
+def test_incompatible_source_is_refused_without_writes(
+    tmp_path: Path, suite: str, choices: dict, extra: list[str]
+) -> None:
     directory = tmp_path / "data" / f"{suite}_sf001"
-    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-2/2"))
+    generate_part_slice(suite, 0.01, directory, parse_part_spec("1-2/2"), **choices)
     verify_part_set(directory)
     before = _snapshot(directory)
     result = _run(directory, suite, *extra)

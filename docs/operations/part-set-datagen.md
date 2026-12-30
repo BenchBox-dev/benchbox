@@ -129,6 +129,41 @@ benchbox datagen --benchmark tpcds --scale 1000 --datagen-part 9-16/32 --output 
 
 The union of all nodes' output is the single-machine `N`-part run, byte for byte.
 
+## Choosing compression and generator options
+
+Every worker must make the same choices. A worker whose format, codec, level, seed or options differ from the
+parts already in the directory stops before it writes. Repeat the choices when you load the verified set.
+A run that asks for something else is refused and leaves the files alone.
+
+Delimited parts are uncompressed unless you ask for Zstandard:
+
+```bash
+benchbox datagen --benchmark tpch --scale 100 --compression zstd --datagen-part 3/8 --output ./data/tpch_sf100
+```
+
+The files are named `lineitem.tbl.3.zst` and so on. They have the same bytes as an ordinary `N`-part run with the same
+codec. Add a level from 1 to 22 with `zstd:9`. BenchBox records the level as you wrote it, so `zstd` and `zstd:3` do not
+match even though 3 is the default level. `BENCHBOX_NO_COMPRESSION` turns compression off, as it does for ordinary runs.
+
+Generator options go through `benchbox run`, which takes `--benchmark-option`:
+
+```bash
+benchbox run --benchmark tpch_skew --scale 1 --phases generate --benchmark-option skew_preset=heavy \
+  --datagen-part 1/4 --output ./data/tpch_skew_sf1
+benchbox datagen --verify-parts ./data/tpch_skew_sf1
+benchbox run --platform duckdb --benchmark tpch_skew --scale 1 --benchmark-option skew_preset=heavy \
+  --output ./data/tpch_skew_sf1
+```
+
+| Benchmark | Options that parts accept |
+|---|---|
+| `tpch_skew` | `skew_preset`: `none`, `light`, `moderate` (default), `heavy`, `extreme` or `realistic` |
+| `vector_search` | `dimensions` (default 128) |
+| `tsbs_devops` | `num_hosts`, `duration_days`, `interval_seconds`, `start_time`, `seed` |
+| `flightdata` | `seed` |
+
+`--seed` works for `tsbs_devops` and `flightdata` too. Any other option is refused.
+
 ## Delta Lake and Iceberg parts
 
 Add `--format delta` or `--format iceberg` to write each part as Parquet files for that table format:
@@ -147,8 +182,8 @@ command succeeds.
 - Every worker must write to the same local or shared POSIX directory. Unlike delimited parts, these files cannot be
   gathered by copying, and a verified dataset cannot be moved or used with `benchbox replace-part-set`. Object stores
   and catalogs are not supported.
-- To choose a codec, use `benchbox run --phases generate --table-format iceberg:zstd --datagen-part 3/8`. All parts must
-  use the same format and codec.
+- To choose a codec, add `--compression snappy`, `gzip`, `zstd` (the default) or `none`. These codecs take no level.
+  `benchbox run` also accepts `--table-format iceberg:snappy`. All parts must use the same format and codec.
 - Parts keep the generator's row order. To sort, cluster or partition a table, generate the whole dataset in one run.
 - Delta Lake has no time-of-day type, so `coffeeshop` parts need Iceberg.
 
@@ -175,17 +210,46 @@ benchbox run --platform duckdb --benchmark coffeeshop --scale 1 --phases generat
 Do not use `--force` on the old directory. Check any query or tool that reads `order_time` as a string before you switch
 to the new directory. Delta Lake has no time-of-day type, so ordinary Delta data is still converted as before.
 
-## What is refused
+## Supported and refused requests
 
-`--datagen-part` fails with an explicit error for the legacy backend, for benchmarks the library generates as source
-files rather than tables (TPC-DI, TPC-DS OBT), for invalid specs, for a seed on unseeded benchmarks, and with any
-`--phases` other than `generate`. It requires `--output`, and it is not a dry-run option.
+`benchbox datagen` and `benchbox run --phases generate` accept and refuse the same formats and codecs. A refused
+request creates no files.
 
-Supported benchmarks are `tpch`, `tpcds`, `ssb`, `tpch_skew` (moderate), `h2odb`, `vector_search`
-(128 dimensions), `coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and
-synthetic `flightdata` below scale 0.1. Only `tsbs_devops` and `flightdata` accept a generation seed.
-NYC Taxi and larger FlightData runs normally download source files. Part mode does not substitute synthetic
-data for downloads. Use the default benchmark options. Delimited output is uncompressed.
+| Output | Ordinary generation | With `--datagen-part` |
+|---|---|---|
+| Native delimited text (omit the format) | Yes; `zstd`, `gzip` or uncompressed | Yes; `zstd` or uncompressed |
+| Parquet | Yes | No |
+| Delta Lake, Iceberg | Yes | Yes |
+| CSV, JSON | No | No |
+
+`semi_structured`, `transaction_primitives` and `write_primitives` cannot generate Delta Lake or Iceberg tables.
+Choose Parquet for them or omit the format.
+
+With `--format delta` or `iceberg`, `benchbox datagen --compression` always sets the codec inside the tables. Data
+Vault converts its tables from text files, so there `benchbox run --compression` compresses the text files; use
+`--table-format delta:gzip` to set the table codec.
+
+If you omit the format, you get the benchmark's native text: `.tbl`, `.dat` or `.csv`, depending on the benchmark.
+
+Supported benchmarks for `--datagen-part` are `tpch`, `tpcds`, `ssb`, `tpch_skew`, `h2odb`, `vector_search`,
+`coffeeshop`, `clickbench`, `joinorder_synthetic`, `amplab`, `tsbs_devops` and synthetic `flightdata` below scale 0.1.
+
+`--datagen-part` also refuses:
+
+- TPC-DI and TPC-DS OBT, which the library generates as source files. Split them with `--file-layout parts=N` in one run.
+- NYC Taxi at any scale, and FlightData at scale 0.1 or above. These download source files, and part mode never
+  substitutes synthetic data for a download. Below scale 0.1, FlightData parts are synthetic and are recorded that way.
+- Sorting, clustering, partitioning and `--file-layout`. Workers keep the generator's row order, so any layout that needs
+  the whole table must be generated in one run.
+- `--timeout`, `--force`, `--dry-run`, the legacy backend, and any `--phases` other than `generate`.
+
+It requires `--output` on a local or shared filesystem.
+
+### If a script used `--format csv` or `--format json`
+
+Earlier versions of `benchbox datagen` printed a note and wrote the default format instead. They now stop with an error.
+Remove `--format` to keep the files you were getting, or choose `parquet`, `delta` or `iceberg`. Ordinary
+`--format delta` and `--format iceberg` no longer need `--datagen-part`.
 
 Workers stage a range before publishing its parts. Only a published stamp records completed work.
 After an interruption, retry the missing parts or repeat the original range. For example, `3/8` can

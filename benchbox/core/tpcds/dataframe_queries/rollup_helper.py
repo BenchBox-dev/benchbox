@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from benchbox.core.dataframe.pandas_ops import mean
+
 if TYPE_CHECKING:
     pass
 
@@ -21,7 +23,12 @@ def expand_rollup_expression(
     *,
     count_sources: dict[str, str] | None = None,
 ) -> Any:
-    from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, UnifiedLazyFrame
+    from benchbox.platforms.dataframe.unified_frame import (
+        UnifiedExpr,
+        UnifiedLazyFrame,
+        _is_pyspark_column,
+        _pyspark_output_name,
+    )
 
     lit = ctx.lit
     col = ctx.col
@@ -31,17 +38,11 @@ def expand_rollup_expression(
 
     def get_output_name(expr: Any) -> str | None:
         native = expr.native if isinstance(expr, UnifiedExpr) else expr
+        if _is_pyspark_column(native):
+            return _pyspark_output_name(native)
         if hasattr(native, "meta") and hasattr(native.meta, "output_name"):
             try:
                 return native.meta.output_name()
-            except Exception:
-                pass
-        if hasattr(native, "_jc"):
-            try:
-                name = str(native._jc.toString())
-                if " AS " in name:
-                    return name.split(" AS ")[-1].strip("`")
-                return name.strip("`")
             except Exception:
                 pass
         if hasattr(native, "schema_name"):
@@ -136,7 +137,7 @@ def expand_rollup_pandas(
                 if func == "sum":
                     val = col_data.sum()
                 elif func == "mean":
-                    val = col_data.mean()
+                    val = mean(col_data)
                 elif func == "count":
                     val = col_data.count()
                 elif func == "min":
