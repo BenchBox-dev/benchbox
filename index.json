@@ -67039,6 +67039,13 @@
       "status": "active",
       "title": "Let Write and Transaction Primitives set up on Doris and pg-duckdb again"
     },
+    "staging-setup-fails-doris-pg-duckdb-20261230-deferral-1": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make the Write Primitives and Transaction Primitives benchmarks set up their staging tables on Databend"
+    },
     "stale-agent-identity-instruction-sweep": {
       "claim": null,
       "needs": [],

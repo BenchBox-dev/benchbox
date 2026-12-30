@@ -12,7 +12,9 @@
       "from_item": "staging-setup-fails-doris-pg-duckdb-20261230",
       "id": 1,
       "reason": "Failed before the ownership change too, with a different error, and the scheduled UAT results checked have no Databend rows. Run 52673690283 compares the commit before the change, develop and the fix. Now: table already exists. Before: lookup of upper-case ORDERS.",
-      "resolution": "open",
+      "resolution": "promoted",
+      "resolved_at": "2026-12-30T04:19:38Z",
+      "resolved_item": "staging-setup-fails-doris-pg-duckdb-20261230-deferral-1",
       "summary": "Databend: Write Primitives and Transaction Primitives fail because the staging tables cannot be set up."
     },
     {
@@ -77,6 +79,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "a435171b3fff46588f835c64f7574c37",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T04:19:39Z",
+      "client": "omp-coding-agent",
+      "op": "promote",
+      "op_id": "d17ab63b451440c8b3b83a7bc2db2dd8",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
