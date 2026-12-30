@@ -7,6 +7,14 @@
     "The changelog names every engine whose fingerprints change, including Databricks if the shared Spark parser changes it.",
     "If v0.6.1 is already tagged, FINGERPRINT_VERSION is raised so plans saved by v0.6.1 are reported as not comparable."
   ],
+  "acceptance_met": [
+    "Changing only an output column or a calculation on a DataFusion Parquet scan is reported as different (test; fails before the fix).",
+    "Changing only an output column on a Spark file scan is reported as different (test; fails before the fix).",
+    "Changing only an output column or a calculation is reported as different on LakeSail and on Databend (tests; fail before the fix).",
+    "Repeated plans still compare as identical, including after expression ids change.",
+    "The changelog names every engine whose fingerprints change, including Databricks if the shared Spark parser changes it.",
+    "If v0.6.1 is already tagged, FINGERPRINT_VERSION is raised so plans saved by v0.6.1 are reported as not comparable."
+  ],
   "context": "Local engine sweep finished 2026-12-29 (changed column, named and unnamed calculation, filter, repeat). Same defect on two more engines. LakeSail on Parquet: a changed column or calculation is missed; the physical plan prints projection=[...] on DataSourceExec and ProjectionExec expr=[#3@0 as x], and spark.py resolves #N only for plain columns, not calculations. Databend 1.2.925: a changed column or calculation is missed; TableScan prints \"output columns\" and EvalScalar prints \"expressions\", and databend.py reads output columns only for window steps. Acceptance should also cover these two engines. DataFusion cause confirmed: the DataSourceExec projection is kept only as unread metadata. Databricks shares spark.py, so its fingerprints may change; not checked live. QuestDB 10.4.0 prints no output columns, so that miss is an engine limit. Firebolt Core did not become ready locally; not checked. Awaiting the owner decision on 0.6.1.\n\nDo this together with datafusion-null-safe-joins-and-scan-filters-not-compared-20261230 if possible: same parser file, and fingerprints then change once.",
   "decisions": [
     {
@@ -81,6 +89,14 @@
       "generation": "cedf9916cbba43a5ac2f43ac4a874962",
       "op": "take",
       "op_id": "60dd6842c4d64437b8388bf4d95ec9e7",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T02:59:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5fbffc433b0f4c3786000d2915b6be4f",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
