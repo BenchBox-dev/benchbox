@@ -37513,10 +37513,15 @@
       "title": "Reconcile the merged DataFusion Seed Corpus path normalization fix"
     },
     "datafusion-null-safe-joins-and-scan-filters-not-compared-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T02:59:57Z",
+        "generation": "377793314e4c4931a5c301422480ebf5",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Compare null-safe joins and scan-only filters in DataFusion plans"
     },
     "datafusion-paths-with-glob-characters-20261225": {
