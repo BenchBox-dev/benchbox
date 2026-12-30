@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A tuned TPC-H run and a tuned rerun succeed on a live LakeSail server.",
+    "A notuning run saves its file-layout record without a warning, and a rerun with a different layout is not silently reused.",
+    "An INSERT that the server rejects still fails the run.",
+    "Merged to develop with the test evidence."
+  ],
+  "description": "A tuned LakeSail run stops with \"Failed to write the tuned-run marker\". The INSERT succeeds, but Sail returns its row count as uint64, which PySpark collect() cannot convert (4.0.1, 4.1.1 and 4.2.0). v0.6.0 fails the same way, so this is not a regression and does not block 0.6.1. Notuning runs log that the file-layout record could not be saved for the same reason. Fix on branch fix/lakesail-insert-results.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T02:48:01Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "0d83c432f00046299c583fb982f730bc",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
