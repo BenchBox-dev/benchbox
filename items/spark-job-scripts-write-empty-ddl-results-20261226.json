@@ -4,6 +4,7 @@
     "DDL and queries both succeed through each script, or the item records why no change was needed.",
     "External-mode CSV either loads the right columns or is refused before upload."
   ],
+  "context": "2026-12-30: partly delivered by PR 5537 (ea96a81ba5). The EMR Serverless and Dataproc scripts now share benchbox/platforms/base/cloud_spark/result_writer.py, which skips the JSON write when a statement returns no columns. Still open: criterion 0 (a real local Spark run of the scripts, with versions) and criterion 2. For external CSV, base/cloud_spark/external_tables.py still builds CREATE TABLE ... USING CSV LOCATION without a header, delimiter or schema, although its own message says headers are required. Read on develop 6a9de2a6b5, not run.",
   "description": "## Problem\nThe EMR Serverless and Dataproc job scripts write every statement's result as JSON. DDL returns no columns, and Spark may refuse to write that, so table creation would fail as a job. Not run; a local attempt was refused for low memory.\n\n## Change\nRun the exact scripts on local Spark first. If they fail, run DDL without writing a result, and share the repeated script text.\n\n## Decision gates\n- If the scripts work on the Spark versions these services offer, record that and close without a change.\n- Check external-mode CSV in the same run: refuse it before upload if the statement has no delimiter, header or columns.\n- Start after the managed Spark branch merges.\n\n## Verification rubric\nPass: a real local Spark run of each script succeeds for CREATE, DROP and SELECT, and the SELECT result is unchanged.\nFail: a query failure is hidden, or the evidence comes only from a stub.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -13,6 +14,14 @@
       "op": "create",
       "op_id": "d2a07c9f4c9a4f50a40e9a5de6746d16",
       "session_id": "ae13e34a5a264bbf8c8ec93f83ac06ef"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:21:50Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13b27e87e5b746c28ec4e2cd86e94b7d",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
 }
