@@ -5,6 +5,13 @@
     "An INSERT that the server rejects still fails the run.",
     "Merged to develop with the test evidence."
   ],
+  "acceptance_met": [
+    "A tuned TPC-H run and a tuned rerun succeed on a live LakeSail server.",
+    "A notuning run saves its file-layout record without a warning, and a rerun with a different layout is not silently reused.",
+    "An INSERT that the server rejects still fails the run.",
+    "Merged to develop with the test evidence."
+  ],
+  "context": "#5596 merged as cc978f5e0c2c0c86cd3461576fadea77a1908ee8. Live Sail 0.8.0: tuned run and tuned rerun pass with PySpark 3.5.6, 4.1.1 and 4.2.0. The layout-record warning is gone. LakeSail reloads its tables on every run, so files with another layout cannot be reused. An INSERT into a missing table still raises.",
   "description": "A tuned LakeSail run stops with \"Failed to write the tuned-run marker\". The INSERT succeeds, but Sail returns its row count as uint64, which PySpark collect() cannot convert (4.0.1, 4.1.1 and 4.2.0). v0.6.0 fails the same way, so this is not a regression and does not block 0.6.1. Notuning runs log that the file-layout record could not be saved for the same reason. Fix on branch fix/lakesail-insert-results.",
   "sessions": [
     {
@@ -14,6 +21,14 @@
       "op": "create",
       "op_id": "0d83c432f00046299c583fb982f730bc",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-30T04:48:00Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0988370ac9d94d16b28d09924d90b92c",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
 }
