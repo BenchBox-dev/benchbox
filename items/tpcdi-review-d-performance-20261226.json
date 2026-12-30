@@ -34,6 +34,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner, choice dialog in the TPC-DI lead session, 2026-12-27",
       "text": "PostgreSQL runs its audit checks as separate statements (split_audit, as Trino does) with the faster joins; no engine setting. Replaces the earlier choice of one query. SF3, run 52073942588: 1853 s now, 363 and 346 s as one query with the faster joins, 16.4 and 15.8 s separately, same 258 rows."
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:42:32Z",
+      "session": "774d5b8ac38f4bc8897ed395c2d3c8a6",
+      "source": "Owner, 2026-12-23; shown again 2026-12-30 without objection (0.6.1 release session)",
+      "text": "The faster PostgreSQL audit may be prepared after 0.6.1: with a passing equivalence proof, and through benchbox-sqlglot."
     }
   ],
   "description": "Fix group D of the outside review, approved by the owner on 2026-12-26. SF3 baseline in seconds (run 52008554403, one sample): market history PostgreSQL 489, Dask 226, Databend 114, Doris 62, StarRocks 55; audit Databend 2963, PostgreSQL 1714; Databend dim_trade 144. PostgreSQL SF5 per-check audit times (run 51574481167) show no single slow check: the key checks between fact and dimension tables take about 1230 of 1466 s.",
@@ -212,6 +221,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "f1b5472f746c44608668d21ce7816ead",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-30T04:42:32Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9ba9bd3a876346e5a72c6c80e3733477",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
