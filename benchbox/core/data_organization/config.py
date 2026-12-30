@@ -114,6 +114,7 @@ class DataOrganizationConfig:
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
     table_cluster_configs: dict[str, list[str]] = field(default_factory=dict)
     table_clustering_methods: dict[str, str] = field(default_factory=dict)
+    converted_tables: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         self.output_format_chosen = self.output_format is not None
