@@ -3,8 +3,11 @@
     "Each command that enables auto-merge is listed with its guard.",
     "Tests cover a refresh run that is pending, missing and failed for each command."
   ],
-  "context": "2026-12-30: landing-overlap-check-all-arming-paths-20261226 changes the same two files, scripts/pr_landing.py and scripts/remote_closeout.py, for a different guard. Do both in one pull request, or one directly after the other.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
+  "context": "2026-12-30: landing-overlap-check-all-arming-paths-20261226 changes the same two files, scripts/pr_landing.py and scripts/remote_closeout.py, for a different guard. Do both in one pull request, or one directly after the other.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\n2026-12-30: delivered by PR 5619 together with landing-overlap-check-all-arming-paths-20261226, whose holder finishes both after the merge. Please do not start it separately.",
   "description": "## Problem\nmake pr-arm will not arm a pull request while a CI run started by a refresh is unfinished, because checks that passed in the older run on the same commit could let it merge. scripts/remote_closeout.py and scripts/pr_landing.py also enable auto-merge, without that guard; remote_closeout.py does not use the stale-base check at all. Found by reading on 2026-12-26; no wrong merge is known.\n\n## Change\nUse the same guard in both commands, or route them through pr-arm.\n\n## Decision gates\n- First check whether each command can meet a head with more than one CI run. If not, record why and close.\n- Prefer one shared entry point to a second copy of the rule.\n\n## Verification rubric\nPass: tests show that neither command enables auto-merge while the newest run lacks a completed required check.\nFail: any command can arm on results of an older run alone.\n\n## Guardrails\nLinked worktree; named paths; pinned human identity; no agent attribution. This is a soundness path: full hosted review, no stand-in, no waived gate, and no smaller coverage. Do not close, reopen or arm real pull requests as a test.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5619"
+  ],
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -29,6 +32,14 @@
       "op": "update",
       "op_id": "d11509a0a4834a169656f9f332dcf059",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-guards",
+      "at": "2026-12-30T16:25:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "59e5fdf4e1bc4453ba278d50af63eb82",
+      "session_id": "239fbedfec85413aa4c5f8a23c43ec16"
     }
   ]
 }
