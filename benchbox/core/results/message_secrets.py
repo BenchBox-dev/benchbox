@@ -6,7 +6,7 @@ from benchbox.core.results.platform_options import REDACTED_VALUE, is_secret_opt
 
 _OPENING = r"(?P<value>(?:u&|[a-z])?(?P<opening>(?:\\{0,15}')+|(?:\\{0,15}\")+))"
 _SECRET_CLAUSE = (
-    r"identified(?:\s+with\s+\w{1,99})?\s+by|"
+    r"identified(?:\s+(?:with|via)\s+[\w\\'\"`]{1,99})?\s+(?:by|as|using)|"
     r"\w{0,99}(?:password|secret|secret_key|access_key|access_key_id|key_id|api_key|account_key|private_key|"
     r"session_token|sas_token|connection_string|credentials)"
 )
@@ -26,22 +26,18 @@ _UNQUOTED_ARGUMENT_RE = re.compile(r"[^,'\"()]*")
 _ARGUMENT_SEPARATOR_RE = re.compile(r"\s*,\s*")
 _QUOTE_RUNS = {quote: re.compile(rf"(?:\\{{0,15}}{quote})+") for quote in "'\""}
 _BACKSLASHES_BEFORE_QUOTE_RE = re.compile(r"(\\*)['\"]")
-_AFTER_EMPTY_VALUE = frozenset(" \t\r\n,;)]}'\"\\")
 
 
 def _quoted_value_end(text: str, opening: re.Match[str]) -> int:
     run = opening["opening"]
     escapes = _BACKSLASHES_BEFORE_QUOTE_RE.findall(run)
-    nesting = len(escapes) & -len(escapes)
-    end = opening.end("opening")
-    may_be_empty = nesting > 1 and text[end : end + 1] in _AFTER_EMPTY_VALUE
-    if may_be_empty or len(set(escapes)) > 1:
+    if len(escapes) % 2 == 0 or len(set(escapes)) > 1:
         return len(text)
-    for candidate in _QUOTE_RUNS[run[-1]].finditer(text, end):
+    for candidate in _QUOTE_RUNS[run[-1]].finditer(text, opening.end("opening")):
         delimiters = _BACKSLASHES_BEFORE_QUOTE_RE.findall(candidate[0])
         if set(delimiters) != set(escapes):
             return len(text)
-        if len(delimiters) % (2 * nesting):
+        if len(delimiters) % 2:
             return candidate.end()
     return len(text)
 
