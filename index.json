@@ -32637,15 +32637,10 @@
       "title": "ClickHouse: never emit a PRIMARY KEY that is not a prefix of the tuned sort key; validator rejects it"
     },
     "clickhouse-plan-compare-ignores-projections-20261229": {
-      "claim": {
-        "expires_at": "2026-12-31T00:59:18Z",
-        "generation": "4046a6b9258c4be1937078689a5fdb01",
-        "renewals": 1,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "ClickHouse: plans with different projected columns compare as identical"
     },
     "clickhouse-primary-key-order-evidence-20261017": {
