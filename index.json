@@ -37535,9 +37535,9 @@
     },
     "datafusion-preserve-decimal-quotients-in-aggregates-20261228": {
       "claim": {
-        "expires_at": "2026-12-31T12:43:13Z",
-        "generation": "b520a8d5d9c34d9f84dca20fb39ca752",
-        "renewals": 0,
+        "expires_at": "2026-12-31T12:47:24Z",
+        "generation": "429acaaca5cd43afaafc65a9ab067996",
+        "renewals": 1,
         "worker": "split-prereqs-20261230"
       },
       "needs": [

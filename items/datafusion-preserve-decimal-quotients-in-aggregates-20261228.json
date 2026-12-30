@@ -187,6 +187,15 @@
       "op": "take",
       "op_id": "ee8b2d596de0444482bd62dacee9a43c",
       "session_id": "ae134a975e0542f3acf97e0774ea77fd"
+    },
+    {
+      "actor": "split-prereqs-20261230",
+      "at": "2026-12-30T12:47:24Z",
+      "client": "omp-coding-agent",
+      "generation": "429acaaca5cd43afaafc65a9ab067996",
+      "op": "take",
+      "op_id": "d1b80421d2f243f9a5ece47e6cdf71e4",
+      "session_id": "ae134a975e0542f3acf97e0774ea77fd"
     }
   ]
 }
