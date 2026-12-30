@@ -64,17 +64,18 @@ release notes a matching fix so the workaround does not linger past its need.
 
 ## Read Primitives unit prices
 
-`decimal_arithmetic` divides the extended price by the positive quantity
-as `DECIMAL(38,23)`. It keeps terminating prices, including half cents,
-exact. For a recurring price, it truncates toward zero after 23 fractional
-digits. The query stops if an operand does not fit `DECIMAL(15,2)` or a
-terminating price needs more than 23 fractional digits.
+`decimal_arithmetic` divides the extended price by the quantity. In SQL
+mode, each engine uses its own division, so the type and precision of the
+unit price differ. DataFusion and platforms that run the query in DuckDB,
+including pg_duckdb and pg_mooncake, return floating point. pg_duckdb with
+`execution_engine=postgres` returns a decimal. ClickHouse returns a decimal
+and drops anything below one cent.
 
-In SQL mode, BenchBox supplies exact division for the DuckDB, DataFusion,
-PostgreSQL, ClickHouse and BigQuery dialects. It refuses this query on
-CedarDB, pg_duckdb, pg_mooncake, Firebolt and dialects without an exact
-implementation. Use an adapter-created connection for direct PostgreSQL
-runs: a raw driver connection does not identify the engine behind it.
+In DataFrame mode, the unit price is `DECIMAL(38,23)`. Terminating prices,
+including half cents, are exact. A recurring price is cut off toward zero
+after 23 fractional digits. The query stops if an operand does not fit
+`DECIMAL(15,2)` or a terminating price needs more than 23 fractional
+digits.
 
 ## pandas groups exact amounts more slowly
 
