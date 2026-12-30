@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Waits on: a published Theseus release that contains PR 216 (release-0-3-16-20261230 in the Theseus tracker).",
+    "Verify: the lock and both caller refs name the same release commit, and the lock check passes.",
+    "Verify: docs/internal/review-v2.md says contract=4 where it now says contract=3.",
+    "Verify: after merge, a gate sweep job and a review sweep job succeed on the new release, and one ordinary review runs a model and gets a verdict. Cite the jobs, not only the workflow runs.",
+    "Decision gate: an open omp proposal needs new owner evidence after this merges. Tell the owner before arming.",
+    "Guardrail: rollback is a revert of the lock change.",
+    "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
+  ],
+  "description": "Theseus PR 216 makes the omp candidate check require an answer from the backup model and raises the evidence line to contract=4. BenchBox holds the only omp pin, so it is the only repository that needs this now. Theseus, benchbox-datagen and benchbox-sqlglot can take it with their next ordinary lock update.",
+  "links": [
+    "https://github.com/joeharris76/theseus/pull/216",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5608"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:22:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f879a4e7182049b484c40400be2f6c93",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    }
+  ]
+}
