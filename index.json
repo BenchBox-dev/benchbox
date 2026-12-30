@@ -49719,6 +49719,13 @@
       "status": "done",
       "title": "Give the medium pytest speed tier a CI ring (currently local-only for ~81 files)"
     },
+    "medium-tier-phase-timing-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Record setup, body, teardown and collection time in the medium tier"
+    },
     "medium-tier-pre-merge-lane": {
       "claim": null,
       "needs": [
