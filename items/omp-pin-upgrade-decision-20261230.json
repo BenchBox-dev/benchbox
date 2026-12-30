@@ -15,6 +15,16 @@
       "recorded_at": "2026-12-30T13:24:01Z",
       "session": "33acc57e967d45bbbe4ab64ba6c01aac",
       "text": "Which way for the open omp proposal: qualify it now, first adopt Theseus 0.3.16 with the stronger backup check (recommended), or stay on 19.8.9 and close it?"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T13:28:42Z",
+      "session": "33acc57e967d45bbbe4ab64ba6c01aac",
+      "source": "Joe, chat reply on 30 December 2026 to \"What should happen with omp 19.9.0?\": Adopt Theseus 0.3.16 first",
+      "text": "Adopt Theseus 0.3.16 with the stronger backup check before qualifying the open omp proposal. Do not merge or close PR 5608 until BenchBox runs 0.3.16; then qualify the proposal that is open at that time."
     }
   ],
   "description": "PR 5608 proposes omp 19.9.0. Its hosted review says SHIP. The review gate refuses it because the owner's candidate evidence is missing, which is correct. The workflow closed the 19.8.15 proposal (PR 5515) and opened this one, and it will replace this one when a newer version is out. This item covers the upgrade, not one PR number. The BenchBox pin applies to all four repositories. omp 19.8.9 supports every model in use.",
@@ -37,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "66deb597d22f4dcfb63be1874fb7914d",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:28:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "3fbc8d013a4a4ae4b7ec894365b94b5d",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
