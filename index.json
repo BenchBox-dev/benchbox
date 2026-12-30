@@ -31926,7 +31926,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Diagnose 60-second chDB timeouts in the TPC-DI converted-input audit"
     },
     "ci-trunk-duration-trend-alarm-20261025": {
