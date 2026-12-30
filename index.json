@@ -44039,9 +44039,9 @@
     },
     "external-table-replacement-rule-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T16:25:40Z",
+        "expires_at": "2026-12-31T16:25:44Z",
         "generation": "41b657538567457bb13389f5133de705",
-        "renewals": 2,
+        "renewals": 3,
         "worker": "external-tables-replacement"
       },
       "needs": [
