@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "A saved strategy reaches the adapter in direct and guided runs, or saving it is refused with a reason.",
+    "A command-line value still wins."
+  ],
+  "description": "## Problem\nA databricks_clustering_strategy saved in the credentials settings never reaches the adapter, in direct or guided runs. The run uses the platform's own choice and does not say that the saved setting was ignored. Found on 2026-12-30 while fixing guided platform options, by checking create_config and get_platform_config on develop 2c1466e55a.\n\n## Change\nPass the saved setting to the adapter like other saved options, or refuse and remove the setting if it was never meant to be saved.\n\n## Decision gates\n- Applying it changes the table layout of runs that have the setting saved, so say this in the changelog.\n- An explicit --platform-option still wins.\n\n## Verification rubric\nPass: a test with a saved strategy and a recording adapter fails on develop and passes after the fix, for a direct and a guided run.\nFail: the setting is accepted when saved and ignored when running.\n\n## Guardrails\nLinked worktree; named files; human commit identity; no live cloud call.",
+  "sessions": [
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T14:37:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "078105702d1046f5b0341d185f500340",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    }
+  ]
+}

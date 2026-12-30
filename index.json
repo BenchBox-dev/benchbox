@@ -37103,6 +37103,13 @@
       "status": "done",
       "title": "Decide whether Databricks Preview (not Beta) features should be refused even with vendor permission"
     },
+    "databricks-saved-clustering-strategy-not-applied-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Apply a saved Databricks clustering strategy to the run"
+    },
     "databricks-strategy-key-injected-all-platforms-20261013": {
       "claim": null,
       "needs": [],
