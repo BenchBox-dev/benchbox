@@ -7,6 +7,7 @@
     "Guardrail: change only the omp section. Rollback is a revert plus a gateway restart on 19.8.9. If any repository's reviews fail, stop and ask the owner.",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
+  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
@@ -55,6 +56,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "3fbc8d013a4a4ae4b7ec894365b94b5d",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T14:12:33Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6830194ae4904db3abee9be6c9863d99",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
