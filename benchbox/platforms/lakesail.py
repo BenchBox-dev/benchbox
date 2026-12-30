@@ -33,6 +33,7 @@ from ._spark_helpers import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
+from .base.result_capture import is_dml_query
 from .base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
 
 try:
@@ -515,6 +516,12 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
                 atexit.unregister(self._managed_server_atexit)
                 del self._managed_server_atexit
+
+    def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
+        if is_dml_query(query):
+            counts = [f"CAST(`{name}` AS BIGINT) AS `{name}`" for name in result_df.columns]
+            result_df = result_df.selectExpr(*counts) if counts else result_df
+        return super()._fetch_statement_rows(result_df, query)
 
     def test_connection(self) -> bool:
         try:

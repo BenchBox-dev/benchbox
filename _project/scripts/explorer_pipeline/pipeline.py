@@ -408,8 +408,11 @@ def _platform_row_sort_key(benchmark: str, phase: str) -> Callable[[PlatformRow]
     return _key
 
 
-def summary_key(entry: ManifestEntry, detail: DetailResult, *, split_table_modes: bool = True) -> _SummaryKey:
+def summary_key(
+    entry: ManifestEntry, detail: DetailResult, *, read_model_version: int = EXPLORER_READ_MODEL_VERSION
+) -> _SummaryKey:
     in_lane = entry.ranking_lane is not None
+    split_table_modes = read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION
     return (
         canonical_benchmark_slug(entry.benchmark),
         entry.scale_factor,
@@ -899,8 +902,7 @@ class ExplorerPipeline:
                     manifest_entries.append(entry)
 
                     for lane_entry in self._transformer.lane_entries(entry, public_bundle):
-                        split = read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION
-                        key = summary_key(lane_entry, detail, split_table_modes=split)
+                        key = summary_key(lane_entry, detail, read_model_version=read_model_version)
                         summary_accum[key].append((lane_entry, detail))
                     details_map[entry.result_id] = detail
                     data_by_result[entry.result_id] = public_bundle
