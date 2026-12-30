@@ -70,3 +70,6 @@ class ReadPrimitives(QueryCategoryFacadeMixin, QueryFacadeMixin, BaseBenchmark):
 
     def get_benchmark_info(self) -> dict[str, Any]:
         return self._impl.get_benchmark_info()
+
+    def get_platform_skip_queries(self, platform_name: str) -> list[str]:
+        return self._impl.get_platform_skip_queries(platform_name)

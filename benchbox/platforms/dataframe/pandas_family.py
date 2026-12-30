@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from benchbox.core.dataframe.context import DataFrameContextImpl
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly
 from benchbox.core.dataframe.profiling import (
     MemoryTracker,
     QueryExecutionProfile,
@@ -497,12 +498,13 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         as_index: bool = False,
         **kwargs: Any,
     ) -> DF:
-        is_named_agg = any(isinstance(v, tuple) for v in agg_spec.values())
+        def aggregate(source: DF, spec: dict[str, Any]) -> DF:
+            grouped = source.groupby(by, as_index=as_index, **kwargs)
+            if any(isinstance(v, tuple) for v in spec.values()):
+                return grouped.agg(**spec)
+            return grouped.agg(spec)
 
-        if is_named_agg:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(**agg_spec)
-        else:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(agg_spec)
+        return aggregate_exactly(df, agg_spec, aggregate)
 
     def create_context(self) -> PandasFamilyContext[DF]:
         self._context = PandasFamilyContext(self)
@@ -527,6 +529,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
     ) -> int:
         format_type = self._resolve_load_format(table_name, file_paths, format_hint)
         first_file = file_paths[0]
+        row_count = None
 
         if format_type == "parquet":
             load_columns = declared_load_columns(benchmark, table_name)
@@ -558,10 +561,12 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 column_types=column_types,
                 file_headers=table_file_headers(data_source, table_name),
             )
+            if column_types:
+                row_count = self._count_loaded_text_rows(df)
 
         ctx.register_table(table_name, df)
-
-        row_count = self.get_row_count(df)
+        if row_count is None:
+            row_count = self.get_row_count(df)
         self._log_verbose(f"Loaded table {table_name}: {row_count:,} rows")
 
         return row_count
@@ -726,6 +731,9 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             for f in file_paths
         ]
         return dfs[0] if len(dfs) == 1 else self.concat_shards(dfs)
+
+    def _count_loaded_text_rows(self, df: DF) -> int | None:
+        return None
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None

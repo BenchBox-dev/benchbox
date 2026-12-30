@@ -4,6 +4,8 @@
 
 import csv
 import json
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from benchbox.core.nyctaxi.downloader import (
     NYCTaxiDataDownloader,
     TripSourceUnavailable,
 )
+from benchbox.utils import organized_publication as publication
+from benchbox.utils.datagen_backend import DatagenBackendError
 
 pytestmark = [
     pytest.mark.unit,
@@ -281,16 +285,16 @@ class TestCleanCsvValue:
         assert first["vendor_id"] == 1
         assert isinstance(first["vendor_id"], int)
         assert first["passenger_count"] == 2
-        assert first["congestion_surcharge"] == 0
-        assert first["fare_amount"] == 6.5
+        assert first["congestion_surcharge"] == "0.00"
+        assert first["fare_amount"] == "6.50"
         assert first["pickup_datetime"] == "2019-01-01 08:00:00"
         assert first["store_and_fwd_flag"] == "N"
         assert second["trip_id"] == 11
         assert second["passenger_count"] == 1
-        assert second["congestion_surcharge"] == 2.5
+        assert second["congestion_surcharge"] == "2.50"
         assert second["pickup_datetime"] == ""
         assert second["store_and_fwd_flag"] == "N"
-        assert first["airport_fee"] == 0
+        assert first["airport_fee"] == "0.00"
 
     def test_parquet_ingest_maps_columns_without_row_iteration(self, tmp_path, monkeypatch):
         import csv
@@ -326,5 +330,139 @@ class TestCleanCsvValue:
         by_col = [dict(zip(names, row)) for row in rows]
         assert [row["vendor_id"] for row in by_col] == ["1", "2", "1"]
         assert [row["passenger_count"] for row in by_col] == ["1", "2", "1"]
-        assert [row["fare_amount"] for row in by_col] == ["5.5", "7", "9.25"]
+        assert [row["fare_amount"] for row in by_col] == ["5.50", "7.00", "9.25"]
         assert by_col[0]["pickup_datetime"] == "2019-01-01 08:00:00"
+
+
+def _serve_rows(monkeypatch: pytest.MonkeyPatch, version: int) -> None:
+    def write(self, url, writer, start):
+        writer.writerow([start, version])
+        return 1
+
+    monkeypatch.setattr(NYCTaxiDataDownloader, "_process_parquet_file", write)
+
+
+def _download_version(monkeypatch: pytest.MonkeyPatch, directory: Path, version: int) -> Path:
+    _serve_rows(monkeypatch, version)
+    downloader = NYCTaxiDataDownloader(scale_factor=0.01, output_dir=directory, months=[1], force_redownload=True)
+    return downloader.download()["trips"]
+
+
+def _fail_install(monkeypatch: pytest.MonkeyPatch, directory: Path) -> None:
+    move = publication._move_exclusive
+
+    def fail(source, target, **kwargs):
+        if source.parent.name == "output" and target.name == "trips.csv":
+            raise OSError("install failed")
+        return move(source, target, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(publication, "_move_exclusive", fail)
+        with pytest.raises(OSError, match="install failed"):
+            _download_version(monkeypatch, directory, 2)
+
+
+_KILLED_DOWNLOAD = """
+import os
+import sys
+from pathlib import Path
+
+from benchbox.core.nyctaxi.downloader import NYCTaxiDataDownloader
+from benchbox.utils import organized_publication as publication
+
+directory, when = Path(sys.argv[1]), sys.argv[2]
+move = publication._move_exclusive
+
+
+def write(self, url, writer, start):
+    writer.writerow([start, 2])
+    return 1
+
+
+def stop(source, target, **kwargs):
+    parked = source.name == "trips.csv" and target.name == "member"
+    installed = source.parent.name == "output" and target.name == "trips.csv"
+    restored = source.name == "member" and target.name == "trips.csv"
+    if when == "restored" and installed:
+        raise OSError("install failed")
+    moved = move(source, target, **kwargs)
+    if moved and {"parked": parked, "installed": installed, "restored": restored}[when]:
+        os._exit(9)
+    return moved
+
+
+NYCTaxiDataDownloader._process_parquet_file = write
+publication._move_exclusive = stop
+NYCTaxiDataDownloader(scale_factor=0.01, output_dir=directory, months=[1], force_redownload=True).download()
+"""
+
+
+def _kill_download(directory: Path, when: str) -> None:
+    command = [sys.executable, "-c", _KILLED_DOWNLOAD, str(directory), when]
+    assert subprocess.run(command, timeout=180, check=False).returncode == 9
+
+
+@pytest.mark.parametrize("interruption", ["parked", "installed", "rolled_back", "restored"])
+def test_first_retry_replaces_an_interrupted_redownload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interruption: str
+) -> None:
+    path = _download_version(monkeypatch, tmp_path, 1)
+
+    if interruption == "rolled_back":
+        _fail_install(monkeypatch, tmp_path)
+        assert path.read_text(encoding="utf-8").splitlines()[1] == "0,1"
+    else:
+        _kill_download(tmp_path, interruption)
+        assert path.exists() == (interruption != "parked")
+
+    assert _download_version(monkeypatch, tmp_path, 3) == path
+    assert path.read_text(encoding="utf-8").splitlines()[1] == "0,3"
+    assert not list(tmp_path.glob(".benchbox-retiring-*"))
+
+
+def test_retry_succeeds_after_recovery_could_not_refresh_the_pending_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _download_version(monkeypatch, tmp_path, 1)
+    _kill_download(tmp_path, "parked")
+
+    def fail(self, name, original):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(NYCTaxiDataDownloader, "_refresh_pending_download", fail)
+        with pytest.raises(OSError, match="disk full"):
+            _download_version(monkeypatch, tmp_path, 2)
+
+    assert _download_version(monkeypatch, tmp_path, 3) == path
+    assert path.read_text(encoding="utf-8").splitlines()[1] == "0,3"
+
+
+@pytest.mark.parametrize("change", ["content", "change_time"])
+def test_retry_refuses_a_file_changed_after_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    path = _download_version(monkeypatch, tmp_path, 1)
+    _fail_install(monkeypatch, tmp_path)
+    if change == "content":
+        path.write_text("mine", encoding="utf-8")
+    else:
+        before = path.stat().st_ctime_ns
+        while path.stat().st_ctime_ns == before:
+            path.chmod(path.stat().st_mode)
+    contents = path.read_bytes()
+
+    with pytest.raises(DatagenBackendError):
+        _download_version(monkeypatch, tmp_path, 3)
+    assert path.read_bytes() == contents
+
+
+def test_retry_refuses_a_parked_file_changed_after_the_kill(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _download_version(monkeypatch, tmp_path, 1)
+    _kill_download(tmp_path, "parked")
+    parked = next(tmp_path.glob(".benchbox-retiring-*/member"))
+    parked.write_text("mine", encoding="utf-8")
+
+    with pytest.raises(DatagenBackendError):
+        _download_version(monkeypatch, tmp_path, 3)
+    assert parked.read_text(encoding="utf-8") == "mine"

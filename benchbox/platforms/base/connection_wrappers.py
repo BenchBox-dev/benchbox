@@ -219,6 +219,44 @@ class PlatformAdapterConnection:
             )
         return PlatformAdapterCursor(result)
 
+    def fetch_unsampled_rows(self, query: str) -> list[tuple[Any, ...]]:
+        from benchbox.core.primitives_benchmark_utils import failed_platform_error
+        from benchbox.core.tuning.metadata import TuningMetadataManager
+
+        native = self.connection
+        cursor_is_another_session = self.platform_adapter.get_target_dialect() in ("duckdb", "ducklake")
+        if cursor_is_another_session and hasattr(native, "execute"):
+            result = native.execute(query)
+            if (error := failed_platform_error(result)) is not None:
+                raise RuntimeError(error)
+            return [tuple(row) for row in (result if isinstance(result, list) else result.fetchall())]
+        manager = TuningMetadataManager(self.platform_adapter, connection=native)
+        if (
+            any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
+            or manager._is_spark_session(native)
+            or callable(getattr(self.platform_adapter, "fetch_rows", None))
+        ):
+            return manager._fetch_all(native, query)
+        return self._fetch_materialized_rows(query)
+
+    def _fetch_materialized_rows(self, query: str) -> list[tuple[Any, ...]]:
+        from benchbox.core.primitives_benchmark_utils import failed_platform_error
+        from benchbox.platforms.base.result_capture import materialized_result_validation
+
+        rows: list[tuple[Any, ...]] | None = None
+
+        def retain(_query_id: str, materialized: Any) -> None:
+            nonlocal rows
+            rows = [tuple(row) for row in materialized]
+
+        with materialized_result_validation(retain):
+            cursor = self.execute(query)
+        if (error := failed_platform_error(cursor)) is not None:
+            raise RuntimeError(error)
+        if rows is None:
+            raise RuntimeError("The adapter did not return unsampled rows for the staging manifest.")
+        return rows
+
     def commit(self):
         transaction_connection = self.connection
         if not hasattr(transaction_connection, "commit"):

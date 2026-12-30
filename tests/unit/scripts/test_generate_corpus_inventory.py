@@ -154,7 +154,8 @@ class TestGenerateInventory:
                 (bundle_dir / "result.manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
 
             from_inventory = script._bundle_trust_label(bundle_path, bundles_dir)
-            from_pipeline = pipeline_module._manifest_trust_label(bundle_path, "maintainer-run")
+            sidecar = pipeline_module._load_submission_manifest(bundle_path)
+            from_pipeline = pipeline_module._manifest_trust_label(sidecar, "maintainer-run")
             assert from_inventory == from_pipeline, f"derivations disagree for {name}"
 
     def test_top_level_vendor_subtree_sets_vendor_label(self, tmp_path: Path) -> None:

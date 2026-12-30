@@ -30,7 +30,7 @@ from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import (
@@ -117,6 +117,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        self._server_version: str | None = None
         self._profile: TPCDIPlatformProfile | None = None
         if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
             self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
@@ -336,6 +337,25 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def skip_dataframe_data_loading(self) -> bool:
         return True
 
+    def _check_server_version(self, profile: TPCDIPlatformProfile) -> None:
+        from packaging.version import InvalidVersion, Version
+
+        from benchbox.core.run_service import RunRefusedError
+
+        found = self._server_version
+        try:
+            actual = Version(found or "")
+        except InvalidVersion as error:
+            raise RunRefusedError(
+                f"Cannot verify the TPC-DI server version for {profile.platform}: {found!r}"
+            ) from error
+        if actual >= Version(profile.qualified_version):
+            return
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs server version {profile.qualified_version} or newer; found {found}. "
+            f"Start the tested server, for example with docker/{profile.platform}/docker-compose.yml."
+        )
+
     def execute_dataframe_workload(
         self,
         *,
@@ -349,6 +369,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
         _ = (benchmark_config, query_filter, monitor, run_options)
+        server_version = getattr(adapter, "server_version", None)
+        self._server_version = server_version() if server_version else None
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
@@ -373,9 +395,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         configuration = dict(platform_info.get("configuration") or {})
         packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
         configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        if self._server_version:
+            platform_info["platform_version"] = self._server_version
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        if profile.server_engine and profile.execution_mode == EXECUTION_DATAFRAME:
+            self._check_server_version(profile)
         self._profile = profile
         self._measured_phases = None
         self._power_evidence = None

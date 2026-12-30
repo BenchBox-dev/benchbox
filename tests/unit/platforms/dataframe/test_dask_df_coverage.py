@@ -222,7 +222,9 @@ def test_apply_tuning_and_setup_distributed_paths(monkeypatch, tmp_path):
         mod,
         "Client",
         lambda addr: SimpleNamespace(
-            scheduler=SimpleNamespace(address=addr), scheduler_info=lambda: {"workers": {"w1": {}}}, close=lambda: None
+            scheduler=SimpleNamespace(address=addr),
+            scheduler_info=lambda: {"workers": {"w1": {}}},
+            close=lambda: None,
         ),
     )
     adapter._setup_distributed()
@@ -357,7 +359,7 @@ def test_close_and_del_cleanup():
     adapter.__del__()
 
 
-def test_read_parquet_casts_decimal_columns_so_reductions_tokenize(tmp_path):
+def test_read_parquet_keeps_decimal_columns_exact_through_reductions(tmp_path):
     import decimal
 
     import pyarrow as pa
@@ -371,12 +373,16 @@ def test_read_parquet_casts_decimal_columns_so_reductions_tokenize(tmp_path):
     )
     pq.write_table(table, tmp_path / "t.parquet")
 
-    frame = _make_adapter().read_parquet(tmp_path)
+    adapter = mod.DaskDataFrameAdapter(working_dir=tmp_path / "work", execution_engine="threaded")
+    try:
+        frame = adapter.read_parquet(tmp_path / "t.parquet")
 
-    assert str(frame.dtypes["amount"]) == "float64"
-    projected = frame[["id", "amount"]]
-    assert float(projected["amount"].sum().compute()) == pytest.approx(5.5)
-    assert float(projected["amount"].count().compute()) == 2
+        assert str(frame.dtypes["amount"]) == "decimal256(17, 2)[pyarrow]"
+        projected = frame[["id", "amount"]]
+        assert projected["amount"].sum().compute() == decimal.Decimal("5.50")
+        assert float(projected["amount"].count().compute()) == 2
+    finally:
+        adapter.close()
 
 
 def test_read_csv_parquet_datetime_timedelta_concat_and_counts(monkeypatch, tmp_path):

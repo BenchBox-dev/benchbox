@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 
-from benchbox.core.tpcdi import audit
+from benchbox.core.tpcdi import audit, step_timings
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import audit_statements, receipt_sha256, run_audit
 from benchbox.core.tpcdi.hooks import TPCDIHooks, TPCDIRuntime
@@ -105,3 +106,20 @@ def test_run_audit_reports_each_row_once_and_receipts_every_statement(monkeypatc
         ("B check", "first"),
     ]
     assert outcome.executed_sql_sha256 == receipt_sha256(audit_statements(profile, appendix), profile)
+
+
+def test_the_audit_time_includes_the_supporting_query_after_the_statements(monkeypatch, tmp_path):
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    appendix = SimpleNamespace(statements=lambda: ["SELECT 1"], stored_sha256="stored", pre_steps=())
+    monkeypatch.setattr(audit, "load_appendix_sql", lambda *_, **__: appendix)
+    runtime = TPCDIRuntime(profile_for("duckdb"), _AuditHooks({0: [("A check", 1, "OK", "a")]}))
+    step_timings.reset()
+
+    run_audit(None, "unused", latest_batch=3, runtime=runtime)
+    step_timings.write(tmp_path)
+
+    entries = json.loads((tmp_path / step_timings.TIMINGS_FILE).read_text(encoding="utf-8"))
+    assert [(entry["phase"], entry["step"]) for entry in entries if entry["part"] == "audit"] == [
+        ("audit", "audit statement 0"),
+        ("audit", "attributes_in_later_batches"),
+    ]

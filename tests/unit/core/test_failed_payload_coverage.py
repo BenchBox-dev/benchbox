@@ -42,7 +42,7 @@ class MockFailedCursor:
 
 class MockOkCursor:
     def __init__(self, rows: list[tuple] | None = None, rowcount: int = 1):
-        self.rows = rows or [(1,)]
+        self.rows = [(1,)] if rows is None else rows
         self.platform_result = {"status": "SUCCESS", "rows_returned": len(self.rows)}
         self.rowcount = rowcount
 
@@ -162,14 +162,16 @@ class TestTransactionalBenchmarkBaseFailedPayload:
         with pytest.raises(RuntimeError, match="Failed to create staging manifest table"):
             tx_benchmark._write_staging_manifest(conn, ["orders"])
 
-    def test_write_staging_manifest_raises_on_delete_failure(self, tx_benchmark):
+    def test_write_staging_manifest_raises_on_history_read_failure(self, tx_benchmark):
         conn = MockDatabaseConnection()
-        conn.query_responses["DELETE FROM"] = MockFailedCursor("Delete permission denied")
-        with pytest.raises(RuntimeError, match="Failed to delete previous staging manifest entry"):
+        conn.query_responses["SELECT source_digest"] = MockFailedCursor("Read permission denied")
+        with pytest.raises(RuntimeError, match="Failed to read the staging manifest: Read permission denied"):
             tx_benchmark._write_staging_manifest(conn, ["orders"])
+        assert not any(sql.startswith(("INSERT INTO", "DELETE FROM")) for sql in conn.executed_queries)
 
     def test_write_staging_manifest_raises_on_insert_failure(self, tx_benchmark):
         conn = MockDatabaseConnection()
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(rows=[])
         conn.query_responses["INSERT INTO"] = MockFailedCursor("Insert quota exceeded")
         with pytest.raises(RuntimeError, match="Failed to insert staging manifest entry"):
             tx_benchmark._write_staging_manifest(conn, ["orders"])
@@ -210,13 +212,22 @@ class TestTransactionPrimitivesFailedPayload:
 
     def test_setup_raises_when_table_create_fails(self, tp_benchmark):
         conn = MockDatabaseConnection()
-        conn.query_responses["txn_orders"] = MockFailedCursor("DDL error on txn_orders")
-        with pytest.raises(RuntimeError, match="Failed to create txn_orders"):
+        for name in (tp_benchmark._STAGING_MANIFEST_TABLE, *tp_benchmark._STAGING_TABLE_NAMES):
+            conn.query_responses[f'FROM "{name}" LIMIT 0'] = MockFailedCursor(f"Table {name} does not exist")
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(rows=[])
+        conn.query_responses["CREATE TABLE txn_orders ("] = MockFailedCursor("DDL error on txn_orders")
+        with pytest.raises(RuntimeError, match="Failed to create txn_orders: DDL error on txn_orders"):
             tp_benchmark.setup(conn)
 
     def test_is_setup_returns_false_when_count_probe_fails(self, tp_benchmark):
         conn = MockDatabaseConnection()
-        conn.query_responses["SELECT COUNT(*) FROM"] = MockFailedCursor("Timeout reading count")
+        digest = tp_benchmark._staging_source_digest(conn, ["orders", "lineitem", "customer"])
+        _, scale, version = tp_benchmark._staging_provenance_key()
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(
+            rows=[(digest, scale, version, "2026-08-05T00:00:00Z")]
+        )
+        assert tp_benchmark.is_setup(conn) is True
+        conn.query_responses['SELECT COUNT(*) FROM "txn_orders"'] = MockFailedCursor("Timeout reading count")
         assert tp_benchmark.is_setup(conn) is False
 
     def test_operation_cleanup_failure_records_cleanup_warning(self, tp_benchmark):
@@ -274,13 +285,22 @@ class TestWritePrimitivesFailedPayload:
 
     def test_setup_raises_when_table_create_fails(self, wp_benchmark):
         conn = MockDatabaseConnection()
-        conn.query_responses["update_ops_orders"] = MockFailedCursor("DDL error on staging table")
-        with pytest.raises(RuntimeError, match="Failed to create update_ops_orders"):
+        for name in (wp_benchmark._STAGING_MANIFEST_TABLE, *wp_benchmark._STAGING_TABLE_NAMES):
+            conn.query_responses[f'FROM "{name}" LIMIT 0'] = MockFailedCursor(f"Table {name} does not exist")
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(rows=[])
+        conn.query_responses["CREATE TABLE update_ops_orders ("] = MockFailedCursor("DDL error on staging table")
+        with pytest.raises(RuntimeError, match="Failed to create update_ops_orders: DDL error on staging table"):
             wp_benchmark.setup(conn)
 
-    def test_is_setup_returns_false_when_count_probe_fails(self, wp_benchmark):
+    def test_is_setup_returns_false_when_nonempty_probe_fails(self, wp_benchmark):
         conn = MockDatabaseConnection()
-        conn.query_responses["SELECT COUNT(*) FROM"] = MockFailedCursor("Timeout reading count")
+        digest = wp_benchmark._staging_source_digest(conn, ["orders", "lineitem"])
+        _, scale, version = wp_benchmark._staging_provenance_key()
+        conn.query_responses["SELECT source_digest"] = MockOkCursor(
+            rows=[(digest, scale, version, "2026-08-05T00:00:00Z")]
+        )
+        assert wp_benchmark.is_setup(conn) is True
+        conn.query_responses['SELECT 1 FROM "update_ops_orders" LIMIT 1'] = MockFailedCursor("Timeout reading staging")
         assert wp_benchmark.is_setup(conn) is False
 
     def test_run_operation_cleanup_sets_cleanup_warning_on_failed_cursor(self, wp_benchmark):

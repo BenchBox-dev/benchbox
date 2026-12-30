@@ -274,6 +274,7 @@
         "array_contains",
         "array_length",
         "array_unnest",
+        "decimal_arithmetic",
         "json_aggregates",
         "orderby_all_desc",
         "orderby_all_simple",
@@ -298,6 +299,7 @@
         "array_slice",
         "array_sort",
         "array_unnest",
+        "decimal_arithmetic",
         "json_aggregates",
         "json_extract_nested",
         "list_filter",
@@ -314,6 +316,7 @@
       ],
       "datafusion": [
         "approx_quantile_groupby",
+        "decimal_arithmetic",
         "groupby_all_complex",
         "intrinsic_to_date",
         "map_access",
@@ -370,6 +373,7 @@
         "array_of_struct",
         "array_slice",
         "array_sort",
+        "decimal_arithmetic",
         "json_aggregates",
         "list_filter",
         "list_reduce",
@@ -384,6 +388,7 @@
         "array_of_struct",
         "array_slice",
         "asof_join_basic",
+        "decimal_arithmetic",
         "groupby_all_complex",
         "groupby_all_simple",
         "json_aggregates",
@@ -959,7 +964,7 @@
     }
   },
   "write_primitives": {
-    "reason": "Per-platform overrides take precedence verbatim, and statements matched by the transactional series rewrites keep their hand-written form (translation cannot express them). Kept verbatim per G1.",
+    "reason": "Per-platform overrides take precedence verbatim, and statements matched by the transactional series rewrites keep their hand-written form (translation cannot express them). Kept verbatim per G1. ClickHouse cuts extra decimals when it stores an amount, so its four price updates round to cents in their own text.",
     "dialects": {
       "bigquery": [
         "ddl_create_table_with_index",
@@ -973,6 +978,12 @@
         "merge_overlap_90pct",
         "merge_simple_upsert_small",
         "merge_with_cte_source"
+      ],
+      "clickhouse": [
+        "update_computed_column",
+        "update_conditional_multi_column",
+        "update_set_multiple_columns",
+        "update_single_row_pk"
       ],
       "databricks": [
         "ddl_create_table_with_index",

@@ -5,6 +5,7 @@ import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,8 +25,13 @@ from benchbox.core.native_table_parts import (
     stage_table_part,
     staged_file_is_healthy,
 )
-from benchbox.core.part_source import skew_settings, source_metadata
-from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
+from benchbox.core.part_source import check_generator_settings, resolve_generator_settings, source_metadata
+from benchbox.utils.compression import (
+    DEFAULT_OUTPUT_COMPRESSION_TYPE,
+    BaseCompressor,
+    CompressionError,
+    CompressionManager,
+)
 from benchbox.utils.datagen_backend import (
     FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR,
     NATIVE_BACKEND_NAME,
@@ -132,28 +138,45 @@ def _boundary_case(module: Any, benchmark: str, parts: int, scale_factor: float)
     return None if digest is None else {"case": case, "digest": digest}
 
 
+def _refuse_unsupported_set(key: str, scale: float) -> None:
+    if key == "nyctaxi":
+        raise PartUsageError(
+            "--datagen-part cannot split nyctaxi: it downloads source files; generate it in one run instead"
+        )
+    if key not in SUPPORTED_PART_SETS:
+        raise PartUsageError(f"--datagen-part cannot split {key}: verified loading is not supported")
+    if key == "flightdata" and scale >= FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR:
+        raise PartUsageError("--datagen-part requires synthetic FlightData below scale 0.1, not BTS downloads")
+
+
+def _text_compression(codec: str | None, level: int | None) -> dict[str, Any] | None:
+    if codec in (None, "none"):
+        return None
+    compression = {"enabled": True, "type": codec, "level": level}
+    _text_compressor(compression)
+    return compression
+
+
+def _text_compressor(compression: Any) -> BaseCompressor:
+    codec = compression.get("type") if isinstance(compression, Mapping) else compression
+    if codec != "zstd":
+        raise PartUsageError(f"--datagen-part writes delimited files uncompressed or with zstd, not {codec}")
+    try:
+        return CompressionManager().get_compressor(codec, level=compression["level"])
+    except (CompressionError, KeyError, TypeError, ValueError) as exc:
+        raise PartUsageError(f"Unsupported compression for delimited parts: {exc}") from exc
+
+
 def _identity(
     module: Any,
     key: str,
     scale: float,
     parts: int,
     seed: int | None,
+    options: dict[str, Any],
     table_format: str | None = None,
-    compression: str | None = None,
+    compression: str | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    if key not in SUPPORTED_PART_SETS:
-        raise PartUsageError(f"--datagen-part cannot split {key}: verified loading is not supported")
-    if key == "flightdata" and scale >= FLIGHTDATA_SYNTHETIC_BELOW_SCALE_FACTOR:
-        raise PartUsageError("--datagen-part requires synthetic FlightData below scale 0.1, not BTS downloads")
-    if seed is not None and key not in {"flightdata", "tsbs_devops"}:
-        raise PartUsageError(f"{key} is not seeded; omit --seed")
-    options = {}
-    if key == "tpch_skew":
-        seed, options = skew_settings(seed)
-    elif key == "vector_search":
-        from benchbox.core.vector_search.generator import DEFAULT_DIMENSIONS
-
-        options = {"dimensions": DEFAULT_DIMENSIONS}
     return {
         "stamp_version": PART_STAMP_VERSION,
         "benchmark": key,
@@ -165,7 +188,8 @@ def _identity(
         "parts": parts,
         "boundary_case": _boundary_case(module, key, parts, scale),
         **new_output_stamp(key, scale),
-        **({"table_format": table_format, "compression": compression} if table_format else {}),
+        **({"table_format": table_format} if table_format else {}),
+        **({"compression": compression} if compression else {}),
     }
 
 
@@ -175,13 +199,15 @@ def _file_plan(module: Any, identity: dict[str, Any]) -> dict[int, dict[str, dic
         ranges = module.part_ranges(key, identity["scale_factor"], count, identity["options"])
     except (ValueError, OverflowError) as exc:
         raise PartUsageError(f"--datagen-part cannot split {key}: {exc}") from exc
+    compression = None if table_format else identity.get("compression")
+    suffix = _text_compressor(compression).get_file_extension() if compression else ""
     plan: dict[int, dict[str, dict[str, Any]]] = {part: {} for part in range(1, count + 1)}
     for table, bounds in ranges.items():
         split = any(end for _, end in bounds[1:])
         for part, (start, end) in enumerate(bounds, 1):
             if not split and part != 1:
                 continue
-            name = table if table_format else table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "")
+            name = table if table_format else table + DELIMITED_EXTENSIONS[key] + (f".{part}" if split else "") + suffix
             plan[part][name] = {"table": table, "part": part, "range": [start, end]}
     return plan
 
@@ -258,11 +284,17 @@ def _generate_missing(
     for part, names in missing.items():
         if names:
             groups[tuple(sorted(plan[part][name]["table"] for name in names))].append(part)
+    compression = identity.get("compression")
+    codec = {"codec": compression["type"], "level": _text_compressor(compression).level} if compression else None
     result = {}
     for tables, selected in groups.items():
         generation = write_native_tables(
             NativeLibraryRequest(
-                identity["benchmark"], identity["scale_factor"], identity["options"], identity["seed"]
+                identity["benchmark"],
+                identity["scale_factor"],
+                identity["options"],
+                identity["seed"],
+                compression=codec,
             ),
             staging,
             tables=tables,
@@ -316,21 +348,28 @@ def generate_part_slice(
     selection: PartSelection,
     *,
     seed: int | None = None,
+    options: Mapping[str, Any] | None = None,
     requested_backend: str | None = None,
     table_format: str | None = None,
     compression: str | None = None,
+    compression_level: int | None = None,
 ) -> Path:
     if pop_data_organization_config({}, __name__) is not None:
         raise PartUsageError("--datagen-part cannot guarantee global order; generate the full organized table instead")
-    if table_format is not None:
-        compression = compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
-        check_table_request(table_format, compression)
+    codec: str | dict[str, Any] | None
+    if table_format is None:
+        codec = _text_compression(compression, compression_level)
+    else:
+        codec = compression or DEFAULT_OUTPUT_COMPRESSION_TYPE
+        check_table_request(table_format, codec, compression_level)
     key = benchmark.strip().lower()
+    _refuse_unsupported_set(key, scale_factor)
+    seed, native_options = resolve_generator_settings(key, float(scale_factor), seed, options or {})
     backend = resolve_datagen_backend(key, requested_backend, scale_factor=scale_factor).backend
     if backend != "native":
         raise PartUsageError(f"--datagen-part requires the native datagen backend, but {key} resolves to {backend}")
     module = load_benchbox_datagen()
-    identity = _identity(module, key, float(scale_factor), selection.parts, seed, table_format, compression)
+    identity = _identity(module, key, float(scale_factor), selection.parts, seed, native_options, table_format, codec)
     plan = _file_plan(module, identity)
     if table_format is not None:
         check_table_types(identity, sorted({table for part in plan.values() for table in part}))
@@ -431,6 +470,8 @@ def _check_stamp(path: Path, stamp: Any) -> None:
         raise ValueError("missing part identity")
     if not isinstance(stamp.get("benchmark"), str) or not isinstance(stamp.get("files"), list):
         raise ValueError("invalid benchmark or files")
+    if not isinstance(stamp["options"], dict) or type(stamp["seed"]) not in (int, type(None)):
+        raise ValueError("invalid generator options or seed")
     for entry in stamp["files"]:
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
             raise ValueError("invalid file entry")
@@ -559,12 +600,15 @@ def verify_part_set(output_dir: Path, *, locked: bool = False) -> Path:
 
 def _verification_identity(module: Any, reference: dict[str, Any]) -> dict[str, Any]:
     benchmark, scale = reference["benchmark"], reference["scale_factor"]
+    _refuse_unsupported_set(benchmark, scale)
+    check_generator_settings(benchmark, reference["seed"], reference["options"])
     expected = _identity(
         module,
         benchmark,
         scale,
         reference["parts"],
-        reference.get("seed"),
+        reference["seed"],
+        reference["options"],
         reference.get("table_format"),
         reference.get("compression"),
     )
@@ -652,6 +696,7 @@ def _manifest_document(
         output_dir=output_dir,
         benchmark=benchmark,
         scale_factor=scale,
+        compression=None if table_format else reference.get("compression"),
         parallel=parts,
         seed=seed,
         extra_metadata={
@@ -663,7 +708,7 @@ def _manifest_document(
                 **({"table_format": table_format, "tables": tables} if table_format else {}),
             },
             **_benchmark_metadata(benchmark, scale, entries),
-            **source_metadata(benchmark, scale, seed, version, output_stamp),
+            **source_metadata(benchmark, scale, options, version, output_stamp),
             **native_source_metadata(
                 benchmark, scale, version, output_stamp, configuration, options_in_identity=benchmark != "tpch_skew"
             ),

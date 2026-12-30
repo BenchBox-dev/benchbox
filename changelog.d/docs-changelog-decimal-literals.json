@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Presto and Trino SQL keeps the decimal places of typed decimal literals when BenchBox translates it. `DECIMAL '1.10'` becomes `CAST('1.10' AS DECIMAL(3, 2))`; before, it became `CAST('1.10' AS DECIMAL)`, which Presto and Trino round to a whole number. Queries of your own that use such literals can return different, correct results. BenchBox's own queries do not use them. Explicit casts and SQL read as Athena are unchanged."
+    }
+  ]
+}

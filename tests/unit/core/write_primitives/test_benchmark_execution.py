@@ -75,7 +75,7 @@ class TestWritePrimitivesBenchmarkInit:
             wp_benchmark = WritePrimitivesBenchmark()
 
             assert wp_benchmark._name == "Write Primitives Benchmark"
-            assert wp_benchmark._version == "2.0"
+            assert wp_benchmark._version == "2.1"
             assert wp_benchmark.scale_factor == 1.0
             assert wp_benchmark.tables == {}
 
@@ -1042,6 +1042,7 @@ class TestSetupAndTeardown:
     def test_teardown_drops_tables(self, wp_benchmark):
 
         mock_conn = Mock()
+        mock_conn.execute.return_value.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
 
         wp_benchmark.teardown(mock_conn)
 
@@ -1080,9 +1081,12 @@ class TestSetupAndTeardown:
             def fetchone(self):
                 return self._row
 
+            def fetchall(self):
+                return []
+
         mock_conn = Mock()
         mock_conn.execute.return_value = _Result((1,))
-        monkeypatch.setattr(wp_benchmark, "_table_exists", lambda conn, table_name: False)
+        monkeypatch.setattr(wp_benchmark, "_staging_table_present", lambda conn, table_name: False)
 
         requested_dialects: list[str] = []
 
@@ -1453,6 +1457,18 @@ def fast_conn():
     conn = MagicMock()
     conn.execute.return_value = MagicMock()
     conn.execute.return_value.fetchone.return_value = (100,)
+    cursor = conn.execute.return_value
+    cursor.fetchall.return_value = [("0" * 64, "0.01", "2.0", "2026-08-05T00:00:00Z")]
+    dropped = set()
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE IF EXISTS "):
+            dropped.add(sql.split()[-1])
+        elif sql.startswith("SELECT 1 FROM ") and (table := sql.split()[3]) in dropped:
+            raise RuntimeError(f"table {table} does not exist")
+        return cursor
+
+    conn.execute.side_effect = execute
     return conn
 
 
@@ -1522,10 +1538,16 @@ def test_teardown_drops_all_tables(fast_bench, fast_conn):
     assert len(drop_calls) > 0
 
 
-def test_teardown_ignores_drop_errors(fast_bench):
-    conn = MagicMock()
-    conn.execute.side_effect = Exception("table does not exist")
-    fast_bench.teardown(conn)
+def test_teardown_ignores_drop_errors(fast_bench, fast_conn):
+    result = fast_conn.execute.return_value
+
+    def execute(sql):
+        if sql.startswith("DROP TABLE"):
+            raise RuntimeError("table does not exist")
+        return result
+
+    fast_conn.execute.side_effect = execute
+    fast_bench.teardown(fast_conn)
 
 
 def test_reset_staging_tables_truncates_and_repopulates(fast_bench, fast_conn):
@@ -1712,19 +1734,26 @@ def test_populate_staging_tables_required_empty_source_raises(fast_bench):
         fast_bench._populate_staging_tables(conn, {"update_ops_orders": "orders"})
 
 
-def test_reset_truncate_exception_is_silenced(fast_bench):
-    conn = MagicMock()
-    conn.execute.side_effect = Exception("TRUNCATE not supported")
+def test_reset_truncate_exception_is_silenced(fast_bench, fast_conn):
+    result = fast_conn.execute.return_value
+
+    def execute(sql):
+        if sql.startswith("TRUNCATE TABLE"):
+            raise RuntimeError("TRUNCATE not supported")
+        return result
+
+    fast_conn.execute.side_effect = execute
 
     with patch.object(fast_bench, "_populate_staging_tables"):
-        fast_bench.reset(conn)
+        fast_bench.reset(fast_conn)
 
 
-def test_is_setup_returns_true_when_all_tables_populated(fast_bench):
-    conn = MagicMock()
-    conn.execute.return_value.fetchone.return_value = (100,)
+def test_is_setup_returns_true_when_all_tables_populated(fast_bench, fast_conn):
+    _, scale, spec = fast_bench._staging_provenance_key()
+    digest = fast_bench._staging_source_digest(fast_conn, ["orders", "lineitem"])
+    fast_conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
 
-    assert fast_bench.is_setup(conn) is True
+    assert fast_bench.is_setup(fast_conn) is True
 
 
 def test_is_setup_returns_false_when_table_empty(fast_bench):
@@ -2372,10 +2401,8 @@ def test_setup_force_replaces_tables_in_place_on_databricks(fast_bench, fast_con
     staging_drops = [s for s in executed if s.startswith("DROP TABLE") and "manifest" not in s.lower()]
     assert staging_drops == []
     assert any(s.startswith("CREATE OR REPLACE TABLE") for s in executed)
-    manifest_clears = [s for s in executed if s.startswith("DELETE FROM") and "staging_manifest" in s]
-    assert manifest_clears and executed.index(manifest_clears[0]) < next(
-        i for i, s in enumerate(executed) if s.startswith("CREATE OR REPLACE TABLE")
-    )
+    transition = next(i for i, sql in enumerate(executed) if sql.startswith("INSERT INTO") and "'unfinished'" in sql)
+    assert transition < next(i for i, sql in enumerate(executed) if sql.startswith("CREATE OR REPLACE TABLE"))
 
 
 SINGLESTORE_UPSERT_OPERATIONS = [

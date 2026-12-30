@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import itertools
 import sys as _sys
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,9 +14,16 @@ __import__("benchbox.cli.commands.run")
 _run_module = _sys.modules["benchbox.cli.commands.run"]
 
 
+@pytest.fixture(scope="session")
+def _unit_home_paths(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    root = tmp_path_factory.mktemp("home")
+    return (root / str(number) for number in itertools.count())
+
+
 @pytest.fixture(autouse=True)
-def _unit_home(_hermetic_state, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    home = tmp_path_factory.mktemp("unit-home")
+def _unit_home(_hermetic_state, _unit_home_paths: Iterator[Path], monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = next(_unit_home_paths)
+    home.mkdir(mode=0o700)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv("BENCHBOX_HOST_LOCK", raising=False)
