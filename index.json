@@ -53948,6 +53948,13 @@
       "status": "open",
       "title": "Update the query plan guide for Citus and embedded DuckDB plans"
     },
+    "plan-ignored-details-not-reported-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Find printed plan details that parsers skip without saying so"
+    },
     "plan-legacy-polars-public-export-20261228": {
       "claim": null,
       "needs": [

@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A result per parser lists the printed details that are read, ignored on purpose with a reason, or left over.",
+    "Every leftover detail has a tracker item or a recorded reason to ignore it.",
+    "The item records whether a permanent check is worth adding: an unread detail would then fail a test or make the plan not comparable."
+  ],
+  "context": "Local finding draft: 2026-12-30-013000-plan-parsers-drop-printed-details-silently. The Delphi comparison of 2026-12-29 named the same common cause for its defects 1 to 4, 6 and 7.",
+  "description": "## Question\nWhich details that engines print are skipped by our parsers and not declared as ignored?\n\nA skipped detail leaves the plan comparable, so different plans can be reported as identical. The tests check only the fields someone listed. Seven engines were fixed after separate discoveries, and more gaps are open.\n\n## Probe\nFor every recorded plan in tests/fixtures/query_plans, list each printed detail as read, ignored on purpose, or left over. It passes when nothing is left over.\n\n## Limits\n- This is an investigation. Report leftovers first; fix them in their own items.\n- Not yet covered by the one-change engine checks: Doris, SingleStore, Velox, GizmoSQL and Firebolt. Most other engines had only four kinds of change.\n- No paid engine runs.",
+  "links": [
+    "tests/unit/query_plans/test_parser_conformance.py",
+    "tests/fixtures/query_plans/PROVENANCE.md"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:45Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "6fbe7546a3f9493280546ab54d8eae76",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}
