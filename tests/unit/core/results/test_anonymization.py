@@ -857,6 +857,17 @@ class TestPublicPayloadSecretMessages:
             ("PASSWORD 'it''s SENTINEL' at line 1", "PASSWORD <redacted> at line 1"),
             (r"PASSWORD 'it\'s SENTINEL' at line 1", "PASSWORD <redacted> at line 1"),
             ("syntax error near SECRET 'SENTI", "syntax error near SECRET <redacted>"),
+            ("EXEC('ALTER LOGIN x PASSWORD = ''SENTINEL''')", "EXEC('ALTER LOGIN x PASSWORD = <redacted>)"),
+            (r"near \"PASSWORD = \'SENTINEL\' \"", r"near \"PASSWORD = <redacted> \""),
+            ("near \"IDENTIFIED BY 'a\\\\'SENTINEL' x", 'near "IDENTIFIED BY <redacted> x'),
+            ("stmt = \"CREATE USER u PASSWORD = 'SENTINEL'\"", 'stmt = "CREATE USER u PASSWORD = <redacted>"'),
+            ("OPTIONS ('password' = 'SENTINEL')", "OPTIONS ('password' = <redacted>)"),
+            ('"aws.s3.secret_key" => "SENTINEL"', '"aws.s3.secret_key" => <redacted>'),
+            ("{'password': 'SENTINEL'}", "{'password': <redacted>}"),
+            (
+                "iceberg('warehouse', 'SENTINEL', 'SENTINEL') WHERE a = 'b'",
+                "iceberg('warehouse', <redacted>, <redacted>) WHERE a = 'b'",
+            ),
         ],
     )
     def test_quoted_sql_secrets_are_redacted(self, message, expected):
@@ -869,6 +880,8 @@ class TestPublicPayloadSecretMessages:
         "message",
         [
             "syntax error: unexpected token 'FORM' at line 1",
+            "syntax error, unexpected token: 'FORM'",
+            "read_parquet('part-0', 'part-1') failed",
             "Credential 'my_credential' does not exist",
             "password authentication failed for user 'reader'",
             "no rows WHERE c_mktsegment = 'BUILDING' GROUP BY 'x'",
