@@ -1225,13 +1225,16 @@
   "tpcdi_etl": {
     "accepted_sql_sha256": {
       "cedardb:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "clickhouse-local:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "clickhouse-server:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "dask:dataframe": [
         "93d088fdd19d8396fa3a9501123869ce7641f40b22adb85c6991d44c8d2a1f69",
@@ -1239,7 +1242,8 @@
         "a5fec864338d158d48af3dbc8e9ccbb9ef734db2ad511891d52fcf0023aa4282"
       ],
       "databend:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "datafusion:dataframe": [
         "9d14b93a4898dd7fa41a842389970d4b9e7f51971856399108ddb568dd48367a",
@@ -1250,23 +1254,29 @@
         "9b8460ecd3be6aba843ef62c5412efa374adead12e44b28286cd6bcde44f88c8"
       ],
       "datafusion:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "doris:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "duckdb:sql": [
         "7ddf0e04e38138a70a391be38cbb585b10374f837d56ba7481b30153e18f71d9",
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "ducklake:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "gizmosql:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "hardcharger:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "lakesail:dataframe": [
         "e00bc244b24e836c3b927a1ec68ae26090f20c9861cc96b85ca9c89e15f4014f"
@@ -1291,7 +1301,8 @@
         "5e11ff64a6b8338dcfc4ce72f6fbd2a51e9d00a023bf33ac632e8f0e5f82f4a0"
       ],
       "postgresql:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "pyspark:dataframe": [
         "9c2036333d20833fb6af8f14d140fc13d80e5ff7906c55dcc7c4d1e7ed1471d2",
@@ -1302,13 +1313,16 @@
         "8ce60f35ea00cb9e2267ffe5726950b1107db3f75adfbf7bb70aa51d93454da9"
       ],
       "pyspark:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "starrocks:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ],
       "trino:sql": [
-        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a",
+        "4f119760e60829d2420fd192a7fd354587f298596eec0c430a6c7096bf65f0a7"
       ]
     },
     "accepted_strategies": {
