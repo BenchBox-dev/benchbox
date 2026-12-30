@@ -24,17 +24,26 @@ fixture, not the engine's current release or every field it can print.
 |---|---|---|
 | SQL | `duckdb`, `sqlite`, `postgresql`, `datafusion`, `cedardb`, `questdb` | Captured cases in `tests/unit/query_plans/parser_conformance/`. Checks include field changes, public export and reload. PostgreSQL does not print the limit value; SQLite's query plan omits most expressions. |
 | SQL | `clickhouse-server`, `trino`, `presto` | Recorded shapes below and live plan assertions in [run 52188813131](https://github.com/BenchBox-dev/BenchBox/actions/runs/52188813131). |
-| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Doris capture uses SHAPE PLAN, not the more detailed VERBOSE examples. |
+| SQL | `clickhouse-local`, `databend`, `doris`, `singlestore`, `spark` | Recorded shapes below. Linux chDB also ran both plan and pipeline checks. Doris defaults to SHAPE PLAN; its VERBOSE option prints additional fields. |
 | SQL | `gizmosql`, `hardcharger` | Local single-node probes on GizmoSQL 1.42.5 and Hardcharger 2.15.1: filtered grouped scan, static and analyzed, repeated and changed predicate. No distributed verification. |
-| SQL | `motherduck`, `ducklake`, `citus`, `paradedb`, `pg-duckdb`, `pg-mooncake`, `timescaledb` | Unverified derivatives. The PostgreSQL parser does not traverse Citus worker plans or embedded DuckDB execution plans. |
-| SQL | `athena`, `starburst`, `clickhouse-cloud`, `clickhouse` (deprecated), `databricks`, `databricks-df`, `pyspark`, `lakesail`, `velox` | Unverified routes. Neither SQL parser reuse nor a different execution mode establishes support. |
-| SQL | `bigquery`, `fabric_dw`, `firebolt`, `redshift`, `snowflake`, `synapse` | Unverified. Constructed examples are not engine captures. |
+| SQL | `ducklake` | Live filtered, grouped scan on a local catalog with DuckDB 2.0.1. No remote catalog verification. |
+| SQL | `pyspark` | Live PySpark 4.2.0 local Parquet view. Separate from DataFrame capture. |
+| SQL | `bigquery` | Live completed-job stages for a grouped scan, plus offline job statistics below. Not a dry-run estimate. |
+| SQL | `lakesail` | Recorded TPC-H SQL plans Q1–22. Q8 needed retained operator details to interpret truncated text. |
+| SQL | `velox` | Recorded Spark Connect probe and partial native plans. The complete probe did not show a native operator. |
+| SQL | `pg-mooncake` | Local PostgreSQL 18 and pg_mooncake 0.2.0 produced 14 `DuckDBScan` plans from three mirrored tables. This does not qualify standalone pg_duckdb. |
+| SQL | `pg-duckdb` | Local PostgreSQL 18.1 with pg_duckdb 1.1.0 on 2026-12-29. Filter, grouping, `HAVING`, join and limit queries, with and without `ANALYZE`: all 10 repeats matched and all 10 changed queries differed. The historical wrapper replay below checks refusal. |
+| SQL | `citus` | Local single node, PostgreSQL 17.6 with Citus 13.2-1 under amd64 emulation, on 2026-12-29. The same 10 cases were captured and refused as not comparable, because Citus prints one worker task by default. No multi-node verification; `citus.explain_all_tasks` is untested. |
+| SQL | `athena`, `clickhouse-cloud`, `firebolt`, `redshift`, `snowflake`, `synapse` | Published examples replayed offline. Current driver coverage and independent one-change pairs remain unverified. |
+| SQL | `fabric_dw` | Constructed text cases only. Warehouse XML output does not verify the adapter's text command. |
+| SQL | `paradedb`, `timescaledb` | Offline replays below. A custom scan without visible child steps cannot establish equality. No current live adapter verification. |
+| SQL | `motherduck`, `starburst`, `clickhouse` (deprecated), `databricks`, `databricks-df` | Unverified routes. Neither parser reuse nor a different execution mode establishes support. |
 | SQL | `athena-spark`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-lakehouse`, `fabric-spark`, `glue`, `influxdb`, `quanton`, `snowpark-connect`, `starrocks`, `synapse-spark` | No adapter plan capture. |
 | DataFrame | `polars`, `datafusion` | Real frames in the parser and captured-content tests. Polars reports the optimized plan, not proof of GPU or streaming execution. |
 | DataFrame | `lakesail` | Recorded Spark Connect plans below. |
-| DataFrame | `pyspark` | Unverified. SQL fixtures do not prove DataFrame capture. |
+| DataFrame | `pyspark` | Live PySpark 4.2.0 local DataFrame, repeated and changed filter on a Parquet view. |
 | DataFrame | `pandas`, `dask`, `cudf` | No BenchBox plan capture. Dask itself is lazy. |
-| DataFrame | `athena-spark`, `databricks`, `databricks-df`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-spark`, `glue`, `quanton`, `snowpark-connect`, `synapse-spark` | Advertised but not selectable through the DataFrame adapter factory. |
+| DataFrame | `athena-spark`, `databricks`, `databricks-df`, `dataproc`, `dataproc-serverless`, `emr-serverless`, `fabric-spark`, `glue`, `quanton`, `snowpark-connect`, `synapse-spark` | Advertised but not selectable through the DataFrame adapter factory. Recorded Photon Q1 and Q3 parser checks do not verify current capture. |
 
 Run `tests/unit/query_plans/test_parser_conformance.py` to exercise public
 export, reload and comparison. Its additional recorded cases check that
@@ -58,6 +67,62 @@ The Velox formatted-plan test uses the prefixes and scan form in
 Neither is a live BenchBox capture. The Azure Synapse, BigQuery, Fabric
 Warehouse, Firebolt, MotherDuck, Snowflake and Velox sample files have
 no attributable live capture; treat them as illustrative only.
+Snowflake expression cases, including `sortKey`, `rowCount` and `offset`,
+are constructed parser tests, not confirmation of the warehouse wire format.
+The same applies to isolated BigQuery LIMIT and OFFSET mutations.
+
+Local Spark and DuckLake probes and the private LakeSail and Photon replays
+are described in [the recorded-plan corrections](https://github.com/BenchBox-dev/BenchBox/pull/5520).
+The Mooncake probe used the pinned `mooncakelabs/pg_mooncake` image
+`sha256:230731437d5fb1f091c4b1f1ddb27bad419088f44119a8e2d1937ea6cf11c9aa`.
+`EXPLAIN (FORMAT JSON, VERBOSE, COSTS)` printed a DuckDB operator array.
+Adding `ANALYZE, BUFFERS` produced a profile with an `EXPLAIN_ANALYZE`
+wrapper. Each mode included a repeated grouped scan, a changed predicate,
+a changed table, a repeated inner join and a left join. The raw profile
+includes the statement text and is not a public fixture.
+
+Separate offline checks used published output, not the sample files:
+
+- [Citus regression output](https://github.com/citusdata/citus/blob/bcb8b96c033573d41bef56034bf23e31e80ef48f/src/test/regress/expected/multi_explain.out#L107-L177)
+  shows one of two tasks. A [historical pg_duckdb example](https://github.com/duckdb/pg_duckdb/issues/55#issuecomment-2706035562)
+  embeds text rather than a traversable PostgreSQL child. Both are incomparable.
+- [TimescaleDB 2.10.3](https://github.com/timescale/timescaledb/issues/5981)
+  shows `GapFill` with aggregate and sort children over `generate_series`.
+  A changed bucket width affected the fingerprint. There was no base table.
+- ParadeDB's [base scans](https://github.com/paradedb/paradedb/blob/64d730240df14ced8b2299a9a1fdf5592b5a086c/pg_search/tests/pg_regress/expected/recursive_estimates.out#L866-L1015)
+  and [aggregate scan](https://github.com/paradedb/paradedb/blob/64d730240df14ced8b2299a9a1fdf5592b5a086c/pg_search/tests/pg_regress/expected/json_aggregate.out#L395-L450)
+  preserve the named relations. These custom scans and a separate
+  [0.25.5 example](https://github.com/paradedb/paradedb/issues/6157) with
+  embedded DataFusion output all refuse comparison.
+- [Athena](https://www.naddison.com/blog/2024_12_03_athena_execution_plans_types_and_formats/)
+  uses explicit logical JSON in the replay. This does not prove the default mode.
+  [ClickHouse Cloud](https://github.com/ClickHouse/ClickHouse/issues/44538)
+  exposed a scan, sort and limit.
+- [Redshift 1.0.40182](https://github.com/aws/amazon-redshift-jdbc-driver/issues/63)
+  returned the same text four times through JDBC. This does not cover Spectrum.
+- [Fabric Warehouse Q5](https://github.com/sdebruyn/fabric-dw-mcp-cli/blob/9564e66dca8fce610679545d8ece7cb42f5d7903/tests/unit/cli/fixtures/tpch_q5_fabric.sqlplan)
+  and Q9 use ShowPlan XML 1.605 on build 18.0.177.115, not `SHOWPLAN_TEXT`.
+
+- BigQuery [job statistics](https://github.com/karlarao/bq_sql_tuning/blob/3ff663b43dca1bc1364953afd2b669c0e37cdd73/myjob.export2.json)
+  and [TPC-DS Q1](https://github.com/snithish/tpc-ds_big-query/blob/eaead84f73bbcd3cde7c28cd338f303f11e383e4/results/scale_3/query1_1570991861-stat.json):
+  read only `statistics.query.queryPlan`. The engine versions are unknown.
+- [Firebolt 4.26.0](https://docs.firebolt.io/reference-sql/commands/queries/explain):
+  the default logical example has six operators and two type annotations.
+- [Snowflake JSON EXPLAIN](https://docs.snowflake.com/en/sql-reference/sql/explain):
+  the `JoinFilter` above the second table scan filters rows; it is not a third scan.
+- [Synapse distributed EXPLAIN](https://github.com/MicrosoftDocs/sql-docs/blob/d49f59f1c6ae568ac3cc14b97eb96b56b1287091/docs/t-sql/queries/explain-transact-sql.md#L139-L282):
+  distributed steps alone cannot establish equality of local execution plans.
+
+The regression cases use independently constructed inputs. A mutation of a
+recording tests sensitivity to a field, not a second execution on that engine.
+
+For a separate live BigQuery SQL check, the Python SDK (3.45.1) returned
+completed job stages for a grouped scan of the US public Shakespeare sample.
+With the result cache disabled, two executions filtering `word_count > 100`
+matched and `word_count > 200` differed. The named scan, predicate, group
+key, sum, descending sort and limit survived public export and reload.
+This covers the completed-job path, not dry runs or every stage topology.
+The service does not report an engine version. No job metadata is stored here.
 
 For analyzed steps, DuckDB and local GizmoSQL provide operator seconds
 summed over threads. PostgreSQL reports inclusive milliseconds per loop.
@@ -83,7 +148,7 @@ replaced with `/tmp/spark-warehouse` and QuestDB tables carry an `lpv_` prefix.
 | Trino distributed ORDER BY (`presto_trino.py`) | synthetic: `trino_distributed_orderby_sample.json`, built on Trino's fragment format with a `RemoteMerge` exchange | No |
 | DuckDB (`duckdb.py`) | captured: `duckdb_pushdown_filter.json` | DuckDB 2.0.1 `EXPLAIN (FORMAT JSON)`, TPC-H SF 0.01: Yes |
 | DataFusion (`datafusion.py`) | captured: `datafusion_collectleft_*.txt` | DataFusion 55.0.0 `EXPLAIN` over in-memory TPC-H SF 0.01 tables: Yes |
-| ClickHouse (`clickhouse.py`) | synthetic: `clickhouse_explain_plan_sample.txt`, `clickhouse_explain_pipeline_sample.txt`; captured: `clickhouse_captured_*.txt`, `clickhouse_pipeline_captured_*.txt`, `clickhouse_chdb_captured_*.txt` | ClickHouse 25.8.33.6 server (`EXPLAIN PLAN`): Yes. `EXPLAIN PIPELINE` on the same server: Yes. chdb 3.7.2 (ClickHouse 25.8.2.1) local mode `EXPLAIN PLAN`: Yes. The repository-locked chdb 4.1.6 still fails to load on this macOS host (`dlopen ... mis-aligned LINKEDIT string pool`), so the local capture used a throwaway `uv run --with chdb==3.7.2` environment |
+| ClickHouse (`clickhouse.py`) | synthetic: `clickhouse_explain_plan_sample.txt`, `clickhouse_explain_pipeline_sample.txt`; captured: `clickhouse_captured_*.txt`, `clickhouse_pipeline_captured_*.txt`, `clickhouse_chdb_captured_*.txt` | ClickHouse 25.8.33.6 server (`EXPLAIN PLAN`): Yes. `EXPLAIN PIPELINE` on the same server: Yes. chDB 3.7.2 (ClickHouse 25.8.2.1) local mode `EXPLAIN PLAN`: Yes. The local capture used `uv run --with chdb==3.7.2` because the then-pinned chDB 4.1.6 failed to load on macOS. |
 | Spark (`spark.py`) | synthetic: `spark_explain_sample.txt`; captured: `spark_captured_*.txt` | Spark 4.2.0 `local[1]` (`EXPLAIN EXTENDED`): Yes |
 | LakeSail (`spark.py` via the `lakesail` registration) | captured: `lakesail_captured_*.txt` | LakeSail Sail through `pysail` 0.7.3 over Spark Connect, DataFrame `explain(extended=True)` captured with the DataFrame adapter's own `capture_query_plan`: Yes. Physical plans are DataFusion-style (`DataSourceExec`, `HashJoinExec`), so scans are named from the logical-plan `TableScan` names when present (catalog tables, directory-per-table) and from the file stem for `read.parquet` temp views over flat `<table>.parquet` files (`lakesail_flat_captured_*.txt`) |
 | Databend (`databend.py`) | synthetic: `databend_explain_sample.txt`; captured: `databend_captured_*.txt` | Databend Query v1.2.881 (`EXPLAIN`): Yes |
@@ -94,8 +159,14 @@ replaced with `/tmp/spark-warehouse` and QuestDB tables carry an `lpv_` prefix.
 
 `*_shapes_captured.json` and `clickhouse_chdb_actions_captured.json` hold
 several captured plans each, with the engine version and statement in their
-`models` field. Velox is **unverified**: it shares the Spark parser, but no
-output from a real Velox session has been captured.
+`models` field. For Velox, [a Spark 4.0.2 / Gluten 1.6.0 job](https://github.com/BenchBox-dev/BenchBox/actions/runs/51698081949/job/159812590664)
+saved `sweep-after-0.01.json` in artifact `17816235702`. The Q4 and Q6
+`plan_aqe_false` fields are physical fragments with elided fields, not
+complete plans. They refuse comparison. The overall job failed.
+
+[Linux chDB 4.5.0 with chdb-core 26.11.1](https://github.com/BenchBox-dev/BenchBox/actions/runs/52442101566/job/162229340399)
+passed the four `EXPLAIN PLAN` and four `EXPLAIN PIPELINE` cases before
+the separate ClickHouse server tests. This does not verify macOS loading.
 
 Live hooks: `tests/integration/test_plan_capture_synthetic_parsers_live.py`
 (Presto/Trino, ClickHouse, Spark) and
@@ -113,8 +184,6 @@ Live hooks added for the remaining routes: Presto (`PRESTO_HOST`), ClickHouse
 loadable `chdb`), Doris `EXPLAIN VERBOSE` (`DORIS_HOST`) and LakeSail DataFrame
 capture (`LAKESAIL_ENDPOINT`, a `sc://` Spark Connect URL served by `pysail`).
 
-Not validated: Athena is a cloud-only service and was not exercised.
 `EXPLAIN PIPELINE` output carries no table names or predicates, so its
 semantic assertions cover processor names, read steps and join/aggregate/union
-structure only. The `chdb`, `pysail` and `grpcio` packages were used only
-through throwaway `uv run --with` environments and are not project dependencies.
+structure only.

@@ -31,6 +31,9 @@ class TPCDIHooks:
     def visibility_session(self, connection: Any) -> Any:
         return connection
 
+    def audit_session(self, connection: Any) -> Any:
+        return connection
+
     def execute(self, connection: Any, sql: str, parameters: Mapping[str, Any] | None = None) -> Any:
         return connection.execute(sql, parameters) if parameters else connection.execute(sql)
 

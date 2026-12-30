@@ -6,6 +6,7 @@ import re
 from typing import Any, NamedTuple
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -15,11 +16,17 @@ from benchbox.core.results.query_plan_models import (
 
 logger = logging.getLogger(__name__)
 
-_STAGE_PREFIX_RE = re.compile(r"^S\d+:\s*", re.IGNORECASE)
+_STAGE_PREFIX_RE = re.compile(r"^S([0-9A-F]+):\s*", re.IGNORECASE)
 _STAGE_OUTPUT_PREFIX = "__stage"
 _VARIABLE_RE = re.compile(r"\$\d+")
+_JOIN_HEADER_RE = re.compile(
+    r"^(?:(?:INNER|LEFT|RIGHT|FULL|CROSS|OUTER|ANTI|SEMI|HASH|MERGE|BROADCAST)\s+)*"
+    r"(?:JOIN|CROSS)(?:\s+EACH\s+WITH\s+(?:ALL|EACH))?(?=\s|$)",
+    re.IGNORECASE,
+)
 _STAGE_OPERATIONS = frozenset(
     {
+        LogicalOperatorType.SCAN,
         LogicalOperatorType.JOIN,
         LogicalOperatorType.AGGREGATE,
         LogicalOperatorType.SORT,
@@ -182,15 +189,27 @@ class BigQueryQueryPlanParser(QueryPlanParser):
     def _apply_steps(
         self, steps: list[_StageStep], stage_inputs: list[tuple[str | None, LogicalOperator]]
     ) -> LogicalOperator | None:
-        read = {step.fields.get("table_name") for step in steps} - {None}
+        read = {
+            table
+            for step in steps
+            if (table := step.fields.get("table_name")) and table.startswith(_STAGE_OUTPUT_PREFIX)
+        }
+        if len(read) == len(stage_inputs) == 1 and stage_inputs[0][0] is None:
+            stage_inputs = [(next(iter(read)), stage_inputs[0][1])]
         unread = {output: operator for output, operator in stage_inputs if output in read}
         pending = [_StepInput(operator, set()) for output, operator in stage_inputs if output not in read]
         joins_left = sum(step.logical_type == LogicalOperatorType.JOIN for step in steps)
         root = None
         for step in steps:
             is_scan = step.logical_type == LogicalOperatorType.SCAN
-            if is_scan and step.fields["table_name"].startswith(_STAGE_OUTPUT_PREFIX):
-                if operator := unread.pop(step.fields["table_name"], None):
+            if is_scan and step.fields["table_name"] in read:
+                operator = unread.pop(step.fields["table_name"], None)
+                if "projection_expressions" in step.fields or "filter_expressions" in step.fields:
+                    if operator is None:
+                        raise ValueError("BigQuery READ expressions have no unique input stage")
+                    operator = self._stage_read(step, operator)
+                    root = operator
+                if operator is not None:
                     pending.append(_StepInput(operator, step.variables))
                 continue
             joins_left -= step.logical_type == LogicalOperatorType.JOIN
@@ -209,6 +228,17 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             root.children = [*(item.operator for item in pending if item.operator is not root), *root.children]
         return root
 
+    def _stage_read(self, step: _StageStep, source: LogicalOperator) -> LogicalOperator:
+        return self._create_logical_operator(
+            operator_type=LogicalOperatorType.PROJECT
+            if "projection_expressions" in step.fields
+            else LogicalOperatorType.FILTER,
+            children=[source],
+            physical_operator=self._create_physical_operator(step.kind, properties={}, platform_metadata={}),
+            filter_expressions=step.fields.get("filter_expressions"),
+            projection_expressions=step.fields.get("projection_expressions"),
+        )
+
     @staticmethod
     def _step_inputs(step: _StageStep, pending: list[_StepInput], joins_left: int) -> list[int]:
         indexes = list(range(len(pending)))
@@ -224,6 +254,8 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         for substep in cls._collect_substeps(stage):
             if match := re.search(r"\bTO\s+(__stage\w+)", substep):
                 return match.group(1)
+        if label := _STAGE_PREFIX_RE.match(str(stage.get("name", ""))):
+            return f"__stage{label[1]}_output"
         return None
 
     def _named_operation(
@@ -236,7 +268,7 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 return LogicalOperatorType.OTHER, {}
             return logical_type, {"table_name": table} if table else {}
         if logical_type == LogicalOperatorType.JOIN:
-            return logical_type, {"join_type": self._classify_join_type(substeps)}
+            return logical_type, self._join_fields(substeps)
         return logical_type, {}
 
     def _stage_steps(self, stage: dict[str, Any]) -> list[_StageStep]:
@@ -246,21 +278,67 @@ class BigQueryQueryPlanParser(QueryPlanParser):
             if not isinstance(step, dict):
                 continue
             kind = str(step.get("kind", "")).strip()
-            substeps = self._collect_substeps({"steps": [step]})
             logical_type = self._keyword_type(kind)
-            variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
-            if logical_type == LogicalOperatorType.SCAN:
-                if table := self._extract_table(substeps):
-                    result.append(_StageStep(kind, logical_type, {"table_name": table}, variables))
-            elif logical_type == LogicalOperatorType.JOIN:
-                fields = {"join_type": self._classify_join_type(substeps)}
+            if logical_type not in _STAGE_OPERATIONS:
+                continue
+            substeps = self._step_lines(step)
+            if kind.upper() == "WRITE":
+                substeps = [line for line in substeps if not line.upper().startswith(("TO ", "BY "))]
+                if not substeps:
+                    continue
+            fields = self._step_fields(logical_type, substeps)
+            if fields is not None:
+                variables = set(_VARIABLE_RE.findall(" ".join(substeps)))
                 result.append(_StageStep(kind, logical_type, fields, variables))
-            elif logical_type in _STAGE_OPERATIONS and kind.upper() != "WRITE":
-                result.append(_StageStep(kind, logical_type, {}, variables))
         return result
 
+    def _step_fields(self, kind: LogicalOperatorType, lines: list[str]) -> dict[str, Any] | None:
+        fields: dict[str, Any] = {}
+        if kind == LogicalOperatorType.SCAN:
+            if not (table := self._extract_table(lines)):
+                return None
+            fields["table_name"] = table
+            if predicates := [line[6:] for line in lines if line.startswith("WHERE ")]:
+                fields["filter_expressions"] = predicates
+            if columns := [line for line in lines if line.startswith("$")]:
+                fields["projection_expressions"] = columns
+        elif kind == LogicalOperatorType.JOIN:
+            return self._join_fields(lines)
+        elif kind == LogicalOperatorType.AGGREGATE:
+            for line in lines:
+                if line.startswith("GROUP BY "):
+                    fields["group_by_keys"] = split_top_level(line[9:])
+                else:
+                    fields.setdefault("aggregation_functions", []).append(line)
+        elif kind in (LogicalOperatorType.SORT, LogicalOperatorType.LIMIT):
+            for line in lines:
+                pattern = (
+                    r"(?:(LIMIT|OFFSET)\s+)?(\d+)" if kind == LogicalOperatorType.LIMIT else r"(LIMIT|OFFSET)\s+(\d+)"
+                )
+                if match := re.fullmatch(pattern, line):
+                    field = "offset_count" if match[1] == "OFFSET" else "limit_count"
+                    if field in fields:
+                        raise ValueError("BigQuery step repeats a row count")
+                    fields[field] = int(match[2])
+                elif kind == LogicalOperatorType.SORT:
+                    fields.setdefault("sort_keys", []).extend(sort_key(key) for key in split_top_level(line))
+                else:
+                    raise ValueError("Unrecognized BigQuery LIMIT step")
+            if kind == LogicalOperatorType.LIMIT and "limit_count" not in fields:
+                raise ValueError("BigQuery LIMIT step has no row count")
+        elif kind == LogicalOperatorType.FILTER and lines:
+            fields["filter_expressions"] = lines
+        elif kind in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and lines:
+            fields["projection_expressions"] = lines
+        return fields
+
     @staticmethod
-    def _collect_substeps(stage: dict[str, Any]) -> list[str]:
+    def _step_lines(step: dict[str, Any]) -> list[str]:
+        items = step.get("substeps")
+        return [text for item in items if (text := str(item).strip())] if isinstance(items, list) else []
+
+    @classmethod
+    def _collect_substeps(cls, stage: dict[str, Any]) -> list[str]:
         steps = stage.get("steps")
         substeps: list[str] = []
         if isinstance(steps, list):
@@ -268,14 +346,8 @@ class BigQueryQueryPlanParser(QueryPlanParser):
                 if not isinstance(step, dict):
                     continue
                 kind = str(step.get("kind", "")).strip()
-                items = step.get("substeps")
-                if isinstance(items, list):
-                    for item in items:
-                        text = str(item).strip()
-                        if text:
-                            substeps.append(f"{kind}: {text}" if kind else text)
-                elif kind:
-                    substeps.append(kind)
+                for text in cls._step_lines(step):
+                    substeps.append(f"{kind}: {text}" if kind else text)
         return substeps
 
     @classmethod
@@ -303,19 +375,28 @@ class BigQueryQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(substeps: list[str]) -> JoinType:
-        declared = " ".join(step.lower().partition(" on ")[0] for step in substeps if step.lower().startswith("join:"))
-        for keyword, join_type in (
-            ("anti", JoinType.ANTI),
-            ("semi", JoinType.SEMI),
-            ("left", JoinType.LEFT),
-            ("right", JoinType.RIGHT),
-            ("full", JoinType.FULL),
-            ("cross", JoinType.CROSS),
-        ):
-            if keyword in declared:
-                return join_type
-        return JoinType.INNER
+    def _join_fields(lines: list[str]) -> dict[str, Any]:
+        fields: dict[str, Any] = {}
+        for line in lines:
+            if header := _JOIN_HEADER_RE.match(line):
+                tokens = header[0].lower().split()
+                for kind in (
+                    JoinType.ANTI,
+                    JoinType.SEMI,
+                    JoinType.LEFT,
+                    JoinType.RIGHT,
+                    JoinType.FULL,
+                    JoinType.CROSS,
+                    JoinType.INNER,
+                ):
+                    if kind.value in tokens:
+                        fields["join_type"] = kind
+                        break
+                line = line[header.end() :].strip()
+            if line:
+                condition = re.sub(r"^ON\s+", "", line, flags=re.IGNORECASE)
+                fields.setdefault("join_conditions", []).append(condition)
+        return fields
 
     @staticmethod
     def _stage_metrics(stage: dict[str, Any]) -> dict[str, Any]:

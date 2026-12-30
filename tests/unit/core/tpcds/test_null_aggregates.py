@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 from test_ascending_null_order import _MANUFACTURER_SQL, _manufacturer_spec, _q64_fixture, _store_catalog_spec
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
-def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=False):
+def _check(monkeypatch, family, query_id, params, spec, sql):
     duckdb = pytest.importorskip("duckdb")
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.core.tpcds.dataframe_queries import queries
@@ -19,6 +21,9 @@ def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=Fals
 
         ctx = PolarsDataFrameAdapter().create_context()
     else:
+        import pandas as pd
+
+        from benchbox.core.dataframe.pandas_ops import widen_decimals
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         ctx = PandasDataFrameAdapter().create_context()
@@ -29,22 +34,11 @@ def _check(monkeypatch, family, query_id, params, spec, sql, *, float_money=Fals
                 placeholders = ", ".join(["?"] * len(rows[0]))
                 connection.executemany(f"INSERT INTO {name} VALUES ({placeholders})", rows)
             arrow = connection.execute(f"SELECT * FROM {name}").to_arrow_table()
-            if float_money:
-                import pyarrow as pa
-
-                arrow = arrow.cast(
-                    pa.schema(
-                        [
-                            pa.field(field.name, pa.float64() if pa.types.is_decimal(field.type) else field.type)
-                            for field in arrow.schema
-                        ]
-                    )
-                )
             if family == "expression":
                 assert pl is not None
                 frame = pl.from_arrow(arrow).lazy()
             else:
-                frame = arrow.to_pandas()
+                frame = widen_decimals(arrow.to_pandas(types_mapper=pd.ArrowDtype))
             ctx.register_table(name, frame)
         expected = connection.execute(sql).fetchall()
         actual = materialize_rows(getattr(queries, f"q{query_id}_{family}_impl")(ctx))
@@ -252,15 +246,21 @@ def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
         ),
         "catalog_sales": (
             "cs_sold_date_sk INTEGER,cs_bill_customer_sk INTEGER,cs_item_sk INTEGER",
-            [(1, key, 1) for key in (1, 2, 3, 4)],
+            [(1, key, 1) for key in range(1, 9)],
         ),
         "web_sales": ("ws_sold_date_sk INTEGER,ws_bill_customer_sk INTEGER,ws_item_sk INTEGER", []),
-        "customer": ("c_customer_sk INTEGER,c_current_addr_sk INTEGER", [(key, 1) for key in (1, 2, 3, 4)]),
+        "customer": ("c_customer_sk INTEGER,c_current_addr_sk INTEGER", [(key, 1) for key in range(1, 9)]),
         "customer_address": ("ca_address_sk INTEGER,ca_county VARCHAR,ca_state VARCHAR", [(1, "c", "s")]),
         "store": ("s_store_sk INTEGER,s_county VARCHAR,s_state VARCHAR", [(1, "c", "s")]),
         "store_sales": (
-            "ss_customer_sk INTEGER,ss_sold_date_sk INTEGER,ss_ext_sales_price DOUBLE",
-            [(1, 2, None), (2, 2, 0.0), (3, 2, 125.0), (4, 2, -125.0)],
+            "ss_customer_sk INTEGER,ss_sold_date_sk INTEGER,ss_ext_sales_price DECIMAL(18,2)",
+            [(1, 2, None)]
+            + [
+                (key, 2, Decimal(revenue))
+                for key, revenue in enumerate(
+                    ["0", "125", "-125", "125.01", "-125.01", "1000000000000025.01", "-1000000000000025.01"], start=2
+                )
+            ],
         ),
     }
     sql = """
@@ -270,14 +270,27 @@ def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
             JOIN customer ON cs_bill_customer_sk=c_customer_sk
             WHERE i_category='Women' AND i_class='maternity' AND d_year=1998 AND d_moy=12
         ), revenue AS (
-            SELECT c_customer_sk,CAST(SUM(ss_ext_sales_price)/50 AS BIGINT) AS segment
+            SELECT c_customer_sk,SUM(ss_ext_sales_price)*0.02 AS units
             FROM customers JOIN customer_address ON c_current_addr_sk=ca_address_sk
             JOIN store ON ca_county=s_county AND ca_state=s_state
             JOIN store_sales ON c_customer_sk=ss_customer_sk JOIN date_dim ON ss_sold_date_sk=d_date_sk
             WHERE d_month_seq BETWEEN 13 AND 15 GROUP BY c_customer_sk
-        ) SELECT segment,COUNT(*),segment*50 FROM revenue GROUP BY segment ORDER BY segment
+        ), segments AS (
+            SELECT CASE WHEN units-FLOOR(units)=0.5 THEN 2*CAST(units*0.5 AS BIGINT)
+                        ELSE CAST(units AS BIGINT) END AS segment
+            FROM revenue
+        ) SELECT segment,COUNT(*),segment*50 FROM segments GROUP BY segment ORDER BY segment
     """
-    assert _check(monkeypatch, family, 54, {}, spec, sql) == [(-2, 1, -100), (0, 1, 0), (2, 1, 100), (None, 1, None)]
+    assert _check(monkeypatch, family, 54, {}, spec, sql) == [
+        (-20_000_000_000_001, 1, -1_000_000_000_000_050),
+        (-3, 1, -150),
+        (-2, 1, -100),
+        (0, 1, 0),
+        (2, 1, 100),
+        (3, 1, 150),
+        (20_000_000_000_001, 1, 1_000_000_000_000_050),
+        (None, 1, None),
+    ]
 
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
@@ -435,6 +448,4 @@ def test_q75_union_uses_decimal_amount_equality(monkeypatch, family, previous, c
           WHERE c.d_year=2001 AND p.d_year=2000 AND c.sales_cnt/p.sales_cnt<0.9
           ORDER BY count_diff,amount_diff
     """
-    assert _check(monkeypatch, family, 75, {}, spec, sql, float_money=True) == [
-        (2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)
-    ]
+    assert _check(monkeypatch, family, 75, {}, spec, sql) == [(2000, 2001, 1, 1, 1, 1, 10, 5, -5, expected_difference)]

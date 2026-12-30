@@ -198,23 +198,23 @@ class TestRegistryCoverage:
 
 
 class TestSignatureHygiene:
-    @pytest.mark.parametrize("platform", _registered_platforms())
-    def test_no_parser_leaks_estimate_tokens_into_signature(self, platform):
-        parser = get_parser_for_platform(platform)
-        assert parser is not None, f"No parser registered for {platform}"
+    def test_no_parser_leaks_estimate_tokens_into_signature(self):
+        for platform in _registered_platforms():
+            parser = get_parser_for_platform(platform)
+            assert parser is not None, f"No parser registered for {platform}"
 
-        dag = parser.parse_explain_output("hygiene", _signature_fixture(platform))
-        assert dag is not None, f"{platform} fixture failed to parse"
-        assert dag.logical_root is not None
+            dag = parser.parse_explain_output("hygiene", _signature_fixture(platform))
+            assert dag is not None, f"{platform} fixture failed to parse"
+            assert dag.logical_root is not None, platform
 
-        signature = dag.logical_root.get_structural_signature()
-        leak = _ESTIMATE_TOKEN_RE.search(signature)
-        assert leak is None, (
-            f"{platform} parser leaked an estimate token {leak.group(0)!r} into the "
-            f"structural signature:\n{signature}\n"
-            "Strip cost/cardinality via strip_estimates()/strip_estimate_keys() before "
-            "storing detail into a signature-bearing field."
-        )
+            signature = dag.logical_root.get_structural_signature()
+            leak = _ESTIMATE_TOKEN_RE.search(signature)
+            assert leak is None, (
+                f"{platform} parser leaked an estimate token {leak.group(0)!r} into the "
+                f"structural signature:\n{signature}\n"
+                "Strip cost/cardinality via strip_estimates()/strip_estimate_keys() before "
+                "storing detail into a signature-bearing field."
+            )
 
     @pytest.mark.parametrize("platform", sorted(_ESTIMATE_PAIRS))
     def test_estimate_only_changes_do_not_change_fingerprint(self, platform):

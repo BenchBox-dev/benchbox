@@ -70,6 +70,11 @@ class FireboltQueryPlanParser(QueryPlanParser):
             content = _INDEX_PREFIX_RE.sub("", raw[depth:].strip())
             if not content:
                 continue
+            if content.startswith("[Types]:"):
+                if not parsed:
+                    raise ValueError("Firebolt types have no preceding operator")
+                parsed[-1]["types"] = content.removeprefix("[Types]:").strip()
+                continue
             if content.startswith("Recurring Node -->"):
                 raise ValueError("Recurring Firebolt subplans require a reference-aware plan")
             name, _, body = content.partition(" ")
@@ -121,7 +126,7 @@ class FireboltQueryPlanParser(QueryPlanParser):
 
         physical_op = self._create_physical_operator(
             operator_str,
-            properties={},
+            properties={"types": node["types"]} if node.get("types") else {},
             platform_metadata={"details": "; ".join(details) or None},
         )
         return self._create_logical_operator(

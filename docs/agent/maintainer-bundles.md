@@ -57,6 +57,21 @@ unsafe remains. Keep `OUT` outside the repository. Copying staged files into
 `results-data/bundles/` needs the owner's approval. Published bundle JSON is
 never modified.
 
+Public results withhold engine diagnostics in both query rows and plan
+companions. They keep failure counts, execution scope and recognized reasons.
+Re-stage older bundles from the original local run into a fresh `OUT` even if
+they are marked anonymized. Validate the new manifest before submission.
+The offline privacy migration also withholds these diagnostics. Migration
+stops before writing any files if a plan companion is not a JSON object,
+a legacy error map names queries missing from the primary result, or a
+private path or diagnostic remains. Use the exact lowercase companion
+suffixes the publisher expects. Malformed plan entries and applied
+receipts stop migration. Rewriting a plan companion requires a submission
+manifest. Migration verifies existing source hashes before updating them.
+It adds missing legacy bindings and refuses mismatched or missing files.
+Re-stage from the original instead of editing a fingerprinted plan.
+Do not rewrite published files.
+
 `--trust-internal-source` is what admits a subscale internal bundle. Without it
 the validator answers `only compliance_class=official may be submitted`.
 `benchbox publish run` is not needed for the corpus path.

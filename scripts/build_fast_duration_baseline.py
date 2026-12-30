@@ -1700,7 +1700,7 @@ def verify_durations(
     tier_baseline = float(sum(baseline_tests[nodeid] for nodeid in base_ids if nodeid in baseline_tests))
     unrecorded = sorted(base_ids - set(baseline_tests))
     tier_measured_raw = float(sum(pr_tests[nodeid] for nodeid in unrecorded if nodeid in pr_tests))
-    tier_measured_divisor = median_ratio if median_ratio is not None and median_ratio > 0 else 1.0
+    tier_measured_divisor = max(1.0, median_ratio) if median_ratio is not None else 1.0
     tier_measured = tier_measured_raw / tier_measured_divisor
     tier_unmeasured = [nodeid for nodeid in unrecorded if nodeid not in pr_tests]
     tier_total = tier_baseline + tier_measured
@@ -1981,7 +1981,7 @@ def verify_markdown(report: dict[str, object], *, mode: str | None = None) -> st
         f"| Summed-time ratio | {fmt(report['sum_ratio'], '.3f')} |",
         f"| Fast tier total at base | {fmt(report['tier_total_seconds'], '.1f')} s |",
         f"| - from the committed baseline (p50) | {fmt(report['tier_baseline_seconds'], '.1f')} s |",
-        f"| - measured in this run, divided by the median per-test ratio (base ids not in the baseline) | {fmt(report['tier_measured_seconds'], '.1f')} s |",
+        f"| - measured in this run, divided by the median per-test ratio when above 1 (base ids not in the baseline) | {fmt(report['tier_measured_seconds'], '.1f')} s |",
         f"| - base ids not in the baseline and not measured (counted 0 s) | {report['tier_unmeasured_count']} |",
         f"| Absolute ceiling | {fmt(report['ceiling_seconds'], '.1f')} s ({'over' if report['over_ceiling'] else 'within'}) |",
         f"| Median per-test ratio | {fmt(report['median_test_ratio'], '.3f')} |",
