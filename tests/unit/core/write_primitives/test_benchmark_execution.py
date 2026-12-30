@@ -574,14 +574,6 @@ class TestPortableDmlTargetCorrelation:
             assert "scd2_ops_dim_customer.c_custkey" in operation.write_sql
             assert "scd2_ops_dim_customer.row_hash" in operation.write_sql
 
-    def test_cleanup_sql_matches_write_sql_correlation_style(self, wp_benchmark):
-        for op_id in ("update_with_aggregate", "update_with_subquery"):
-            operation = wp_benchmark.get_operation(op_id)
-            cleanup = operation.cleanup_sql or ""
-            assert cleanup.strip()
-            assert "AS u" not in cleanup
-            assert "update_ops_orders.o_orderkey" in cleanup
-
 
 class TestReplacePlaceholders:
     @pytest.fixture

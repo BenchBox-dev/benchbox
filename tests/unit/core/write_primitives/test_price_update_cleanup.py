@@ -20,7 +20,16 @@ OPERATIONS = (
     "update_set_multiple_columns",
     "update_computed_column",
     "update_conditional_multi_column",
+    "update_with_subquery",
+    "update_with_case_expression",
+    "update_with_aggregate",
+    "update_returning",
 )
+SKIPPED = {
+    "clickhouse": {"update_with_subquery", "update_with_aggregate", "update_returning"},
+    "questdb": {"update_with_subquery", "update_with_aggregate", "update_returning"},
+    "starrocks": {"update_returning"},
+}
 TABLES = ("region", "nation", "customer", "supplier", "part", "partsupp", "orders", "lineitem")
 ROWS = "SELECT o_orderkey, o_totalprice, o_orderpriority FROM {} ORDER BY o_orderkey"
 
@@ -104,8 +113,15 @@ def _stage_awkward_rows(connection, engine, benchmark):
             connection.execute(f"UPDATE update_ops_orders SET {assignment} WHERE o_orderkey = {key}")
 
 
-@pytest.mark.parametrize("operation_id", OPERATIONS)
-@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize(
+    ("engine", "operation_id"),
+    [
+        (engine, operation_id)
+        for engine in ENGINES
+        for operation_id in OPERATIONS
+        if operation_id not in SKIPPED.get(engine, ())
+    ],
+)
 def test_update_cleanup_restores_every_column_on_every_run(source, client, tmp_path, engine, operation_id):
     connection = ENGINES[engine](source, client)
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
@@ -157,6 +173,32 @@ def test_staging_is_rebuilt_before_it_is_used_after_a_failed_restore(source, tmp
     assert benchmark.is_setup(connection)
     assert _saved_rows(connection) == []
     assert sorted(_all_rows(connection)) == sorted(original)
+
+
+class _PreviousRelease(WritePrimitivesBenchmark):
+    _STAGING_TABLE_NAMES = WritePrimitivesBenchmark._PRIOR_STAGING_TABLE_NAMES[0]
+    _PRIOR_STAGING_TABLE_NAMES = ()
+
+
+def test_staging_created_but_not_filled_by_the_previous_release_is_rebuilt(source, tmp_path):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    original = _all_rows(connection)
+    connection.execute("DROP TABLE update_ops_orders_pre_write")
+    connection.execute("DROP TABLE benchbox_staging_manifest_v3")
+    connection.execute("DELETE FROM update_ops_orders WHERE o_orderkey > 100")
+    previous = _PreviousRelease(scale_factor=0.01, output_dir=tmp_path)
+    previous._version = "2.1"
+    previous._adopt_dialect(connection, "duckdb")
+    for table in previous._STAGING_TABLE_NAMES:
+        previous.record_created_staging_table(connection, table)
+
+    benchmark.setup(connection, dialect="duckdb")
+
+    assert benchmark.is_setup(connection)
+    assert sorted(_all_rows(connection)) == sorted(original)
+    assert _saved_rows(connection) == []
 
 
 def test_a_missing_saved_rows_table_is_created_before_the_next_update(source, tmp_path):
@@ -291,9 +333,7 @@ class _Recorder:
             self.changed = True
         if query.startswith("INSERT INTO update_ops_orders SELECT"):
             self.changed = False
-        if "COUNT(" in query and "_pre_write" in query:
-            rows = [(0,)]
-        elif query.startswith("SELECT MIN") or "COUNT(" in query:
+        if query.startswith("SELECT MIN") or "COUNT(" in query:
             rows = [(1,)]
         elif query.startswith("SELECT"):
             rows = [(1, "changed" if self.changed and "_pre_write" not in query else "original")]
@@ -302,12 +342,16 @@ class _Recorder:
         return SimpleNamespace(rowcount=1, fetchall=lambda: rows, fetchone=lambda: rows[0] if rows else None)
 
 
-@pytest.mark.parametrize("operation_id", OPERATIONS)
 @pytest.mark.parametrize(
-    ("platform", "removal"),
+    ("platform", "removal", "operation_id"),
     [
-        ("questdb", 'RENAME TABLE "update_ops_orders__keep" TO "update_ops_orders"'),
-        ("starrocks", "DELETE FROM update_ops_orders WHERE o_orderkey >= 1 AND o_orderkey <= "),
+        (platform, removal, operation_id)
+        for platform, removal in (
+            ("questdb", 'RENAME TABLE "update_ops_orders__keep" TO "update_ops_orders"'),
+            ("starrocks", "DELETE FROM update_ops_orders WHERE o_orderkey >= 1 AND o_orderkey <= "),
+        )
+        for operation_id in OPERATIONS
+        if operation_id not in SKIPPED[platform]
     ],
 )
 def test_restore_statements_fit_engines_with_limited_syntax(tmp_path, platform, removal, operation_id):

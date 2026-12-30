@@ -4,10 +4,10 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Write Primitives update_single_row_pk, update_set_multiple_columns, update_computed_column and update_conditional_multi_column put the rows they change back to their values from before the write, and report a failed operation when they cannot.",
+      "text": "Eight Write Primitives updates put the rows they change back to their values from before the write, and report a failed operation when they cannot: update_single_row_pk, update_set_multiple_columns, update_computed_column, update_conditional_multi_column, update_with_subquery, update_with_case_expression, update_with_aggregate and update_returning.",
       "details": [
         "Earlier runs could leave changed prices, priorities, comments, ship priorities and clerks in the update_ops_orders staging table, so later runs started from different data. The staging tables are rebuilt from the TPC-H tables on the next run, so there is nothing to do.",
-        "Setup now also creates the staging table update_ops_orders_pre_write, which holds a copy of the rows while an update runs. Cleanup times for these four operations are higher; the timed write is unchanged.",
+        "Setup now also creates the staging table update_ops_orders_pre_write, which holds a copy of the rows while an update runs. Cleanup times for these operations are higher; the timed writes are unchanged.",
         "After an interrupted run or a failed restore, the staging tables are rebuilt before they are used again."
       ],
       "benchmarks": [

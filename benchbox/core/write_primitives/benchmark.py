@@ -222,6 +222,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
 
     _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+    _PRIOR_STAGING_TABLE_NAMES = (tuple(name for name in STAGING_TABLES if name != SAVED_ROWS_TABLE),)
 
     def __init__(
         self,
