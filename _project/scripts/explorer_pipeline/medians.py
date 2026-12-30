@@ -17,6 +17,7 @@ from _project.scripts.explorer_pipeline.models import (
     primary_metric_value,
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_scores
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import NOT_RECORDED
 
@@ -26,7 +27,7 @@ _POWER_LANES = frozenset({corpus_rule.LANE_POWER_ONLY, corpus_rule.LANE_SUBSCALE
 
 UNTUNED = "notuning"
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 
 
 @dataclass(frozen=True)
@@ -49,12 +50,13 @@ class IdentityMedian:
 
 
 def cohort_key_text(key: _SummaryKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money = key
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money, table_mode = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
     label = label if power_sequence is None else f"{label}/{power_sequence}"
     label = label if workload_revision is None else f"{label}/{workload_revision}"
-    return label if money is None else f"{label}/{money}-money"
+    label = label if money is None else f"{label}/{money}-money"
+    return label if table_mode == NATIVE_TABLE_MODE else f"{label}/{table_mode}"
 
 
 def version_order(version: str) -> tuple[tuple[int, int, str], ...]:

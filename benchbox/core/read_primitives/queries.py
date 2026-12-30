@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from benchbox.core.query_catalog_base import BaseQueryCatalogMixin, QuerySkippedError
+from benchbox.core.query_catalog_base import BaseQueryCatalogMixin
 from benchbox.core.read_primitives.catalog import load_primitives_catalog
 from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, translate_sampling_query
-from benchbox.utils.dialect_utils import UnknownSqlDialectError, resolve_sql_dialect
-
-DECIMAL_ARITHMETIC = "decimal_arithmetic"
 
 
 class ReadPrimitivesQueryManager(BaseQueryCatalogMixin):
@@ -24,22 +21,7 @@ class ReadPrimitivesQueryManager(BaseQueryCatalogMixin):
     def get_query(self, query_id: str, dialect: str | None = None) -> str:
         if dialect and query_id in SAMPLING_QUERIES:
             return translate_sampling_query(query_id, dialect)
-        if dialect and query_id == DECIMAL_ARITHMETIC:
-            if not self.skips_exact_decimal(dialect):
-                try:
-                    native = resolve_sql_dialect(dialect)
-                except UnknownSqlDialectError:
-                    native = None
-                if native and self.has_variant(query_id, native):
-                    return super().get_query(query_id, native)
-            raise QuerySkippedError(
-                f"Query '{query_id}' is not supported on dialect '{dialect}': no exact DECIMAL(38,23) quotient"
-            )
         return super().get_query(query_id, dialect)
-
-    def skips_exact_decimal(self, platform: str) -> bool:
-        name = platform.strip().lower().replace("_", "-")
-        return name in (self._entries[DECIMAL_ARITHMETIC].skip_on or ())
 
     def get_query_category(self, query_id: str) -> str:
         try:

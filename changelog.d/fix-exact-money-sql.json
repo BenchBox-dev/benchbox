@@ -6,8 +6,7 @@
       "breaking": false,
       "text": "Money stays exact on more SQL paths: external TBL and CSV tables on DuckDB, MotherDuck and Hardcharger, fractional literals on DataFusion, Data Vault generation, DataFrame write primitives, and two Read Primitives variants. Results of the affected queries from before and after this change are not comparable.",
       "details": [
-        "External text tables read amounts with their declared DECIMAL types. A value that does not parse now fails the load instead of dropping the row.",
-        "Read Primitives decimal_arithmetic now uses DECIMAL(38,23) for SQL unit prices. It keeps terminating prices exact, truncates recurring prices toward zero and refuses engines without a supported exact implementation."
+        "External text tables read amounts with their declared DECIMAL types. A value that does not parse now fails the load instead of dropping the row."
       ]
     },
     {
@@ -18,10 +17,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Write Primitives price updates store the same cents on ClickHouse as on DuckDB, and the cleanups of update_computed_column and update_conditional_multi_column restore the original prices. Results from before and after are not comparable.",
-      "details": [
-        "Earlier runs left changed prices in the Write Primitives staging table. The staging tables rebuild themselves once on the next run, so there is nothing to do."
-      ],
+      "text": "Write Primitives price updates store the same cents on ClickHouse as on DuckDB, and the cleanups of update_computed_column and update_conditional_multi_column restore the original prices. Earlier versions left changed prices, and for update_conditional_multi_column changed priorities, in the Write Primitives staging table after each run. The next run rebuilds that table, so no manual cleanup is needed; rerun any price-update results you want to compare.",
       "benchmarks": [
         "write_primitives"
       ]

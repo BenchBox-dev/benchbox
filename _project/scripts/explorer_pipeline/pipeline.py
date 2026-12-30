@@ -20,6 +20,7 @@ from _project.scripts.explorer_pipeline.compare_math import speedup_vs_best
 from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_QPH_READ_MODEL_VERSION,
     EXPLORER_READ_MODEL_VERSION,
+    EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.duckdb_builder import DuckDBSnapshotBuilder
 from _project.scripts.explorer_pipeline.medians import UNTUNED, IdentityMedian, build_identity_medians
@@ -47,6 +48,7 @@ from _project.scripts.explorer_pipeline.transformer import (
     _sanitize_applied_receipt,
 )
 from _project.scripts.results_explorer_snapshot_invariants import check_snapshot
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.anonymization import (
     AnonymizationManager,
@@ -369,7 +371,7 @@ def _public_bundle_data_checked(
     return public_bundle, _public_applied_receipt(bundle_path, bundle_data, anonymizer)
 
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 _SummaryAccum = dict[_SummaryKey, list[tuple[ManifestEntry, DetailResult]]]
 
 
@@ -406,8 +408,11 @@ def _platform_row_sort_key(benchmark: str, phase: str) -> Callable[[PlatformRow]
     return _key
 
 
-def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
+def summary_key(
+    entry: ManifestEntry, detail: DetailResult, *, read_model_version: int = EXPLORER_READ_MODEL_VERSION
+) -> _SummaryKey:
     in_lane = entry.ranking_lane is not None
+    split_table_modes = read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION
     return (
         canonical_benchmark_slug(entry.benchmark),
         entry.scale_factor,
@@ -416,6 +421,7 @@ def summary_key(entry: ManifestEntry, detail: DetailResult) -> _SummaryKey:
         entry.power_sequence,
         entry.workload_revision,
         money_cohort(entry.money_arithmetic),
+        entry.table_mode if split_table_modes else NATIVE_TABLE_MODE,
     )
 
 
@@ -426,9 +432,16 @@ def _build_benchmark_summaries(
     summaries = []
     for key, pairs in sorted(
         accum.items(),
-        key=lambda item: (*item[0][:3], item[0][3] or 0, item[0][4] or "", item[0][5] or "", item[0][6] or ""),
+        key=lambda item: (
+            *item[0][:3],
+            item[0][3] or 0,
+            item[0][4] or "",
+            item[0][5] or "",
+            item[0][6] or "",
+            item[0][7],
+        ),
     ):
-        benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision, _money = key
+        benchmark, scale_factor, phase, stream_count, *_ = key
 
         all_query_ids = sorted(
             {dt.query_id for _, detail in pairs for dt in detail.display_timings},
@@ -547,6 +560,7 @@ def _cohort_label(
     power_sequence: str | None,
     workload_revision: str | None = None,
     money_arithmetic: str | None = None,
+    table_mode: str = NATIVE_TABLE_MODE,
 ) -> str:
     label = f"{_humanize_benchmark(benchmark)} SF{sf}"
     if phase != "power":
@@ -557,7 +571,8 @@ def _cohort_label(
     if power_sequence is not None:
         label = f"{label} ({power_sequence.replace('-', ' ')})"
     label = label if workload_revision is None else f"{label} ({workload_revision})"
-    return label if money_arithmetic is None else f"{label} ({money_arithmetic} money)"
+    label = label if money_arithmetic is None else f"{label} ({money_arithmetic} money)"
+    return label if table_mode == NATIVE_TABLE_MODE else f"{label} ({table_mode} tables)"
 
 
 def _cohort_href(
@@ -568,12 +583,14 @@ def _cohort_href(
     power_sequence: str | None,
     workload_revision: str | None = None,
     money_arithmetic: str | None = None,
+    table_mode: str = NATIVE_TABLE_MODE,
 ) -> str:
     href = f"/results/{benchmark}/?sf={scale_factor}&phase={phase}"
     href = href if stream_count is None else f"{href}&streams={stream_count}"
     href = href if power_sequence is None else f"{href}&sequence={power_sequence}"
     href = href if workload_revision is None else f"{href}&workload={quote(workload_revision, safe='')}"
-    return href if money_arithmetic is None else f"{href}&money={money_arithmetic}"
+    href = href if money_arithmetic is None else f"{href}&money={money_arithmetic}"
+    return href if table_mode == NATIVE_TABLE_MODE else f"{href}&tables={table_mode}"
 
 
 def _rank_platforms_in_cohort(
@@ -618,6 +635,7 @@ def _compute_average_ranks(platform_agg: dict[str, dict[str, Any]]) -> list[dict
                 "variant_id": pdata.get("variant_id") or pdata["platform_id"],
                 "variant_label": pdata.get("variant_label") or pdata["platform"],
                 "platform": pdata["platform"],
+                "table_mode": pdata["table_mode"],
                 "ranks": ranks,
                 "avg_rank": avg_rank,
                 "n_cohorts": len(ranks),
@@ -668,14 +686,16 @@ def _build_meta_leaderboard(
     identities = {row.variant_id or row.platform_id: row for _, summary in summaries for row in summary.platforms}
 
     for key, summary, ranked in eligible:
-        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money = key
+        benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money, table_mode = key
         sf = _sf_str(scale_factor)
         streams_suffix = "" if stream_count is None else f"-{stream_count}streams"
         sequence_suffix = "" if power_sequence is None else f"-{power_sequence}"
         workload_suffix = "" if workload_revision is None else f"-{workload_revision}"
         money_suffix = "" if money is None else f"-{money}-money"
-        cohort_key = f"{benchmark}-sf{sf}-{phase}{streams_suffix}{sequence_suffix}{workload_suffix}{money_suffix}"
-        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, money)
+        table_suffix = "" if table_mode == NATIVE_TABLE_MODE else f"-{table_mode}"
+        suffixes = f"{streams_suffix}{sequence_suffix}{workload_suffix}{money_suffix}{table_suffix}"
+        cohort_key = f"{benchmark}-sf{sf}-{phase}{suffixes}"
+        label = _cohort_label(benchmark, sf, phase, stream_count, power_sequence, workload_revision, money, table_mode)
 
         platform_entries, primary_metric, higher_is_better = _rank_platforms_in_cohort(
             summary, cohort_key, full_to_short, ranked
@@ -690,6 +710,7 @@ def _build_meta_leaderboard(
                     "variant_id": identity.variant_id,
                     "variant_label": identity.variant_label,
                     "platform": identity.platform,
+                    "table_mode": table_mode,
                     "ranks": {},
                 },
             )["ranks"][cohort_key] = standing
@@ -703,8 +724,9 @@ def _build_meta_leaderboard(
                 "phase": phase,
                 "stream_count": stream_count,
                 "label": label,
+                "table_mode": table_mode,
                 "href": _cohort_href(
-                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money
+                    benchmark, scale_factor, phase, stream_count, power_sequence, workload_revision, money, table_mode
                 ),
                 "platform_count": ranked.total_ranked,
                 "primary_metric": primary_metric,
@@ -746,6 +768,29 @@ def _publish_companions(
         if suffix == ".plans.json":
             plans_published = True
     return plans_published
+
+
+def _rank_cohorts(
+    accum: _SummaryAccum,
+    data_by_result: dict[str, dict[str, Any]],
+    details_map: dict[str, DetailResult],
+    generated_at: str,
+    full_to_short: dict[str, str],
+) -> tuple[list[tuple[_SummaryKey, BenchmarkSummary]], list[IdentityMedian], dict[str, Any]]:
+    summaries = _build_benchmark_summaries(accum, full_to_short)
+    logger.info(
+        "Built %d benchmark summary(ies) for DuckDB population",
+        len(summaries),
+    )
+
+    medians = build_identity_medians(summaries, data_by_result, details_map)
+    meta = _build_meta_leaderboard(summaries, generated_at, full_to_short, medians)
+    logger.info(
+        "Built meta-leaderboard (%d cohorts, %d platforms) for DuckDB population",
+        len(meta["cohorts"]),
+        len(meta["platforms"]),
+    )
+    return summaries, medians, meta
 
 
 class ExplorerPipeline:
@@ -880,7 +925,8 @@ class ExplorerPipeline:
                     manifest_entries.append(entry)
 
                     for lane_entry in self._transformer.lane_entries(entry, public_bundle):
-                        summary_accum[summary_key(lane_entry, detail)].append((lane_entry, detail))
+                        key = summary_key(lane_entry, detail, read_model_version=read_model_version)
+                        summary_accum[key].append((lane_entry, detail))
                     details_map[entry.result_id] = detail
                     data_by_result[entry.result_id] = public_bundle
 
@@ -899,18 +945,8 @@ class ExplorerPipeline:
             short_id_map = _build_short_ids(all_result_ids)
             full_to_short = {v: k for k, v in short_id_map.items()}
 
-            summaries = _build_benchmark_summaries(summary_accum, full_to_short)
-            logger.info(
-                "Built %d benchmark summary(ies) for DuckDB population",
-                len(summaries),
-            )
-
-            medians = build_identity_medians(summaries, data_by_result, details_map)
-            meta = _build_meta_leaderboard(summaries, generated_at, full_to_short, medians)
-            logger.info(
-                "Built meta-leaderboard (%d cohorts, %d platforms) for DuckDB population",
-                len(meta["cohorts"]),
-                len(meta["platforms"]),
+            summaries, medians, meta = _rank_cohorts(
+                summary_accum, data_by_result, details_map, generated_at, full_to_short
             )
 
             duckdb_path = staging_dir / "results.duckdb"
