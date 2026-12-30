@@ -59859,7 +59859,7 @@
         "dataframe-native-parquet-default-20261230"
       ],
       "priority": "medium",
-      "status": "blocked",
+      "status": "open",
       "title": "Rerun published DataFusion and DataFrame results on native Parquet"
     },
     "residual-path-host-keys-empty-salt-drop-or-hash-policy": {
