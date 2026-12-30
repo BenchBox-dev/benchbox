@@ -14,7 +14,7 @@
     "No production credential is copied to the disposable repository, and BenchBox policy is not changed for the exercise."
   ],
   "closing_note": "Closed on a controlled exercise in GitHub Actions (owner decision, 29 December 2026), Theseus 0.3.15 from the released lock.\n\nRepository: joeharris76/theseus-policy-retry-exercise (private, synthetic content, no production credential).\nOne refusal, PR 5: run 52534929045 was held after .github/review.yml changed on the base branch. The attempt loop was skipped, no attempt was stored, the status stayed pending and the job failed at \"Stop for a policy change\". The next sweep (run 52535345110) started one replacement for the same head, run 52535447752, as github-actions[bot]. It used the new policy and posted SHIP. Only those two review runs exist for the head.\nTwo refusals, PR 6: runs 52535815810 and 52536312752 were both held. Later sweeps started no third run, and the status tells the author to use /review.\n\nDifferences from production: the Actions token replaces the GitHub App, there is no tailnet, and a scripted model answers through the real omp gateway. The sweeps were started by pushes, not by the schedule. The README lists every workflow difference.\nNot proven there: App token permissions, the tailnet gateway and real models. Ordinary BenchBox reviews on 0.3.15 use all three every day.\nUseful to know: a sweep within two minutes of the held run treats it as still running, so the push that changed the policy does not start the retry. The next push or scheduled sweep does. GitHub ran BenchBox's scheduled sweep only about every 6 to 9 hours on 28 and 29 December.\nNo natural policy refusal has happened in BenchBox since adoption.",
-  "context": "History. 23 December: the owner first chose only a line in the merge guide. 26 December: reopened after more cases (PRs 5323, 5255, 5271); the sweep did not cover this refusal, because a held run ended as a success. One automatic retry per head approved. 27 December: Theseus PR 214 shipped the retry and its tests, including the benchbox-sqlglot PR 282 case; BenchBox PR 5463 adopted it and updated docs/agent/merge-authority.md.",
+  "context": "History. 23 December: the owner first chose only a line in the merge guide. 26 December: reopened after more cases (PRs 5323, 5255, 5271); the sweep did not cover this refusal, because a held run ended as a success. One automatic retry per head approved. 27 December: Theseus PR 214 shipped the retry and its tests, including the benchbox-sqlglot PR 282 case; BenchBox PR 5463 adopted it and updated docs/agent/merge-authority.md.\n\nCorrection, 30 December 2026: the closing note gives only GitHub's own schedule. The gateway host also starts a review sweep about hourly (165 of 168 from 23 to 29 December, 117 successful), so a held review normally waits about an hour for its retry, not 6 to 9. Details: oracle-sweep-schedules-dropped-by-github-20261101.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1dcad8f0c575f7b4f4d1baf5",
@@ -150,6 +150,14 @@
       "op": "finish",
       "op_id": "99b49764ba534f8cb23608fdd6dcc926",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:24:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "923cfc0ddb8b4ebc83df1206d7e92982",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
 }
