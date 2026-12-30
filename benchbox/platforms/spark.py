@@ -596,7 +596,9 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             warehouse_dir = spark.conf.get("spark.sql.warehouse.dir", "spark-warehouse")
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
             leaf_name = table_name.split(".")[-1].strip("`")
-            table_dir = (warehouse_path / f"{spark.catalog.currentDatabase()}.db" / leaf_name).resolve()
+            database = spark.catalog.currentDatabase()
+            database_path = warehouse_path if database == "default" else warehouse_path / f"{database}.db"
+            table_dir = (database_path / leaf_name).resolve()
             if table_dir.is_relative_to(warehouse_path):
                 return table_dir if table_dir.exists() else None
             self.log_verbose(f"Ignoring {table_dir}: outside warehouse {warehouse_path}")

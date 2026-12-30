@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 from benchbox.platforms.spark import SparkAdapter
 
-root, tuned = Path(sys.argv[1]), sys.argv[2] == "tuned"
+root, tuned, database = Path(sys.argv[1]), sys.argv[2] == "tuned", sys.argv[3]
 data = root / "orders.tbl"
 data.write_text("4|\\n")
 benchmark = SimpleNamespace(
@@ -31,7 +31,7 @@ benchmark = SimpleNamespace(
     get_create_tables_sql=lambda *_, **__: "CREATE TABLE orders (id INTEGER)",
 )
 adapter = SparkAdapter(
-    database="bench", warehouse_dir=str(root / "warehouse"), master="local[1]", enable_ui=False, tuning_enabled=tuned
+    database=database, warehouse_dir=str(root / "warehouse"), master="local[1]", enable_ui=False, tuning_enabled=tuned
 )
 if tuned:
     adapter.unified_tuning_configuration = UnifiedTuningConfiguration()
@@ -42,10 +42,14 @@ adapter.close_connection(session)
 """
 
 
-def _load_in_a_new_process(root: Path, tuning: str) -> subprocess.CompletedProcess[str]:
+def _load_in_a_new_process(root: Path, tuning: str, database: str) -> subprocess.CompletedProcess[str]:
     pytest.importorskip("pyspark")
     return subprocess.run(
-        [sys.executable, "-c", _LOAD, str(root), tuning], capture_output=True, text=True, timeout=240, check=False
+        [sys.executable, "-c", _LOAD, str(root), tuning, database],
+        capture_output=True,
+        text=True,
+        timeout=240,
+        check=False,
     )
 
 
@@ -107,10 +111,12 @@ def test_a_leftover_folder_that_cannot_be_removed_stops_the_load(
         _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATE)
 
 
-@pytest.mark.parametrize("tuning", ["notuning", "tuned"])
-def test_a_new_process_reloads_the_warehouse_an_earlier_one_filled(tmp_path: Path, tuning: str) -> None:
+@pytest.mark.parametrize(
+    ("tuning", "database"), [("notuning", "bench"), ("tuned", "bench"), ("notuning", "default"), ("tuned", "default")]
+)
+def test_a_new_process_reloads_the_warehouse_an_earlier_one_filled(tmp_path: Path, tuning: str, database: str) -> None:
     for _ in range(2):
-        done = _load_in_a_new_process(tmp_path, tuning)
+        done = _load_in_a_new_process(tmp_path, tuning, database)
 
         assert done.returncode == 0, done.stderr[-3000:]
         assert "ROWS [4]" in done.stdout
@@ -118,12 +124,13 @@ def test_a_new_process_reloads_the_warehouse_an_earlier_one_filled(tmp_path: Pat
         assert (TUNING_METADATA_TABLE in done.stdout) or tuning == "notuning"
 
 
-def test_a_users_folder_without_the_marker_is_refused_and_kept(tmp_path: Path) -> None:
-    mine = tmp_path / "warehouse" / "bench.db" / "orders" / "mine.txt"
+@pytest.mark.parametrize(("database", "folder"), [("bench", "bench.db"), ("default", ".")])
+def test_a_users_folder_without_the_marker_is_refused_and_kept(tmp_path: Path, database: str, folder: str) -> None:
+    mine = tmp_path / "warehouse" / folder / "orders" / "mine.txt"
     mine.parent.mkdir(parents=True)
     mine.write_text("mine", encoding="utf-8")
 
-    done = _load_in_a_new_process(tmp_path, "notuning")
+    done = _load_in_a_new_process(tmp_path, "notuning", database)
 
     assert done.returncode != 0
     assert "refusing to replace table(s) orders" in done.stderr
