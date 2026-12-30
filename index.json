@@ -75909,6 +75909,13 @@
       "status": "done",
       "title": "Start the local Velox stack on Apple silicon through make uat-bring-up"
     },
+    "velox-never-checks-existing-database-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Velox: check for an existing database before loading, as Spark and LakeSail do"
+    },
     "velox-spark-map-live-verification-20261017": {
       "claim": null,
       "needs": [],

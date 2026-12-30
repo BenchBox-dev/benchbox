@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "A second Velox run finds the existing database and validates it before reuse.",
+    "A failed existence check stops the run and names the cause.",
+    "A user table in the target database is still refused.",
+    "A two-run check passes on a live Velox server, or the record says it was not possible and why."
+  ],
+  "description": "VeloxAdapter has no check_server_database_exists, so it inherits the base method, which always returns False (benchbox/platforms/base/connection_lifecycle.py:184). Every Velox run therefore treats its database as new: it is never validated or reused, and row counts, tuning records, refresh records and the file layout are never compared before a rerun. The ownership guard in create_schema still refuses tables BenchBox cannot show it made. Found by reading the code; not run on a live server.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T03:04:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "b3edb8f17b414477850468c943af7e39",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
