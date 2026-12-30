@@ -76614,15 +76614,10 @@
       "title": "Windows Nightly: decode CLI-surface Git subprocess output as UTF-8"
     },
     "windows-organized-cleanup-tests-20261229": {
-      "claim": {
-        "expires_at": "2026-12-30T23:20:56Z",
-        "generation": "c28fad4dea174e6c876b27d227b0cbe6",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Run the organized-table cleanup tests once on Windows before 0.6.1"
     },
     "windows-posix-shell-resolver-ci-fail-closed": {
