@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from benchbox.utils import host_lock as hl, resource_limits as rl
+from benchbox.utils import heavy_status, host_lock as hl, resource_limits as rl
 from tests.utilities.lock_holder import held_lock
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -373,6 +373,16 @@ def test_an_unready_host_does_not_turn_away_a_job_that_arrives_while_the_lock_is
     monkeypatch.setattr(rl, "read_host_pressure", lambda: pytest.fail("pressure must not be sampled before the wait"))
     with held_lock(lock_file.parent), pytest.raises(hl.LockUnavailable):
         hl.acquire(lock_file, phase="test", admit=True)
+
+
+def test_a_refusal_before_the_lock_still_names_a_runaway_process(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: healthy(pressure_level=2))
+    monkeypatch.setattr(heavy_status, "active_spin_lines", lambda environ=None: ["ORPHAN SPIN pid 4242"])
+    with pytest.raises(hl.AdmissionRefused):
+        hl.acquire(lock_file, phase="test", admit=True)
+    assert capsys.readouterr().err.count("ORPHAN SPIN pid 4242") == 1
 
 
 def test_a_job_queues_when_another_takes_the_lock_during_its_first_check(
