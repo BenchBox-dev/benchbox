@@ -126,6 +126,15 @@
       "session": "dc6fa7f49424407ba0c47be8182bb33b",
       "source": "Joe, choice form, SPLIT session, 2026-12-30",
       "text": "NYC Taxi hvfhv-base-dispatch-patterns and hvfhv-driver-pay-analysis are approved exceptions, like decision 8."
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "id": 14,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:13:54Z",
+      "session": "dc6fa7f49424407ba0c47be8182bb33b",
+      "source": "Joe, SPLIT session, 2026-12-30",
+      "text": "\"we must maintain consistency with the spec of the original benchmark source\". Keep the equal Q4/Q66 forms on ClickHouse and CedarDB. Leave Transaction Primitives transaction_nested_subquery_updates as it is and name it."
     }
   ],
   "description": "All benchmarks and platforms: exact money storage, sums, differences and products; divide exact totals once for averages and ratios. Exceptions only as decided below. Follow repo gates; no relaxed assertions, skips, limits or lock bypass. Keep bundles and #5384 intact.",
@@ -361,6 +370,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "2d3adb8d717b40bc920843a7fbe3f31a",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:13:54Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "aa2f9ac381694900a1c8ef9260e0e2ef",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
