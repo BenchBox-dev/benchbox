@@ -3,6 +3,10 @@
     "For fixed N, selected Zstandard files have the same names and bytes as the equivalent full write; healthy retry preserves them, a damaged shard repairs without touching healthy siblings.",
     "A focused load reads identical rows, nulls and first-file headers. Mixed codecs or explicit unsupported codec options fail before writing."
   ],
+  "acceptance_met": [
+    "For fixed N, selected Zstandard files have the same names and bytes as the equivalent full write; healthy retry preserves them, a damaged shard repairs without touching healthy siblings.",
+    "A focused load reads identical rows, nulls and first-file headers. Mixed codecs or explicit unsupported codec options fail before writing."
+  ],
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -69,6 +73,14 @@
       "generation": "1500a0d35aaf4d93a1c6a82973b9298d",
       "op": "take",
       "op_id": "cbd541dc23d8410089783661e3848bc5",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9a953ddcd91f4c6caf143da553e88277",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
