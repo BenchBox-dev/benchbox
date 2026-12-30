@@ -49700,6 +49700,15 @@
       "status": "done",
       "title": "Decide who arms scheduled medium-shard duration refreshes that pass review"
     },
+    "medium-shards-three-workers-20261230": {
+      "claim": null,
+      "needs": [
+        "medium-tier-phase-timing-20261230"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Measure three workers in the medium test shards"
+    },
     "medium-suite-job-setup-drift-20261031": {
       "claim": null,
       "needs": [],

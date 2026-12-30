@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Shard time and lowest free memory are reported for 2 and 3 workers",
+    "The change is kept only if no worker is killed and shard time falls"
+  ],
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. ",
+  "description": "Shards request 5 workers and get 2. The coverage shards moved to 3 in #5609; read their memory figures first. About 3 GB is expected to stay free, which is an estimate. --max-worker-restart=0 makes one out-of-memory kill fatal.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T16:28:50Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bd1f626be7c041f2adc92e5129741f5f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
