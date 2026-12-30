@@ -60,12 +60,23 @@ def test_average_and_ratio_return_more_than_the_input_scale():
             "SELECT CAST(SUM(l_extendedprice) AS DOUBLE) / CAST(SUM(l_quantity) AS DOUBLE) FROM lineitem",
         ),
         (
+            "SELECT 1 FROM lineitem WHERE CASE WHEN l_tax > 0 THEN CAST(ABS(l_quantity - l_tax) AS DOUBLE) / l_tax "
+            "ELSE NULL END > 0.1",
+            "SELECT 1 FROM lineitem WHERE CASE WHEN l_tax > 0 THEN CAST(ABS(l_quantity - l_tax) AS DOUBLE) / "
+            "CAST(l_tax AS DOUBLE) ELSE NULL END > 0.1",
+        ),
+        (
+            "SELECT CASE WHEN l_tax > 0 THEN CAST(l_quantity AS DOUBLE) / l_tax ELSE 0.0 END FROM lineitem",
+            "SELECT CASE WHEN l_tax > 0 THEN CAST(l_quantity AS DOUBLE) / CAST(l_tax AS DOUBLE) ELSE 0.0 END "
+            "FROM lineitem",
+        ),
+        (
             "UPDATE update_ops_orders SET o_totalprice = o_totalprice * 1.1 WHERE o_orderkey = 1",
             "UPDATE update_ops_orders SET o_totalprice = CAST(ROUND(o_totalprice * 1.1m, 2) AS DECIMAL(15, 2)) "
             "WHERE o_orderkey = 1",
         ),
     ],
-    ids=["membership", "statistics", "floating ratio", "assignment"],
+    ids=["membership", "statistics", "floating ratio", "floating comparison", "floating default", "assignment"],
 )
 def test_decimal_operands_get_the_type_questdb_requires(sql: str, expected: str) -> None:
     assert rewrite_query(sql) == expected

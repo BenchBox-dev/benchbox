@@ -15,6 +15,7 @@ _DECIMAL_TYPES = (
     exp.DataType.Type.DECIMAL128,
     exp.DataType.Type.DECIMAL256,
 )
+_FLOATING_TYPES = (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT)
 _COMPARISONS = (exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE)
 _ARITHMETIC = (exp.Add, exp.Sub, exp.Mul, exp.Div)
 
@@ -28,11 +29,17 @@ def _money_columns() -> frozenset[str]:
     )
 
 
+def _is_floating(node: exp.Expr) -> bool:
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        return node.args["to"].this in _FLOATING_TYPES
+    return not isinstance(node, _COMPARISONS) and any(_is_floating(value) for value in _value_arms(node))
+
+
 def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, exp.Column):
         return bool(node.meta.get("questdb_decimal")) or node.name.lower() in _money_columns()
     if isinstance(node, (exp.Case, exp.If)):
-        return any(_is_decimal(value) for value in _value_arms(node))
+        return any(_is_decimal(value) for value in _value_arms(node)) and not _is_floating(node)
     if isinstance(node, exp.Subquery):
         projections = node.this.selects
         return len(projections) == 1 and _is_decimal(projections[0])
@@ -53,7 +60,7 @@ def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, _ARITHMETIC):
         left, right = node.this, node.expression
         if isinstance(node, (exp.Mul, exp.Div)):
-            return _is_decimal(left) or _is_decimal(right)
+            return (_is_decimal(left) or _is_decimal(right)) and not _is_floating(node)
         return (_is_decimal(left) and (isinstance(right, exp.Literal) or _is_decimal(right))) or (
             isinstance(left, exp.Literal) and _is_decimal(right)
         )
@@ -108,8 +115,9 @@ def _rewrite(node: exp.Expr) -> exp.Expr:
         + _COMPARISONS
         + (exp.Case, exp.If, exp.Coalesce, exp.Least, exp.Greatest, exp.In, exp.Nullif, exp.Lag, exp.Lead),
     ):
-        if any(_is_decimal(value) for value in _value_arms(node)):
-            for value in _value_arms(node):
+        values = tuple(_value_arms(node))
+        if any(_is_decimal(value) for value in values) and not any(_is_floating(value) for value in values):
+            for value in values:
                 _exact_value(value)
     return node
 
