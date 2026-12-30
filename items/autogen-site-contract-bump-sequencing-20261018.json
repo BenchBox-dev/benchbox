@@ -75,6 +75,15 @@
       "op": "update",
       "op_id": "b6ed0e2413c5425aa277a184412bd98b",
       "session_id": "737683ab04b643daa454e40fb5892754"
+    },
+    {
+      "actor": "external-tables-contract",
+      "at": "2026-12-30T16:25:12Z",
+      "client": "omp-coding-agent",
+      "generation": "0063d9f0815641039ac7abb9db4f4074",
+      "op": "renew",
+      "op_id": "df49ba3c64f5475db21340eb017bb8c0",
+      "session_id": "737683ab04b643daa454e40fb5892754"
     }
   ]
 }
