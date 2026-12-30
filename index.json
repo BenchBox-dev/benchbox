@@ -68096,6 +68096,13 @@
       "status": "open",
       "title": "Repair tests that pass or skip when the product is broken"
     },
+    "test-rule-swallowed-assertions-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Block new tests whose assertions all sit inside a try that swallows or skips"
+    },
     "test-spark-adapter-session-pollution": {
       "claim": null,
       "needs": [],
