@@ -46248,9 +46248,9 @@
     },
     "guided-platform-options-lost-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T13:40:07Z",
+        "expires_at": "2026-12-31T16:24:28Z",
         "generation": "7ca3c3851c2d49efbe156d6c6efe9d73",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "external-tables-redshift"
       },
       "needs": [],
