@@ -65013,6 +65013,13 @@
       "status": "done",
       "title": "Add delta/iceberg/hudi loading to SparkDataLoadMixin and close shared Spark loader gaps"
     },
+    "spark-primitives-operations-fail-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Write and Transaction Primitives: make local Spark operations run, or refuse them up front"
+    },
     "spark-session-config-map-validation-20261013": {
       "claim": null,
       "needs": [],
