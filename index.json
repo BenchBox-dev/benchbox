@@ -43923,6 +43923,15 @@
       "status": "done",
       "title": "Never drop a database because the benchmark tables are missing"
     },
+    "external-result-publication-rules-20261230": {
+      "claim": null,
+      "needs": [
+        "explorer-external-result-check-20261225"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Settle two rules before the first external-table result is published"
+    },
     "external-review-theseus-031-pin-4765-20261210": {
       "claim": null,
       "needs": [],

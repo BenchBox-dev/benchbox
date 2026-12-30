@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Both owner answers are recorded as decisions.",
+    "validate_corpus.py follows the chosen minimum, shown by a test with native and external bundles.",
+    "Find runs follows the chosen rule, or is left as it is by decision."
+  ],
+  "description": "## Problem\nExplorer will rank external-table results apart from native ones, but two rules are undecided. results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. The Find runs page lists native and external runs together, with labels. No external result is published today, so nothing is wrong yet.\n\n## Change\nRecord the owner's answers. If external results need their own minimum, count them separately in validate_corpus.py with a test. If Find runs must separate them, change that page in benchbox-site.\n\n## Decision gates\n- Both questions on this item are the owner's.\n- Do not publish an external result before both are answered and read model 27 is the default.\n\n## Verification rubric\nPass: each answer is recorded, and a test with native and external bundles in one benchmark and scale shows the chosen count.\nFail: an external result is published while either question is open.",
+  "sessions": [
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:20:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8fcbdc0be991452e8bb2fb55ee62b4c0",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    }
+  ]
+}
