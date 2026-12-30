@@ -64465,6 +64465,13 @@
       "status": "done",
       "title": "Slim Release Distributions"
     },
+    "small-review-fallback-check-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Check that small reviews move from GPT to Claude when Codex runs out"
+    },
     "smart-data-generation-completed": {
       "claim": null,
       "needs": [],

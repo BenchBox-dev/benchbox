@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "Probe: with the pinned omp and the hosted model settings, run one small local review in which the Codex quota error is simulated for every GPT model. Pass: the captured stream shows claude-sonnet-5-6 answering with a usable verdict.",
+    "If it fails: record the captured error, file the defect in the tracker that owns the cause, and tell the owner.",
+    "A hosted run that shows the same thing in a real Codex outage also closes this item.",
+    "Guardrail: do not use up real quota, change the chains or restart the live gateway."
+  ],
+  "description": "Large (Opus to Astra) and medium (Sonnet to Sol) fallbacks both worked in the real Claude outage of 28-29 December 2026. Trivial and small reviews go the other way, from gpt-6-luna to claude-sonnet-5-6. That path has not been seen in a hosted run or in the simulated tests. Nothing suggests it is broken. All GPT models share one Codex account.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:23:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4ffb4d90b423481e87c16e7dddec109c",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    }
+  ]
+}
