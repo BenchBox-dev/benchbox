@@ -23,7 +23,7 @@ from benchbox.core.dataframe.profiling import (
     redact_plan_local_paths,
 )
 from benchbox.utils.duckdb_paths import duckdb_path
-from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
+from benchbox.utils.path_utils import dataset_format_path, get_benchmark_runs_datagen_path
 
 if TYPE_CHECKING:
     from benchbox.core.dataframe.context import DataFrameContext
@@ -53,6 +53,20 @@ def resolve_table_paths(parquet_dir: Path, table: str) -> list[Path]:
     if not shards:
         logger.warning("No parquet files found for table %s under %s", table, parquet_dir)
     return [path for _, path in sorted(shards)]
+
+
+def _default_parquet_data_dir(scale_factor: float) -> Path:
+    return dataset_format_path(get_benchmark_runs_datagen_path("tpch", scale_factor), "parquet")
+
+
+def _require_parquet_data(data_dir: Path) -> None:
+    parquet_dir = data_dir / "parquet"
+    if not parquet_dir.exists():
+        parquet_dir = data_dir
+    if any(parquet_dir.glob("*.parquet")):
+        return
+    if not data_dir.exists() or any(data_dir.glob("*.tbl*")):
+        raise ValueError(f"No Parquet data in {data_dir}; generate TPC-H with --table-format parquet")
 
 
 class PlatformCategory(Enum):
@@ -340,6 +354,7 @@ class DataFrameBenchmarkSuite:
         data_path = Path(data_dir)
         if not data_path.exists():
             raise ValueError(f"Data directory not found: {data_dir}")
+        _require_parquet_data(data_path)
 
         results = []
         for platform_name in platforms:
@@ -771,6 +786,7 @@ class SQLVsDataFrameBenchmark:
         for platform in (sql_platform, df_platform):
             refuse_unsupported_run("tpch", platform=platform)
         data_path = Path(data_dir)
+        _require_parquet_data(data_path)
 
         query_ids = self.config.query_ids or self._query_registry.get_query_ids()
         results: list[SQLComparisonResult] = []
@@ -1046,7 +1062,7 @@ def run_quick_comparison(
         platforms = suite.get_available_platforms()
 
     if data_dir is None:
-        data_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
+        data_dir = _default_parquet_data_dir(scale_factor)
 
     return suite.run_comparison(platforms=platforms, data_dir=data_dir)
 
@@ -1068,7 +1084,7 @@ def run_sql_vs_dataframe(
     )
 
     if data_dir is None:
-        data_dir = get_benchmark_runs_datagen_path("tpch", scale_factor)
+        data_dir = _default_parquet_data_dir(scale_factor)
 
     return benchmark.run_comparison(
         sql_platform=sql_platform,

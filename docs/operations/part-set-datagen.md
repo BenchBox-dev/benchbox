@@ -20,6 +20,9 @@ benchbox run --platform duckdb --benchmark tpch --scale 0.01 --phases generate,l
   --table-format parquet --file-layout parts=2 --output ./data
 ```
 
+A run with `--table-format` keeps its data in a folder of its own, named for the format, such
+as `./data/tpch_sf001__format_parquet`, so it never shares files with a delimited run.
+
 Omit `--table-format parquet` for native delimited files. BenchBox loads the files listed in
 the manifest. No separate verification step is needed. Small reference tables such as `nation`
 and `region` stay whole. With a sort or partition layout, the count applies to organized tables
@@ -170,7 +173,7 @@ Add `--format delta` or `--format iceberg` to write each part as Parquet files f
 
 ```bash
 benchbox datagen --benchmark tpch --scale 100 --format iceberg --datagen-part 3/8 --output ./data/tpch_sf100
-benchbox datagen --verify-parts ./data/tpch_sf100
+benchbox datagen --verify-parts ./data/tpch_sf100__format_iceberg
 benchbox run --platform duckdb --benchmark tpch --scale 100 --table-format iceberg --output ./data/tpch_sf100
 ```
 

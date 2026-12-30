@@ -45,6 +45,7 @@ from benchbox.utils.iceberg_layout import (
     open_static_iceberg_table,
     resolve_iceberg_metadata_file,
 )
+from benchbox.utils.native_datagen import DELIMITED_FORMATS
 from benchbox.utils.open_table_files import delta_row_count
 from benchbox.utils.printing import quiet_console
 from benchbox.utils.source_files import refuse_repeated_sources
@@ -367,6 +368,12 @@ class ManifestFileSource:
             available = list((table_formats_obj.formats or {}).keys()) if table_formats_obj else []
             if self._requested_format in available:
                 return self._requested_format
+        elif not (self._table_mode == "external" and normalize_platform_key(self._platform_name or "") == "athena"):
+            table_formats_obj = manifest.tables.get(table_name)
+            available = list(table_formats_obj.formats or {}) if table_formats_obj else []
+            delimited = [name for name in available if name in DELIMITED_FORMATS]
+            if delimited and len(delimited) < len(available):
+                return delimited[0]
         return get_preferred_format(
             manifest,
             table_name,

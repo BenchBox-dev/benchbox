@@ -321,21 +321,19 @@ def test_a_generator_without_a_format_request_replaces_a_parquet_cache(
     assert not [path for path in tmp_path.iterdir() if ".tbl" in path.name]
 
 
-def test_parquet_cache_follows_platform_format_capabilities(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("platform_name", ["duckdb", "athena"])
+def test_a_run_without_a_format_does_not_reuse_cached_parquet(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, platform_name: str
+) -> None:
     _generate(_config("ssb", 0.01, parquet=True), tmp_path)
-    plain = _config("ssb", 0.01, parquet=False)
     calls = _LibraryCalls(monkeypatch)
-    assert _generate(plain, tmp_path, platform_name="duckdb") == (False, True)
-    assert calls.formats == []
-    assert _generate(plain, tmp_path, platform_name="athena")[0]
+    assert _generate(_config("ssb", 0.01, parquet=False), tmp_path, platform_name=platform_name)[0]
     assert calls.formats == ["tbl"]
     assert (tmp_path / "customer.tbl").exists() and not (tmp_path / "customer.parquet").exists()
     manifest = _manifest(tmp_path)
-    assert _cached_format_unusable(manifest, {}, "athena", None) is None
-    assert _cached_format_unusable({"parquet_compression": "snappy"}, {}, "athena", None)
-    assert (
-        _cached_format_unusable({"parquet_compression": "snappy"}, {"table_format": "parquet"}, "athena", None) is None
-    )
+    assert _cached_format_unusable(manifest, {}) is None
+    assert _cached_format_unusable({"parquet_compression": "snappy"}, {})
+    assert _cached_format_unusable({"parquet_compression": "snappy"}, {"table_format": "parquet"}) is None
 
 
 def test_a_compression_request_replaces_cached_parquet(tmp_path: Path) -> None:
@@ -590,7 +588,9 @@ def test_a_derived_dataset_drops_its_converted_tables_when_regenerated(
     pytest.importorskip("deltalake")
     config = _config("datavault", 0.01, parquet=False)
     assert _generate(config, tmp_path)[0]
-    converted = CliRunner().invoke(cli, ["convert", "--input", str(tmp_path), "--format", "delta"])
+    converted = CliRunner().invoke(
+        cli, ["convert", "--input", str(tmp_path), "--output", str(tmp_path), "--format", "delta"]
+    )
     assert converted.exit_code == 0, converted.output
     assert (tmp_path / "hub_order" / "_delta_log").is_dir()
     config.options["force_regenerate"] = True
@@ -702,7 +702,7 @@ def test_a_converted_codec_is_reused_by_the_next_run(tmp_path: Path) -> None:
     _benchmark(_config("tpch", 0.01, parquet=True), tmp_path).generate_data()
     assert _convert(tmp_path, "parquet", "snappy")
     assert _manifest(tmp_path)["parquet_compression"] == "snappy"
-    assert not _generate(_config("tpch", 0.01, parquet=False), tmp_path, platform_name="duckdb")[0]
+    assert not _generate(_config("tpch", 0.01, parquet=True, codec="snappy"), tmp_path, platform_name="duckdb")[0]
 
 
 def _loaded_rows(config: BenchmarkConfig, directory: Path) -> dict[str, list[tuple[Any, ...]]]:

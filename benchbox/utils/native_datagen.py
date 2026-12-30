@@ -61,6 +61,7 @@ from benchbox.utils.organized_publication import (
     staged_output,
 )
 from benchbox.utils.part_publication import require_writable_dataset
+from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX
 
 if TYPE_CHECKING:
     pass
@@ -1734,6 +1735,49 @@ def requested_open_table_format(benchmark: Any) -> str | None:
         for component in _organization_components(target):
             formats.append(getattr(_instance_component(component, "_data_organization_config"), "output_format", None))
     return next((name for name in formats if name in OPEN_TABLE_FORMATS), None)
+
+
+def _requested_layouts(benchmark: Any) -> Iterator[Any]:
+    for target in (benchmark, _instance_component(benchmark, "_impl")):
+        yield from native_organization_configs(target)
+    environment = os.getenv(DATA_ORGANIZATION_ENV)
+    yield json.loads(environment) if environment else None
+
+
+def dataset_table_format(benchmark: Any, options: Mapping[str, Any]) -> str | None:
+    named = str(options.get("table_format") or "").strip().lower()
+    from benchbox.core.data_organization.config import DataOrganizationConfig
+
+    for config in _requested_layouts(benchmark):
+        if isinstance(config, Mapping):
+            config = DataOrganizationConfig.from_dict(dict(config))
+        if not isinstance(config, DataOrganizationConfig) or config.output_format == "text":
+            continue
+        if any(
+            (
+                config.sort_columns,
+                config.partition_by,
+                config.cluster_by,
+                config.table_configs,
+                config.table_partition_configs,
+                config.table_cluster_configs,
+            )
+        ):
+            return f"{named or config.output_format}{DATASET_LAYOUT_SUFFIX}"
+        if not named and config.output_format in OPEN_TABLE_FORMATS:
+            return config.output_format
+    return named or None
+
+
+def bind_requested_output(benchmark: Any, name: str, options: Mapping[str, Any], scale_factor: float) -> None:
+    bound = resolve_bound_backend(benchmark)
+    if bound.name is None:
+        return
+    request = native_output_request(name, options, scale_factor=scale_factor, include_synthetic_fallback=True)
+    if request is not None:
+        bind_native_output(benchmark, *request)
+    elif bound.table_format is not None:
+        bind_datagen_backend(benchmark, bound.name, bound.version)
 
 
 def validate_generation_layout(benchmark: Any) -> None:

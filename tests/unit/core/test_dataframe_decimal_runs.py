@@ -94,7 +94,7 @@ def test_organized_parquet_run_totals_money_as_duckdb_does(tmp_path: Path, reque
     result = _run("pandas-df", benchmark, adapter)
 
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
-    assert set(revenue) == {_duckdb_revenue(benchmark, data)}
+    assert set(revenue) == {_duckdb_revenue(benchmark, Path(benchmark.output_dir))}
     assert isinstance(revenue[0][0], Decimal)
 
 
