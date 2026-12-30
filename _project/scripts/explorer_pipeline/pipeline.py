@@ -770,6 +770,29 @@ def _publish_companions(
     return plans_published
 
 
+def _rank_cohorts(
+    accum: _SummaryAccum,
+    data_by_result: dict[str, dict[str, Any]],
+    details_map: dict[str, DetailResult],
+    generated_at: str,
+    full_to_short: dict[str, str],
+) -> tuple[list[tuple[_SummaryKey, BenchmarkSummary]], list[IdentityMedian], dict[str, Any]]:
+    summaries = _build_benchmark_summaries(accum, full_to_short)
+    logger.info(
+        "Built %d benchmark summary(ies) for DuckDB population",
+        len(summaries),
+    )
+
+    medians = build_identity_medians(summaries, data_by_result, details_map)
+    meta = _build_meta_leaderboard(summaries, generated_at, full_to_short, medians)
+    logger.info(
+        "Built meta-leaderboard (%d cohorts, %d platforms) for DuckDB population",
+        len(meta["cohorts"]),
+        len(meta["platforms"]),
+    )
+    return summaries, medians, meta
+
+
 class ExplorerPipeline:
     def __init__(
         self,
@@ -922,18 +945,8 @@ class ExplorerPipeline:
             short_id_map = _build_short_ids(all_result_ids)
             full_to_short = {v: k for k, v in short_id_map.items()}
 
-            summaries = _build_benchmark_summaries(summary_accum, full_to_short)
-            logger.info(
-                "Built %d benchmark summary(ies) for DuckDB population",
-                len(summaries),
-            )
-
-            medians = build_identity_medians(summaries, data_by_result, details_map)
-            meta = _build_meta_leaderboard(summaries, generated_at, full_to_short, medians)
-            logger.info(
-                "Built meta-leaderboard (%d cohorts, %d platforms) for DuckDB population",
-                len(meta["cohorts"]),
-                len(meta["platforms"]),
+            summaries, medians, meta = _rank_cohorts(
+                summary_accum, data_by_result, details_map, generated_at, full_to_short
             )
 
             duckdb_path = staging_dir / "results.duckdb"
