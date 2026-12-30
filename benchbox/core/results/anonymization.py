@@ -121,6 +121,17 @@ _MESSAGE_SECRET_ASSIGNMENT_RE = re.compile(
     r"\b([a-z0-9][a-z0-9_.-]*)=[^&\s,;)]*",
     flags=re.IGNORECASE,
 )
+_QUOTED_VALUE = r"""[a-z]?(?:'(?:[^'\\]|\\.|'')*(?:'|\\?\Z)|"(?:[^"\\]|\\.|"")*(?:"|\\?\Z))"""
+_QUOTED_SECRET_ASSIGNMENT_RE = re.compile(
+    rf"\b(?P<name>[a-z0-9][a-z0-9_.-]{{0,99}})(?P<sep>\s*=\s*){_QUOTED_VALUE}",
+    flags=re.IGNORECASE | re.DOTALL,
+)
+_QUOTED_SECRET_CLAUSE_RE = re.compile(
+    r"\b(?P<clause>identified(?:\s+with\s+\w+)?\s+by|"
+    r"\w{0,99}(?:password|secret|secret_key|access_key|access_key_id|key_id|api_key|account_key|private_key|"
+    rf"session_token|sas_token|connection_string|credentials))(?P<sep>\s+){_QUOTED_VALUE}",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 RAW_PLAN_WITHHELD_REASON = "raw_plan_withheld"
 
 _COMPACT_KEY_STRIP_RE = re.compile(r"[^a-z0-9]+")
@@ -844,7 +855,8 @@ class AnonymizationManager:
         return any(is_secret_option_key(match.group(1)) for match in _MESSAGE_SECRET_ASSIGNMENT_RE.finditer(value))
 
     def _sanitize_public_message(self, value: str) -> str:
-        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", value)
+        cleaned = _redact_quoted_secrets(value)
+        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", cleaned)
         cleaned = self.remove_pii(cleaned)
         cleaned = _MESSAGE_SECRET_ASSIGNMENT_RE.sub(
             lambda match: (
@@ -869,6 +881,18 @@ class AnonymizationManager:
             cleaned_text = re.sub(pattern, replacement, cleaned_text, flags=re.IGNORECASE)
 
         return cleaned_text
+
+
+def _redact_quoted_secrets(message: str) -> str:
+    cleaned = _QUOTED_SECRET_ASSIGNMENT_RE.sub(
+        lambda match: (
+            f"{match['name']}{match['sep']}{PUBLIC_REDACTED_VALUE}"
+            if is_secret_option_key(match["name"])
+            else match.group(0)
+        ),
+        message,
+    )
+    return _QUOTED_SECRET_CLAUSE_RE.sub(rf"\g<clause>\g<sep>{PUBLIC_REDACTED_VALUE}", cleaned)
 
 
 _APPLIED_STATEMENT_DROP_KEYS = ("statement", "error", "table")

@@ -838,6 +838,46 @@ class TestPublicPayloadSecretMessages:
         assert "AZ-SENTINEL" not in serialized
         assert "AZ-CONNECTION-SENTINEL" not in serialized
 
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (
+                "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = 'SENTINEL')",
+                "CREDENTIAL = (IDENTITY = 'Shared Access Signature', SECRET = <redacted>)",
+            ),
+            ("ENCRYPTION BY PASSWORD = N'SENTINEL';", "ENCRYPTION BY PASSWORD = <redacted>;"),
+            ("(TYPE s3, KEY_ID 'SENTINEL', SECRET 'SENTINEL')", "(TYPE s3, KEY_ID <redacted>, SECRET <redacted>)"),
+            (
+                "ACCESS_KEY_ID 'SENTINEL' SECRET_ACCESS_KEY 'SENTINEL' SESSION_TOKEN 'SENTINEL'",
+                "ACCESS_KEY_ID <redacted> SECRET_ACCESS_KEY <redacted> SESSION_TOKEN <redacted>",
+            ),
+            ("CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY", "CREATE USER u IDENTIFIED BY <redacted> HOST ANY"),
+            ("IDENTIFIED WITH sha256_password BY 'SENTINEL'", "IDENTIFIED WITH sha256_password BY <redacted>"),
+            ('api_key = "SENTINEL" rejected', "api_key = <redacted> rejected"),
+            ("PASSWORD 'it''s SENTINEL' at line 1", "PASSWORD <redacted> at line 1"),
+            (r"PASSWORD 'it\'s SENTINEL' at line 1", "PASSWORD <redacted> at line 1"),
+            ("syntax error near SECRET 'SENTI", "syntax error near SECRET <redacted>"),
+        ],
+    )
+    def test_quoted_sql_secrets_are_redacted(self, message, expected):
+        manager = AnonymizationManager()
+        once = manager.anonymize_result_payload({"error_message": message})["error_message"]
+        assert once == expected
+        assert manager.anonymize_result_payload({"error_message": once})["error_message"] == expected
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            "syntax error: unexpected token 'FORM' at line 1",
+            "Credential 'my_credential' does not exist",
+            "password authentication failed for user 'reader'",
+            "no rows WHERE c_mktsegment = 'BUILDING' GROUP BY 'x'",
+        ],
+    )
+    def test_messages_without_a_quoted_secret_stay_readable(self, message):
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert out["error_message"] == message
+
 
 class TestPublicPayloadPathPrivacy:
     def test_generic_working_directory_is_omitted(self):
