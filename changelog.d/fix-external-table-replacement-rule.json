@@ -2,9 +2,20 @@
   "schema": 1,
   "entries": [
     {
-      "category": "fixed",
-      "breaking": false,
-      "text": "External mode now keeps an existing external table that is identical to what the run would create, and replaces a different one only when the BenchBox manifest in its folder names the same benchmark (on Snowflake, the mark in the table comment). Any other table or view stops the run and is named, as do two objects whose names differ only by case; use another database or schema, or drop it yourself. After upgrading, drop once the Snowflake external tables an earlier version made that have changed, every Snowflake Iceberg external table it made, and a Snowflake table whose file column names changed case. AWS Glue also replaces a table marked benchbox_managed unless it records another benchmark. Trino, Presto, Starburst and Databricks cannot read a manifest, so they refuse every different table; Databricks compares column types with local Parquet sources. A ClickHouse view is re-issued with current credentials only when the run has credentials and the view's folder holds this benchmark's manifest; drop it if it cannot be read. Redshift external text columns without a length are now VARCHAR(256). Managed Spark stops when it cannot list the existing tables. Not verified against live services."
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "External runs no longer replace tables that BenchBox cannot show it made",
+      "text": "An external table that already matches the run is kept. A different one is replaced only when the BenchBox manifest in its folder names the same benchmark (on Snowflake, when the mark in its table comment does). Any other table or view stops the run before any table changes, and the message names it: use another database or schema, or drop it yourself. On BigQuery, Snowflake and Synapse, two objects whose names differ only by case also stop the run. `--force` still replaces benchmark-named tables, except that it does not replace external tables on Redshift and is not supported on managed Spark services. Native loads on managed Spark services follow the same rule. Not verified against live services.",
+      "details": [
+        "If you deleted the upload folder of an external table and a run needs a different table, drop the old table once. BenchBox can no longer show that it made it. Snowflake tables with the mark, and AWS Glue tables marked `benchbox_managed`, do not need the folder.",
+        "Snowflake: BenchBox now marks the external tables it creates in the table comment and replaces only marked ones. Drop these tables from earlier versions once: every Iceberg external table, any external table that has changed, and any whose file column names changed between upper and lower case.",
+        "Trino, Starburst, Presto and Databricks: BenchBox cannot read a manifest there, so it refuses every table that differs. Drop such a table yourself. Databricks also compares column types with local Parquet files.",
+        "Redshift: a run now also replaces this benchmark's external tables from another scale factor. Use a separate `external_schema` to keep both. External text columns without a length are now VARCHAR(256).",
+        "AWS Glue: a table marked `benchbox_managed` can still be replaced, unless it records another benchmark.",
+        "ClickHouse Cloud: a view is re-issued with the current credentials only when the run has both the key and the secret and the view's folder holds this benchmark's manifest. Drop the view if it cannot be read.",
+        "Managed Spark services: the run stops when BenchBox cannot list the existing tables.",
+        "Native runs on BigQuery, Snowflake, Synapse and ClickHouse Cloud now stop on a view or external table with a benchmark table's name even when another object whose name differs only by case hid it before."
+      ]
     }
   ]
 }
