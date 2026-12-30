@@ -90,6 +90,7 @@ _CLICKHOUSE_FLOAT_EXCEPTIONS = {
 }
 FIRST_MONEY_RECORD_RELEASE = Version("0.6.1")
 _FLOAT_MONEY_SQL_PLATFORMS = frozenset({"sqlite", "questdb"})
+_FLOAT_DIVISION_SQL_PLATFORMS = frozenset({"duckdb", "ducklake", "motherduck", "datafusion"})
 _DATAFRAME_ONLY_PLATFORMS = frozenset({"polars", "pandas", "dask", "cudf"})
 
 
@@ -348,6 +349,8 @@ def money_float_exceptions(bundle: Mapping[str, Any]) -> str | None:
         names += _CLICKHOUSE_FLOAT_EXCEPTIONS.get(benchmark, ())
     elif platform == "questdb" and benchmark == "read_primitives":
         names += ("list_transform",)
+    elif platform in _FLOAT_DIVISION_SQL_PLATFORMS and benchmark == "read_primitives":
+        names += ("decimal_arithmetic",)
     return ", ".join(names) or None
 
 

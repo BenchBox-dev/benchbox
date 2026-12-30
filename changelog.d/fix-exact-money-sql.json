@@ -7,7 +7,7 @@
       "text": "Money stays exact on more SQL paths: external TBL and CSV tables on DuckDB, MotherDuck and Hardcharger, fractional literals on DataFusion, Data Vault generation, DataFrame write primitives, and two Read Primitives variants. Results of the affected queries from before and after this change are not comparable.",
       "details": [
         "External text tables read amounts with their declared DECIMAL types. A value that does not parse now fails the load instead of dropping the row.",
-        "Read Primitives decimal_arithmetic now uses DECIMAL(38,23) for SQL unit prices. It keeps terminating prices exact, truncates recurring prices toward zero and refuses engines without a supported exact implementation."
+        "Read Primitives decimal_arithmetic keeps its original SQL, so each engine uses its own division for unit prices. DuckDB and DataFusion return floating point, and ClickHouse drops anything below one cent."
       ]
     },
     {
