@@ -72,7 +72,7 @@ def test_nested_date_trunc_is_lowercased():
         ("SELECT DATE_TRUNC('DAY', ts) FROM t", "SELECT DATE_TRUNC('day', ts) FROM t"),
         (
             "SELECT SUM(l_extendedprice) / SUM(l_quantity) FROM lineitem",
-            "SELECT ((SUM(l_extendedprice)) * 1.000000000000000000m) / SUM(l_quantity) FROM lineitem",
+            "SELECT CAST(SUM(l_extendedprice) AS DECIMAL(76, 18)) / SUM(l_quantity) FROM lineitem",
         ),
     ],
 )
@@ -219,7 +219,7 @@ def test_decimal_cast_keeps_select_and_write_statements():
     select = "SELECT CAST(a AS DECIMAL(15,4)) / CAST(b AS DECIMAL(15,4)) FROM t"
     assert (
         rewrite_query(select)
-        == "SELECT ((CAST(a AS DECIMAL(15, 4))) * 1.000000000000000000m) / CAST(b AS DECIMAL(15, 4)) FROM t"
+        == "SELECT CAST(CAST(a AS DECIMAL(15, 4)) AS DECIMAL(76, 18)) / CAST(b AS DECIMAL(15, 4)) FROM t"
     )
     assert rewrite_query("INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s") == (
         "INSERT INTO t SELECT CAST(a AS DECIMAL(15,2)) FROM s"
