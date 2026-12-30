@@ -45,6 +45,25 @@ def _query_ids() -> list[str]:
     return [qid.strip() for qid in raw.split(",") if qid.strip()]
 
 
+def _run_child(command: list[str], work_dir: Path, env: dict[str, str]) -> None:
+    proc = subprocess.run(
+        command,
+        cwd=str(work_dir),
+        env=env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=1800,
+        check=False,
+    )
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout)
+        sys.stderr.write(proc.stderr)
+        raise SystemExit(f"gate run failed (exit {proc.returncode})")
+
+
 def _run_gate(work_dir: Path, query_ids: list[str], seed: int | None) -> dict:
     from benchbox.core.results.loader import find_latest_result
     from benchbox.core.results.result_digest import EMIT_RESULT_DIGEST_ENV, LEGACY_RESULT_DIGEST_VERSION
@@ -76,22 +95,7 @@ def _run_gate(work_dir: Path, query_ids: list[str], seed: int | None) -> dict:
     env["BENCHBOX_OUTPUT_DIR"] = str(runs_root)
 
     print(f"Running gate: {' '.join(command[3:])}", file=sys.stderr)
-    proc = subprocess.run(
-        command,
-        cwd=str(work_dir),
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=1800,
-        check=False,
-    )
-    if proc.returncode != 0:
-        sys.stderr.write(proc.stdout)
-        sys.stderr.write(proc.stderr)
-        raise SystemExit(f"gate run failed (exit {proc.returncode})")
+    _run_child(command, work_dir, env)
 
     results_dir = runs_root / "results"
     result_path = find_latest_result(results_dir, benchmark="tpch")
