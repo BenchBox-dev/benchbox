@@ -1,9 +1,8 @@
 {
   "acceptance": [
-    "Both owner answers are recorded as decisions.",
-    "validate_corpus.py follows the chosen minimum, shown by a test with native and external bundles.",
-    "Find runs follows the chosen rule, or is left as it is by decision."
+    "Both owner answers are recorded as decisions."
   ],
+  "context": "2026-12-30: both answers keep today's behaviour, so nothing changes in code. The rule not to publish an external result before read model 27 is the default is on explorer-external-result-check-20261225 and live-site-deploys-refused-read-model-26-20261230.",
   "decisions": [
     {
       "actor": "external-tables-replacement",
@@ -82,6 +81,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "d81d746453cf4d24910c2dff8c34bde7",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:39:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6becf82fd8d942bb910909513219752b",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]

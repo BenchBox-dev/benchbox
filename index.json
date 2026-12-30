@@ -43940,9 +43940,7 @@
     },
     "external-result-publication-rules-20261230": {
       "claim": null,
-      "needs": [
-        "explorer-external-result-check-20261225"
-      ],
+      "needs": [],
       "priority": "low",
       "status": "open",
       "title": "Settle two rules before the first external-table result is published"
