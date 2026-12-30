@@ -6,6 +6,7 @@
     "A text value with a backslash loads unchanged (test that fails on the current code).",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs (shared with the external-text and queried-layout items).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -53,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e0cb536dd1cc43b092d3085a3c3ca31a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T17:58:49Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "50223bb6dbac41199e885f91dc0edc15",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
