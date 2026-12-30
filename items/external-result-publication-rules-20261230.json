@@ -12,6 +12,14 @@
       "recorded_at": "2026-12-30T13:20:48Z",
       "session": "a5268e2856ee49c0851817e78815cbf1",
       "text": "Should external results need three identities of their own before they are ranked? Today an external run counts toward the native minimum of three. Recommended: yes, although it delays the first external ranking."
+    },
+    {
+      "actor": "external-tables-replacement",
+      "id": 2,
+      "kind": "question",
+      "recorded_at": "2026-12-30T13:20:52Z",
+      "session": "a5268e2856ee49c0851817e78815cbf1",
+      "text": "May the Find runs page list native and external runs together, with labels? Recommended: yes, because it is a search page and not a ranking."
     }
   ],
   "description": "## Problem\nExplorer will rank external-table results apart from native ones, but two rules are undecided. results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. The Find runs page lists native and external runs together, with labels. No external result is published today, so nothing is wrong yet.\n\n## Change\nRecord the owner's answers. If external results need their own minimum, count them separately in validate_corpus.py with a test. If Find runs must separate them, change that page in benchbox-site.\n\n## Decision gates\n- Both questions on this item are the owner's.\n- Do not publish an external result before both are answered and read model 27 is the default.\n\n## Verification rubric\nPass: each answer is recorded, and a test with native and external bundles in one benchmark and scale shows the chosen count.\nFail: an external result is published while either question is open.",
@@ -30,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "f04b8653c8bb48cdb978e7d8391ab620",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:20:52Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "71151d61578e4280a5b019a3fdbf53ee",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
