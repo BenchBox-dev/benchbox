@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "Identify the failing run or finding, affected revision and owner. Keep unverifiable evidence open.",
+    "Link a verified recovery or reviewed correction with regression evidence. A deferral is not a pass."
+  ],
+  "description": "Response owner: joeharris76. Respond on #5602 within 24 hours of opening or reopening. Inspect the linked producer evidence and isolate the cause. No threshold changes, blanket skips or unverified closure. Review gaps require a linked disposition under merge-and-trunk governance.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/issues/5602"
+  ],
+  "sessions": [
+    {
+      "actor": "incident-ownership",
+      "at": "2026-12-30T13:21:36Z",
+      "client": "mcp",
+      "op": "create",
+      "op_id": "ba35c0cab1544d848eb1bb30d35da168",
+      "session_id": "6418f610d526488cb5924de3eda7602e"
+    }
+  ]
+}
