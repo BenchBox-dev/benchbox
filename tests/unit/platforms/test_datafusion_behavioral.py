@@ -312,33 +312,6 @@ def _locations(statements: str) -> list[str]:
 
 
 class TestMultiFileCsvEmptyPrefixGuard:
-    def test_empty_common_prefix_registers_per_shard_via_union(self, adapter, tmp_path):
-        shard_dir = tmp_path / "csvshards"
-        shard_dir.mkdir()
-        shard_a = shard_dir / "abc-data.csv"
-        shard_b = shard_dir / "def-data.csv"
-        shard_c = shard_dir / "999-data.csv"
-        for shard in (shard_a, shard_b, shard_c):
-            shard.write_text("col1,col2\n1,2\n", encoding="utf-8")
-
-        conn = _FakeConnection()
-        adapter._create_external_table_union(
-            conn,
-            "tbl",
-            [shard_a, shard_b, shard_c],
-            schema_clause="(col1 INT, col2 INT)",
-            delimiter=",",
-            header_flags=[True, True, True],
-        )
-
-        joined = "\n".join(conn.statements)
-        assert _locations(joined) == [shard.as_uri() for shard in (shard_a, shard_b, shard_c)]
-        assert "CREATE EXTERNAL TABLE tbl__shard_0" in joined
-        assert "CREATE EXTERNAL TABLE tbl__shard_1" in joined
-        assert "CREATE EXTERNAL TABLE tbl__shard_2" in joined
-        assert "CREATE OR REPLACE VIEW tbl AS" in joined
-        assert "UNION ALL" in joined
-
     def test_load_table_csv_routes_empty_prefix_shards_through_union(self, adapter, tmp_path):
         shard_dir = tmp_path / "csvshards_routing"
         shard_dir.mkdir()
