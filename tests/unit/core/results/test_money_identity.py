@@ -15,7 +15,7 @@ import benchbox
 from benchbox.cli.commands.compare import compare
 from benchbox.core.results.comparison_modes import results_money_arithmetic
 from benchbox.core.results.database import ResultDatabase
-from benchbox.core.results.execution_variant import money_float_exceptions, published_variant_id
+from benchbox.core.results.execution_variant import money_float_exceptions, money_state, published_variant_id
 from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.loader import load_result_file
 from benchbox.core.results.models import BenchmarkResults, QueryExecution
@@ -61,6 +61,26 @@ def _write(
 
 
 @pytest.mark.parametrize(
+    ("timestamp", "state"),
+    [
+        ("2026-08-26T11:13:03", "float"),
+        ("2026-10-18T23:59:59", "float"),
+        ("2026-10-19T00:00:00", "exact"),
+        (None, "float"),
+        ("not a date", "float"),
+    ],
+)
+@pytest.mark.parametrize("version", [None, "not a version"])
+def test_a_datafusion_result_without_a_usable_version_is_labelled_by_its_run_date(
+    tmp_path: Path, version: str | None, timestamp: str | None, state: str
+) -> None:
+    bundle = json.loads(_write(tmp_path / "b.json", "DataFusion", version=version).read_text(encoding="utf-8"))
+    bundle["run"]["timestamp"] = timestamp
+
+    assert money_state(bundle) == state
+
+
+@pytest.mark.parametrize(
     ("platform", "mode", "workload", "version", "variant"),
     [
         ("Polars", "dataframe", "tpch", "0.6.0", "polars-df=float"),
@@ -82,6 +102,15 @@ def _write(
         ("SQLite", "sql", "tpch", "0.6.1.dev0", "sqlite=float"),
         ("SQLite", "sql", "tpch", "0.6.1rc1", "sqlite=float"),
         ("SQLite", "sql", "tpch", "0.6.1", "sqlite=unknown"),
+        ("DataFusion", "sql", "tpch", "0.4.2", "datafusion=float"),
+        ("DataFusion", "sql", "tpch", "0.5.0.dev0", "datafusion=float"),
+        ("DataFusion", "sql", "tpch", "0.5.0rc1", "datafusion"),
+        ("DataFusion", "sql", "tpch", "0.6.0", "datafusion"),
+        ("DataFusion", "sql", "ssb", "0.4.2", "datafusion"),
+        ("DuckDB", "sql", "tpch", "0.4.2", "duckdb"),
+        ("Snowflake", "sql", "write_primitives", "0.4.1", "snowflake=unknown"),
+        ("BigQuery", "sql", "transaction_primitives", "0.6.0", "bigquery=unknown"),
+        ("SQLite", "sql", "write_primitives", "0.6.0", "sqlite=float"),
     ],
 )
 def test_a_result_without_a_record_is_labelled_from_platform_version_and_benchmark(

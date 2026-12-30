@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,9 @@ _CLICKHOUSE_FLOAT_EXCEPTIONS = {
 }
 FIRST_MONEY_RECORD_RELEASE = Version("0.6.1")
 _FLOAT_MONEY_SQL_PLATFORMS = frozenset({"sqlite", "questdb"})
+_FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE = Version("0.5.0rc1")
+_LAST_DATAFUSION_FLOAT_LOAD_DATE = date(2026, 10, 18)
+_FLOAT_BULK_LOAD_BENCHMARKS = frozenset({"transaction_primitives", "write_primitives"})
 _DATAFRAME_ONLY_PLATFORMS = frozenset({"polars", "pandas", "dask", "cudf"})
 
 
@@ -272,14 +276,30 @@ def read_table_mode(bundle: Mapping[str, Any]) -> tuple[str, str | None]:
     return table_mode, str(external_format).strip().lower()
 
 
-def _records_money_type(bundle: Mapping[str, Any]) -> bool:
+def _producer_version(bundle: Mapping[str, Any]) -> Version | None:
     version = _mapping(bundle.get("export")).get("benchbox_version")
     if not isinstance(version, str):
-        return False
+        return None
     try:
-        return Version(version) >= FIRST_MONEY_RECORD_RELEASE
+        return Version(version)
     except InvalidVersion:
-        return False
+        return None
+
+
+def _records_money_type(bundle: Mapping[str, Any]) -> bool:
+    version = _producer_version(bundle)
+    return version is not None and version >= FIRST_MONEY_RECORD_RELEASE
+
+
+def _datafusion_loaded_decimals_as_float(bundle: Mapping[str, Any]) -> bool:
+    version = _producer_version(bundle)
+    if version is not None:
+        return version < _FIRST_DATAFUSION_DECIMAL_LOAD_RELEASE
+    try:
+        run_date = date.fromisoformat(str(_mapping(bundle.get("run")).get("timestamp"))[:10])
+    except ValueError:
+        return True
+    return run_date <= _LAST_DATAFUSION_FLOAT_LOAD_DATE
 
 
 def _bundle_benchmark(bundle: Mapping[str, Any]) -> str | None:
@@ -305,7 +325,9 @@ def read_money_type(bundle: Mapping[str, Any]) -> str | None:
     )
     if benchmark == "nyctaxi" or dataframe or platform in _FLOAT_MONEY_SQL_PLATFORMS:
         return FLOAT_MONEY
-    return None
+    if platform == "datafusion" and _datafusion_loaded_decimals_as_float(bundle):
+        return FLOAT_MONEY
+    return UNKNOWN_MONEY if benchmark in _FLOAT_BULK_LOAD_BENCHMARKS else None
 
 
 def recorded_money_state(recorded: Any, benchmark_id: str | None) -> str:
