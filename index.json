@@ -45916,10 +45916,15 @@
       "title": "Resolve the fast-tier duration ceiling alarm #5525"
     },
     "github-incident-5531": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:43:00Z",
+        "generation": "7b081ed1df754baea34e7c3b5d99a4e3",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Verify coverage map staleness recovery #5531"
     },
     "github-incident-5602": {
