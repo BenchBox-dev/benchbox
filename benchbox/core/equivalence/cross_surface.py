@@ -1568,6 +1568,7 @@ GATES: dict[str, CrossSurfaceGate] = {
         dtype_skip_keys=frozenset(
             {
                 "approx_quantile_groupby_expression",
+                "decimal_arithmetic_expression",
                 "json_aggregates_expression",
                 "map_access_expression",
                 "map_construction_expression",

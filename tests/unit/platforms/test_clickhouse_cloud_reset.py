@@ -7,7 +7,7 @@ import pytest
 
 from tests.unit.platforms.test_clickhouse_cloud_existence_probe import _make_adapter, _StubAdminClient
 
-pytestmark = [pytest.mark.unit, pytest.mark.medium]
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 def test_cloud_reset_preserves_a_user_table_named_sqlite_sequence() -> None:
