@@ -20,6 +20,7 @@ from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
+    from_units,
     group_mean,
     is_decimal,
     is_lazy_frame,
@@ -29,6 +30,7 @@ from benchbox.core.dataframe.pandas_ops import (
     running_max,
     running_total,
     to_datetime as pandas_to_datetime,
+    to_units,
 )
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
@@ -5946,15 +5948,19 @@ def q78_pandas_impl(ctx: DataFrameContext) -> Any:
             ctx.get_table(returns_table), left_on=left_on, right_on=right_on, how="left"
         )
         joined = joined.merge(date_dim, left_on=date_key, right_on="d_date_sk")
+        kept = joined[joined[return_null_col].isna()].copy()
+        money = {alias: kept[source].dtype for alias, source in value_cols.items() if is_decimal(kept[source])}
+        for alias in money:
+            kept[value_cols[alias]] = to_units(kept[value_cols[alias]])
         agg_spec = {}
         for alias, source in value_cols.items():
             agg_spec[alias] = (source, "sum")
             agg_spec[f"{alias}_n"] = (source, "count")
-        grouped = (
-            joined[joined[return_null_col].isna()].groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
-        )
+        grouped = kept.groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
         for alias in value_cols:
             grouped[alias] = grouped[alias].where(grouped[f"{alias}_n"] > 0)
+        for alias, dtype in money.items():
+            grouped[alias] = from_units(grouped[alias], dtype)
         return grouped.drop(columns=[f"{alias}_n" for alias in value_cols]).rename(columns=aliases)
 
     ss_agg = channel(
