@@ -138,7 +138,7 @@ def test_exported_sql_and_dataframe_bundles_share_cross_mode_contract(tmp_path):
     assert df_payload["queries"][0]["row_count_validation"]["status"] == "PASSED"
     assert sql_payload.get("errors", []) == df_payload.get("errors", []) == []
 
-    assert set(sql_payload["execution"]) == set(df_payload["execution"]) == {"mode", "config_capture"}
+    assert set(sql_payload["execution"]) == set(df_payload["execution"]) == {"mode", "config_capture", "benchbox_build"}
     assert sql_payload["execution"]["mode"] == "sql"
     assert df_payload["execution"]["mode"] == "dataframe"
 
