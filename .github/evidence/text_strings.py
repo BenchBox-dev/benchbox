@@ -45,17 +45,22 @@ def check(gate, data, folder, engine, prefer_parquet):
             print(path, "DETAIL", str(difference)[:330], flush=True)
 
 
-warnings.filterwarnings("ignore")
-logging.disable(logging.WARNING)
-tpcds = gates.get_gate("tpcds")
-with TemporaryDirectory() as name:
-    directory = Path(name)
-    built = tpcds.build(SCALE, directory)
-    with closing(built.connection):
-        for converted in (True, False):
-            for candidate in ENGINES:
-                try:
-                    check(tpcds, built, directory, candidate, converted)
-                except Exception as error:
-                    print("ERROR", candidate, converted, type(error).__name__, str(error)[:300], flush=True)
-print("done", sys.version.split()[0])
+def main():
+    warnings.filterwarnings("ignore")
+    logging.disable(logging.WARNING)
+    tpcds = gates.get_gate("tpcds")
+    with TemporaryDirectory() as name:
+        directory = Path(name)
+        built = tpcds.build(SCALE, directory)
+        with closing(built.connection):
+            for converted in (True, False):
+                for candidate in ("dask",):
+                    try:
+                        check(tpcds, built, directory, candidate, converted)
+                    except Exception as error:
+                        print("ERROR", candidate, converted, type(error).__name__, str(error)[:300], flush=True)
+    print("done", sys.version.split()[0])
+
+
+if __name__ == "__main__":
+    main()
