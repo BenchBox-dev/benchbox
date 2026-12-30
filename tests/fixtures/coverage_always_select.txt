@@ -118,6 +118,7 @@ tests/unit/scripts/test_branch_prune_merged.py
 tests/unit/scripts/test_changed_slow_selection.py
 tests/unit/scripts/test_check_added_test_usefulness.py
 tests/unit/scripts/test_check_project_references.py
+tests/unit/scripts/test_check_read_model_default.py
 tests/unit/scripts/test_check_uv_lock_revision.py
 tests/unit/scripts/test_check_windows_antipatterns.py
 tests/unit/scripts/test_comment_parity.py

@@ -21,6 +21,7 @@ SITE_DEPLOY_SOURCE_URL = (
 FETCH_TIMEOUT_SECONDS = 20
 EXIT_REFUSED = 1
 EXIT_ERROR = 2
+PLAIN_VALUE_NODES = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Set, ast.Name, ast.Load)
 CLI_DESCRIPTION = "Refuse a change of the default Explorer read model to a version site deploys cannot build."
 
 
@@ -31,8 +32,18 @@ class SiteUnreadableError(RuntimeError):
 def default_version(source: str) -> int:
     constants: dict[str, int] = {}
     for node in ast.parse(source, CONTRACT_PATH).body:
-        if not (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name)):
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
             continue
+        if not (
+            isinstance(node, ast.Assign)
+            and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and all(isinstance(part, PLAIN_VALUE_NODES) for part in ast.walk(node.value))
+        ):
+            raise ValueError(
+                f"{CONTRACT_PATH} line {node.lineno} is not a plain constant assignment, so the check cannot tell "
+                f"what {DEFAULT_NAME} ends up as"
+            )
         name, value = node.targets[0].id, node.value
         if isinstance(value, ast.Constant) and type(value.value) is int:
             constants[name] = value.value
@@ -93,8 +104,12 @@ def main(argv: Sequence[str] | None = None, fetch: Callable[[str], str] = fetch_
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     args = parser.parse_args(argv)
     try:
-        base = default_version(base_source(args.root, args.base_ref))
-        head = default_version((args.root / CONTRACT_PATH).read_text(encoding="utf-8"))
+        before = base_source(args.root, args.base_ref)
+        after = (args.root / CONTRACT_PATH).read_text(encoding="utf-8")
+        if before == after:
+            print(f"default read model unchanged: {CONTRACT_PATH} is the same as in {args.base_ref}")
+            return 0
+        base, head = default_version(before), default_version(after)
     except (subprocess.CalledProcessError, OSError, ValueError) as error:
         print(f"Cannot compare the default read model with {args.base_ref}: {error}", file=sys.stderr)
         return EXIT_ERROR

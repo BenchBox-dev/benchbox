@@ -109,6 +109,28 @@ def test_a_failed_fetch_is_reported_as_an_unreadable_site(tmp_path: Path) -> Non
         check.fetch_site_source((tmp_path / "missing.mjs").as_uri())
 
 
+@pytest.mark.parametrize(
+    "rebinding",
+    [
+        "EXPLORER_READ_MODEL_VERSION += 1",
+        "if True:\n    EXPLORER_READ_MODEL_VERSION = 27",
+        "EXPLORER_READ_MODEL_VERSION, OTHER = 27, 0",
+        "OTHER = (EXPLORER_READ_MODEL_VERSION := 27)",
+        "from os import sep as EXPLORER_READ_MODEL_VERSION",
+        "globals().update(EXPLORER_READ_MODEL_VERSION=27)",
+    ],
+)
+def test_a_contract_the_check_cannot_follow_is_an_error(
+    tmp_path: Path, requests: list[str], capsys: pytest.CaptureFixture[str], rebinding: str
+) -> None:
+    root = _repo(tmp_path, 25, 25)
+    _write_default(root, 25, f"{rebinding}\n")
+
+    assert _run(root, requests) == 2
+    assert "not a plain constant assignment" in capsys.readouterr().err
+    assert requests == []
+
+
 def test_an_unknown_base_is_an_error_without_a_request(tmp_path: Path, requests: list[str]) -> None:
     root = _repo(tmp_path, 26, 26)
 
