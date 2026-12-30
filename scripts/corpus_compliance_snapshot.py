@@ -34,6 +34,7 @@ from _project.scripts.explorer_pipeline.models import (
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
+from benchbox.core.results.execution_variant import money_cohort
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.validation.bundle import discover_bundles
@@ -59,7 +60,7 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None, str | None, str | None]
+CohortKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
 
 
 def _round(value: float | None) -> float | None:
@@ -67,11 +68,12 @@ def _round(value: float | None) -> float | None:
 
 
 def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
     label = label if power_sequence is None else f"{label}/{power_sequence}"
-    return label if workload_revision is None else f"{label}/{workload_revision}"
+    label = label if workload_revision is None else f"{label}/{workload_revision}"
+    return label if money is None else f"{label}/{money}-money"
 
 
 class _Loaded:
@@ -149,6 +151,7 @@ def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
         streams,
         cohort_power_sequence(item.data),
         bundle_query_workload_tag(item.data),
+        money_cohort(item.entry.money_arithmetic),
     )
 
 
