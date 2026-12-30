@@ -618,3 +618,43 @@ def test_a_spark_column_reports_its_output_name(described: str, name: str) -> No
     column = type("Column", (), {"__str__": lambda self: f"Column<'{described}'>"})()
 
     assert _pyspark_output_name(column) == name
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: Path) -> None:
+    from benchbox.core.tpch.dataframe_queries import get_query
+
+    amounts = [Decimal("0.10"), Decimal("0.20"), Decimal("0.30")]
+    first, second, third = map(float, amounts)
+    assert first + second + third != third + second + first
+    money = pa.decimal128(15, 2)
+    tables = {
+        "supplier": pa.table(
+            {"s_suppkey": [1, 2, 3], **{f"s_{name}": ["a", "b", "c"] for name in ("name", "address", "phone")}}
+        ),
+        "lineitem": pa.table(
+            {
+                "l_suppkey": [1, 1, 1, 2, 2, 2, 3],
+                "l_extendedprice": pa.array([*amounts, *reversed(amounts), Decimal("0.59")], money),
+                "l_discount": pa.array([Decimal("0.00")] * 7, money),
+                "l_shipdate": [date(1996, 1, 1)] * 7,
+            }
+        ),
+    }
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    for name, table in tables.items():
+        pq.write_table(table, tmp_path / f"{name}.parquet")
+        adapter.load_table(ctx, name, [tmp_path / f"{name}.parquet"])
+
+    result = get_query("Q15").get_impl_for_family("pandas" if engine in ("pandas", "dask") else "expression")(ctx)
+    native = getattr(result, "native", result)
+    rows = adapter.native_to_arrow(native).to_pylist() if engine == "pyspark" else None
+    rows = (
+        [tuple(row.values()) for row in rows]
+        if rows is not None
+        else materialize_rows(native.compute() if engine == "dask" else result)
+    )
+
+    assert [(int(row[0]), row[-1]) for row in rows] == [(1, Decimal("0.60")), (2, Decimal("0.60"))]
