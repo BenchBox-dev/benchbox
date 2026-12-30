@@ -30,6 +30,16 @@
       "session": "a5268e2856ee49c0851817e78815cbf1",
       "source": "Joe Harris, owner choice dialog, 2026-12-30, external-table session (deliver)",
       "text": "\"No, keep counting them together.\" An external run keeps counting toward the shared minimum of three; validate_corpus.py does not change."
+    },
+    {
+      "actor": "external-tables-replacement",
+      "answers": 2,
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T13:37:46Z",
+      "session": "a5268e2856ee49c0851817e78815cbf1",
+      "source": "Joe Harris, owner choice dialog, 2026-12-30, external-table session (deliver)",
+      "text": "\"Yes, together with labels.\" Find runs keeps listing native and external runs together."
     }
   ],
   "description": "## Problem\nExplorer will rank external-table results apart from native ones, but two rules are undecided. results-data/validate_corpus.py still counts an external run toward a native cohort's minimum of three identities. The Find runs page lists native and external runs together, with labels. No external result is published today, so nothing is wrong yet.\n\n## Change\nRecord the owner's answers. If external results need their own minimum, count them separately in validate_corpus.py with a test. If Find runs must separate them, change that page in benchbox-site.\n\n## Decision gates\n- Both questions on this item are the owner's.\n- Do not publish an external result before both are answered and read model 27 is the default.\n\n## Verification rubric\nPass: each answer is recorded, and a test with native and external bundles in one benchmark and scale shows the chosen count.\nFail: an external result is published while either question is open.",
@@ -64,6 +74,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "4eebed74d33947f7a070e3181d523d54",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:37:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d81d746453cf4d24910c2dff8c34bde7",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
