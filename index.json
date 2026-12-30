@@ -54032,10 +54032,15 @@
       "title": "Preserve the engine identity of plans built by shared parsers"
     },
     "plan-unknown-steps-compare-as-identical-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T01:33:47Z",
+        "generation": "c82eb56f3c1e41909101c7a6fcf773bc",
+        "renewals": 0,
+        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Tell unrecognised plan steps apart when comparing query plans"
     },
     "plans-export-anonymize-text-fields-20261108": {

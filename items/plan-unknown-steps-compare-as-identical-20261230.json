@@ -56,6 +56,15 @@
       "op": "decide",
       "op_id": "c55a4f5a62e10452ce2e23fed1d64fdd",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:33:47Z",
+      "client": "omp-coding-agent",
+      "generation": "c82eb56f3c1e41909101c7a6fcf773bc",
+      "op": "take",
+      "op_id": "01a7f94a864e4d27a2c01e0fa74c4cca",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
 }
