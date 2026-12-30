@@ -171,6 +171,8 @@ def _in_scheme_of(location: str, uri: str) -> str:
 
 
 class SparkTableRegistrationMixin(ExternalObjectGuardMixin):
+    schema_is_namespace_only = True
+    stores_staging_ownership = False
     external_refusal_error = ConfigurationError
     _external_plan: tuple[dict[str, str], dict[str, str]] | None = None
     _source_paths: Callable[[str], list[Path]] | None = None
@@ -546,7 +548,7 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
         )
 
     def create_external_tables(
-        self, benchmark: Any, connection: Any, data_dir: Path
+        self, benchmark: Any, connection: Any, data_dir: Path, *, namespace_ready: bool = False
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         self.validate_external_table_requirements()
         start_time = mono_time()
@@ -562,7 +564,8 @@ class SparkExternalTableMixin(SparkTableRegistrationMixin):
         self.external_format = file_format
 
         self._require_staging()
-        self.create_schema(benchmark, connection)
+        if not namespace_ready:
+            self.create_schema(benchmark, connection)
         table_uris, _ = self.stage_and_register_tables(
             benchmark, connection, source_path, tables, file_format, file_format
         )

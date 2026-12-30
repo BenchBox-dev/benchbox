@@ -136,7 +136,19 @@ class TestPandasDataFrameAdapter:
         )
 
         completed = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist", str(tmp_path)],
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "-p",
+                "no:xdist",
+                "--confcutdir",
+                str(tmp_path),
+                str(tmp_path),
+            ],
             cwd=repo_root,
             env={**os.environ, "PYTHONPATH": str(repo_root)},
             capture_output=True,

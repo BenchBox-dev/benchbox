@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-import inspect
-import json
 import logging
 import time
 from pathlib import Path
@@ -32,6 +30,7 @@ from benchbox.platforms.base.cloud_spark import (
     SparkTuningMixin,
 )
 from benchbox.platforms.base.cloud_spark.config import CloudPlatform
+from benchbox.platforms.base.cloud_spark.result_writer import decode_result_json, spark_use_database
 from benchbox.platforms.base.config_utils import make_platform_config_builder
 from benchbox.platforms.base.remote_work import StartedRemoteWork
 from benchbox.utils.dependencies import (
@@ -52,15 +51,12 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-_ROWS_MARKER = "BENCHBOX_ROWS"
-_CODE_BLOCK_LIMIT = 68_000
 
-
-def _emit_result_rows(spark, statement: str, marker: str) -> None:
-    import sys
-
-    rows = spark.sql(statement).toJSON().collect()
-    sys.stdout.write("\n".join([f"{marker}_BEGIN {len(rows)}", *rows, f"{marker}_END"]) + "\n")
+def _decode_stdout_json(payload: str) -> Any:
+    try:
+        return decode_result_json(payload)
+    except ValueError as exc:
+        raise RuntimeError("Invalid Athena Spark result JSON") from exc
 
 
 class AthenaSparkSessionState:
@@ -335,19 +331,38 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         client = self._get_athena_client()
 
         if code_type == "SQL":
-            execution_code = (
-                f"{inspect.getsource(_emit_result_rows)}\n"
-                f"spark.sql({f'USE {self.database}'!r})\n"
-                f"_emit_result_rows(spark, {code!r}, {_ROWS_MARKER!r})\n"
-            )
+            try:
+                use_database = spark_use_database(self.database)
+            except ValueError as exc:
+                raise ConfigurationError(str(exc)) from exc
+            execution_code = f"""
+import json
+import sys
+
+def write_record(record):
+    sys.stdout.write(record + "\\n")
+
+spark.sql({use_database!r})
+result = spark.sql({code!r})
+columns = result.columns
+if columns:
+    write_record("BENCHBOX_SCHEMA " + json.dumps(columns))
+    row_count = 0
+    from pyspark.sql import functions as F
+    options = {{
+        "ignoreNullFields": "false",
+        "timestampFormat": "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+        "timestampNTZFormat": "yyyy-MM-dd'T'HH:mm:ss.SSSSSS",
+    }}
+    for row in result.select(F.to_json(F.struct("*"), options)).toLocalIterator():
+        write_record("BENCHBOX_ROW " + row[0])
+        row_count += 1
+    write_record("BENCHBOX_COMPLETE rows " + str(row_count))
+else:
+    write_record("BENCHBOX_COMPLETE command")
+"""
         else:
             execution_code = code
-
-        if len(execution_code) > _CODE_BLOCK_LIMIT:
-            raise ConfigurationError(
-                f"Athena Spark accepts at most {_CODE_BLOCK_LIMIT:,} characters in one calculation, "
-                f"and this one has {len(execution_code):,}. It was not submitted."
-            )
 
         response = client.start_calculation_execution(
             SessionId=self._session_id,
@@ -385,17 +400,14 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         raise RuntimeError(f"Calculation timed out after {timeout}s")
 
     def _get_calculation_result(self, calculation_id: str) -> list[dict[str, Any]]:
-        try:
-            client = self._get_athena_client()
-            result = client.get_calculation_execution(CalculationExecutionId=calculation_id).get("Result", {})
-            result_s3_uri = result.get("StdOutS3Uri") or result.get("ResultS3Uri")
-            if not result_s3_uri:
-                raise RuntimeError("Athena reported no result location")
-            return self._read_results_from_s3(result_s3_uri)
-        except Exception as e:
-            raise RuntimeError(f"Could not read the result of Athena Spark calculation {calculation_id}: {e}") from e
+        response = self._get_athena_client().get_calculation_execution(CalculationExecutionId=calculation_id)
+        result = response.get("Result", {})
+        result_uri = result.get("StdOutS3Uri")
+        if not result_uri:
+            raise RuntimeError(f"Missing Athena Spark stdout for calculation {calculation_id}")
+        return self._fetch_results_from_s3(result_uri)
 
-    def _read_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
+    def _fetch_results_from_s3(self, s3_uri: str) -> list[dict[str, Any]]:
         s3_client = self._get_s3_client()
 
         if s3_uri.startswith("s3://"):
@@ -404,15 +416,37 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
 
         response = s3_client.get_object(Bucket=bucket, Key=key)
         content = response["Body"].read().decode("utf-8")
-        lines = content.split("\n")
-        begin = next((index for index, line in enumerate(lines) if line.startswith(f"{_ROWS_MARKER}_BEGIN ")), None)
-        if begin is None:
-            raise RuntimeError("the output has no start of the result rows")
-        count = int(lines[begin].removeprefix(f"{_ROWS_MARKER}_BEGIN "))
-        end = begin + 1 + count
-        if lines[end : end + 1] != [f"{_ROWS_MARKER}_END"]:
-            raise RuntimeError(f"the output does not end after its {count:,} rows, so it may be cut off")
-        return [json.loads(line) for line in lines[begin + 1 : end]]
+        columns: dict[str, None] | None = None
+        results: list[dict[str, Any]] = []
+        complete = False
+        for line in content.split("\n"):
+            if not line.startswith("BENCHBOX_"):
+                continue
+            tag, _, payload = line.partition(" ")
+            if complete:
+                raise RuntimeError("Unexpected Athena Spark record after completion receipt")
+            if tag == "BENCHBOX_SCHEMA" and columns is None:
+                names = _decode_stdout_json(payload)
+                if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+                    raise RuntimeError("Invalid Athena Spark result schema")
+                columns = dict.fromkeys(names)
+                if len(columns) != len(names):
+                    raise RuntimeError("Duplicate columns in Athena Spark result schema")
+            elif tag == "BENCHBOX_ROW" and columns is not None:
+                row = _decode_stdout_json(payload)
+                if not isinstance(row, dict) or row.keys() != columns.keys():
+                    raise RuntimeError("Athena Spark result row does not match its schema")
+                results.append({name: row[name] for name in columns})
+            elif tag == "BENCHBOX_COMPLETE":
+                expected = "command" if columns is None else f"rows {len(results)}"
+                complete = payload == expected
+                if not complete:
+                    raise RuntimeError("Missing or incomplete Athena Spark result receipt")
+            else:
+                raise RuntimeError("Unexpected Athena Spark result record")
+        if not complete:
+            raise RuntimeError("Missing or incomplete Athena Spark result receipt")
+        return results
 
     def load_data(
         self,
@@ -427,6 +461,7 @@ class AthenaSparkAdapter(CloudSparkConfigMixin, SparkTuningMixin, SparkExternalT
         calculation_id, state = self._submit_calculation(statement, code_type="SQL", wait_for_completion=True)
         if state not in AthenaSparkCalculationState.SUCCESS_STATES:
             raise RuntimeError(f"Athena Spark DDL failed with state: {state} (calculation {calculation_id})")
+        self._get_calculation_result(calculation_id)
 
     def execute_query(
         self,

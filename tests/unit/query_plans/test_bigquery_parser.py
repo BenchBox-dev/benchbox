@@ -42,6 +42,7 @@ class TestBigQueryParserBasics:
     def test_output_stage_is_root_over_two_inputs(self, parser):
         dag = parser.parse_explain_output("q1", _load("bigquery_query_plan_sample.json"))
         assert dag.logical_root.operator_type == LogicalOperatorType.PROJECT
+        assert dag.logical_root.projection_expressions == ["$1", "$20"]
         nodes = _collect(dag.logical_root)
         types = [n.operator_type for n in nodes]
         assert types.count(LogicalOperatorType.SCAN) == 2
@@ -109,6 +110,33 @@ class TestBigQueryParserMultipleRoots:
         assert types.count(LogicalOperatorType.SCAN) == 2
         assert LogicalOperatorType.JOIN in types
         assert dag.logical_root.operator_type == LogicalOperatorType.PROJECT
+
+
+def _limit_stage(substeps: list[str]) -> str:
+    return json.dumps(
+        [
+            {
+                "name": "S00: Limit",
+                "id": "0",
+                "steps": [{"kind": "READ", "substeps": ["FROM t"]}, {"kind": "LIMIT", "substeps": substeps}],
+            }
+        ]
+    )
+
+
+class TestBigQueryParserLimitSteps:
+    def test_count_and_offset_are_kept(self, parser):
+        root = parser.parse_explain_output("q", _limit_stage(["10"])).logical_root
+        assert root.limit_count == 10
+        base = parser.parse_explain_output("q", _limit_stage(["LIMIT 10", "OFFSET 5"]))
+        assert (base.logical_root.limit_count, base.logical_root.offset_count) == (10, 5)
+        for substeps in (["LIMIT 11", "OFFSET 5"], ["LIMIT 10", "OFFSET 6"], ["LIMIT 10"]):
+            changed = parser.parse_explain_output("q", _limit_stage(substeps))
+            assert changed.plan_fingerprint != base.plan_fingerprint
+
+    def test_insufficient_step_text_is_refused(self, parser):
+        for substeps in ([], ["$1"], ["LIMIT @n"], ["LIMIT 10", "WITH TIES"], ["10", "11"], ["OFFSET 5"]):
+            assert parser.parse_explain_output("q", _limit_stage(substeps)) is None, substeps
 
 
 class TestBigQueryParserErrorHandling:

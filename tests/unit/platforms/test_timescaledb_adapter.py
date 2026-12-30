@@ -91,6 +91,11 @@ class TestTimescaleDBAdapter:
         assert adapter.chunk_interval == "6 hours"
         assert adapter.compression_enabled is True
 
+    def test_shared_tpch_source_does_not_reuse_base_tables(self, timescale_stubs):
+        config = {"benchmark": "tpch", "run_benchmark_name": "write-primitives", "scale_factor": 0.01}
+        assert TimescaleDBAdapter.from_config(config).database == "benchbox_write_primitives_sf001"
+        assert TimescaleDBAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self, timescale_stubs):
         config = {
             "benchmark": "tsbs_devops",

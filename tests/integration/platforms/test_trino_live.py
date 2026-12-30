@@ -92,13 +92,12 @@ class TestLiveTrinoQueryExecution:
             trino_adapter.close_connection(connection)
 
 
-def test_tuning_records_work_on_the_memory_connector(trino_adapter):
+def test_tuning_records_work_on_the_memory_connector(trino_adapter, shared_schema):
+    trino_adapter.schema, _ = shared_schema
     connection = trino_adapter.create_connection()
     try:
-        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         assert_tuning_life_cycle(trino_adapter, connection)
     finally:
-        trino_adapter.execute_query(connection, "DROP TABLE IF EXISTS benchbox_tuning_metadata", "life_cycle")
         trino_adapter.close_connection(connection)
 
 
@@ -286,7 +285,7 @@ def shared_schema():
         create_one_row_table(connection, f"memory.{schema}.lineitem")
         yield schema, connection
     finally:
-        for table in ("lineitem", "payroll"):
+        for table in _tables(connection, schema):
             fetch_rows(connection, f"DROP TABLE IF EXISTS memory.{schema}.{table}")
         fetch_rows(connection, f"DROP SCHEMA IF EXISTS memory.{schema}")
         connection.close()

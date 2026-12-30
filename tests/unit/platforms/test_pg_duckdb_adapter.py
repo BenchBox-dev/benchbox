@@ -110,6 +110,11 @@ class TestPgDuckDBAdapter:
         assert adapter.force_execution is False
         assert adapter.get_platform_info()["configuration"]["execution_engine"]["resolution"] == "explicit"
 
+    def test_shared_tpch_source_does_not_reuse_staging_tables(self, pg_duckdb_stubs):
+        config = {"benchmark": "tpch", "run_benchmark_name": "tpchavoc", "scale_factor": 0.01}
+        assert PgDuckDBAdapter.from_config(config).database == "benchbox_tpchavoc_sf001"
+        assert PgDuckDBAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self, pg_duckdb_stubs):
         config = {
             "benchmark": "tpch",

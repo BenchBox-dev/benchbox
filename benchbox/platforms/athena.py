@@ -111,6 +111,7 @@ class AthenaAdapter(PlatformAdapter):
     connection_target_keys = ("database",)
     load_staging_suffix = "_staging"
     guards_unmarked_tables = True
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     platform_timing_source = "athena.get_query_execution"
     platform_timing_definition = "server_complete"
@@ -630,6 +631,7 @@ class AthenaAdapter(PlatformAdapter):
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
                         if table_name:
+                            self.require_ownership_to_drop(connection, table_name)
                             self.log_notice(f"Dropping existing Athena table before recreate: {table_name}")
                             cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                             cursor.execute(statement)
@@ -724,6 +726,13 @@ class AthenaAdapter(PlatformAdapter):
 
             is_parquet_mode = self.data_format == "parquet"
             self._check_load_folders(s3_client, data_files, is_parquet_mode)
+            if is_parquet_mode:
+                folders = {
+                    name: f"s3://{self.s3_bucket}/{self._build_s3_table_path(table, staging)}"
+                    for table in map(str.lower, data_files)
+                    for name, staging in ((table, False), (f"{table}_staging", True))
+                }
+                self._refuse_to_replace_managed_athena_tables(cursor, set(folders), folders)
 
             tables_to_convert = []
             effective_tuning = self.get_effective_tuning_configuration()
@@ -891,6 +900,24 @@ class AthenaAdapter(PlatformAdapter):
             benchmark=dataset_identity(benchmark)[0],
             manifests=UploadManifests(self._external_staging, self._external_upload_root()),
         )
+
+    def _refuse_to_replace_managed_athena_tables(
+        self, cursor: Any, names: set[str], native_folders: Mapping[str, str]
+    ) -> None:
+        relations = self._athena_relations(cursor, names)
+        self.refuse_real_tables((name for name, kind, _ in relations if kind == _ICEBERG_TABLE), "Loading")
+        self.refuse_views((name for name, kind, _ in relations if kind == VIEW), "Loading")
+        locations = {}
+        for name, kind, ddl in relations:
+            if kind == EXTERNAL_TABLE:
+                location = _LOCATION_CLAUSE.search(ddl)
+                locations[name] = location[1] if location else ""
+        foreign = {
+            name: location
+            for name, location in locations.items()
+            if not location or location.rstrip("/") != native_folders.get(name, "").rstrip("/")
+        }
+        self.refuse_foreign_external_tables(foreign.items(), self._external_upload_root(), "Loading")
 
     def _external_upload_root(self) -> str:
         return posixpath.join(f"s3://{self.s3_bucket}", self.s3_prefix.strip("/"), "datasets")

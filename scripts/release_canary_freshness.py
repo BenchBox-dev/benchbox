@@ -79,7 +79,7 @@ def release_line(repo_dir: Path, tag: str, tag_sha: str) -> str:
     return line if _reuse._is_ancestor(repo_dir, tag_sha, ref) else _reuse.TRUNK_BRANCH
 
 
-def tested_commit(repository: str, run: dict[str, Any]) -> tuple[str, str | None]:
+def tested_commit(repository: str, run: dict[str, Any], *, require_summary: bool = False) -> tuple[str, str | None]:
     listing = _reuse._artifact_listing(repository, int(run["id"]))
     summaries = [a for a in listing if a.get("name") == SUMMARY_ARTIFACT and not a.get("expired")]
     if len(summaries) == 1:
@@ -87,8 +87,16 @@ def tested_commit(repository: str, run: dict[str, Any]) -> tuple[str, str | None
         payload = json.loads(files[SUMMARY_MEMBER]) if SUMMARY_MEMBER in files else {}
         sha = payload.get("commit_sha") if isinstance(payload, dict) else None
         if isinstance(sha, str) and _SHA.fullmatch(sha):
+            if require_summary and (
+                payload.get("workflow") != WORKFLOW_FILE
+                or payload.get("checked_ref") != "develop"
+                or payload.get("run_id") != str(run["id"])
+            ):
+                return "", "canary summary does not identify this develop run"
             failed = [field for field in SUMMARY_RESULT_FIELDS if payload.get(field) != "success"]
             return sha, ", ".join(f"{field}={payload.get(field)!r}" for field in failed) or None
+    if require_summary:
+        return "", "missing, ambiguous or invalid canary summary"
     return str(run.get("head_sha")), None
 
 

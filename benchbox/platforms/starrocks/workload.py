@@ -64,6 +64,7 @@ class StarRocksWorkloadMixin:
                 for statement in statements:
                     statement = self._translate_schema_statement(statement, table_tunings)
                     cursor.execute(statement)
+                    self._record_primitive_ddl(benchmark, connection, statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
             finally:
                 cursor.close()

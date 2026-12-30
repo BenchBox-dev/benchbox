@@ -198,9 +198,9 @@ def _parity_path_pattern() -> re.Pattern[str]:
     )
 
 
-@pytest.mark.parametrize(
-    "path",
-    [
+def test_ci_step_runs_only_when_an_input_of_an_admitted_cell_changes() -> None:
+    pattern = _parity_path_pattern()
+    inputs = [
         ".github/actions/tpcdi-engine/action.yml",
         ".github/actions/tpcdi-engine/delta_jars.py",
         "benchbox/sql_compat/rules/query_adapter/polars_tpcdi_rewrites.py",
@@ -217,14 +217,10 @@ def _parity_path_pattern() -> re.Pattern[str]:
         "tests/unit/sql_compat/golden_corpus/frozen/area_tpcdi_etl.json",
         "scripts/tpcdi/compare_cross_engine.py",
         *(path for engine in ci_cells.CI_COMPOSE_ENGINES for path in ci_cells.compose_files(engine)),
-    ],
-)
-def test_ci_step_runs_when_an_input_of_an_admitted_cell_changes(path: str) -> None:
-    assert _parity_path_pattern().match(path)
+    ]
 
-
-def test_ci_step_skips_unrelated_paths() -> None:
-    assert not _parity_path_pattern().match("LICENSE")
+    assert [path for path in inputs if not pattern.match(path)] == []
+    assert not pattern.match("LICENSE")
 
 
 def test_cell_key_pairs_platform_with_execution_mode() -> None:

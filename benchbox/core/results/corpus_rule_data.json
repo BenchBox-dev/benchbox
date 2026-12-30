@@ -442,6 +442,12 @@
           "sql_sha256": "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
         }
       ],
+      "lakesail:dataframe": [
+        {
+          "modifications": [],
+          "sql_sha256": "ede19e36d212273b494706a655b0462ef1dc786c6298ca4d1dc7c133fcec63f8"
+        }
+      ],
       "pandas:dataframe": [
         {
           "modifications": [],
@@ -552,6 +558,7 @@
       "ducklake:sql": [],
       "gizmosql:sql": [],
       "hardcharger:sql": [],
+      "lakesail:dataframe": [],
       "pandas:dataframe": [],
       "polars:dataframe": [],
       "postgresql:sql": [
@@ -1238,6 +1245,7 @@
       "hardcharger:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ],
+      "lakesail:dataframe": [],
       "pandas:dataframe": [
         "d455d4df220b4e119b2dd93d42ab93a85c712b4e69148e9945f71f24cc478f5f",
         "a79ff587a37fe292cdad0f38dce2e2c9247db806135bf6951cf10a5147753860",
@@ -1381,6 +1389,14 @@
           "apply": "update_insert_transaction",
           "boolean": "schema_emit",
           "ingest": "read_csv",
+          "xml": "client_python"
+        }
+      ],
+      "lakesail:dataframe": [
+        {
+          "apply": "delta_commit",
+          "boolean": "boolean",
+          "ingest": "arrow_csv",
           "xml": "client_python"
         }
       ],

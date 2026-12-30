@@ -14,6 +14,7 @@ import pytest
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.platforms.base.cloud_spark.external_tables import SparkExternalTableMixin
 from benchbox.platforms.base.cloud_spark.staging import CloudSparkStaging
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
 from benchbox.platforms.base.dataset_upload import MARKER_FILENAME
 from tests.unit.platforms._object_store import ObjectStore
 
@@ -461,6 +462,10 @@ def _unlist_table(platform: Platform) -> None:
     for key in _markers(platform.store):
         manifest = json.loads(platform.store.objects[key])
         platform.store.objects[key] = json.dumps(manifest | {"tables": {"elsewhere": {"files": {}}}}).encode()
+    _unlist_table_marks(platform)
+
+
+def _unlist_table_marks(platform: Platform) -> None:
     if isinstance(platform, Glue):
         for definition in platform.definitions.values():
             definition["Parameters"].pop("benchbox_managed", None)
@@ -515,10 +520,16 @@ def test_a_table_over_this_benchmarks_data_at_another_scale_is_replaced(platform
     assert platform.tables != before
 
 
+def _corrupt_manifests(platform: Platform) -> None:
+    _unlist_table_marks(platform)
+    for key in _markers(platform.store):
+        platform.store.objects[key] = b"{not json"
+
+
 @pytest.mark.parametrize(
     "spoil",
-    [_delete_manifests, _other_benchmark, _foreign, _unlist_table],
-    ids=["no manifest", "other benchmark", "foreign", "table not in the manifest"],
+    [_delete_manifests, _corrupt_manifests, _other_benchmark, _foreign, _unlist_table],
+    ids=["no manifest", "unreadable manifest", "other benchmark", "foreign", "table not in the manifest"],
 )
 def test_a_table_benchbox_cannot_prove_it_made_is_refused_with_nothing_changed(platform, spoil) -> None:
     platform.load("first")
@@ -646,7 +657,8 @@ class Databricks(Platform):
             files=SimpleNamespace(upload=lambda path, content, overwrite: self.volume.__setitem__(path, content.read()))
         )
         with (
-            patch.dict("sys.modules", {"databricks.sdk": SimpleNamespace(WorkspaceClient=lambda **_: workspace)}),
+            patch.object(self.adapter, "_get_workspace_client", return_value=workspace),
+            patch.object(self.adapter, "_delete_uc_manifest"),
             patch.object(self.adapter, "_resolve_databricks_data_files", return_value=files),
             patch.object(self.adapter, "_resolve_stage_root", return_value="dbfs:/Volumes/main/bench/data"),
             patch.object(self.adapter, "_try_reuse_uc_volume_data", return_value=None),
@@ -1045,6 +1057,43 @@ def test_databricks_refreshes_a_kept_table(tmp_path) -> None:
     assert "REFRESH TABLE ORDERS" in platform.statements
 
 
+def _claimed_run(platform: Platform, marker: bool, scale: float) -> list[str]:
+    platform.adapter.__dict__.update(table_mode="external", dry_run=False, dry_run_mode=False, force_recreate=False)
+    existing = [*platform.tables, *([DATABASE_MARKER] if marker else [])]
+    benchmark = _benchmark(platform.files("second"), scale)
+    platform.writes = []
+    with patch.object(platform.adapter, "_get_existing_tables", return_value=existing):
+        platform.adapter.claim_database_for_schema(benchmark, SimpleNamespace())
+    platform.run(benchmark)
+    return platform.writes
+
+
+def test_a_valid_manifest_does_not_override_the_database_ownership_refusal(tmp_path) -> None:
+    platform = Synapse(ObjectStore(), tmp_path)
+    platform.load("first")
+    before = _state(platform)
+
+    with pytest.raises(RuntimeError, match="refusing to replace table.*orders.*no BenchBox marker"):
+        _claimed_run(platform, marker=False, scale=10.0)
+
+    assert platform.writes == []
+    assert _state(platform) == before
+    assert _claimed_run(platform, marker=True, scale=10.0)
+
+
+def test_a_database_marker_does_not_override_the_external_table_refusal(tmp_path) -> None:
+    platform = Synapse(ObjectStore(), tmp_path)
+    platform.load("first")
+    _foreign(platform)
+    before = _state(platform)
+
+    with pytest.raises(RuntimeError, match="(?i)will not replace the external table.*orders"):
+        _claimed_run(platform, marker=True, scale=1.0)
+
+    assert platform.writes == []
+    assert _state(platform) == before
+
+
 def test_bigquery_refuses_a_table_whose_second_source_is_not_a_benchbox_upload(tmp_path) -> None:
     platform = BigQuery(ObjectStore(), tmp_path)
     platform.load("first")
@@ -1066,7 +1115,7 @@ def _athena_spark_lookup(tmp_path) -> None:
 
     adapter = object.__new__(AthenaSparkAdapter)
     client = MagicMock()
-    client.get_calculation_execution.return_value = {"Result": {"ResultS3Uri": "s3://results/out"}}
+    client.get_calculation_execution.return_value = {"Result": {"StdOutS3Uri": "s3://results/out"}}
     s3 = MagicMock()
     s3.get_object.side_effect = RuntimeError("AccessDenied")
     with (

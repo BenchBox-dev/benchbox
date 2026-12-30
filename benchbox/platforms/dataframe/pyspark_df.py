@@ -42,6 +42,7 @@ else:
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
 from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
@@ -89,7 +90,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         verbose: bool = False,
         very_verbose: bool = False,
         tuning_config: DataFrameTuningConfiguration | None = None,
-        master: str = "local[*]",
+        master: str | None = None,
         app_name: str = "BenchBox-TPC-H",
         driver_memory: str = "4g",
         executor_memory: str | None = None,
@@ -110,7 +111,8 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             tuning_config=tuning_config,
         )
 
-        self._master = master
+        self._user_master = master
+        self._master = master or local_master()
         self._app_name = app_name
         self._driver_memory = driver_memory
         self._executor_memory = executor_memory
@@ -129,7 +131,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         config = self._tuning_config
 
         if config.parallelism.thread_count is not None:
-            self._master = f"local[{config.parallelism.thread_count}]"
+            self._master = self._user_master or local_master(config.parallelism.thread_count)
             self._shuffle_partitions = config.parallelism.thread_count
             self._log_verbose(f"Set master={self._master}, shuffle_partitions={self._shuffle_partitions}")
 
@@ -164,6 +166,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
                 verbose=self.verbose,
             )
             self._session_claimed = True
+            self.begin_task_attempt_count()
 
             if self.verbose and self._spark is not None:
                 master = self._spark.sparkContext.master
@@ -175,10 +178,25 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def spark(self) -> SparkSession:
         return self._get_or_create_session()
 
-    def close(self) -> None:
+    def begin_task_attempt_count(self) -> None:
+        if self._spark is not None and getattr(self, "_master", "").startswith("local"):
+            self._failed_task_baseline = failed_task_total(self._spark)
+
+    def failed_task_attempts(self) -> int | str | None:
+        if self._spark is None or not getattr(self, "_master", "").startswith("local"):
+            return None
+        return failed_task_attempts(self._spark, self._failed_task_baseline)
+
+    def _discard_staged(self) -> None:
         if self._staged is not None:
             self._staged.cleanup()
             self._staged = None
+
+    def _staging_root(self) -> Path | None:
+        return None
+
+    def close(self) -> None:
+        self._discard_staged()
         if self._session_claimed:
             SparkSessionManager.release()
             self._session_claimed = False
@@ -499,7 +517,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         import pyarrow.parquet as pq
 
         if self._staged is None:
-            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-pyspark-")
+            self._staged = tempfile.TemporaryDirectory(prefix="benchbox-arrow-", dir=self._staging_root())
         path = Path(self._staged.name) / f"{uuid4().hex}.parquet"
         pq.write_table(table, path)
         return self.spark.read.schema(schema).parquet(str(path))

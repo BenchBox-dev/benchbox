@@ -192,6 +192,93 @@ def test_duplicate_attempts_repair_only_damaged_files(part_set: Path) -> None:
     require_verified_part_set(part_set)
 
 
+@pytest.mark.parametrize("level", [None, 9])
+def test_zstd_parts_match_the_full_write_and_repair_only_damaged_files(tmp_path: Path, level: int | None) -> None:
+    from benchbox.utils.native_datagen import NativeLibraryRequest, write_native_tables
+
+    directory, full = tmp_path / "parts", tmp_path / "full"
+    codec = {"codec": "zstd", "level": level or 3}
+    write_native_tables(NativeLibraryRequest("tpch", 0.01, compression=codec), full, parts=2)
+    for spec in ("2/2", "1/2"):
+        generate_part_slice("tpch", 0.01, directory, parse_part_spec(spec), compression="zstd", compression_level=level)
+    manifest = json.loads(verify_part_set(directory).read_bytes())
+    data = {path for path in directory.iterdir() if path.suffix == ".zst"}
+    digests = {path.name: file_sha256(path) for path in data}
+    assert digests == {path.name: file_sha256(path) for path in full.iterdir()}
+    assert manifest["compression"] == {"enabled": True, "type": "zstd", "level": level}
+
+    before = {path: path.stat().st_mtime_ns for path in data}
+    damaged = directory / "orders.tbl.2.zst"
+    for damage in (False, True):
+        if damage:
+            damaged.write_bytes(b"x" * damaged.stat().st_size)
+        generate_part_slice(
+            "tpch", 0.01, directory, parse_part_spec("1-2/2"), compression="zstd", compression_level=level
+        )
+        kept = data - {damaged} if damage else data
+        assert {path: path.stat().st_mtime_ns for path in kept} == {path: before[path] for path in kept}
+    assert {path.name: file_sha256(path) for path in data} == digests
+    verify_part_set(directory)
+
+
+@pytest.mark.parametrize(
+    ("suite", "first", "second"),
+    [
+        ("amplab", {}, {"compression": "zstd"}),
+        ("amplab", {"compression": "zstd"}, {}),
+        ("amplab", {"compression": "zstd"}, {"compression": "zstd", "compression_level": 9}),
+        ("amplab", {"compression": "zstd"}, {"table_format": "delta", "compression": "zstd"}),
+        ("tpch_skew", {}, {"options": {"skew_preset": "heavy"}}),
+        ("vector_search", {"options": {"dimensions": 8}}, {}),
+        ("tsbs_devops", {"options": {"num_hosts": 3}}, {"options": {"num_hosts": 4}}),
+    ],
+)
+def test_workers_with_different_choices_are_refused_before_writes(
+    tmp_path: Path, suite: str, first: dict[str, Any], second: dict[str, Any]
+) -> None:
+    generate_part_slice(suite, 0.01, tmp_path, parse_part_spec("1/2"), **first)
+    before = {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*")}
+    with pytest.raises(PartSetError, match="Conflicting part-set identity"):
+        generate_part_slice(suite, 0.01, tmp_path, parse_part_spec("2/2"), **second)
+    assert {path: path.stat().st_mtime_ns for path in tmp_path.rglob("*")} == before
+
+
+def test_uncompressed_stamps_are_unchanged_and_altered_codecs_are_refused(part_set: Path) -> None:
+    for path in part_stamp_paths(part_set):
+        stamp = json.loads(path.read_bytes())
+        assert "compression" not in stamp
+        stamp["compression"] = {"enabled": True, "type": "gzip", "level": None}
+        path.write_text(json.dumps(stamp), encoding="utf-8")
+    with pytest.raises(PartSetError, match="uncompressed or with zstd, not gzip"):
+        verify_part_set(part_set)
+
+
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_wide_vector_parts_use_the_requested_width_and_row_group_cap(tmp_path: Path, table_format: str) -> None:
+    import pyarrow.parquet as pq
+
+    from benchbox.utils.native_datagen import vector_row_group_layout
+
+    pytest.importorskip("deltalake" if table_format == "delta" else "pyiceberg")
+    generate_part_slice(
+        "vector_search",
+        0.01,
+        tmp_path,
+        parse_part_spec("1-2/2"),
+        options={"dimensions": 4096},
+        table_format=table_format,
+    )
+    manifest = json.loads(verify_part_set(tmp_path).read_bytes())
+    assert manifest["native_options"] == {"dimensions": 4096}
+    files = sorted(tmp_path.glob("vectors/data-*/*.parquet"))
+    assert len(files) == 2
+    for path in files:
+        parquet = pq.ParquetFile(path)
+        rows = parquet.metadata.num_rows
+        assert rows and len(parquet.read(["embedding"])["embedding"][0].as_py()) == 4096
+        vector_row_group_layout(rows, parquet.metadata.num_row_groups, 4096)
+
+
 @pytest.mark.parametrize("field,value", [("part", 2), ("file", "../escape"), ("range", [0, 2]), ("table", "wrong")])
 def test_wrong_assignment_rejected_outside_frozen_cases(tmp_path: Path, field: str, value: Any) -> None:
     generate_part_slice("tpch", 0.01, tmp_path, parse_part_spec("1-3/3"))

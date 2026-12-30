@@ -64,6 +64,7 @@ def _name_hash(*parts: str) -> str:
 
 class AzureSynapseAdapter(PlatformAdapter):
     connection_target_keys = ("server", "port", "database")
+    stores_staging_ownership = False
     guards_unmarked_tables = True
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
@@ -455,7 +456,12 @@ class AzureSynapseAdapter(PlatformAdapter):
                 """
                 )
 
+            self.claim_database_for_schema(benchmark, connection)
+            existing = set() if self.dry_run_mode else {name.lower() for name in self._get_existing_tables(connection)}
+
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
             statements = translate_ddl(
                 schema_sql,
@@ -469,15 +475,20 @@ class AzureSynapseAdapter(PlatformAdapter):
                 if not table_name:
                     continue
 
-                self.log_notice(f"Dropping table if it exists: {self.schema}.{table_name}")
-                cursor.execute(
-                    f"""
-                    IF OBJECT_ID('{self.schema}.{table_name}', 'U') IS NOT NULL
-                        DROP TABLE [{self.schema}].[{table_name}]
-                """
-                )
+                if self.force_recreate or table_name.lower() in existing:
+                    self.require_ownership_to_drop(connection, table_name, existing)
+                    self.log_notice(f"Dropping table if it exists: {self.schema}.{table_name}")
+                    cursor.execute(
+                        f"""
+                        IF OBJECT_ID('{self.schema}.{table_name}', 'U') IS NOT NULL
+                            DROP TABLE [{self.schema}].[{table_name}]
+                    """
+                    )
 
                 cursor.execute(statement)
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
                 self.logger.info(f"Created table: {table_name}")
 
             self.logger.info("Schema created")
@@ -755,12 +766,12 @@ class AzureSynapseAdapter(PlatformAdapter):
             staging,
             benchmark,
             root_uri=root,
+            before_upload=before_upload,
             file_format="parquet",
             platform_name=self.platform_name,
             tables=files,
             manifest_dir=data_dir,
             force=self.force_upload,
-            before_upload=before_upload,
         )
         return {table: uri.removeprefix(container_uri) for table, uri in locations.items()}
 
@@ -774,7 +785,8 @@ class AzureSynapseAdapter(PlatformAdapter):
         return None
 
     def _external_data_source_name(self) -> str:
-        return f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(self._external_source_location(), self._external_credential_name() or '')}"
+        credential_name = self._external_credential_name() or ""
+        return f"BENCHBOX_EXTERNAL_SOURCE_{_name_hash(self._external_source_location(), credential_name)}"
 
     def _resolve_external_credential_name(self, cursor: Any) -> str | None:
         credential_name = self._external_credential_name()

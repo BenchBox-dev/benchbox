@@ -138,6 +138,7 @@ class ExternalTable(NamedTuple):
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "database")
+    stores_staging_ownership = False
     marks_server_database = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     supports_external_tables = True
@@ -147,6 +148,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     platform_timing_source = "redshift.sys_query_history"
     platform_timing_definition = "includes_fetch"
+    external_only_options = frozenset({"external_schema", "external_table_action"})
 
     def __init__(self, **config):
         super().__init__(**config)
@@ -182,7 +184,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         self.schema = config.get("schema") or "public"
         self.table_mode = config.get("table_mode") or self.table_mode
         self.external_schema = config.get("external_schema") or f"{self.schema}_external"
-        self.external_table_action = str(config.get("external_table_action") or "attach").strip().lower()
+        self.external_table_action = self._external_table_action(config)
         self._external_metadata_locations: dict[str, str] = {}
 
         self.connect_timeout = config.get("connect_timeout") if config.get("connect_timeout") is not None else 10
@@ -1195,9 +1197,13 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         try:
             self._create_database_container(connection)
+            self.claim_database_for_schema(benchmark, connection)
+            existing = set() if self.dry_run_mode else set(self._native_tables(cursor))
 
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
+            if not self.may_replace_schema_tables(connection):
+                schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
             statements = translate_ddl(
                 schema_sql,
                 self.get_target_dialect(),
@@ -1210,11 +1216,16 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     table_name = self._extract_table_name(statement)
                     if table_name:
                         table_name_lower = table_name.strip('"').lower()
-                        drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
-                        self.log_notice(f"Executing destructive schema reset: {drop_statement}")
-                        cursor.execute(drop_statement)
+                        if table_name_lower in existing:
+                            self.require_ownership_to_drop(connection, table_name_lower, existing)
+                            drop_statement = f"DROP TABLE IF EXISTS {table_name_lower}"
+                            self.log_notice(f"Executing destructive schema reset: {drop_statement}")
+                            cursor.execute(drop_statement)
 
                 cursor.execute(statement)
+                name = self.remember_created_table(statement)
+                if name is not None:
+                    self._record_primitive_table_created(benchmark, connection, name)
                 self.logger.info(f"Executed schema statement: {statement[:100]}...")
 
             self.logger.info("Schema created")
@@ -1503,7 +1514,15 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
     @property
     def attaches_external_tables(self) -> bool:
-        return self.table_mode == "external" and self.external_table_action == "attach"
+        return self.config_attaches_external_tables(vars(self))
+
+    @staticmethod
+    def _external_table_action(config: Mapping[str, Any]) -> str:
+        return str(config.get("external_table_action") or "attach").strip().lower()
+
+    @classmethod
+    def config_attaches_external_tables(cls, config: Mapping[str, Any]) -> bool:
+        return config.get("table_mode") == "external" and cls._external_table_action(config) == "attach"
 
     def validate_external_table_requirements(self) -> None:
         if self.external_table_action not in {"attach", "create"}:
@@ -2397,18 +2416,23 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         try:
             if self.table_mode == "external":
                 return list(self._external_tables(cursor))
-            cursor.execute(
-                """
-                SELECT table_name
-                FROM information_schema.tables
-                WHERE table_schema = %s
-                AND table_type = 'BASE TABLE'
-                """,
-                (self.schema,),
-            )
-            return [row[0].lower() for row in cursor.fetchall()]
+            return self._native_tables(cursor)
         finally:
             cursor.close()
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        return self._query_creation_target(connection, "SELECT CURRENT_DATABASE(), CURRENT_SCHEMA()")
+
+    def _native_tables(self, cursor: Any) -> list[str]:
+        cursor.execute(
+            """
+            SELECT table_name
+            FROM information_schema.tables
+            WHERE table_schema = current_schema()
+            AND table_type = 'BASE TABLE'
+            """,
+        )
+        return [row[0].lower() for row in cursor.fetchall()]
 
     def analyze_table(self, connection: Any, table_name: str) -> None:
         cursor = connection.cursor()

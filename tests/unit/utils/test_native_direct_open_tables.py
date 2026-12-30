@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -330,7 +331,7 @@ def test_a_vector_result_from_a_direct_table_has_a_valid_identity(tmp_path: Path
 
 
 def _generations(directory: Path) -> set[Path]:
-    return set(directory.glob("organized/*/*/*"))
+    return {path for path in directory.glob("organized/*/*/*") if not path.name.startswith(".benchbox-writer-")}
 
 
 def _current(directory: Path, table_format: str) -> set[Path]:
@@ -498,6 +499,11 @@ def test_shared_converted_table_validates_before_and_after_cleanup(
     paths = owned_table_paths(tmp_path, manifest)["customer"]
     retired = {name for name in paths if name.startswith("customer/")}
     remove_replaced_files(tmp_path, "customer", retired, [])
+    if os.name == "nt":
+        with pytest.raises(DatagenBackendError, match="while in use"):
+            _convert("ssb", tmp_path, target)
+        assert _read(tmp_path / "customer", previous).num_rows == 300
+        reader._generation_leases.close()
     _convert("ssb", tmp_path, target)
     current = _manifest(tmp_path)
     del current["tables"]["customer"]["formats"][previous]
@@ -510,9 +516,10 @@ def test_shared_converted_table_validates_before_and_after_cleanup(
         assert BenchmarkDataValidator._validate_manifest_entries([entry], "customer", tmp_path)[0]
         assert _read(folder, target).num_rows == 300
 
-    remove_superseded_tables(tmp_path)
-    assert retired and all((tmp_path / name).is_file() for name in retired)
-    assert _read(folder, previous).num_rows == 300
+    if os.name != "nt":
+        remove_superseded_tables(tmp_path)
+        assert retired and all((tmp_path / name).is_file() for name in retired)
+        assert _read(folder, previous).num_rows == 300
     check_target()
     del reader
 
@@ -1980,10 +1987,39 @@ def test_deferred_delta_with_external_commit_is_preserved(tmp_path: Path) -> Non
     publication.hold_generations(reader, tmp_path, manifest, "delta")
     folder = tmp_path / "customer"
     _generate(_config("ssb", "iceberg"), tmp_path)
-    write_deltalake(folder, _read(folder, "delta").slice(0, 1), mode="append")
+    extra = _read(folder, "delta").slice(0, 1)
+    if os.name == "nt":
+        with pytest.raises(deltalake.exceptions.DeltaError, match="being used by another process"):
+            write_deltalake(folder, extra, mode="append")
+        assert _read(folder, "delta").num_rows == 300
+        reader._generation_leases.close()
+    write_deltalake(folder, extra, mode="append")
     reader._generation_leases.close()
     publication.remove_superseded_tables(tmp_path)
     assert _read(folder, "delta").num_rows == 301
+
+
+@pytest.mark.parametrize(("code", "expected"), [(32, DatagenBackendError), (5, PermissionError)])
+def test_only_a_sharing_violation_is_reported_as_a_table_in_use(
+    tmp_path: Path, code: int, expected: type[Exception], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    class Refused(PermissionError):
+        winerror = code
+
+    def refuse(*_: object, **__: object) -> None:
+        raise Refused("refused")
+
+    source = tmp_path / "source"
+    source.write_text("new", encoding="utf-8")
+    folder = tmp_path / "table"
+    folder.mkdir()
+    parents = publication._publication_parents(folder, ["member"])
+    monkeypatch.setattr(publication, "_link_verified", refuse)
+    with pytest.raises(expected, match="while in use" if code == 32 else "refused"):
+        publication._publish_member(folder, "member", source, publication._stamp(source), None, parents)
+    assert list(folder.iterdir()) == []
 
 
 @pytest.mark.parametrize("nested", [False, True])
@@ -2162,3 +2198,61 @@ def test_repeating_iceberg_conversion_discards_previous_snapshot_files(tmp_path:
     assert len(current) == len(old)
     assert current.isdisjoint(old)
     assert _read(table, "iceberg").num_rows == 300
+
+
+@pytest.mark.skipif(os.name == "nt", reason="counts the POSIX folder descriptor")
+def test_failed_lock_attempt_keeps_no_descriptor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    opened: list[int] = []
+    real_open = os.open
+
+    def record(*args: Any, **kwargs: Any) -> int:
+        opened.append(real_open(*args, **kwargs))
+        return opened[-1]
+
+    with ExitStack() as holder, ExitStack() as contender:
+        assert publication._lock_generation(holder, tmp_path, exclusive=True)
+        monkeypatch.setattr(os, "open", record)
+        assert not publication._lock_generation(contender, tmp_path, exclusive=False)
+        monkeypatch.undo()
+        with pytest.raises(OSError):
+            os.fstat(opened[-1])
+
+
+def test_unreadable_recovery_journal_warns_and_deletes_nothing(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    retired = tmp_path / ".benchbox-retiring-broken"
+    retired.mkdir()
+    journal = retired / "replacement.json"
+    journal.write_text("{")
+    (retired / "member").write_bytes(b"old")
+
+    with publication.staged_output(tmp_path):
+        pass
+
+    assert str(retired / "member") in caplog.text
+    assert journal.read_text(encoding="utf-8") == "{"
+    assert (retired / "member").read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("edited", [False, True])
+def test_recovered_receipt_keeps_its_deferred_conversion(tmp_path: Path, edited: bool) -> None:
+    from benchbox.utils import organized_publication as publication
+
+    table = tmp_path / "customer"
+    table.mkdir()
+    (table / "part.parquet").write_bytes(b"rows")
+    receipt = table / ".benchbox-delta.json"
+    receipt.write_text(json.dumps({"files": {"part.parquet": "0" * 64}}))
+    stamp = list(publication._stamp(receipt))
+    stamp[4] -= 1
+    if edited:
+        stamp[5] = "0" * 64
+    state = {"customer/.benchbox-delta.json": {"delta": stamp}}
+    (tmp_path / SUPERSEDED_TABLES_FILENAME).write_text(json.dumps(state))
+
+    assert publication.deferred_converted_table(table) is not edited

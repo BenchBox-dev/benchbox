@@ -119,6 +119,8 @@ def prepared_paths(path: Path) -> list[str]:
         if (match := name.fullmatch(member.name)) and member.is_file()
     ]
     matches.sort()
+    if len({tuple(Path(member).suffixes) for _, member in matches}) > 1:
+        raise IngestSpecError(f"Source parts of {stem} mix file formats in {path.parent}")
     if historical and matches:
         if plain or (len(matches) > 1 and matches[0][0] == -1):
             raise IngestSpecError(f"Ambiguous plain and split historical sources for {path}")

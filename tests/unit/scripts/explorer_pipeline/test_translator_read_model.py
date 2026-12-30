@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -55,7 +56,8 @@ def _corpus(tmp_path: Path) -> Path:
     }
     for name, payload in cases.items():
         (bundles / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
-    sidecar = {"bundle_file": "attested.json", "bundle_hash": "h", SQL_TRANSLATOR_VERSION_KEY: attestation}
+    digest = hashlib.sha256((bundles / "attested.json").read_bytes()).hexdigest()
+    sidecar = {"bundle_file": "attested.json", "bundle_hash": digest, SQL_TRANSLATOR_VERSION_KEY: attestation}
     (bundles / "attested.manifest.json").write_text(json.dumps(sidecar), encoding="utf-8")
     return tmp_path / "data"
 

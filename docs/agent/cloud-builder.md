@@ -237,6 +237,18 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
+When `omp` is installed, the handoff checks `claude auth status --json` and
+`omp usage --provider anthropic --json --no-extensions` before pushing and
+every five minutes while a report is pending. Only a fresh report (at most
+15 minutes old) for the same Claude login and organization can stop the
+handoff. An exhausted shared five-hour or weekly limit prints its expected
+reset in UTC. Missing, unmatched or stale usage data is not a refusal.
+
+If usage runs out while waiting, the command checks for a final report again
+and otherwise returns the stalled status. This is a local account signal,
+not proof the remote session stopped. Keep the pending report and resume
+`ACTION=wait` after the reset. The command never spends a reset credit.
+
 If a report already exists for this commit, a new handoff refuses to start.
 Run the printed `ACTION=wait` command to follow the existing session or
 read its final result. Retry only after the old report is gone. If the session
