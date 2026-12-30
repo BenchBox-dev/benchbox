@@ -50692,18 +50692,13 @@
       "title": "Deliver one optional file count on the native source writer"
     },
     "native-part-zstd-20261228": {
-      "claim": {
-        "expires_at": "2026-12-31T00:21:26Z",
-        "generation": "1500a0d35aaf4d93a1c6a82973b9298d",
-        "renewals": 0,
-        "worker": "native-part-choices-20261229"
-      },
+      "claim": null,
       "needs": [
         "datagen-part-set-extensions-decision-20261220",
         "native-part-choices-20261229"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Allow explicitly requested Zstandard delimited worker output"
     },
     "native-query-draws-integration": {
