@@ -120,7 +120,7 @@ def test_update_cleanup_restores_every_column_on_every_run(source, client, tmp_p
         assert _saved_rows(connection) == []
 
 
-@pytest.mark.parametrize("recover", ["next_operation", "setup", "reset"])
+@pytest.mark.parametrize("recover", ["next_operation", "next_run", "setup", "reset"])
 @pytest.mark.parametrize(
     ("after", "damage"),
     [
@@ -147,11 +147,29 @@ def test_staging_is_rebuilt_before_it_is_used_after_a_failed_restore(source, tmp
         assert sorted(_all_rows(connection)) == sorted(original)
     elif recover == "reset":
         benchmark.reset(connection)
+    elif recover == "next_run":
+        benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+        benchmark._adopt_dialect(connection, "duckdb")
+        assert not benchmark.is_setup(connection)
     result = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
 
     assert (result.status, result.cleanup_success) == ("SUCCESS", True), result.error
     assert benchmark.is_setup(connection)
     assert _saved_rows(connection) == []
+    assert sorted(_all_rows(connection)) == sorted(original)
+
+
+def test_a_missing_saved_rows_table_is_created_before_the_next_update(source, tmp_path):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    original = _all_rows(connection)
+    connection.execute("DROP TABLE update_ops_orders_pre_write")
+    assert not benchmark.is_setup(connection)
+
+    result = benchmark.execute_operation("update_single_row_pk", connection, platform_key="duckdb")
+
+    assert (result.status, result.cleanup_success) == ("SUCCESS", True), result.error
     assert sorted(_all_rows(connection)) == sorted(original)
 
 

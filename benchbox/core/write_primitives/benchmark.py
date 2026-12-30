@@ -36,7 +36,7 @@ from benchbox.core.tpch.schema import TABLES_BY_NAME as TPCH_TABLES_BY_NAME, Dat
 from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
 from benchbox.core.write_primitives.generator import WritePrimitivesDataGenerator
 from benchbox.core.write_primitives.operations import WriteOperationsManager
-from benchbox.core.write_primitives.row_restore import SAVED_ROWS_TABLE, SavedRows
+from benchbox.core.write_primitives.row_restore import RESTORE_TABLE, SAVED_ROWS_TABLE, SavedRows
 from benchbox.core.write_primitives.schema import (
     STAGING_TABLES,
     TABLES,
@@ -761,10 +761,17 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _staging_manifest_matches(self, connection: DatabaseConnection, source_tables: list[str]) -> bool:
         if self._restore_failed or not super()._staging_manifest_matches(connection, source_tables):
             return False
-        return not (
-            self._table_exists(connection, SAVED_ROWS_TABLE)
-            and self._staging_table_has_rows(connection, SAVED_ROWS_TABLE)
+        return self._table_exists(connection, SAVED_ROWS_TABLE) and not self._staging_table_has_rows(
+            connection, SAVED_ROWS_TABLE
         )
+
+    def _require_staging_rebuild(self, connection: DatabaseConnection) -> None:
+        self._restore_failed = True
+        self._rollback_connection_after_error(connection)
+        try:
+            self.record_created_staging_table(connection, RESTORE_TABLE)
+        except Exception as e:
+            self.log_verbose(f"Warning: Could not record that the staging tables need a rebuild: {e}")
 
     def _prepare_operation(
         self, operation_id: str, connection: DatabaseConnection, **kwargs: Any
@@ -1143,7 +1150,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                     self._execute_cleanup_sql(connection, cleanup_sql, platform_key or platform_fallback_key)
                 self.log_verbose(f"Cleanup finished for {operation_id}")
             except Exception as e:
-                self._restore_failed = self._restore_failed or saved_rows is not None
+                if saved_rows is not None:
+                    self._require_staging_rebuild(connection)
                 cleanup_error = str(e)
                 self.log_verbose(f"Cleanup SQL failed for {operation_id}: {cleanup_error}")
                 cleanup_success = False
