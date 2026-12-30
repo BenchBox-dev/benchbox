@@ -8,9 +8,9 @@
     "A filtered query on sorted Parquet skips the same row groups as on the source file (test).",
     "Native data is not converted from text to Parquet a second time (test).",
     "Pull request merged with required CI, hosted review and a changelog fragment.",
-    "Read Primitives: actual SQL and DataFrame callers preserve DECIMAL(38,23) unit prices. Terminating values are exact, recurring values truncate toward zero, overflow and unsupported paths fail explicitly, no intermediate float."
+    "Read Primitives: DataFrame callers preserve DECIMAL(38,23) unit prices, truncate recurring values toward zero, and refuse overflow and unsupported paths, with no intermediate float. The SQL text keeps its original division (#5604)."
   ],
-  "context": "Dec 27–28 strict Decimal comparisons with DuckDB: local PySpark 4.2.0 passed TPC-H 22, TPC-DS 103, Data Vault 22, TPC-H Skew 22, AMPLab 8 and CoffeeShop 11. H2ODB has one interpolated percentile difference. Local pysail 0.8.0/Spark Connect 4.2.0 passed TPC-H 22, SSB 13, TPC-DS 103. Independent Polars TPC-H load_table: 625 of 625 decimal cells equal. These historical results do not replace proof on the final head. The combined PR covers SQL external text, Data Vault and Primitives as well as DataFrames.\n\nSQL unit prices: e59ecd0264, 281 tests passed; no live PostgreSQL claim.\n\n#5506 8d5033dd66: conflicts, CI red; d3d9910a39 unpushed.",
+  "context": "2026-12-30: #5506 merged (cb22688e60). On develop 6a9de2a6b5, 332 focused exact-money tests and 365 DataFusion, equivalence and guard tests pass. Before closing, map each criterion to its test on the final tree. Criterion 3 waits for #5603 (Q24 on LakeSail; comparison passed in run 52682319350, job tpcdi-engine (lakesail-df)). Criterion 8 waits for #5604 (owner decision 15 on exact-money-everywhere-20261227).\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -643,6 +643,14 @@
       "op": "release",
       "op_id": "e514500929474ffdaa0c1225948d7087",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:04:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "63452e61be68432aad44161b69aedfe1",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
