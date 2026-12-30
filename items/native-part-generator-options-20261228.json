@@ -7,6 +7,7 @@
     "All native TPC-H Skew presets use the ordinary distribution and identity; custom vector dimensions propagate per-file wide-row caps and correct row-group metadata; TSBS native settings and seed agree with ordinary output. Use focused parameterized examples at small scale, not a format cross product.",
     "An unknown option or a changed option between workers is refused before writes. Reuse cannot cross a distribution, width or TSBS configuration. Defaults and existing seeded outputs remain intact."
   ],
+  "closing_note": "PR #5579, merged to develop as db5baed9a2 on 2026-12-30 UTC. All six TPC-H Skew presets match the ordinary manifest. Vector widths follow the per-file row-group cap, also checked by hand on one part above 128 MiB (21,399 and 2,982 rows at 1,536 dimensions). TSBS settings and seed match ordinary output. Unknown or differing options are refused before writing. Default stamps match the previous code byte for byte in five suites.",
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -81,6 +82,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "ea5df9c2913c40ff9208d523ad42627d",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:48Z",
+      "client": "omp-coding-agent",
+      "generation": "e24d85b488494a2ca72658fdbd3d1b0c",
+      "op": "finish",
+      "op_id": "d1f635879f7c47bcb785e9908b1f5caa",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
