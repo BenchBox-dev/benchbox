@@ -54030,15 +54030,10 @@
       "title": "Plan reviews must reconcile recorded decisions, not only code claims"
     },
     "plan-scan-projections-not-compared-20261229": {
-      "claim": {
-        "expires_at": "2026-12-31T02:59:43Z",
-        "generation": "cedf9916cbba43a5ac2f43ac4a874962",
-        "renewals": 0,
-        "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Compare the columns and calculations printed on DataFusion, Spark, LakeSail and Databend scans"
     },
     "plan-shared-parser-engine-identity-20261228": {
