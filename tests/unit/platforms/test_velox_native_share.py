@@ -1,3 +1,5 @@
+import json
+from dataclasses import replace
 from itertools import count
 from types import SimpleNamespace
 
@@ -6,8 +8,11 @@ import pytest
 from benchbox.core.results import corpus_rule
 from benchbox.core.results.execution_variant import read_requested_variant
 from benchbox.core.results.integrity_validator import ResultIntegrityValidator
+from benchbox.core.results.loader import load_result_file
+from benchbox.core.results.schema import build_result_payload
 from benchbox.platforms import velox_native_share as share
 from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
+from tests.fixtures.tpcdi_result import as_engine, complete_payload, open_tpcdi_status
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -327,6 +332,33 @@ def test_every_consumer_refuses_a_velox_tpcdi_result_without_a_measured_share(en
         corpus_rule.facts_from_result(data).tpcdi_problems or (),
     ):
         assert any("share of operators" in problem for problem in problems) is refused
+
+
+@pytest.mark.parametrize(("native_share", "validation"), [(_MEASURED, "passed"), (None, "NOT_VALIDATED")])
+def test_a_complete_velox_result_is_valid_only_with_a_measured_share_when_built_and_reloaded(
+    tmp_path, monkeypatch, native_share, validation
+):
+    open_tpcdi_status(monkeypatch)
+    payload = as_engine(complete_payload(), "Velox", "sql")
+    measured = {"observed": "mixed", "observed_source": "runtime_state", "observed_native_share": native_share}
+    unmeasured = {"observed": "not_captured", "observed_source": "not_captured"}
+    payload["platform"]["execution_engine"] = {
+        "requested": "auto",
+        "applied": None,
+        "applied_class": None,
+        "resolution": "platform_default",
+        **(measured if native_share else unmeasured),
+    }
+    path = tmp_path / "result.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    reloaded, _ = load_result_file(path)
+    rebuilt = replace(reloaded)
+    written = build_result_payload(rebuilt)
+
+    assert [reloaded.validation_status, rebuilt.validation_status] == [validation, validation]
+    assert (written["summary"]["validation"] == "passed") is (native_share is not None)
+    assert (corpus_rule.tpcdi_evidence_problems(written) == ()) is (native_share is not None)
 
 
 def test_engines_without_a_native_scan_minimum_need_no_share():
