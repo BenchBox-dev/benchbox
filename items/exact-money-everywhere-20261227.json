@@ -108,6 +108,15 @@
       "session": "a46397d59fb74119bc66378509f829a5",
       "source": "Owner dialog, 2026-12-28 13:55 UTC, questions 5 and 6",
       "text": "#5506, file safety, table safety, result labels and the generator adoption may merge, and generator 0.5.0 may be published, once tests, a review by a non-author and required checks pass. Not BenchBox 0.6.1 itself. All sessions resume; 1324 does the audit proof, 1420 finishes #5501 after #5506."
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "id": 12,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T03:36:24Z",
+      "session": "dc6fa7f49424407ba0c47be8182bb33b",
+      "source": "Joe, choice form, SPLIT session, 2026-12-30",
+      "text": "Named exceptions, in the release note: TPC-DS and OBT Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81, Q92 and TPC-Havoc 11_v1 (multiple of an average); Q47, Q53, Q57, Q63, Q89 (average subtracted from a total). \"TPC DS and H queries cannot be modified away from the spec\"."
     }
   ],
   "description": "All benchmarks/platforms: exact money storage, sums, differences and products. Divide exact totals once for final averages and ratios. Restrict exceptions to decisions 4–10. Audit loaders, queries, rewrites, TPC-DI and capture. Derive coverage from the registry; no parallel list in code. Type names alone prove nothing. Refuse unsupported combinations or mark not run. Link each new defect as a prerequisite.\nFollow repo gates. Reproduce on develop, add medium tests. No relaxed assertions, skips, costs, limits or lock bypass. Keep bundles and #5384 intact. Include SF3 proof with ETL identity changes. Delete temporary data.",
@@ -303,6 +312,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "bc1b36da94724b0ca48861254d87f649",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T03:36:24Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c30eea91261c4ee6b8c8a6c92338e37f",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
