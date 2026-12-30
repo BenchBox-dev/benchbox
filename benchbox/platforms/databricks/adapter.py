@@ -17,6 +17,7 @@ from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.manifest.file_headers import table_file_headers
 from benchbox.core.results.platform_timing import StatementTiming
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.cloud_spark.external_tables import parquet_source_columns
 from benchbox.platforms.base.external_objects import (
     EXTERNAL_TABLE,
@@ -1118,6 +1119,9 @@ class DatabricksAdapter(PlatformAdapter):
                 "collection_status": "partial" if has_storage else "unavailable",
             }
         )
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return [(row[0], row[1]) for row in read_rows(self, connection, f"DESCRIBE TABLE {table}")]
 
     def get_target_dialect(self) -> str:
         return "databricks"

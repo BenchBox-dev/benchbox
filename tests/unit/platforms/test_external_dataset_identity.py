@@ -521,6 +521,7 @@ def test_clickhouse_cloud_only_replaces_plain_views(engine, refused):
     query = "SELECT * FROM s3('s3://b/o.parquet', '', '', 'Parquet')"
     connection.execute.side_effect = lambda sql: [("orders", query if "as_select" in sql else engine)]
     adapter = _bare_adapter(ClickHouseCloudAdapter)
+    adapter.table_mode = "external"
 
     if refused:
         with pytest.raises(RuntimeError, match="orders"):
