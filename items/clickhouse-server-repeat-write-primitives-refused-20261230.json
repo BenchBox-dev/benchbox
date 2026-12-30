@@ -6,7 +6,7 @@
     "Pull request merged with required CI and hosted review.",
     "On PostgreSQL and Doris, a second Write Primitives run reuses the loaded database: the log shows no drop and no reload; run linked here."
   ],
-  "context": "2026-12-30: branch fix/failed-inspection-is-not-reuse adds staging_tables_that_may_be_empty in benchbox/platforms/base/phase_tracking.py and uses it for TimescaleDB. Reuse that helper in the shared check once the branch has merged.\n\n2026-12-30: hosted run 52760637481 on 2c1466e55a, Write Primitives at scale 0.01 (load, power) twice against one ClickHouse Server database. The second run with --force datagen exited 0 with no failed queries reported; orders kept 15000 rows under a new table UUID, so the tables were rebuilt. v0.6.0 refuses a plain second run in the same way, so the fault predates 0.6.1. The fix to the reuse check is still needed.\n\nRelease-note evidence: v0.6.0 run 52752605213 refuses a plain second run, data untouched. develop 2c1466e55a run 52760637481: second run with --force datagen exits 0 and rebuilds the tables (new table ID, 15,000 orders). One scale (0.01); the empty-database route is untested.",
+  "context": "2026-12-30: branch fix/failed-inspection-is-not-reuse adds staging_tables_that_may_be_empty in benchbox/platforms/base/phase_tracking.py but the shared reuse check does not use it yet: with that branch, TimescaleDB and the seven other engines still drop the database on the second run (run 52859445955). Use that helper in the shared check once the branch has merged.\n\n2026-12-30: hosted run 52760637481 on 2c1466e55a, Write Primitives at scale 0.01 (load, power) twice against one ClickHouse Server database. The second run with --force datagen exited 0 with no failed queries reported; orders kept 15000 rows under a new table UUID, so the tables were rebuilt. v0.6.0 refuses a plain second run in the same way, so the fault predates 0.6.1. The fix to the reuse check is still needed.\n\nRelease-note evidence: v0.6.0 run 52752605213 refuses a plain second run, data untouched. develop 2c1466e55a run 52760637481: second run with --force datagen exits 0 and rebuilds the tables (new table ID, 15,000 orders). One scale (0.01); the empty-database route is untested.",
   "description": "On ClickHouse Server, Write Primitives passes on a new database. The same command a second time stops with: Refusing to recreate ClickHouse database ... it already holds tables that this notuning run cannot reuse. The reuse check (benchbox/platforms/base/validation.py) reports tables that the benchmark leaves empty by design as errors, so the database counts as unusable, and benchbox/platforms/clickhouse/setup.py declines to rebuild it without --force. No data is lost. The same check fails on eight more engines, but there the second run drops the database and loads it again, then exits 0: Doris, pg_duckdb, StarRocks, Citus, ParadeDB, PostgreSQL, TimescaleDB and SingleStore. QuestDB also loads again but logs no empty-table error; its cause was not checked. TPC-H and Transaction Primitives do not drop the database. Evidence: hosted run 52690617373 on develop f81f37b915. Fix after the 0.6.1 release commit.",
   "sessions": [
     {
@@ -39,6 +39,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "975ff000389026e0b35cbc2134a18684",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T23:26:41Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1acbd3dbeb302178fb7aa4c8717f3d43",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
