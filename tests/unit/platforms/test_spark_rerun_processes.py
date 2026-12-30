@@ -3,6 +3,8 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -41,9 +43,68 @@ adapter.close_connection(session)
 
 
 def _load_in_a_new_process(root: Path, tuning: str) -> subprocess.CompletedProcess[str]:
+    pytest.importorskip("pyspark")
     return subprocess.run(
         [sys.executable, "-c", _LOAD, str(root), tuning], capture_output=True, text=True, timeout=240, check=False
     )
+
+
+def _leftover_warehouse(root: Path, *, marked: bool) -> Path:
+    database = root / "bench.db"
+    for name in ("orders", *([DATABASE_MARKER] if marked else [])):
+        (database / name).mkdir(parents=True)
+        (database / name / "part-0.parquet").write_text(name, encoding="utf-8")
+    return database
+
+
+def _session(root: Path, known: set[str]) -> Any:
+    return SimpleNamespace(
+        conf=SimpleNamespace(get=lambda *_: str(root)),
+        catalog=SimpleNamespace(currentDatabase=lambda: "bench", tableExists=lambda name: name.strip("`") in known),
+    )
+
+
+def _adapter(monkeypatch: pytest.MonkeyPatch, *, force: bool = False) -> SparkAdapter:
+    monkeypatch.setattr("benchbox.platforms.spark.check_platform_dependencies", lambda *_, **__: (True, []))
+    return SparkAdapter(database="bench", force_recreate=force)
+
+
+_CREATE = ["CREATE TABLE orders (id INT) USING PARQUET", "CREATE TABLE lineitem (id INT) USING PARQUET"]
+
+
+@pytest.mark.parametrize(("marked", "force"), [(True, False), (False, True)], ids=["marked", "forced"])
+def test_leftover_folders_are_cleared_before_any_table_is_created(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, marked: bool, force: bool
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=marked)
+
+    _adapter(monkeypatch, force=force)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATE)
+
+    assert not (database / "orders").exists()
+
+
+def test_a_table_spark_knows_keeps_its_folder_even_beside_a_marker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    database = _leftover_warehouse(tmp_path, marked=True)
+
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, {"orders"}), _CREATE)
+
+    assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_a_leftover_folder_that_cannot_be_removed_stops_the_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _leftover_warehouse(tmp_path, marked=True)
+
+    def fail(path: Path) -> None:
+        raise PermissionError(path)
+
+    monkeypatch.setattr("benchbox.platforms.spark.shutil.rmtree", fail)
+
+    with pytest.raises(RuntimeError, match=r"Could not remove the files an earlier run left in .*orders"):
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATE)
 
 
 @pytest.mark.parametrize("tuning", ["notuning", "tuned"])

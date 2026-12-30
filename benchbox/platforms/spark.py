@@ -26,8 +26,10 @@ from ._spark_helpers import (
     analyze_spark_table,
     create_session_with_default_codecs,
     default_spark_driver_memory,
+    extract_spark_table_name,
     get_spark_query_plan,
     list_spark_tables,
+    normalize_spark_table_name_in_sql,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -550,6 +552,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
             if not self.may_replace_schema_tables(spark):
                 statements = self.schema_statements(statements)
+            self._clear_own_orphaned_tables(spark, statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
@@ -610,20 +613,29 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                 self.log_verbose(f"Could not remove orphaned location for {table_name}: {e}")
 
     def _is_orphaned_location(self, spark: Any, table_name: str) -> bool:
-        listed = {name.lower() for name in self._get_existing_tables(spark)}
-        leaf_name = table_name.split(".")[-1].strip("`").lower()
-        return leaf_name not in listed and self._warehouse_table_dir(spark, table_name) is not None
-
-    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
-        if self._is_orphaned_location(connection, table_name) and self._warehouse_table_dir(
-            connection, DATABASE_MARKER
-        ):
-            return
-        super().require_ownership_to_drop(connection, table_name, existing)
+        table_dir = self._warehouse_table_dir(spark, table_name)
+        if table_dir is None or (table_dir.is_dir() and not any(table_dir.iterdir())):
+            return False
+        return spark.catalog.tableExists(table_name) is False
 
     def _clear_orphaned_bookkeeping(self, spark: Any, table_name: str) -> None:
         if self._is_orphaned_location(spark, table_name):
             self._remove_orphaned_table_location(spark, table_name)
+
+    def _clear_own_orphaned_tables(self, spark: Any, statements: list[str]) -> None:
+        names = {extract_spark_table_name(normalize_spark_table_name_in_sql(statement)) for statement in statements}
+        orphaned = {name.strip("`") for name in names if name and self._is_orphaned_location(spark, name)}
+        if not orphaned or self.is_dry_run:
+            return
+        if not self.force_recreate and self._warehouse_table_dir(spark, DATABASE_MARKER) is None:
+            self._refuse_to_replace(orphaned)
+        for name in sorted(orphaned):
+            self._remove_orphaned_table_location(spark, name)
+            if table_dir := self._warehouse_table_dir(spark, name):
+                raise RuntimeError(
+                    f"Could not remove the files an earlier run left in {table_dir}. "
+                    "Remove that folder yourself or use another output folder; loading now could keep its old rows."
+                )
 
     def _drop_leftover_records(self, connection: Any) -> None:
         if not self.is_dry_run and not getattr(self, "skip_database_management", False):
