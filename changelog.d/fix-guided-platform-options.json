@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Guided runs now pass your platform-option answers and --platform-option values to the database that runs, and the run summary shows the values used. Command-line values win over saved credentials. Option questions now offer the saved setting rather than the built-in default, so keeping it changes nothing and picking any other value, including the default, takes effect. Saved secrets are not shown. A guided run stops with an error if you give --platform-option for one platform and then select another."
+      "text": "Guided runs now pass your platform-option answers and --platform-option values to the database that runs, and the run summary shows the values used. Command-line values win over saved credentials. Option questions now offer the saved setting rather than the built-in default, so keeping it changes nothing and picking any other value, including the default, takes effect. Saved secrets are not shown. Quick restart now says that option answers are not replayed. The CedarDB schema option is now used. A guided run stops with an error if you give --platform-option for one platform and then select another."
     }
   ]
 }
