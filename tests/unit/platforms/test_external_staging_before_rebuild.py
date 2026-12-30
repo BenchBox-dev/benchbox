@@ -53,10 +53,10 @@ class _Snowflake:
 class _Benchmark:
     scale_factor = 0.01
 
-    def __init__(self, directory: Path, lineitem_rows: int = 1) -> None:
+    def __init__(self, directory: Path, orders_rows: int = 1, lineitem_rows: int = 1) -> None:
         self.output_dir = directory
         self.tables = {}
-        for name, rows in (("orders", 1), ("lineitem", lineitem_rows)):
+        for name, rows in (("orders", orders_rows), ("lineitem", lineitem_rows)):
             path = directory / f"{name}.parquet"
             pq.write_table(pa.table({"key": pa.array(range(rows), pa.int64())}), path)
             self.tables[name] = path
@@ -109,17 +109,50 @@ def test_forced_external_rebuild_keeps_the_tables_when_staging_is_unusable(
 
 
 @pytest.mark.parametrize(
-    ("staged", "lineitem_rows"),
-    [(["orders/part.parquet", "lineitem/part.parquet"], 1), (["orders/part.parquet"], 0)],
-    ids=["complete", "empty-table-has-no-files"],
+    ("staged", "folder"),
+    [([], f"{ROOT}/db/lineitem/"), (PermissionError("access denied"), f"{ROOT}/db/")],
+    ids=["nothing-staged", "unreadable"],
+)
+def test_an_empty_table_needs_no_files_but_the_next_table_with_rows_does(
+    tmp_path: Path, connect: Any, staged: list[str] | Exception, folder: str
+) -> None:
+    server = _Snowflake(staged)
+    connect.return_value = server
+
+    with pytest.raises(Exception) as failure:
+        _adapter().run_enhanced_benchmark(_Benchmark(tmp_path, orders_rows=0))
+
+    assert folder in str(failure.value)
+    assert "table lineitem" in str(failure.value)
+    assert server.drops() == []
+
+
+def test_an_unreadable_folder_refuses_even_when_every_table_is_empty(tmp_path: Path, connect: Any) -> None:
+    server = _Snowflake(PermissionError("access denied"))
+    connect.return_value = server
+
+    with pytest.raises(Exception, match="cannot read the staging folder"):
+        _adapter().run_enhanced_benchmark(_Benchmark(tmp_path, 0, 0))
+
+    assert server.drops() == []
+
+
+@pytest.mark.parametrize(
+    ("staged", "orders_rows", "lineitem_rows"),
+    [
+        (["orders/part.parquet", "lineitem/part.parquet"], 1, 1),
+        (["orders/part.parquet"], 1, 0),
+        ([], 0, 0),
+    ],
+    ids=["complete", "empty-table-has-no-files", "every-table-empty-and-nothing-staged"],
 )
 def test_forced_external_rebuild_with_usable_staging_lists_once_then_drops(
-    tmp_path: Path, connect: Any, staged: list[str], lineitem_rows: int
+    tmp_path: Path, connect: Any, staged: list[str], orders_rows: int, lineitem_rows: int
 ) -> None:
     server = _Snowflake(staged)
     connect.return_value = server
     adapter = _adapter()
-    adapter.benchmark = adapter.benchmark_instance = _Benchmark(tmp_path, lineitem_rows)
+    adapter.benchmark = adapter.benchmark_instance = _Benchmark(tmp_path, orders_rows, lineitem_rows)
 
     adapter.create_connection()
 

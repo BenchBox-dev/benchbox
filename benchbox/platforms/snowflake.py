@@ -1251,13 +1251,16 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor.execute(f"LIST @{stage_name}/{database}/")
             staged = [row[0] for row in cursor.fetchall() if not row[0].endswith("/")]
         except Exception as e:
+            first_needed = next(
+                (name for name, paths in tables.items() if not self._is_empty_locally(paths)), next(iter(tables))
+            )
             raise RuntimeError(
                 f"Snowflake cannot read the staging folder {self.staging_root.rstrip('/')}/{database}/, so table "
-                f"{next(iter(tables))} is missing. No table was dropped: {e}"
+                f"{first_needed} is missing. No table was dropped: {e}"
             ) from e
         for name, paths in tables.items():
             folder = f"/{database}/{name.lower()}/"
-            if any(folder in file for file in staged) or (staged and self._is_empty_locally(paths)):
+            if any(folder in file for file in staged) or self._is_empty_locally(paths):
                 continue
             raise RuntimeError(
                 f"Snowflake finds no files for table {name} in the staging folder {stage_root}{folder}. "
