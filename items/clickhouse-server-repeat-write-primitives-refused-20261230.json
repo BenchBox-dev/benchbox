@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "The reuse check accepts tables that a benchmark leaves empty by design, and still rejects a source table that should hold rows but is empty; a unit test covers both.",
+    "Write Primitives passes twice in a row with the same command on a real ClickHouse Server database; run linked here.",
+    "The refusal to drop a database BenchBox did not make, or cannot reuse, is unchanged and still tested.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "description": "On ClickHouse Server, Write Primitives passes on a new database. The same command a second time stops with: Refusing to recreate ClickHouse database ... it already holds tables that this notuning run cannot reuse. The reuse check (benchbox/platforms/base/validation.py) reports tables that the benchmark leaves empty by design as errors, so the database counts as unusable, and benchbox/platforms/clickhouse/setup.py declines to rebuild it without --force. No data is lost. Doris, pg_duckdb, StarRocks, Citus, ParadeDB, PostgreSQL, TimescaleDB, SingleStore and QuestDB pass the same repeat. Evidence: hosted run 52690617373 on develop f81f37b915. Fix after the 0.6.1 release commit.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T06:13:29Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f97dd58f5e4f4766ba1963f7772b69d0",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}

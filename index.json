@@ -32733,6 +32733,13 @@
       "status": "done",
       "title": "ClickHouse returns NaN instead of NULL for sample standard deviation over one row (TPC-DS Q17 qualification)"
     },
+    "clickhouse-server-repeat-write-primitives-refused-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Let Write Primitives run again on an existing ClickHouse Server database"
+    },
     "clickhouse-server-tpcds-q10-memory-20261008": {
       "claim": null,
       "needs": [
