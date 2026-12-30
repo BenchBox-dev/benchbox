@@ -215,7 +215,9 @@ class PlatformAdapter(
             target.record_created_staging_table(self._staging_ownership_connection(connection), table_name.lower())
 
     def _staging_ownership_connection(self, connection: Any) -> PlatformAdapterConnection:
-        return PlatformAdapterConnection(self._raw_schema_connection(connection), self)
+        raw = self._raw_schema_connection(connection)
+        rewrites = getattr(type(raw), "rewrites_statements", False)
+        return PlatformAdapterConnection(raw, self, maintenance_mode=rewrites)
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
