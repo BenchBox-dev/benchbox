@@ -3,6 +3,7 @@
     "The owner decision is recorded for each platform.",
     "Tests cover present, absent and unavailable cache evidence."
   ],
+  "context": "2026-12-30, owner decision (choice dialog, external-table session): answered above; fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -63,6 +64,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "1e39d6829b1c498f9cde25aedf826fb1",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:38:40Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "79bc7bbd5dbe4b019ec1ed3a20854d1c",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
