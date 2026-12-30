@@ -74,6 +74,7 @@ class PgDuckDBAdapter(PostgreSQLAdapter):
     RUN_END_OBSERVATION_USES_CONNECTION = True
     execution_partitioning_supported = True
     post_load_index_cluster_supported = True
+    supports_schema_savepoints = False
     supports_refresh_functions = False
     plan_capture_phase_eligible = True
 
