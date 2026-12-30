@@ -4,7 +4,7 @@
     "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
   ],
   "blocked_reason": "Await next actual develop release. No extra run authorized.",
-  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).\n\nThe 0.6.1 release session agreed on 2026-12-26 to do two extra checks. For each UAT run it counts: the shards ran and the run record names the tested commit; it starts none while a release-v2 run or probe is active. For #5412, the two data-loss PRs and the preparation PR: it checks which develop commit CI merged with. Record both results here.\n\n2026-12-30: required 0.6.1 scope complete at 2c1466e55aea7206ea48735d52583fc86fe0208d (Trunk 52760533605 green 13:59 UTC, releasable). Entry acceptance run 52765029559 dispatched 13:59 UTC on that commit. Newest green canary 52662959478 (821648c59f, 02:27 UTC). The rule that optional fixes wait for the release commit covers the external-table session; the TPC-DI Velox PR #5446 may merge before the pause, as Joe asked earlier.\n\nEntry run 52765029559 is red (14:08 UTC): 16 Velox cells not run, startup failed. Cause: #5580 made docker/velox/Dockerfile copy benchbox/ by name, which the run moves away. Not a product fault. Streak resets; a fresh entry run on the fixed tip is needed. The run is left going to surface other failures.",
+  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).\n\nThe 0.6.1 release session agreed on 2026-12-26 to do two extra checks. For each UAT run it counts: the shards ran and the run record names the tested commit; it starts none while a release-v2 run or probe is active. For #5412, the two data-loss PRs and the preparation PR: it checks which develop commit CI merged with. Record both results here.\n\n2026-12-30: required 0.6.1 scope complete at 2c1466e55aea7206ea48735d52583fc86fe0208d (Trunk 52760533605 green 13:59 UTC, releasable). Entry acceptance run 52765029559 dispatched 13:59 UTC on that commit. Newest green canary 52662959478 (821648c59f, 02:27 UTC). The rule that optional fixes wait for the release commit covers the external-table session; the TPC-DI Velox PR #5446 may merge before the pause, as Joe asked earlier.\n\nEntry run 52765029559 is red (14:08 UTC): 16 Velox cells not run, startup failed. Cause: #5580 made docker/velox/Dockerfile copy benchbox/ by name, which the run moves away. Not a product fault. Streak resets; a fresh entry run on the fixed tip is needed. The run is left going to surface other failures.\n\n0.6.1 notes must include: (a) Joe, 30 Dec: the fix for secrets inside quoted SQL ships after 0.6.1, so warn that error messages can keep a password or key from quoted SQL even in anonymized results, and to check them before sharing. (b) DataFusion SQL text loads now use Zstandard, and --compression makes many smaller row groups: timings not comparable with 0.6.0, and the \"keep Snappy\" advice does not apply there. (c) Polars about 14% and DataFusion DataFrames about 25% slower on TPC-H SF 0.1; PySpark not measured. (d) ClickHouse Server: a second Write Primitives run needs --force datagen. (e) Strip the doubled full stop from four BREAKING leads.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -75,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "13367c6f4f0ce9a739e73cf98040aa9f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:11:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea224898b7ff8e7827976547af8180aa",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
