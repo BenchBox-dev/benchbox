@@ -37324,6 +37324,13 @@
       "status": "done",
       "title": "Implement DataFrame Version of Metadata Primitives Benchmark"
     },
+    "dataframe-missing-values-differ-from-sql-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make pandas and Dask TPC-DS queries treat missing values as SQL does"
+    },
     "dataframe-mode-advertised-but-unavailable-20261224": {
       "claim": null,
       "needs": [],
