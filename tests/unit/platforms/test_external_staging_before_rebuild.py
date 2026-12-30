@@ -12,7 +12,7 @@ from benchbox.platforms.snowflake import SnowflakeAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-ROOT = "s3://bucket/staging"
+STAGING = "s3://bucket/staging"
 
 
 class _Snowflake:
@@ -35,7 +35,7 @@ class _Snowflake:
         elif statement.startswith("LIST "):
             if isinstance(self.staged, Exception):
                 raise self.staged
-            self.rows = [(f"{ROOT}/db/{name}",) for name in self.staged]
+            self.rows = [(f"{STAGING}/db/{name}",) for name in self.staged]
 
     def fetchall(self) -> list[tuple[Any, ...]]:
         return self.rows
@@ -78,7 +78,7 @@ def _adapter(server: _Snowflake) -> SnowflakeAdapter:
             compute_resource="WH",
             database="DB",
             schema="PUBLIC",
-            staging_root=ROOT,
+            staging_root=STAGING,
             table_mode="external",
             force_recreate=True,
         )
@@ -90,9 +90,9 @@ def _adapter(server: _Snowflake) -> SnowflakeAdapter:
 @pytest.mark.parametrize(
     ("staged", "folder", "table"),
     [
-        ([], f"{ROOT}/db/orders/", "orders"),
-        (["orders/part.parquet"], f"{ROOT}/db/lineitem/", "lineitem"),
-        (PermissionError("access denied"), f"{ROOT}/db/", "orders"),
+        ([], f"{STAGING}/db/orders/", "orders"),
+        (["orders/part.parquet"], f"{STAGING}/db/lineitem/", "lineitem"),
+        (PermissionError("access denied"), f"{STAGING}/db/", "orders"),
     ],
     ids=["missing-folder", "missing-table", "unreadable"],
 )
@@ -111,7 +111,7 @@ def test_forced_external_rebuild_keeps_the_tables_when_staging_is_unusable(
 
 @pytest.mark.parametrize(
     ("staged", "folder"),
-    [([], f"{ROOT}/db/lineitem/"), (PermissionError("access denied"), f"{ROOT}/db/")],
+    [([], f"{STAGING}/db/lineitem/"), (PermissionError("access denied"), f"{STAGING}/db/")],
     ids=["nothing-staged", "unreadable"],
 )
 def test_an_empty_table_needs_no_files_but_the_next_table_with_rows_does(
