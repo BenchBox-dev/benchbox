@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`--datagen-part` workers can write Zstandard text files with `--compression zstd` or `zstd:LEVEL`. They also accept every TPC-H Skew preset, Vector Search dimensions and TSBS DevOps generator settings through `benchbox run --benchmark-option`. Workers that disagree on these choices stop before writing. Uncompressed text stays the default."
+    },
+    {
+      "category": "added",
+      "breaking": false,
+      "text": "`benchbox datagen --format delta` and `--format iceberg` now work without `--datagen-part`. Generating Delta Lake or Iceberg tables for Semi-Structured, Transaction Primitives or Write Primitives is refused before any file is written, because those benchmarks cannot produce them."
+    },
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Unsupported datagen formats are refused.",
+      "text": "`benchbox datagen --format csv` and `--format json` now stop with an error. Earlier versions printed a note and wrote the benchmark's default format. Omit `--format` to keep that output, or choose parquet, delta or iceberg."
+    },
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "`--datagen-part` refuses a seed outside the supported range before it creates the output directory, and it explains why NYC Taxi and larger FlightData runs cannot be split."
+    }
+  ]
+}

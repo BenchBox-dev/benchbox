@@ -466,6 +466,9 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             stream_id=stream_id,
         )
 
+    def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
+        return result_df.collect()
+
     def _execute_query_spark(
         self,
         connection: Any,
@@ -501,7 +504,7 @@ class SparkQueryExecutionMixin(ExecutionEngineHook):
             result_df = spark.sql(query)
             fetched = fetch_result(
                 self.fetch_mode,
-                fetch_rows=result_df.collect,
+                fetch_rows=lambda: self._fetch_statement_rows(result_df, query),
                 fetch_arrow=spark_arrow_source(result_df, pandas_enabled),
             )
 

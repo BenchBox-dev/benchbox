@@ -76,6 +76,7 @@ def _rankable_body(benchmark: str = "tpch") -> dict:
             for number in range(1, count + 1)
         ]
     return {
+        "config": {"money_type": "decimal"},
         "summary": {
             "queries": {"total": len(queries), "passed": len(queries), "failed": 0},
             "validation": "passed",
@@ -112,7 +113,7 @@ def _write_bundle(
         "benchmark": {"id": benchmark, "scale_factor": scale},
         "platform": platform_payload,
         "run": {"timestamp": run_timestamp},
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
         **_rankable_body(benchmark),
     }
     if test_type is not None:
@@ -353,7 +354,7 @@ def test_validator_and_explorer_agree_on_the_tpch_sf01_cohort() -> None:
 
     assert defective > 0
     assert validator.cohort_platforms(bundles) == {("tpch", "0.1"): explorer_identities}
-    assert {"clickhouse-local^container", "datafusion", "duckdb", "polars", "sqlite"} <= explorer_identities
+    assert {"clickhouse-local^container", "datafusion", "duckdb", "polars=float", "sqlite=float"} <= explorer_identities
 
 
 def test_requested_engine_without_variant_string_matches_pipeline(tmp_path: Path) -> None:
@@ -362,6 +363,7 @@ def test_requested_engine_without_variant_string_matches_pipeline(tmp_path: Path
         "benchmark": {"id": "tpch", "scale_factor": 1.0, "test_type": "power"},
         "platform": {"name": "Polars", "execution_engine": {"requested": "streaming"}},
         "run": {"timestamp": "2026-08-01T12:00:00"},
+        "export": {"benchbox_version": "0.6.1"},
         **_rankable_body(),
     }
     (tmp_path / "constructed.json").write_text(json.dumps(payload), encoding="utf-8")
@@ -375,6 +377,7 @@ def test_blank_variant_falls_through_to_requested_engine(tmp_path: Path) -> None
         "benchmark": {"id": "tpch", "scale_factor": 1.0, "test_type": "power"},
         "platform": {"name": "Polars", "variant": "  ", "execution_engine": {"requested": "streaming"}},
         "run": {"timestamp": "2026-08-01T12:00:00"},
+        "export": {"benchbox_version": "0.6.1"},
         **_rankable_body(),
     }
     (tmp_path / "blank.json").write_text(json.dumps(payload), encoding="utf-8")
@@ -388,6 +391,7 @@ def test_stored_variant_string_never_sets_identity(tmp_path: Path) -> None:
         "benchmark": {"id": "tpch", "scale_factor": 1.0, "test_type": "power"},
         "platform": {"name": "Polars", "variant": "Polars", "execution_engine": {"requested": "streaming"}},
         "run": {"timestamp": "2026-08-01T12:00:00"},
+        "export": {"benchbox_version": "0.6.1"},
         **_rankable_body(),
     }
     (tmp_path / "same.json").write_text(json.dumps(payload), encoding="utf-8")
@@ -403,7 +407,7 @@ def test_legacy_streaming_option_reads_through_the_core_legacy_reader(tmp_path: 
     (tmp_path / "matrix.json").write_text(json.dumps(payload), encoding="utf-8")
     _write_bundle(tmp_path, "option.json", benchmark="tpch", scale=1.0, platform="Polars")
     payload = json.loads((tmp_path / "option.json").read_text(encoding="utf-8"))
-    payload["config"] = {"mode": "dataframe", "platform_options": {"streaming": True}}
+    payload["config"].update(mode="dataframe", platform_options={"streaming": True})
     (tmp_path / "option.json").write_text(json.dumps(payload), encoding="utf-8")
 
     assert validator.cohort_platforms(validator.discover_bundles(tmp_path)) == {("tpch", "1.0"): {"polars+streaming"}}
@@ -488,6 +492,7 @@ def _write_phase_bundle(
     payload = {
         "benchmark": benchmark,
         "platform": {"name": platform},
+        "config": {"money_type": "decimal"},
         "run": {"timestamp": "2026-08-01T12:00:00", "streams": streams},
         "phases": {"power_test": {"status": power}, "throughput_test": throughput_phase},
         "summary": {
@@ -496,7 +501,7 @@ def _write_phase_bundle(
             "tpc_metrics": tpc_metrics,
         },
         "queries": queries,
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
     }
     directory.mkdir(parents=True, exist_ok=True)
     (directory / name).write_text(json.dumps(payload), encoding="utf-8")
@@ -594,7 +599,7 @@ def test_corpus_validator_rejects_configured_stream_count_mismatch(
         payload["run"]["streams"] = 4
     else:
         payload["run"].pop("streams")
-        payload["config"] = {"streams": 4}
+        payload["config"]["streams"] = 4
     path.write_text(json.dumps(payload), encoding="utf-8")
 
     assert validator.main(tmp_path) == 1
@@ -626,7 +631,7 @@ def test_truncated_incomplete_throughput_phase_does_not_fail_corpus_validation(
     phase["errors"] = ["Stream 3 timed out"]
     if count_source == "config":
         payload["run"].pop("streams")
-        payload["config"] = {"streams": 3}
+        payload["config"]["streams"] = 3
     path.write_text(json.dumps(payload), encoding="utf-8")
 
     cohorts = validator.cohort_platforms([path])
@@ -836,7 +841,7 @@ def _rankable_bundle(directory: Path, name: str, platform: str, **overrides: obj
         "benchmark": {"id": "tpch", "scale_factor": 1.0, "test_type": "power", "compliance_class": "official"},
         "platform": {"name": platform},
         "run": {"timestamp": "2026-08-01T12:00:00"},
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
         **_rankable_body(),
     }
     payload.update(overrides)
@@ -1245,7 +1250,7 @@ def test_timestamp_less_bundle_does_not_fail_depth_exit(tmp_path: Path, capsys: 
     bare = {
         "benchmark": {"id": "tpch", "scale_factor": 1.0, "test_type": "power"},
         "platform": {"name": "ClickHouse"},
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
     }
     (tmp_path / "bare.json").write_text(json.dumps(bare), encoding="utf-8")
 
@@ -1706,7 +1711,7 @@ def _subscale_bundle(directory: Path, name: str, platform: str, tpc_metrics: dic
         "benchmark": {"id": "tpch", "scale_factor": 0.01, "test_type": "power", **benchmark},
         "platform": {"name": platform},
         "run": {"timestamp": "2026-08-01T12:00:00"},
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
         "result_schema_version": "2.3",
         "phases": {"power_test": {"status": "COMPLETED"}},
         "summary": {

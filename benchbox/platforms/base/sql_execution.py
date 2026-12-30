@@ -119,10 +119,10 @@ def execute_sql_query(
                     stream_id=stream_id,
                 )
 
-            from benchbox.core.results.result_digest import compute_result_digest, result_digest_enabled
+            from benchbox.core.results.result_digest import compute_emitted_result_digest, result_digest_enabled
 
             if result_digest_enabled() and stream_id in (None, 0):
-                result_digest = compute_result_digest(fetched.rows)
+                result_digest = compute_emitted_result_digest(fetched.rows)
 
         timing_fields = (
             timing_fields_for(

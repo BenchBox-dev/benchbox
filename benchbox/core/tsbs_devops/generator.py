@@ -60,6 +60,23 @@ def _wall_clock_start(value: datetime) -> str:
     return value.replace(microsecond=0, tzinfo=None).isoformat()
 
 
+def tsbs_native_options(
+    scale_factor: float,
+    *,
+    num_hosts: int | None = None,
+    duration_days: int | None = None,
+    interval_seconds: int | None = None,
+    start_time: datetime | None = None,
+) -> dict[str, int | str]:
+    options: dict[str, tuple[int | str | None, int | str]] = {
+        "num_hosts": (num_hosts, default_num_hosts(scale_factor)),
+        "duration_days": (duration_days, DEFAULT_DURATION_DAYS),
+        "interval_seconds": (interval_seconds, DEFAULT_INTERVAL_SECONDS),
+        "start_time": (start_time and _wall_clock_start(start_time), _wall_clock_start(DEFAULT_START_TIME)),
+    }
+    return {name: value for name, (value, default) in options.items() if value and value != default}
+
+
 class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, CompressionMixin, VerbosityMixin):
     schemas = TSBS_DEVOPS_SCHEMA
     native_options_in_identity = True
@@ -164,13 +181,13 @@ class TSBSDevOpsDataGenerator(NativeOrganizationMixin, NativeDatagenMixin, Compr
 
     @property
     def native_options(self) -> dict[str, int | str]:
-        options: dict[str, tuple[int | str, int | str]] = {
-            "num_hosts": (self.num_hosts, default_num_hosts(self.scale_factor)),
-            "duration_days": (self.duration_days, DEFAULT_DURATION_DAYS),
-            "interval_seconds": (self.interval_seconds, DEFAULT_INTERVAL_SECONDS),
-            "start_time": (_wall_clock_start(self.start_time), _wall_clock_start(DEFAULT_START_TIME)),
-        }
-        return {name: value for name, (value, default) in options.items() if value != default}
+        return tsbs_native_options(
+            self.scale_factor,
+            num_hosts=self.num_hosts,
+            duration_days=self.duration_days,
+            interval_seconds=self.interval_seconds,
+            start_time=self.start_time,
+        )
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if self.uses_native_datagen and (

@@ -28,6 +28,7 @@ from benchbox.core.power_harnesses import (
 from benchbox.core.results.builder import benchmark_family, normalize_benchmark_id
 from benchbox.core.results.models import QUERY_RUN_TYPE_MEASUREMENT, QUERY_RUN_TYPE_WARMUP
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_POWER
+from benchbox.core.results.platform_timing import platform_timing_collections
 from benchbox.core.results.query_status import maintenance_row_count_validation
 from benchbox.core.throughput.containment import await_quiescence, check_phase_boundary
 from benchbox.core.throughput.entrypoints import (
@@ -855,7 +856,8 @@ class TestDriversMixin:
         workload_start_time = datetime.now().isoformat()
         workload_start = mono_time()
         try:
-            results = self._dispatch_queries_by_type(benchmark, connection, run_config)
+            with platform_timing_collections() as collections:
+                results = self._dispatch_queries_by_type(benchmark, connection, run_config)
         except BaseException:
             self._phase_recorded_frames = {}
             raise
@@ -863,7 +865,7 @@ class TestDriversMixin:
             self._plan_capture_phase = None
             if phase_eligible:
                 self._plan_capture_phase_active = False
-        workload_duration_ms = int(elapsed_seconds(workload_start) * 1000)
+        workload_duration_ms = int((elapsed_seconds(workload_start) - sum(collections)) * 1000)
         workload_end_time = datetime.now().isoformat()
         effective_type = run_config.get("_effective_execution_type") or run_config.get(
             "test_execution_type", "standard"

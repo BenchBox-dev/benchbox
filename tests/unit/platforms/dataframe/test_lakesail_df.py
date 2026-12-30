@@ -33,7 +33,7 @@ class TestLakeSailDataFrameAdapterMocked:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_session
+        mock_builder.create.return_value = mock_session
 
         mock_session_class = MagicMock()
         mock_session_class.builder = mock_builder
@@ -237,7 +237,7 @@ class TestLakeSailDataFrameAdapterLifecycle:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_session
+        mock_builder.create.return_value = mock_session
         mock_spark_class = MagicMock(builder=mock_builder)
 
         with patch("benchbox.platforms.dataframe.lakesail_df.SparkSession", mock_spark_class):
@@ -255,7 +255,7 @@ class TestLakeSailDataFrameAdapterLifecycle:
             assert adapter.spark is mock_session
 
         mock_builder.remote.assert_called_once_with("sc://lakehouse:50051")
-        assert mock_builder.getOrCreate.call_count == 1
+        assert mock_builder.create.call_count == 1
         assert mock_builder.config.call_args_list == [
             (("spark.app.name", "BenchBox-LakeSail-Tests"), {}),
             (("spark.sql.shuffle.partitions", "4"), {}),
@@ -273,7 +273,7 @@ class TestLakeSailDataFrameAdapterLifecycle:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_session
+        mock_builder.create.return_value = mock_session
         mock_spark_class = MagicMock(builder=mock_builder)
 
         with patch("benchbox.platforms.dataframe.lakesail_df.SparkSession", mock_spark_class):
@@ -299,7 +299,7 @@ class TestLakeSailDataFrameAdapterLifecycle:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.side_effect = RuntimeError("connect failed")
+        mock_builder.create.side_effect = RuntimeError("connect failed")
         mock_spark_class = MagicMock(builder=mock_builder)
 
         with patch("benchbox.platforms.dataframe.lakesail_df.SparkSession", mock_spark_class):
@@ -316,6 +316,7 @@ class TestLakeSailDataFrameAdapterLifecycle:
         adapter = LakeSailDataFrameAdapter.__new__(LakeSailDataFrameAdapter)
         adapter._spark = MagicMock()
         adapter._spark.stop.side_effect = RuntimeError("stop failed")
+        adapter._staged = None
         adapter.verbose = False
 
         adapter.close()
@@ -420,7 +421,7 @@ def _new_lakesail_adapter(monkeypatch):
     mock_builder = MagicMock()
     mock_builder.remote.return_value = mock_builder
     mock_builder.config.return_value = mock_builder
-    mock_builder.getOrCreate.return_value = mock_session
+    mock_builder.create.return_value = mock_session
     mock_session_class = MagicMock(builder=mock_builder)
     monkeypatch.setattr(_lakesail_mod, "SparkSession", mock_session_class)
 
@@ -441,7 +442,7 @@ class TestLakeSailMockedCoverage:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = MagicMock()
+        mock_builder.create.return_value = MagicMock()
         monkeypatch.setattr(_lakesail_mod, "SparkSession", MagicMock(builder=mock_builder))
         tuning = DataFrameTuningConfiguration(
             parallelism=ParallelismConfiguration(thread_count=8),
@@ -458,7 +459,7 @@ class TestLakeSailMockedCoverage:
         mock_builder = MagicMock()
         mock_builder.remote.return_value = mock_builder
         mock_builder.config.return_value = mock_builder
-        mock_builder.getOrCreate.return_value = mock_session
+        mock_builder.create.return_value = mock_session
 
         monkeypatch.setattr(_lakesail_mod, "PYSPARK_AVAILABLE", True)
         monkeypatch.setattr(_lakesail_mod, "F", mock_F)

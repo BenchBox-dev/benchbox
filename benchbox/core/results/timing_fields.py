@@ -35,6 +35,7 @@ PLATFORM_TIMING_DURATION_FIELDS = ("platform_ms", "queue_ms", "compile_ms", "exe
 PLATFORM_REQUEST_FIELDS = frozenset({"id", "attempt", "kind", "fields"})
 PLATFORM_REQUEST_KINDS = frozenset({"query", "begin", "commit", "setup"})
 RUN_PLATFORM_TIMING_FIELDS = frozenset({"source", "definition", "coverage"})
+THROUGHPUT_LOOKUP_SKIPPED = "skipped during throughput stream to preserve stream timing"
 
 
 def _is_number(value: Any) -> bool:

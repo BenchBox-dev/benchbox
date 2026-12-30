@@ -22,6 +22,7 @@ class EngineSettings:
     seed_ignore_memory_warnings: bool = False
     compose_files: tuple[str, ...] = ()
     jvm: bool = False
+    local_server: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -65,6 +66,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         ),
     ),
     "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
+    "lakesail-df": EngineSettings(("lakesail", "duckdb", "table-formats"), local_server=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -115,8 +117,13 @@ class CiCell:
         return settings is not None and settings.jvm
 
     @property
+    def needs_local_server(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.local_server
+
+    @property
     def needs_own_job(self) -> bool:
-        return self.compose_file is not None or self.needs_jvm
+        return self.compose_file is not None or self.needs_jvm or self.needs_local_server
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:

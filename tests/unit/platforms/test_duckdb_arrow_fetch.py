@@ -6,6 +6,7 @@ duckdb = pytest.importorskip("duckdb")
 pytest.importorskip("pyarrow")
 
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
+from benchbox.core.results.result_digest import EMIT_RESULT_DIGEST_ENV, LEGACY_RESULT_DIGEST_VERSION
 from benchbox.platforms.duckdb import DuckDBAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -23,7 +24,7 @@ SELECT
 
 @pytest.fixture
 def digest_env(monkeypatch):
-    monkeypatch.setenv("BENCHBOX_EMIT_RESULT_DIGEST", "1")
+    monkeypatch.setenv(EMIT_RESULT_DIGEST_ENV, "1")
 
 
 def _adapter(mode: str | None = None) -> DuckDBAdapter:
@@ -73,6 +74,36 @@ class TestDigestParity:
         assert arrow["fetch_mode"] == FETCH_MODE_ARROW
         assert arrow["first_row"] == rows["first_row"]
         assert arrow["result_digest"] == rows["result_digest"]
+
+    def test_stream_zero_distinguishes_adjacent_decimal_cents_in_both_fetch_modes(self, digest_env):
+        with duckdb.connect() as connection:
+            digests = {
+                mode: [
+                    _adapter(mode).execute_query(
+                        connection,
+                        f"SELECT CAST('9007199254740992.{cents}' AS DECIMAL(20,2))",
+                        "money",
+                        stream_id=0,
+                        validate_row_count=False,
+                    )["result_digest"]
+                    for cents in ("01", "02")
+                ]
+                for mode in (FETCH_MODE_ROWS, FETCH_MODE_ARROW)
+            }
+        assert digests[FETCH_MODE_ROWS] == digests[FETCH_MODE_ARROW]
+        first, adjacent = digests[FETCH_MODE_ARROW]
+        assert first != adjacent
+
+    def test_frozen_legacy_digest_requires_explicit_emission_setting(self, monkeypatch, digest_env):
+        with duckdb.connect() as connection:
+            adapter = _adapter(FETCH_MODE_ARROW)
+            sql = "SELECT CAST('9007199254740992.01' AS DECIMAL(20,2)), NULL, 7"
+            exact = adapter.execute_query(connection, sql, "money", validate_row_count=False)["result_digest"]
+            monkeypatch.setenv(EMIT_RESULT_DIGEST_ENV, LEGACY_RESULT_DIGEST_VERSION)
+            legacy = adapter.execute_query(connection, sql, "money", validate_row_count=False)["result_digest"]
+
+        assert legacy == "cf8c978f43eaa3a0a878809637258c62"
+        assert exact.startswith("v2:md5:")
 
     def test_arrow_failure_is_reported_as_failed_query(self):
         connection = duckdb.connect()

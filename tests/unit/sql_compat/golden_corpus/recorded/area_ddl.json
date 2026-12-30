@@ -967,7 +967,7 @@
   },
   "questdb_day:double_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[256])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },
@@ -979,7 +979,7 @@
   },
   "questdb_day:float_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[128])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },
@@ -1069,7 +1069,7 @@
   },
   "questdb_default:double_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[256])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },
@@ -1081,7 +1081,7 @@
   },
   "questdb_default:float_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[128])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },
@@ -1171,7 +1171,7 @@
   },
   "questdb_none:double_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[256])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },
@@ -1183,7 +1183,7 @@
   },
   "questdb_none:float_array": {
     "classification": "legacy-bug",
-    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[])",
+    "fork": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE[])",
     "legacy": "CREATE TABLE vectors(id BIGINT, embedding DOUBLE PRECISION[128])",
     "reason": "Legacy wrote a fixed-size array (ARRAY(DOUBLE)[N], DOUBLE[N]) that the target rejects (QuestDB verified on 10.0.1: arrays do not have a fixed size); the fork writes the target's plain array type."
   },

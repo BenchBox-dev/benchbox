@@ -7,6 +7,7 @@ import pytest
 
 from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.models import BenchmarkResults
+from benchbox.core.results.result_digest import LEGACY_RESULT_DIGEST_VERSION, compute_result_digest
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.semi_structured.report import build_comparison_report, fixed_mix_seconds
 
@@ -73,6 +74,16 @@ def test_evidence_survives_reload_and_re_export() -> None:
     assert evidence.pop("fixed_mix_seconds") == fixed_mix_seconds(exported)
     assert evidence == exported["benchmark"]["semi_structured"]
     assert build_comparison_report(re_exported, re_exported)["changed_axis"] == "repeat"
+
+
+def test_comparison_rejects_mixed_result_digest_versions() -> None:
+    baseline, candidate = _export(), _export()
+    rows = [(1,)]
+    baseline["queries"][1]["digest"] = compute_result_digest(rows, version=LEGACY_RESULT_DIGEST_VERSION)
+    candidate["queries"][1]["digest"] = compute_result_digest(rows)
+
+    with pytest.raises(ValueError, match="Mismatched query measurement identities or result evidence"):
+        build_comparison_report(baseline, candidate)
 
 
 def test_fixed_mix_uses_each_query_median_and_excludes_warmup_and_setup() -> None:

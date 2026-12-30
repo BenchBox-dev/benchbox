@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date, datetime
 from decimal import Decimal
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -16,18 +17,32 @@ from benchbox.core.tpcdi.etl.staging import ETL_DIR
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
+from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import TPCDISchemaManager
-from benchbox.platforms.datafusion import PLAIN_STRING_TYPES_SETTING, DataFusionAdapter, DataFusionConnectionCompat
+from benchbox.core.tuning.applied_ledger import NOT_APPLICABLE
+from benchbox.platforms.base.runtime_metadata import build_default_normalized_result_metadata
+from benchbox.platforms.base.tuning_trust import read_back_applied_ledger
+from benchbox.platforms.datafusion import (
+    DECIMAL_LITERALS_SETTING,
+    PLAIN_STRING_TYPES_SETTING,
+    DataFusionAdapter,
+    DataFusionConnectionCompat,
+)
 from benchbox.sql_compat.rules.query_adapter.datafusion_tpcdi_rewrites import TPCDI_PROFILE
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
 
-@pytest.fixture
-def warehouse():
+def _callers_session(decimal_literals: str = "false") -> DataFusionConnectionCompat:
     datafusion = pytest.importorskip("datafusion")
     config = datafusion.SessionConfig().with_target_partitions(1).set(PLAIN_STRING_TYPES_SETTING, "false")
-    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+    config = config.set(DECIMAL_LITERALS_SETTING, decimal_literals)
+    return DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+
+
+@pytest.fixture
+def warehouse():
+    connection = _callers_session()
     runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks(), visibility_active=True)
     TPCDISchemaManager().create_schema(connection, runtime.dialect)
     return connection, runtime
@@ -325,6 +340,127 @@ def test_the_registered_profiles_rendered_audit_executes_on_an_initialized_wareh
     assert appendix.modifications[-1] == "decorrelate_aggregate_scalar_subqueries"
     for statement in appendix.statements():
         runtime.hooks.execute(connection, statement).fetchall()
+
+
+@pytest.mark.parametrize("failure", [None, "setup", "execution"])
+@pytest.mark.parametrize(("decimal_literals", "total"), [("true", Decimal("0.3")), ("false", 0.1 + 0.2)])
+def test_audit_preserves_the_callers_session(monkeypatch, tmp_path, decimal_literals, total, failure):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    connection.execute("CREATE TABLE caller_data AS SELECT 0.1 + 0.2 AS original")
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    if failure == "setup":
+        monkeypatch.setattr(runtime.hooks, "audit_session", Mock(side_effect=RuntimeError("setup failed")))
+    elif failure == "execution":
+        connection.execute("DROP TABLE Financial")
+
+    if failure:
+        with pytest.raises(Exception, match="setup failed" if failure == "setup" else "(?i)financial"):
+            audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+    else:
+        outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+        assert any(result.test == "Financial EPS" for result in outcome.results)
+
+    row = connection.execute("SELECT original, 0.1 + 0.2 FROM caller_data").fetchone()
+    assert row is not None
+    original, current = row
+    assert (type(original), original) == (type(current), current) == (type(total), total)
+
+
+@pytest.mark.parametrize("decimal_literals", ["true", "false"])
+@pytest.mark.parametrize("measure", ["basic", "diluted", "margin"])
+@pytest.mark.parametrize(
+    ("drift", "verdict"),
+    [("0.39", "OK"), ("-0.39", "OK"), ("0.40", "OK"), ("-0.40", "OK"), ("0.41", "Bad EPS"), ("-0.41", "Bad EPS")],
+)
+def test_the_audit_judges_each_earnings_measure_at_its_limit(
+    monkeypatch, tmp_path, decimal_literals, measure, drift, verdict
+):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    reported = {"basic": Decimal("10.00"), "diluted": Decimal("10.00"), "margin": Decimal("0.10")}
+    reported[measure] += Decimal(drift)
+    connection.execute(
+        "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', 1000.00, 100.00, "
+        f"{reported['basic']}, {reported['diluted']}, {reported['margin']}, 1.00, 1.00, 1.00, 10, 10)"
+    )
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+
+    outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+
+    assert next(result.result for result in outcome.results if result.test == "Financial EPS") == verdict
+
+
+@pytest.mark.parametrize("decimal_literals", ["true", "false"])
+@pytest.mark.parametrize(
+    ("earnings", "revenue", "shares", "eps", "margin", "verdict"),
+    [
+        ("2.01", "2.00", 2, "1.41", "1.41", "OK"),
+        ("-2.01", "2.00", 2, "-1.41", "-1.41", "OK"),
+        ("0.00", "10.00", 10, "0.00", "0.00", "OK"),
+        ("9999999999999.99", "0.01", 10**14, "0.10", "-99999999.99", "Bad EPS"),
+        ("12.00", "0.00", 10, "1.20", "0.00", None),
+        ("12.00", "10.00", 0, "0.00", "1.20", None),
+    ],
+)
+def test_financial_audit_preserves_boundary_verdicts(
+    monkeypatch, tmp_path, decimal_literals, earnings, revenue, shares, eps, margin, verdict
+):
+    connection = _callers_session(decimal_literals)
+    runtime = TPCDIRuntime(TPCDI_PROFILE, DataFusionAdapter().tpcdi_hooks())
+    run_initialization(connection, runtime=runtime)
+    connection.execute(
+        "INSERT INTO Financial VALUES (1, 2015, 1, DATE '2015-01-01', "
+        f"CAST('{revenue}' AS DECIMAL(15,2)), CAST('{earnings}' AS DECIMAL(15,2)), "
+        f"{eps}, {eps}, {margin}, 1.00, 1.00, 1.00, {shares}, {shares})"
+    )
+    monkeypatch.setattr(audit, "load_audit_table", lambda *_: ([], []))
+    if verdict is None:
+        with pytest.raises(Exception, match="(?i)divide by zero"):
+            audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+    else:
+        outcome = audit.run_audit(connection, tmp_path, latest_batch=1, runtime=runtime)
+        assert next(result.result for result in outcome.results if result.test == "Financial EPS") == verdict
+
+
+def test_the_audit_uses_the_callers_catalog_schema_and_live_settings():
+    datafusion = pytest.importorskip("datafusion")
+    config = datafusion.SessionConfig().with_default_catalog_and_schema("warehouse", "clearing")
+    connection = DataFusionConnectionCompat(datafusion.SessionContext(config), config)
+    connection.execute("CREATE TABLE receipts AS SELECT 42 AS value")
+    connection.execute("SET datafusion.execution.time_zone = '+02:00'")
+    session = DataFusionAdapter().tpcdi_hooks().audit_session(connection)
+    try:
+        value, zone = session.execute("SELECT value, arrow_typeof(now()) FROM receipts").fetchone()
+        assert value == 42
+        assert "+02:00" in zone
+    finally:
+        session.close()
+
+
+def test_result_discloses_normal_and_audit_only_literal_settings(tmp_path):
+    pytest.importorskip("datafusion")
+    adapter = DataFusionAdapter(working_dir=tmp_path)
+    adapter._start_applied_tuning_ledger()
+    connection = adapter.create_connection()
+    runtime = tpcdi_runtime(adapter)
+    metadata = build_default_normalized_result_metadata(adapter=adapter, connection=connection)
+    _, ledger, _, _ = read_back_applied_ledger(adapter, connection, NOT_APPLICABLE, False)
+
+    assert metadata["platform_raw_config"][DECIMAL_LITERALS_SETTING] is True
+    assert isinstance(connection.execute("SELECT 0.1").fetchone()[0], Decimal)
+    session = runtime.hooks.audit_session(connection)
+    try:
+        assert isinstance(session.execute("SELECT 0.1").fetchone()[0], float)
+    finally:
+        session.close()
+    assert ledger is not None
+    assert any(
+        f"{DECIMAL_LITERALS_SETTING} (audit session only) = 'false'" in entry["statement"]
+        for entry in ledger["statements"]
+    )
 
 
 def test_a_published_table_keeps_the_definition_of_the_table_it_replaces(warehouse):

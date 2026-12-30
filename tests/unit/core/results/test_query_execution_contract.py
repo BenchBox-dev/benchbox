@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 from datetime import datetime
+from decimal import Decimal
 from itertools import product
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +25,7 @@ from benchbox.core.results.query_execution import (
     query_execution_to_legacy_dict,
 )
 from benchbox.core.results.query_normalizer import QueryResultInput
+from benchbox.core.results.result_digest import compute_result_digest
 from benchbox.core.results.schema import build_result_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -520,7 +522,15 @@ def test_valid_v2_query_rows_are_byte_stable_across_load_reexport() -> None:
     )
 
 
-def test_digest_survives_export_load_reexport() -> None:
+@pytest.mark.parametrize(
+    "digest",
+    [
+        compute_result_digest([(Decimal("9007199254740992.01"),)]),
+        "45f5f52875c7077e8e1bdd77dfd51960",
+        "sha256:result",
+    ],
+)
+def test_digest_survives_export_load_reexport(digest: str) -> None:
     original = build_result_payload(
         _benchmark_result(
             {
@@ -528,15 +538,15 @@ def test_digest_survives_export_load_reexport() -> None:
                 "execution_time_ms": 1.0,
                 "rows_returned": 1,
                 "status": "SUCCESS",
-                "result_digest": "sha256:result",
+                "result_digest": digest,
             }
         )
     )
-    reconstructed = reconstruct_benchmark_results(original)
+    reconstructed = reconstruct_benchmark_results(json.loads(json.dumps(original)))
     round_trip = build_result_payload(reconstructed)
 
-    assert reconstructed.query_results[0]["result_digest"] == "sha256:result"
-    assert round_trip["queries"][0]["digest"] == "sha256:result"
+    assert reconstructed.query_results[0]["result_digest"] == digest
+    assert round_trip["queries"][0]["digest"] == digest
 
 
 def test_failed_query_error_round_trip_remains_attached_to_same_execution() -> None:

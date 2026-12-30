@@ -131,6 +131,33 @@ def test_having_ungrouped_aggregate_subquery_is_hoisted_under_or():
     assert "CROSS JOIN (SELECT MAX(x) AS qdb_sub_1 FROM u) AS qdb_scalar_1" in rewritten
 
 
+def test_having_reference_to_a_one_row_cte_is_hoisted():
+    rewritten = rewrite_query(
+        "WITH a AS (SELECT AVG(x) AS m FROM u) SELECT k FROM t GROUP BY k HAVING SUM(v) > (SELECT m FROM a)"
+    )
+    assert "CROSS JOIN (SELECT m AS qdb_sub_1 FROM a) AS qdb_scalar_1" in rewritten
+    assert rewritten.endswith("WHERE qdb_agg_2 > qdb_scalar_1.qdb_sub_1")
+
+
+@pytest.mark.parametrize(
+    ("cte", "subquery"),
+    [
+        ("SELECT x AS m FROM u", "SELECT m FROM a"),
+        ("SELECT AVG(x) AS m FROM u GROUP BY y", "SELECT m FROM a"),
+        ("SELECT x AS m FROM a", "SELECT m FROM a"),
+        ("SELECT AVG(x) AS m FROM u", "SELECT m FROM a WHERE m > 1"),
+        ("SELECT AVG(x) AS m FROM u", "SELECT a.m FROM a CROSS JOIN w"),
+        ("SELECT AVG(x) AS m FROM u", "SELECT m FROM other"),
+    ],
+)
+def test_having_reference_to_a_cte_that_may_not_return_one_row_is_not_hoisted(cte, subquery):
+    rewritten = rewrite_query(
+        f"WITH a AS ({cte}) SELECT k FROM t GROUP BY k HAVING SUM(v) > 5 OR SUM(v) > ({subquery})"
+    )
+    assert "qdb_scalar" not in rewritten
+    assert rewritten.endswith(f"> ({subquery})")
+
+
 def test_having_subquery_whose_only_aggregate_is_nested_is_not_hoisted():
     rewritten = rewrite_query("SELECT k FROM t GROUP BY k HAVING SUM(v) > (SELECT (SELECT MAX(z) FROM q) FROM u)")
     assert "CROSS JOIN" not in rewritten

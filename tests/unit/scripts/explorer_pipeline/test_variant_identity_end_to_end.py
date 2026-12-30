@@ -46,6 +46,11 @@ def _export_rerun(template: str, out: Path, run_id: str, second: int, engine: st
             **(result.execution_metadata or {}),
             "run_config": RunConfigInput(execution_engine=engine).to_dict(),
         }
+    metadata = result.execution_metadata or {}
+    result.execution_metadata = {
+        **metadata,
+        "run_config": {**metadata.get("run_config", {}), "money_type": "decimal"},
+    }
     result.execution_id = run_id
     result.timestamp = datetime(2026, 10, 13, 9, 0, second)
     exported = ResultExporter(output_dir=out, anonymize=True).export_result(result)["json"]

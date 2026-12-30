@@ -27,6 +27,7 @@ def _load_schema_policy_helpers():
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             predates_qualification_receipt,
             result_schema_version_value,
+            supports_benchbox_build,
             supports_capture_and_vendor_fields,
             supports_qualification_receipt,
             supports_run_timeout_marker,
@@ -39,6 +40,7 @@ def _load_schema_policy_helpers():
             predates_qualification_receipt,
             PUBLIC_SUBMISSION_SCHEMA_POLICY,
             result_schema_version_value,
+            supports_benchbox_build,
             supports_capture_and_vendor_fields,
             supports_qualification_receipt,
             supports_run_timeout_marker,
@@ -59,6 +61,7 @@ def _load_schema_policy_helpers():
         module.predates_qualification_receipt,
         module.PUBLIC_SUBMISSION_SCHEMA_POLICY,
         module.result_schema_version_value,
+        module.supports_benchbox_build,
         module.supports_capture_and_vendor_fields,
         module.supports_qualification_receipt,
         module.supports_run_timeout_marker,
@@ -72,6 +75,7 @@ def _load_schema_policy_helpers():
     predates_qualification_receipt,
     PUBLIC_SUBMISSION_SCHEMA_POLICY,
     result_schema_version_value,
+    supports_benchbox_build,
     supports_capture_and_vendor_fields,
     supports_qualification_receipt,
     supports_run_timeout_marker,
@@ -164,6 +168,8 @@ def _load_timing_field_helpers():
         module.supports_timing_fields,
         module.client_link_timing_problems,
         module.required_timing_problems,
+        module.PLATFORM_TIMING_VALID_STATUS,
+        module.THROUGHPUT_LOOKUP_SKIPPED,
     )
 
 
@@ -175,6 +181,8 @@ def _load_timing_field_helpers():
     supports_timing_fields,
     client_link_timing_problems,
     required_timing_problems,
+    PLATFORM_TIMING_VALID_STATUS,
+    THROUGHPUT_LOOKUP_SKIPPED,
 ) = _load_timing_field_helpers()
 
 
@@ -375,11 +383,15 @@ def _public_scan_detector(roots: Iterable[str | Path], home: Path | None) -> Loc
     return local_path_detector(scan_roots, redact_home=False)
 
 
-def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+def public_path_detector(roots: Iterable[str | Path] = ()) -> LocalPathDetector:
     home = None
     with contextlib.suppress(OSError, RuntimeError):
         home = Path.home()
-    return _public_scan_detector(roots, home).find_leaks(value, key_path)
+    return _public_scan_detector(roots, home)
+
+
+def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+    return public_path_detector(roots).find_leaks(value, key_path)
 
 
 PATH_PRIVACY_CONTRACT_VERSION = 1
@@ -903,6 +915,7 @@ VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
 VENDOR_STATUS_INCOMPLETE = "incomplete"
 VENDOR_STATUS_NOT_APPLICABLE = "not_applicable"
 BUNDLE_RUN_TIMESTAMP_KEY = "bundle_run_timestamp"
+BUNDLE_BENCHBOX_BUILD_KEY = "bundle_benchbox_build"
 
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -986,6 +999,28 @@ def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
     return max(parsed) if parsed else None
 
 
+def _before_vendor_cutoff(manifest: Mapping[str, Any]) -> bool:
+    manifest_date = _vendor_manifest_date(manifest)
+    return manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM)
+
+
+def bundle_benchbox_build(bundle: Mapping[str, Any]) -> Any:
+    execution = bundle.get("execution")
+    recorded = execution.get("benchbox_build") if isinstance(execution, Mapping) else None
+    if recorded is not None:
+        return recorded
+    try:
+        could_record = supports_benchbox_build(result_schema_version_value(bundle))
+    except ValueError:
+        could_record = True
+    return "unrecorded" if could_record else None
+
+
+def _from_released_build(manifest: Mapping[str, Any]) -> bool:
+    build = manifest.get(BUNDLE_BENCHBOX_BUILD_KEY)
+    return build == "release" or (build is None and manifest.get("released_build") is True)
+
+
 def _notice_mandatory(platform: str) -> bool:
     return platform in MANDATORY_VENDOR_PLATFORMS and platform in VENDOR_NOTICE_PLATFORMS
 
@@ -1004,8 +1039,7 @@ def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
         return VENDOR_STATUS_NOT_APPLICABLE
     if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
-    manifest_date = _vendor_manifest_date(manifest)
-    if manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM):
+    if _before_vendor_cutoff(manifest):
         return VENDOR_STATUS_PRE_POLICY
     return VENDOR_STATUS_INCOMPLETE
 
@@ -1092,6 +1126,17 @@ def evaluate_vendor_conditions(
         errors.append(
             f"Results for {platform} cannot be published yet: the project settles a vendor's publication terms "
             "when its first result is submitted, and this vendor's terms are not settled; open an issue to request it"
+        )
+    if (
+        status in (VENDOR_STATUS_INCOMPLETE, VENDOR_STATUS_EVIDENCE_BACKED)
+        and not _before_vendor_cutoff(manifest)
+        and not _from_released_build(manifest)
+    ):
+        errors.append(
+            f"Results for {platform} must come from a released BenchBox version installed from the package index, "
+            "so that others can repeat them; this result was run with a development build or does not record its build. "
+            "For a result made before BenchBox recorded this, declare a released version with released_build "
+            "(--released-build)"
         )
     if status == VENDOR_STATUS_INCOMPLETE:
         errors.extend(_mandatory_field_messages(manifest, platform))
@@ -1355,6 +1400,11 @@ def _validate_capture_and_vendor_fields(
             vr.error(f"execution.config_capture must be a positive integer, got {capture!r}")
     if isinstance(execution, dict) and "timeout" in execution and not supports_run_timeout_marker(version):
         vr.error("execution.timeout requires schema version 2.6 or later")
+    if isinstance(execution, dict) and "benchbox_build" in execution:
+        if not supports_benchbox_build(version):
+            vr.error("execution.benchbox_build requires schema version 2.17 or later")
+        elif execution["benchbox_build"] not in ("release", "development"):
+            vr.error("execution.benchbox_build must be release or development")
     benchmark = data.get("benchmark")
     if isinstance(benchmark, dict) and "tpcdi" in benchmark and not supports_tpcdi_block(version):
         vr.error("benchmark.tpcdi requires schema version 2.10 or later")
@@ -1836,6 +1886,44 @@ def _validate_measured_cache_hits(data: dict, vr: ValidationResult) -> None:
 
 
 ROWLESS_DML_BENCHMARKS = frozenset({"write_primitives", "transaction_primitives"})
+
+
+def _validate_redshift_query_ids(data: dict, vr: ValidationResult) -> None:
+    platform, queries = data.get("platform"), data.get("queries")
+    if not isinstance(platform, dict) or str(platform.get("name")).lower() != "redshift":
+        return
+    writes_only = _bundle_benchmark_id(data) in ROWLESS_DML_BENCHMARKS
+    untrusted, not_looked_up = [], 0
+    for q in queries if isinstance(queries, list) else ():
+        if (
+            not isinstance(q, dict)
+            or str(q.get("run_type") or "measurement").strip().lower() != "measurement"
+            or str(q.get("status")).upper() not in _PASS_TIMING_STATUSES
+        ):
+            continue
+        timing = q["platform_timing"] if isinstance(q.get("platform_timing"), dict) else {}
+        requests = timing["requests"] if isinstance(timing.get("requests"), list) else []
+        ids = [r.get("id") for r in requests if isinstance(r, dict) and r.get("kind") == "query"]
+        if timing.get("status") == PLATFORM_TIMING_VALID_STATUS and ids and all(ids):
+            continue
+        if (
+            writes_only
+            or q.get("test_type") in ("throughput", "maintenance")
+            or timing.get("reason") == THROUGHPUT_LOOKUP_SKIPPED
+        ):
+            not_looked_up += 1
+        else:
+            untrusted.append(str(q.get("id")))
+    if untrusted:
+        vr.error(
+            f"{len(untrusted)} measured Redshift queries have no trusted query ID "
+            f"({', '.join(sorted(set(untrusted)))}); their server timing and cache use cannot be confirmed"
+        )
+    if not_looked_up:
+        vr.warn(
+            f"{not_looked_up} measured Redshift queries have no query ID because BenchBox does not look up query "
+            "history for throughput, refresh, maintenance or write operations"
+        )
 
 
 def _warn_empty_result_rows(data: dict[str, Any], vr: ValidationResult) -> None:
@@ -3919,6 +4007,7 @@ def _validate_bundle(
     )
     if not allow_partial_validation:
         _validate_measured_cache_hits(data, vr)
+        _validate_redshift_query_ids(data, vr)
     _validate_summary_section(
         data.get("summary", {}),
         vr,
@@ -4362,6 +4451,8 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parse_error",
         "serialization_error",
         "raw_plan_withheld",
+        "private_path_withheld",
+        "credential_withheld",
     }
 )
 
@@ -4537,7 +4628,7 @@ def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
 def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
     fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
     if isinstance(plan, dict):
-        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints", "logical_root")]
     findings: list[str] = []
     if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
         findings.append(f"plans.queries[{query_id}].plan exposes a credential")
@@ -4626,7 +4717,8 @@ def _validate_manifest_translator_version(manifest: dict[str, Any], primary_path
 
 
 def _manifest_with_bundle_identity(manifest: dict[str, Any], primary_path: Path) -> dict[str, Any]:
-    merged = {key: value for key, value in manifest.items() if key != BUNDLE_RUN_TIMESTAMP_KEY}
+    from_bundle_only = (BUNDLE_RUN_TIMESTAMP_KEY, BUNDLE_BENCHBOX_BUILD_KEY)
+    merged = {key: value for key, value in manifest.items() if key not in from_bundle_only}
     try:
         bundle = json.loads(primary_path.read_text(encoding="utf-8")) if primary_path.is_file() else {}
     except (OSError, ValueError):
@@ -4647,6 +4739,9 @@ def _manifest_with_bundle_identity(manifest: dict[str, Any], primary_path: Path)
     run_timestamp = run.get("timestamp") if isinstance(run, dict) else None
     if run_timestamp is not None:
         merged[BUNDLE_RUN_TIMESTAMP_KEY] = run_timestamp
+    build = bundle_benchbox_build(bundle)
+    if build is not None:
+        merged[BUNDLE_BENCHBOX_BUILD_KEY] = build
     return merged
 
 
