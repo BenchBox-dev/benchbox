@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
 from benchbox.core.execution_variant import FLOAT_MONEY, MONEY_TYPE_KEY, NO_MONEY, UNKNOWN_MONEY
 from benchbox.core.results.corpus_rule import normalize_benchmark_id
 from benchbox.core.results.execution_variant import MONEY_BENCHMARKS
@@ -37,6 +36,8 @@ _MIXED_STORAGE = "mixed"
 
 
 def money_columns(benchmark: Any, benchmark_id: str) -> dict[str, list[str]]:
+    from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns
+
     undeclared = _UNDECLARED_MONEY_COLUMNS.get(normalize_benchmark_id(benchmark_id) or "", {})
     found: dict[str, list[str]] = {}
     for table, columns in get_benchmark_schema_columns(benchmark).items():
