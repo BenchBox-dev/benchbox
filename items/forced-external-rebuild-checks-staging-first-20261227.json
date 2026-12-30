@@ -5,6 +5,17 @@
     "Runs that reuse a database, and runs with a complete staging folder, behave as before."
   ],
   "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.",
+  "decisions": [
+    {
+      "actor": "external-tables-synapse",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T14:19:32Z",
+      "session": "b6682a64ce10467c91e0cc9aeb0241ad",
+      "source": "Joe Harris, owner choice dialog, 2026-12-30, external-table session (Trino and Presto form)",
+      "text": "\"Leave it, and state the limit in the user guide.\" Trino and Presto keep today's behaviour: a forced external rebuild drops the schema before the staging folder is checked."
+    }
+  ],
   "description": "In external mode a forced rebuild on Snowflake, Trino or Presto can drop the old database before BenchBox finds that the staging folder is missing files or cannot be read. The run then stops with the old database gone. Other adapters check their listed source files first (fix/native-missing-sources); these three read a staging folder and not the listed files, so that check does not cover them. Found by reading the code on 2026-12-27; not run.",
   "sessions": [
     {
@@ -38,6 +49,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4c1e7fecabfd49cabb8aa3573d0ba11e",
+      "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-30T14:19:33Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "7e9d525e015f4fa6ba4ef6b724e6f24d",
       "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
     }
   ]
