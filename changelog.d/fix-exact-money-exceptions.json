@@ -4,8 +4,11 @@
     {
       "category": "documentation",
       "breaking": false,
-      "text": "BenchBox keeps each query's published formula, so some still use floating point. In TPC-DS and TPC-DS OBT, Q4 and Q66 divide each row before adding on DuckDB, DataFusion SQL and QuestDB; ClickHouse and CedarDB add exact amounts. Q23 compares exact totals with a floating-point threshold on most engines. Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81 and Q92, and TPC-Havoc 11_v1, compare an amount with a multiple of an average, Q47, Q53, Q57, Q63 and Q89 subtract an average from a total, and Q58 divides totals by their average. Six NYC Taxi queries average per-trip ratios, Transaction Primitives transaction_nested_subquery_updates stores a multiplied average, and the Write Primitives price sketches are estimates. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 return floating-point statistics of exact amounts.",
+      "text": "BenchBox keeps each query's published formula, so some still use floating point. In TPC-DS and TPC-DS OBT, Q4 and Q66 divide each row before adding on DuckDB, DataFusion SQL and QuestDB; ClickHouse and CedarDB add exact amounts. Q23 compares exact totals with a floating-point threshold on most engines. Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81 and Q92, and TPC-Havoc 11_v1, compare an amount with a multiple of an average. TPC-H, TPC-H Skew and Data Vault Q22, TPC-Havoc 11_v2 and all Q22 variants, and TPC-DS and TPC-DS OBT Q14 compare an amount with an average. Q47, Q53, Q57, Q63 and Q89 subtract an average from a total, and Q58 divides totals by their average. Six NYC Taxi queries average per-trip ratios, Transaction Primitives transaction_nested_subquery_updates stores a multiplied average, and the Write Primitives price sketches are estimates. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 return floating-point statistics of exact amounts.",
       "benchmarks": [
+        "tpch",
+        "tpch_skew",
+        "datavault",
         "tpcds",
         "tpcds_obt",
         "tpchavoc",

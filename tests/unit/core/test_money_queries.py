@@ -14,9 +14,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 _TPCDS = {"1", "4", "6", "30", "32", "44", "47", "53", "57", "63", "65", "66", "81", "89", "92"}
 NAMED_EXCEPTIONS = {
-    "tpcds": _TPCDS | {"23", "24"},
-    "tpcds_obt": _TPCDS | {"23a", "23b", "24a", "24b"},
-    "tpchavoc": {"11_v1"},
+    "tpch": {"22"},
+    "tpch_skew": {"22"},
+    "datavault": {"22"},
+    "tpcds": _TPCDS | {"14", "23", "24"},
+    "tpcds_obt": _TPCDS | {"14a", "14b", "23a", "23b", "24a", "24b"},
+    "tpchavoc": {"11_v1", "11_v2", *(f"22_v{variant}" for variant in range(1, 11))},
     "nyctaxi": {
         "cross-fare-comparison",
         "hvfhv-base-dispatch-patterns",
@@ -73,6 +76,11 @@ def test_only_named_queries_use_floating_point_money_early(name, tmp_path):
         ("SELECT * FROM t WHERE price > (SELECT 1.2 * avg(price) FROM t)", True),
         ("WITH a AS (SELECT price / 3 AS part FROM t) SELECT sum(part) FROM a", True),
         ("SELECT stddev_samp(price) FROM t", True),
+        ("SELECT price::DOUBLE FROM t", True),
+        ("SELECT sum(price * weight) FROM t", True),
+        ("SELECT count(*) FROM t WHERE price::DOUBLE > 1.5", True),
+        ("SELECT count(*) FROM t WHERE price > (SELECT avg(price) FROM t)", True),
+        ("SELECT count(*) FROM t WHERE price > 1.5", False),
     ],
 )
 def test_the_plan_reader_separates_a_final_division_from_an_early_one(sql, early):

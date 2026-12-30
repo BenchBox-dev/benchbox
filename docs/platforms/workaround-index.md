@@ -107,6 +107,9 @@ runs: a raw driver connection does not identify the engine behind it.
   can fall on the wrong side. BenchBox tested the thresholds of Q1, Q6, Q30, Q32,
   Q65, Q81 and Q92 on generated data at scale factor 1, without the queries'
   other filters, and found no wrong row.
+- **TPC-H, TPC-H Skew and Data Vault Q22, TPC-Havoc `11_v2` and `22_v1` to
+  `22_v10`, and TPC-DS and TPC-DS OBT Q14**: an amount is compared with an
+  average. The same tie can occur. These were not tested for it.
 - **TPC-DS and TPC-DS OBT Q47, Q53, Q57, Q63 and Q89**: an average is subtracted
   from an exact total. The average is floating point on most engines. QuestDB
   keeps it decimal.

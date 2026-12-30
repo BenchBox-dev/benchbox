@@ -64,6 +64,11 @@ class MoneyPlan:
         self.uses_float_early = True
         return replace(value, float_step="computed")
 
+    def _compare(self, inputs: list[Value]) -> Value:
+        if {value.float_step for value in inputs if value.money} & {"average", "cast"}:
+            self.uses_float_early = True
+        return Value("BOOLEAN")
+
     def _cast(self, kind: str, value: Value) -> Value:
         if kind not in NUMERIC or (kind in INTEGERS and value.float_step):
             return Value(kind)
@@ -115,6 +120,8 @@ class MoneyPlan:
             if shape == "BOUND_WINDOW" and expression["type"] != "WINDOW_AGGREGATE":
                 name = "first" if inputs else "count"
             return self._aggregate(name, kind, inputs)
+        if expression["type"].startswith("COMPARE"):
+            return self._compare(inputs)
         if name in {"+", "-", "*", "/", "//", "%"} and len(inputs) == 2 and kind in NUMERIC:
             return self._arithmetic(name, kind, inputs)
         return self._combine(kind, inputs)
@@ -138,8 +145,9 @@ class MoneyPlan:
         left, right = (self.read(child) for child in node["children"])
         for condition in node.get("conditions") or []:
             if isinstance(condition, dict) and {"left", "right"} <= condition.keys():
-                self._evaluate_all(condition["left"], left)
-                self._evaluate_all(condition["right"], right)
+                self._compare(
+                    self._evaluate_all(condition["left"], left) + self._evaluate_all(condition["right"], right)
+                )
             else:
                 self._evaluate_all(condition, left + right)
         self._evaluate_all(node.get("condition"), left + right)
@@ -192,6 +200,5 @@ def uses_float_before_the_last_division(connection: Any, sql: str) -> bool:
     if plan.get("error"):
         raise ValueError(plan.get("error_message"))
     money = MoneyPlan()
-    for item in plan["plans"]:
-        money.read(item)
-    return money.uses_float_early
+    outputs = [value for item in plan["plans"] for value in money.read(item)]
+    return money.uses_float_early or any(value.money and value.float_step == "cast" for value in outputs)
