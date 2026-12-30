@@ -31,11 +31,13 @@ class PartUsageError(PartSetError):
     pass
 
 
-def check_table_request(table_format: str, codec: str) -> None:
+def check_table_request(table_format: str, codec: str, level: int | None = None) -> None:
     if table_format not in OPEN_TABLE_FORMATS:
         raise PartUsageError(f"--datagen-part writes delimited files, delta or iceberg, not {table_format!r}")
     if codec not in TABLE_CODECS:
         raise PartUsageError(f"Unsupported {table_format} codec {codec!r}; choose one of: {', '.join(TABLE_CODECS)}")
+    if level is not None:
+        raise PartUsageError(f"{table_format} parts take no compression level")
 
 
 def check_table_types(identity: Mapping[str, Any], tables: Iterable[str]) -> None:
