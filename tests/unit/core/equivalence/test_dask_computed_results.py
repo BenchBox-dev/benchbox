@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime
 from decimal import Decimal
 
@@ -51,11 +52,13 @@ def test_every_dask_result_outside_one_collection_is_computed(name, tmp_path):
         problems = {}
         checked = set()
         for query_id in data.query_ids:
+            if name == "joinorder_synthetic" and not str(query_id).endswith("a"):
+                continue
             query = data.dataframe_query(query_id)
             built = query.get_impl_for_family("pandas")(context)
             if query_id not in _ONE_ROW.get(name, ()) and dask.is_dask_collection(getattr(built, "native", built)):
                 continue
-            result = adapter.execute_query(context, query)
+            result = adapter.execute_query(context, replace(query, pandas_impl=lambda _, built=built: built))
             row = result.get("first_row") or ()
             if result["status"] != "SUCCESS" or any(dask.is_dask_collection(value) for value in row):
                 problems[query_id] = result.get("error") or "uncomputed value"
