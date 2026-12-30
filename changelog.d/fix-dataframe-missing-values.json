@@ -8,7 +8,7 @@
       "details": [
         "TPC-DS Q39 now skips a product that has no recorded quantity. This affects pandas and Dask.",
         "TPC-DS Q91 on Dask now skips a customer without a time zone or a household buying group.",
-        "Join Order range filters now skip rows with a missing value, as its other filters do."
+        "Join Order text filters now combine with a range filter on a column that has missing values."
       ],
       "platforms": ["pandas-df", "dask-df"]
     }

@@ -129,6 +129,9 @@ def test_q91_skips_customers_without_a_buying_group_or_time_zone(adapter, tmp_pa
         ("t.title LIKE '%a%' AND t.year BETWEEN 2000 AND 2010", [1]),
         ("t.title LIKE '%a%' OR t.year BETWEEN 2000 AND 2010", [1, 2, 3, 5]),
         ("t.title NOT LIKE '%a%' AND t.year BETWEEN 2000 AND 2010", [3]),
+        ("NOT (t.year BETWEEN 2002 AND 2010)", [1]),
+        ("t.title LIKE '%a%' AND NOT (t.year BETWEEN 2002 AND 2010)", [1]),
+        ("t.year BETWEEN 2000 AND 2010 AND t.title LIKE '%a%'", [1]),
     ],
 )
 def test_join_order_filters_treat_a_missing_value_as_sql_does(predicate: str, expected: list[int]) -> None:
