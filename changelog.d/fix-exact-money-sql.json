@@ -18,10 +18,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "Write Primitives price updates store the same cents on ClickHouse as on DuckDB, and the cleanups of update_computed_column and update_conditional_multi_column restore the original prices. Results from before and after are not comparable.",
-      "details": [
-        "Earlier runs left changed prices in the Write Primitives staging table. The staging tables rebuild themselves once on the next run, so there is nothing to do."
-      ],
+      "text": "Write Primitives price updates store the same cents on ClickHouse as on DuckDB, and the cleanups of update_computed_column and update_conditional_multi_column restore the original prices. Earlier versions left changed prices, and for update_conditional_multi_column changed priorities, in the Write Primitives staging table after each run. The next run rebuilds that table, so no manual cleanup is needed; rerun any price-update results you want to compare.",
       "benchmarks": [
         "write_primitives"
       ]
