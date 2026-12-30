@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -8,24 +7,13 @@ from datetime import date
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from benchbox.core.tpcdi.schema import CORE_TABLES
+from benchbox.core.tpcdi.schema import CORE_TABLES, arrow_type
 
 OPEN_END = date(9999, 12, 31)
 EPOCH_1800 = date(1800, 1, 1)
 ACTIVE_STATUS = "ACTV"
 INACTIVE_STATUS = "INAC"
 INITIALIZATION_BATCH = 0
-
-_DECIMAL = re.compile(r"DECIMAL\((\d+),\s*(\d+)\)")
-_SIMPLE_TYPES: dict[str, pa.DataType] = {
-    "BIGINT": pa.int64(),
-    "INTEGER": pa.int32(),
-    "SMALLINT": pa.int16(),
-    "BOOLEAN": pa.bool_(),
-    "DATE": pa.date32(),
-    "TIME": pa.time64("ns"),
-    "TIMESTAMP": pa.timestamp("us"),
-}
 
 MessageSink = Callable[[pa.Table], None]
 
@@ -34,17 +22,6 @@ MessageSink = Callable[[pa.Table], None]
 class StepIdentity:
     name: str
     table: str
-
-
-def arrow_type(sql_type: str) -> pa.DataType:
-    base = sql_type.upper()
-    if base in _SIMPLE_TYPES:
-        return _SIMPLE_TYPES[base]
-    if match := _DECIMAL.fullmatch(base):
-        return pa.decimal128(int(match.group(1)), int(match.group(2)))
-    if base.startswith("VARCHAR"):
-        return pa.large_string()
-    raise ValueError(f"no Arrow type for SQL type {sql_type!r}")
 
 
 def table_schema(table: str) -> pa.Schema:

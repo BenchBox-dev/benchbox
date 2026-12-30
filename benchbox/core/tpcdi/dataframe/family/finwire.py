@@ -4,10 +4,11 @@ from datetime import datetime
 from typing import Any
 
 from benchbox.core.dataframe.window_spec import OrderKey
-from benchbox.core.tpcdi.dataframe.common import OPEN_END, arrow_type, table_schema
+from benchbox.core.tpcdi.dataframe.common import OPEN_END, table_schema
 from benchbox.core.tpcdi.dataframe.family.context import FamilyContext
 from benchbox.core.tpcdi.dataframe.family.staging import FINWIRE, SEQUENCE
 from benchbox.core.tpcdi.dataframe.family.steps import PhaseInputs, TableChange, _surrogate_key, _target
+from benchbox.core.tpcdi.schema import arrow_type
 
 _RATINGS = [
     "AAA",
