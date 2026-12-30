@@ -6,7 +6,8 @@
   ],
   "acceptance_met": [
     "A windows-latest run of the whole file with -m medium is linked here, with the tested commit and the passed, skipped and failed counts.",
-    "The Windows-only tests ran and were not skipped or deselected."
+    "The Windows-only tests ran and were not skipped or deselected.",
+    "Any product failure is fixed and merged, or recorded here with the owner's decision on 0.6.1."
   ],
   "context": "Run https://github.com/BenchBox-dev/BenchBox/actions/runs/52565055523 on windows-latest, Python 3.12, -m medium, whole file. Tested develop 50a356d471bb plus one temporary workflow file (commit 6f2619621413 on test/windows-organized-cleanup-once, not for merge). 177 tests: 163 passed, 8 skipped, 6 failed. All six Windows-only tests ran and passed (seven cases). Every skip is a POSIX-only case.\n\nFailures:\n1. Three test-helper failures: test_live_benchmark_keeps_previous_generation_until_it_exits and test_no_manifest_means_no_cleanup[None, not-json]. The helper globs organized/*/*/* and counts .benchbox-writer-*.lock files. These are intended Windows locks that are deleted when their handle closes.\n2. Two conversions refused: test_shared_converted_table_validates_before_and_after_cleanup[iceberg-delta, delta-iceberg]. While another live benchmark holds a reader lease on a converted table folder, converting that folder to the other format stops with WinError 32. The failure happens before the new receipt is linked.\n3. One external append refused: test_deferred_delta_with_external_commit_is_preserved. deltalake cannot rename into a folder held by a live reader lease (os error 32).\n\nCause of 2 and 3, read from the code and not separately reproduced: the Windows reader lease opens the folder with read sharing only, which blocks any new file. The cleanup lock relies on that same restriction, so allowing write sharing would also weaken the protection against deleting tables in use. POSIX locks are advisory and allow both operations. A normal single run releases its converted-table lease before it generates.\n\nFixed at ef78ed606298 on fix/windows-converted-table-in-use. Conversion of a table in use on Windows now reports that and asks for a retry; other permission errors are unchanged. The tests expect the refusal, then confirm the same conversion and append succeed after the reader closes. Windows run https://github.com/BenchBox-dev/BenchBox/actions/runs/52581646224: 171 passed, 8 skipped (POSIX-only), 0 failed, all Windows-only tests ran. Tested tree is ef78ed606298 plus the temporary workflow file. macOS: 172 passed, 7 skipped before the last test-only change. Pull request not opened yet.\n\n#5570 is open at 9677eb95f371. Its two changed Python files are identical to those that passed on Windows in run 52581646224. Linux preflight passed. It cannot be armed while develop is red from trunk run 52581880319; #5567 fixes that failure.\n\n#5570 CI at 9677eb95f371 failed only the digest test timeout that #5567 fixes. The branch now includes develop 2e6aa03747 at 0d42b33d346c. #5559 had changed the same module and test file, so the merged tree was run on Windows again: https://github.com/BenchBox-dev/BenchBox/actions/runs/52604511162, 174 passed, 9 skipped (POSIX-only), 0 failed, all Windows-only tests ran. This is the evidence for the head to be merged.\n\nRemaining before closure: after both #5570 and #5506 have merged, run the whole file once more on windows-latest with -m medium on develop. #5506 changes benchbox/utils/native_datagen.py, which these tests use. That run is the final 0.6.1 evidence. Keep this item open until it passes.\n\n#5570 merged as 05886312517b. Only the final Windows run on develop after #5506 merges remains.",
   "decisions": [
@@ -150,6 +151,14 @@
       "generation": "c28fad4dea174e6c876b27d227b0cbe6",
       "op": "take",
       "op_id": "38799623902d4957912df02cfb4a7df4",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T02:00:48Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "175ecfabd6904bc6bf7878a40677de6d",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
