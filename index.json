@@ -54346,19 +54346,14 @@
       "title": "Decide next platform additions and backlog cleanup from the September 2026 platform evaluation"
     },
     "platform-format-profiles-and-slow-test-ci-20261226": {
-      "claim": {
-        "expires_at": "2026-12-31T14:00:41Z",
-        "generation": "363aca92667844979d66d7c6cad47e29",
-        "renewals": 1,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "native-load-skips-missing-listed-files-20261226",
         "dataframe-loads-native-parquet-decimal-20261212",
         "adopt-benchbox-datagen-0-4-12-20261228"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Keep one table of proven platform formats, and read delimited files correctly"
     },
     "platform-live-integration-tests": {

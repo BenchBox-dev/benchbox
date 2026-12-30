@@ -25,6 +25,7 @@
     "After #5506 and 0.5.0 adoption merge, use one lazy all-string scan and one SQL-to-Arrow declared-type mapping. No eager duplicate reader/parser. Prove strict decimal precision and scale refusals and retain null and text semantics.",
     "Run one integrated 98 MB comparison against both the recorded pre-exact-money baseline and immediately preceding develop. No increase against either. Record versions and coordinate all 19 SF3 identities with 1324 on the actual integrated builds before arming."
   ],
+  "closing_note": "Merged in #5501 (1f1387868814). 284 loader and format tests, platform_manifest.py --check and lint-imports pass on 2026-12-30. 98 MB load: 56-60 MB added, against 63 MB before exact money and 319-329 MB with #5506; see result-digest-decimal-identity-20261228.",
   "context": "Branch fix/format-profiles-and-dialects, local head 046993a9e8 (base 2e06976dcc), no pull request yet. 562 tests passed there. Proven and listed: Delta and Iceberg on Starburst (offline test, not a live server); Delta, Iceberg and DuckLake on DuckLake. PySpark SQL is excluded because no catalog-backed load was proven. The slow-test part moved to changed-slow-tests-on-pull-requests-20261227.\n\nThe separate slow tests task changed-slow-tests-on-pull-requests-20261227 is done via #5454. Preserve all remaining profile, native type and memory criteria. Coordinate DataFusion decimal handling with the exact-money branch. Reuse #5481 preflight; no second source selection.\n\n07f9954203: one ordered profile table, typed DataFusion lazy text loading, null/header handling and registered aliases, exact decimals. 276 focused tests, platform_manifest.py --check, lint-imports (3 contracts, zero broken), Ruff and comment policy passed. Slow jobs already fixed in #5454. Waiting on the 98 MB memory comparison and hosted checks.\n\n2331cc6012 moved the three DuckLake reads that call INSTALL to the DuckLake integration job.\n\n2331cc6012: hosted job 161521539102 passed test_ducklake_engine_loads_table_folder_into_the_lake for Delta, Iceberg and DuckLake. The exact head received SHIP.\n\nSESS relayed Joe's all-session restart decision on 28 December, after the earlier stop. Order: #5506 with engine-native decimal division, then SESS-owned 0.5.0 adoption (adopt-benchbox-datagen-0-4-12-20261228 was retitled in place), then #5501. Keep the existing no-rewrite boundary. The audit decision is answered in tpcdi-review-b-evidence-20261226 #2; coordinate proof and SF3 identities on the combined versions with 1324. No integration before both merges, no arming before combined proof.\n\nCriterion 9 is implemented on the combined #5501 branch at 5f398bee6e: DataFusion reads delimited files with one lazy all-string scan, one function maps declared SQL types to Arrow, and the eager reader is gone. Amounts with too many decimal places or digits are refused; a plain cast had rounded 1.255 to 1.26. The manifest, import and comment checks pass. Still needed: the 98 MB memory comparison (criterion 10) after #5506 merges, then CI and review.",
   "decisions": [
     {
@@ -463,6 +464,15 @@
       "generation": "363aca92667844979d66d7c6cad47e29",
       "op": "take",
       "op_id": "6d1c81cbdad242f6900a5a1b32af3267",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T14:00:45Z",
+      "client": "omp-coding-agent",
+      "generation": "363aca92667844979d66d7c6cad47e29",
+      "op": "finish",
+      "op_id": "419a66326308407d8da718258e0a2f79",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
