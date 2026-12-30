@@ -7,7 +7,9 @@
     "The corrupted-evidence tests accept the schema 2.10 message only for the old-schema case, and the StarRocks test requires column and file for bad integer, overflow and bad date."
   ],
   "acceptance_met": [
+    "Qualification artifacts carry a timing breakdown: preparation, execution, conversion, publication, audit and comparison. The ranking metric is unchanged.",
     "The audit matrix reports complete only when no target is missing, and rule data binds each audit change sequence to its executed SQL hash.",
+    "Reader, failure and definition scenarios are written once and run for every publication method, with fewer test lines than before.",
     "A clone is owned before it is created, and cleanup never hides the first error.",
     "The corrupted-evidence tests accept the schema 2.10 message only for the old-schema case, and the StarRocks test requires column and file for bad integer, overflow and bad date."
   ],
@@ -252,6 +254,14 @@
       "generation": "cac7ecc28e294a21bfe548cf050e6093",
       "op": "take",
       "op_id": "b03240eddc0d49ba9aae1c5d6f81c4a2",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-30T01:56:16Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "23339c7424ba4678ba82e4de557bfe52",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
