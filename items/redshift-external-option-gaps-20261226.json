@@ -7,6 +7,7 @@
     "A guided attach run is not asked for a cloud location; a create run still is.",
     "Setting either option without --table-mode external is an error that names the option."
   ],
+  "closing_note": "Closed by PR #5413, merged as 8f2fe0ffedff53f45c6eec2eddea573029e1cdbf. A guided attach run is no longer asked for a cloud location, and a create run still is. Setting external_schema or external_table_action without --table-mode external is an error that names the option. Covered by tests/unit/cli/test_redshift_external_options.py. Not run against a live Redshift endpoint.",
   "description": "## Problem\n1. The guided run asks for a cloud location even when it only attaches to existing Redshift external tables (_run_stages_through_cloud_storage in benchbox/cli/run_interactive.py).\n2. external_schema and external_table_action are accepted without --table-mode external and ignored, so a native run can look external.\n\n## Change\nSkip the cloud location question for attach runs, and stop with an error that names the option when either is set in native mode.\n\n## Decision gates\n- Reuse the adapter's attaches_external_tables rule; do not add a second one.\n- Create mode must still ask for storage.\n- If a saved credentials file can hold either option, decide by the explicit command-line value and record why.\n\n## Verification rubric\nPass: tests that fail on develop cover guided attach, guided create, and each option in native mode.\nFail: a create run starts without storage, or an ordinary native run is refused.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -40,6 +41,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5cd52166d51f44d8ba8d54556a751ff9",
+      "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2026-12-30T01:20:23Z",
+      "client": "omp-coding-agent",
+      "generation": "5a69eb6b6a66400d83f39d0d80a9ef22",
+      "op": "finish",
+      "op_id": "ebbd489f9b11484693db97116011e023",
       "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
     }
   ]
