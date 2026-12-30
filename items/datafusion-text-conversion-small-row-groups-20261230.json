@@ -1,13 +1,14 @@
 {
   "acceptance": [
-    "The owner question on this item is answered.",
-    "On default, compressed and multi-shard text sources, converted tables have 122,880 rows per group except the last group of the table, not of each shard. A test fails on the current code.",
-    "Decimals that fit are stored as integers, as in native Parquet (test on file metadata).",
-    "If native Parquet becomes the default: every benchmark that supports it uses it on DataFusion SQL without --table-format, and the others still run from text (tests).",
-    "Memory stays bounded by one row group for a source larger than 256 MiB.",
-    "Values and row counts are unchanged, checked over all TPC-H queries, and tables from several source files load completely.",
-    "The result records the layout of converted files, and results with the old and new layouts are not ranked together (test).",
-    "The changelog says timings are not comparable. Merged with CI and review."
+    "A test covers every platform and benchmark pair and checks the chosen format, including explicit user choices, dry runs and MCP.",
+    "Default runs on DataFusion SQL scan the generated native Parquet for every benchmark with direct Parquet support that it runs; the rest use the shared converter (tests).",
+    "MotherDuck, Glue and each managed Spark adapter accept the default generated data in offline loader tests.",
+    "External runs that read generated files use Parquet by default, and an explicit text format still works or is refused before generation (tests).",
+    "The private DataFusion text-to-Parquet writer and its Arrow type map are deleted.",
+    "TPC-H answers match exactly between text and native Parquet at SF 1, and SF 1 and SF 10 timings are recorded.",
+    "The monthly corpus workflow still runs every cell.",
+    "The ADR states the new default. The changelog says DataFusion and DataFrame timings are not comparable with earlier releases.",
+    "Merged in the same pull request as dataframe-native-parquet-default-20261230, with required CI and hosted review."
   ],
   "context": "Found by the published layout inventory for native-layout-publication-reconciliation. All 72 published text-loaded DataFusion SQL results predate #5427.\n\nMeasured on develop 6a9de2a6b5, TPC-H SF 0.1 lineitem: default 4 groups, --compression zstd 72, native Parquet 5. 0.6.0 also writes 4 by default, with Snappy instead of Zstandard; decimals are the same in both versions.\nQuery medians of 25 (Q1-like, Q6-like): 122,880 rows with byte decimals 8.77 and 5.70 ms; the same with integer decimals 5.89 and 2.63 ms; native file 5.78 and 2.62 ms; 8,391 rows with byte decimals 7.14 and 5.03 ms. So decimal encoding cost more than group size here. Nothing was measured at SF 1 or above with adapter-written files; an earlier SF 1 comparison used rewritten files only.\n\nCorpus: seed-corpus.yml runs on the 1st of each month, next 2027-01-01 07:00 UTC. It includes DataFusion with --compression zstd:9 and opens a draft PR. Leave the DataFusion SQL bundles out of that PR.\nComparisons: ExecutionVariant.comparison_key has no field for the converted layout or codec, so old and new runs can be ranked together today.\n\nHandover, 2026-12-30: no code has been changed and nobody holds a claim. The full independent review and the measurement scripts are in /Users/joe/.tractable/finding-drafts/benchbox/2026-12-30-datafusion-layout-review on the workstation. The review also lists which benchmarks and platforms can use native Parquet, and compares four options. Related items: datafusion-external-text-has-no-column-names-20261230, converted-parquet-decimal-encoding-probe-20261230.",
   "decisions": [
@@ -39,7 +40,7 @@
       "text": "Yes, for the whole group. Selected: \"DataFusion SQL, MotherDuck, Glue, managed Spark, and external runs that read generated files\"."
     }
   ],
-  "description": "Problem: DataFusion SQL queries Parquet files that the adapter converts from text with its own PyArrow writer (benchbox/platforms/datafusion.py, _write_csv_file_to_parquet). These files do not follow the 122,880-row layout that ADR adr-benchbox-datagen.md records as the default for all runs (owner decision, 2026-11-24), and they store decimals as FIXED_LEN_BYTE_ARRAY where native Parquet uses INT64. Published DataFusion SQL results from text therefore probably understate the engine.\n\nCorrected cause, 2026-12-30: a default run converts uncompressed text, because native generation turns off compression that comes only from configuration (run.py:877). It gets one group per text shard, so the layout depends on the CPU count. One group per 1 MiB reader block happens only for compressed text, since #5427, or for files over 256 MiB, which 0.6.0 also did.\n\nOutcome: one deliberate layout change that sets group size, decimal encoding and codec together, so published results are rerun once. The recorded question decides between native Parquet as the default and a repaired text conversion. Either way text stays available as a fallback for benchmarks without native Parquet and for user text.\n\nGuardrail: publish no new DataFusion SQL results from text until this is done.",
+  "description": "Problem: native generation writes text unless the user passes --table-format. DataFusion SQL then converts that text with its own PyArrow writer, giving machine-dependent row groups, byte-array decimals and int32 keys. MotherDuck, Glue and managed Spark refuse the default text files. MCP users cannot ask for Parquet at all.\n\nOutcome: the format is chosen once, before generation, from what the benchmark can write and the platform can read. The default is native Parquet for DataFusion SQL, MotherDuck, Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric Spark, Synapse Spark, and external runs that read generated files. DataFrame engines change in the same pull request (dataframe-native-parquet-default-20261230).\n\nDesign: one function called from run_benchmark_lifecycle, which the CLI and MCP both reach, and also from dry runs. An explicit user format always wins. Benchmarks without native Parquet use the shared converter; DataFusion also calls it for text left by an earlier run. Delete the private DataFusion writer, its Arrow type map and the data_format setting, and remove the tpcds_obt special case.\n\nWatch for: TPC-DI refuses a table format, so exempt it. Direct Parquet refuses compression levels, so seed-corpus.yml must stop passing zstd:9 where Parquet becomes the default.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5427"
   ],
@@ -90,6 +91,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "24a1555b30a0482b8ca47eca89114058",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:21:01Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a25480eba56b4321a82bbb73e43c27a6",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

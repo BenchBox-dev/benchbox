@@ -37628,10 +37628,17 @@
     },
     "datafusion-text-conversion-small-row-groups-20261230": {
       "claim": null,
-      "needs": [],
-      "priority": "medium",
+      "needs": [
+        "queried-file-layout-in-results-20261230",
+        "datafusion-parquet-input-fixes-20261230",
+        "datafusion-external-text-has-no-column-names-20261230",
+        "load-failures-and-format-lists-20261230",
+        "shared-parquet-converter-fixes-20261230",
+        "dataset-paths-by-format-20261230"
+      ],
+      "priority": "high",
       "status": "open",
-      "title": "Give DataFusion SQL the standard Parquet layout when the source is text"
+      "title": "Use native Parquet by default where timed queries scan generated files"
     },
     "datafusion-tpch-money-columns-double-20261017": {
       "claim": null,
