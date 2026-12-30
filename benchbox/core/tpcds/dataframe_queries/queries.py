@@ -2448,7 +2448,7 @@ def q50_pandas_impl(ctx: DataFrameContext) -> Any:
     month = params.get("month", 9)
 
     store_sales, store_returns, store, date_dim = _tables(ctx, "store_sales", "store_returns", "store", "date_dim")
-    merged = store_sales.merge(
+    merged = store_sales.dropna(subset=["ss_customer_sk"]).merge(
         store_returns,
         left_on=["ss_ticket_number", "ss_item_sk", "ss_customer_sk"],
         right_on=["sr_ticket_number", "sr_item_sk", "sr_customer_sk"],
@@ -3671,17 +3671,17 @@ def q83_pandas_impl(ctx: DataFrameContext) -> Any:
 
     sr_merged = store_returns.merge(item, left_on="sr_item_sk", right_on="i_item_sk")
     sr_merged = sr_merged[sr_merged["sr_returned_date_sk"].isin(valid_date_sks)]
-    sr_items = sr_merged.groupby("i_item_id", as_index=False).agg(sr_item_qty=("sr_return_quantity", "sum"))
+    sr_items = _grouped_pandas_aggregates(sr_merged, "i_item_id", {"sr_item_qty": ("sr_return_quantity", "sum")})
     sr_items = sr_items.rename(columns={"i_item_id": "item_id"})
 
     cr_merged = catalog_returns.merge(item, left_on="cr_item_sk", right_on="i_item_sk")
     cr_merged = cr_merged[cr_merged["cr_returned_date_sk"].isin(valid_date_sks)]
-    cr_items = cr_merged.groupby("i_item_id", as_index=False).agg(cr_item_qty=("cr_return_quantity", "sum"))
+    cr_items = _grouped_pandas_aggregates(cr_merged, "i_item_id", {"cr_item_qty": ("cr_return_quantity", "sum")})
     cr_items = cr_items.rename(columns={"i_item_id": "item_id"})
 
     wr_merged = web_returns.merge(item, left_on="wr_item_sk", right_on="i_item_sk")
     wr_merged = wr_merged[wr_merged["wr_returned_date_sk"].isin(valid_date_sks)]
-    wr_items = wr_merged.groupby("i_item_id", as_index=False).agg(wr_item_qty=("wr_return_quantity", "sum"))
+    wr_items = _grouped_pandas_aggregates(wr_merged, "i_item_id", {"wr_item_qty": ("wr_return_quantity", "sum")})
     wr_items = wr_items.rename(columns={"i_item_id": "item_id"})
 
     result = sr_items.merge(cr_items, on="item_id").merge(wr_items, on="item_id")
