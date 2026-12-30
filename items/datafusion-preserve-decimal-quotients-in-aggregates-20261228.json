@@ -7,7 +7,7 @@
     "A many-row sum of nonterminating quotients is compared with a high-precision total. Any query that cannot meet it is named in an owner decision; the published formula is not changed.",
     "The proof runs through DataFusionAdapter.execute_query. The shared SQL gate runs the engine directly, so a green gate does not count as proof here."
   ],
-  "context": "At local 9571bef625 with DataFusion 55.0.0, DECIMAL(18,2) a from strings 90071992547409.93 and -90071992547409.92, BIGINT b=c=1. SUM(a/b), SUM(a*b/c) each returned Decimal('0.010000') directly, but 0.0 via DataFusionAdapter.execute_query. SUM(a)/SUM(b)=0.005; SUM(a)=0.01; SUM(a*1.1)=0.011. The TPC-DS and OBT Q66 exception is not a blanket permission. Not the separate audit fallback.\n\nQ49 candidate (SQLGlot 8ffec096e1 and BenchBox b302ba4bf0): independent DataFusion 55 proof through adapter with untouched SQL, 20/20 exact ordered oracle cases and 16/16 preserved overflow errors. Baseline 602c4651f4 returned 36 rather than 33 rows. Both TPC-DS forms, all three channels, near-boundary cents and counts, ties, denominators and 100-row cutoff. Direct, enumerated and official stream controls passed, PostgreSQL unchanged. Not yet released or pinned.\n\nIndependent run on 3eae5ceaff with DataFusion 55: mixed and nested cancellation now returns exact .01, control .005. A generic control (30,000 DECIMAL(18,2) 1.00 / BIGINT 3) still totals 9999.99 instead of 10000.00. No named generated benchmark query was implicated by that control. Preserve the decision to change precision only for an affected query.\n\nFork #305, reviewed 12bba6bf6511 and merged e0e816b4d246dfced4c72b6b6b24ead291a8118e, released 30.41.0.12 in 52365851834 (wheel SHA256 316be52b8750d0318235b739716f2e07e2351941b1ab982213300babbe47bf92). 46 tests on DataFusion 54 and 55 each, 8 contract tests, unchanged SQL and identities, original overflow guards, independent PASS and hosted SHIP. App run 52366445806 opened #5538 at 826aed34d8c7, SHIP and SF3 18/18 but failed CI 52369131504 on two ClickHouse Local timeouts. #5539 fixed those; superseding Trunk 52387603378 red on Taxi (taxi-retained-download-identity-20261228). Leave original PR unchanged until the decision conditions hold. Not accepted for consumer use yet.\n\n2026-12-29: Trunk 52433186487 passed after #5543, #5538 still unchanged, failing, unheld and unarmed. Closed it without deleting the branch and used one official App retry 52437090228. Replacement #5547 received SHIP 52441229286 and green CI 52441228729 on 9f585e7b9c04; merged 4e9c7583db867dd1515d3deb91bf8656d3d50dee. Verified .12 archive SHA256 316be52b8750d0318235b739716f2e07e2351941b1ab982213300babbe47bf92 and baseline at merge. SF3 52441228620 passed all 18 comparisons. Consumer owner notified for final Q49 integration; no BenchBox release.\n\nPARQ will implement the Q49-only change after #5546 lands, using the merged official .12 pin. Final integration, checks against #5506 and tracker closeout remain with native061-recovery-01a2b34b.\n\n2026-12-29: needs exact-division-clickhouse-cedardb-20261228 (#5546) because the Q49 change uses its resolved-dialect parameter. The candidate 31181d3771..03647b646c has no pull request and no criterion is met yet.\n\n2026-12-29: Q49 merged, #5560, 50a356d471; proof through execute_query. Left: #5506, combined-tree checks.",
+  "context": "Original fault at 9571bef625, DataFusion 55.0.0: SUM(a/b) and SUM(a*b/c) over DECIMAL(18,2) 90071992547409.93 and -90071992547409.92 returned Decimal 0.010000 directly but 0.0 through DataFusionAdapter.execute_query. Not the separate audit fallback. The TPC-DS and OBT Q66 exception is not a blanket permission.\n\nQ49 used the benchbox-sqlglot rewrite from fork #305 (30.41.0.12, adopted in #5547, 4e9c7583db) and merged in BenchBox #5560 (50a356d471): 20 of 20 ordered cases exact and 16 of 16 overflow errors kept through the adapter; the baseline returned 36 rows instead of 33. SF 3: 18 of 18 comparisons passed.",
   "decisions": [
     {
       "actor": "native-datagen-money",
@@ -195,6 +195,14 @@
       "generation": "429acaaca5cd43afaafc65a9ab067996",
       "op": "take",
       "op_id": "d1b80421d2f243f9a5ece47e6cdf71e4",
+      "session_id": "ae134a975e0542f3acf97e0774ea77fd"
+    },
+    {
+      "actor": "split-prereqs-20261230",
+      "at": "2026-12-30T12:47:29Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2cbf9ef7ebdd48a18fa1e020718ddb17",
       "session_id": "ae134a975e0542f3acf97e0774ea77fd"
     }
   ]
