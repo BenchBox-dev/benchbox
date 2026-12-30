@@ -5,7 +5,7 @@
     "Normal reuse on file and server databases still works.",
     "A file-layout mismatch is reported as that, not as a failed inspection, and the message does not suggest drop_unrelated_tables=true; the run still stops before any reuse or drop (test)."
   ],
-  "context": "Added 2026-12-29: on develop 0d8d65568a a layout mismatch is caught in DatabaseValidator.validate() and shown as \"Could not check existing database\", with advice at connection_lifecycle.py:515 that turns off protection for other tables. Raise a dedicated exception and re-raise it. Keep both layout checks: the later one is the only check on managed databases.\n\n2026-12-29: in progress on fix/failed-inspection-is-not-reuse by load-safety-20261229, whose one claim is on the add-rows item. Based on fix/direct-load-append-ownership, so it lands after that PR.\n\n2026-12-30: fix/failed-inspection-is-not-reuse at 34a62c6e9be3e995fb69603e4124afca2e3efa2b, local only, no PR yet. It contains #5583 and #5601, passed two independent reviews before the last merge, and names unrelated tables where a forced rebuild would delete them. Publish after #5583 merges, which waits for the 0.6.1 release commit. It carries the same _spark_helpers.py change as #5583, so check TPC-DI digests with 83793.",
+  "context": "Added 2026-12-29: on develop 0d8d65568a a layout mismatch is caught in DatabaseValidator.validate() and shown as \"Could not check existing database\", with advice at connection_lifecycle.py:515 that turns off protection for other tables. Raise a dedicated exception and re-raise it. Keep both layout checks: the later one is the only check on managed databases.\n\n2026-12-29: in progress on fix/failed-inspection-is-not-reuse by load-safety-20261229, whose one claim is on the add-rows item. Based on fix/direct-load-append-ownership, so it lands after that PR.\n\n2026-12-30: fix/failed-inspection-is-not-reuse at 34a62c6e9be3e995fb69603e4124afca2e3efa2b, local only, no PR yet. It contains #5583 and #5601, passed two independent reviews before the last merge, and names unrelated tables where a forced rebuild would delete them. Publish after #5583 merges, which waits for the 0.6.1 release commit. It carries the same _spark_helpers.py change as #5583, so check TPC-DI digests with 83793.\n\nCorrection: the branch head is fd987a49c9113785168930ff23ae0b1837a6abb2 (a changelog-only commit after 34a62c6e9b).",
   "description": "## Problem\nWhen the table listing is denied, the Redshift lifecycle reuses the database as if it were valid (reproduced on develop 0fdb0f5cdc with the test server in test_no_implicit_database_drop.py: reused, no error). Separately, the reused-database path in benchbox/platforms/base/result_capture.py sets a table's row count to 0 when its count query fails.\n\n## Change\nTreat a failed or skipped inspection as unknown: stop with the reason instead of reusing. Keep a failed row count as unknown in the result, not 0.\n\n## Decision gates\n- Start after server-database-drop-needs-marker-20261226 merges; it changes the same lifecycle code.\n- If a benchmark without a schema makes inspection impossible in normal use, keep reuse there and record why.\n- If an unknown count needs a new result schema version, stop and ask.\n\n## Verification rubric\nPass: a denied listing stops on Redshift, PostgreSQL and Synapse without a drop; a valid database is still reused; a failed count is shown as unknown in the saved result.\nFail: any inspection error ends in reuse or a drop, or a normal reuse run starts failing.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
     {
@@ -38,6 +38,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "67ce1db40d2144f0a6ac15baef067ebb",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-30T06:42:26Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "12a53f407f1b4611a659c171abef52bd",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
