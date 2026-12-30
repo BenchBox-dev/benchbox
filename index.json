@@ -59764,6 +59764,13 @@
       "status": "done",
       "title": "Replace Q16-Q22 result-replay variants with deeper hand-written structural rewrites"
     },
+    "replace-source-text-tests-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Replace source-text checks with behaviour tests and strengthen weak ones"
+    },
     "repo-admin-settings-actions-pr-permission-doc-20261009": {
       "claim": null,
       "needs": [],

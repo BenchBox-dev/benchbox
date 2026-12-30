@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each replacement fails under a stated product fault",
+    "No old check is removed before its replacement passes"
+  ],
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. ",
+  "description": "Register rows with fix=R2-behaviour (64 rows). Row 345 is deleted here after row 344 has its replacement.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T16:28:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8f54cda20b6c4783b1eba240479df3c3",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
