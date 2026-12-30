@@ -48340,6 +48340,13 @@
       "status": "open",
       "title": "Make make pr-preflight survive or clearly report a host-watchdog kill"
     },
+    "local-spark-second-run-refused-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Let a second run of the same benchmark work on local Spark"
+    },
     "local-tpcdi-bundles-regenerate-current-generator": {
       "claim": null,
       "needs": [

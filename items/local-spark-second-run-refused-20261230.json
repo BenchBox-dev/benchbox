@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "Two runs in a row with the same output folder pass on local Spark 4.2.0 and 3.5.7 from the command line (test that starts two processes; fails on develop).",
+    "A user-made table or folder with a benchmark name in the same warehouse is still refused and unchanged (test).",
+    "The same two-run check passes, or is recorded as not applicable with the reason, for LakeSail, Velox and the Spark DataFrame adapter.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "description": "## Problem\nSince #5564 (13c04fe09a) the second run of the same benchmark on local Spark fails: \"refusing to replace table(s) region in database ... it has no BenchBox marker\". Reproduced from the command line with TPC-H at scale factor 0.01, Spark 4.2.0 and Java 17: before #5564 both runs exit 0; on #5564 and on develop the second exits 1. No data is lost. 0.6.0 is not affected by this change.\n\nProbable cause, not proven: local Spark keeps its table list in memory, so a new process sees an empty database while the files, including the marker, are still in the warehouse folder.\n\nOn Spark 3.5.7 the marker cannot be created at all, because its CREATE TABLE names no format. That is older than #5564, but reruns only fail since #5564.\n\n## Limits\n- Keep the protection of #5564: a table or folder BenchBox did not make must still be refused.\n- Do not treat a folder as owned only because its name matches.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5564"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T01:28:28Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "87206b6e925d02ca1db7c1d34672439c",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
