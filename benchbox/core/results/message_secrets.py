@@ -40,8 +40,8 @@ _APOSTROPHE_NUMBER_OR_DATE_RE = re.compile(
     r"(?<=n)'(?=t\b)|(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])"
 )
 _SQL_EXCERPT_RE = re.compile(
-    r"position \d{1,9} \(|LINE \d{1,9}:|Line \d{1,9}, Col: \d|string literal|, found: |unrecognized token: |"
-    r"tokenizing |token (?=\[')|== SQL ==|--> SQL:",
+    r"(?:position \d{1,9} \(|LINE \d{1,9}:|Line \d{1,9}, Col: \d{1,9}\.?|string literal|, found:|unrecognized token:|"
+    r"tokenizing|token (?=\[')|== SQL ==|--> SQL:)\s{0,99}",
     flags=re.IGNORECASE,
 )
 _NOTHING_OR_ONE_WORD_QUOTED_RE = re.compile(
@@ -54,23 +54,26 @@ def _quotes_more_than_one_word(text: str) -> bool:
     return not _NOTHING_OR_ONE_WORD_QUOTED_RE.fullmatch(_APOSTROPHE_NUMBER_OR_DATE_RE.sub("", text))
 
 
-def _redact_from_first_quote(text: str) -> str:
-    return _FROM_FIRST_QUOTE_RE.sub(REDACTED_VALUE, text)
+def _redact_from_quote_or_excerpt(text: str) -> str:
+    quote = _FROM_FIRST_QUOTE_RE.search(text)
+    if quote is None:
+        return text
+    excerpt = _SQL_EXCERPT_RE.search(text)
+    start = min(quote.start(), excerpt.end()) if excerpt else quote.start()
+    return text[:start] + REDACTED_VALUE
 
 
 def _redact_syntax_error(text: str) -> str:
     excerpt = _SQL_EXCERPT_RE.search(text)
     if excerpt and not _quotes_more_than_one_word(text[: excerpt.start()]):
-        shown_sql = text[excerpt.end() :]
-        if _FROM_FIRST_QUOTE_RE.search(_APOSTROPHE_NUMBER_OR_DATE_RE.sub("", shown_sql)):
-            shown_sql = _redact_from_first_quote(shown_sql)
-        return text[: excerpt.end()] + shown_sql
-    return _redact_from_first_quote(text) if _quotes_more_than_one_word(text) else text
+        shown_sql = _APOSTROPHE_NUMBER_OR_DATE_RE.sub("", text[excerpt.end() :])
+        return text[: excerpt.end()] + REDACTED_VALUE if _FROM_FIRST_QUOTE_RE.search(shown_sql) else text
+    return _redact_from_quote_or_excerpt(text) if _quotes_more_than_one_word(text) else text
 
 
 def redact_quoted_secrets(text: str) -> str:
     if _MENTIONS_SECRET_RE.search(text):
-        text = _redact_from_first_quote(text)
+        text = _redact_from_quote_or_excerpt(text)
     elif _SYNTAX_ERROR_RE.search(text):
         text = _redact_syntax_error(text)
     return _UNQUOTED_SECRET_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)

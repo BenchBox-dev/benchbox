@@ -880,6 +880,9 @@ class TestPublicPayloadSecretMessages:
             "syntax to use near '= 'SENTINEL",
             "Expecting ). Line 1, Col: 40.\n  SELECT * FROM f('u', 'SENTINEL'",
             'unrecognized token: "\'SENTINEL"',
+            "syntax error\nLINE 1: ...SENTINEL', REGION 'us-east-1'",
+            "syntax error\nLINE 1: ...SENTINEL' SECRET_ACCESS_KEY 'x'",
+            "Expecting ). Line 1, Col: 40.\n  SENTINEL', 'x'",
         ],
     )
     @pytest.mark.parametrize(
@@ -895,17 +898,15 @@ class TestPublicPayloadSecretMessages:
 
     def test_message_keeps_the_text_before_the_first_quote(self):
         out = AnonymizationManager().anonymize_result_payload(
-            {"error_message": "Parser Error at line 3: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}
+            {"error_message": "Load failed: CREATE USER u IDENTIFIED BY 'SENTINEL' HOST ANY"}
         )
-        assert out["error_message"] == "Parser Error at line 3: CREATE USER u IDENTIFIED BY <redacted>"
+        assert out["error_message"] == "Load failed: CREATE USER u IDENTIFIED BY <redacted>"
 
     def test_syntax_error_keeps_the_name_before_the_sql_excerpt(self):
         out = AnonymizationManager().anonymize_result_payload(
             {"error_message": "relation \"lineitm\" does not exist\nLINE 1: SELECT 1 FROM lineitm WHERE a = 'SENTINEL'"}
         )
-        assert out["error_message"] == (
-            'relation "lineitm" does not exist\nLINE 1: SELECT 1 FROM lineitm WHERE a = <redacted>'
-        )
+        assert out["error_message"] == 'relation "lineitm" does not exist\nLINE 1: <redacted>'
 
     @pytest.mark.parametrize(
         "message",
