@@ -55700,6 +55700,13 @@
       "status": "done",
       "title": "Keep order prices exact in bulk-load files"
     },
+    "primitives-open-table-conversion-20261229": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Generate Delta Lake and Iceberg tables for Write and Transaction Primitives"
+    },
     "primitives-query-count-registry-20261111": {
       "claim": null,
       "needs": [

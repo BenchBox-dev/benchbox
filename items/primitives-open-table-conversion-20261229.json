@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "write_primitives and transaction_primitives write the requested Delta Lake or Iceberg tables, and the generation refusal for them is removed.",
+    "A run that also loads either reads the requested format or is refused before writing."
+  ],
+  "description": "Both suites use the shared TPC-H source folder. write_primitives fails after writing files: hold_generations in benchbox/utils/organized_publication.py raises Manifest entry outside the declared source table, because the shared source manifest does not list the converted tables. transaction_primitives writes only text and reports success. Generation-only requests are refused since PR #5579 (SUITES_WITHOUT_OPEN_TABLE_GENERATION in benchbox/cli/run_platform_resolution.py). Runs that also load are not refused: transaction_primitives with --table-format delta loads text without saying so. Semi-Structured needs its original Parquet and stays refused.",
+  "links": [
+    "benchbox/utils/organized_publication.py",
+    "benchbox/cli/run_platform_resolution.py",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5579"
+  ],
+  "sessions": [
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:14Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "79b3f75e35424bbb9873255348652676",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    }
+  ]
+}
