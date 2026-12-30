@@ -52,7 +52,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
     _MARKER_RE = re.compile(r"├──|└──")
     _PUSHED_FILTER_RE = re.compile(r"filters:\s*\[(.*)\],\s*limit:")
     _PUSHED_LIMIT_RE = re.compile(r"\], limit: (\d+)\]$")
-    _COLUMN_ID_RE = re.compile(r" \(#\d+\)")
+    _COLUMN_ID_RE = re.compile(r"""('[^']*'|"[^"]*")| \(#\d+\)""")
     _OPERATOR_RE = re.compile(r"^[A-Za-z][\w]*(?:\([^)]*\))?$")
 
     def __init__(self):
@@ -202,7 +202,7 @@ class DatabendQueryPlanParser(QueryPlanParser):
 
     @classmethod
     def _output_items(cls, details: dict[str, str], key: str) -> list[str] | None:
-        return [cls._COLUMN_ID_RE.sub("", item) for item in cls._split_list(details.get(key, ""))] or None
+        return [cls._COLUMN_ID_RE.sub(r"\1", item) for item in cls._split_list(details.get(key, ""))] or None
 
     @staticmethod
     def _split_list(text: str) -> list[str]:

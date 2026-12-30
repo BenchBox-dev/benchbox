@@ -69,6 +69,9 @@ DATABEND_CAPTURED_CALCULATION = """EvalScalar
 """
 
 
+DATABEND_CONSTRUCTED_LITERAL = DATABEND_CAPTURED_CALCULATION.replace("t.id (#0) + 1", "concat(t.id (#0), ' (#1)')")
+
+
 def _postgres(node):
     return json.dumps([{"Plan": {"Total Cost": 12.5, "Actual Total Time": 3.25, **node}}])
 
@@ -285,6 +288,7 @@ CASES = (
     ("spark", _fixture("spark_captured_scan_filter.txt"), "ColumnarToRow", "Exchange"),
     ("databend", DATABEND_CAPTURED_CALCULATION, "+ 1", "+ 2"),
     ("databend", DATABEND_CAPTURED_CALCULATION, "[id (#0)]", "[k (#0)]"),
+    ("databend", DATABEND_CONSTRUCTED_LITERAL, "' (#1)'", "' (#2)'"),
     ("fabric_warehouse", FABRIC, "[revenue] DESC", "[revenue] ASC"),
     ("fabric_warehouse", FABRIC, "SUM([l]", "MIN([l]"),
     ("fabric_warehouse", FABRIC, "SEEK:([l].[l_orderkey]", "SEEK:([l].[l_partkey]"),
@@ -449,6 +453,8 @@ def test_unrecognised_sqlite_steps_differ_by_text():
         parser.parse_explain_output("q1", f"2|0|{step} recent\n3|2|SCAN t")
         for step in ("CO-ROUTINE", "CO-ROUTINE", "MATERIALIZE")
     )
+    placeholder = parser.parse_explain_output("q1", "2|0|SCAN t\n3|0|SEARCH u USING INDEX i (a=?)").logical_root
+    assert placeholder.unrecognized_step is None and len(placeholder.children) == 2
     assert compare_query_plans(original, repeated).plans_identical
     assert not compare_query_plans(original, changed).plans_identical
 
