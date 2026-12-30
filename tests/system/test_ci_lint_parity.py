@@ -128,7 +128,7 @@ MERGE_GATE_LOCAL_EQUIVALENTS: dict[tuple[str, str, str], str] = {
 }
 
 MERGE_GATE_EXEMPTIONS: dict[tuple[str, str, str], str] = {
-    ("ci.yml", "ci-paths", "Check the default read model against the live site"): (
+    ("ci.yml", "ci-paths", "Check the default read model against the site deploy source"): (
         "Compares the default with the pull request's tested base commit and reads benchbox-site main only when it "
         "changed; run it locally with "
         "uv run -- python scripts/check_read_model_default.py --base-ref origin/develop."

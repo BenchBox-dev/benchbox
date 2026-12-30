@@ -416,7 +416,7 @@ jobs:
           python -I "$trusted/scripts/changelog_fragments.py" --root "$PWD" check \
             --changelog "$PWD/CHANGELOG.md" \
             --require-empty-unreleased
-      - name: Check the default read model against the live site
+      - name: Check the default read model against the site deploy source
         env:
           EVENT_BASE_SHA: ${{ steps.merge-base.outputs.sha }}
         run: |

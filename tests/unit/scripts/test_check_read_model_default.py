@@ -65,8 +65,8 @@ def test_raising_the_default_above_the_site_range_is_refused(
     assert "from 26 to 27" in err
     assert "17 through 25" in err
     steps = err.split("Do it in this order:")[1]
-    assert steps.index("selectable") < steps.index("deploy the site") < steps.index("change the default")
-    assert requests == [check.SITE_CONTRACT_URL]
+    assert steps.index("selectable") < steps.index("merge that to its main branch") < steps.index("change the default")
+    assert requests == [check.SITE_DEPLOY_SOURCE_URL]
 
 
 @pytest.mark.parametrize(("base", "head"), [(24, 25), (26, 25), (26, 17)])
@@ -127,7 +127,7 @@ def test_pull_request_ci_runs_the_check_against_the_tested_base() -> None:
     step = next(
         step
         for step in workflow["jobs"]["ci-paths"]["steps"]
-        if step.get("name") == "Check the default read model against the live site"
+        if step.get("name") == "Check the default read model against the site deploy source"
     )
 
     assert "if" not in step

@@ -15,13 +15,13 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = "_project/scripts/explorer_pipeline/contract.py"
 DEFAULT_NAME = "EXPLORER_READ_MODEL_VERSION"
-SITE_CONTRACT_URL = (
+SITE_DEPLOY_SOURCE_URL = (
     "https://raw.githubusercontent.com/BenchBox-dev/benchbox-site/main/explorer/scripts/explorer-build-contract.mjs"
 )
 FETCH_TIMEOUT_SECONDS = 20
 EXIT_REFUSED = 1
 EXIT_ERROR = 2
-CLI_DESCRIPTION = "Refuse a change of the default Explorer read model to a version the live site cannot read."
+CLI_DESCRIPTION = "Refuse a change of the default Explorer read model to a version site deploys cannot build."
 
 
 class SiteUnreadableError(RuntimeError):
@@ -78,10 +78,11 @@ def site_range(source: str) -> tuple[int, int]:
 def refusal(base: int, head: int, lowest: int, latest: int) -> str:
     return (
         f"This pull request changes the default Explorer read model from {base} to {head}, but benchbox-site main "
-        f"reads {lowest} through {latest}. Merging it would make every site deploy fail.\n"
+        f"reads {lowest} through {latest}. Every site deploy builds from that branch, so merging this would make "
+        "them all fail.\n"
         "Do it in this order:\n"
         f"  1. make {head} selectable in {CONTRACT_PATH} and leave the default at {base};\n"
-        f"  2. teach benchbox-site to read {head}, merge that to its main branch and deploy the site;\n"
+        f"  2. teach benchbox-site to read {head}, and merge that to its main branch (then check that its deploy succeeds);\n"
         "  3. then change the default here and re-run this check."
     )
 
@@ -101,7 +102,7 @@ def main(argv: Sequence[str] | None = None, fetch: Callable[[str], str] = fetch_
         print(f"default read model unchanged at {head}")
         return 0
     try:
-        lowest, latest = site_range(fetch(SITE_CONTRACT_URL))
+        lowest, latest = site_range(fetch(SITE_DEPLOY_SOURCE_URL))
     except SiteUnreadableError as error:
         print(
             f"Cannot confirm that benchbox-site main reads read model {head}: {error}\n"
