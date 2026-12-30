@@ -16,6 +16,7 @@
     "Both modes, vary basic/diluted/margin separately. Exact rational round half away then subtract stored cents. OK at 0/±39/±40 cents, Bad EPS at ±41. Include 100/10 vs 10.40 and 9.60, ±half cents, zero earnings, max earnings/0.01 minus minimum margin (Bad EPS; no overflow), zero divisors preserve unmodified false outcome. Permanent regressions.",
     "Explain each planted DuckDB discrepancy with actual arithmetic; stop unexplained. On A proof failure preserve repro, automatically use B. No global switch, DOUBLE workaround, tolerance change, skipped branches, masking retries or new tuning."
   ],
+  "closing_note": "#5506 merged as cb22688e60 from 42cc46a6be. Local proof on that head passed in full: SF0.01 258 keyed verdicts equal to DuckDB in both caller modes, 20 tables with 0 unaccepted differences, session isolation held, bypass fails; 59 planted EPS cases match exact cents, and the 21 DuckDB differences are explained by binary64 rounding. Hosted: CI 52648974520; SF3 52648974430 on tested merge 1caa397778, 19 engines passed (18 artifacts checked individually; PostgreSQL by job result); strict DataFusion checker passed with the literal override in the audit session only. Digests and audit receipts are unchanged under SQLGlot 30.41.0.13. No DataFrame digest accepted here: tpcdi-accept-dataframe-digests-20261229 does that. Remove the DataFusion exception when an unmodified engine passes at a version change.",
   "context": "Historical #5506 50c69cfd95 hook-only probes superseded below. Blanket double division rejected: 100/10 minus 10.40 or 9.60 failed native-false inclusive bounds. Related upstream hypothesis: https://github.com/apache/datafusion/issues/28440. Ordinary SUM/CTE precision regression 9571bef625 owned by datafusion-preserve-decimal-quotients-in-aggregates-20261228, before the same merge; avoid dependency deadlock.\n0.5.0 adoption #5548 FIRST, then #5506 (adoption decision 3). Reconcile sources, answer keys, receipts. Oracle (untracked, sha 77b6994c): ~/Developer/benchmark_runs/tpcdi-independent-audit/ --staging and --normal-plants on final tree.\n909f52aa5dae4d867701794757401d78f217d1f2 local, DataFusion 55.0.0. DECIMAL(15,2) 100.00 / BIGINT 10 -> (19,6), ROUND(...,2) (19,2), subtract 10.40 (10,2) -> (20,2) -0.40 under both modes. NOT BETWEEN ±0.4: true plan compares against ±0.400000 and fails (20,2) vs (21,6); false plan ±0.40, correctly false. Adapter direct/mixed/subquery/CTE recovered Decimal .01, ratio .005. Native sum of 30k thirds is 9999.99; check affected shipped queries separately. Not hosted proof.\nSuperseded: local A PASS on 909f52aa5dae (SF0.01, source library 0.4.7, manifest 7cb63ad2587f, 258 keyed OK).\nSuperseded: hosted SF3 on #5506 8d5033dd66aa, CI 52339439034, artifact 18067708437, 258 keyed OK (verdicts c3cdd2b4b71d), datagen 0.4.11.\n\n0.5.0 adoption ecbdda189d vs 3cf2382580: same 19 digest inputs & accepted history. Unmatched Dask 701b18d9, DF 72ae9eab, Polars a8548192, Spark c06dc6f3 predate adoption. No interim acceptance; verify #5506 integrated tree.\n2026-12-30 CONFIRMED for arming: #5506 42cc46a6be (develop 2434a84642), datagen 0.5.0, DF 55.0.0, DuckDB 2.0.1. Local PASS: SF0.01 258 keyed verdicts equal DuckDB in both caller modes (c3cdd2b4b71d), 20 tables 0 unaccepted, isolation held, bypass fails; 59 planted: DataFusion = exact cents, DuckDB differs in 21, all predicted by binary64, zero divisor keeps native error. Hosted PASS: CI 52648974520; SF3 52648974430, merge 1caa397778, 19 engines, 6 DataFrame digests as computed. SQLGlot 30.41.0.13 on develop 8f2fe0ffed: same digests and audit receipts (a4f3860d, ede19e36). Close after merge. Logs ~/Developer/benchmark_runs/tpcdi-5506-proof/42cc46a6be/logs.",
   "decisions": [
     {
@@ -278,6 +279,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "32d25a86c37d466aa4fbc15ea90271e7",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-30T01:54:51Z",
+      "client": "omp-coding-agent",
+      "generation": "30d8150a15a6439bb94f789ba41b5093",
+      "op": "finish",
+      "op_id": "796a5f71f346475fbaab7a28caae4176",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
