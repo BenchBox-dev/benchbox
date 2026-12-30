@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The table states the live local evidence for pg-duckdb, pg-mooncake, ParadeDB and TimescaleDB, and that Citus plans are read but refused as not comparable.",
+    "The page lists the known plan-comparison limits of the release it documents.",
+    "The site pull request is merged to next."
+  ],
+  "description": "The guide on the benchbox-site next branch says the PostgreSQL parser does not read Citus worker plans or embedded DuckDB plans, and lists pg-duckdb, pg-mooncake, Citus, ParadeDB and TimescaleDB as unverified. #5553 changed that, and local checks on 2026-12-29 covered all five. The page is not live yet.\n\nWhere: docs/features/query-plan-analysis.md, line 103, in BenchBox-dev/benchbox-site. Use tests/fixtures/query_plans/PROVENANCE.md as the source.\n\nLimits: change by pull request, no manual deployment, and leave the published blog post unchanged. MotherDuck stays unverified.",
+  "links": [
+    "https://github.com/BenchBox-dev/benchbox-site/pull/562"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:15Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f87b8cdea5d24127b37062c6c78fd99b",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}

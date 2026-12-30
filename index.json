@@ -53941,6 +53941,13 @@
       "status": "blocked",
       "title": "Capture and store query plans consistently on every platform"
     },
+    "plan-guide-nested-engines-outdated-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Update the query plan guide for Citus and embedded DuckDB plans"
+    },
     "plan-legacy-polars-public-export-20261228": {
       "claim": null,
       "needs": [
