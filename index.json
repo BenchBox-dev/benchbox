@@ -53966,6 +53966,13 @@
       "status": "blocked",
       "title": "Preserve the engine identity of plans built by shared parsers"
     },
+    "plan-unknown-steps-compare-as-identical-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Tell unrecognised plan steps apart when comparing query plans"
+    },
     "plans-export-anonymize-text-fields-20261108": {
       "claim": null,
       "needs": [
