@@ -59741,6 +59741,16 @@
       "status": "open",
       "title": "Rerun the 61 cloud bundles built with the defective macOS dbgen"
     },
+    "rerun-native-parquet-results-20261230": {
+      "claim": null,
+      "needs": [
+        "datafusion-text-conversion-small-row-groups-20261230",
+        "dataframe-native-parquet-default-20261230"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Rerun published DataFusion and DataFrame results on native Parquet"
+    },
     "residual-path-host-keys-empty-salt-drop-or-hash-policy": {
       "claim": null,
       "needs": [
