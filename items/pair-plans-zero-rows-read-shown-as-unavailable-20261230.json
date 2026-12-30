@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "An analyzed, complete DuckDB plan with no scans reports 0 rows read (test; fails before the fix).",
+    "An incomplete or unanalyzed plan still reports rows read as unavailable (test).",
+    "PostgreSQL is checked for the same case and fixed or recorded as not affected."
+  ],
+  "context": "Source: comparison with the Delphi project, 2026-12-29, defect 8, since reproduced live.",
+  "description": "In paired predicate checks, a query that DuckDB proves empty reports rows read as unavailable, although no table was read. That hides the best possible result.\n\nEvidence: live DuckDB 2.0.1, select * from t where 1=0, analyzed. The view has one empty result, status complete, and rows_scanned None. _sum in pair_plans.py returns None for an empty list.",
+  "links": [
+    "benchbox/core/read_primitives/pair_plans.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:04:58Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d43ca2ced62f42d093304279c7bd7792",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}

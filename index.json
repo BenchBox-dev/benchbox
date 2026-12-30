@@ -53248,6 +53248,13 @@
       "status": "done",
       "title": "Packaging hygiene: delete stale setup.py, prune dead setup.cfg sections, pick one pytest config home"
     },
+    "pair-plans-zero-rows-read-shown-as-unavailable-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Report zero rows read when DuckDB removes a scan"
+    },
     "pandas-df-write-primitives-sf1-segfault": {
       "claim": null,
       "needs": [],
