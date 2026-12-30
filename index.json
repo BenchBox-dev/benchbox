@@ -53259,7 +53259,7 @@
       "claim": null,
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Repeat planning-time measurements before publishing claims from them"
     },
     "pair-plans-zero-rows-read-shown-as-unavailable-20261230": {
