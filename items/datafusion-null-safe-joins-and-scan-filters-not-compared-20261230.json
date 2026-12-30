@@ -11,6 +11,7 @@
     "A filter printed on both the scan and a filter step is reported on each, and repeated plans stay identical. Hiding the repeat could hide a real difference.",
     "LakeSail, which prints the same scan format, is checked and fixed or recorded as not affected."
   ],
+  "closing_note": "Merged in PR #5594 (46590787ed), before any v0.6.1 tag. Live DataFusion 55.0.0 detects null-safe joins and scan-only filters, with filter pushdown on and off. LakeSail, checked live, detects them too.",
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 7 and one of its three suspicions, both since reproduced live.",
   "decisions": [
     {
@@ -67,6 +68,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "c2a1ad1ca77a4992a7a92e5afe0026b9",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T03:00:04Z",
+      "client": "omp-coding-agent",
+      "generation": "377793314e4c4931a5c301422480ebf5",
+      "op": "finish",
+      "op_id": "bf0ca00369a2443883bd07df5cc460e1",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
