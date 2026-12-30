@@ -301,7 +301,7 @@ def pytest_collection_modifyitems(session, config, items) -> None:
     if violations:
         raise pytest.UsageError("test marker policy violations:\n" + "\n".join(violations))
 
-    if _items_require_test_databases(items):
+    if _items_require_test_databases(items) and not config.option.collectonly:
         _create_test_databases()
 
 
@@ -405,6 +405,9 @@ def _restore_arrow_memory_pool():
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:
+    if not _test_databases_created:
+        return
+
     from pathlib import Path
 
     test_db_dir = Path(__file__).parent / "databases"

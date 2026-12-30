@@ -210,16 +210,32 @@ def test_conftest_database_setup_gate_uses_collected_item_markers(monkeypatch: p
     calls = []
 
     monkeypatch.setattr(benchbox_conftest, "_create_test_databases", lambda: calls.append("created"))
+    run = SimpleNamespace(option=SimpleNamespace(collectonly=False))
+    collect_only = SimpleNamespace(option=SimpleNamespace(collectonly=True))
 
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"unit", "fast"})])
+    benchbox_conftest.pytest_collection_modifyitems(None, run, [_FakeCollectedItem({"unit", "fast"})])
     assert calls == []
 
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"database", "fast"})])
-    assert calls == ["created"]
+    for markers in ({"database", "fast"}, {"integration", "medium"}):
+        calls.clear()
+        benchbox_conftest.pytest_collection_modifyitems(None, collect_only, [_FakeCollectedItem(markers)])
+        assert calls == []
 
-    calls.clear()
-    benchbox_conftest.pytest_collection_modifyitems(None, None, [_FakeCollectedItem({"integration", "medium"})])
-    assert calls == ["created"]
+        benchbox_conftest.pytest_collection_modifyitems(None, run, [_FakeCollectedItem(markers)])
+        assert calls == ["created"]
+
+
+@pytest.mark.parametrize("created", [False, True])
+def test_session_removes_only_the_databases_it_created(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, created: bool):
+    database = tmp_path / "databases" / "tpch_test.duckdb"
+    database.parent.mkdir()
+    database.touch()
+    monkeypatch.setattr(benchbox_conftest, "__file__", str(tmp_path / "conftest.py"))
+    monkeypatch.setattr(benchbox_conftest, "_test_databases_created", created)
+
+    benchbox_conftest.pytest_sessionfinish(None, 0)
+
+    assert database.exists() is not created
 
 
 def test_unit_integration_and_performance_modules_have_explicit_scope_markers():
