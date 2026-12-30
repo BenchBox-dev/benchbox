@@ -6,9 +6,11 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.benchmark_table_ownership import STAGING_MANIFEST_TABLES
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
@@ -38,7 +40,7 @@ from ._spark_helpers import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
-from .base.connection_lifecycle import DATABASE_MARKER, TUNING_METADATA_TABLE
+from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from .base.spark_execution_mixin import (
     SparkDataLoadMixin,
     SparkQueryExecutionMixin,
@@ -412,6 +414,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             "spark.driver.memory": self.driver_memory,
             "spark.executor.memory": self.executor_memory,
             "spark.executor.cores": str(self.executor_cores),
+            "spark.sql.legacy.createHiveTableByDefault": "false",
         }
 
         conf.update(
@@ -552,7 +555,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
             if not self.may_replace_schema_tables(spark):
                 statements = self.schema_statements(statements)
-            self._clear_own_orphaned_tables(spark, statements)
+            created = (extract_spark_table_name(normalize_spark_table_name_in_sql(sql)) for sql in statements)
+            self._clear_own_orphaned_tables(spark, filter(None, created))
             run_spark_schema_creation_loop(
                 spark,
                 statements,
@@ -620,13 +624,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             return False
         return spark.catalog.tableExists(table_name) is False
 
-    def _clear_orphaned_bookkeeping(self, spark: Any, table_name: str) -> None:
-        if self._is_orphaned_location(spark, table_name):
-            self._remove_orphaned_table_location(spark, table_name)
-
-    def _clear_own_orphaned_tables(self, spark: Any, statements: list[str]) -> None:
-        names = {extract_spark_table_name(normalize_spark_table_name_in_sql(statement)) for statement in statements}
-        orphaned = {name.strip("`") for name in names if name and self._is_orphaned_location(spark, name)}
+    def _clear_own_orphaned_tables(self, spark: Any, table_names: Iterable[str]) -> None:
+        orphaned = {name.strip("`") for name in table_names if self._is_orphaned_location(spark, name)}
         if not orphaned or self.is_dry_run:
             return
         if not self.force_recreate and self._warehouse_table_dir(spark, DATABASE_MARKER) is None:
@@ -641,11 +640,21 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
     def _drop_leftover_records(self, connection: Any) -> None:
         if not self.is_dry_run and not getattr(self, "skip_database_management", False):
-            self._clear_orphaned_bookkeeping(connection, TUNING_METADATA_TABLE)
+            self._clear_own_orphaned_tables(connection, BOOKKEEPING_TABLES - {DATABASE_MARKER})
         super()._drop_leftover_records(connection)
 
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if isinstance(target, TransactionalBenchmarkBase):
+            staging = STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES)
+            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), staging)
+        super()._staging_ownership_claim(benchmark, connection)
+
     def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
-        self._clear_orphaned_bookkeeping(connection, DATABASE_MARKER)
+        if self._is_orphaned_location(connection, DATABASE_MARKER):
+            self._remove_orphaned_table_location(connection, DATABASE_MARKER)
         super()._publish_server_marker(connection, should_commit)
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:

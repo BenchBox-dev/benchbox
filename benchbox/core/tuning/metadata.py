@@ -44,7 +44,6 @@ _TSQL_PLATFORMS = frozenset({"synapse", "fabric_dw"})
 _POSTGRES_CATALOG_PLATFORMS = frozenset(
     {"postgresql", "timescaledb", "pg_duckdb", "pg_mooncake", "paradedb", "citus", "cedardb"}
 )
-_SPARK_SQL_PLATFORMS = frozenset({"spark", "pyspark", "pyspark_sql"})
 _TRUNCATE_ONLY_PLATFORMS = frozenset({"starrocks", "spark", "pyspark", "pyspark_sql", "lakesail", "velox"})
 
 _CLICKHOUSE_METADATA_OPTIONS: dict[str, Any] = {
@@ -998,7 +997,7 @@ class TuningMetadataManager:
 
         target = target or _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
-            return f"{base_sql} USING PARQUET" if self._platform_key() in _SPARK_SQL_PLATFORMS else base_sql
+            return base_sql
         dialect, options = target
         return translate_ddl(base_sql, dialect, identify=False, schema=schema, **options)[0]
 

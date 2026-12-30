@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER, TUNING_METADATA_TABLE
 from benchbox.platforms.spark import SparkAdapter
 
@@ -73,7 +72,7 @@ def _adapter(monkeypatch: pytest.MonkeyPatch, *, force: bool = False) -> SparkAd
     return SparkAdapter(database="bench", force_recreate=force)
 
 
-_CREATE = ["CREATE TABLE orders (id INT) USING PARQUET", "CREATE TABLE lineitem (id INT) USING PARQUET"]
+_CREATED = ["`orders`", "lineitem"]
 
 
 @pytest.mark.parametrize(("marked", "force"), [(True, False), (False, True)], ids=["marked", "forced"])
@@ -82,7 +81,7 @@ def test_leftover_folders_are_cleared_before_any_table_is_created(
 ) -> None:
     database = _leftover_warehouse(tmp_path, marked=marked)
 
-    _adapter(monkeypatch, force=force)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATE)
+    _adapter(monkeypatch, force=force)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
 
     assert not (database / "orders").exists()
 
@@ -92,9 +91,21 @@ def test_a_table_spark_knows_keeps_its_folder_even_beside_a_marker(
 ) -> None:
     database = _leftover_warehouse(tmp_path, marked=True)
 
-    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, {"orders"}), _CREATE)
+    _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, {"orders"}), _CREATED)
 
     assert (database / "orders" / "part-0.parquet").exists()
+
+
+def test_a_refused_load_keeps_the_tuning_records_it_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    database = _leftover_warehouse(tmp_path, marked=False)
+    record = database / TUNING_METADATA_TABLE / "part-0.parquet"
+    record.parent.mkdir()
+    record.write_text("record", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="refusing to replace table"):
+        _adapter(monkeypatch)._drop_leftover_records(_session(tmp_path, set()))
+
+    assert record.read_text(encoding="utf-8") == "record"
 
 
 def test_a_leftover_folder_that_cannot_be_removed_stops_the_load(
@@ -105,10 +116,38 @@ def test_a_leftover_folder_that_cannot_be_removed_stops_the_load(
     def fail(path: Path) -> None:
         raise PermissionError(path)
 
-    monkeypatch.setattr("benchbox.platforms.spark.shutil.rmtree", fail)
+    monkeypatch.setattr("benchbox.platforms.spark.shutil", SimpleNamespace(rmtree=fail))
 
     with pytest.raises(RuntimeError, match=r"Could not remove the files an earlier run left in .*orders"):
-        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATE)
+        _adapter(monkeypatch)._clear_own_orphaned_tables(_session(tmp_path, set()), _CREATED)
+
+
+_WRITE_PRIMITIVES_SCHEMA = """
+import sys
+from pathlib import Path
+
+from benchbox import WritePrimitives
+from benchbox.platforms.spark import SparkAdapter
+
+root = Path(sys.argv[1])
+adapter = SparkAdapter(database="bench", warehouse_dir=str(root / "warehouse"), master="local[1]", enable_ui=False)
+session = adapter.create_connection()
+adapter.create_schema(WritePrimitives(scale_factor=0.01, output_dir=root / "data"), session)
+print("MANIFEST ROWS", session.table("benchbox_staging_manifest_v3").count())
+adapter.close_connection(session)
+"""
+
+
+def test_a_new_process_replaces_the_staging_manifest_an_earlier_one_left(tmp_path: Path) -> None:
+    pytest.importorskip("pyspark")
+    command = [sys.executable, "-c", _WRITE_PRIMITIVES_SCHEMA, str(tmp_path)]
+    rows = []
+    for _ in range(2):
+        done = subprocess.run(command, capture_output=True, text=True, timeout=240, check=False)
+        assert done.returncode == 0, done.stderr[-3000:]
+        rows.append([line for line in done.stdout.splitlines() if line.startswith("MANIFEST ROWS")])
+
+    assert rows[0] == rows[1] != []
 
 
 @pytest.mark.parametrize(
@@ -137,8 +176,10 @@ def test_a_users_folder_without_the_marker_is_refused_and_kept(tmp_path: Path, d
     assert mine.read_text(encoding="utf-8") == "mine"
 
 
-def test_bookkeeping_tables_name_a_format_so_spark_never_makes_hive_tables() -> None:
-    manager = TuningMetadataManager(object.__new__(SparkAdapter))
+def test_tables_without_a_format_are_not_hive_tables_unless_the_user_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    setting = "spark.sql.legacy.createHiveTableByDefault"
+    adapter = _adapter(monkeypatch)
+    assert adapter._get_spark_conf()[setting] == "false"
 
-    assert manager._get_create_table_sql().rstrip().endswith("USING PARQUET")
-    assert manager._get_create_table_sql(DATABASE_MARKER, "table_name VARCHAR(255)").rstrip().endswith("USING PARQUET")
+    adapter.spark_config = {setting: "true"}
+    assert adapter._get_spark_conf()[setting] == "true"
