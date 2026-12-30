@@ -1174,6 +1174,7 @@ def test_2_10_accepts_digen_but_not_the_native_source(tmp_path: Path, monkeypatc
     validator = Draft202012Validator(build_result_bundle_schema())
     historical = complete_payload()
     historical["result_schema_version"] = historical["version"] = "2.10"
+    historical["execution"].pop("benchbox_build")
     historical["benchmark"].pop("data_generator_backend", None)
     historical["benchmark"]["tpcdi"]["etl"].pop("platform", None)
     del _block(historical)["audit"]["executed_sql_sha256"]
