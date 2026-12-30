@@ -14,7 +14,7 @@
     "Record what this does not prove about hosted runs."
   ],
   "closing_note": "Closed on controlled fault injection (owner decision, 29 December 2026). A loopback proxy in front of the live gateway returned the quota error recorded from the real omp 19.8.9 gateway. Everything else was forwarded unchanged. Real models, pinned omp, hosted chains. No quota exhausted, no gateway or chain change.\n\nAnswering model, read from the captured streams (large reviewer):\n- Claude refused: Astra answered.\n- Claude and Astra refused: GPT-6.2 Sol answered.\n- All refused: no verdict, recorded as a quota absence, review refused.\n- Claude available again: Claude answered the next review.\n- Recorded Claude block ending while Astra was reviewing: 0.3.15 kept Astra's verdict. 0.3.14 discarded it: \"slot 1 ran openai-codex/gpt-6.3-astra:medium, but the policy selects anthropic/claude-opus-5-6:medium\".\n\nQuality: 40 paired reviews, 15 cases (5 corpus cases twice, 10 BenchBox PR heads once), both models at medium effort. All 40 finished on the first attempt. Two judges who did not know the author checked all 55 findings against the code.\n- Distinct real defects found: Claude 8, Astra 12, both 3, together 17.\n- Findings judged minor or overstated: Claude 7 of 18, Astra 20 of 37. None was false.\n- Astra claimed High 25 times; 2 were upheld as High.\n- Astra missed five real defects that Claude found: PR 5448 (untested refusal), 5451 (date rewrite), 5499 (CHAR trimming), 5520 (PhotonAgg), and an artifact name mismatch in the corpus. Claude missed nine that Astra found.\n- Usage at list price: Claude 10.80 USD, Astra 4.65 USD. The accounts are subscriptions, so this is not money spent. Median time 49 s and 54 s.\n\nLimits: small sample, one run per PR, and the judges are Claude models. Local reviews, not hosted runs. Claude and Codex failures were simulated; if the shared Codex account runs out, Sol will probably be unavailable together with Astra.",
-  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.",
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\nCorrection, 30 December 2026: a real outage had already happened when this was closed. 28-29 December 2026: Claude's quota really ran out. The error was HTTP 429, rate_limit_error, with a wait of about 9.6 hours. Between 19:19 UTC on 28 December and 07:01 UTC on 29 December, 89 BenchBox reviews were finished by a backup model inside omp: 80 large attempts by gpt-6.3-astra and 14 medium attempts by gpt-6.2-sol. Every one of the 89 ended with a verdict; five large runs needed a second attempt (four had not read every changed part, one reply had an unknown key). Example: run 52388044242, PR 5523. The review record still names the Claude target; the captured stream shows who answered. Method: attempt and capture artifacts of 362 hosted review runs in the four repositories since 27 December 16:00 UTC. Follow-up: backup-reviewer-blocks-more-20261230 and small-review-fallback-check-20261230.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:882115dd9e3b4458439c433f",
@@ -89,6 +89,14 @@
       "op": "finish",
       "op_id": "50760047b5cf43708f1c858052456907",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:24:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f5f69f287e3d49ff8a93510e077b12f3",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
 }
