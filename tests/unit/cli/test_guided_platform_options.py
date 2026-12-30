@@ -21,7 +21,7 @@ run_module = sys.modules["benchbox.cli.commands.run"]
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
 
-def _guided_run(tmp_path, platform, *arguments, table_mode="native", options=None, typed=None):
+def _guided_run(tmp_path, platform, *arguments, table_mode="native", options=None, typed=None, shown=None):
     terminal = SimpleNamespace(isatty=lambda: True)
     terminals = SimpleNamespace(stdin=terminal, stdout=terminal, exit=sys.exit)
     databases = DatabaseManager()
@@ -51,6 +51,8 @@ def _guided_run(tmp_path, platform, *arguments, table_mode="native", options=Non
         return "Proceed" in str(prompt) or asked_to_configure or default
 
     def ask(prompt, default="", **_kwargs):
+        if shown is not None:
+            shown.append(f"{prompt} {default}")
         words = str(prompt).split()
         return (typed or {}).get(words[1], default) if words[0] == "Enter" else default
 
@@ -86,6 +88,8 @@ def _guided_run(tmp_path, platform, *arguments, table_mode="native", options=Non
             obj={"config": _Config()},
         )
     assert adapter.called, result.output
+    if shown is not None:
+        shown.append(result.output)
     recorded = preview.call_args.kwargs["benchmark_config"].options.get("platform_options", {})
     return adapter.call_args.kwargs, preview.call_args.kwargs["platform_options"], recorded
 
@@ -105,14 +109,64 @@ def test_redshift_table_action_reaches_the_adapter(credentials, tmp_path, source
     assert summary == {"external_table_action": "create"}
 
 
-def test_accepted_default_keeps_the_saved_setting_and_the_summary_says_so(credentials, tmp_path):
+@pytest.mark.parametrize(
+    ("saved", "typed", "runs", "summarised", "answered"),
+    [
+        ("create", {}, "create", "create", None),
+        ("create", {"external_table_action": "attach"}, "attach", "attach", "attach"),
+        (None, {}, "attach", None, None),
+    ],
+    ids=["accepts-saved", "picks-registered-default-over-saved", "accepts-default"],
+)
+def test_prompt_shows_the_value_that_will_run(credentials, tmp_path, saved, typed, runs, summarised, answered):
+    if saved:
+        credentials["external_table_action"] = saved
+    shown = []
+
+    config, summary, recorded = _guided_run(tmp_path, "redshift", "--table-mode", "external", typed=typed, shown=shown)
+
+    assert f"Enter external_table_action {runs if not typed else saved}" in shown
+    assert config["external_table_action"] == runs
+    assert (summary or {}).get("external_table_action") == summarised
+    assert recorded.get("external_table_action") == answered
+
+
+def test_command_line_beats_the_saved_setting_and_is_not_asked_again(credentials, tmp_path):
     credentials["external_table_action"] = "create"
 
-    config, summary, recorded = _guided_run(tmp_path, "redshift", "--table-mode", "external", typed={})
+    config, summary, _ = _guided_run(
+        tmp_path,
+        "redshift",
+        "--table-mode",
+        "external",
+        "--platform",
+        "redshift",
+        "--platform-option",
+        "external_table_action=attach",
+        typed={"external_table_action": "create"},
+    )
 
-    assert config["external_table_action"] == "create"
-    assert summary == {"external_table_action": "create"}
-    assert recorded == {}
+    assert config["external_table_action"] == "attach"
+    assert summary == {"external_table_action": "attach"}
+
+
+def test_accepting_a_saved_external_setting_does_not_stop_a_native_run(credentials, tmp_path):
+    credentials["external_table_action"] = "create"
+
+    _, summary, recorded = _guided_run(tmp_path, "redshift", typed={})
+
+    assert (summary, recorded) == (None, {})
+
+
+def test_saved_secret_is_kept_without_being_printed(credentials, tmp_path):
+    credentials["password"] = "saved-secret-9f2c"
+    shown = []
+
+    config, summary, recorded = _guided_run(tmp_path, "singlestore", typed={}, shown=shown)
+
+    assert config["password"] == "saved-secret-9f2c"
+    assert "saved-secret-9f2c" not in "\n".join([*shown, str(summary), str(recorded)])
+    assert any(entry.startswith("Enter password") for entry in shown)
 
 
 SAVED_CHOICES = [
@@ -134,7 +188,7 @@ def test_saved_choice_is_replaced_only_by_a_typed_answer(
 
     answered = other if typed else None
     assert config.get(name) == (answered or untouched)
-    assert (summary or {}).get(name) == answered
+    assert (summary or {}).get(name) == (answered or untouched)
     assert recorded.get(name) == answered
 
 

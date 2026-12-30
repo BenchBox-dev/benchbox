@@ -8,7 +8,7 @@ from typing import Any
 import click
 from rich.prompt import Confirm
 
-from benchbox.cli.benchmarks import BenchmarkManager
+from benchbox.cli.benchmarks import UNPROMPTED_PLATFORM_OPTIONS, BenchmarkManager
 from benchbox.cli.cloud_storage import prompt_cloud_output_location
 from benchbox.cli.commands import run as _run
 from benchbox.cli.commands.run import (
@@ -239,11 +239,12 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
 
     _refuse_options_for_another_platform(s)
     _interactive_resolve_mode_for_selected_platform(s)
-    if sys.stdin.isatty() and sys.stdout.isatty():
-        _interactive_prompt_platform_options(s)
     _interactive_apply_platform_options(s, db_manager)
     _interactive_cloud_setup_if_needed(s)
     _interactive_apply_platform_options(s, db_manager)
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        _interactive_prompt_platform_options(s)
+        _interactive_apply_platform_options(s, db_manager)
     if sys.stdin.isatty() and sys.stdout.isatty():
         _interactive_resolve_table_mode(s)
     _interactive_prompt_cloud_location_if_needed(s)
@@ -262,7 +263,7 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     s.platform_key = normalize_platform_name(s.platform)
     s.benchmark = s.benchmark_config.name
     s.scale = s.benchmark_config.scale_factor
-    supplied = _effective_platform_options(s, _changed_platform_answers(s).keys() | s.explicit_platform_option_keys)
+    supplied = _effective_platform_options(s, _platform_answers(s).keys() | s.explicit_platform_option_keys)
     if supplied:
         s.benchmark_config.options["platform_options"] = supplied
         s.benchmark_config.options["platform_option_sources"] = {
@@ -308,7 +309,7 @@ def _interactive_resolve_table_mode(s: types.SimpleNamespace) -> None:
         console.print(f"[dim]Using table mode from CLI: {s.table_mode}[/dim]")
 
     _reject_external_options_in_native_mode(
-        s, s.database_config.type, _changed_platform_answers(s).keys() | s.explicit_platform_option_keys
+        s, s.database_config.type, _platform_answers(s).keys() | s.explicit_platform_option_keys
     )
 
 
@@ -495,7 +496,7 @@ def _interactive_prompt_platform_options(s: types.SimpleNamespace) -> None:
     if platform_opts is None:
         from benchbox.cli.benchmarks import prompt_platform_options
 
-        platform_opts = prompt_platform_options(s.database_config.type) or {}
+        platform_opts = prompt_platform_options(s.database_config.type, current=_adapter_platform_values(s)) or {}
         s._interactive_platform_options = platform_opts
     _interactive_resolve_engine(s)
 
@@ -517,24 +518,22 @@ def _refuse_options_for_another_platform(s: types.SimpleNamespace) -> None:
     s.ctx.exit(1)
 
 
-def _changed_platform_answers(s: types.SimpleNamespace) -> dict[str, Any]:
-    specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
-    answers = getattr(s, "_interactive_platform_options", None) or {}
-    return {name: value for name, value in answers.items() if name in specs and value != specs[name].default}
+def _platform_answers(s: types.SimpleNamespace) -> dict[str, Any]:
+    return getattr(s, "_interactive_platform_options", None) or {}
 
 
 def _interactive_apply_platform_options(s: types.SimpleNamespace, db_manager: DatabaseManager) -> None:
     selected = s.database_config
     matches = _selected_platform_matches_command_line(s)
-    changed = _changed_platform_answers(s)
+    answers = _platform_answers(s)
     try:
         config = db_manager.create_config(
             selected.type,
-            {**(s.parsed_platform_options if matches else {}), **changed},
+            {**(s.parsed_platform_options if matches else {}), **answers},
             {**s.verbosity_payload},
             deployment_selector=getattr(s, "deployment_selector", None) if matches else None,
             gateway_selector=getattr(s, "gateway", None) if matches else None,
-            explicit_option_keys=s.explicit_platform_option_keys | changed.keys(),
+            explicit_option_keys=s.explicit_platform_option_keys | answers.keys(),
         )
     except PlatformOptionError as exc:
         console.print(f"[red]❌ {exc}[/red]")
@@ -550,7 +549,7 @@ def _interactive_apply_platform_options(s: types.SimpleNamespace, db_manager: Da
 
 
 def _effective_platform_options(s: types.SimpleNamespace, names: Set[str]) -> dict[str, Any]:
-    answers = getattr(s, "_interactive_platform_options", None) or {}
+    answers = _platform_answers(s)
     effective = s.database_config.options or {}
     values = {
         name: effective.get(name, answers.get(name))
@@ -560,17 +559,27 @@ def _effective_platform_options(s: types.SimpleNamespace, names: Set[str]) -> di
     return {name: value for name, value in values.items() if value is not None}
 
 
+def _adapter_platform_values(s: types.SimpleNamespace) -> dict[str, Any]:
+    specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
+    options = s.database_config.options or {}
+    held = ((name, getattr(s.database_config, name, None)) for name in specs if name in options)
+    return {name: value for name, value in held if value is not None}
+
+
 def _summary_platform_options(s: types.SimpleNamespace, table_mode: str) -> dict[str, Any]:
     specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
-    unused = set() if table_mode == "external" else adapter_capability(s.database_config.type, "external_only_options")
-    answers = getattr(s, "_interactive_platform_options", None) or {}
-    return sanitize_platform_options(
-        {
-            name: value
-            for name, value in _effective_platform_options(s, answers.keys() | s.explicit_platform_option_keys).items()
-            if name in s.explicit_platform_option_keys or (name not in unused and value != specs[name].default)
-        }
-    )
+    unused = set(UNPROMPTED_PLATFORM_OPTIONS)
+    if table_mode != "external":
+        unused |= adapter_capability(s.database_config.type, "external_only_options")
+    kept = {
+        name: value
+        for name, value in _adapter_platform_values(s).items()
+        if name not in unused
+        and value != specs[name].default
+        and sanitize_platform_options({name: value})[name] == value
+    }
+    chosen = _platform_answers(s).keys() | s.explicit_platform_option_keys
+    return sanitize_platform_options({**kept, **_effective_platform_options(s, chosen)})
 
 
 def _interactive_prompt_seed(s: types.SimpleNamespace, prompt_seed_fn: Any) -> None:
