@@ -14,6 +14,14 @@
       "reason": "Failed before the ownership change too, with a different error, and the scheduled UAT results checked have no Databend rows. Run 52673690283 compares the commit before the change, develop and the fix. Now: table already exists. Before: lookup of upper-case ORDERS.",
       "resolution": "open",
       "summary": "Databend: Write Primitives and Transaction Primitives fail because the staging tables cannot be set up."
+    },
+    {
+      "created_at": "2026-12-30T04:00:23Z",
+      "from_item": "staging-setup-fails-doris-pg-duckdb-20261230",
+      "id": 2,
+      "reason": "New since ownership recording was added; TPC-H does not warn. Benchmarks pass and the marker exists afterwards, so only an interrupted load is affected. The check before marking declines; objects added by the Citus extension are the likely reason, not confirmed. Run 52674634611.",
+      "resolution": "open",
+      "summary": "Citus: every staging benchmark warns that the database could not be marked as made by BenchBox."
     }
   ],
   "description": "## Problem\nOn develop 46590787ed, Write Primitives and Transaction Primitives fail during setup on Doris and pg-duckdb, before any query runs (Actions run 52668023446).\n- Doris: Failed to create staging manifest table, replication num is 3, available backend num is 1.\n- pg-duckdb: Explicit commit() forbidden within a Transaction context.\nTransaction Primitives passed on both in acceptance run 52420010292 (5a37ef1a23). Only #5533 and #5564 changed the shared staging code since. #5564 is the likely cause; not proven.\n\nPostgreSQL, TimescaleDB, SingleStore, StarRocks and QuestDB passed both benchmarks in the same run.\n\n## Limits\n- Keep the ownership protection of #5564.\n- No skips and no weaker checks.",
@@ -61,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "defer",
       "op_id": "3ab6b56e25fc46e983645a998c005ed7",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T04:00:23Z",
+      "client": "omp-coding-agent",
+      "op": "defer",
+      "op_id": "a435171b3fff46588f835c64f7574c37",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
