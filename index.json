@@ -50920,8 +50920,8 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "blocked",
-      "title": "Negative --wait test (a healthcheck that never passes)"
+      "status": "open",
+      "title": "Make test-docker targets wait for healthchecks when the engine is mocker"
     },
     "new-platform-tpch-smoke-20261006": {
       "claim": null,

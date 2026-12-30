@@ -1,5 +1,14 @@
 {
-  "description": "Follow-up correctness defect from migrate-test-docker-stacks-to-mocker (deferral #337). Reproduced with Mocker 0.7.2: an alpine:3.20 Compose service whose healthcheck always exits 1 made 'mocker compose up -d --wait --wait-timeout 5' return success in 0 seconds, and inspect exposed no Health state. This is a false-success readiness contract, not merely missing test coverage. Group the unhealthy-fixture, capability detection/emulation, bounded timeout, and cleanup work here. Evidence: /tmp/mocker-negative-wait-probe.log (2026-08-16).",
+  "acceptance": [
+    "Decision gate: check whether the make targets can call start_compose_stack for every platform in DOCKER_PLATFORMS without changing Docker behavior. If a platform cannot, record which and why before editing.",
+    "With CONTAINER_ENGINE=mocker, a service whose healthcheck never passes makes test-docker-up fail within its timeout. Only that project is removed.",
+    "With CONTAINER_ENGINE=mocker, a service that becomes healthy late makes test-docker-up wait, then succeed. Presto or Trino answers its first query straight after it returns.",
+    "With CONTAINER_ENGINE=docker, the commands run are unchanged. A test covers this.",
+    "Guardrails: work in a linked worktree; run live checks through a lock-taking target; remove only containers and volumes the check created; never prune mocker.",
+    "Close when the PR is merged with required CI and hosted review."
+  ],
+  "context": "2026-12-30: unblocked. The recorded condition was a mocker version with working healthchecks or a BenchBox healthcheck wait. mocker 0.9.10 still lacks the first; #5577 (4caa953eb4) merged the second for UAT stacks. mocker-compose-up-wait-ignores-healthcheck-20261205 closed with these make targets named as not covered.",
+  "description": "Problem: `make test-docker-<platform>` and `make test-docker-up-<platform>` (make/platform-tests.mk) start stacks with `$(COMPOSE) up -d --wait`. On mocker, `--wait` returns before healthchecks pass, so tests can run against a database that is not ready, and `_project/scripts/mocker_compose_parity.sh` can count such a stack as healthy. Docker waits correctly and is the default engine, so this affects only runs with CONTAINER_ENGINE=mocker.\n\nEvidence: with a healthcheck that always fails, `mocker compose up -d --wait` returned 0 at once on mocker 0.7.2 (2026-08-16) and after 1 second on mocker 0.9.10 (2026-12-29).\n\nOutcome: on mocker these targets return success only after every service healthcheck passes, and fail when the start timeout ends first.\n\nReuse: BenchBox #5577 added this wait for UAT stacks (`start_compose_stack` in tests/uat/mocker_launch.py), with tests for a check that never passes. Use it here; do not write a second polling loop.\n\nOrigin: follow-up from migrate-test-docker-stacks-to-mocker (deferral #337).",
   "legacy": {
     "item_meta": {
       "blocked_reason": "Measured locally on mocker 0.7.2: an alpine:3.20 service with healthcheck 'exit 1' made 'mocker compose up -d --wait --wait-timeout 5' return 0 in 0s; inspect exposed no Health state. A passing regression requires either an upstream Mocker healthcheck implementation/version or an explicitly scoped BenchBox healthcheck-emulation design. Real Docker is unavailable on this host. Evidence: /tmp/mocker-negative-wait-probe.log.",
@@ -118,5 +127,19 @@
         "wid": "w4"
       }
     ]
-  }
+  },
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5577",
+    "make/platform-tests.mk"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:15:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d3fcafd652ab48aa8b6265f1ca46679b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
 }
