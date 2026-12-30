@@ -43344,7 +43344,8 @@
         "worker": "external-tables-explorer"
       },
       "needs": [
-        "result-identity-includes-table-mode-20261226"
+        "result-identity-includes-table-mode-20261226",
+        "live-site-deploys-refused-read-model-26-20261230"
       ],
       "priority": "medium",
       "status": "active",
