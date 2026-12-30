@@ -1507,7 +1507,10 @@
       "prospect-demographics-matched-by-name-and-address",
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
-    ]
+    ],
+    "minimum_native_scan_percent": {
+      "velox:sql": 90
+    }
   },
   "tpcdi_source": {
     "downsample": {

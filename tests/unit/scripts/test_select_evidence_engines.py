@@ -200,7 +200,7 @@ REVIEWER_CASES = {
     "spark-helper": ("platforms/_spark_helpers.py", ["lakesail-df", "pyspark-df", "pyspark", "velox"]),
     "shared-effective-config": (
         "platforms/spark_effective_config.py",
-        ["clickhouse-local", "clickhouse-server", "lakesail-df", "pyspark-df", "pyspark"],
+        ["clickhouse-local", "clickhouse-server", "lakesail-df", "pyspark-df", "pyspark", "velox"],
     ),
     "polars-collection": (
         "utils/polars_collection.py",

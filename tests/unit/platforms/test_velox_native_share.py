@@ -3,9 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from benchbox.core.results import corpus_rule
 from benchbox.core.results.execution_variant import read_requested_variant
+from benchbox.core.results.integrity_validator import ResultIntegrityValidator
 from benchbox.platforms import velox_native_share as share
-from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence, tpcdi_velox_problems
+from benchbox.validation.bundle import ValidationResult, _validate_tpcdi_evidence
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -241,12 +243,13 @@ def test_a_failed_runs_executions_are_not_counted_in_the_next_run(settled, monke
         "etl": 1.0,
         "audit": 1.0,
         "etl_native_delta_scans": 1,
-        "etl_spark_scans": 0,
+        "etl_fallback_scans": 0,
         "audit_native_delta_scans": 1,
-        "audit_spark_scans": 0,
+        "audit_fallback_scans": 0,
         "table_scans": 1.0,
     }
-    assert not tpcdi_velox_problems({"name": "velox", "execution_engine": engine})
+    result = {"platform": {"name": "velox", "execution_engine": engine}, "config": {"mode": "sql"}}
+    assert not corpus_rule.tpcdi_native_scan_problems(result)
 
 
 def test_two_results_that_differ_only_in_the_native_share_are_the_same_configuration():
@@ -269,9 +272,9 @@ _MEASURED = {
     "etl": 0.9,
     "audit": 0.9,
     "etl_native_delta_scans": 9,
-    "etl_spark_scans": 1,
+    "etl_fallback_scans": 1,
     "audit_native_delta_scans": 90,
-    "audit_spark_scans": 0,
+    "audit_fallback_scans": 0,
     "table_scans": 0.99,
 }
 
@@ -307,13 +310,25 @@ _MEASURED = {
         ({"observed": "standard", "observed_native_share": {"etl": 0.0, "audit": 0.0}}, True),
     ],
 )
-def test_a_velox_tpcdi_result_is_published_only_with_a_measured_share(engine, refused):
-    vr = ValidationResult("result.json")
+def test_every_consumer_refuses_a_velox_tpcdi_result_without_a_measured_share(engine, refused):
     data = {
         "benchmark": {"id": "tpcdi", "tpcdi": {}},
         "platform": {"name": "Velox", "execution_engine": {"observed_source": "runtime_state", **engine}},
+        "config": {"mode": "sql"},
     }
+    bundle = ValidationResult("result.json")
+    _validate_tpcdi_evidence(data, bundle)
+    checks: list = []
+    ResultIntegrityValidator()._check_tpcdi_evidence(data, checks)
 
-    _validate_tpcdi_evidence(data, vr)
+    for problems in (
+        bundle.errors,
+        [check.message for check in checks],
+        corpus_rule.facts_from_result(data).tpcdi_problems,
+    ):
+        assert any("share of operators" in problem for problem in problems) is refused
 
-    assert any("share of operators" in error for error in vr.errors) is refused
+
+def test_engines_without_a_native_scan_minimum_need_no_share():
+    result = {"platform": {"name": "Trino"}, "config": {"mode": "sql"}}
+    assert corpus_rule.tpcdi_native_scan_problems(result) == ()

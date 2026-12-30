@@ -6,7 +6,6 @@ import json
 import sys
 
 from benchbox.core.results import corpus_rule
-from benchbox.validation.bundle import tpcdi_velox_problems
 
 
 def audited_result(output_dir: str) -> tuple[dict, dict]:
@@ -17,7 +16,7 @@ def audited_result(output_dir: str) -> tuple[dict, dict]:
     audit = block["audit"]
     assert audit["tests_ok"] == audit["tests_total"] and not audit["excluded"] and not audit["failed"], (path, audit)
     assert block["validity"]["valid"] is True, (path, block["validity"])
-    assert not tpcdi_velox_problems(data["platform"]), (path, data["platform"].get("execution_engine"))
+    assert not corpus_rule.tpcdi_native_scan_problems(data), (path, data["platform"].get("execution_engine"))
     return data, block
 
 

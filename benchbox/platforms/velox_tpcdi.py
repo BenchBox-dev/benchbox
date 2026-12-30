@@ -84,7 +84,7 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
                 raise ValueError(f"Spark reported no operators for {phase}")
             shares[phase] = fraction
             shares[f"{phase}_native_delta_scans"] = operators.native_scans
-            shares[f"{phase}_spark_scans"] = operators.spark_scans
+            shares[f"{phase}_fallback_scans"] = operators.spark_scans
             if operators.other:
                 listed = ", ".join(f"{name} {count}" for name, count in operators.other.most_common())
                 emit(f"Operators that Velox did not run ({phase}): {listed}")

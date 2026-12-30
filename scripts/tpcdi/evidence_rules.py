@@ -46,7 +46,7 @@ RULES: tuple[tuple[str, tuple[str, ...] | None], ...] = (
     ("benchbox/platforms/dataframe/polars_df.py", EXPRESSION),
     ("benchbox/platforms/dataframe/unified_frame.py", EXPRESSION),
     ("benchbox/utils/polars_collection.py", EXPRESSION),
-    ("benchbox/platforms/spark_effective_config.py", CLICKHOUSE),
+    ("benchbox/platforms/spark_effective_config.py", (*CLICKHOUSE, "velox")),
     ("scripts/tpcdi/local_server.py", ("gizmosql", "hardcharger", "lakesail-df")),
     ("benchbox/platforms/stream_load_labels.py", BY_NAME["starrocks"]),
     *(

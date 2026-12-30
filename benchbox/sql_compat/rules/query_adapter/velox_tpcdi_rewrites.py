@@ -11,4 +11,5 @@ TPCDI_PROFILE = replace(
     qualified_version="1.8.0",
     companion_packages={},
     server_engine=True,
+    minimum_native_scan_percent=90,
 )
