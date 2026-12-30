@@ -7,6 +7,7 @@
     "platform_manifest.py --check passes.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "blocked_reason": "Owner, 2026-12-30: the plan is saved, but implementation must not start yet (\"Save it, but do not start implementation yet\"). Unblock when the owner says to start.",
   "description": "Problem 1: a failed conversion or load can go unnoticed. The DataFrame loader logs an error and uses the text file instead. The PostgreSQL loader records 0 rows for the failed table and continues if another table has rows.\n\nProblem 2: the format lists are wrong. DataFusion lists Vortex but has no loader for it. Quanton lists Parquet but refuses it. CedarDB has no entry, so --table-format parquet is refused although its inherited loader accepts Parquet. The Polars SQL adapter cannot run queries, and its external-table method has no column list.\n\nOutcome: a run stops with the table name and cause when a table cannot be converted or loaded, and each list matches what the loader can do.",
   "links": [
     "benchbox/platforms/base/format_capabilities.py",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4939c406ae444ece8819b5ff0a4d4d90",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:20:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "cdece4fe04ea4866bfdfa2038a2a4eae",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
