@@ -5,7 +5,13 @@
     "setup() of Transaction Primitives and Write Primitives completes through the Redshift adapter in a test.",
     "Pull request merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "Overlaps benchbox/platforms/redshift.py with #5564, the direct-load row-protection branch, #5413 and #5414. Start from develop after #5564 merges. A live cluster check needs the owner to approve cloud spend.\n\n2026-12-29: in progress on fix/redshift-statements-without-rows by load-safety-20261229, whose one claim is on the add-rows item. Fix and tests are committed; no live cluster was used.",
+  "acceptance_met": [
+    "A statement without a result set returns SUCCESS with zero rows; a test using the real redshift_connector cursor behaviour fails on the old code.",
+    "A statement that really fails is still reported as FAILED, and a query with rows keeps its rows, timing and row-count validation.",
+    "setup() of Transaction Primitives and Write Primitives completes through the Redshift adapter in a test.",
+    "Pull request merged with required CI, hosted review and a changelog fragment."
+  ],
+  "context": "Overlaps benchbox/platforms/redshift.py with #5564, the direct-load row-protection branch, #5413 and #5414. Start from develop after #5564 merges. A live cluster check needs the owner to approve cloud spend.\n\n2026-12-29: in progress on fix/redshift-statements-without-rows by load-safety-20261229, whose one claim is on the add-rows item. Fix and tests are committed; no live cluster was used.\n\n#5581 merged as 5cc4fcc4a25fff4c063a09c5db2a3a4434824090 with required CI and hosted review passed. Tests drive the real redshift_connector cursor over a local stand-in database: statements without rows, a real failure, a query with rows, and setup of both primitives benchmarks. No live Redshift cluster was used.",
   "description": "RedshiftAdapter.execute_query calls cursor.fetchall() after every statement. CREATE TABLE and INSERT return no result set, so the driver raises and the statement is reported as FAILED although it ran. Transaction Primitives and Write Primitives setup() therefore stops at its first CREATE TABLE on Redshift. The fault predates #5564. Shown with the real redshift_connector cursor code, not on a live cluster.",
   "sessions": [
     {
@@ -22,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "581c987de81a4a89854caa87e3ade2a4",
+      "session_id": "e3956af4be2e420181ae7c1d66345726"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-30T05:28:56Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "29ae7ec0654249d9914f5adb7e5b9143",
       "session_id": "e3956af4be2e420181ae7c1d66345726"
     }
   ]
