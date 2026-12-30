@@ -8,6 +8,7 @@
     "At SF 1, conversion time against the DataFusion writer is recorded, and peak memory is at most 512 MiB.",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
+  "blocked_reason": "Owner, 2026-12-30: the plan is saved, but implementation must not start yet (\"Save it, but do not start implementation yet\"). Unblock when the owner says to start.",
   "description": "Problem: the shared text-to-Parquet converter will become the only fallback, but it stores decimals as byte arrays where native Parquet uses INT64, and it turns empty strings into NULL even when a dataset declares no null marker. The primitives staging writer repeats its row grouping, and the 122,880-row constant exists twice.\n\nOutcome: one converter whose files match native Parquet in types, decimal storage and row groups, and which keeps empty strings when the dataset says so.\n\nEvidence: at SF 0.01, its orders and lineitem tables already match native Parquet in schema and values; only the storage differs.\n\nConstraints: give the converter a new writer identity so that older converted files are regenerated. Do not change the DataFrame cache here, because that would change DataFrame timings before their own item. Leave the TPC-DI type maps and optional Parquet source files alone. platforms/base/arrow_ingest.py already has the correct quote and null rules.",
   "links": [
     "benchbox/utils/format_converters/parquet_converter.py",
@@ -21,6 +22,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "d128aed951b64bbab20b98b0247d713d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:20:21Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "11825b7ee27c4cbaad1e0060c395f667",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

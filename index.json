@@ -63197,7 +63197,7 @@
       "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "blocked",
       "title": "Make the shared Parquet converter match native Parquet"
     },
     "shared-primitives-loader-validation-parity": {
