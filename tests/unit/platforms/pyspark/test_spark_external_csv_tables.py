@@ -57,7 +57,10 @@ class SparkExternalRegistrar(SparkExternalTableMixin):
         self.spark.sql(statement).collect()
 
     def execute_query(self, connection, query, query_id, **kwargs):
-        return {"status": "SUCCESS", "results": [row.asDict() for row in self.spark.sql(query).collect()]}
+        try:
+            return {"status": "SUCCESS", "results": [row.asDict() for row in self.spark.sql(query).collect()]}
+        except Exception as e:
+            return {"status": "FAILED", "error": str(e)}
 
 
 def _benchmark(path: Path, **dialect) -> SimpleNamespace:
@@ -70,8 +73,8 @@ def test_external_csv_tables_read_the_declared_columns_rows_and_values(tmp_path,
     from pyspark.sql import SparkSession
 
     layouts = {
-        "trailing_pipe": (
-            '0|ALGERIA|1.50|1996-01-02|\n1|"A|B, C"|2.25|1997-03-04|\n',
+        "pipe": (
+            '0|ALGERIA|1.50|1996-01-02\n1|"A|B, C"|2.25|1997-03-04\n',
             {"csv_delimiter": "|", "csv_has_header": False},
         ),
         "comma_with_header": (
@@ -103,9 +106,40 @@ def test_external_csv_tables_read_the_declared_columns_rows_and_values(tmp_path,
             assert table.columns == ["n_nationkey", "n_name", "n_rate", "n_since"], name
             assert [tuple(row) for row in table.orderBy("n_nationkey").collect()] == ROWS, name
             assert stats == {"nation": 2}, name
+
+        good = "0|ALGERIA|1.50|1996-01-02\n"
+        bad_rows = {
+            "bad_number": "1|BRAZIL|abc|1997-03-04\n",
+            "extra_field": "1|BRAZIL|2.25|1997-03-04|zzz\n",
+            "missing_field": "1|BRAZIL|2.25\n",
+        }
+        for name, bad_row in bad_rows.items():
+            source = tmp_path / name
+            source.mkdir()
+            (source / "nation.csv").write_text(good + bad_row, encoding="utf-8")
+            benchmark = _benchmark(source / "nation.csv", csv_delimiter="|", csv_has_header=False)
+
+            with pytest.raises(RuntimeError, match="row count failed for 'nation'"):
+                adapter.create_external_tables(benchmark, None, source)
     finally:
         spark.sql(f"DROP DATABASE IF EXISTS {DATABASE} CASCADE")
         spark.stop()
+
+
+def test_external_csv_with_a_trailing_delimiter_in_any_file_is_refused_before_upload(tmp_path):
+    source = tmp_path / "source"
+    (source / "nation").mkdir(parents=True)
+    (source / "nation" / "part-0.csv").write_text("0|ALGERIA|1.50|1996-01-02\n", encoding="utf-8")
+    (source / "nation" / "part-1.csv").write_text("1|BRAZIL|2.25|1997-03-04|\n", encoding="utf-8")
+    adapter = SparkExternalRegistrar(None, tmp_path / "staging")
+    adapter.create_schema = lambda benchmark, connection: None
+
+    with pytest.raises(ConfigurationError, match="'nation'.*trailing delimiter.*Nothing was uploaded"):
+        adapter.create_external_tables(
+            _benchmark(source / "nation", csv_delimiter="|", csv_has_header=False), None, source
+        )
+
+    assert not (tmp_path / "staging").exists()
 
 
 def test_external_csv_without_a_known_header_setting_is_refused_before_upload(tmp_path):

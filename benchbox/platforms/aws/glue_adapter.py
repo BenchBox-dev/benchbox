@@ -342,7 +342,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         source_dir: Path,
         tables: list[str],
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
-    ) -> dict[str, tuple[str, str]]:
+    ) -> dict[str, tuple[list[tuple[str, str]], str]]:
         for table, _, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
             if (
                 dialect.delimiter != ","

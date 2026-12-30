@@ -138,8 +138,9 @@ class SparkTableRegistrationMixin:
         if not tables:
             return {}, {}
         self._refuse_unreadable_sources(source_dir, tables, file_format, table_format.lower(), data_files)
-        if table_format.lower() == "csv":
-            self._csv_definitions = self._prepare_csv_tables(benchmark, source_dir, tables, data_files)
+        self._csv_definitions = (
+            self._prepare_csv_tables(benchmark, source_dir, tables, data_files) if table_format.lower() == "csv" else {}
+        )
         table_uris = self._require_staging().stage_dataset(
             tables,
             source_dir,
@@ -179,7 +180,7 @@ class SparkTableRegistrationMixin:
         source_dir: Path,
         tables: list[str],
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
-    ) -> Iterator[tuple[str, Path, CsvDialect]]:
+    ) -> Iterator[tuple[str, list[Path], CsvDialect]]:
         resolver = DataSourceResolver(platform_name=self.platform_name, table_mode="external", requested_format="csv")
         data_source = resolver.locate(benchmark, source_dir) or DataSource(source_type="none", tables={})
         declared_by_benchmark = isinstance(getattr(benchmark, "csv_delimiter", None), str) or isinstance(
@@ -198,7 +199,7 @@ class SparkTableRegistrationMixin:
                 raise self._csv_refusal(
                     table, "its files differ in delimiter or header, and one table cannot declare both"
                 )
-            yield table, files[0], dialects[0]
+            yield table, files, dialects[0]
 
     def _csv_refusal(self, table: str, reason: str) -> ConfigurationError:
         return ConfigurationError(
@@ -212,9 +213,9 @@ class SparkTableRegistrationMixin:
         source_dir: Path,
         tables: list[str],
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
-    ) -> dict[str, tuple[str, str]]:
+    ) -> dict[str, tuple[list[tuple[str, str]], str]]:
         definitions = {}
-        for table, first_file, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
+        for table, files, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
             try:
                 columns = external_columns(benchmark, table, self.platform_name)
             except ValueError as e:
@@ -222,16 +223,18 @@ class SparkTableRegistrationMixin:
             types = [(name, _spark_column_type(column_type)) for name, column_type in columns]
             if dialect.normalize_booleans and any(column_type == "BOOLEAN" for _, column_type in types):
                 raise self._csv_refusal(table, "Spark cannot read the way its boolean values are written")
-            trailing = not dialect.has_header and has_trailing_delimiter(
-                first_file, dialect.delimiter, [name for name, _ in types]
-            )
+            names = [name for name, _ in types]
+            if any(has_trailing_delimiter(path, dialect.delimiter, names) for path in files):
+                raise self._csv_refusal(
+                    table, "its rows have more fields than the table has columns, such as a trailing delimiter"
+                )
             quote = dialect.quote or '"'
             options = {
                 "header": str(dialect.has_header).lower(),
                 "delimiter": dialect.delimiter,
                 "quote": quote,
                 "escape": quote,
-                "mode": "PERMISSIVE" if trailing else "FAILFAST",
+                "mode": "FAILFAST",
             }
             if dialect.has_header:
                 options["enforceSchema"] = "false"
@@ -240,7 +243,7 @@ class SparkTableRegistrationMixin:
             if codecs.lookup(dialect.encoding).name != "utf-8":
                 options["encoding"] = codecs.lookup(dialect.encoding).name
             definitions[table] = (
-                ", ".join(f"`{name}` {column_type}" for name, column_type in types),
+                types,
                 ", ".join(f"{key} {_spark_literal(value)}" for key, value in options.items()),
             )
         return definitions
@@ -363,7 +366,9 @@ class SparkTableRegistrationMixin:
             qualified = f"{database}.{table_name}"
         else:
             qualified = table_name
-        return f"SELECT COUNT(*) AS row_count FROM {qualified}"
+        types, _ = getattr(self, "_csv_definitions", {}).get(table_name, ([], ""))
+        parsed = "".join(f", COUNT(`{name}`)" for name, _ in types)
+        return f"SELECT COUNT(*) AS row_count{parsed} FROM {qualified}"
 
     def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
         result = self.execute_query(
@@ -422,7 +427,8 @@ class SparkTableRegistrationMixin:
             raise ConfigurationError(
                 f"Cannot register CSV table '{table}' without its columns, delimiter and header setting."
             )
-        columns, options = definition
+        types, options = definition
+        columns = ", ".join(f"`{name}` {column_type}" for name, column_type in types)
         return f"CREATE TABLE {qualified_name} ({columns}) USING CSV OPTIONS ({options}) LOCATION '{location}'"
 
     def _run_spark_ddl(self, statement: str) -> None:
