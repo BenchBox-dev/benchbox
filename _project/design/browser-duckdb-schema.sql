@@ -155,7 +155,9 @@ CREATE TABLE IF NOT EXISTS results (
     observed_engine      VARCHAR,
     row_count_evidence_label VARCHAR,
     iteration_label      VARCHAR,
-    workload_revision    VARCHAR
+    workload_revision    VARCHAR,
+    money_arithmetic     VARCHAR,
+    money_float_exceptions VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS query_display_timings (
@@ -280,6 +282,8 @@ SELECT
     r.row_count_evidence_label,
     r.iteration_label,
     r.workload_revision,
+    r.money_arithmetic,
+    r.money_float_exceptions,
     e.os,
     e.arch,
     e.cpu_count,
@@ -369,6 +373,8 @@ CREATE TABLE IF NOT EXISTS benchmark_rankings (
     comparison_version           VARCHAR  NOT NULL,
     power_sequence               VARCHAR,
     workload_revision            VARCHAR,
+    money_arithmetic             VARCHAR,
+    money_float_exceptions       VARCHAR,
     PRIMARY KEY (benchmark, scale_factor, phase, result_id)
 );
 
@@ -462,6 +468,8 @@ CREATE TABLE IF NOT EXISTS cohort_metadata (
     metric_value   DOUBLE,
     speedup_vs_best DOUBLE,
     stream_count   INTEGER,
+    money_arithmetic VARCHAR,
+    money_float_exceptions VARCHAR,
     PRIMARY KEY (cohort_key, result_id)
 );
 

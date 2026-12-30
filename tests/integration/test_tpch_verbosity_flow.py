@@ -166,7 +166,9 @@ def test_tpch_generator_emits_debug_when_very_verbose(monkeypatch, tmp_path, cap
 
     generator.log_very_verbose("diagnostic message")
 
-    assert any(record.levelno == logging.DEBUG and record.message == "diagnostic message" for record in caplog.records)
+    assert any(
+        record.levelno == logging.DEBUG and record.getMessage() == "diagnostic message" for record in caplog.records
+    )
 
 
 def test_tpch_generator_quiet_supresses_logs(monkeypatch, tmp_path, caplog, capsys):

@@ -67,8 +67,9 @@ def _bundle_payload(benchmark: str, scale: float, platform: str, *, compliance_c
     payload = {
         "benchmark": {"id": benchmark, "scale_factor": scale, "test_type": "power"},
         "platform": {"name": platform},
+        "config": {"money_type": "decimal"},
         "run": {"timestamp": "2026-11-01T12:00:00"},
-        "export": {"anonymized": True},
+        "export": {"anonymized": True, "benchbox_version": "0.6.1"},
         "summary": {
             "queries": {"total": len(queries), "passed": len(queries), "failed": 0},
             "validation": "passed",
@@ -395,7 +396,7 @@ def _slim_mirror(root: Path, *, with_projection: bool = True) -> Path:
 
 
 def _run_mirror(root: Path, payload: dict, *, partial: bool) -> subprocess.CompletedProcess[str]:
-    payload = {**payload, "export": {"anonymized": True}}
+    payload = {**payload, "export": {"anonymized": True, "benchbox_version": "0.6.1"}}
     bundle = root / "results-data" / "bundles" / "candidate.json"
     bundle.write_text(json.dumps(payload), encoding="utf-8")
     command = [sys.executable, "-I", "-S", "scripts/validate_submission.py", str(bundle.relative_to(root))]

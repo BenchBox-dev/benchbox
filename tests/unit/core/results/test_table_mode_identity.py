@@ -74,6 +74,12 @@ def bundles(tmp_path: Path) -> dict[str, Path]:
             "duckdb!external-delta^container",
             "DuckDB (external Delta Lake, container)",
         ),
+        (
+            {"table_mode": "external", "external_format": "parquet", "money_type": "float"},
+            {"execution_class": "container"},
+            "duckdb!external-parquet^container=float",
+            "DuckDB (external Parquet, container, float money)",
+        ),
     ],
 )
 def test_external_tables_have_their_own_id_and_label(

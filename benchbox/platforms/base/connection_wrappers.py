@@ -221,7 +221,7 @@ class PlatformAdapterConnection:
 
     def fetch_unsampled_rows(self, query: str) -> list[tuple[Any, ...]]:
         from benchbox.core.primitives_benchmark_utils import failed_platform_error
-        from benchbox.core.tuning.metadata import TuningMetadataManager
+        from benchbox.core.tuning.metadata import TuningMetadataManager, is_spark_session
 
         native = self.connection
         cursor_is_another_session = self.platform_adapter.get_target_dialect() in ("duckdb", "ducklake")
@@ -233,7 +233,7 @@ class PlatformAdapterConnection:
         manager = TuningMetadataManager(self.platform_adapter, connection=native)
         if (
             any(callable(getattr(native, verb, None)) for verb in ("cursor", "execute", "query"))
-            or manager._is_spark_session(native)
+            or is_spark_session(native)
             or callable(getattr(self.platform_adapter, "fetch_rows", None))
         ):
             return manager._fetch_all(native, query)

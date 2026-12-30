@@ -17,8 +17,7 @@ from benchbox.core.tpchavoc.dataframe_queries.loader import JOIN_AGG_SUBQUERY, b
 
 
 def _revenue_is_max(ctx: DataFrameContext, max_revenue: Any) -> Any:
-    tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
-    return (ctx.col("total_revenue") - ctx.lit(max_revenue)).abs() <= ctx.lit(tolerance)
+    return ctx.col("total_revenue") == ctx.lit(max_revenue)
 
 
 def q15_v1_expression_impl(ctx: DataFrameContext) -> Any:
