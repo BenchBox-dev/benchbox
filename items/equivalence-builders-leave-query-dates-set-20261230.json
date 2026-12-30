@@ -6,7 +6,7 @@
     "Pull request merged with required CI and hosted review."
   ],
   "context": "Reproduce: uv run -- python -m pytest tests/unit/core/equivalence/test_dask_cross_surface.py \"tests/unit/core/test_loader_dialect_null_groups.py::TestNullGroupKeys::test_unmatched_left_join_key_kept_as_group\" -n 0. TPC-DS already has a parameter_overrides context manager that restores the old values; prefer that pattern.",
-  "description": "The equivalence builders call set_parameter_overrides (benchbox/core/equivalence/builders/nyctaxi.py:105 and tsbs_devops.py:69) and never clear it. The values stay set for the whole process, so later NYC Taxi DataFrame queries in that process use the wrong dates. Seen as an order-dependent test failure: tests/unit/core/test_loader_dialect_null_groups.py::TestNullGroupKeys::test_unmatched_left_join_key_kept_as_group fails with 'assert 0 == 3' when tests/unit/core/equivalence/test_dask_cross_surface.py runs before it, and passes alone. It failed this way in two parallel full runs on 2026-12-29 and 2026-12-30. TSBS DevOps has the same code but no failure has been seen there.",
+  "description": "The equivalence builders call set_parameter_overrides (benchbox/core/equivalence/builders/nyctaxi.py:105 and tsbs_devops.py:69) and never clear it. The values stay set for the whole process, so later NYC Taxi DataFrame queries in that process use the wrong dates. Seen as an order-dependent test failure: tests/unit/core/test_loader_dialect_null_groups.py::TestNullGroupKeys::test_unmatched_left_join_key_kept_as_group fails with 'assert 0 == 3' when tests/unit/core/equivalence/test_dask_cross_surface.py runs before it, and passes alone. It failed in two separate parallel full runs, the later one on 2026-12-30; the order was then reproduced with the command below. TSBS DevOps has the same code but no failure has been seen there.",
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -14,6 +14,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "166f2ae2ed007aaf1ffa228740f72edb",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:07:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3a0f4e3052bdf97387caa30472571bfd",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
