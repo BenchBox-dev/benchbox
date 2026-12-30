@@ -18,7 +18,12 @@ PERMISSIVE = {
     "BENCHBOX_HEAVY_ADMIT": "force",
     "BENCHBOX_HEAVY_WATCHDOG": "off",
 }
-IMPOSSIBLE = {**PERMISSIVE, "BENCHBOX_HEAVY_ADMIT": "", "BENCHBOX_HEAVY_ADMIT_MIN_GIB": "1000000"}
+IMPOSSIBLE = {
+    **PERMISSIVE,
+    "BENCHBOX_HEAVY_ADMIT": "",
+    "BENCHBOX_HEAVY_ADMIT_MIN_GIB": "1000000",
+    "BENCHBOX_TEST_ADMIT_RETRY_WINDOW_SECONDS": "0",
+}
 
 MIXED = "import pytest\n@pytest.mark.slow\ndef test_slow():\n    pass\ndef test_plain():\n    pass\n"
 LIVE = "import pytest\n@pytest.mark.live_integration\ndef test_live():\n    pass\n"

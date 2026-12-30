@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -692,6 +692,7 @@ def _acquire_handle(
     command: str | None,
     environ: Mapping[str, str] | None,
     admit: bool = False,
+    admit_need_gib: float | None = None,
     guard: bool = False,
 ) -> tuple[HostLock, bool]:
     path = default_lock_path() if lock_path is None else lock_path
@@ -720,12 +721,14 @@ def _acquire_handle(
         if _inherits_lock(path, env):
             handle = HostLock(path, None, pid, inherited=True, run=run)
         else:
+            if admit and not lock_is_held(path):
+                _refuse_unready_host(run, need_gib=admit_need_gib, environ=env)
             fd = wait_for_lock(path, timeout, handoff_hint=gate in HANDOFF_GATES)
             write_holder(fd, path, phase=phase, gate=gate, command=command)
             handle = HostLock(path, fd, pid, run=run)
     except BaseException as exc:
         if run is not None:
-            run.wait_seconds = _now() - run.started
+            run.wait_seconds = _now() - run.started - run.admission_seconds
             _finish_run(run, _failure_outcome(exc))
         raise
     if run is not None:
@@ -890,6 +893,7 @@ def check_admission(
     need_gib: float | None = None,
     environ: Mapping[str, str] | None = None,
     echo: bool = True,
+    hold: bool = True,
     spin_lines: Callable[[Mapping[str, str]], Sequence[str]] | None = None,
 ) -> str:
     from benchbox.utils import heavy_status, local_snapshots as snapshots, resource_limits
@@ -900,6 +904,8 @@ def check_admission(
             _log(line)
     force = env.get(ADMIT_ENV, "").strip().lower() == "force"
     policy = resource_limits.admission_policy_from_env(env, need_gib=need_gib)
+    if not hold:
+        policy = replace(policy, hold_seconds=0.0)
     result = resource_limits.admit_heavy_work(policy, force=force)
     report = resource_limits.format_admission_report(result, policy)
     if result.forced and result.refusals:
@@ -913,6 +919,20 @@ def check_admission(
                 report = f"{report}\n  {snapshot_line}"
         raise AdmissionRefused(report)
     return report
+
+
+def _refuse_unready_host(run: _Run | None, *, need_gib: float | None, environ: Mapping[str, str]) -> None:
+    if environ.get(ADMIT_ENV, "").strip().lower() == "force":
+        return
+    started = _now()
+    try:
+        check_admission(need_gib=need_gib, environ=environ, echo=False, hold=False)
+    except AdmissionRefused as exc:
+        if run is not None:
+            elapsed = _now() - started
+            run.admission_seconds += elapsed
+            _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc))
+        raise
 
 
 def admit_and_guard(
@@ -984,6 +1004,7 @@ def _acquire(
         command=command,
         environ=environ,
         admit=admit,
+        admit_need_gib=admit_need_gib,
         guard=guard,
     )
     admit_and_guard(
