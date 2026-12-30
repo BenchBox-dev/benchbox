@@ -119,3 +119,39 @@ REGISTRY.register(
     benchmark=_B,
     query_id="TM1",
 )
+
+DATAFUSION_TM1_SQL = """\
+SELECT
+    CASE
+        WHEN EXTRACT(HOUR FROM CAST(ol.order_time AS TIME)) BETWEEN 5 AND 10 THEN 'Morning'
+        WHEN EXTRACT(HOUR FROM CAST(ol.order_time AS TIME)) BETWEEN 11 AND 14 THEN 'Midday'
+        WHEN EXTRACT(HOUR FROM CAST(ol.order_time AS TIME)) BETWEEN 15 AND 17 THEN 'Afternoon'
+        ELSE 'Evening'
+    END AS day_part,
+    COUNT(DISTINCT ol.order_id) AS orders,
+    SUM(ol.total_price) AS revenue,
+    AVG(ol.total_price) AS avg_line_value
+FROM order_lines ol
+JOIN dim_locations dl ON ol.location_record_id = dl.record_id
+WHERE dl.region = '{region}'
+  AND ol.order_date BETWEEN DATE '{start_date}' AND DATE '{end_date}'
+GROUP BY day_part
+ORDER BY day_part;"""
+
+REGISTRY.register(
+    CompatibilityDecision(
+        rule_id="query_source.datafusion.coffeeshop.tm1_cast_time_variant",
+        action=CompatAction.SELECT_VARIANT,
+        support_level=SupportLevel.REWRITTEN,
+        failure_mode=FailureMode.UNSUPPORTED_FEATURE,
+        payload=SelectVariantPayload(
+            variant_key="datafusion",
+            variant_sql=DATAFUSION_TM1_SQL,
+        ),
+        reason="Native Parquet stores order_time as a string, which DataFusion cannot EXTRACT from without a cast to TIME",
+    ),
+    _P,
+    "datafusion",
+    benchmark=_B,
+    query_id="TM1",
+)

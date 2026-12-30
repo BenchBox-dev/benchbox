@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "DataFusion SQL now scans the generated Parquet files unchanged, including files with upper-case column names and tables split into several files, instead of rewriting them. Timings on such data can differ from earlier releases.",
+      "details": [
+        "CoffeeShop query TM1 now runs on native Parquet, where order_time is a string.",
+        "Text converted by the DataFusion adapter keeps backslashes: a\\b is no longer loaded as ab."
+      ],
+      "platforms": ["datafusion"]
+    }
+  ]
+}

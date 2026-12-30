@@ -994,16 +994,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 raise RuntimeError(f"Failed to create shard external table {shard_table}: {e}") from e
             shard_table_names.append(shard_table)
 
-        union_body = " UNION ALL ".join(f"SELECT * FROM {name}" for name in shard_table_names)
-        view_sql = f"CREATE OR REPLACE VIEW {table_name} AS {union_body}"
-        try:
-            connection.sql(view_sql)
-            self.log_very_verbose(
-                f"Created external table view {table_name} unioning {len(shard_table_names)} shard(s)"
-            )
-        except Exception as e:
-            self.log_verbose(f"Error creating union view {table_name}: {e}")
-            raise RuntimeError(f"Failed to create union view {table_name}: {e}") from e
+        self._create_view(connection, table_name, [f"SELECT * FROM {name}" for name in shard_table_names])
 
         try:
             result = connection.sql(f"SELECT COUNT(*) FROM {table_name}").collect()
@@ -1070,44 +1061,77 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def _register_parquet_files(self, connection: Any, table_name: str, file_paths: list[Path]) -> int:
         import pyarrow.parquet as pq
 
-        if len(file_paths) == 1:
-            parquet_path = self._file_location(file_paths[0])
-            self.log_very_verbose(f"Registering existing Parquet file for {table_name}: {parquet_path}")
-            schema = pq.read_schema(file_paths[0])
-            if any(name != name.lower() for name in schema.names):
-                import pyarrow as pa
+        metadata = [pq.read_metadata(path) for path in file_paths]
+        row_count = sum(file_metadata.num_rows for file_metadata in metadata)
+        schemas = [file_metadata.schema.to_arrow_schema() for file_metadata in metadata]
+        self._require_matching_columns(table_name, file_paths, schemas)
+        names = [schema.names for schema in schemas]
+        order = [name.lower() for name in names[0]]
+        renamed = any(name != name.lower() for file_names in names for name in file_names)
+        directory = self._exact_parquet_directory(file_paths)
+        if directory is not None and all(file_names == names[0] for file_names in names):
+            sources = [(directory, names[0], ".parquet")]
+        else:
+            sources = [(path, file_names, "") for path, file_names in zip(file_paths, names, strict=True)]
 
-                new_schema = pa.schema([field.with_name(field.name.lower()) for field in schema])
-                self.working_dir.mkdir(exist_ok=True)
-                norm_path = self.working_dir / f"{table_name}.parquet"
-                row_count = 0
-                pf = pq.ParquetFile(file_paths[0])
-                with pq.ParquetWriter(norm_path, new_schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE) as writer:
-                    for batch in pf.iter_batches():
-                        renamed = batch.rename_columns([c.lower() for c in batch.schema.names])
-                        writer.write_batch(renamed)
-                        row_count += renamed.num_rows
-                connection.register_parquet(table_name, self._file_location(norm_path))
-                return row_count
-            row_count = pq.read_metadata(file_paths[0]).num_rows
-            connection.register_parquet(table_name, parquet_path, file_extension="")
+        self.log_very_verbose(f"Registering existing Parquet for {table_name}: {[str(path) for path, _, _ in sources]}")
+        if len(sources) == 1 and not renamed:
+            path, _, extension = sources[0]
+            connection.register_parquet(table_name, self._parquet_location(path), file_extension=extension)
             return row_count
 
-        import pyarrow as pa
+        selects = []
+        for index, (path, file_names, extension) in enumerate(sources):
+            part = f"{table_name}__file_{index}"
+            connection.register_parquet(part, self._parquet_location(path), file_extension=extension)
+            by_name = {name.lower(): name for name in file_names}
+            columns = ", ".join(
+                f"{self._quote_identifier(by_name[name])} AS {self._quote_identifier(name)}" for name in order
+            )
+            selects.append(f"SELECT {columns} FROM {part}")
+        self._create_view(connection, table_name, selects)
+        return row_count
 
-        self.log_very_verbose(f"Concatenating {len(file_paths)} Parquet files for {table_name}")
-        tables = []
-        for fp in file_paths:
-            tables.append(pq.read_table(fp, partitioning=None))
-        combined = pa.concat_tables(tables)
-        if any(name != name.lower() for name in combined.schema.names):
-            combined = combined.rename_columns([c.lower() for c in combined.schema.names])
+    @staticmethod
+    def _require_matching_columns(table_name: str, file_paths: list[Path], schemas: list[Any]) -> None:
+        first = {field.name.lower(): field.type for field in schemas[0]}
+        for path, schema in zip(file_paths[1:], schemas[1:], strict=True):
+            columns = {field.name.lower(): field.type for field in schema}
+            if columns != first:
+                differing = sorted(
+                    name for name in first.keys() | columns.keys() if first.get(name) != columns.get(name)
+                )
+                raise ValueError(
+                    f"The Parquet files of table {table_name} do not have the same columns and types: "
+                    f"{file_paths[0]} and {path} differ in {', '.join(differing)}."
+                )
 
-        parquet_file = self.working_dir / f"{table_name}.parquet"
-        self.working_dir.mkdir(exist_ok=True)
-        pq.write_table(combined, parquet_file, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE)
-        connection.register_parquet(table_name, self._file_location(parquet_file))
-        return combined.num_rows
+    @staticmethod
+    def _exact_parquet_directory(file_paths: list[Path]) -> Path | None:
+        if len(file_paths) < 2:
+            return None
+        directory = file_paths[0].parent
+        listed = {path.absolute() for path in file_paths}
+        if {path.absolute() for path in directory.rglob("*.parquet")} != listed:
+            return None
+        return directory
+
+    def _parquet_location(self, path: Path) -> str:
+        location = self._file_location(path)
+        return f"{location}/" if path.is_dir() else location
+
+    @staticmethod
+    def _quote_identifier(name: str) -> str:
+        escaped = name.replace('"', '""')
+        return f'"{escaped}"'
+
+    def _create_view(self, connection: Any, table_name: str, selects: list[str]) -> None:
+        view_sql = f"CREATE OR REPLACE VIEW {table_name} AS {' UNION ALL '.join(selects)}"
+        try:
+            connection.sql(view_sql)
+        except Exception as e:
+            self.log_verbose(f"Error creating view {table_name}: {e}")
+            raise RuntimeError(f"Failed to create view {table_name}: {e}") from e
 
     @staticmethod
     def _detect_directory_format(file_paths: list[Path]) -> str | None:
@@ -1316,7 +1340,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         if is_trailing:
             parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char=False)
         else:
-            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char='"', escape_char="\\")
+            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char='"')
         conv_opts = csv.ConvertOptions(
             null_values=[dialect.null_marker if dialect.null_marker is not None else ""],
             strings_can_be_null=True,
