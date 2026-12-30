@@ -29,6 +29,8 @@ class _Server:
         self.sql: list[str] = []
 
     def connect(self, *args, **kwargs):
+        if self.deny_existence and "account_name" in kwargs:
+            raise PermissionError("existence check denied")
         return self
 
     def cursor(self, *args, **kwargs):

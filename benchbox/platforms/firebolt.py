@@ -613,40 +613,21 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
-                return self._existence_check_failed(e) if self.force_recreate else False
+                return self._existence_check_failed(e)
 
-        cursor = None
-        conn = None
         try:
             params = self._get_connection_params()
-            check_params = params.copy()
-            check_params["database"] = "information_schema"
-
-            try:
-                conn = firebolt_connect(**check_params)
-            except Exception as e:
-                self.logger.debug(f"Could not connect to check database existence: {e}")
-                return self._existence_check_failed(e) if self.force_recreate else False
-            cursor = conn.cursor()
-
-            database = connection_config.get("database", self.database)
-            database_literal = database.replace("'", "''")
-
-            cursor.execute(
-                f"SELECT database_name FROM information_schema.databases WHERE database_name = '{database_literal}'"
-            )
-            result = cursor.fetchone()
-
-            return result is not None
-
+            params["database"] = database
+            firebolt_connect(**params).close()
+            return True
         except Exception as e:
             self.logger.debug(f"Error checking database existence: {e}")
-            return self._existence_check_failed(e)
-        finally:
-            if cursor:
-                cursor.close()
-            if conn:
-                conn.close()
+            return self._existence_check_failed(
+                RuntimeError(
+                    f"{str(e) or type(e).__name__}. BenchBox cannot create a Firebolt database, so check that it "
+                    "exists and that you can use it"
+                )
+            )
 
     def drop_database(self, **connection_config) -> None:
         database = connection_config.get("database", self.database)

@@ -28,6 +28,7 @@ from benchbox.platforms.redshift import RedshiftAdapter
 from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
 from benchbox.platforms.timescaledb import TimescaleDBAdapter
+from benchbox.write_primitives import WritePrimitives
 from tests.unit.platforms.test_no_implicit_database_drop import _Server
 from tests.unit.platforms.test_server_database_marker import _ServerAdapter
 
@@ -357,6 +358,28 @@ def test_timescaledb_cloud_stops_when_its_tables_cannot_be_checked(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Could not check existing database 'analytics': denied"):
         adapter.handle_existing_database()
+
+
+def test_timescaledb_cloud_reuses_a_finished_write_primitives_database(tmp_path, monkeypatch):
+    benchmark = WritePrimitives(scale_factor=0.01, output_dir=tmp_path)
+    staging = set(benchmark._impl._STAGING_TABLE_NAMES)
+    tables = {name: [] if name in staging else [1] for name in benchmark.get_schema()}
+    adapter = _timescale_cloud(monkeypatch, _CloudTables(tables))
+    adapter.benchmark_instance = benchmark
+
+    assert adapter.check_benchmark_tables_exist() is True
+
+    del tables[sorted(staging)[0]]
+    assert adapter.check_benchmark_tables_exist() is False
+
+
+def test_timescaledb_cloud_checks_the_declared_tables_before_the_data_is_resolved(monkeypatch):
+    adapter = _timescale_cloud(monkeypatch, _CloudTables({}))
+    adapter.benchmark_instance = SimpleNamespace(
+        get_available_tables=list, get_create_tables_sql=lambda: "CREATE TABLE title (id INTEGER);"
+    )
+
+    assert adapter.check_benchmark_tables_exist() is False
 
 
 def _timescale_cloud(monkeypatch: pytest.MonkeyPatch, connection: _CloudTables) -> TimescaleDBAdapter:

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
+from benchbox.core.validation.expected_tables import created_table_names
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from .base import DriverIsolationCapability
@@ -235,21 +236,23 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
         benchmark = self._current_benchmark()
         if benchmark is None:
             return None
-        expected = self._get_expected_tables(benchmark)
+        expected = set(self._get_expected_tables(benchmark) or created_table_names(benchmark))
         if not expected:
             return None
+        family_benchmark = getattr(benchmark, "_impl", benchmark)
+        may_be_empty = {name.lower() for name in getattr(family_benchmark, "_STAGING_TABLE_NAMES", ())}
 
         from benchbox.platforms.base.validation import ConnectionValidator
 
         self._managed_load_retains_tables = False
         try:
             with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
-                present = set(expected) & {name.lower() for name in self._get_existing_tables(connection)}
+                present = expected & {name.lower() for name in self._get_existing_tables(connection)}
                 self._managed_load_retains_tables = bool(present) and not self.force_recreate
-                if present != set(expected):
+                if present != expected:
                     return False
                 with connection.cursor() as cursor:
-                    for table in sorted(present):
+                    for table in sorted(present - may_be_empty):
                         cursor.execute(f'SELECT 1 FROM "{self.schema}"."{table}" LIMIT 1')
                         if cursor.fetchone() is None:
                             return False
