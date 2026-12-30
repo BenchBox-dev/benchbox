@@ -2,7 +2,9 @@
   "acceptance": [
     "One shared decision is used by every adapter that replaces external tables.",
     "Identical tables are left alone.",
-    "A table whose folder has no matching manifest is refused by name."
+    "In an ordinary run, a table without the evidence its platform uses is refused by name: a matching manifest, BenchBox's comment mark on Snowflake, or benchbox_managed=true on AWS Glue (decisions 1 and 2).",
+    "A refusal from this check or from the database ownership check of PR 5564 is final, shown by tests that fail when either check is removed.",
+    "The pull request is opened only after the v0.6.1 tag exists (decision 3), and the changelog marks the change as breaking with its one-time steps."
   ],
   "context": "State, 2026-12-30: ready to publish. Local branch fix/external-table-replacement-rule at 6b5d0ec7d6 in /Users/joe/Developer/worktrees/BenchBox.wt-fix-external-table-replacement-rule, not pushed. It contains develop up to f81f37b915, including PRs 5408, 5409, 5414, 5501, 5564 and 5601. 12,890 related tests pass on JDK 17.\n\nNext steps, only after the v0.6.1 tag exists: merge develop, rerun the checks, push, open the PR, pass CI and hosted review, then update the user guide (external-mode-guide-behaviour-update-20261226).\n\nDesign rules to keep in any later merge:\n- Per-table evidence stays in base/external_objects.py, separate from the database marker of PR 5564. A refusal from either check is final.\n- The native validator uses relation_objects, which lists every matching object with its exact name and never raises on a collision. Only external planning raises on a collision.\n- PR 5601's refusal after a failed object-type lookup must survive, with its exception for platforms that reset tables in place.\n\nFinal independent review of aa3ce92a8f: no code defect. In 3,500 random native comparisons the branch never dropped, reset or loaded where develop refuses. The only later commit changes the changelog entry (breaking, with one-time steps) and docs/operations/external-upload-cleanup.md.\n\nKnown limits: column types are not compared for BigQuery gs:// sources or Databricks cloud-URI sources, because their schema is not available without reading the data. Nothing here has run on a live service.",
   "decisions": [
@@ -207,6 +209,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4c3ed430925f4e229b56c50098769c71",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:21:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6491646d2690464297b49ddef5d12751",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
