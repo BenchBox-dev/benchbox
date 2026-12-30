@@ -5,6 +5,7 @@
     "ClickHouse Cloud staging loads Parquet, or refuses it before uploading (test).",
     "Cloud engines are measured only with recorded approval; otherwise they are listed as not measured."
   ],
+  "blocked_reason": "Owner, 2026-12-30: the plan is saved, but implementation must not start yet (\"Save it, but do not start implementation yet\"). Unblock when the owner says to start.",
   "description": "Problem: engines that load data into their own storage still get text by default. Parquet may load faster and keep types better, but that has not been measured at a useful scale.\n\nOutcome: a recorded default for each engine, based on load time and types.\n\nScope: DuckDB, DuckLake, Hardcharger, GizmoSQL, ClickHouse, Spark, PySpark, Velox, LakeSail, Doris, Trino, Presto, Starburst, and the cloud warehouses. ClickHouse Cloud staging always reads CSVWithNames and needs a fix before it can load Parquet. Keep text for the PostgreSQL family, CedarDB, StarRocks, SingleStore, QuestDB and SQLite, which turn Parquet back into text or rows, and for native loaders that only read text.\n\nConstraint: live cloud runs need the owner's approval for spend.",
   "links": [
     "benchbox/platforms/base/format_capabilities.py"
@@ -16,6 +17,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c54aba05490e46d0a328007feb8b2722",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:21:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "60dfc28eacff4d40a9bcb035c4a1a7ba",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
