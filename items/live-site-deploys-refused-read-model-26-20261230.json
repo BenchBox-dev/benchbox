@@ -7,7 +7,9 @@
   ],
   "acceptance_met": [
     "The recheck of PR 580 on data containing PR 5604 is recorded with the label counts and the list of changed ranks.",
-    "The owner's approval of the merge is recorded as a decision."
+    "The owner's approval of the merge is recorded as a decision.",
+    "A Deploy run on site main succeeds and the live site serves the newest certified bundle.",
+    "The nightly browser smoke run passes again."
   ],
   "context": "2026-12-30: PR 580 is a draft with green CI at a228ad1c4e. PR 5604 is open at 06702de598 with a SHIP review; one check was still running at the last read. A local job waits for PR 5604 and then reruns the checks in /Users/joe/Developer/benchmark_runs/site-money-repair without deploying; it stops if its session ends, and must then be started again by hand.\n\n2026-12-30: PR 5604 merged as 553a753a10, so gate 1 is met. The recheck started by itself; its result and the visible changes go to the owner for approval.\n\n2026-12-30: recheck passed on the certified bundle of 2c1466e55a, which contains PR 5604: 394 exact, 169 floating point, 18 unknown, 103 without money, as expected. Deploy steps pass. Pages that mention unreleased features are identical to the live ones. An earlier recheck the same day used a bundle built before PR 5604 and does not count.",
   "decisions": [
@@ -82,6 +84,14 @@
       "generation": "c03fc7bfaae24659ae0893391831872e",
       "op": "take",
       "op_id": "376657d36fc249699781bd335958ae43",
+      "session_id": "ea3e68b675174b4fa873bdd1cf7145a5"
+    },
+    {
+      "actor": "external-tables-live",
+      "at": "2026-12-30T15:36:24Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "57bd3d5b755f4ca4978a6d9ff1a719d8",
       "session_id": "ea3e68b675174b4fa873bdd1cf7145a5"
     }
   ]
