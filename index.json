@@ -47799,15 +47799,10 @@
       "title": "LakeSail TPC-DS-OBT at SF 0.1 failed in UAT after about 20 minutes; the cause was never found"
     },
     "lakesail-tuned-run-marker-20261229": {
-      "claim": {
-        "expires_at": "2026-12-31T05:43:00Z",
-        "generation": "2394fec122b04891813c496d6d5e9ed0",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Let tuned runs on LakeSail finish: read the row count its INSERT returns"
     },
     "lakesail-uat-failures-20261030": {
