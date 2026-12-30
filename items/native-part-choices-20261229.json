@@ -3,6 +3,10 @@
     "The PR with all three members is merged to develop.",
     "native-site-guide-accuracy-20261226 has a note listing supported and refused combinations."
   ],
+  "acceptance_met": [
+    "The PR with all three members is merged to develop.",
+    "native-site-guide-accuracy-20261226 has a note listing supported and refused combinations."
+  ],
   "description": "Umbrella for one feature branch (feat/native-part-choices) and one PR that delivers native-part-zstd-20261228, native-part-generator-options-20261228 and native-part-cli-formats-20261228. All three change benchbox/core/native_parts.py and benchbox/cli/datagen_parts.py. Close after the PR merges, then close each member. Adoption of benchbox-datagen 0.5.1 is separate (adopt-datagen-source-file-parts-20261229).",
   "sessions": [
     {
@@ -20,6 +24,14 @@
       "generation": "628f76922bf6442dba4610fc3b28d2d7",
       "op": "take",
       "op_id": "65f07a003542433e81d99bcecfba46f0",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:19Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3667ccac634e4286bfda64fdd3da4e41",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
