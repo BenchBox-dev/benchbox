@@ -10,7 +10,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "Read Primitives: DataFrame callers preserve DECIMAL(38,23) unit prices, truncate recurring values toward zero, and refuse overflow and unsupported paths, with no intermediate float. The SQL text keeps its original division (#5604)."
   ],
-  "context": "2026-12-30 proof on merged develop: 1 in run 52670708628; 3 in 52762725393 (PySpark) and 52752463793 (LakeSail); 4, 5, 8 in test_exact_money.py. Open: 0, 2 (TPC-Havoc), 6.\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
+  "context": "H2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -675,6 +675,14 @@
       "generation": "94a516b729bb424388f37611d41aaea4",
       "op": "take",
       "op_id": "ab7d5f80bd02426785f5476380ee5c33",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T13:59:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "13861cc2c7a640bb87d3893c9b4a1989",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
