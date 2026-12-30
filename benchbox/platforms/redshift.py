@@ -1781,24 +1781,25 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         glue_database = self._managed_glue_database(cursor)
         glue_client = self._create_glue_client() if file_format == "iceberg" else None
         glue_columns: dict[str, list[tuple[str, str]]] | None = None
-        if glue_client is None:
-            existing = self._external_tables(cursor)
-        else:
-            entries = {table: self._glue_entry(glue_client, glue_database, table) for table in files}
-            existing = {table: self._glue_table(entry) for table, entry in entries.items() if entry is not None}
-            glue_columns = {
-                table: [
-                    (column["Name"], column.get("Type", ""))
-                    for column in (entry.get("StorageDescriptor") or {}).get("Columns", [])
-                ]
-                for table, entry in entries.items()
-                if entry is not None
-            }
-        found = self._external_definitions(
-            cursor,
-            {name: existing[name] for name in files.keys() & existing.keys()},
-            from_glue=glue_columns,
-        )
+        with self.catalog_lookup(files):
+            if glue_client is None:
+                existing = self._external_tables(cursor)
+            else:
+                entries = {table: self._glue_entry(glue_client, glue_database, table) for table in files}
+                existing = {table: self._glue_table(entry) for table, entry in entries.items() if entry is not None}
+                glue_columns = {
+                    table: [
+                        (column["Name"], column.get("Type", ""))
+                        for column in (entry.get("StorageDescriptor") or {}).get("Columns", [])
+                    ]
+                    for table, entry in entries.items()
+                    if entry is not None
+                }
+            found = self._external_definitions(
+                cursor,
+                {name: existing[name] for name in files.keys() & existing.keys()},
+                from_glue=glue_columns,
+            )
         columns = {table: self._build_external_column_list(benchmark, table) for table in files}
         definitions = {table: self._build_external_column_definitions(benchmark, table) for table in files}
         actions: dict[str, str] = {}

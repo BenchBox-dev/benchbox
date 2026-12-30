@@ -134,7 +134,7 @@ class SchemaValidator(BaseValidator):
     def _check_object_types(self, connection: Any, names: set[str], result: ValidationResult) -> None:
         external = getattr(self.adapter, "table_mode", "native") == "external"
         try:
-            kinds = self.adapter.relation_kinds(connection, names)
+            objects = self.adapter.relation_objects(connection, names)
         except Exception as e:
             message = f"Could not check whether existing tables are native or external: {e}"
             if external:
@@ -144,10 +144,10 @@ class SchemaValidator(BaseValidator):
                 result.add_warning(message)
             return
         if external:
-            found = sorted(name for name, kind in kinds.items() if kind == TABLE)
+            found = sorted(name for name, kind in objects if kind == TABLE)
             label = "Existing real (non-external) tables"
         else:
-            found = sorted(f"{name} ({kind})" for name, kind in kinds.items() if kind != TABLE)
+            found = sorted(f"{name} ({kind})" for name, kind in objects if kind != TABLE)
             label = "Not native tables"
         if found:
             result.object_type_issue = f"{label}: {', '.join(found)}"

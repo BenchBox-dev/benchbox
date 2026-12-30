@@ -588,7 +588,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
             for table in sources
             if actions[table] == KEEP
             and not (
-                (key or secret)
+                (key and secret)
                 and (manifests.read(table, existing[table].location) or {}).get("benchmark")
                 == dataset_identity(benchmark)[0]
             )
@@ -637,9 +637,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         found: dict[str, ExternalDefinition] = {}
         if not views:
             return found
-        rows = connection.execute(
-            "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
-        )
+        with self.catalog_lookup(views):
+            rows = connection.execute(
+                "SELECT name, as_select FROM system.tables WHERE database = currentDatabase() AND engine = 'View'"
+            )
         for name, query in rows:
             if name not in views:
                 continue
@@ -658,7 +659,8 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
         return found
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
+        with self.catalog_lookup(names):
+            rows = connection.execute("SELECT name, engine FROM system.tables WHERE database = currentDatabase()")
         return {name: VIEW if engine == "View" else TABLE for name, engine in rows if name in names}
 
     def _resolve_cloud_data_files(self, benchmark, data_dir: Path) -> dict[str, list[Path]]:

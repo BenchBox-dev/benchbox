@@ -392,6 +392,21 @@ def test_create_refuses_a_table_it_did_not_upload(creating, tmp_path):
     assert creating.session.catalog["lake", "orders"][0] == "s3://owner/orders"
 
 
+def test_a_failed_table_lookup_names_the_tables_and_changes_nothing(creating, tmp_path):
+    error = RuntimeError("catalog unavailable")
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+
+    with (
+        patch.object(creating.adapter, "_external_tables", side_effect=error),
+        pytest.raises(ValueError, match="orders, so no table was changed: catalog unavailable") as refused,
+    ):
+        creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
+
+    assert refused.value.__cause__ is error
+    assert creating.s3.uploaded == []
+    assert not [sql for sql in creating.session.writes if "TABLE" in sql]
+
+
 @pytest.mark.parametrize("iceberg", [False, True], ids=["parquet", "iceberg"])
 def test_create_never_takes_a_table_from_another_benchmark(creating, tmp_path, iceberg):
     adapter, session = creating.adapter, creating.session

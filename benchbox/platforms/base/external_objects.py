@@ -250,15 +250,25 @@ class ExternalObjectGuardMixin:
         try:
             yield
         except Exception as error:
+            unchanged = getattr(self, "table_mode", None) == "external" or getattr(
+                self, "schema_is_namespace_only", False
+            )
+            claim = ", so no table was changed" if unchanged else ""
             raise self.external_refusal_error(
-                f"Cannot look up the existing table(s) {', '.join(sorted(names))}, so no table was changed: {error}"
+                f"Cannot look up the existing table(s) {', '.join(sorted(names))}{claim}: {error}"
             ) from error
 
-    def requested_relation_kinds(self, objects: Iterable[tuple[str, str]], names: set[str]) -> dict[str, str]:
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
+        return list(self.relation_kinds(connection, names).items())
+
+    @staticmethod
+    def requested_objects(objects: Iterable[tuple[str, str]], names: set[str]) -> list[tuple[str, str]]:
+        return [(name, kind) for name, kind in objects if name.lower() in names]
+
+    def unambiguous_relation_kinds(self, objects: Iterable[tuple[str, str]]) -> dict[str, str]:
         found: dict[str, set[tuple[str, str]]] = {}
         for name, kind in objects:
-            if name.lower() in names:
-                found.setdefault(name.lower(), set()).add((name, kind))
+            found.setdefault(name.lower(), set()).add((name, kind))
         collisions = sorted(
             f"{name} ({kind})" for matches in found.values() if len(matches) > 1 for name, kind in matches
         )

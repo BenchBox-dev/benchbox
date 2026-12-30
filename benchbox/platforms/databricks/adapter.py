@@ -2489,14 +2489,16 @@ class DatabricksAdapter(PlatformAdapter):
         found = {}
         cursor = connection.cursor()
         try:
-            for name in (name for name, kind in kinds.items() if kind == EXTERNAL_TABLE):
-                cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
-                description = cursor.fetchall()
-                found[name] = ExternalDefinition(
-                    self._comparable_uri(self._recorded_detail(description, "location")),
-                    self._recorded_detail(description, "provider"),
-                    tuple(self._recorded_columns(description)),
-                )
+            external = [name for name, kind in kinds.items() if kind == EXTERNAL_TABLE]
+            with self.catalog_lookup(external):
+                for name in external:
+                    cursor.execute(f"DESCRIBE TABLE EXTENDED {self.catalog}.{self.schema}.{name.upper()}")
+                    description = cursor.fetchall()
+                    found[name] = ExternalDefinition(
+                        self._comparable_uri(self._recorded_detail(description, "location")),
+                        self._recorded_detail(description, "provider"),
+                        tuple(self._recorded_columns(description)),
+                    )
         finally:
             cursor.close()
         return found
@@ -2516,7 +2518,14 @@ class DatabricksAdapter(PlatformAdapter):
             )
             for name, location in locations.items()
         }
-        return self.plan_external_tables(requested, existing, benchmark="")
+        actions = self.plan_external_tables(requested, existing, benchmark="")
+        for table, action in actions.items():
+            unchecked = [column for column, kind in requested[table].columns if not kind]
+            if action == KEEP and unchecked:
+                self.logger.warning(
+                    f"Kept table {table} without comparing the types of column(s): {', '.join(unchecked)}"
+                )
+        return actions
 
     def _refuse_overlapping_folders(self, locations: dict[str, str]) -> None:
         folders = {name: f"{self._comparable_uri(location)}/" for name, location in locations.items()}
@@ -3195,21 +3204,22 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.close()
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
-        cursor = connection.cursor()
-        try:
+        with self.catalog_lookup(names):
+            cursor = connection.cursor()
             try:
-                escaped_schema = self.schema.replace("'", "''")
-                cursor.execute(
-                    f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
-                    f"WHERE table_schema = lower('{escaped_schema}')"
-                )
-                rows = cursor.fetchall()
-            except Exception as e:
-                self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
-                cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
-                rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
-        finally:
-            cursor.close()
+                try:
+                    escaped_schema = self.schema.replace("'", "''")
+                    cursor.execute(
+                        f"SELECT table_name, table_type FROM {self.catalog}.information_schema.tables "
+                        f"WHERE table_schema = lower('{escaped_schema}')"
+                    )
+                    rows = cursor.fetchall()
+                except Exception as e:
+                    self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
+                    cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
+                    rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]
+            finally:
+                cursor.close()
         kinds = {"EXTERNAL": EXTERNAL_TABLE, "VIEW": VIEW, "MATERIALIZED_VIEW": VIEW}
         return {name.lower(): kinds.get(table_type, TABLE) for name, table_type in rows if name.lower() in names}
 

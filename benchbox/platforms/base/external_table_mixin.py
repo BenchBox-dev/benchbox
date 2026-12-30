@@ -105,19 +105,20 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
         parquet: set[str] = set()
         columns: dict[str, list[tuple[str, str]]] = {}
         if external:
-            parquet = self._parquet_tables(connection, external)
-            schema = getattr(self, "schema", "").replace("'", "''")
-            cursor = connection.cursor()
-            try:
-                cursor.execute(
-                    f"SELECT table_name, column_name, data_type FROM {getattr(self, 'catalog', '')}"
-                    f".information_schema.columns WHERE table_schema = lower('{schema}') "
-                    "ORDER BY table_name, ordinal_position"
-                )
-                for table_name, column_name, column_type in cursor.fetchall():
-                    columns.setdefault(table_name.lower(), []).append((column_name, column_type))
-            finally:
-                cursor.close()
+            with self.catalog_lookup(external):
+                parquet = self._parquet_tables(connection, external)
+                schema = getattr(self, "schema", "").replace("'", "''")
+                cursor = connection.cursor()
+                try:
+                    cursor.execute(
+                        f"SELECT table_name, column_name, data_type FROM {getattr(self, 'catalog', '')}"
+                        f".information_schema.columns WHERE table_schema = lower('{schema}') "
+                        "ORDER BY table_name, ordinal_position"
+                    )
+                    for table_name, column_name, column_type in cursor.fetchall():
+                        columns.setdefault(table_name.lower(), []).append((column_name, column_type))
+                finally:
+                    cursor.close()
         return {
             name: ExternalDefinition(location, "parquet" if name in parquet else "", tuple(columns.get(name, ())))
             for name, location in external.items()
@@ -140,26 +141,27 @@ class HiveExternalTableMixin(ExternalObjectGuardMixin):
     def _hive_relations(self, connection: Any, names: set[str]) -> dict[str, tuple[str, str]]:
         catalog = getattr(self, "catalog", "")
         schema = getattr(self, "schema", "")
-        cursor = connection.cursor()
-        try:
-            escaped_schema = schema.replace("'", "''")
-            cursor.execute(
-                f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
-                f"WHERE table_schema = lower('{escaped_schema}')"
-            )
-            present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
-            relations: dict[str, tuple[str, str]] = {}
-            for name, table_type in present:
-                if table_type == "VIEW":
-                    relations[name.lower()] = (VIEW, "")
-                    continue
-                cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
-                ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
-                location = _EXTERNAL_LOCATION_RE.search(ddl)
-                relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
-            return relations
-        finally:
-            cursor.close()
+        with self.catalog_lookup(names):
+            cursor = connection.cursor()
+            try:
+                escaped_schema = schema.replace("'", "''")
+                cursor.execute(
+                    f"SELECT table_name, table_type FROM {catalog}.information_schema.tables "
+                    f"WHERE table_schema = lower('{escaped_schema}')"
+                )
+                present = [(name, table_type) for name, table_type in cursor.fetchall() if name.lower() in names]
+                relations: dict[str, tuple[str, str]] = {}
+                for name, table_type in present:
+                    if table_type == "VIEW":
+                        relations[name.lower()] = (VIEW, "")
+                        continue
+                    cursor.execute(f"SHOW CREATE TABLE {catalog}.{schema}.{name}")
+                    ddl = "\n".join(str(row[0]) for row in cursor.fetchall())
+                    location = _EXTERNAL_LOCATION_RE.search(ddl)
+                    relations[name.lower()] = (EXTERNAL_TABLE, location[1]) if location else (TABLE, "")
+                return relations
+            finally:
+                cursor.close()
 
     def validate_external_table_requirements(self) -> None:
         if not getattr(self, "staging_root", None):

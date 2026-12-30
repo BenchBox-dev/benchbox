@@ -1302,27 +1302,28 @@ class SnowflakeAdapter(PlatformAdapter):
             return found, marks
         cursor = connection.cursor()
         try:
-            cursor.execute(
-                "SELECT table_name, location, file_format_type, comment FROM information_schema.external_tables "
-                "WHERE table_schema = CURRENT_SCHEMA()"
-            )
-            staged = {name.lower(): rest for name, *rest in cursor.fetchall() if name.lower() in external}
-            for name, (_, _, comment) in staged.items():
-                if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
-                    marks[name] = (marked[1], marked[2])
-            unmarked = staged.keys() - marks.keys()
-            if unmarked:
-                found.update(self._unmarked_definitions(cursor, {name: staged[name] for name in unmarked}))
-            if external - staged.keys():
+            with self.catalog_lookup(external):
                 cursor.execute(
-                    "SELECT table_name, comment FROM information_schema.tables "
-                    "WHERE table_schema = CURRENT_SCHEMA() AND is_iceberg = 'YES'"
+                    "SELECT table_name, location, file_format_type, comment FROM information_schema.external_tables "
+                    "WHERE table_schema = CURRENT_SCHEMA()"
                 )
-                for name, comment in cursor.fetchall():
-                    if name.lower() in external - staged.keys():
-                        found[name.lower()] = ExternalDefinition("", "iceberg")
-                        if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
-                            marks[name.lower()] = (marked[1], marked[2])
+                staged = {name.lower(): rest for name, *rest in cursor.fetchall() if name.lower() in external}
+                for name, (_, _, comment) in staged.items():
+                    if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
+                        marks[name] = (marked[1], marked[2])
+                unmarked = staged.keys() - marks.keys()
+                if unmarked:
+                    found.update(self._unmarked_definitions(cursor, {name: staged[name] for name in unmarked}))
+                if external - staged.keys():
+                    cursor.execute(
+                        "SELECT table_name, comment FROM information_schema.tables "
+                        "WHERE table_schema = CURRENT_SCHEMA() AND is_iceberg = 'YES'"
+                    )
+                    for name, comment in cursor.fetchall():
+                        if name.lower() in external - staged.keys():
+                            found[name.lower()] = ExternalDefinition("", "iceberg")
+                            if marked := _EXTERNAL_MARK_RE.fullmatch(comment or ""):
+                                marks[name.lower()] = (marked[1], marked[2])
             self.refuse_unreadable(kinds, found.keys() | marks.keys())
             return found, marks
         finally:
@@ -2087,13 +2088,17 @@ class SnowflakeAdapter(PlatformAdapter):
             return query
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         cursor = connection.cursor()
         try:
-            cursor.execute(
-                "SELECT table_name, table_type, is_iceberg, comment FROM information_schema.tables "
-                "WHERE table_schema = CURRENT_SCHEMA()"
-            )
-            rows = cursor.fetchall()
+            with self.catalog_lookup(names):
+                cursor.execute(
+                    "SELECT table_name, table_type, is_iceberg, comment FROM information_schema.tables "
+                    "WHERE table_schema = CURRENT_SCHEMA()"
+                )
+                rows = cursor.fetchall()
         finally:
             cursor.close()
         objects = []
@@ -2107,7 +2112,7 @@ class SnowflakeAdapter(PlatformAdapter):
             else:
                 kind = TABLE
             objects.append((name, kind))
-        return self.requested_relation_kinds(objects, names)
+        return self.requested_objects(objects, names)
 
     @staticmethod
     def _schema_tables_sql(information_schema: str, schema: str) -> str:

@@ -5,6 +5,7 @@ import json
 import re
 import traceback
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
@@ -610,11 +611,11 @@ class Databricks(Platform):
             schema="bench",
             external_format=None,
             requested_table_format=None,
-            logger=MagicMock(),
             server_hostname="h",
             access_token="t",
             force_upload=False,
         )
+        self.adapter._logger = MagicMock()
         self.rows: list[tuple] = []
         self.volume: dict[str, bytes] = {}
         self.created_volumes: list[str] = []
@@ -1223,11 +1224,16 @@ def test_clickhouse_reissues_its_own_view_when_credentials_change(tmp_path, monk
     assert "OLDKEY" not in platform.tables["orders"]
 
 
-def test_clickhouse_keeps_a_credentialed_view_when_the_run_has_no_credentials(tmp_path, monkeypatch) -> None:
+@pytest.mark.parametrize(
+    "missing",
+    [("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"), ("AWS_ACCESS_KEY_ID",), ("AWS_SECRET_ACCESS_KEY",)],
+    ids=["neither", "no key", "no secret"],
+)
+def test_clickhouse_keeps_a_credentialed_view_without_a_full_credential_pair(tmp_path, monkeypatch, missing) -> None:
     platform = _clickhouse_loaded_with_old_keys(tmp_path, monkeypatch)
     view = platform.tables["orders"]
-    monkeypatch.delenv("AWS_ACCESS_KEY_ID")
-    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY")
+    for name in missing:
+        monkeypatch.delenv(name)
 
     assert platform.load("first") == []
     assert platform.tables["orders"] == view
@@ -1281,6 +1287,15 @@ def test_a_view_and_a_table_that_differ_only_by_case_both_count(make, view_name,
     assert platform.writes == []
 
 
+@pytest.mark.parametrize("make", [Synapse, BigQuery, Snowflake], ids=["synapse", "bigquery", "snowflake"])
+def test_a_case_only_pair_that_the_run_does_not_use_does_not_stop_it(make, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+    platform.views.update({"Unrelated", "UNRELATED"})
+
+    assert platform.load("first") is not None
+
+
 def _failing_query(platform: Platform, fragment: str, error: Exception) -> None:
     answer = platform.execute
 
@@ -1289,7 +1304,7 @@ def _failing_query(platform: Platform, fragment: str, error: Exception) -> None:
             raise error
         return answer(sql, *params)
 
-    platform.execute = execute
+    platform.execute = partial(execute)
 
 
 def _failing_glue_lookup(platform: Platform, error: Exception) -> None:
@@ -1304,12 +1319,35 @@ def _failing_glue_lookup(platform: Platform, error: Exception) -> None:
         (Synapse, lambda platform, error: _failing_query(platform, "FROM sys.views", error)),
         (Synapse, lambda platform, error: _failing_query(platform, "SELECT t.name, s.location", error)),
         (Glue, _failing_glue_lookup),
+        (Hive, lambda platform, error: _failing_query(platform, "information_schema.tables", error)),
+        (Hive, lambda platform, error: _failing_query(platform, "information_schema.columns", error)),
+        (Databricks, lambda platform, error: _failing_query(platform, "DESCRIBE TABLE", error)),
+        (ClickHouse, lambda platform, error: _failing_query(platform, "name, engine FROM system.tables", error)),
+        (ClickHouse, lambda platform, error: _failing_query(platform, "as_select FROM system.tables", error)),
+        (Snowflake, lambda platform, error: _failing_query(platform, "information_schema.tables", error)),
+        (Snowflake, lambda platform, error: _failing_query(platform, "information_schema.external_tables", error)),
     ],
-    ids=["athena list", "athena definition", "synapse kinds", "synapse definitions", "glue"],
+    ids=[
+        "athena list",
+        "athena definition",
+        "synapse kinds",
+        "synapse definitions",
+        "glue",
+        "trino list",
+        "trino columns",
+        "databricks definition",
+        "clickhouse kinds",
+        "clickhouse definitions",
+        "snowflake kinds",
+        "snowflake definitions",
+    ],
 )
 def test_a_failed_catalog_lookup_names_the_tables_and_changes_nothing(make, break_lookup, tmp_path) -> None:
     platform = make(ObjectStore(), tmp_path)
+    platform.adapter.table_mode = "external"
     platform.load("first", tables=TABLES)
+    if make is Snowflake:
+        platform.unmark()
     error = RuntimeError("catalog unavailable")
     break_lookup(platform, error)
     platform.writes = []
@@ -1384,6 +1422,7 @@ SPARK_READS = [
     (pa.int32(), "int"),
     (pa.int64(), "bigint"),
     (pa.uint8(), "smallint"),
+    (pa.uint16(), "int"),
     (pa.uint32(), "bigint"),
     (pa.uint64(), "decimal(20,0)"),
     (pa.float32(), "float"),
@@ -1455,6 +1494,100 @@ def test_databricks_keeps_its_own_table_with_every_column_type_benchmarks_write(
     )
 
     assert actions == {"orders": "keep"}
+    unchecked = [name for name, (kind, _) in zip(names, written) if pa.types.is_list(kind)]
+    platform.adapter.logger.warning.assert_called_once_with(
+        f"Kept table orders without comparing the types of column(s): {', '.join(unchecked)}"
+    )
+
+
+@pytest.mark.parametrize("make", [BigQuery, Athena], ids=["bigquery", "athena"])
+def test_a_failed_lookup_in_a_native_run_does_not_say_no_table_was_changed(make, tmp_path) -> None:
+    adapter = make(ObjectStore(), tmp_path).adapter
+    adapter.table_mode = "native"
+    connection = MagicMock()
+    connection.list_tables.side_effect = RuntimeError("catalog unavailable")
+    connection.cursor.return_value.execute.side_effect = RuntimeError("catalog unavailable")
+
+    with pytest.raises(RuntimeError) as refused:
+        adapter.relation_objects(connection, {"orders"})
+
+    assert str(refused.value) == "Cannot look up the existing table(s) orders: catalog unavailable"
+
+
+def _native_run(platform: str, catalog: list[tuple[str, str]]) -> tuple[object, MagicMock, list[str]]:
+    statements: list[str] = []
+    connection = MagicMock()
+    cursor = connection.cursor.return_value
+    cursor.execute.side_effect = lambda sql, *_: statements.append(sql)
+    connection.query.side_effect = lambda sql, *_, **__: statements.append(sql)
+    if platform == "bigquery":
+        from benchbox.platforms.bigquery import BigQueryAdapter
+
+        adapter = BigQueryAdapter(project_id="p", dataset_id="d", storage_bucket="stage")
+        types = {"view": "VIEW", "external table": "EXTERNAL", "table": "TABLE"}
+        connection.list_tables.return_value = [
+            SimpleNamespace(table_id=name, table_type=types[kind]) for name, kind in catalog
+        ]
+    elif platform == "snowflake":
+        from benchbox.platforms.snowflake import SnowflakeAdapter
+
+        adapter = SnowflakeAdapter(account="a", username="u", password="p", database="db")
+        types = {"view": "VIEW", "external table": "EXTERNAL TABLE", "table": "BASE TABLE"}
+        cursor.fetchall.return_value = [(name, types[kind], "NO", None) for name, kind in catalog]
+    else:
+        from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+
+        adapter = AzureSynapseAdapter(server="s", database="db", username="u", password="p")
+        codes = {"external table": 0, "view": 1, "table": 2}
+        cursor.fetchall.return_value = [(name, codes[kind]) for name, kind in catalog]
+    adapter.benchmark_instance = SimpleNamespace(
+        name="tpch",
+        scale_factor=1.0,
+        get_schema=lambda: {table: {"columns": [{"name": "id", "type": "INTEGER"}]} for table in TABLES},
+    )
+    drop = MagicMock()
+    adapter.__dict__.update(
+        drop_database=drop,
+        reset_database_in_place=drop,
+        check_database_exists=lambda **_: True,
+        check_server_database_exists=lambda **_: True,
+        _create_direct_connection=lambda **_: connection,
+        close_connection=lambda *_: None,
+        _get_existing_tables=lambda *_: [DATABASE_MARKER, "orders"],
+        unlisted_objects_in_database=lambda *_: [],
+        _validate_database_tunings=lambda **_: SimpleNamespace(is_valid=True, errors=[], warnings=[]),
+        _check_pending_load=lambda: None,
+        _guard_greybeam_database_write=lambda: None,
+    )
+    return adapter, drop, statements
+
+
+NATIVE_PLATFORMS = ["bigquery", "snowflake", "synapse"]
+
+
+@pytest.mark.parametrize("platform", NATIVE_PLATFORMS)
+@pytest.mark.parametrize("reverse", [False, True], ids=["table first", "view first"])
+def test_a_native_run_still_refuses_a_database_holding_case_only_twins(platform, reverse) -> None:
+    catalog = [("ORDERS", "external table"), ("orders", "view")]
+    adapter, drop, statements = _native_run(platform, catalog[::-1] if reverse else catalog)
+
+    with pytest.raises(RuntimeError, match=r"Not native tables: ORDERS \(external table\), orders \(view\)") as refused:
+        adapter.handle_existing_database()
+
+    assert "External mode" not in str(refused.value)
+    drop.assert_not_called()
+    assert not [sql for sql in statements if "DROP" in sql.upper()]
+
+
+@pytest.mark.parametrize("platform", NATIVE_PLATFORMS)
+@pytest.mark.parametrize("reverse", [False, True], ids=["upper first", "lower first"])
+def test_a_native_run_replaces_an_incomplete_database_of_real_case_only_twins(platform, reverse) -> None:
+    catalog = [("ORDERS", "table"), ("orders", "table")]
+    adapter, drop, _ = _native_run(platform, catalog[::-1] if reverse else catalog)
+
+    adapter.handle_existing_database()
+
+    drop.assert_called_once()
 
 
 def test_snowflake_names_every_table_of_the_wrong_format_before_any_statement(tmp_path) -> None:

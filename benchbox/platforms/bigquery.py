@@ -704,12 +704,16 @@ class BigQueryAdapter(PlatformAdapter):
             raise
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         known = {"VIEW": VIEW, "MATERIALIZED_VIEW": VIEW, "EXTERNAL": EXTERNAL_TABLE}
-        return self.requested_relation_kinds(
-            ((table.table_id, known.get(table.table_type, TABLE)) for table in connection.list_tables(dataset_ref)),
-            names,
-        )
+        with self.catalog_lookup(names):
+            return self.requested_objects(
+                ((table.table_id, known.get(table.table_type, TABLE)) for table in connection.list_tables(dataset_ref)),
+                names,
+            )
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
@@ -929,16 +933,17 @@ class BigQueryAdapter(PlatformAdapter):
     def _existing_external_definitions(self, connection: Any, names: set[str]) -> dict[str, ExternalDefinition]:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)
         found: dict[str, ExternalDefinition] = {}
-        for table in connection.list_tables(dataset_ref):
-            name = table.table_id.upper()
-            if name in names and table.table_type == "EXTERNAL":
-                details = connection.get_table(table.reference)
-                configuration = details.external_data_configuration
-                found[name] = ExternalDefinition(
-                    "\n".join(sorted(configuration.source_uris)),
-                    str(configuration.source_format),
-                    tuple((field.name, "") for field in details.schema),
-                )
+        with self.catalog_lookup(names):
+            for table in connection.list_tables(dataset_ref):
+                name = table.table_id.upper()
+                if name in names and table.table_type == "EXTERNAL":
+                    details = connection.get_table(table.reference)
+                    configuration = details.external_data_configuration
+                    found[name] = ExternalDefinition(
+                        "\n".join(sorted(configuration.source_uris)),
+                        str(configuration.source_format),
+                        tuple((field.name, "") for field in details.schema),
+                    )
         return found
 
     def _external_upload_root(self) -> str:

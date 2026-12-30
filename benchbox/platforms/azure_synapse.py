@@ -1193,6 +1193,9 @@ class AzureSynapseAdapter(PlatformAdapter):
         return match.group(1).strip() if match else None
 
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
+        return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
+
+    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
         cursor = connection.cursor()
         try:
             escaped_schema = self.schema.replace("'", "''")
@@ -1205,7 +1208,7 @@ class AzureSynapseAdapter(PlatformAdapter):
                 )
                 rows = cursor.fetchall()
             object_kinds = (EXTERNAL_TABLE, VIEW, TABLE)
-            return self.requested_relation_kinds(((name, object_kinds[code]) for name, code in rows), names)
+            return self.requested_objects(((name, object_kinds[code]) for name, code in rows), names)
         finally:
             cursor.close()
 
