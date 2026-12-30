@@ -45787,15 +45787,10 @@
       "title": "Resolve soundness gap #4764 with commit-specific evidence"
     },
     "github-incident-4986": {
-      "claim": {
-        "expires_at": "2026-12-31T02:48:57Z",
-        "generation": "a1ea370d179a4cfbbc1562de3099a350",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Stop the nested pytest run that fails nightly T3 Windows #4986"
     },
     "github-incident-5008": {
