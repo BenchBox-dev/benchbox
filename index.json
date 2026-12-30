@@ -44107,7 +44107,8 @@
     "failed-inspection-is-not-reuse-20261226": {
       "claim": null,
       "needs": [
-        "server-database-drop-needs-marker-20261226"
+        "server-database-drop-needs-marker-20261226",
+        "direct-loads-add-rows-to-user-tables-20261228"
       ],
       "priority": "high",
       "status": "open",
