@@ -23,14 +23,14 @@ _QUOTE = r"(?:['\"`\u2018\u2019\u201c\u201d]|\$\w{0,63}\$|&#39;|&quot;|\\u0027|\
 _FROM_FIRST_QUOTE_RE = re.compile(rf"\\*{_QUOTE}.*", flags=re.DOTALL)
 _NUMBER_OR_DATE = r"(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})"
 _UNQUOTED_SECRET_RE = re.compile(
-    rf"((?:{_SECRET_WORD})[\w.-]{{0,99}}\s{{0,99}}=\s{{0,99}})[^\s,;)<]+", flags=re.IGNORECASE
+    rf"((?:{_SECRET_WORD}|\btoken|\bsas)[\w.-]{{0,99}}\s{{0,99}}=\s{{0,99}})\S+", flags=re.IGNORECASE
 )
 _POINTS_AT_TEXT_VALUE_RE = re.compile(
-    rf"((?:\bposition \d{{1,9}} \(|\b(?:near|input|string)\s{{1,9}}{_QUOTE})\\*{_QUOTE})"
-    rf"(?!\s|\Z|(?:\\*{_QUOTE}){{0,3}}{_NUMBER_OR_DATE}\\*{_QUOTE}).*",
+    rf"((?:\bposition \d{{1,9}} \(|{_QUOTE})\\*(?:'|&#39;|\\u0027)|\bstring literal\s{{1,9}}\\*{_QUOTE})"
+    rf"(?![\s,;.)\]]|\Z|(?:\\*{_QUOTE}){{0,3}}{_NUMBER_OR_DATE}\\*{_QUOTE}).*",
     flags=re.IGNORECASE | re.DOTALL,
 )
-_CUT_OFF_EXCERPT_RE = re.compile(rf"(\bLINE \d{{1,9}}: \.\.\.)[^\n]{{0,999}}?{_QUOTE}.*", flags=re.DOTALL)
+_CUT_OFF_EXCERPT_RE = re.compile(rf"((?:\b|(?<=\\n))LINE \d{{1,9}}: \.\.\.)[^\n]{{0,999}}?{_QUOTE}.*", flags=re.DOTALL)
 
 
 def redact_quoted_secrets(text: str) -> str:

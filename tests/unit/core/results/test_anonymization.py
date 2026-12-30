@@ -860,7 +860,12 @@ class TestPublicPayloadSecretMessages:
             "LINE 1: ... 'SENTINEL', REGION 'us-east-1'",
             "Syntax error: failed at position 32 ('SENTINEL'): 'SENTINEL'. Expected one of: token",
             "syntax to use near ''SENTINEL', REGION 'us-east-1')' at line 1",
-            "login failed, password = SENTINEL; retry",
+            "syntax error line 1 at position 32 unexpected ''SENTINEL''.",
+            "Syntax error: Unexpected string literal 'SENTINEL' at [1:32]",
+            'Syntax error: Unexpected string literal "SENTINEL" at [1:32]',
+            r"syntax error\nLINE 1: ... 'SENTINEL', REGION 'us-east-1'",
+            "login failed, password = a,b;SENTINEL) retry",
+            "login failed, token=SENTINEL",
         ],
     )
     @pytest.mark.parametrize(
@@ -889,6 +894,8 @@ class TestPublicPayloadSecretMessages:
             "near \"'30'\": syntax error",
             "at or near \"'1995-03-15'\"",
             "syntax to use near '' at line 1",
+            "Unexpected string literal '30' at [1:32]",
+            "values ('', 'BUILDING') do not match",
             'syntax error at or near "t"\n\nLINE 1: SELECT 1 FORM t x',
             "Syntax error: failed at position 15 (t): t. Expected one of: token, Comma, FROM",
             "Column 'l_partkey' not found; did you mean 'ps_partkey'?",
