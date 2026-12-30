@@ -81,6 +81,53 @@ def _sql(storage: Path, *statements: str) -> list[tuple]:
         return [connection.execute(statement).fetchall() for statement in statements][-1]
 
 
+def _deny_object_types(monkeypatch: pytest.MonkeyPatch) -> None:
+    def denied(*_args: Any) -> dict[str, str]:
+        raise PermissionError("catalog access denied")
+
+    monkeypatch.setattr(_ServerAdapter, "relation_kinds", denied)
+
+
+def test_an_incomplete_database_whose_object_types_cannot_be_read_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(storage, "CREATE VIEW customer AS SELECT 7 AS id")
+    before = storage.read_bytes()
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage)
+
+    with pytest.raises(RuntimeError, match="catalog access denied.*will not drop a database it could not inspect"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert storage.read_bytes() == before
+
+
+@pytest.mark.parametrize("tuned", [False, True])
+def test_a_complete_database_is_reused_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tuned: bool
+) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=tuned)
+    _deny_object_types(monkeypatch)
+
+    assert _is_reused(storage, tuned=tuned)
+
+
+def test_an_empty_database_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE placeholder (id INTEGER)", "DROP TABLE placeholder")
+    _deny_object_types(monkeypatch)
+
+    _open_loaded(storage, tuned=False)
+
+    assert _sql(storage, "SELECT id FROM orders") == [(1,)]
+
+
 def _user_tables(storage: Path) -> None:
     _sql(
         storage,

@@ -22,6 +22,7 @@ class ValidationResult:
     foreign_tables: set[str] = field(default_factory=set)
     holds_tables: bool = True
     object_type_issue: str | None = None
+    object_type_check_error: str | None = None
     check_error: str | None = None
 
     def add_error(self, error: str) -> None:
@@ -141,6 +142,7 @@ class SchemaValidator(BaseValidator):
                 result.object_type_issue = message
                 result.add_error(message)
             else:
+                result.object_type_check_error = message
                 result.add_warning(message)
             return
         if external:
@@ -442,6 +444,7 @@ class DatabaseValidator:
         foreign_tables: set[str] = set()
         holds_tables = True
         object_type_issue = None
+        object_type_check_error = None
         check_error = None
 
         try:
@@ -457,6 +460,7 @@ class DatabaseValidator:
                 foreign_tables = schema_result.foreign_tables
                 holds_tables = schema_result.holds_tables
                 object_type_issue = schema_result.object_type_issue
+                object_type_check_error = schema_result.object_type_check_error
                 check_error = schema_result.check_error
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
@@ -492,6 +496,8 @@ class DatabaseValidator:
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
         if refreshed:
             is_valid = can_reuse = False
+        if not is_valid and holds_tables:
+            check_error = check_error or object_type_check_error
 
         status = "valid" if is_valid else ("reusable" if can_reuse else "invalid")
         self.adapter.log_operation_complete(
