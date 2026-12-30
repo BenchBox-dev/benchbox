@@ -36,6 +36,7 @@ from ._spark_helpers import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
+from .base.connection_lifecycle import DATABASE_MARKER, TUNING_METADATA_TABLE
 from .base.spark_execution_mixin import (
     SparkDataLoadMixin,
     SparkQueryExecutionMixin,
@@ -587,21 +588,51 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
-    def _remove_orphaned_table_location(self, spark: Any, table_name: str) -> None:
+    def _warehouse_table_dir(self, spark: Any, table_name: str) -> Path | None:
         try:
             warehouse_dir = spark.conf.get("spark.sql.warehouse.dir", "spark-warehouse")
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
             leaf_name = table_name.split(".")[-1].strip("`")
-            current_db = spark.catalog.currentDatabase()
-            table_dir = (warehouse_path / f"{current_db}.db" / leaf_name).resolve()
-            if not table_dir.is_relative_to(warehouse_path):
-                self.log_verbose(f"Refusing to remove {table_dir}: outside warehouse {warehouse_path}")
-                return
-            if table_dir.exists():
+            table_dir = (warehouse_path / f"{spark.catalog.currentDatabase()}.db" / leaf_name).resolve()
+            if table_dir.is_relative_to(warehouse_path):
+                return table_dir if table_dir.exists() else None
+            self.log_verbose(f"Ignoring {table_dir}: outside warehouse {warehouse_path}")
+        except Exception as e:
+            self.log_verbose(f"Could not locate the warehouse folder of {table_name}: {e}")
+        return None
+
+    def _remove_orphaned_table_location(self, spark: Any, table_name: str) -> None:
+        if table_dir := self._warehouse_table_dir(spark, table_name):
+            try:
                 shutil.rmtree(table_dir)
                 self.log_verbose(f"Removed orphaned table location: {table_dir}")
-        except Exception as e:
-            self.log_verbose(f"Could not remove orphaned location for {table_name}: {e}")
+            except OSError as e:
+                self.log_verbose(f"Could not remove orphaned location for {table_name}: {e}")
+
+    def _is_orphaned_location(self, spark: Any, table_name: str) -> bool:
+        listed = {name.lower() for name in self._get_existing_tables(spark)}
+        leaf_name = table_name.split(".")[-1].strip("`").lower()
+        return leaf_name not in listed and self._warehouse_table_dir(spark, table_name) is not None
+
+    def require_ownership_to_drop(self, connection: Any, table_name: str, existing: set[str] | None = None) -> None:
+        if self._is_orphaned_location(connection, table_name) and self._warehouse_table_dir(
+            connection, DATABASE_MARKER
+        ):
+            return
+        super().require_ownership_to_drop(connection, table_name, existing)
+
+    def _clear_orphaned_bookkeeping(self, spark: Any, table_name: str) -> None:
+        if self._is_orphaned_location(spark, table_name):
+            self._remove_orphaned_table_location(spark, table_name)
+
+    def _drop_leftover_records(self, connection: Any) -> None:
+        if not self.is_dry_run and not getattr(self, "skip_database_management", False):
+            self._clear_orphaned_bookkeeping(connection, TUNING_METADATA_TABLE)
+        super()._drop_leftover_records(connection)
+
+    def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
+        self._clear_orphaned_bookkeeping(connection, DATABASE_MARKER)
+        super()._publish_server_marker(connection, should_commit)
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         return get_spark_query_plan(connection, query, logger=self.logger)
