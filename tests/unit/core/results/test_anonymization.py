@@ -866,6 +866,13 @@ class TestPublicPayloadSecretMessages:
             r"syntax error\nLINE 1: ... 'SENTINEL', REGION 'us-east-1'",
             "login failed, password = a,b;SENTINEL) retry",
             "login failed, token=SENTINEL",
+            "OPTIONS ('token' = 'SENTINEL')",
+            "{'token': 'SENTINEL'}",
+            "CREATE CATALOG c (type iceberg, token 'SENTINEL')",
+            "('ak' = 'SENTINEL', 'sk' = 'SENTINEL')",
+            "Syntax error: failed at position 49 (,): , 'SENTINEL', 'SENTINEL', 'CSV'). Expected one of: token",
+            "syntax to use near '= 'SENTINEL'' at line 1",
+            "login failed, password => SENTINEL",
         ],
     )
     @pytest.mark.parametrize(
@@ -890,6 +897,10 @@ class TestPublicPayloadSecretMessages:
         [
             "syntax error: unexpected token 'FORM' at line 1",
             "syntax error, unexpected token: 'FORM'",
+            "Invalid token 'FORM' near line 1",
+            "AttributeError(\"'NoneType' object has no attribute 'cursor'\")",
+            "PostgreSQL (16.2): relation 'orders' does not exist",
+            "net_loss (decimal) out of range in 'store_returns'; index 'l_orderkey_idx' is missing",
             "read_parquet('part-0', 'part-1') failed",
             "near \"'30'\": syntax error",
             "at or near \"'1995-03-15'\"",
