@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Send to leader is kept as a detail of its Network step and is not a step of its own (test; fails before the fix).",
+    "Other annotation lines in the recorded Redshift plans are checked and handled the same way."
+  ],
+  "context": "Source: comparison with the Delphi project, 2026-12-29, defect 10.",
+  "description": "The Redshift parser turns the line Send to leader, a detail of the Network step above it, into a separate Other step. The displayed plan has one step too many.\n\nEvidence: develop e54227e2d4 with sample text. A Limit, Network, Seq Scan plan is parsed as Limit, Other, Other, Scan.\n\n## Limits\n- Fixing this changes plan fingerprints. If v0.6.1 is already tagged, raise FINGERPRINT_VERSION so saved plans are reported as not comparable instead of changed.\n- No live Redshift run without separate approval. Check the other annotation lines in the recorded plans.",
+  "links": [
+    "benchbox/core/query_plans/parsers/redshift.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:02Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "afd4894d13b94113a7f4be3e87b96cee",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}

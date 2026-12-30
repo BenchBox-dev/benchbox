@@ -58201,6 +58201,13 @@
       "status": "active",
       "title": "Make Redshift query evidence trustworthy offline before the live check"
     },
+    "redshift-plan-annotation-counted-as-step-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Stop counting a Redshift annotation as a plan step"
+    },
     "redshift-spectrum-cost-estimate-20261225": {
       "claim": null,
       "needs": [
