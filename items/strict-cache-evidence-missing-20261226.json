@@ -93,6 +93,15 @@
       "op": "update",
       "op_id": "a512ec36b9ca4cbe8975e95568b91870",
       "session_id": "9363bb142ad64e45bbdc4f586d52eb9f"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2026-12-30T16:25:23Z",
+      "client": "omp-coding-agent",
+      "generation": "532a83fb4e334f9684a7ab0862392d9f",
+      "op": "renew",
+      "op_id": "480e9b1ed4ca493f9ed5eaf96fd97a26",
+      "session_id": "9363bb142ad64e45bbdc4f586d52eb9f"
     }
   ]
 }

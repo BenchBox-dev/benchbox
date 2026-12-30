@@ -67580,9 +67580,9 @@
     },
     "strict-cache-evidence-missing-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T13:40:30Z",
+        "expires_at": "2026-12-31T16:25:23Z",
         "generation": "532a83fb4e334f9684a7ab0862392d9f",
-        "renewals": 0,
+        "renewals": 1,
         "worker": "external-tables-cache"
       },
       "needs": [
