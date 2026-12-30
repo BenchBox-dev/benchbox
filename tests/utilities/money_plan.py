@@ -76,9 +76,12 @@ class MoneyPlan:
 
     def _arithmetic(self, operator: str, kind: str, inputs: list[Value]) -> Value:
         result = self._combine(kind, inputs)
+        divides = operator in {"/", "//"}
+        if divides and inputs[1].money and inputs[1].float_step in {"average", "quotient", "computed"}:
+            return self._early(result)
         if not result.money or result.float_step == "computed":
             return result
-        if operator in {"/", "//"}:
+        if divides:
             step = "computed" if result.float_step in {"average", "quotient"} else "quotient" if kind in FLOATS else ""
             return replace(result, float_step=step)
         if not result.float_step or (result.float_step == "quotient" and operator == "*"):

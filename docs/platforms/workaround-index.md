@@ -128,8 +128,7 @@ runs: a raw driver connection does not identify the engine behind it.
   and CedarDB. TPC-DS Q49 is not affected: it adds exact amounts and divides
   once.
 - **Check**: `tests/unit/core/test_money_queries.py` reads the DuckDB plan of
-  every catalog query and fails if a query outside this list does the same. It
-  does not detect a division by an average, as in Q58.
+  every catalog query and fails if a query outside this list does the same.
 - **Statistics**: Read Primitives `statistical_variance_stddev`,
   `statistical_correlation`, `timeseries_trend_analysis` and
   `statistical_percentiles`, and H2ODB `Q9`, calculate a statistic from exact

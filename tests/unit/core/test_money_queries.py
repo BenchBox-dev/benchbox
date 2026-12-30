@@ -12,7 +12,7 @@ from tests.utilities.money_plan import uses_float_before_the_last_division
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-_TPCDS = {"1", "4", "6", "30", "32", "44", "47", "53", "57", "63", "65", "66", "81", "89", "92"}
+_TPCDS = {"1", "4", "6", "30", "32", "44", "47", "53", "57", "58", "63", "65", "66", "81", "89", "92"}
 NAMED_EXCEPTIONS = {
     "tpch": {"22"},
     "tpch_skew": {"22"},
@@ -73,6 +73,10 @@ def test_only_named_queries_use_floating_point_money_early(name, tmp_path):
         ("SELECT sum(price::DOUBLE) / count(*) FROM t", True),
         ("SELECT sum(price::DOUBLE / 7) FROM t", True),
         ("SELECT (price::DOUBLE / 7) + 1 FROM t", True),
+        ("SELECT sum(price) / avg(price) FROM t", True),
+        ("SELECT sum(price) / ((sum(price) + sum(price)) / 2) FROM t", True),
+        ("SELECT sum(price) / count(*) / 2 FROM t", False),
+        ("SELECT sum(price) / (sum(price) / count(*) / 2) FROM t", True),
         ("SELECT quantile_cont(price, 0.5) FROM t", False),
         ("SELECT * FROM t WHERE price > (SELECT sum(price) / count(*) FROM t)", True),
         ("SELECT sum(price) FROM t HAVING sum(price) / sum(price) > 0.5", False),
