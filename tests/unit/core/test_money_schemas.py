@@ -5,16 +5,21 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from benchbox.core.benchmark_registry import get_benchmark_class, list_benchmark_ids
 from benchbox.core.dataframe.data_loader import SchemaMapper
 from benchbox.core.dataframe.schema_utils import extract_schema_columns
 from benchbox.core.run_service import RunRefusedError, refuse_unsupported_run
+from benchbox.platforms.dataframe.lakesail_df import LakeSailDataFrameAdapter
+from benchbox.platforms.dataframe.pyspark_df import PySparkDataFrameAdapter
 from tests.uat import matrix
 from tests.uat.compatibility import compatibility_rule_for
+from tests.unit.platforms.dataframe.test_exact_money import _ADAPTERS
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
+_ROOT = Path(__file__).resolve().parents[3] / "benchbox"
 _FLOAT = re.compile(r"(?:DOUBLE|REAL|FLOAT|FLOAT32|FLOAT64|FLOAT4|FLOAT8)\b", re.I)
 _DECIMAL = re.compile(r"\b(?:DECIMAL|NUMERIC|MONEY|NUMBER)\b", re.I)
 _NON_MONETARY = {
@@ -51,30 +56,6 @@ _NON_MONETARY = {
         "used_percent",
     },
 }
-_OPEN_SCHEMA_WORK = {
-    "exact-money-nyctaxi-20261227": {
-        ("nyctaxi", name)
-        for name in [
-            "fare_amount",
-            "extra",
-            "mta_tax",
-            "tip_amount",
-            "tolls_amount",
-            "improvement_surcharge",
-            "congestion_surcharge",
-            "airport_fee",
-            "total_amount",
-        ]
-    },
-}
-_OPEN_MAPPING_WORK = {
-    "dataframe-loads-native-parquet-decimal-20261212": {
-        ("POLARS_TYPE_MAP", "DECIMAL(15,2)"),
-        ("PYARROW_TYPE_MAP", "DECIMAL(15,2)"),
-        *(("_ARROW_TYPE_FAMILIES", name) for name in ("DECIMAL", "NUMERIC", "NUMBER", "MONEY")),
-    },
-    "exact-money-pandas-dask-modin-20261227": {("PANDAS_TYPE_MAP", "DECIMAL(15,2)")},
-}
 
 
 def test_registered_schemas_and_run_admission_agree(tmp_path):
@@ -103,7 +84,7 @@ def test_registered_schemas_and_run_admission_agree(tmp_path):
             if decimal:
                 with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
                     refuse_unsupported_run(key, platform=platform)
-    assert floating == set().union(*_OPEN_SCHEMA_WORK.values())
+    assert not floating
 
 
 def test_decimal_platform_mappings_never_use_floating_point():
@@ -114,8 +95,9 @@ def test_decimal_platform_mappings_never_use_floating_point():
         for source, target in mapping.items()
         if _DECIMAL.match(str(source)) and _FLOAT.match(str(target))
     }
-    root = Path(__file__).resolve().parents[3] / "benchbox" / "platforms"
-    for path in root.rglob("*.py"):
+    for path in _ROOT.rglob("*.py"):
+        if "_vendor" in path.parts:
+            continue
         text = path.read_text(encoding="utf-8")
         if not _DECIMAL.search(text):
             continue
@@ -126,5 +108,46 @@ def test_decimal_platform_mappings_never_use_floating_point():
                 if isinstance(key, ast.Constant) and _DECIMAL.match(str(key.value)):
                     target = value.value if isinstance(value, ast.Constant) else ast.unparse(value)
                     if _FLOAT.match(str(target)):
-                        floating.add((str(path.relative_to(root)), str(key.value)))
-    assert floating == set().union(*_OPEN_MAPPING_WORK.values())
+                        floating.add((str(path.relative_to(_ROOT)), str(key.value)))
+    for path in _ROOT.rglob("*.yaml"):
+        text = path.read_text(encoding="utf-8")
+        if _DECIMAL.search(text):
+            floating.update(
+                (str(path.relative_to(_ROOT)), key) for key in _decimals_mapped_to_float(yaml.safe_load(text))
+            )
+    assert not floating
+
+
+def _decimals_mapped_to_float(node):
+    if isinstance(node, list):
+        for item in node:
+            yield from _decimals_mapped_to_float(item)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if isinstance(value, str) and _DECIMAL.match(str(key)) and _FLOAT.match(value):
+                yield str(key)
+            yield from _decimals_mapped_to_float(value)
+
+
+def test_every_dataframe_engine_has_an_exact_money_test_or_refuses_decimals():
+    engines = {path.stem for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
+    tested = {module for module, _ in _ADAPTERS.values()}
+    shares_pyspark_loading = {"lakesail_df"}
+    refuses_decimals = {"cudf_df"}
+    assert engines == tested | shares_pyspark_loading | refuses_decimals
+
+
+def test_lakesail_replaces_only_session_settings_of_the_tested_pyspark_adapter():
+    assert issubclass(LakeSailDataFrameAdapter, PySparkDataFrameAdapter)
+    replaced = {name for name in vars(LakeSailDataFrameAdapter) if not name.startswith("__")}
+    assert replaced & set(dir(PySparkDataFrameAdapter)) - {"_abc_impl"} == {
+        "_apply_tuning",
+        "_get_or_create_session",
+        "_runs_in_local_mode",
+        "_staging_root",
+        "close",
+        "get_platform_info",
+        "get_tuning_summary",
+        "platform_name",
+        "tpcdi_hooks",
+    }

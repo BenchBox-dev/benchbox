@@ -135,3 +135,43 @@ def test_q74_preserves_null_customer_names(monkeypatch, family):
         ("C", "First", "Last"),
         ("B", None, "Last"),
     ]
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q62_puts_a_sale_without_a_sold_date_in_no_day_bucket(monkeypatch, family):
+    from benchbox import TPCDS
+
+    spec = {
+        "date_dim": ("d_date_sk INTEGER,d_month_seq INTEGER", [(100, 1212)]),
+        "warehouse": ("w_warehouse_sk INTEGER,w_warehouse_name VARCHAR", [(1, "W")]),
+        "ship_mode": ("sm_ship_mode_sk INTEGER,sm_type VARCHAR", [(1, "AIR")]),
+        "web_site": ("web_site_sk INTEGER,web_name VARCHAR", [(1, "site")]),
+        "web_sales": (
+            "ws_sold_date_sk INTEGER,ws_ship_date_sk INTEGER,ws_warehouse_sk INTEGER,"
+            "ws_ship_mode_sk INTEGER,ws_web_site_sk INTEGER",
+            [(sold, 100, 1, 1, 1) for sold in (None, 90, 60, -50)],
+        ),
+    }
+    sql = TPCDS(scale_factor=0.01).get_query(62)
+    assert _check(monkeypatch, family, 62, {"dms": 1212}, spec, sql) == [("W", "AIR", "site", 1, 1, 0, 0, 1)]
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q12_reports_a_share_of_a_class_whose_sales_cancel_out(monkeypatch, family):
+    from benchbox import TPCDS
+
+    spec = {
+        "date_dim": ("d_date_sk INTEGER,d_date DATE", [(1, date(2001, 1, 12))]),
+        "item": (
+            "i_item_sk INTEGER,i_item_id VARCHAR,i_item_desc VARCHAR,i_category VARCHAR,i_class VARCHAR,"
+            "i_current_price DECIMAL(7,2)",
+            [(key, f"i{key}", "d", "Books", group, "1.00") for key, group in ((1, "a"), (2, "a"), (3, "b"))],
+        ),
+        "web_sales": (
+            "ws_item_sk INTEGER,ws_sold_date_sk INTEGER,ws_ext_sales_price DECIMAL(7,2)",
+            [(1, 1, "5.00"), (2, 1, "-5.00"), (3, 1, "4.00")],
+        ),
+    }
+    params = {"sales_date": "2001-01-12", "categories": ["Books"]}
+    rows = _check(monkeypatch, family, 12, params, spec, TPCDS(scale_factor=0.01).get_query(12))
+    assert [row[-1] for row in rows] == [float("inf"), float("-inf"), 100.0]

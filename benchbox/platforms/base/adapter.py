@@ -6,13 +6,14 @@ import logging
 import threading
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
 from benchbox.core.benchmark_registry import get_benchmark_id_for_class_name
 from benchbox.core.execution_engine import ExecutionEngineHook
+from benchbox.core.loaded_data import catalog_column_types, money_record, sql_money_type
 from benchbox.core.loaded_tables import is_data_loading_skipped, require_loaded_tables
 from benchbox.core.removed_options import reject_removed_adapter_keywords
 from benchbox.core.results.builder import normalize_benchmark_id
@@ -183,6 +184,7 @@ class PlatformAdapter(
     deployment_selected: str | None = None
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
+    declared_decimal_money_type: str | None = None
     applied_system_defaults: frozenset[str] = frozenset()
     effective_config_fields: frozenset[str] = frozenset()
 
@@ -212,8 +214,12 @@ class PlatformAdapter(
 
         target = getattr(benchmark, "_impl", benchmark)
         if table_name is not None and self.stores_staging_ownership and isinstance(target, TransactionalBenchmarkBase):
-            wrapped = PlatformAdapterConnection(self._raw_schema_connection(connection), self)
-            target.record_created_staging_table(wrapped, table_name.lower())
+            target.record_created_staging_table(self._staging_ownership_connection(connection), table_name.lower())
+
+    def _staging_ownership_connection(self, connection: Any) -> PlatformAdapterConnection:
+        raw = self._raw_schema_connection(connection)
+        rewrites = getattr(type(raw), "rewrites_statements", False)
+        return PlatformAdapterConnection(raw, self, maintenance_mode=rewrites)
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
@@ -225,7 +231,7 @@ class PlatformAdapter(
         self.claim_database_for_schema(benchmark, connection, commit_marker=False)
         if not self.stores_staging_ownership:
             return
-        wrapped = PlatformAdapterConnection(connection, self)
+        wrapped = self._staging_ownership_connection(connection)
         dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
 
         if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):
@@ -747,6 +753,30 @@ class PlatformAdapter(
             if draws := sampling_draws(results):
                 metadata["sampling"] = draws
 
+    def _record_data_provenance(
+        self,
+        run_config: dict[str, Any],
+        benchmark: Any,
+        benchmark_id: str,
+        connection: Any,
+        table_stats: Mapping[str, int] | None,
+    ) -> None:
+        run_config.update(
+            money_record(
+                sql_money_type(
+                    benchmark,
+                    benchmark_id,
+                    None if self._post_measurement_contained else connection,
+                    table_stats or (),
+                    self.loaded_column_types,
+                    self.declared_decimal_money_type,
+                )
+            )
+        )
+        query_generator = resolve_query_generator_provenance(benchmark)
+        if query_generator is not None:
+            run_config[QUERY_GENERATOR_KEY] = query_generator
+
     def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
         if (
             getattr(benchmark, "paired", False) is not True
@@ -977,9 +1007,8 @@ class PlatformAdapter(
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
             self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
-            query_generator = resolve_query_generator_provenance(benchmark)
-            if query_generator is not None:
-                execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
+            identity = execution_metadata["run_config"]
+            self._record_data_provenance(identity, benchmark, benchmark_id, connection, table_stats)
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
             total_rows_loaded = (
@@ -1423,6 +1452,9 @@ class PlatformAdapter(
         else:
             quiet_console.print("✅ Tuning metadata saved")
         return saved
+
+    def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
+        return catalog_column_types(connection, table)
 
     def cancel_remote_work(self) -> None:
         return None

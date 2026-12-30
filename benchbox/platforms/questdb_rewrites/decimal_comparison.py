@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from functools import cache
 
-from benchbox.platforms.questdb_rewrites import exp
+from benchbox.platforms.questdb_rewrites import QUESTDB_DIALECT, exp
 from benchbox.platforms.questdb_rewrites.count_distinct_decimal import _decimal_columns
-from benchbox.utils.dialect_utils import sql_query_scopes
+from benchbox.utils.dialect_utils import apply_rewrite, sql_query_scopes
 
 ORDER = 303
 
@@ -15,6 +15,7 @@ _DECIMAL_TYPES = (
     exp.DataType.Type.DECIMAL128,
     exp.DataType.Type.DECIMAL256,
 )
+_FLOATING_TYPES = (exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT)
 _COMPARISONS = (exp.EQ, exp.NEQ, exp.LT, exp.LTE, exp.GT, exp.GTE)
 _ARITHMETIC = (exp.Add, exp.Sub, exp.Mul, exp.Div)
 
@@ -28,11 +29,17 @@ def _money_columns() -> frozenset[str]:
     )
 
 
+def _is_floating(node: exp.Expr) -> bool:
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        return node.args["to"].this in _FLOATING_TYPES
+    return not isinstance(node, _COMPARISONS) and any(_is_floating(value) for value in _value_arms(node))
+
+
 def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, exp.Column):
         return bool(node.meta.get("questdb_decimal")) or node.name.lower() in _money_columns()
     if isinstance(node, (exp.Case, exp.If)):
-        return any(_is_decimal(value) for value in _value_arms(node))
+        return any(_is_decimal(value) for value in _value_arms(node)) and not _is_floating(node)
     if isinstance(node, exp.Subquery):
         projections = node.this.selects
         return len(projections) == 1 and _is_decimal(projections[0])
@@ -53,7 +60,7 @@ def _is_decimal(node: exp.Expr) -> bool:
     if isinstance(node, _ARITHMETIC):
         left, right = node.this, node.expression
         if isinstance(node, (exp.Mul, exp.Div)):
-            return _is_decimal(left) or _is_decimal(right)
+            return (_is_decimal(left) or _is_decimal(right)) and not _is_floating(node)
         return (_is_decimal(left) and (isinstance(right, exp.Literal) or _is_decimal(right))) or (
             isinstance(left, exp.Literal) and _is_decimal(right)
         )
@@ -108,20 +115,29 @@ def _rewrite(node: exp.Expr) -> exp.Expr:
         + _COMPARISONS
         + (exp.Case, exp.If, exp.Coalesce, exp.Least, exp.Greatest, exp.In, exp.Nullif, exp.Lag, exp.Lead),
     ):
-        if any(_is_decimal(value) for value in _value_arms(node)):
-            for value in _value_arms(node):
+        values = tuple(_value_arms(node))
+        if any(_is_decimal(value) for value in values) and not any(_is_floating(value) for value in values):
+            for value in values:
                 _exact_value(value)
     return node
 
 
 @cache
-def _staging_columns() -> dict[str, tuple[str, ...]]:
+def _staging_types() -> dict[str, dict[str, str]]:
     from benchbox.core.transaction_primitives.schema import STAGING_TABLES as transactions
     from benchbox.core.write_primitives.schema import STAGING_TABLES as writes
 
     return {
-        name: tuple(column["name"] if column["type"].startswith("DECIMAL") else "" for column in table["columns"])
+        name.lower(): {column["name"].lower(): column["type"] for column in table["columns"]}
         for name, table in (transactions | writes).items()
+    }
+
+
+@cache
+def _staging_columns() -> dict[str, tuple[str, ...]]:
+    return {
+        name: tuple(column if kind.startswith("DECIMAL") else "" for column, kind in types.items())
+        for name, types in _staging_types().items()
     }
 
 
@@ -143,7 +159,7 @@ def _rewrite_insert(insert: exp.Insert) -> None:
 
 
 def transform(expression: exp.Expr) -> exp.Expr:
-    if not expression.find(exp.Avg, exp.Div) and not any(
+    if not expression.find(exp.AggFunc, exp.Anonymous, exp.Div, exp.In) and not any(
         _fractional_literal(literal) is not None for literal in expression.find_all(exp.Literal)
     ):
         return expression
@@ -167,10 +183,12 @@ def transform(expression: exp.Expr) -> exp.Expr:
                 if item.alias_or_name and _is_decimal(item)
             }
     expression = expression.transform(_rewrite)
-    for node in list(expression.find_all(exp.Div, exp.Avg)):
-        if isinstance(node, exp.Avg) and _is_decimal(node.this):
-            node.replace(exp.AnonymousAggFunc(this="AVG", expressions=[node.this, exp.Literal.number(18)]))
-        elif isinstance(node, exp.Div) and (_is_decimal(node.this) or _is_decimal(node.expression)):
-            product = exp.Mul(this=exp.Paren(this=node.this), expression=exp.Literal.number("1.000000000000000000m"))
-            node.set("this", exp.Paren(this=product))
+    decimal_columns = {column.name for column in expression.find_all(exp.Column) if _is_decimal(column)}
+    for name, args in (
+        ("questdb_decimal_assignments", {"columns": _staging_types()}),
+        ("questdb_decimal_in_filters", {"decimal_columns": decimal_columns}),
+        ("questdb_decimal_division", {"is_decimal": _is_decimal}),
+        ("questdb_decimal_aggregates", {"is_decimal": _is_decimal}),
+    ):
+        expression = apply_rewrite(name, expression, QUESTDB_DIALECT, copy=False, **args)
     return expression

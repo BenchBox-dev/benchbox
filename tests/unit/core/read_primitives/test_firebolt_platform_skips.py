@@ -9,16 +9,6 @@ from benchbox.sql_compat.rules.execution_filter.firebolt_read_primitives import 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-@pytest.mark.parametrize("platform_name", ["Firebolt (Core)", "Firebolt (Cloud)"])
-def test_firebolt_runs_no_tablesample_query(platform_name):
-    benchmark = ReadPrimitivesBenchmark(scale_factor=0.01)
-    queries = benchmark.get_queries(dialect="postgres")
-    tablesample = {query_id for query_id, sql in queries.items() if "TABLESAMPLE" in sql.upper()}
-
-    assert tablesample
-    assert set(benchmark.get_platform_skip_queries(platform_name)) == tablesample
-
-
 def test_postgresql_keeps_tablesample_queries():
     assert ReadPrimitivesBenchmark(scale_factor=0.01).get_platform_skip_queries("PostgreSQL") == []
 

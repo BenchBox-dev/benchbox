@@ -8,7 +8,7 @@ from csv import reader
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import is_lazy_frame
+from benchbox.core.dataframe.pandas_ops import is_lazy_frame, materialize, mean, to_float
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
 from .registry import register_query
@@ -45,7 +45,7 @@ def q2_pandas_impl(ctx: DataFrameContext) -> Any:
     return pd.DataFrame(
         {
             "sum_fare_amount": [trips["fare_amount"].sum()],
-            "mean_fare_amount": [trips["fare_amount"].mean()],
+            "mean_fare_amount": [materialize(mean(trips["fare_amount"]))],
         }
     )
 
@@ -201,7 +201,7 @@ def q9_expression_impl(ctx: DataFrameContext) -> Any:
 def _fare_quantiles(group: Any) -> Any:
     import pandas as pd
 
-    fares = group["fare_amount"]
+    fares = to_float(group["fare_amount"])
     return pd.Series(
         {
             "median_fare_amount": fares.quantile(0.5, interpolation="linear"),
@@ -227,7 +227,7 @@ def q9_pandas_impl(ctx: DataFrameContext) -> Any:
             .reset_index()
             .sort_values("passenger_count")
         )
-    grouped = trips.groupby("passenger_count")["fare_amount"]
+    grouped = trips.assign(fare_amount=to_float(trips["fare_amount"])).groupby("passenger_count")["fare_amount"]
     median = (
         grouped.quantile(0.5, interpolation="linear")
         .reset_index()

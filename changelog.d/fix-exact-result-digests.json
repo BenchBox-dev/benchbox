@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Optional SQL result digests now preserve exact decimal values and carry a version. Existing result files remain readable, but new digests cannot be compared with older unversioned digests.",
+      "details": ["Set BENCHBOX_EMIT_RESULT_DIGEST=legacy only to reproduce historical digests."]
+    }
+  ]
+}

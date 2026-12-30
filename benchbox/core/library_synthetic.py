@@ -59,6 +59,10 @@ def owning_a_failed_download(downloader: CompressionMixin, directory: Path, tabl
         raise
 
 
+def flatten_table_paths(tables: Mapping[str, Path | list[Path]]) -> list[str | Path]:
+    return [path for entry in tables.values() for path in (entry if isinstance(entry, list) else (entry,))]
+
+
 def holds_synthetic_fallback(manifest: Mapping[str, Any]) -> bool:
     provenance = manifest.get("source_provenance") or {}
     records = [provenance] if "source" in provenance else list(provenance.values())
