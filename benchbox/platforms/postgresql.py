@@ -316,6 +316,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     supports_refresh_functions = True
     supports_native_refresh_ingest = True
     default_service_port = 5432
+    supports_schema_savepoints = True
     configure_session_is_tuning = True
     supports_extensions = True
 
@@ -665,6 +666,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             for child in partition_children:
                 cursor.execute(child)
 
+        if not self.supports_schema_savepoints:
+            connection.commit()
         self._finish_pending_marker(
             connection,
             should_commit=False,
