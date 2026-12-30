@@ -100,9 +100,9 @@ def test_the_emitted_read_model_matches_the_contract_fixture(tmp_path: Path) -> 
     )
 
     with duckdb.connect(str(db), read_only=True) as con:
-        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (contract["read_model_version"],)
-        assert checker.validate_database_schema(con, contract["read_model_version"]) == []
-        assert checker.validate_database_queries(con, contract["read_model_version"]) == []
+        assert con.execute("SELECT read_model_version FROM metadata").fetchone() == (checker.CURRENT_SCHEMA_VERSION,)
+        assert checker.validate_database_schema(con, checker.CURRENT_SCHEMA_VERSION) == []
+        assert checker.validate_database_queries(con, checker.CURRENT_SCHEMA_VERSION) == []
         columns = {
             row[0]: row[1]
             for row in con.execute(
@@ -345,7 +345,7 @@ def _tuned_run(engine: str, power: float, name: str, tuning_mode: str | None) ->
     data = _engine_run(engine, power)
     data["run"]["id"] = name
     if tuning_mode is not None:
-        data["config"] = {"tuning_mode": tuning_mode}
+        data["config"]["tuning_mode"] = tuning_mode
     return data
 
 

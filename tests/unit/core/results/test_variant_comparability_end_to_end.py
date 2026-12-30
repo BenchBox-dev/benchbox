@@ -64,13 +64,16 @@ def _write_bundle(
         failed_queries=0,
         platform_info=platform_info,
         platform_deployment=deployment,
-        execution_metadata={"run_config": {"table_mode": table_mode, "external_format": external_format}},
+        execution_metadata={
+            "run_config": {"table_mode": table_mode, "external_format": external_format, "money_type": "decimal"}
+        },
         query_results=[
             QueryExecution(query_id="Q1", status="SUCCESS", execution_time_ms=query_ms),
             QueryExecution(query_id="Q2", status="SUCCESS", execution_time_ms=query_ms * 2),
         ],
     )
-    path.write_text(json.dumps(build_result_payload(result), default=str), encoding="utf-8")
+    payload = {**build_result_payload(result), "export": {"benchbox_version": "0.6.1"}}
+    path.write_text(json.dumps(payload, default=str), encoding="utf-8")
     return path
 
 

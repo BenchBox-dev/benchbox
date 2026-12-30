@@ -59,6 +59,7 @@ tests/unit/core/nyctaxi/test_downloader.py
 tests/unit/core/primitives/test_bulk_load_prices.py
 tests/unit/core/query_plans/parsers/test_printed_plan_fields.py
 tests/unit/core/results/test_bundle_json_schema.py
+tests/unit/core/results/test_money_identity.py
 tests/unit/core/results/test_query_execution_contract.py
 tests/unit/core/results/test_tpcdi_evidence_rule.py
 tests/unit/core/results/test_tpcdi_withdrawal_history.py

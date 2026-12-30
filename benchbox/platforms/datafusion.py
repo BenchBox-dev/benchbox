@@ -216,6 +216,9 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     def platform_name(self) -> str:
         return "DataFusion"
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return [(field.name, str(field.type)) for field in connection.table(table).schema()]
+
     def get_target_dialect(self) -> str:
         return "datafusion"
 

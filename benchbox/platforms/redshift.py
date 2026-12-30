@@ -24,6 +24,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base.dataset_upload import (
     dataset_identity,
     is_upload_location,
@@ -1628,6 +1629,18 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         if self.table_mode != "external":
             return query
         return bind_tables_to_schema(query, "redshift", self.external_schema)
+
+    def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
+        if self.table_mode != "external":
+            return super().loaded_column_types(connection, table)
+        schema = self.external_schema.replace("'", "''")
+        name = table.lower().replace("'", "''")
+        return read_rows(
+            self,
+            connection,
+            "SELECT columnname, external_type FROM svv_external_columns "
+            f"WHERE schemaname = '{schema}' AND tablename = '{name}'",
+        )
 
     def _external_name(self, table: str) -> str:
         return f'"{self.external_schema}"."{table}"'
