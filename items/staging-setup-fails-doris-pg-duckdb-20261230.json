@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "The cause is proven, and named here.",
+    "Both benchmarks pass on real Doris and pg-duckdb in a hosted run on the fixed code; run linked here.",
+    "PostgreSQL, TimescaleDB, SingleStore, StarRocks, QuestDB and ClickHouse Server still pass Write Primitives in the same run.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "description": "## Problem\nOn develop 46590787ed, Write Primitives and Transaction Primitives fail during setup on Doris and pg-duckdb, before any query runs (Actions run 52668023446).\n- Doris: Failed to create staging manifest table, replication num is 3, available backend num is 1.\n- pg-duckdb: Explicit commit() forbidden within a Transaction context.\nTransaction Primitives passed on both in acceptance run 52420010292 (5a37ef1a23). Only #5533 and #5564 changed the shared staging code since. #5564 is the likely cause; not proven.\n\nPostgreSQL, TimescaleDB, SingleStore, StarRocks and QuestDB passed both benchmarks in the same run.\n\n## Limits\n- Keep the ownership protection of #5564.\n- No skips and no weaker checks.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52668023446",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5564"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T03:25:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a05a9703b62ae25377468274c8a6a9fb",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

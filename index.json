@@ -67014,6 +67014,13 @@
       "status": "done",
       "title": "Staging manifest is written unconditionally, certifying stale staging data as fresh"
     },
+    "staging-setup-fails-doris-pg-duckdb-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "critical",
+      "status": "open",
+      "title": "Let Write and Transaction Primitives set up on Doris and pg-duckdb again"
+    },
     "stale-agent-identity-instruction-sweep": {
       "claim": null,
       "needs": [],
