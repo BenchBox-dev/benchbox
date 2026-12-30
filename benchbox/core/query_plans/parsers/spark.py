@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
-from benchbox.core.query_plans.parsers.text import sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import NULLS_EQUAL, scan_predicate, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -51,6 +51,11 @@ def _list_after(text: str, marker: str) -> list[str]:
             if not depth:
                 return _items(text[start:end])
     return _items(text[start:])
+
+
+def _without_self_alias(item: str) -> str:
+    name = item[: (len(item) - len(" as ")) // 2]
+    return name if item == f"{name} as {name}" else item
 
 
 class SparkQueryPlanParser(QueryPlanParser):
@@ -99,12 +104,13 @@ class SparkQueryPlanParser(QueryPlanParser):
     _PART_FILE_RE = re.compile(r"^(?:part|chunk|data|file|\d+)(?:[-_.].*)?$|^[0-9a-f]{8}-[0-9a-f]{4}-", re.IGNORECASE)
     _FILE_GROUPS_RE = re.compile(r"file_groups=\{[^\[]*\[\[([^\],]+)")
     _FILE_SCAN_RE = re.compile(r"^FileScan \w+ \[")
+    _SCAN_COLUMNS_RE = re.compile(r"^\w*Scan\b[^\[]*(?=\[)")
     _LOCATION_RE = re.compile(r"Location: \w+(?: ?\([^)]*\))?\[([^\],]+)\]")
     _UUID_SUFFIX_RE = re.compile(r"-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
     _METADATA_FILTERS_RE = re.compile(
         r"(?:DataFilters|PushedFilters|PartitionFilters): \[(.*?)(?:\]|(?<=\.\.\.))(?=, \w+: |$)"
     )
-    _ATTRIBUTE_LIST_RE = re.compile(r"(?:(?:File|Photon)Scan \w+ [\w.]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
+    _ATTRIBUTE_LIST_RE = re.compile(r"(?:\w*Scan\b[^\[\n]*\[|output=\[|keys=\[|Project \[)([^\]]*)\]")
     _ALIAS_REFERENCE_RE = re.compile(r"""'[^']*'|"[^"]*"|(?<![A-Za-z0-9_])#(\d+)""")
 
     def __init__(self):
@@ -269,12 +275,15 @@ class SparkQueryPlanParser(QueryPlanParser):
                 self._filters_truncated = True
                 items[-1] = "..."
             filters.extend(items)
-        predicate = re.search(r"(?<![\w])predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)", details)
-        if predicate:
-            condition = re.sub(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?", "", predicate.group(1)).strip()
-            if condition:
-                filters.append(condition)
+        if condition := scan_predicate(details):
+            filters.append(condition)
         return filters
+
+    def _extract_scan_columns(self, details: str) -> list[str]:
+        if self._flavor_is_datafusion:
+            return [_without_self_alias(item) for item in _list_after(details, "projection=")]
+        columns = self._SCAN_COLUMNS_RE.match(details)
+        return _list_after(details, columns.group(0)) if columns else []
 
     def _extract_fields(self, logical_type: LogicalOperatorType, name: str, details: str) -> dict[str, Any]:
         rest = details[len(name) :].removeprefix(":").strip()
@@ -288,8 +297,10 @@ class SparkQueryPlanParser(QueryPlanParser):
             filters = self._extract_scan_filters(details)
             if filters:
                 kwargs["filter_expressions"] = filters
+            kwargs["projection_expressions"] = self._extract_scan_columns(details) or None
         elif logical_type == LogicalOperatorType.PROJECT:
-            kwargs["projection_expressions"] = _list_after(details, f"{name} ") or None
+            columns = _list_after(details, f"{name} ") or _list_after(details, f"{name}: expr=")
+            kwargs["projection_expressions"] = columns or None
         elif logical_type == LogicalOperatorType.FILTER:
             condition = re.split(r", (?:projection|fetch)=", rest)[0]
             if condition:
@@ -342,6 +353,8 @@ class SparkQueryPlanParser(QueryPlanParser):
                 conditions.append(" = ".join(_items(pair.removeprefix("(").removesuffix(")"))))
             if "filter" in fields:
                 conditions.append(fields["filter"])
+            if NULLS_EQUAL in rest:
+                conditions.append(NULLS_EQUAL)
         else:
             keys: list[list[str]] = []
             for part in _items(rest):
