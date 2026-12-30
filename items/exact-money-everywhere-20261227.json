@@ -117,6 +117,15 @@
       "session": "dc6fa7f49424407ba0c47be8182bb33b",
       "source": "Joe, choice form, SPLIT session, 2026-12-30",
       "text": "Named exceptions, in the release note: TPC-DS and OBT Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81, Q92 and TPC-Havoc 11_v1 (multiple of an average); Q47, Q53, Q57, Q63, Q89 (average subtracted from a total). \"TPC DS and H queries cannot be modified away from the spec\"."
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "id": 13,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:11:43Z",
+      "session": "dc6fa7f49424407ba0c47be8182bb33b",
+      "source": "Joe, choice form, SPLIT session, 2026-12-30",
+      "text": "NYC Taxi hvfhv-base-dispatch-patterns and hvfhv-driver-pay-analysis are approved exceptions, like decision 8."
     }
   ],
   "description": "All benchmarks/platforms: exact money storage, sums, differences and products. Divide exact totals once for final averages and ratios. Restrict exceptions to decisions 4–10. Audit loaders, queries, rewrites, TPC-DI and capture. Derive coverage from the registry; no parallel list in code. Type names alone prove nothing. Refuse unsupported combinations or mark not run. Link each new defect as a prerequisite.\nFollow repo gates. Reproduce on develop, add medium tests. No relaxed assertions, skips, costs, limits or lock bypass. Keep bundles and #5384 intact. Include SF3 proof with ETL identity changes. Delete temporary data.",
@@ -336,6 +345,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "a88b35a95e18463298fe4f92429dcba7",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:11:43Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "b393c9f3b5f34cae8a19eb1c4d7cf510",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
