@@ -387,12 +387,11 @@ def _final_iteration_queries(data: Mapping[str, Any]) -> list[Mapping[str, Any]]
         if isinstance(query, Mapping) and query.get("run_type", "measurement" if legacy else None) == "measurement":
             if iteration(query) > 0:
                 by_type[(str(query.get("test_type") or "power").lower(), corpus_rule.row_run(query))].append(query)
-    return [
-        query
-        for queries in by_type.values()
-        for query in queries
-        if iteration(query) == max(iteration(other) for other in queries)
-    ]
+    final: list[Mapping[str, Any]] = []
+    for queries in by_type.values():
+        last = max(map(iteration, queries))
+        final.extend(query for query in queries if iteration(query) == last)
+    return final
 
 
 def _is_number(value: Any) -> bool:
