@@ -21,6 +21,7 @@
     "The built Explorer database keeps an otherwise identical float and exact result in separate groups, and the site reads that field without its own rule (tests).",
     "BenchBox and benchbox-site pull requests merged with required CI, hosted review and a changelog fragment."
   ],
+  "closing_note": "BenchBox: merged in #5501 as 1f1387868814ba3c5bed22bc1c1fe05538717055 with required CI and hosted review. Site: merged in benchbox-site #568 as 08024ffa0c on next. Tests on the merge commit: test_loaded_data_record.py (Snappy Parquet on DataFusion, cached format on Polars, exact money on a SQL run), test_money_identity.py (fields survive load and export, one storage warning in compare, unknown money never ranked with exact, every money column counts, the probe keeps the transaction, older float results labelled), test_money_cohorts.py (separate groups in the built Explorer database). Site tests: TimeSeries.identity, SummaryChartOverview and BenchmarkIndex read money_arithmetic. All 684 published bundles validate unchanged.",
   "context": "Round trip probed 2026-12-25: only table_mode survived. The DataFrame part was read. Code: benchbox/platforms/dataframe/benchmark_mixin.py:260-272; core/runner/runner.py:1507-1515, :2183; core/results/loader.py:286-295; core/results/execution_variant.py:308-313.\n\nbenchbox-site #568 merged into next only at 08024ffa0c91427ae47089e356326198978ce8fc. Independent review approved 1bfe9d9; CI 52334670163 passed, including Explorer browser and legacy schema checks. No main, deployment, pin, data refresh or #340 change. BenchBox producer still requires integration and verification before closing.",
   "decisions": [
     {
@@ -132,6 +133,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "34a2bcaba85749289ad3949bfa364bb4",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T04:14:46Z",
+      "client": "omp-coding-agent",
+      "generation": "b4286aed3e0347e1bc2db04535371762",
+      "op": "finish",
+      "op_id": "a3909ecf62db49e0bd47f33280128b73",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
