@@ -66,6 +66,9 @@ class DuckDBTarget:
     def loaded_column_types(self, connection, table):
         return ()
 
+    def resolve_physical_table(self, logical_name, connection=None):
+        return logical_name
+
     def get_target_dialect(self) -> str:
         return "duckdb"
 

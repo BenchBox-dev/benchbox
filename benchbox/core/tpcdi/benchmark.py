@@ -195,7 +195,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
 
     def _sql_warehouse_money_type(self, adapter: Any, runtime: TPCDIRuntime, connection: Any) -> str:
         def column_types(connection: Any, table: str) -> Iterable[tuple[str, str]]:
-            return adapter.loaded_column_types(connection, table) or [
+            stored = adapter.resolve_physical_table(table, connection)
+            return adapter.loaded_column_types(connection, stored) or [
                 (row[0], row[1]) for row in runtime.hooks.execute(connection, f"DESCRIBE {table}").fetchall()
             ]
 
