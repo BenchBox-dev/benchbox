@@ -10,7 +10,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "Read Primitives: DataFrame callers preserve DECIMAL(38,23) unit prices, truncate recurring values toward zero, and refuse overflow and unsupported paths, with no intermediate float. The SQL text keeps its original division (#5604)."
   ],
-  "context": "2026-12-30: #5506 (cb22688e60) and #5604 (553a753a10) merged. Before closing, map each criterion to its test on the final tree. Criterion 3: LakeSail TPC-DS matches 103 of 103 in CI on #5603. PySpark is NOT proven: hosted run 52633464118 read 0 of 103 results, so its \"nothing worse\" means nothing. Probe: run the #5603 comparison (toArrow()) with PySparkDataFrameAdapter on develop; pass is TPC-H 22 of 22 and TPC-DS 103 of 103.\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
+  "context": "2026-12-30 proof on merged develop: 1 in run 52670708628; 3 in 52762725393 (PySpark) and 52752463793 (LakeSail); 4, 5, 8 in test_exact_money.py. Open: 0, 2 (TPC-Havoc), 6.\n\nH2ODB has one interpolated percentile difference on PySpark.\n\nTPC-H SF 0.1, before #5506 and now: Polars 0.56, 0.63 s; DataFusion DataFrame 0.63, 0.79 s. PySpark not measured.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4e456652c853d42a4aaa8b1b",
@@ -658,6 +658,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0d587bbf0662488eb6674e123d8516b9",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T13:50:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c89b015cdec243a69dace3ec1e1835ba",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
