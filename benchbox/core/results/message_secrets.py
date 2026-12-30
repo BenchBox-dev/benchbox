@@ -20,20 +20,22 @@ _MENTIONS_SECRET_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _QUOTE = r"(?:['\"`\u2018\u2019\u201c\u201d]|\$\w{0,63}\$|&#39;|&quot;|\\u0027|\\u0022)"
-_FIRST_QUOTE_RE = re.compile(rf"\\*{_QUOTE}")
+_FROM_FIRST_QUOTE_RE = re.compile(rf"\\*{_QUOTE}.*", flags=re.DOTALL)
+_NUMBER_OR_DATE = r"(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})"
 _UNQUOTED_SECRET_RE = re.compile(
     rf"((?:{_SECRET_WORD})[\w.-]{{0,99}}\s{{0,99}}=\s{{0,99}})[^\s,;)<]+", flags=re.IGNORECASE
 )
 _POINTS_AT_TEXT_VALUE_RE = re.compile(
-    rf"((?:\bposition \d{{1,9}} \(|\b(?:near|input|string)\s{{1,9}}{_QUOTE})\\*{_QUOTE}).*",
+    rf"((?:\bposition \d{{1,9}} \(|\b(?:near|input|string)\s{{1,9}}{_QUOTE})\\*{_QUOTE})"
+    rf"(?!\s|\Z|(?:\\*{_QUOTE}){{0,3}}{_NUMBER_OR_DATE}\\*{_QUOTE}).*",
     flags=re.IGNORECASE | re.DOTALL,
 )
 _CUT_OFF_EXCERPT_RE = re.compile(rf"(\bLINE \d{{1,9}}: \.\.\.)[^\n]{{0,999}}?{_QUOTE}.*", flags=re.DOTALL)
 
 
 def redact_quoted_secrets(text: str) -> str:
-    if _MENTIONS_SECRET_RE.search(text) and (quote := _FIRST_QUOTE_RE.search(text)):
-        text = text[: quote.start()] + REDACTED_VALUE
+    if _MENTIONS_SECRET_RE.search(text):
+        text = _FROM_FIRST_QUOTE_RE.sub(REDACTED_VALUE, text)
     text = _POINTS_AT_TEXT_VALUE_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
     text = _CUT_OFF_EXCERPT_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
     return _UNQUOTED_SECRET_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
