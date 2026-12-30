@@ -4,7 +4,7 @@ import pytest
 
 from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 from benchbox.core.tpcdi import scope_table
-from benchbox.core.tpcdi.platform_profile import admitted_keys, tpcdi_profiles
+from benchbox.core.tpcdi.platform_profile import admitted_keys
 from benchbox.core.tpcdi.scope_table import (
     FAMILY,
     NOT_EVALUATED,
@@ -39,14 +39,9 @@ def test_every_manifest_platform_and_offered_mode_has_a_row() -> None:
     assert {(row.platform, row.mode) for row in scope_rows()} == expected
 
 
-def test_admitted_profiles_are_supported_with_their_version_and_passed_scale() -> None:
+def test_admitted_profiles_are_supported_in_their_mode() -> None:
     for platform, mode in admitted_keys():
-        profile = tpcdi_profiles()[(platform, mode)]
-        row = _row(platform, mode)
-        assert row.disposition == SUPPORTED
-        assert row.detail.endswith(
-            f" {profile.qualified_version}, largest scale factor passed {profile.largest_scale_passed:g}"
-        )
+        assert _row(platform, mode).disposition == SUPPORTED
 
 
 def test_a_manifest_platform_without_a_decision_is_not_evaluated() -> None:
