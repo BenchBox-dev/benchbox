@@ -745,6 +745,10 @@ class DuckDBSnapshotBuilder:
             FROM results
         """
         )
+        self._create_cohort_tables(con, read_model_version)
+        self._create_versioned_tables(con, read_model_version)
+
+    def _create_cohort_tables(self, con: Any, read_model_version: int) -> None:
         con.execute(
             """
             CREATE TABLE cohort_metadata (
@@ -803,7 +807,6 @@ class DuckDBSnapshotBuilder:
                 result_id  VARCHAR  NOT NULL UNIQUE
             )
         """)
-        self._create_versioned_tables(con, read_model_version)
 
     @staticmethod
     def _create_versioned_tables(con: Any, read_model_version: int) -> None:

@@ -749,6 +749,30 @@ class PlatformAdapter(
             if draws := sampling_draws(results):
                 metadata["sampling"] = draws
 
+    def _record_data_provenance(
+        self,
+        run_config: dict[str, Any],
+        benchmark: Any,
+        benchmark_id: str,
+        connection: Any,
+        table_stats: Mapping[str, int] | None,
+    ) -> None:
+        run_config.update(
+            money_record(
+                sql_money_type(
+                    benchmark,
+                    benchmark_id,
+                    None if self._post_measurement_contained else connection,
+                    table_stats or (),
+                    self.loaded_column_types,
+                    self.declared_decimal_money_type,
+                )
+            )
+        )
+        query_generator = resolve_query_generator_provenance(benchmark)
+        if query_generator is not None:
+            run_config[QUERY_GENERATOR_KEY] = query_generator
+
     def _prepare_pairing(self, benchmark: Any, run_config: dict[str, Any]) -> bool:
         if (
             getattr(benchmark, "paired", False) is not True
@@ -978,22 +1002,9 @@ class PlatformAdapter(
                 None if self._post_measurement_contained else connection
             )
             execution_metadata, system_profile, anonymous_machine_id = self._build_execution_metadata(run_config)
-            execution_metadata["run_config"].update(
-                money_record(
-                    sql_money_type(
-                        benchmark,
-                        benchmark_id,
-                        None if self._post_measurement_contained else connection,
-                        table_stats or (),
-                        self.loaded_column_types,
-                        self.declared_decimal_money_type,
-                    )
-                )
-            )
             self._record_query_diagnostics(execution_metadata, benchmark_id, query_results, paired_report)
-            query_generator = resolve_query_generator_provenance(benchmark)
-            if query_generator is not None:
-                execution_metadata["run_config"][QUERY_GENERATOR_KEY] = query_generator
+            identity = execution_metadata["run_config"]
+            self._record_data_provenance(identity, benchmark, benchmark_id, connection, table_stats)
 
             kept_tables = reused_tables(getattr(self, "_last_per_table_timings", None))
             total_rows_loaded = (

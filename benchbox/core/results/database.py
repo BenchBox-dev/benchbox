@@ -953,7 +953,6 @@ class ResultDatabase:
             for row in current_results:
                 money = json.loads(row["variant"])[-1]
                 rank = lane_ranks[row["lane"], money] = lane_ranks.get((row["lane"], money), 0) + 1
-                platform = row["platform"]
                 current_score = row["avg_score"]
                 prev_score = previous_scores.get((row["lane"], row["variant"], row["version"]))
                 trend, trend_change = self._calculate_ranking_trend(current_score, prev_score, config.metric)
@@ -961,7 +960,7 @@ class ResultDatabase:
                 rankings.append(
                     PlatformRanking(
                         rank=rank,
-                        platform=platform,
+                        platform=row["platform"],
                         platform_version=row["version"],
                         benchmark=benchmark,
                         scale_factor=scale_factor,

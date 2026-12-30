@@ -617,9 +617,7 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
                         options=options,
                     )
                     load_time = elapsed_seconds(load_start)
-                    logger.info(f"Data loading completed in {load_time:.2f}s")
-                    builder.set_loaded_data(self._loaded_storage)
-                    builder.set_loaded_data(money_record(dataframe_money_type(benchmark, benchmark_config.name, ctx)))
+                    self._record_loaded_data(builder, benchmark, benchmark_config.name, ctx, load_time)
 
                     for table_name, stats in per_table_stats.items():
                         builder.add_table_stats(
@@ -750,6 +748,11 @@ class BenchmarkExecutionMixin(ExecutionEngineHook):
         if benchmark_defines_dataframe_hook(benchmark, "finalize_dataframe_result"):
             benchmark.finalize_dataframe_result(result)
         return result
+
+    def _record_loaded_data(self, builder: Any, benchmark: Any, name: str, ctx: Any, load_seconds: float) -> None:
+        logger.info(f"Data loading completed in {load_seconds:.2f}s")
+        builder.set_loaded_data(self._loaded_storage)
+        builder.set_loaded_data(money_record(dataframe_money_type(benchmark, name, ctx)))
 
     def _finish_measurement(self, builder: Any, host_load_start: dict[str, Any], platform_info: dict[str, Any]) -> None:
         self._attach_applied_tuning_ledger(builder)
