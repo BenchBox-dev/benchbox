@@ -75020,15 +75020,10 @@
       "title": "UAT: preflight disk report + headroom gate sized to the largest configured scale"
     },
     "uat-questdb-decimal-sql-20261229": {
-      "claim": {
-        "expires_at": "2026-12-31T22:59:32Z",
-        "generation": "608590fdcfec4d8ab44d19a676fc3cd4",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Restore QuestDB decimal SQL compatibility across nine UAT workloads"
     },
     "uat-quiet-hides-first-failure-output-20261111": {

@@ -11,6 +11,7 @@
     "On QuestDB only report array_slice, array_min_max, list_transform and list_reduce as unsupported, not passes. Match the DECIMAL(15,2) ARRAY_AGG error on 10.4.0. Assert the complete inventory and unaffected controls. Revisit on engine support.",
     "Verify exact decimal predicates, ratios and wide averages, statistical overloads and percentiles, NULL and NOT IN, ARG_MAX and correlated projections with fork and adapter tests and real QuestDB. Merge reviewed PRs. Do not pin until a maintainer release."
   ],
+  "closing_note": "Closed on the condition the owner set: the manually started 0.6.1 acceptance run counts as proof. Run 52790302325 on db3cb3c571, artifact 18259129546: all nine workloads that had failed passed first time with no failed queries, as did the other eight QuestDB workloads. The run is red overall for pandas and Dask, not QuestDB. Server log: 196 of 213 Read Primitives queries finished; the other 17 are declared exclusions, 13 from 0.6.0 plus the four approved, the only ones added since. TPC-H 22 of 22 and TPC-Havoc 220 of 220 finished.\n\nLimits: answers were not compared with another engine. For workloads not counted above, the evidence is the pass result and an error-free server log. The logs do not show whether cleanup after write tests gave warnings.\n\nTwo criteria were not met and moved to write-primitives-update-restore-merge-20261231: the exact restore of updated rows (PR #5626, tested on eight engines, waiting for the 0.6.1 release commit) and a scheduled run showing clean cleanup. Removing the unused list_transform text moved too.",
   "context": "Condensed; earlier wording is in the todo-state history.\n\nFault: Trunk UAT run 52420010292, nine failed QuestDB workloads.\n\nMerged fixes:\n- benchbox-sqlglot#306, released as 30.41.0.13, adopted in #5584: decimal rewrites.\n- #5574: ARG_MAX, percentiles, one correlated query, four approved exclusions.\n- #5588: BenchBox calls the fork rewrites.\n\nOwner limits: no blanket DOUBLE casts, no SQL text substitution, no further skips. DOUBLE ratios were accepted.",
   "decisions": [
     {
@@ -417,6 +418,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "67e9f3c44aa24779a505a8352d0a2c10",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T23:00:54Z",
+      "client": "omp-coding-agent",
+      "generation": "608590fdcfec4d8ab44d19a676fc3cd4",
+      "op": "finish",
+      "op_id": "8eeb682b6692476a89fb177ba2531365",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
