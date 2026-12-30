@@ -8,6 +8,17 @@
     "Merged with required CI, hosted review and a changelog fragment."
   ],
   "blocked_reason": "Owner, 2026-12-30: the plan is saved, but implementation must not start yet (\"Save it, but do not start implementation yet\"). Unblock when the owner says to start.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T17:56:57Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    }
+  ],
   "description": "Problem 1: a failed conversion or load can go unnoticed. The DataFrame loader logs an error and uses the text file instead. The PostgreSQL loader records 0 rows for the failed table and continues if another table has rows.\n\nProblem 2: the format lists are wrong. DataFusion lists Vortex but has no loader for it. Quanton lists Parquet but refuses it. CedarDB has no entry, so --table-format parquet is refused although its inherited loader accepts Parquet. The Polars SQL adapter cannot run queries, and its external-table method has no column list.\n\nOutcome: a run stops with the table name and cause when a table cannot be converted or loaded, and each list matches what the loader can do.",
   "links": [
     "benchbox/platforms/base/format_capabilities.py",
@@ -29,6 +40,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "cdece4fe04ea4866bfdfa2038a2a4eae",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T17:56:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "134338ec2f26443380c1a22dde2e09bf",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
