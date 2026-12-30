@@ -4,7 +4,7 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "CSV tables on managed Spark platforms now declare the column names and types, delimiter and header setting of your data, so queries read the right columns. CSV tables are recreated on each load, and the load stops if any row does not match its table. BenchBox also refuses files with a trailing delimiter. BenchBox refuses before uploading when it cannot tell how the files are laid out; AWS Glue accepts only comma-delimited UTF-8 CSV without a header."
+      "text": "CSV tables on managed Spark platforms now declare the column names and types, delimiter and header setting of your data, so queries read the right columns. CSV tables are recreated on each load, and the load stops if any row does not match its table. BenchBox also refuses files with a trailing delimiter. BenchBox refuses before uploading when it cannot tell how the files are laid out; AWS Glue accepts only comma-delimited UTF-8 CSV without a header or a null marker, including an empty one."
     }
   ]
 }
