@@ -7,6 +7,7 @@
     "A Livy response in the documented shape gives the right rows and count on both platforms, in a test that fails on the old code.",
     "A result above the Livy row limit is reported correctly or refused, never truncated silently."
   ],
+  "closing_note": "Delivered by PR 5407 (c8dcf27b32), merged 2026-12-28. Fabric Spark and Synapse Spark read rows from the documented Livy response, and refuse a result at the row limit or marked truncated (tests/unit/platforms/azure/test_livy_sql_results.py). Not run on a live service.",
   "context": "2026-12-30: Closure candidate, delivered by PR 5407 (c8dcf27b32). tests/unit/platforms/azure/test_livy_sql_results.py covers both platforms: rows and counts from the documented response, and refusal of results at the row limit or marked truncated. Not run on a live service.",
   "description": "## Problem\nexecute_query on Fabric Spark and Synapse Spark reads rows from a key Livy does not send, so every query would report 0 rows. Livy also returns at most 1,000 SQL rows by default. Found by reading; not run live.\n\n## Change\nRead rows with one shared parser in LivyStatementMixin, ask for a higher row limit when the session is created, and refuse a result that may be cut off.\n\n## Decision gates\n- Output without rows is a failed query, never 0 rows; DDL still succeeds.\n- A result at a known limit is refused, even though a true 1,000-row result is refused too.\n- Do not publish results from these platforms before this merges.\n\n## Verification rubric\nPass: documented-shape responses give the right rows and count on both platforms, in tests that fail on develop; a missing rows key and a result at the limit both fail the query.\nFail: a truncated or unreadable result is recorded as a success.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
   "sessions": [
@@ -41,6 +42,15 @@
       "generation": "1996353b43d3463899239265c8fef2ab",
       "op": "take",
       "op_id": "36e48f11978f423d9f3e7e6bd4450cb3",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-30T13:39:41Z",
+      "client": "omp-coding-agent",
+      "generation": "1996353b43d3463899239265c8fef2ab",
+      "op": "finish",
+      "op_id": "123ea64b8cd4466b933478e2b61b5fb8",
       "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]

@@ -48312,17 +48312,12 @@
       "title": "Live-engine verification evidence for the merged performance batches (#3948, #3949, #3950, #3952), run 2026-11-06"
     },
     "livy-query-results-read-wrong-key-20261226": {
-      "claim": {
-        "expires_at": "2026-12-31T13:39:37Z",
-        "generation": "1996353b43d3463899239265c8fef2ab",
-        "renewals": 0,
-        "worker": "external-tables-databricks"
-      },
+      "claim": null,
       "needs": [
         "managed-spark-load-reports-zero-rows-20261226"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Read Fabric Spark and Synapse Spark query rows from the key Livy sends"
     },
     "livy-session-recreated-after-timeout-cleanup-20261125": {
