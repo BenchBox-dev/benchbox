@@ -54347,9 +54347,9 @@
     },
     "platform-format-profiles-and-slow-test-ci-20261226": {
       "claim": {
-        "expires_at": "2026-12-31T14:00:07Z",
-        "generation": "06202e41c1194e8d8ce2545f1233eb70",
-        "renewals": 0,
+        "expires_at": "2026-12-31T14:00:41Z",
+        "generation": "363aca92667844979d66d7c6cad47e29",
+        "renewals": 1,
         "worker": "native061-recovery-01a2b34b"
       },
       "needs": [
