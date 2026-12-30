@@ -13,7 +13,6 @@ from typing import Any
 from urllib.parse import urlparse
 
 from benchbox.core.exceptions import ConfigurationError
-from benchbox.core.manifest.file_headers import CONFLICTING_SETTINGS_KEY
 from benchbox.platforms.base.cloud_spark.mixins import SparkTableFormat
 from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
 from benchbox.platforms.base.data_loading import CsvDialect, DataSource, DataSourceResolver, resolve_csv_dialect
@@ -195,7 +194,7 @@ class SparkTableRegistrationMixin:
             declared = metadata is not None and any(key.startswith("csv_") for key in metadata)
             if not declared and not declared_by_benchmark:
                 raise self._csv_refusal(table, "BenchBox does not know their delimiter or whether they have a header")
-            if conflicting := (metadata or {}).get(CONFLICTING_SETTINGS_KEY):
+            if conflicting := data_source.conflicting_settings.get(table.lower()):
                 raise self._csv_refusal(table, f"its files differ in {', '.join(conflicting)}")
             dialects = [resolve_csv_dialect(data_source, table, path, benchmark) for path in files]
             if any(dialect != dialects[0] for dialect in dialects[1:]):

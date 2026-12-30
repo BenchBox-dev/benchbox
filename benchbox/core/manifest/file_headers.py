@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any
 
 FILE_HEADERS_KEY = "csv_file_headers"
-CONFLICTING_SETTINGS_KEY = "csv_conflicting_settings"
 _TABLE_WIDE_SETTINGS = (
     "csv_delimiter",
     "csv_quote",
@@ -15,24 +14,10 @@ _TABLE_WIDE_SETTINGS = (
 )
 
 
-def _conflicting_settings(entries: Sequence[Any]) -> list[str]:
-    declared = [entry.metadata or {} for entry in entries]
-    return [
-        key
-        for key in _TABLE_WIDE_SETTINGS
-        if len({(key in metadata, repr(metadata.get(key))) for metadata in declared}) > 1
-    ]
-
-
 def merge_entry_metadata(entries: Sequence[Any]) -> dict[str, Any] | None:
-    if not entries:
+    if not entries or not entries[0].metadata:
         return None
-    conflicting = _conflicting_settings(entries)
-    if not entries[0].metadata:
-        return {CONFLICTING_SETTINGS_KEY: conflicting} if conflicting else None
     merged = dict(entries[0].metadata)
-    if conflicting:
-        merged[CONFLICTING_SETTINGS_KEY] = conflicting
     headers = {
         Path(entry.path).name: bool(entry.metadata["csv_has_header"])
         for entry in entries
@@ -41,6 +26,15 @@ def merge_entry_metadata(entries: Sequence[Any]) -> dict[str, Any] | None:
     if len(set(headers.values())) > 1:
         merged[FILE_HEADERS_KEY] = headers
     return merged
+
+
+def conflicting_settings(entries: Sequence[Any]) -> list[str]:
+    declared = [entry.metadata or {} for entry in entries]
+    return [
+        key
+        for key in _TABLE_WIDE_SETTINGS
+        if len({(key in metadata, repr(metadata.get(key))) for metadata in declared}) > 1
+    ]
 
 
 def partition_files_by_header(files: Sequence[Path], metadata: Mapping[str, Any] | None) -> list[list[Path]]:
