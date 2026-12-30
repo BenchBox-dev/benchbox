@@ -55700,7 +55700,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Generate Delta Lake and Iceberg tables for Write and Transaction Primitives"
+      "title": "Write the requested table format for every suite, or refuse it before generating"
     },
     "primitives-query-count-registry-20261111": {
       "claim": null,

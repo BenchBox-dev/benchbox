@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "write_primitives and transaction_primitives write the requested Delta Lake or Iceberg tables, and the generation refusal for them is removed.",
-    "A run that also loads either reads the requested format or is refused before writing."
+    "write_primitives and transaction_primitives write the requested Delta Lake or Iceberg tables and their refusal is removed, or the refusal also covers runs that load.",
+    "transaction_primitives and semi_structured with --table-format vortex either write Vortex or are refused before any file is written.",
+    "A run whose generated manifest lacks the requested table format fails instead of reporting success; a test covers a suite that does not convert.",
+    "metadata_primitives (scale 1), nyctaxi and joinorder are each run with delta, iceberg and vortex: pass means the manifest lists the format, or the run is refused before writing."
   ],
-  "description": "Both suites use the shared TPC-H source folder. write_primitives fails after writing files: hold_generations in benchbox/utils/organized_publication.py raises Manifest entry outside the declared source table, because the shared source manifest does not list the converted tables. transaction_primitives writes only text and reports success. Generation-only requests are refused since PR #5579 (SUITES_WITHOUT_OPEN_TABLE_GENERATION in benchbox/cli/run_platform_resolution.py). Runs that also load are not refused: transaction_primitives with --table-format delta loads text without saying so. Semi-Structured needs its original Parquet and stays refused.",
+  "description": "Some suites cannot produce a requested table format, and the run does not always say so. Checked at scale 0.01 on develop 2434a84642 with benchbox-datagen 0.5.0. (1) transaction_primitives with --table-format vortex, --phases generate: exits 0 and writes only text. With delta and --phases generate,load on DuckDB: exits 0, and the manifest lists only text. (2) semi_structured with vortex, --phases generate: exits 1 after writing files; it needs its original Parquet. (3) write_primitives with delta or iceberg fails after writing files, because hold_generations in benchbox/utils/organized_publication.py raises 'Manifest entry outside the declared source table': the shared TPC-H source manifest does not list the converted tables. write_primitives with vortex works. Since PR #5579, generation-only delta and iceberg requests for these three are refused up front (SUITES_WITHOUT_OPEN_TABLE_GENERATION in benchbox/cli/run_platform_resolution.py). Vortex and runs that also load are not covered. Not checked: metadata_primitives, nyctaxi and joinorder.",
   "links": [
     "benchbox/utils/organized_publication.py",
     "benchbox/cli/run_platform_resolution.py",
@@ -17,6 +19,14 @@
       "op": "create",
       "op_id": "79b3f75e35424bbb9873255348652676",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T00:56:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "d10b81d5671f4df0a00e7fcbc29956b1",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
