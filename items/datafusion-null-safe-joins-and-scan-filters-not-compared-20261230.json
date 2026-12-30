@@ -6,6 +6,17 @@
     "LakeSail, which prints the same scan format, is checked and fixed or recorded as not affected."
   ],
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 7 and one of its three suspicions, both since reproduced live.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T01:33:09Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
+      "text": "Fix in one pull request together with the other two remaining query-plan gaps, before v0.6.1 is tagged. 0.6.1 waits for it, so the fingerprint version stays at 3."
+    }
+  ],
   "description": "## Problem\nTwo details that DataFusion prints are not compared, so different plans are reported as identical.\n\n## Evidence (live DataFusion 55.0.0 on Parquet, develop e54227e2d4)\n- Null handling: a = b and a IS NOT DISTINCT FROM b compare as identical. DataFusion prints NullsEqual: true on the join. INTERSECT also uses it, so this affects default settings.\n- Scan filter: with pushdown_filters on, id > 10 and id > 20 compare as identical, because the filter is printed only on the scan. BenchBox does not turn this setting on by default.\n\n## Limits\n- Fixing this changes plan fingerprints. If v0.6.1 is already tagged, raise FINGERPRINT_VERSION so saved plans are reported as not comparable instead of changed.\n- Same parser file as plan-scan-projections-not-compared-20261229. Do both in one change if possible, so fingerprints change once.",
   "links": [
     "benchbox/core/query_plans/parsers/datafusion.py"
@@ -18,6 +29,14 @@
       "op": "create",
       "op_id": "50ecf42cdfd54c24ae9575c335ca7929",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T01:33:09Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a2f1f6170dae9c2c308e00abe4844370",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
