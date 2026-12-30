@@ -16,6 +16,16 @@
       "recorded_at": "2026-12-30T01:05:56Z",
       "session": "b07be01c6ff845668ffcabe7bd1a5173",
       "text": "Should the DataFusion, PySpark, LakeSail and Databend fix go into v0.6.1? After the tag, the same fix needs a new fingerprint version, so plans saved by v0.6.1 on any engine could not be compared with later ones."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T01:32:58Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
+      "text": "Fix in one pull request together with the other two remaining query-plan gaps, before v0.6.1 is tagged. 0.6.1 waits for it, so the fingerprint version stays at 3."
     }
   ],
   "description": "Plans that differ only in the output of a file scan compare as identical, although the engine prints the difference.\n- DataFusion 55.0.0 on Parquet: columns and calculations are printed in the projection=[...] field of DataSourceExec. The parser reads projections only from projection operators, so a changed column or calculation is missed.\n- PySpark 4.2.0 on Parquet: FileScan prints the columns it reads. The parser does not store them, so a changed column is missed. Calculations are detected.\nBoth were seen on local engines with one-change query pairs; repeated queries matched. Fixing them changes fingerprints for those engines. Whether this goes into 0.6.1 is an owner decision.",
@@ -55,6 +65,14 @@
       "op": "decide",
       "op_id": "db5f53fd2c554c9eb0aa2607de2703f8",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T01:32:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fd120c1dcf964ec973e28ce799eebd63",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
