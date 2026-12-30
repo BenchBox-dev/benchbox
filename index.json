@@ -54095,6 +54095,13 @@
       "status": "done",
       "title": "Batch notes: plan-capture follow-ups (registered batch plan-capture-followups)"
     },
+    "plan-capture-options-dropped-by-adapters-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Forward plan_max_depth and plan_capture_timeout_seconds to the 22 SQL adapters that drop them"
+    },
     "plan-capture-robustness-hardening": {
       "claim": null,
       "needs": [],

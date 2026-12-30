@@ -1,0 +1,17 @@
+{
+  "acceptance": [
+    "Both options reach every adapter that offers them, shown by the option test without its plan-capture exceptions.",
+    "Measured query time does not include plan capture."
+  ],
+  "description": "## Problem\nplan_max_depth and plan_capture_timeout_seconds are registered as platform options, but from_config drops them on 22 SQL platforms, in guided and direct runs. The run accepts the value and uses the default. Found on 2026-12-30 by a test that gives every registered option a non-default value (tests/unit/cli/test_guided_platform_options.py on PR 5620, which lists the platforms).\n\n## Change\nForward both options in one shared place, not in 22 copies. Where an adapter cannot use one, do not offer it there.\n\n## Decision gates\n- A longer capture time or deeper plan must not enter measured query time. If it does on a platform, stop and ask.\n\n## Verification rubric\nPass: the platforms are removed from the exception list in that test, and it passes.\nFail: an option is accepted and ignored, or the exception list grows.\n\n## Guardrails\nLinked worktree; named files; human commit identity; no live cloud call.",
+  "sessions": [
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T15:28:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "a6f38144a59b401c923df8aa4e063001",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    }
+  ]
+}
