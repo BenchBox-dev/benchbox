@@ -1198,7 +1198,15 @@ def _prompt_single_option(name: str, spec: Any) -> Any:
         choice_str = ", ".join(spec.choices)
         console.print(f"[dim]Options: {choice_str}[/dim]")
         default_str = str(spec.default) if spec.default is not None else None
-        if default_str is not None and default_str not in spec.choices:
+        if default_str is None:
+            value = Prompt.ask(
+                f"Enter {name} (leave empty to keep the saved or platform setting)",
+                choices=["", *spec.choices],
+                default="",
+                show_choices=False,
+            )
+            return spec.parse(value) if value else _SENTINEL
+        if default_str not in spec.choices:
             logger.warning(
                 "Option %r default %r not in choices %r, falling back to %r",
                 name,
@@ -1209,7 +1217,7 @@ def _prompt_single_option(name: str, spec: Any) -> Any:
         value = Prompt.ask(
             f"Enter {name}",
             choices=spec.choices,
-            default=default_str if default_str is not None and default_str in spec.choices else spec.choices[0],
+            default=default_str if default_str in spec.choices else spec.choices[0],
         )
         return spec.parse(value)
 

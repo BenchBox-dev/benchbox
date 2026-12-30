@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 import types
+from collections.abc import Set
 from typing import Any
 
 import click
@@ -261,7 +262,7 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     s.platform_key = normalize_platform_name(s.platform)
     s.benchmark = s.benchmark_config.name
     s.scale = s.benchmark_config.scale_factor
-    supplied = _supplied_platform_options(s)
+    supplied = _effective_platform_options(s, _changed_platform_answers(s).keys() | s.explicit_platform_option_keys)
     if supplied:
         s.benchmark_config.options["platform_options"] = supplied
         s.benchmark_config.options["platform_option_sources"] = {
@@ -548,25 +549,25 @@ def _interactive_apply_platform_options(s: types.SimpleNamespace, db_manager: Da
     s.database_config = config
 
 
-def _supplied_platform_options(s: types.SimpleNamespace) -> dict[str, Any]:
-    specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
+def _effective_platform_options(s: types.SimpleNamespace, names: Set[str]) -> dict[str, Any]:
     answers = getattr(s, "_interactive_platform_options", None) or {}
     effective = s.database_config.options or {}
-    supplied = {
+    values = {
         name: effective.get(name, answers.get(name))
-        for name in specs
-        if name in answers or name in s.explicit_platform_option_keys
+        for name in PlatformHookRegistry.list_option_specs(s.database_config.type)
+        if name in names
     }
-    return {name: value for name, value in supplied.items() if value is not None}
+    return {name: value for name, value in values.items() if value is not None}
 
 
 def _summary_platform_options(s: types.SimpleNamespace, table_mode: str) -> dict[str, Any]:
     specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
     unused = set() if table_mode == "external" else adapter_capability(s.database_config.type, "external_only_options")
+    answers = getattr(s, "_interactive_platform_options", None) or {}
     return sanitize_platform_options(
         {
             name: value
-            for name, value in _supplied_platform_options(s).items()
+            for name, value in _effective_platform_options(s, answers.keys() | s.explicit_platform_option_keys).items()
             if name in s.explicit_platform_option_keys or (name not in unused and value != specs[name].default)
         }
     )
