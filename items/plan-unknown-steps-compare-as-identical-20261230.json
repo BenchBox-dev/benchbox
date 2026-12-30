@@ -6,6 +6,13 @@
     "The displayed plan shows the engine name of an unrecognised step.",
     "The changelog names the engines whose fingerprints change."
   ],
+  "acceptance_met": [
+    "Two plans whose only difference is the name of an unrecognised step are reported as different, or refused as not comparable, on every registered parser (test; fails before the fix).",
+    "Changing an exchange type in a recorded Spark or Trino plan is reported, or is listed as ignored on purpose with the reason.",
+    "Repeated plans still compare as identical.",
+    "The displayed plan shows the engine name of an unrecognised step.",
+    "The changelog names the engines whose fingerprints change."
+  ],
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 6. #5571 fixed only its sample-rate part. Settle this before publishing new DuckDB plans (publish-duckdb-plans-in-current-format-20261226), or those plans may need publishing again.",
   "decisions": [
     {
@@ -64,6 +71,14 @@
       "generation": "c82eb56f3c1e41909101c7a6fcf773bc",
       "op": "take",
       "op_id": "01a7f94a864e4d27a2c01e0fa74c4cca",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T02:59:35Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "c5e48870168d48d2b46d84bdbbf53b20",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
