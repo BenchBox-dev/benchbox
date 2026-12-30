@@ -76030,6 +76030,13 @@
       "status": "done",
       "title": "Verify the published TPC-H SF 1 power plans on benchbox.dev"
     },
+    "verify-parts-ignores-generation-options-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Refuse generation options that datagen --verify-parts ignores"
+    },
     "verify-pg-integration-after-baseline-fix-20261020": {
       "claim": null,
       "needs": [],
