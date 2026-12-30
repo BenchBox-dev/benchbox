@@ -4,7 +4,9 @@ Builds a `linux/amd64` image containing Apache Spark 4.0.2 with the Gluten Velox
 
 ## Build
 
-Run from the **project root**: the image installs BenchBox from the `benchbox/` package and the build files beside it. The first command is a quick single-architecture dev build. The second is a distribution build and requires `docker buildx` with a multi-arch builder:
+Run from the **project root**. The Dockerfile has two stages. `server` holds Spark, Gluten and Delta, and is all that connect mode needs. `runner`, the default, adds BenchBox from the `benchbox/` package and the build files beside it. The compose services build the stage they need as `benchbox-velox` and `benchbox-velox-runner`.
+
+The first command is a quick single-architecture dev build. The second is a distribution build and requires `docker buildx` with a multi-arch builder:
 
 ```bash
 docker build \

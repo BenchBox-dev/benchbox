@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "A native run no longer replaces an incomplete database when it cannot read whether the existing objects are tables, views or external tables. It now stops and leaves the database unchanged. A complete database is still reused. On Trino, Starburst and Presto, a damaged table can cause this: fix the table, or use --force datagen to rebuild."
+    }
+  ]
+}

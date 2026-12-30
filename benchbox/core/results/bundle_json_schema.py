@@ -39,6 +39,7 @@ from benchbox.core.results.schema import SchemaV2Validator
 from benchbox.core.results.schema_policy import (
     CURRENT_SCHEMA_VERSION,
     KNOWN_SCHEMA_V2_VERSIONS,
+    supports_benchbox_build,
     supports_capture_and_vendor_fields,
     supports_hnsw_settings_revision,
     supports_native_tpcdi_source,
@@ -345,6 +346,7 @@ def _execution_schema() -> dict[str, Any]:
     return _object(
         (),
         {
+            "benchbox_build": {"enum": ["release", "development"]},
             "config_capture": {"type": "integer", "minimum": 1},
             "timeout": timeout,
             "paired_diagnostics": {"type": "object", "minProperties": 1},
@@ -509,6 +511,13 @@ def _tpcdi_version_gates() -> list[dict[str, Any]]:
     ]
 
 
+def _execution_key_gates() -> list[dict[str, Any]]:
+    return [
+        *_unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}}),
+        *_unsupported_gate(supports_benchbox_build, {"properties": {"execution": _forbid_keys(("benchbox_build",))}}),
+    ]
+
+
 def _version_gates() -> list[dict[str, Any]]:
     without_row_count = _versions_where(lambda v: not supports_row_count_validation(v))
     without_timing = _versions_where(lambda v: not supports_round_trip_timing_fields(v))
@@ -583,7 +592,7 @@ def _version_gates() -> list[dict[str, Any]]:
             }
         },
     )
-    gates += _unsupported_gate(supports_run_timeout_marker, {"properties": {"execution": _forbid_keys(("timeout",))}})
+    gates += _execution_key_gates()
     gates += _tpcdi_version_gates() + _vector_search_version_gates() + _vector_search_pair_gates()
     if with_timing:
         networked_request_fields = {

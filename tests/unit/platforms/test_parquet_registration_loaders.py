@@ -518,6 +518,10 @@ def test_every_registered_adapter_name_resolves_or_is_excluded() -> None:
         for attributes in NAME_VARIANTS.get(key, [{}]):
             adapter = object.__new__(adapter_class)
             vars(adapter).update(attributes)
+            expected = (
+                "clickhouse-cloud" if attributes.get("deployment_mode") == "cloud" and key == "clickhouse" else key
+            )
+            assert normalize_platform_key(adapter.platform_name) == normalize_platform_key(expected)
             if normalize_platform_key(adapter.platform_name) not in PLATFORM_FORMAT_PREFERENCES:
                 unresolved.add(adapter.platform_name)
 

@@ -17,12 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from benchbox.core.cost.models import cost_status_of, published_total_cost
-from benchbox.core.execution_variant import NATIVE_TABLE_MODE, table_mode_label, table_mode_tag
+from benchbox.core.execution_variant import EXACT_MONEY, NATIVE_TABLE_MODE, table_mode_label, table_mode_tag
 from benchbox.core.results import corpus_rule, corpus_score
 from benchbox.core.results.comparison_identity import comparison_identity
 from benchbox.core.results.comparison_modes import (
     IncomparableModesError,
     results_fetch_mode,
+    results_money_arithmetic,
     results_timing_method,
     stored_fetch_mode,
     stored_timing_method,
@@ -30,6 +31,7 @@ from benchbox.core.results.comparison_modes import (
 from benchbox.core.results.environment import build_platform_metadata_payload
 from benchbox.core.results.execution_variant import (
     ExecutionVariant,
+    money_arithmetic,
     platform_info_bundle,
     read_execution_variant,
     read_table_mode,
@@ -227,25 +229,33 @@ def _result_variant(result: BenchmarkResults) -> ExecutionVariant:
     )
     if isinstance(run_config, Mapping):
         bundle["config"] = dict(run_config)
-    return read_execution_variant(bundle)
+    return replace(read_execution_variant(bundle), money_arithmetic=results_money_arithmetic(result))
 
 
-def _stored_variant(platform: str, metadata: Mapping[str, Any]) -> ExecutionVariant:
+def _stored_variant(
+    row: sqlite3.Row | Mapping[str, Any], metadata: Mapping[str, Any], benchmark: str | None
+) -> ExecutionVariant:
     platform_block = metadata.get("platform")
     recorded = platform_block if isinstance(platform_block, Mapping) else {}
-    raw_config = recorded.get("raw_config")
-    table_mode, _ = read_table_mode({"config": raw_config})
+    table_mode, _ = read_table_mode({"config": recorded.get("raw_config")})
+    raw_info = metadata.get("platform_info")
+    info = raw_info if isinstance(raw_info, Mapping) else {}
+    bundle = platform_info_bundle(row["platform"], info or None, deployment=recorded.get("deployment"))
+    bundle["benchmark"] = {"id": benchmark}
+    bundle["run"] = {"timestamp": row["timestamp"]}
+    bundle["config"] = {
+        "table_mode": table_mode,
+        "mode": "dataframe" if info.get("family") else info.get("execution_mode"),
+    }
     stored = metadata.get("execution_variant")
     if isinstance(stored, Mapping):
         try:
-            return ExecutionVariant(**{"table_mode": table_mode, **stored})
+            return ExecutionVariant(
+                **{"table_mode": table_mode, "money_arithmetic": money_arithmetic(bundle), **stored}
+            )
         except TypeError:
             pass
-    info = metadata.get("platform_info")
-    bundle = platform_info_bundle(
-        platform, info if isinstance(info, Mapping) else None, deployment=recorded.get("deployment")
-    )
-    return read_execution_variant({**bundle, "config": {"table_mode": table_mode}})
+    return read_execution_variant(bundle)
 
 
 def _ranking_lanes(
@@ -263,13 +273,14 @@ def _ranking_lanes(
 
 
 def _ranking_variant_label(variant_id: str) -> str:
-    _, deployment, engine, gateway, execution_class, table_tag = json.loads(variant_id)
+    _, deployment, engine, gateway, execution_class, table_tag, money = json.loads(variant_id)
     return ", ".join(
         [str(engine)]
         + ([f"deployment={deployment}"] if deployment else [])
         + ([f"gateway={gateway}"] if gateway != "native" else [])
         + ([f"class={execution_class}"] if execution_class != "native" else [])
         + ([f"tables={table_mode_label(table_tag)}"] if table_tag else [])
+        + ([f"money={money}"] if money != EXACT_MONEY else [])
     )
 
 
@@ -813,7 +824,7 @@ class ResultDatabase:
                 validation_filter = "AND UPPER(validation_status) IN ('PASSED', 'NO_REFERENCE')"
 
             cursor.execute(
-                "SELECT id, facts_json, platform, platform_version, metadata_json FROM results "
+                "SELECT id, facts_json, platform, platform_version, timestamp, metadata_json FROM results "
                 "WHERE benchmark = ? AND scale_factor = ?",
                 (benchmark, scale_factor),
             )
@@ -827,7 +838,7 @@ class ResultDatabase:
                 if not admitted_for_ranking(outcome, include_unofficial, config.metric):
                     continue
                 metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-                variant = _stored_variant(row["platform"], metadata)
+                variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
                 workload_tag = stored_query_workload_tag(benchmark, metadata)
@@ -941,10 +952,10 @@ class ResultDatabase:
             }
 
             rankings = []
-            lane_ranks: dict[str, int] = {}
+            lane_ranks: dict[tuple[str, str], int] = {}
             for row in current_results:
-                rank = lane_ranks[row["lane"]] = lane_ranks.get(row["lane"], 0) + 1
-                platform = row["platform"]
+                money = json.loads(row["variant"])[-1]
+                rank = lane_ranks[row["lane"], money] = lane_ranks.get((row["lane"], money), 0) + 1
                 current_score = row["avg_score"]
                 prev_score = previous_scores.get((row["lane"], row["variant"], row["version"]))
                 trend, trend_change = self._calculate_ranking_trend(current_score, prev_score, config.metric)
@@ -952,7 +963,7 @@ class ResultDatabase:
                 rankings.append(
                     PlatformRanking(
                         rank=rank,
-                        platform=platform,
+                        platform=row["platform"],
                         platform_version=row["version"],
                         benchmark=benchmark,
                         scale_factor=scale_factor,
@@ -1012,14 +1023,14 @@ class ResultDatabase:
                 (platform, benchmark, scale_factor),
             )
             parsed = [
-                (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"))
+                (row["timestamp"], row["geometric_mean_ms"], json.loads(row["metadata_json"] or "{}"), name)
                 for row in cursor.fetchall()
-                if not is_tpcdi_id(_stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
+                if not is_tpcdi_id(name := _stored_benchmark(benchmark, facts_from_json(row["facts_json"])))
             ]
         newest: dict[str | None, tuple[Any, ...]] = {}
         rows = []
-        for timestamp, value, metadata in parsed:
-            variant = _stored_variant(platform, metadata)
+        for timestamp, value, metadata, name in parsed:
+            variant = _stored_variant({"platform": platform, "timestamp": timestamp}, metadata, name)
             measured = _measurement_key(benchmark, metadata)
             table_tag = table_mode_tag(variant.table_mode, variant.external_format)
             if newest.setdefault(table_tag, measured) == measured and _has_known_measurement(measured):
@@ -1027,7 +1038,7 @@ class ResultDatabase:
         return rows
 
     def _distinct_variants(self, platform: str, benchmark: str, scale_factor: float) -> list[ExecutionVariant]:
-        variants: dict[tuple[str | None, str, str, str, str | None], ExecutionVariant] = {}
+        variants: dict[tuple[str | None, str, str, str, str | None, str], ExecutionVariant] = {}
         for _, _, variant in self._variant_rows(platform, benchmark, scale_factor):
             variants.setdefault(variant.comparison_key(), variant)
         return list(variants.values())
@@ -1197,7 +1208,8 @@ class ResultDatabase:
                 "AND (facts_json IS NOT ? OR power_at_size IS NOT ? OR throughput_at_size IS NOT ? "
                 "OR qph_at_size IS NOT ? OR json_extract(metadata_json, '$.comparison_version') IS NOT ? "
                 "OR COALESCE(json_extract(metadata_json, '$.execution_variant.table_mode'), 'native') IS NOT ? "
-                "OR json_extract(metadata_json, '$.execution_variant.external_format') IS NOT ?)",
+                "OR json_extract(metadata_json, '$.execution_variant.external_format') IS NOT ? "
+                "OR json_extract(metadata_json, '$.execution_variant.money_arithmetic') IS NOT ?)",
                 (
                     facts_text,
                     *scores,
@@ -1211,6 +1223,7 @@ class ResultDatabase:
                     version,
                     variant.table_mode,
                     variant.external_format,
+                    variant.money_arithmetic,
                 ),
             )
             conn.commit()
