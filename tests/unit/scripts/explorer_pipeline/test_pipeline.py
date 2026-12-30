@@ -97,7 +97,7 @@ def test_mismatched_query_sets_are_not_ranked(tmp_path: Path) -> None:
     transformer = BundleTransformer()
     source_paths = [
         Path("results-data/bundles/tpchavoc_sf001_clickhouse_local_sql_20260826_171608_ce266327.json"),
-        Path("results-data/bundles/tpchavoc_sf001_datafusion_sql_20260826_165844_721d2f5e.json"),
+        Path("results-data/bundles/tpchavoc_sf001_datafusion_sql_20261026_112944_70d6c9e1.json"),
         Path("results-data/bundles/tpchavoc_sf001_duckdb_sql_20260826_163147_d96baca2.json"),
     ]
     data_dir = tmp_path / "input"
@@ -118,7 +118,7 @@ def test_mismatched_query_sets_are_not_ranked(tmp_path: Path) -> None:
     rows = summaries[0][1].platforms
     assert {len({query_id for query_id, value in row.timings.items() if value is not None}) for row in rows} == {
         197,
-        206,
+        209,
         220,
     }
     assert all(not row.is_ranking_eligible for row in rows)

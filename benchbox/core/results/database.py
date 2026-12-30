@@ -233,16 +233,16 @@ def _result_variant(result: BenchmarkResults) -> ExecutionVariant:
 
 
 def _stored_variant(
-    platform: str, metadata: Mapping[str, Any], benchmark: str | None, timestamp: str
+    row: sqlite3.Row | Mapping[str, Any], metadata: Mapping[str, Any], benchmark: str | None
 ) -> ExecutionVariant:
     platform_block = metadata.get("platform")
     recorded = platform_block if isinstance(platform_block, Mapping) else {}
     table_mode, _ = read_table_mode({"config": recorded.get("raw_config")})
     raw_info = metadata.get("platform_info")
     info = raw_info if isinstance(raw_info, Mapping) else {}
-    bundle = platform_info_bundle(platform, info or None, deployment=recorded.get("deployment"))
+    bundle = platform_info_bundle(row["platform"], info or None, deployment=recorded.get("deployment"))
     bundle["benchmark"] = {"id": benchmark}
-    bundle["run"] = {"timestamp": timestamp}
+    bundle["run"] = {"timestamp": row["timestamp"]}
     bundle["config"] = {
         "table_mode": table_mode,
         "mode": "dataframe" if info.get("family") else info.get("execution_mode"),
@@ -838,9 +838,7 @@ class ResultDatabase:
                 if not admitted_for_ranking(outcome, include_unofficial, config.metric):
                     continue
                 metadata = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-                variant = _stored_variant(
-                    row["platform"], metadata, _stored_benchmark(benchmark, facts), row["timestamp"]
-                )
+                variant = _stored_variant(row, metadata, _stored_benchmark(benchmark, facts))
                 variant_id = json.dumps([row["platform"], *variant.comparison_key()])
                 version = metadata.get("comparison_version", row["platform_version"])
                 workload_tag = stored_query_workload_tag(benchmark, metadata)
@@ -1032,7 +1030,7 @@ class ResultDatabase:
         newest: dict[str | None, tuple[Any, ...]] = {}
         rows = []
         for timestamp, value, metadata, name in parsed:
-            variant = _stored_variant(platform, metadata, name, timestamp)
+            variant = _stored_variant({"platform": platform, "timestamp": timestamp}, metadata, name)
             measured = _measurement_key(benchmark, metadata)
             table_tag = table_mode_tag(variant.table_mode, variant.external_format)
             if newest.setdefault(table_tag, measured) == measured and _has_known_measurement(measured):
