@@ -133,12 +133,12 @@ translation doesn't yet support a particular SQL construct.
 
 Indicators:
 - The test fails with an exception, not a comparator assertion.
-- `longrepr` contains `polars-df runner raised on Q<n>:` or similar.
+- The traceback identifies the missing expression or unsupported operation.
 - The query is newly added or the expression runner was modified.
 
-**Resolution**: mark the query as `xfail` or `pytest.skip` in the test
-class until the expression translation is implemented. Do not register
-a tolerance override for a structural gap.
+**Resolution**: fix the expression translation. Each selected engine must
+pass Q1 through Q22. Skips and expected failures do not count as comparisons.
+Do not register a tolerance override for a structural gap.
 
 ## 4. Registering a tolerance override (Category A)
 
