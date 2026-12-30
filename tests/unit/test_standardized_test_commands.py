@@ -450,8 +450,8 @@ class TestMakefileCommands:
 
         assert "test-medium:" in makefile_content
         assert (
-            '-m "medium and not (slow or stress or resource_heavy or live_integration)" --tb=short --timeout=60 -n 5'
-            in makefile_content
+            '-m "medium and not (slow or stress or resource_heavy or live_integration)" '
+            "--tb=short --timeout=60 -n 5 --dist loadscope" in makefile_content
         )
 
     def test_every_speed_marker_tier_has_a_ci_consumer(self):
