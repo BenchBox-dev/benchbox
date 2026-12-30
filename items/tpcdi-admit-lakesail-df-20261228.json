@@ -7,6 +7,7 @@
     "Hosted SF5 run passes the same checks, or the README names the largest scale that passed and why SF5 failed.",
     "Record the merged revision, tested base, actual Sail server version and source identities. Check the image and version guard agree, the reader is independent where required and the audit hash/sequence pair survives catalog generation. No digest acceptance from an intermediate tree."
   ],
+  "closing_note": "Merged #5411 as 2434a84642 from 83115d2e90, reviewed SHIP; CI 52640527710 core passed. Tested merge 39898bcee1 (develop ea2339b76f). Engine job 162912722253: pysail 0.8.0 installed from the profile, 3 reader tests and the DataFrame family with every SQL entry point refused passed, SF0.01 has 0 unaccepted differences. SF3 job 162902117148, artifact 18196785174: 258/258 audited by DuckDB over the exported Delta tables, 20 tables, 0 unaccepted, server version 0.8.0, datagen 0.5.0, 2.3 min. SF5 run 51998635421 passed 258/258 with 0 differences on earlier code (314a7c045a); it is repeated with the digest acceptance. The version guard refuses an older or unreadable server before staging, on a first run too. No digest accepted here; publication stays with tpcdi-dataframe-lakesail-20261220.",
   "context": "Local fix/tpcdi-sail-version-gate 1322b8bce5 atop 5fb261c915: guard previously ran before the profile existed. Now first-run checks reject old, missing or invalid versions before staging. 67 focused tests, Ruff, typecheck and comment policy passed. Integrate into #5411 after the tag and #5506. Historical evidence 51999504812 job 160776647988 artifact 17931639579 on 5b224ade0373: platform.version 0.8.0, datagen 0.4.10, 258/258, comparison step success (exit 0). This predates the guard and is not shipping-tree evidence. Still need actual server, SQL-disabled ETL, reader, SF0.01, SF3 and SF5 checks on the combined tree.",
   "description": "Use #5411, not the blocked LakeSail SQL path. The unpublished admission must suffice for Group C to start without waiting for Group D publication. Preserve all test and scale requirements from the engine item. A setting specific to TPC-DI requires owner approval. On a documented block, follow the engine item’s stop and dependency rules; never count a failed admission as passed.\n\nAdmission only, per tpcdi-review-c-simplify-20261226 decision 1. Reuse matching retained artifacts; do not launch extra benchmarks for this split. Preserve the release pause, original engine decision gates and attempt counts. If proof is missing, record the precise gap rather than closing. No publication, scoring or release authorization. Recheck changed execution paths on the final tree before publishing once after D; the StarRocks hold remains. Full support and publication remain on tpcdi-dataframe-lakesail-20261220.",
   "links": [
@@ -54,6 +55,15 @@
       "generation": "8f496a56cee34f2a8b1c4bf05627e14a",
       "op": "take",
       "op_id": "268be07a38334ee79d3a72c238b22070",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-30T00:49:46Z",
+      "client": "omp-coding-agent",
+      "generation": "8f496a56cee34f2a8b1c4bf05627e14a",
+      "op": "finish",
+      "op_id": "4f1940ae141d4f2b9c3b0e3954b9e195",
       "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
