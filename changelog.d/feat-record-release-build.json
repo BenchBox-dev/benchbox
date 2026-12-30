@@ -4,7 +4,7 @@
     {
       "category": "changed",
       "breaking": false,
-      "text": "Results now record how BenchBox was installed: as a released package or as a development build. New BigQuery, Snowflake and Databricks submissions must come from a released version installed from the package index, so that others can repeat the test. Results for these three platforms made with 0.6.0 or earlier do not record this: submit them with `--released-build` to declare that you used a released version. Results already published, and results for other platforms, are not affected."
+      "text": "Results now record how BenchBox was installed: as a released package or as a development build. New BigQuery, Snowflake and Databricks submissions must come from a released version installed from the package index, so that others can repeat the test. Results for these three platforms made with an earlier version do not record this: submit them with `--released-build` to declare that you used a released version. Results already published, and results for other platforms, are not affected."
     }
   ]
 }

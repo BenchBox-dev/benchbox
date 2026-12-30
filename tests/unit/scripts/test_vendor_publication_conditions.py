@@ -223,11 +223,12 @@ class TestMandatoryFieldsAfterCutoff:
         ("bundle", "accepted"),
         [
             ({"result_schema_version": "2.14"}, True),
+            ({"result_schema_version": "2.16"}, True),
             ({"result_schema_version": "2.17"}, False),
             ({"result_schema_version": "2.17", "execution": {"benchbox_build": "development"}}, False),
             ({"result_schema_version": "2.17", "execution": {"benchbox_build": "release"}}, True),
         ],
-        ids=["predates-recording", "field-removed", "development", "release"],
+        ids=["predates-recording", "last-version-without-field", "field-removed", "development", "release"],
     )
     def test_released_build_declaration_counts_only_for_results_that_could_not_record_it(self, bundle, accepted):
         manifest = complete("bigquery", submitted_at=POST_CUTOFF, released_build=True)
