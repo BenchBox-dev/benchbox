@@ -7,6 +7,7 @@
     "Verify producer upload, resolution and the next healthy consumer check with a fresh map. Diagnose any mismatch or misfire and preserve the original alarm.",
     "Link the verified recovery and confirm producer closure; otherwise keep the incident open and assigned."
   ],
+  "closing_note": "The scheduled monitor in Trunk coverage run 52558181946 (2026-12-29 15:58 UTC) reported: healthy, newest coverage map is current and recent map-producing runs pass. It closed issue 5531. Run 52707282104 on 2026-12-30 failed because medium shard 3 reached the 35-minute job limit; it still uploaded a map. That separate fault is fixed by #5609, which runs three workers per shard.",
   "context": "Natural producer run 52374959708 at 6fa514556cce44d0e0ea49e60b0cf69bf6e3c764, job 162021218068: all four medium shards passed, build/upload/published resolution passed for artifact 18085607745, one commit behind develop at 20:55 UTC. The monitor was not selected on this run; await actual staleness verdict.\n\nA second scheduled producer succeeded: run 52443127597 at 262e1fd4547e uploaded map artifact 18114177934, 4 commits behind develop when checked on 29 December. Both producer runs skip the staleness job by design; it runs only on the 07:47 UTC schedule. Its 29 December run had not appeared by 13:26 UTC. Recovery still needs that verdict.",
   "description": "Owner: joeharris76. Check whether a new coverage map was actually produced and resolvable after the stale alarm at 23 commits. Do not change the 20-commit limit or accept a status-only recovery.",
   "links": [
@@ -52,6 +53,15 @@
       "generation": "7b081ed1df754baea34e7c3b5d99a4e3",
       "op": "take",
       "op_id": "502e711fcd92429e824888c0cc9b46df",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T13:43:05Z",
+      "client": "omp-coding-agent",
+      "generation": "7b081ed1df754baea34e7c3b5d99a4e3",
+      "op": "finish",
+      "op_id": "9849bdd8b0c847e2ba3c974553c04b53",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
