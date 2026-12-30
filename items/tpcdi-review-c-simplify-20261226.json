@@ -21,6 +21,15 @@
       "session": "9573e02880b24f07888072e8d0e2c17a",
       "source": "Owner choice dialog in TPC-DI session 01a2346d-393e-700b-99a2-9dcd31974fd7 on 2026-12-28 EST, selected split.",
       "text": "Separate admission from publication. Group C waits for merged and qualified LakeSail DF; Velox waits for verified PySpark SQL admission. D depends on B and C. Keep the original engine items open until publication, require fresh evidence on the final implementation and preserve the StarRocks hold. Add two small admission milestones, not extra benchmark runs."
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:40:15Z",
+      "session": "774d5b8ac38f4bc8897ed395c2d3c8a6",
+      "source": "Owner, form answered in the 0.6.1 release session, 2026-12-30, relayed by that session",
+      "text": "The TPC-DI company-number check (TRY_CAST on the FINWIRE CoNameOrCIK field) ships in 0.6.1 as it is. After 0.6.1, make it a digits-only test on every engine, with new evidence."
     }
   ],
   "description": "Fix group C of the outside review at e7ca1d287d, landed close together so the DataFrame digests are accepted once.",
@@ -91,6 +100,14 @@
       "op": "update",
       "op_id": "c0fe38de833a4b4ea6a7ee3bba5976c7",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "tpcdi-lead-d42d323c-db0d-459b-99a7-6fe770b293c1",
+      "at": "2026-12-30T04:40:15Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "68c11ea0e28848b5a722966c6d3c1d99",
+      "session_id": "774d5b8ac38f4bc8897ed395c2d3c8a6"
     }
   ]
 }
