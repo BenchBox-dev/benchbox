@@ -752,8 +752,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     def _staging_table_has_rows(self, connection: DatabaseConnection, table_name: str) -> bool:
         quoted = self._quote_identifier(table_name)
         probe = connection.execute(self._staging_nonempty_probe_sql(quoted))
-        if failed_platform_error(probe) is not None:
-            return False
+        if (error := failed_platform_error(probe)) is not None:
+            raise RuntimeError(f"Failed to read {table_name}: {error}")
         row = probe.fetchone()
         return row is not None and (self._setup_dialect.lower() not in _COUNT_PROBE_DIALECTS or bool(row[0]))
 
