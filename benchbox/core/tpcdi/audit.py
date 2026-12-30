@@ -279,12 +279,17 @@ def run_audit(
         corrections, not_stored = load_audit_table(connection, staging_dir, runtime)
     appendix = load_appendix_sql("audit", profile=runtime.profile)
     executed = audit_statements(runtime.profile, appendix)
+    session = runtime.hooks.audit_session(connection)
     fetched = []
-    for index, statement in enumerate(executed):
-        with step_timings.step(f"audit statement {index}"), step_timings.timed("audit") as entry:
-            fetched.append(runtime.hooks.execute(connection, statement).fetchall())
-        if runtime.profile.split_audit and fetched[-1]:
-            entry["step"] = f"audit statement {index}: {fetched[-1][0][0]}"
+    try:
+        for index, statement in enumerate(executed):
+            with step_timings.step(f"audit statement {index}"), step_timings.timed("audit") as entry:
+                fetched.append(runtime.hooks.execute(session, statement).fetchall())
+            if runtime.profile.split_audit and fetched[-1]:
+                entry["step"] = f"audit statement {index}: {fetched[-1][0][0]}"
+    finally:
+        if session is not connection:
+            session.close()
     if runtime.profile.split_audit:
         rows = list(dict.fromkeys(tuple(row) for part in fetched for row in part))
     else:

@@ -46,10 +46,11 @@ from benchbox.core.spark_local import failed_task_attempts, failed_task_total, l
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import resolve_empty_string_restore_columns
+from benchbox.platforms.dataframe.shared_loading import decimal_text_pattern, resolve_empty_string_restore_columns
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
+    import pyarrow as pa
     from pyspark.sql.window import WindowSpec
 
 logger = logging.getLogger(__name__)
@@ -281,6 +282,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> PySparkLazyDF:
         path_str = _spark_path(path)
 
@@ -301,7 +303,15 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         if present:
             df = df.fillna("", subset=present)
 
-        return df
+        amounts = {}
+        for name, kind in (decimal_columns or {}).items():
+            declared = f"decimal({kind.precision},{kind.scale})"
+            text = F.when(F.col(name) != (null_marker or ""), F.col(name))
+            amount = text.cast(declared)
+            refused = text.isNotNull() & (~text.rlike(decimal_text_pattern(kind.scale)) | amount.isNull())
+            problem = F.raise_error(F.concat(F.lit(f"column {name} is not a {declared}: "), text))
+            amounts[name] = F.when(refused, problem).otherwise(amount)
+        return df.withColumns(amounts) if amounts else df
 
     def _build_schema(self, column_names: list[str]) -> StructType:
         return StructType([StructField(name, StringType(), nullable=True) for name in column_names])
@@ -315,6 +325,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
 
     def get_row_count(self, df: PySparkLazyDF | PySparkDF) -> int:
         return df.count()
+
+    def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
+        counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
+        return counts.collect()[0][0]
 
     def scalar(self, df: PySparkDF, column: str | None = None) -> Any:
         rows = df.limit(2).collect()
@@ -638,17 +652,6 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         partition_by: list[str] | None = None,
     ) -> PySparkExpr:
         return self._over_ordered_window(F.cume_dist, order_by, partition_by)
-
-    def union_all(self, *dataframes: PySparkLazyDF) -> PySparkLazyDF:
-        if len(dataframes) == 0:
-            raise ValueError("At least one DataFrame required for union")
-        if len(dataframes) == 1:
-            return dataframes[0]
-
-        result = dataframes[0]
-        for df in dataframes[1:]:
-            result = result.union(df)
-        return result
 
     def rename_columns(self, df: PySparkLazyDF, mapping: dict[str, str]) -> PySparkLazyDF:
         result = df

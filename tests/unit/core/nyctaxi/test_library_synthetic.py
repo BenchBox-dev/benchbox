@@ -69,16 +69,16 @@ def test_grouped_tips_match_sql_with_decimal_parquet_and_invalid_fares(tmp_path)
     for row, expected in zip(revenue.itertuples(index=False), payments, strict=True):
         assert row[:4] == expected[:4]
         assert isinstance(row.total_revenue, Decimal) and isinstance(row.total_tips, Decimal)
-        percentage = Decimal("15.05") if row.payment_type == 1 else Decimal("100")
-        assert row.avg_tip_percentage == percentage
-        assert expected[4] == pytest.approx(float(percentage), abs=1e-13)
+        percentage = 15.05 if row.payment_type == 1 else 100.0
+        assert row.avg_tip_percentage == pytest.approx(percentage, abs=1e-9)
+        assert expected[4] == pytest.approx(percentage, abs=1e-13)
     for row, expected in zip(tips.itertuples(index=False), hours, strict=True):
         assert row[:2] == expected[:2]
-        assert row.avg_tip == Decimal(str(expected[2]))
+        assert row.avg_tip == expected[2]
         if expected[3] is None:
             assert pd.isna(row.avg_tip_pct)
         else:
-            assert row.avg_tip_pct == Decimal("15.05")
+            assert row.avg_tip_pct == pytest.approx(15.05, abs=1e-9)
             assert expected[3] == pytest.approx(15.05, abs=1e-13)
 
 
@@ -109,9 +109,9 @@ def test_grouped_trip_summaries_retain_fractional_cents(tmp_path, query):
     row = get_nyctaxi_query(query).pandas_impl(ctx).iloc[0]
     assert row["pickup_count" if query == "Q24" else "trip_count"] == 3
     if query != "Q8":
-        assert row.avg_fare == Decimal("10.005")
+        assert row.avg_fare == 10.005
     if query in {"Q8", "Q17", "Q18"}:
-        assert row.avg_tip == Decimal("0.015")
+        assert row.avg_tip == 0.015
     if query in {"Q8", "Q16", "Q18", "Q24"}:
         assert row.total_revenue == Decimal("20.01")
 
@@ -145,8 +145,8 @@ def test_taxi_daily_summary_keeps_fractional_cents_from_parquet(tmp_path, in_win
     assert actual.trip_count == expected[0]
     if in_window:
         assert actual.total_revenue == expected[1] == Decimal("20.01")
-        assert actual.avg_fare == Decimal(str(expected[3])) == Decimal("10.005")
-        assert actual.avg_tip == Decimal(str(expected[4])) == Decimal("0.015")
+        assert actual.avg_fare == expected[3] == 10.005
+        assert actual.avg_tip == expected[4] == 0.015
     else:
         assert expected[1] is expected[3] is expected[4] is None
         assert pd.isna(actual.total_revenue) and pd.isna(actual.avg_fare) and pd.isna(actual.avg_tip)
@@ -393,7 +393,7 @@ def test_synthetic_cache_identity_includes_year_and_months(tmp_path, tlc_unreach
         assert not benchmark.manifest_matches_datagen_identity(manifest)
 
 
-def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_path, tlc_unreachable):
+def test_requested_parquet_keeps_exact_money_after_the_fallback(tmp_path, tlc_unreachable):
     config = BenchmarkConfig(
         name="nyctaxi",
         display_name="NYC Taxi",
@@ -405,7 +405,8 @@ def test_requested_parquet_survives_the_fallback_without_a_named_backend(tmp_pat
     paths = benchmark.generate_data()
 
     assert paths and {path.suffix for path in paths} == {".parquet"}
-    assert not list(tmp_path.glob("*.csv*"))
+    trips = next(path for path in paths if path.name.startswith("trips"))
+    assert pq.read_schema(trips).field("total_amount").type == pa.decimal128(10, 2)
 
 
 def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unreachable):
@@ -416,11 +417,12 @@ def test_the_fallback_keeps_a_file_the_download_never_reached(tmp_path, tlc_unre
         options={"table_format": "parquet", "benchmark_options": {"allow_synthetic_fallback": True}},
     )
     benchmark = get_benchmark_instance(config, benchmark_class=NYCTaxiBenchmark, output_dir=tmp_path)
-    (tmp_path / "taxi_zones.csv").write_bytes(b"mine")
+    (tmp_path / "taxi_zones.parquet").write_bytes(b"mine")
 
-    benchmark.generate_data()
+    with pytest.raises(DatagenBackendError, match="taxi_zones.parquet"):
+        benchmark.generate_data()
 
-    assert (tmp_path / "taxi_zones.csv").read_bytes() == b"mine"
+    assert (tmp_path / "taxi_zones.parquet").read_bytes() == b"mine"
 
 
 def test_a_failed_fallback_leaves_the_binding_unchanged(tmp_path, tlc_unreachable):

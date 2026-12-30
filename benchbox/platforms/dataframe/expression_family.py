@@ -33,6 +33,7 @@ from benchbox.platforms.dataframe._result_helpers import (
 from benchbox.platforms.dataframe.benchmark_mixin import BenchmarkExecutionMixin
 from benchbox.platforms.dataframe.datafusion_identifiers import datafusion_column as df_col
 from benchbox.platforms.dataframe.shared_loading import (
+    declared_decimal_columns,
     declared_string_columns,
     declared_table_types,
     declared_temporal_columns,
@@ -43,14 +44,14 @@ from benchbox.platforms.dataframe.unified_frame import (
     UnifiedExpr,
     UnifiedLazyFrame,
     UnifiedWhen,
-    _defer_datafusion_operation,
-    datafusion_average,
+    _defer_operation,
+    exact_average,
 )
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.hive_paths import hive_partition_keys, require_hive_parquet_support
 
 if TYPE_CHECKING:
-    pass
+    import pyarrow as pa
 
 logger = logging.getLogger(__name__)
 
@@ -83,7 +84,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def greatest(self, *exprs: Any) -> UnifiedExpr:
         return self._horizontal_extreme("greatest", *exprs)
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def _horizontal_extreme(self, operation: str, *exprs: Any) -> UnifiedExpr:
         columns = [self.lit(expr).native for expr in exprs]
         if len(columns) == 1:
@@ -155,7 +156,12 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         partition_by: list[str] | None = None,
         order_by: list[tuple[str, bool]] | None = None,
     ) -> Expr:
-        return self._adapter.window_avg(column, partition_by, order_by)
+        return exact_average(
+            self._adapter.col(column),
+            UnifiedExpr(self._adapter.window_avg(column, partition_by, order_by)),
+            UnifiedExpr(self._adapter.window_sum(column, partition_by, order_by)),
+            UnifiedExpr(self._adapter.window_count(column, partition_by, order_by)),
+        )
 
     def window_count(
         self,
@@ -243,7 +249,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
     def rename_columns(self, df: LazyDF, mapping: dict[str, str]) -> LazyDF:
         return cast(LazyDF, self._adapter.rename_columns(df, mapping))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def when(self, condition: Any) -> UnifiedWhen:
         cond = condition._expr if isinstance(condition, UnifiedExpr) else condition
 
@@ -265,7 +271,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         result = self._adapter.concat_dataframes(native_dfs)
         return UnifiedLazyFrame(result, self._adapter)
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def struct(self, *columns: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
@@ -300,7 +306,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         return UnifiedExpr(pl.struct(*native_cols))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def map_from_arrays(self, keys: Any, values: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
@@ -389,19 +395,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
         return UnifiedExpr(pl.sum(column))
 
     def mean(self, column: str) -> UnifiedExpr:
-        platform = self._adapter.platform_name
-
-        if platform in SPARK_ENGINES:
-            from pyspark.sql import functions as F
-
-            return UnifiedExpr(F.avg(column))
-
-        if platform == "DataFusion":
-            return UnifiedExpr(datafusion_average(df_col(column)))
-
-        import polars as pl
-
-        return UnifiedExpr(pl.mean(column))
+        return UnifiedExpr(self._adapter.col(column)).mean()
 
     def std(self, column: str) -> UnifiedExpr:
         platform = self._adapter.platform_name
@@ -437,7 +431,7 @@ class ExpressionFamilyContext(DataFrameContextImpl[DF], Generic[DF, Expr]):
 
         return UnifiedExpr(pl.max(column))
 
-    @_defer_datafusion_operation
+    @_defer_operation
     def coalesce(self, *exprs: Any) -> UnifiedExpr:
         platform = self._adapter.platform_name
 
@@ -576,6 +570,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> LazyDF:
         pass
 
@@ -740,9 +735,13 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
     def native_to_arrow(self, df: LazyDF) -> Any:
         raise NotImplementedError(f"{type(self).__name__} does not implement native_to_arrow")
 
-    @abstractmethod
     def union_all(self, *dataframes: LazyDF) -> LazyDF:
-        pass
+        if not dataframes:
+            raise ValueError("At least one DataFrame required for union")
+        result: Any = dataframes[0]
+        for df in dataframes[1:]:
+            result = result.union(df)
+        return result
 
     @abstractmethod
     def rename_columns(self, df: LazyDF, mapping: dict[str, str]) -> LazyDF:
@@ -771,6 +770,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
     ) -> int:
         format_type = self._resolve_load_format(table_name, file_paths, format_hint)
         first_file = file_paths[0]
+        row_count = None
 
         if format_type == "parquet":
             if hive_partition_keys(first_file):
@@ -791,6 +791,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             )
             string_columns = declared_string_columns(benchmark, table_name, column_names)
             temporal_columns = declared_temporal_columns(benchmark, table_name, column_names)
+            decimal_columns = declared_decimal_columns(benchmark, table_name, column_names)
 
             df = self._load_csv_files(
                 file_paths,
@@ -800,12 +801,15 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
                 null_marker=null_marker,
                 string_columns=string_columns,
                 temporal_columns=temporal_columns,
+                decimal_columns=decimal_columns,
                 file_headers=table_file_headers(data_source, table_name),
             )
+            if decimal_columns:
+                row_count = self._count_loaded_text_rows(df, tuple(decimal_columns))
 
         ctx.register_table(table_name, df)
-
-        row_count = self.get_row_count(df)
+        if row_count is None:
+            row_count = self.get_row_count(df)
         self._log_verbose(f"Loaded table {table_name}: {row_count:,} rows")
 
         return row_count
@@ -986,6 +990,7 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
         file_headers: Mapping[str, bool] | None = None,
     ) -> LazyDF:
         read_kwargs: dict[str, Any] = {
@@ -997,10 +1002,15 @@ class ExpressionFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, 
             read_kwargs["string_columns"] = string_columns
         if temporal_columns:
             read_kwargs["temporal_columns"] = temporal_columns
+        if decimal_columns:
+            read_kwargs["decimal_columns"] = decimal_columns
 
         file_headers = file_headers or {}
         dfs = [self.read_csv(f, has_header=file_headers.get(f.name, has_header), **read_kwargs) for f in file_paths]
         return dfs[0] if len(dfs) == 1 else self._concat_dataframes(dfs)
+
+    def _count_loaded_text_rows(self, df: LazyDF, decimal_columns: tuple[str, ...]) -> int | None:
+        return None
 
     def concat_dataframes(self, dfs: list[LazyDF]) -> LazyDF:
         return self._concat_dataframes(dfs)

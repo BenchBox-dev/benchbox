@@ -4,6 +4,7 @@
 
 import argparse
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pyarrow as pa
@@ -11,10 +12,13 @@ import pyarrow.parquet as pq
 import pytest
 
 import benchbox.platforms.postgresql as postgresql_module
+from benchbox import ReadPrimitives
+from benchbox.core.query_catalog_base import QuerySkippedError
 from benchbox.platforms.base.data_loading import DataSource
 from benchbox.platforms.cedardb import CedarDBAdapter
 from benchbox.platforms.citus import CitusAdapter
 from benchbox.platforms.paradedb import ParadeDBAdapter
+from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
 from benchbox.platforms.pg_mooncake import PgMooncakeAdapter
 from benchbox.platforms.postgresql import POSTGRES_DIALECT, PostgreSQLAdapter
 
@@ -32,6 +36,15 @@ def postgres_stubs(monkeypatch):
     monkeypatch.setattr(postgresql_module, "psycopg", mock_psycopg)
 
     return mock_psycopg
+
+
+def test_read_primitives_refuses_unidentified_postgresql_protocol_connection(tmp_path):
+    connection = type("Connection", (SimpleNamespace,), {"__module__": "psycopg"})(dialect="postgres", execute=Mock())
+    benchmark = ReadPrimitives(output_dir=tmp_path)
+
+    with pytest.raises(QuerySkippedError, match="requires a BenchBox adapter connection"):
+        benchmark.execute_query("decimal_arithmetic", connection)
+    connection.execute.assert_not_called()
 
 
 class TestPostgreSQLAdapter:

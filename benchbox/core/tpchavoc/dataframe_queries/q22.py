@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import mean, ratio
 from benchbox.core.tpch.dataframe_queries import (
     get_query as get_tpch_query,
     get_tpch_parameters,
@@ -173,7 +174,7 @@ def _q22_pandas_coded(customer: Any) -> Any:
 
 def _q22_pandas_avg(coded: Any, country_codes: list[str]) -> Any:
     positive = coded[(coded["c_acctbal"] > 0) & (coded["cntrycode"].isin(country_codes))]
-    avg_balance = positive["c_acctbal"].mean()
+    avg_balance = mean(positive["c_acctbal"])
     return avg_balance.compute() if hasattr(avg_balance, "compute") else avg_balance
 
 
@@ -226,7 +227,7 @@ def _make_q22_pandas_impl(variant: int) -> VariantImpl:
             count = eligible["c_acctbal"].count()
             total = total.compute() if hasattr(total, "compute") else total
             count = count.compute() if hasattr(count, "compute") else count
-            avg_balance = total / count if count else float("nan")
+            avg_balance = ratio(total, count) if count else float("nan")
             return _q22_pandas_main(coded, orders, avg_balance, country_codes)
 
         if variant == 3:

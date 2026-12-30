@@ -51,30 +51,6 @@ _NON_MONETARY = {
         "used_percent",
     },
 }
-_OPEN_SCHEMA_WORK = {
-    "exact-money-nyctaxi-20261227": {
-        ("nyctaxi", name)
-        for name in [
-            "fare_amount",
-            "extra",
-            "mta_tax",
-            "tip_amount",
-            "tolls_amount",
-            "improvement_surcharge",
-            "congestion_surcharge",
-            "airport_fee",
-            "total_amount",
-        ]
-    },
-}
-_OPEN_MAPPING_WORK = {
-    "dataframe-loads-native-parquet-decimal-20261212": {
-        ("POLARS_TYPE_MAP", "DECIMAL(15,2)"),
-        ("PYARROW_TYPE_MAP", "DECIMAL(15,2)"),
-        *(("_ARROW_TYPE_FAMILIES", name) for name in ("DECIMAL", "NUMERIC", "NUMBER", "MONEY")),
-    },
-    "exact-money-pandas-dask-modin-20261227": {("PANDAS_TYPE_MAP", "DECIMAL(15,2)")},
-}
 
 
 def test_registered_schemas_and_run_admission_agree(tmp_path):
@@ -103,7 +79,7 @@ def test_registered_schemas_and_run_admission_agree(tmp_path):
             if decimal:
                 with pytest.raises(RunRefusedError, match="DECIMAL.*DuckDB"):
                     refuse_unsupported_run(key, platform=platform)
-    assert floating == set().union(*_OPEN_SCHEMA_WORK.values())
+    assert not floating
 
 
 def test_decimal_platform_mappings_never_use_floating_point():
@@ -127,4 +103,4 @@ def test_decimal_platform_mappings_never_use_floating_point():
                     target = value.value if isinstance(value, ast.Constant) else ast.unparse(value)
                     if _FLOAT.match(str(target)):
                         floating.add((str(path.relative_to(root)), str(key.value)))
-    assert floating == set().union(*_OPEN_MAPPING_WORK.values())
+    assert not floating
