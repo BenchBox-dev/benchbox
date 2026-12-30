@@ -76035,9 +76035,9 @@
     },
     "vendor-publication-replication-20261227": {
       "claim": {
-        "expires_at": "2026-12-31T02:02:54Z",
-        "generation": "2e6870a7e4744359b6d9e1e034ab3fa0",
-        "renewals": 0,
+        "expires_at": "2026-12-31T04:59:47Z",
+        "generation": "0196ce6bee8f46c6b8916553136a1159",
+        "renewals": 1,
         "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4"
       },
       "needs": [
