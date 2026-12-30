@@ -8,6 +8,17 @@
     "The owner has approved, changed or rejected the proposal, and approved fixes exist as linked items"
   ],
   "context": "State on 2026-12-30: audit finished; this review not started; no fix made except the README check, removed by #5589.\n\nAudit evidence is on the owner's Mac in ~/.tractable/finding-drafts/BenchBox/2026-12-29-test-audit/: report.md, candidates.csv (4,769 nominated rows, 349 confirmed) and the scanner and mutation scripts. The scripts expect /tmp/limit-test-audit with src/ as a checkout of 8f2fe0ffed; rebuild it if missing.\n\nReproduced independently: four mutations only (report ranks 1, 3, 5 and 6). All other findings rest on one reviewer. At develop 2c1466e55a, 3 of the 349 were gone and 15 were in files changed since the audit.\n\nSetup time, not covered by the audit. One fast-tier CI run (PR #5609, run 52756050057, artifact fast-junit-*, files phases.jsonl and collection.jsonl), in worker-seconds: collection 464 (about 116 in each of 4 workers), setup 425, teardown 110, test bodies 1,285. Two other runs had similar shares. Median setup plus teardown was 6.5 ms per test; the slowest 1% of tests held 32% of it. The confirmed vacuous tests used 6 of 1,820 seconds, so deleting them will not speed up the suite. The medium tier records no phase split; its CI log lists only the 25 slowest phases per shard.\n\nRelated open work: #5609 (coverage shard workers), #5591 (local test commands). The 0.6.1 release session put test clean-up PRs on hold until its last required PR merges; confirm with that session before merging any fix.",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T16:29:21Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner answer to the approval form in the agent session, 2026-12-30",
+      "text": "Approved all proposed fixes (approve=\"all\"). Document wording checks: \"remove\". Repository-rule guards: \"keep\". New usefulness rule: \"block\". 70% coverage requirement: \"leave\"."
+    }
+  ],
   "description": "An audit on 2026-12-29 reported 349 vacuous or mostly weak tests and estimated about 2,200. It came from one reviewer and did not examine test speed. Challenge its findings, then answer two questions with evidence: how to ensure all tests are efficient and meaningful, and how to minimise duplicated test setup time. Deliver a proposed series of fixes that covers every finding. This item is review and proposal only: no test, tool or workflow changes. The owner approves the proposal before any fix starts.",
   "sessions": [
     {
@@ -16,6 +27,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "dae66599f36e44ee94f98671e1113a78",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T16:29:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "a87c0fddcf804ec09fe8f0b65a2f0ea1",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
