@@ -7,6 +7,16 @@
     "The changelog names the engines whose fingerprints change."
   ],
   "context": "Source: comparison with the Delphi project, 2026-12-29, defect 6. #5571 fixed only its sample-rate part. Settle this before publishing new DuckDB plans (publish-duckdb-plans-in-current-format-20261226), or those plans may need publishing again.",
+  "decisions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-30T01:06:00Z",
+      "session": "b07be01c6ff845668ffcabe7bd1a5173",
+      "text": "Should this fix also go into v0.6.1, before the tag and before new DuckDB plans are published? After the tag it needs a new fingerprint version."
+    }
+  ],
   "description": "## Problem\nA step the parser does not recognise is stored as Other and its name is not compared. Two plans with different steps can then be reported as identical and comparable.\n\n## Evidence (develop e54227e2d4)\n- Spark: replacing Exchange hashpartitioning with BroadcastExchange compares as identical (sample text).\n- DataFusion, DuckDB, PostgreSQL and Redshift: two different unknown step names compare as identical (sample text).\n- Recorded plans from Trino, Doris, SingleStore, Spark, CedarDB, QuestDB and Synapse contain steps stored as Other, including exchange types. A live DataFusion 55.0.0 UNNEST plan does too.\n\n## Limits\n- Fixing this changes plan fingerprints. If v0.6.1 is already tagged, raise FINGERPRINT_VERSION so saved plans are reported as not comparable instead of changed.\n- Decide per step whether a name is a real plan difference or noise that varies between runs, such as a partition-count exchange. Record the choice.\n- DuckDB sample rates were fixed in #5571; keep that behaviour.",
   "links": [
     "benchbox/core/query_plans/parsers/base.py",
@@ -19,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "bf6ba87aefe2494387aed91946f0c240",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:06:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "1d7bbc5062704313a05989a20dedf1e2",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
