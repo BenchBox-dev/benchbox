@@ -3,6 +3,10 @@
     "All native TPC-H Skew presets use the ordinary distribution and identity; custom vector dimensions propagate per-file wide-row caps and correct row-group metadata; TSBS native settings and seed agree with ordinary output. Use focused parameterized examples at small scale, not a format cross product.",
     "An unknown option or a changed option between workers is refused before writes. Reuse cannot cross a distribution, width or TSBS configuration. Defaults and existing seeded outputs remain intact."
   ],
+  "acceptance_met": [
+    "All native TPC-H Skew presets use the ordinary distribution and identity; custom vector dimensions propagate per-file wide-row caps and correct row-group metadata; TSBS native settings and seed agree with ordinary output. Use focused parameterized examples at small scale, not a format cross product.",
+    "An unknown option or a changed option between workers is refused before writes. Reuse cannot cross a distribution, width or TSBS configuration. Defaults and existing seeded outputs remain intact."
+  ],
   "decisions": [
     {
       "actor": "parq-five-part-delivery",
@@ -69,6 +73,14 @@
       "generation": "e24d85b488494a2ca72658fdbd3d1b0c",
       "op": "take",
       "op_id": "27a6e6624a0f46698d543d5f43e69491",
+      "session_id": "e7bd90d779f648c7b982385b53d2c84a"
+    },
+    {
+      "actor": "native-part-choices-20261229",
+      "at": "2026-12-30T00:21:44Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ea5df9c2913c40ff9208d523ad42627d",
       "session_id": "e7bd90d779f648c7b982385b53d2c84a"
     }
   ]
