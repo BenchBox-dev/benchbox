@@ -8,6 +8,16 @@
     "If v0.6.1 is already tagged, FINGERPRINT_VERSION is raised so plans saved by v0.6.1 are reported as not comparable."
   ],
   "context": "Local engine sweep finished 2026-12-29 (changed column, named and unnamed calculation, filter, repeat). Same defect on two more engines. LakeSail on Parquet: a changed column or calculation is missed; the physical plan prints projection=[...] on DataSourceExec and ProjectionExec expr=[#3@0 as x], and spark.py resolves #N only for plain columns, not calculations. Databend 1.2.925: a changed column or calculation is missed; TableScan prints \"output columns\" and EvalScalar prints \"expressions\", and databend.py reads output columns only for window steps. Acceptance should also cover these two engines. DataFusion cause confirmed: the DataSourceExec projection is kept only as unread metadata. Databricks shares spark.py, so its fingerprints may change; not checked live. QuestDB 10.4.0 prints no output columns, so that miss is an engine limit. Firebolt Core did not become ready locally; not checked. Awaiting the owner decision on 0.6.1.\n\nDo this together with datafusion-null-safe-joins-and-scan-filters-not-compared-20261230 if possible: same parser file, and fingerprints then change once.",
+  "decisions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-30T01:05:56Z",
+      "session": "b07be01c6ff845668ffcabe7bd1a5173",
+      "text": "Should the DataFusion, PySpark, LakeSail and Databend fix go into v0.6.1? After the tag, the same fix needs a new fingerprint version, so plans saved by v0.6.1 on any engine could not be compared with later ones."
+    }
+  ],
   "description": "Plans that differ only in the output of a file scan compare as identical, although the engine prints the difference.\n- DataFusion 55.0.0 on Parquet: columns and calculations are printed in the projection=[...] field of DataSourceExec. The parser reads projections only from projection operators, so a changed column or calculation is missed.\n- PySpark 4.2.0 on Parquet: FileScan prints the columns it reads. The parser does not store them, so a changed column is missed. Calculations are detected.\nBoth were seen on local engines with one-change query pairs; repeated queries matched. Fixing them changes fingerprints for those engines. Whether this goes into 0.6.1 is an owner decision.",
   "links": [
     "benchbox/core/query_plans/parsers/datafusion.py",
@@ -36,6 +46,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "35589e2cc74042d6b2d0d04bd71fb334",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:56Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "db5f53fd2c554c9eb0aa2607de2703f8",
       "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
