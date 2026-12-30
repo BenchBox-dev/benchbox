@@ -6,6 +6,7 @@ import pytest
 
 from benchbox.core.query_plans.comparison import QueryPlanComparator, compare_query_plans, format_similarity
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
+from benchbox.core.query_plans.parsers.text import scan_predicate
 from benchbox.core.results.query_plan_models import (
     LogicalOperator,
     LogicalOperatorType,
@@ -428,6 +429,18 @@ def test_new_expression_ids_leave_cached_spark_tables_identical():
     changed = parser.parse_explain_output("q1", SPARK_CAPTURED_CACHED_SCAN.replace("t [id#9955L]", "t [k#9956L]"))
     assert compare_query_plans(original, renumbered).plans_identical
     assert not compare_query_plans(original, changed).plans_identical
+
+
+def test_run_time_filters_are_removed_without_joining_their_neighbours():
+    runtime = "DynamicFilter [ id@0 >= 1 ]"
+    for conditions, expected in (
+        (["a > 1", runtime, "b > 2"], "a > 1 AND b > 2"),
+        (["a > 1", runtime, runtime], "a > 1"),
+        ([runtime, runtime, "b > 2"], "b > 2"),
+        ([runtime, runtime], None),
+    ):
+        details = f"predicate={' AND '.join(conditions)}, pruning_predicate=x"
+        assert scan_predicate(details) == expected, conditions
 
 
 def test_unrecognised_sqlite_steps_differ_by_text():

@@ -8,7 +8,7 @@ _OPENING = "([{"
 _CLOSING = ")]}"
 _SORT_DIRECTION_RE = re.compile(r"\s+(ASC|DESC)((?:\s+[\w'\"]+)*)$", re.IGNORECASE)
 _SCAN_PREDICATE_RE = re.compile(r"(?<!\w)predicate=(.*?)(?=, (?:\w+=|required_guarantees)|$)")
-_DYNAMIC_FILTER_RE = re.compile(r"(?: AND )?DynamicFilter \[[^\]]*\](?: AND )?")
+_DYNAMIC_FILTER_RE = re.compile(r" AND DynamicFilter \[[^\]]*\]|DynamicFilter \[[^\]]*\](?: AND )?")
 
 
 def split_top_level(text: str, separator: str = ",", quotes: str = "'\"`") -> list[str]:
