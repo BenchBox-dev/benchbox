@@ -15,6 +15,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, choice form in the Parquet input review session, 2026-12-30",
       "text": "Ranking of old and new layouts is already settled by ADR decision 4 and the #4802 decision; do not rank layouts separately and do not ask again. Owner: \"why are you asking again if we already have an ADR and an earlier decision?\""
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T17:57:42Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
     }
   ],
   "description": "Problem: 72 published DataFusion SQL results used text converted by the adapter, 5 used Snappy native Parquet, and up to 164 DataFrame results used the converted cache. New runs will use native Parquet with Zstandard. The ADR already schedules a new baseline for local engines that scan Parquet.\n\nOutcome: current native Parquet results exist for the affected local DataFusion SQL and DataFrame cells.\n\nConstraints: add results only. Do not delete, withdraw or rank old results separately: a native run is ranked exactly like a legacy run (ADR decision 4; owner decision on #4802, repeated 2026-12-30). As a result, medians at one engine version keep mixing old and new layouts. TPC-H SF 0.1 on DataFusion 55.0.0 already does. Coordinate with native-layout-publication-reconciliation so that no cell runs twice.",
@@ -45,6 +54,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "6f1fcd7026e24b07aee8cf35169520fc",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T17:57:42Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "22d5e8f6bb06425da1728de5ccd99442",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
