@@ -14,7 +14,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_PRODUCER_READ_MODEL_VERSION,
 )
 from _project.scripts.explorer_pipeline.medians import cohort_key_text
-from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline, _cohort_href
+from _project.scripts.explorer_pipeline.pipeline import ExplorerPipeline, _cohort_href, summary_key
 from tests.unit.scripts.explorer_pipeline.conftest import scored_minimal_bundle
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
@@ -174,6 +174,24 @@ def test_table_modes_stay_apart_within_each_money_type(tmp_path: Path) -> None:
     links = _rows(db, "SELECT DISTINCT cohort_label, cohort_href FROM cohort_metadata WHERE table_mode = 'external'")
     assert len(links) == 3
     assert all(label.endswith("(external tables)") and href.endswith("&tables=external") for label, href in links)
+
+
+@pytest.mark.parametrize(
+    ("default_version", "cohorts"), [(EXPLORER_MONEY_READ_MODEL_VERSION, 1), (TABLE_MODE_READ_MODEL, 2)]
+)
+def test_compliance_snapshot_ranks_as_the_default_read_model_publishes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, default_version: int, cohorts: int
+) -> None:
+    monkeypatch.setitem(summary_key.__kwdefaults__, "read_model_version", default_version)
+    runs = {"native": THREE_RUNS["native"], "parquet": THREE_RUNS["parquet"]}
+    db = _build(tmp_path, runs, default_version)
+
+    medians = snapshot_script.compute_identity_medians(tmp_path / "data" / "bundles")["today"]
+
+    fields = ("cohort_key", "variant_id", "run_count", "rank", "total_in_cohort")
+    published = _rows(db, f"SELECT {', '.join(fields)} FROM identity_medians")
+    assert sorted((tuple(row[field] for field in fields) for row in medians), key=repr) == sorted(published, key=repr)
+    assert len({row["cohort_key"] for row in medians}) == cohorts
 
 
 def test_cohort_keys_match_between_pipeline_and_compliance_snapshot() -> None:
