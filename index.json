@@ -77157,10 +77157,10 @@
     },
     "write-primitives-cleanup-leaves-changed-prices-20261228": {
       "claim": {
-        "expires_at": "2026-12-29T18:42:56Z",
-        "generation": "bd40d14f8f7149ec80f84684fbff1c3b",
-        "renewals": 1,
-        "worker": "native-datagen-write-cleanup"
+        "expires_at": "2026-12-31T12:43:03Z",
+        "generation": "874e737eb8fe456dbe721c1dde865a49",
+        "renewals": 0,
+        "worker": "split-prereqs-20261230"
       },
       "needs": [],
       "priority": "high",
