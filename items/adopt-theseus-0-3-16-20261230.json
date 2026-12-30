@@ -9,6 +9,7 @@
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
   "blocked_reason": "Waits for a published Theseus release that contains Theseus PR 216 (release-0-3-16-20261230 in the Theseus tracker). Unblock when it is published.",
+  "context": "30 December 2026: prepared on branch chore/theseus-lock-0.3.16 (78d290273b). The BenchBox 0.6.1 release session asked for this PR to stay unarmed until it announces the 0.6.1 release commit; agreed. CI and review go ahead now. The PR changes none of the files that hold a queued review. The cloud hand-off cannot open a lock PR (it cannot verify the Theseus source), so use make pr-preflight and pr-open on the Mac, which need 50 GB free.",
   "description": "Theseus PR 216 makes the omp candidate check require an answer from the backup model and raises the evidence line to contract=4. BenchBox holds the only omp pin, so it is the only repository that needs this now. Theseus, benchbox-datagen and benchbox-sqlglot can take it with their next ordinary lock update.",
   "links": [
     "https://github.com/joeharris76/theseus/pull/216",
@@ -29,6 +30,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "9b39a4a3dc2d4985930bca411f4feaaf",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T14:12:28Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "af5c3fc4dcca4271ac1ec56b4e3a3e27",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
