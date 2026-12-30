@@ -46000,10 +46000,15 @@
       "title": "Verify coverage map staleness recovery #5531"
     },
     "github-incident-5602": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T17:08:33Z",
+        "generation": "63df32b425aa4a1dad5a0fb5d735fc94",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Investigate automation incident #5602"
     },
     "github-org-transfer-00-decision-and-runbook": {
