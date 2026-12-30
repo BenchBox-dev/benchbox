@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "Decision gate: do this with the next change to this workflow, or if two proposals in a row are dropped.",
+    "Verify: a commit that does not touch the inputs PR 5466 treats as relevant no longer stops publication (test).",
+    "Verify: a change to the pin, the model overlay, the Theseus lock or the workflow still stops it (test).",
+    "Guardrail: reuse the rule from PR 5466, not a second list of files. The gate's own evidence rules do not change.",
+    "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
+  ],
+  "description": "omp-pin-bump.yml refuses to open its pull request if develop has any new commit since the candidate was tested. On 29 December 2026 omp 19.8.16 passed the tests and its proposal was then dropped for that reason (run 52533420069). Three runs reached that step from 28 to 30 December and one was dropped. The daily run tries again, so the cost is a red run and a day's delay. PR 5466 already ignores unrelated changes when it refreshes an open proposal.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52533420069"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:23:13Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "2c3a9f9edc4747bfb605e70e28221ffc",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    }
+  ]
+}
