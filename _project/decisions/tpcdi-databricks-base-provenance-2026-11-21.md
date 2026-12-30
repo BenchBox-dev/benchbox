@@ -124,6 +124,19 @@ Answer to a choice dialog. It corrects a change made while the reopening pull re
 
 > - Ranking at 10 and 100: "Restore your decision: rank 3, 5, 10 and 100. Compare with references where they exist; SF 10 and SF 100 are checked for internal consistency only, and the README says so."
 
+## User documentation decision of 2026-12-29
+
+The owner asked for the README's TPC-DI section to move to the
+[TPC-DI guide](https://benchbox.dev/docs/benchmarks/tpc-di.html). A choice dialog then asked where the
+statement about evidence at scale factors 10 and 100 should live. The owner chose:
+
+> "In the site guide only"
+
+This replaces R3 of 2026-11-28 and the words "and the README says so" in the decision of 2026-12-05.
+Ranking at 3, 5, 10 and 100 does not change. The guide says which results have a measured reference,
+which rest on internal consistency, and that the evidence is self-reported. The README keeps one entry,
+which says that TPC-DI is in beta and that its results are unofficial and self-reported.
+
 ## Appendix SQL source decision of 2026-12-05
 
 > "R2 settles it: BenchBox ships the shared copy. The decision record and NOTICE name its provenance and hashes and say it is not a TPC download. Close the settle item and the NOTICE deferral."

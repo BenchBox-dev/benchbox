@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
 
 import pytest
 
-from benchbox.platforms.base.connection_wrappers import PlatformAdapterCursor, count_query_rows
+from benchbox.platforms.base.connection_wrappers import (
+    PlatformAdapterConnection,
+    PlatformAdapterCursor,
+    count_query_rows,
+)
 
 pytestmark = [
     pytest.mark.unit,
@@ -12,6 +17,25 @@ pytestmark = [
 ]
 
 _LOGGER_NAME = "benchbox.platforms.base.connection_wrappers"
+
+
+def _spark_session():
+    return SimpleNamespace(sql=lambda query: SimpleNamespace(collect=lambda: [[query, 1], [query, 2]])), {}
+
+
+def _adapter_that_fetches_rows():
+    return SimpleNamespace(), {"fetch_rows": lambda connection, query: [(query, 1), (query, 2)]}
+
+
+@pytest.mark.parametrize("build", [_spark_session, _adapter_that_fetches_rows])
+def test_unsampled_rows_are_read_without_a_cursor(build):
+    native, reader = build()
+    adapter = SimpleNamespace(get_target_dialect=lambda: "spark", **reader)
+
+    assert PlatformAdapterConnection(native, adapter).fetch_unsampled_rows("SELECT 1") == [
+        ("SELECT 1", 1),
+        ("SELECT 1", 2),
+    ]
 
 
 def test_preserves_first_row_when_padding_from_rows_returned():

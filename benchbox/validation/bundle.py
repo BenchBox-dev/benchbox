@@ -164,6 +164,8 @@ def _load_timing_field_helpers():
         module.supports_timing_fields,
         module.client_link_timing_problems,
         module.required_timing_problems,
+        module.PLATFORM_TIMING_VALID_STATUS,
+        module.THROUGHPUT_LOOKUP_SKIPPED,
     )
 
 
@@ -175,6 +177,8 @@ def _load_timing_field_helpers():
     supports_timing_fields,
     client_link_timing_problems,
     required_timing_problems,
+    PLATFORM_TIMING_VALID_STATUS,
+    THROUGHPUT_LOOKUP_SKIPPED,
 ) = _load_timing_field_helpers()
 
 
@@ -375,11 +379,15 @@ def _public_scan_detector(roots: Iterable[str | Path], home: Path | None) -> Loc
     return local_path_detector(scan_roots, redact_home=False)
 
 
-def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+def public_path_detector(roots: Iterable[str | Path] = ()) -> LocalPathDetector:
     home = None
     with contextlib.suppress(OSError, RuntimeError):
         home = Path.home()
-    return _public_scan_detector(roots, home).find_leaks(value, key_path)
+    return _public_scan_detector(roots, home)
+
+
+def find_public_path_leaks(value: Any, key_path: tuple[str, ...] = (), roots: Iterable[str | Path] = ()) -> list[str]:
+    return public_path_detector(roots).find_leaks(value, key_path)
 
 
 PATH_PRIVACY_CONTRACT_VERSION = 1
@@ -1836,6 +1844,44 @@ def _validate_measured_cache_hits(data: dict, vr: ValidationResult) -> None:
 
 
 ROWLESS_DML_BENCHMARKS = frozenset({"write_primitives", "transaction_primitives"})
+
+
+def _validate_redshift_query_ids(data: dict, vr: ValidationResult) -> None:
+    platform, queries = data.get("platform"), data.get("queries")
+    if not isinstance(platform, dict) or str(platform.get("name")).lower() != "redshift":
+        return
+    writes_only = _bundle_benchmark_id(data) in ROWLESS_DML_BENCHMARKS
+    untrusted, not_looked_up = [], 0
+    for q in queries if isinstance(queries, list) else ():
+        if (
+            not isinstance(q, dict)
+            or str(q.get("run_type") or "measurement").strip().lower() != "measurement"
+            or str(q.get("status")).upper() not in _PASS_TIMING_STATUSES
+        ):
+            continue
+        timing = q["platform_timing"] if isinstance(q.get("platform_timing"), dict) else {}
+        requests = timing["requests"] if isinstance(timing.get("requests"), list) else []
+        ids = [r.get("id") for r in requests if isinstance(r, dict) and r.get("kind") == "query"]
+        if timing.get("status") == PLATFORM_TIMING_VALID_STATUS and ids and all(ids):
+            continue
+        if (
+            writes_only
+            or q.get("test_type") in ("throughput", "maintenance")
+            or timing.get("reason") == THROUGHPUT_LOOKUP_SKIPPED
+        ):
+            not_looked_up += 1
+        else:
+            untrusted.append(str(q.get("id")))
+    if untrusted:
+        vr.error(
+            f"{len(untrusted)} measured Redshift queries have no trusted query ID "
+            f"({', '.join(sorted(set(untrusted)))}); their server timing and cache use cannot be confirmed"
+        )
+    if not_looked_up:
+        vr.warn(
+            f"{not_looked_up} measured Redshift queries have no query ID because BenchBox does not look up query "
+            "history for throughput, refresh, maintenance or write operations"
+        )
 
 
 def _warn_empty_result_rows(data: dict[str, Any], vr: ValidationResult) -> None:
@@ -3919,6 +3965,7 @@ def _validate_bundle(
     )
     if not allow_partial_validation:
         _validate_measured_cache_hits(data, vr)
+        _validate_redshift_query_ids(data, vr)
     _validate_summary_section(
         data.get("summary", {}),
         vr,
@@ -4362,6 +4409,8 @@ _PLAN_FAILURE_REASONS = frozenset(
         "parse_error",
         "serialization_error",
         "raw_plan_withheld",
+        "private_path_withheld",
+        "credential_withheld",
     }
 )
 
@@ -4537,7 +4586,7 @@ def _plan_entry_findings(query_id: str, entry: dict[str, Any]) -> list[str]:
 def _unsafe_plan_text_findings(query_id: str, entry: dict[str, Any], plan: Any) -> list[str]:
     fields = [entry.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
     if isinstance(plan, dict):
-        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints")]
+        fields += [plan.get(key) for key in ("plan_text", "plan_data", "optimization_hints", "logical_root")]
     findings: list[str] = []
     if contains_public_credential([plan if isinstance(plan, str) else None, *fields]):
         findings.append(f"plans.queries[{query_id}].plan exposes a credential")

@@ -145,5 +145,6 @@ Skill sources are local catalog checkouts named in `skill-sync.conf`, copied by 
 
 - Unpublished: `docs/agent/`; `docs/internal/`: runbooks (CI, release, repo admin, evidence, plans). List `development/` and `operations/` pages in `docs/publish-allowlist.txt` only for users.
 - Site, Explorer, landing, blog: `BenchBox-dev/benchbox-site`; change by PR.
+- `README.md`: one line and link per benchmark; details go in its site guide.
 - SQL compatibility: `benchbox/sql_compat/README.md`; tests: `tests/README.md`
 - Salt is automatic, never a blocker: `docs/agent/maintainer-bundles.md`.

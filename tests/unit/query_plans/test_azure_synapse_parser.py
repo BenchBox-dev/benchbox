@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from benchbox.core.query_plans.comparison import compare_query_plans
 from benchbox.core.query_plans.parsers.azure_synapse import AzureSynapseQueryPlanParser
 from benchbox.core.query_plans.parsers.registry import get_parser_for_platform
 from benchbox.core.results.query_plan_models import JoinType, LogicalOperator, LogicalOperatorType
@@ -54,6 +55,14 @@ class TestAzureSynapseParserBasics:
         assert LogicalOperatorType.JOIN in types
         joins = [n for n in _collect(dag.logical_root) if n.operator_type == LogicalOperatorType.JOIN]
         assert joins[0].join_type == JoinType.INNER
+
+    def test_distributed_steps_cannot_establish_local_plan_equality(self, parser):
+        xml = _load("azure_synapse_explain_sample.xml")
+        first = parser.parse_explain_output("q", xml)
+        other = parser.parse_explain_output("q", xml.replace("SUM(", "MAX("))
+        comparison = compare_query_plans(first, other)
+        assert not comparison.comparable and not comparison.plans_identical
+        assert "Synapse" in comparison.summary
 
     def test_output_rows_recorded(self, parser):
         dag = parser.parse_explain_output("q1", _load("azure_synapse_explain_sample.xml"))

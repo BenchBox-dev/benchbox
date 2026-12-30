@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ HISTORY_COLUMNS = (
     "result_cache_hit",
     "status",
     "query_text",
+    "start_time",
 )
 HISTORY_SQL = (
     f"SELECT {', '.join(HISTORY_COLUMNS)} FROM sys_query_history "
@@ -36,22 +38,47 @@ ROWS_READ_SQL = (
     "SELECT query_id, SUM(input_rows) FROM sys_query_detail "
     "WHERE query_id IN ({ids}) AND TRIM(step_name) = 'scan' AND table_id > 0 GROUP BY query_id"
 )
-CLOCK_TOLERANCE = timedelta(minutes=10)
+HISTORY_LOOKBACK = timedelta(minutes=10)
+CLOCK_TOLERANCE = timedelta(milliseconds=250)
 TRUNCATED_TEXT_BYTES = 3900
+EARLIER_RUN_REASON = (
+    "ended before it was submitted: another run of the same statement, or client and server clocks "
+    f"more than {CLOCK_TOLERANCE.total_seconds()} seconds apart"
+)
 
-_LAYOUT = re.compile(r"\\[nrt]|\s+")
+_LAYOUT = r"(?:\\[nrt]|\s)+"
+_PIECES = re.compile(
+    r"""(?P<quoted>'(?:[^'\\]|\\.|'')*'?|"(?:[^"]|"")*"?)"""
+    r"""|(?P<comment>--.*?(?=\n|\\n|\Z)|/\*.*?(?:\*/|\Z))"""
+    rf"""|(?P<between_quotes>(?<=['"]){_LAYOUT}(?=['"]))|{_LAYOUT}""",
+    re.DOTALL,
+)
+_HISTORY_ESCAPES = str.maketrans({"\n": "\\n", "\r": "\\r", "\t": "\\t"})
+
+
+def _canonical_piece(piece: re.Match[str]) -> str:
+    match piece.lastgroup:
+        case "quoted":
+            return piece[0]
+        case "comment":
+            return re.sub(_LAYOUT, "", piece[0])
+        case "between_quotes":
+            return " "
+        case _:
+            return ""
 
 
 def _normalize(sql: str) -> str:
-    return _LAYOUT.sub("", sql).replace("%%", "%").rstrip(";")
+    return _PIECES.sub(_canonical_piece, sql).rstrip(";")
 
 
-def _matches(submitted: str, recorded: str) -> bool:
-    recorded_text = _normalize(recorded)
-    if submitted == recorded_text:
-        return True
-    truncated = len(recorded.rstrip().encode("utf-8")) >= TRUNCATED_TEXT_BYTES
-    return truncated and submitted.startswith(recorded_text)
+def _server_time(moment: datetime) -> datetime:
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _ended_before(row: Mapping[str, Any], submitted_at: datetime, tolerance: timedelta) -> bool:
+    ended_at = row["start_time"] + timedelta(microseconds=row["elapsed_time"] or 0)
+    return ended_at + tolerance < _server_time(submitted_at)
 
 
 @dataclass
@@ -90,36 +117,53 @@ def scan_fields(row: Sequence[Any]) -> dict[str, int | None]:
 
 def history_start(statements: Iterable[SubmittedStatement]) -> datetime:
     first = min(statement.session.submissions[statement.text][0] for statement in statements)
-    return (first - CLOCK_TOLERANCE).astimezone(timezone.utc).replace(tzinfo=None)
+    return _server_time(first - HISTORY_LOOKBACK)
 
 
 class SessionHistory:
     def __init__(self, session: SessionStatements, rows: Iterable[Sequence[Any]]) -> None:
         self._runs: dict[str, list[Mapping[str, Any]]] = {}
+        self._earlier: Counter[str] = Counter()
         self._ambiguous: set[str] = set()
+        submitted = {text: text.translate(_HISTORY_ESCAPES) for text in session.submissions}
         for values in rows:
             row = dict(zip(HISTORY_COLUMNS, values, strict=True))
             row["status"] = str(row["status"]).strip()
-            texts = [text for text in session.submissions if _matches(text, str(row["query_text"]))]
+            recorded = str(row["query_text"]).rstrip()
+            is_truncated = len(recorded.encode("utf-8")) >= TRUNCATED_TEXT_BYTES
+            recorded = _normalize(recorded).translate(_HISTORY_ESCAPES)
+            texts = [
+                text
+                for text, sent in submitted.items()
+                if sent == recorded or (is_truncated and sent.startswith(recorded.rstrip("\\")))
+            ]
             if len(texts) > 1:
                 self._ambiguous.update(texts)
+            elif texts and _ended_before(row, session.submissions[texts[0]][0], CLOCK_TOLERANCE):
+                self._earlier[texts[0]] += 1
             elif texts:
                 self._runs.setdefault(texts[0], []).append(row)
 
     def is_incomplete(self, statement: SubmittedStatement) -> bool:
         runs = self._runs.get(statement.text, ())
-        return len(runs) < len(statement.session.submissions[statement.text]) or (
-            runs[statement.run]["status"] != "success"
-        )
+        submissions = statement.session.submissions[statement.text]
+        if len(runs) < len(submissions):
+            return True
+        row = runs[statement.run]
+        return row["status"] != "success" or _ended_before(row, submissions[statement.run], timedelta())
 
     def row_for(self, statement: SubmittedStatement) -> Mapping[str, Any] | str:
         runs = self._runs.get(statement.text, [])
-        expected = len(statement.session.submissions[statement.text])
+        submissions = statement.session.submissions[statement.text]
         if statement.text in self._ambiguous:
             return "platform history text matches more than one submitted statement"
-        if len(runs) != expected:
-            return f"platform history holds {len(runs)} runs of this statement but {expected} were submitted"
+        if len(runs) != len(submissions):
+            reason = f"platform history holds {len(runs)} runs of this statement but {len(submissions)} were submitted"
+            earlier = self._earlier[statement.text]
+            return f"{reason}; {earlier} {EARLIER_RUN_REASON}" if earlier else reason
         row = runs[statement.run]
+        if _ended_before(row, submissions[statement.run], CLOCK_TOLERANCE):
+            return f"platform history run {row['query_id']} {EARLIER_RUN_REASON}"
         if row["status"] != "success":
             return f"platform history reports status {row['status']} for this statement"
         return row
