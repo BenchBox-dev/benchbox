@@ -43,6 +43,7 @@ def test_regeneration_uses_qgen_defaults_and_records_the_actual_parameter_set(ge
 @pytest.mark.parametrize("seed", [None, 7])
 def test_gate_child_receives_only_a_real_explicit_seed(generator, monkeypatch, tmp_path, seed):
     from benchbox.core.results import loader
+    from benchbox.core.results.result_digest import EMIT_RESULT_DIGEST_ENV, LEGACY_RESULT_DIGEST_VERSION
 
     result_path = tmp_path / "result.json"
     result_path.write_text('{"queries": []}')
@@ -60,5 +61,5 @@ def test_gate_child_receives_only_a_real_explicit_seed(generator, monkeypatch, t
         assert "None" not in command
     else:
         assert command[command.index("--seed") + 1] == "7"
-    assert options["env"][generator.EMIT_RESULT_DIGEST_ENV] == "1"
+    assert options["env"][EMIT_RESULT_DIGEST_ENV] == LEGACY_RESULT_DIGEST_VERSION
     assert options["env"]["BENCHBOX_OUTPUT_DIR"] == str(tmp_path / "benchmark_runs")
