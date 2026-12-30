@@ -31,16 +31,17 @@ _AFTER_EMPTY_VALUE = frozenset(" \t\r\n,;)]}'\"\\")
 
 def _quoted_value_end(text: str, opening: re.Match[str]) -> int:
     run = opening["opening"]
-    units = _BACKSLASHES_BEFORE_QUOTE_RE.findall(run)
-    escape_depth = len(units[0])
-    nesting = len(units) & -len(units)
+    escapes = _BACKSLASHES_BEFORE_QUOTE_RE.findall(run)
+    nesting = len(escapes) & -len(escapes)
     end = opening.end("opening")
-    if len(units) % 2 == 0 and (end == len(text) or text[end] in _AFTER_EMPTY_VALUE):
-        return end
+    may_be_empty = nesting > 1 and text[end : end + 1] in _AFTER_EMPTY_VALUE
+    if may_be_empty or len(set(escapes)) > 1:
+        return len(text)
     for candidate in _QUOTE_RUNS[run[-1]].finditer(text, end):
-        backslash_runs = _BACKSLASHES_BEFORE_QUOTE_RE.findall(candidate[0])
-        delimiters = sum(len(backslashes) <= escape_depth for backslashes in backslash_runs)
-        if delimiters % (2 * nesting):
+        delimiters = _BACKSLASHES_BEFORE_QUOTE_RE.findall(candidate[0])
+        if set(delimiters) != set(escapes):
+            return len(text)
+        if len(delimiters) % (2 * nesting):
             return candidate.end()
     return len(text)
 
@@ -66,7 +67,7 @@ def _redact_storage_function_keys(text: str) -> str:
         while True:
             if opening := _OPENING_RE.match(text, position):
                 position = _quoted_value_end(text, opening)
-                if not first:
+                if not first or position == len(text):
                     parts += (text[kept : opening.start()], REDACTED_VALUE)
                     kept = position
             else:
