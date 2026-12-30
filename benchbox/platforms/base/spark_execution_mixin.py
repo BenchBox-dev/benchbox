@@ -242,13 +242,23 @@ class SparkDataLoadMixin:
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
         return self._load_data_spark(benchmark, data_dir, connection)
 
+    def _resolve_spark_data_source(self, benchmark: Any, data_dir: Path) -> Any:
+        from benchbox.platforms.base.data_loading import DataSourceResolver
+
+        return DataSourceResolver(
+            platform_name=self.platform_name,
+            table_mode=self.table_mode,
+            platform_config=self.platform_config,
+            requested_format=self.requested_table_format,
+        ).resolve(benchmark, Path(data_dir))
+
     def _load_data_spark(
         self,
         benchmark: Any,
         data_dir: Path,
         connection: Any,
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        from benchbox.platforms.base.data_loading import DataSourceResolver, resolve_csv_dialect
+        from benchbox.platforms.base.data_loading import resolve_csv_dialect
         from benchbox.platforms.base.utils import detect_file_format
 
         start_time = mono_time()
@@ -258,13 +268,7 @@ class SparkDataLoadMixin:
         spark = connection
 
         try:
-            resolver = DataSourceResolver(
-                platform_name=self.platform_name,
-                table_mode=self.table_mode,
-                platform_config=self.platform_config,
-                requested_format=self.requested_table_format,
-            )
-            data_source = resolver.resolve(benchmark, Path(data_dir))
+            data_source = self._resolve_spark_data_source(benchmark, data_dir)
 
             if not data_source or not data_source.tables:
                 if is_data_loading_skipped(benchmark):

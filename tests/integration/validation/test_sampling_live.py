@@ -27,6 +27,7 @@ def _engine_options(engine, stack):
     return []
 
 
+@pytest.mark.usefixtures("local_spark_gateway")
 @pytest.mark.parametrize("engine", ["duckdb", "postgresql", "clickhouse:local", "spark", "polars-df", "pandas-df"])
 def test_sampling_bundle(engine, tmp_path, monkeypatch, spark_runtime_environment):
     methods = _CONTROLS

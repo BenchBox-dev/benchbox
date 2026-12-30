@@ -24,14 +24,15 @@ from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.result_block import _etl_evidence
 from tests.utilities.optional_engines import require_pyspark
 
-pytestmark = [pytest.mark.integration, pytest.mark.slow, pytest.mark.resource_heavy, pytest.mark.tpcdi]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.slow,
+    pytest.mark.resource_heavy,
+    pytest.mark.tpcdi,
+    pytest.mark.usefixtures("local_spark_gateway", "spark_runtime_environment"),
+]
 
 BATCHES = (1, 2, 3)
-
-
-@pytest.fixture(autouse=True)
-def own_spark_environment(spark_runtime_environment):
-    return None
 
 
 def snapshot(connection, names: tuple[str, ...]) -> dict[str, pa.Table]:
