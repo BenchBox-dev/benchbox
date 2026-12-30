@@ -87,6 +87,17 @@ class TestFireboltParserDetailExtraction:
         for old, new in [("Left", "Inner"), ("[k]", "[k, v]"), ("v > 1", "v > 2"), ('"x"', '"z"')]:
             assert parser.parse_explain_output("q", text.replace(old, new)).plan_fingerprint != dag.plan_fingerprint
 
+    def test_types_describe_the_preceding_step_without_changing_structure(self, parser):
+        aggregate = "[0] [Aggregate] GroupBy: [k] Aggregates: [total: sum(v)]"
+        scan = ' \\_[1] [StoredTable] Name: "orders"'
+        plain = parser.parse_explain_output("q", f"{aggregate}\n{scan}")
+        typed = parser.parse_explain_output("q", f"{aggregate}\n |   [Types]: total: int\n{scan}\n    [Types]: v: int")
+        group, table = _collect(typed.logical_root)
+        assert group.physical_operator.properties["types"] == "total: int"
+        assert table.physical_operator.properties["types"] == "v: int"
+        assert table.table_name == "orders"
+        assert typed.plan_fingerprint == plain.plan_fingerprint
+
     def test_join_condition_with_nested_parens_not_truncated(self, parser):
         text = (
             "Join [type=inner] [condition: lower(o_comment) = lower(l_comment)]\n"

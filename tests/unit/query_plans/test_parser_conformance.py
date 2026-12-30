@@ -388,9 +388,10 @@ def test_additional_engine_plans_survive_public_export_and_comparison(route, tmp
         assert saved.raw_explain_output is None
         assert _fields(saved) == _fields(plan)
         comparison = compare_query_plans(plan, saved)
-        if source in {"clickhouse-local", "clickhouse-server"}:
+        if source in {"clickhouse-local", "clickhouse-server", "azure_synapse"}:
             assert not comparison.comparable and not comparison.plans_identical
-            assert "actions=1" in comparison.summary
+            reason = "Synapse distributed operations" if source == "azure_synapse" else "actions=1"
+            assert reason in comparison.summary
         else:
             assert comparison.fingerprints_match
     if len(plans) > 1:
@@ -667,6 +668,63 @@ def test_header_tells_an_empty_field_list_from_an_unknown_one(platform, expected
     _, companion, _ = _export(tmp_path, platform, rows, (1, 0, []))
 
     assert companion["fields_not_printed"] == expected
+
+
+def test_plan_safety_uses_the_public_root_and_structured_credential_checks(monkeypatch):
+    from benchbox.core.results.anonymization import public_plans_payload
+    from benchbox.validation.bundle import unanonymized_plans_findings
+
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("/srv/example-home")))
+    source = {
+        "queries": {
+            query_id: {"plan": {"logical_root": {"projection_expressions": [field]}}}
+            for query_id, field in [("1", "/srv/other-service/run"), ("2", "Bearer synthetic-test"), ("3", "k")]
+        },
+        "plans_captured": 3,
+    }
+    assert any("credential" in message for message in unanonymized_plans_findings(source))
+    public = public_plans_payload(source, roots=["/srv"])
+    assert list(public["queries"]) == ["3"]
+    assert public["capture_failures"] == 2
+    assert [error["reason"] for error in public["errors"]] == ["private_path_withheld", "credential_withheld"]
+    assert not unanonymized_plans_findings(public)
+
+
+@pytest.mark.parametrize(
+    ("platform", "payload"),
+    [
+        ("bigquery", [{"id": 0, "steps": [{"kind": "READ", "substeps": ["FROM t", "WHERE equal($1, 'PATH')"]}]}]),
+        ("snowflake", {"Operations": [[{"id": 0, "operation": "Result", "expressions": ["'PATH'"]}]]}),
+    ],
+)
+@pytest.mark.parametrize(
+    ("path", "reason"),
+    [
+        ("/Users/synthetic-user/private/file.csv", "private_path_withheld"),
+        ("Bearer synthetic-credential", "credential_withheld"),
+        ("https://fake:password@example.invalid/plan", "credential_withheld"),
+    ],
+)
+def test_public_export_withholds_private_expressions_without_rewriting_fingerprints(
+    platform, payload, tmp_path, path, reason
+):
+    parser = get_parser_for_platform(platform)
+    text = json.dumps(payload)
+    private = parser.parse_explain_output("1", text.replace("PATH", path))
+    public = parser.parse_explain_output("2", text.replace("PATH", "safe"))
+    rows = [_row(p.query_id, query_plan=p, plan_fingerprint=p.plan_fingerprint) for p in (private, public)]
+
+    primary, companion, loaded = _export(tmp_path, platform, rows, (2, 0, []))
+
+    check_plans(primary, companion)
+    assert path not in json.dumps([primary, companion])
+    assert path in private.logical_root.get_structural_signature()
+    assert (companion["plans_captured"], companion["capture_failures"]) == (1, 1)
+    (failure,) = loaded.plan_capture_errors
+    assert (failure["query_id"], failure["reason"]) == ("1", reason)
+    first, second = loaded.query_results
+    assert not first.get("query_plan")
+    assert second["query_plan"].plan_fingerprint == public.plan_fingerprint
 
 
 def test_public_text_plan_is_withheld_and_failure_survives_reload(tmp_path):
