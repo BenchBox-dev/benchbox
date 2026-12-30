@@ -35314,6 +35314,13 @@
       "status": "done",
       "title": "Protect user files when converting or replacing existing Delta and Iceberg folders"
     },
+    "converted-parquet-decimal-encoding-probe-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure whether converted Parquet slows other engines through its decimal encoding"
+    },
     "copyright-and-license-declaration-updates-completed": {
       "claim": null,
       "needs": [],

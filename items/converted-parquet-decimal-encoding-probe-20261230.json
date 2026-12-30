@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "For the shared converter and the DataFrame loader, name each engine whose timed queries scan the converted file, with the physical decimal type read from a file that path wrote.",
+    "For each such engine, time a filter-and-sum and a grouped decimal query on the same data in both encodings at SF 0.1 or above. Pass: the medians differ by less than 5%. Fail: record the figures and create an item for that writer.",
+    "State whether results from converted and native Parquet can be ranked together today."
+  ],
+  "context": "The DataFusion SQL adapter is handled by datafusion-text-conversion-small-row-groups-20261230.",
+  "description": "Investigation only. No BenchBox writer sets PyArrow store_decimal_as_integer (searched develop 6a9de2a6b5), so Parquet converted from text stores decimals as FIXED_LEN_BYTE_ARRAY while native Parquet uses INT64. On DataFusion SQL this about halved the speed of a filter-and-sum query at SF 0.1. The shared converter (utils/format_converters/parquet_converter.py) and the DataFrame loader (core/dataframe/data_loader.py) have the same setting. Nobody has measured those paths, and checks that compare values cannot see the difference.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:04:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "bbac9d31653941d5b9065c384f9efbac",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
