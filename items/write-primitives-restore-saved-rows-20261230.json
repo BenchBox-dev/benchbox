@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "After two runs, update_single_row_pk, update_set_multiple_columns, update_computed_column and update_conditional_multi_column leave the staging table equal to the original rows on each engine tested in hosted run 52675893671.",
+    "The change to queries BenchBox wrote is documented, and old and new timings are kept apart where the measured statement changed.",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "description": "#5506 made the cleanups of update_computed_column and update_conditional_multi_column restore the original prices, proven on DuckDB and ClickHouse Local. Branch fix/update-restores-original-rows (8cc2160de1, not published) restores all four price updates from saved original rows, so no cleanup has to invert a calculation. Its evidence and publication rule are in the closed item write-primitives-cleanup-leaves-changed-prices-20261228. Publish after the 0.6.1 release commit.",
+  "sessions": [
+    {
+      "actor": "split-prereqs-20261230",
+      "at": "2026-12-30T12:42:59Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "482e8c2609a64c2194b10c5a28a0e493",
+      "session_id": "ae134a975e0542f3acf97e0774ea77fd"
+    }
+  ]
+}

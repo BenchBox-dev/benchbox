@@ -77174,6 +77174,13 @@
       "status": "done",
       "title": "Add PostgreSQL execution coverage for SCD2 write-primitives ops"
     },
+    "write-primitives-restore-saved-rows-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Restore Write Primitives updates from saved original rows on every engine"
+    },
     "write-primitives-scd-type2-coverage": {
       "claim": null,
       "needs": [],
