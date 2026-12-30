@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "A failed DataFrame conversion stops the run and names the table (test).",
+    "A failed PostgreSQL-family table load stops the run and names the table (test).",
+    "DataFusion refuses Vortex and Quanton refuses Parquet before any file is written; CedarDB accepts Parquet (tests).",
+    "The Polars SQL external-table method is removed or fixed.",
+    "platform_manifest.py --check passes.",
+    "Merged with required CI, hosted review and a changelog fragment."
+  ],
+  "description": "Problem 1: a failed conversion or load can go unnoticed. The DataFrame loader logs an error and uses the text file instead. The PostgreSQL loader records 0 rows for the failed table and continues if another table has rows.\n\nProblem 2: the format lists are wrong. DataFusion lists Vortex but has no loader for it. Quanton lists Parquet but refuses it. CedarDB has no entry, so --table-format parquet is refused although its inherited loader accepts Parquet. The Polars SQL adapter cannot run queries, and its external-table method has no column list.\n\nOutcome: a run stops with the table name and cause when a table cannot be converted or loaded, and each list matches what the loader can do.",
+  "links": [
+    "benchbox/platforms/base/format_capabilities.py",
+    "benchbox/core/dataframe/data_loader.py",
+    "benchbox/platforms/postgresql.py"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T14:20:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4939c406ae444ece8819b5ff0a4d4d90",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
