@@ -98,6 +98,15 @@
       "op": "promote",
       "op_id": "fb992ac1af9f411f8ae8f07911251c71",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T04:31:31Z",
+      "client": "omp-coding-agent",
+      "generation": "747239ea575046928915b976499a00d2",
+      "op": "release",
+      "op_id": "66c0a6dd3c4a4db28e121bb223f7b343",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
 }

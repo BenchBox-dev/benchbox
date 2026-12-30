@@ -67028,15 +67028,10 @@
       "title": "Staging manifest is written unconditionally, certifying stale staging data as fresh"
     },
     "staging-setup-fails-doris-pg-duckdb-20261230": {
-      "claim": {
-        "expires_at": "2026-12-31T03:25:41Z",
-        "generation": "747239ea575046928915b976499a00d2",
-        "renewals": 0,
-        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
-      },
+      "claim": null,
       "needs": [],
       "priority": "critical",
-      "status": "active",
+      "status": "open",
       "title": "Let Write and Transaction Primitives set up on Doris and pg-duckdb again"
     },
     "staging-setup-fails-doris-pg-duckdb-20261230-deferral-1": {
