@@ -48266,6 +48266,13 @@
       "status": "open",
       "title": "Live integration tests with Starburst Galaxy (w22-w24)"
     },
+    "live-site-deploys-refused-read-model-26-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Get benchbox.dev deploying again: merge the read model 26 repair once older results have correct money labels"
+    },
     "live-verify-perf-batches-evidence-20261106": {
       "claim": null,
       "needs": [],
