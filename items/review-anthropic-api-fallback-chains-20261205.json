@@ -9,7 +9,7 @@
     "Guardrail: no live model calls in tests; no key committed; the key is not stored under the built-in anthropic provider; the change merges under the normal review rules."
   ],
   "blocked_reason": "Waits for a Theseus release that contains theseus-api-key-providers-local-cloud-github-20261110, which has not been built.",
-  "context": "Owner request 2026-11-09 from the dropped BenchBox item review-anthropic-api-fallback-provider-20261109, which was merged on 2026-11-11 into the item that moved to Theseus (theseus-api-key-providers-local-cloud-github-20261110). That left no BenchBox item implementing the chain change; this restores it. Related: review-provider-loss-resilience-20261106.\n\n25 Dec 2026: two facts for whoever starts this. The Anthropic key in the owner's local omp configuration was exposed and is not to be used (revoke-exposed-anthropic-key-20261224 in the omp tracker); this work needs a new key. The owner also dropped the paid test of the local backup on 25 December, so no paid Anthropic request has been proven anywhere.",
+  "context": "Owner request 2026-11-09 from the dropped BenchBox item review-anthropic-api-fallback-provider-20261109, which was merged on 2026-11-11 into the item that moved to Theseus (theseus-api-key-providers-local-cloud-github-20261110). That left no BenchBox item implementing the chain change; this restores it. Related: review-provider-loss-resilience-20261106.\n\n25 Dec 2026: two facts for whoever starts this. The Anthropic key in the owner's local omp configuration was exposed and is not to be used (revoke-exposed-anthropic-key-20261224 in the omp tracker); this work needs a new key. The owner also dropped the paid test of the local backup on 25 December, so no paid Anthropic request has been proven anywhere.\n\n30 December 2026, for the owner's choice on a paid fallback: the Claude outage of 28-29 December was covered by GPT models without any paid use (89 reviews, all with verdicts). A paid Claude fallback would help only if Codex is also out, or if the owner prefers Claude's reviews to GPT's.",
   "description": "Add anthropic-api as a fallback after the subscription anthropic/... model in every Claude reviewer chain in BenchBox's review policy, never as primary (owner request 2026-11-09). The capability (an opted-in, allow-listed API-key provider served through the gateway, with its own report reason and model metadata) is built by Theseus item theseus-api-key-providers-local-cloud-github-20261110; this item is the BenchBox policy and lock adoption that uses it. Guardrails: the API key is never printed, logged or committed; never read ~/.omp/agent/models.yml directly; an API-key model is never primary and a spent balance or missing key degrades and falls back, never failing or blocking a review.\n\nBlocked: waits on a Theseus release containing theseus-api-key-providers-local-cloud-github-20261110 (and, if the upstream OMP gateway change is still needed, on that change).",
   "sessions": [
     {
@@ -43,6 +43,14 @@
       "op": "update",
       "op_id": "99d584080a22481787b0af73f54b4d6b",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:24:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34b6415f0d61484e974287f783b1929d",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
 }
