@@ -54248,10 +54248,10 @@
     },
     "platform-format-profiles-and-slow-test-ci-20261226": {
       "claim": {
-        "expires_at": "2026-12-29T04:21:11Z",
-        "generation": "592a67c5adde4f11a75945a1aaa257aa",
+        "expires_at": "2026-12-31T12:48:33Z",
+        "generation": "be4829aa81da455f9cc2a5bb3f26fd85",
         "renewals": 0,
-        "worker": "parq-profiles-20261228"
+        "worker": "native061-recovery-01a2b34b"
       },
       "needs": [
         "native-load-skips-missing-listed-files-20261226",
