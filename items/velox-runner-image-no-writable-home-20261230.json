@@ -1,0 +1,22 @@
+{
+  "acceptance": [
+    "benchbox run --benchmark tpch --scale 0.01 exits 0 in the runner image with its default user and environment, shown by a hosted run.",
+    "The velox-runner commands in docker/velox/README.md work as written. The README passes --benchmark without the leading run word, which the entrypoint needs."
+  ],
+  "context": "Hosted run 52770379043, 2026-12-30: the image from develop b4a8e8b7e3 and the runner stage from #5614 fail in the same way, so the fault predates the stage split. The runner stage passes with: docker run --rm --shm-size 2g -e HOME=/tmp -w /tmp <image> run --benchmark tpch --scale 0.01 --non-interactive. Results written under /tmp are lost with the container unless a volume is mounted. The README command fault is from reading docker/velox/entrypoint.sh only; it was not run.",
+  "description": "Fix after 0.6.1. In the Velox image, benchbox run exits 1 with PermissionError on /nonexistent, the home folder of the spark user. BenchBox writes its preferences to ~/.benchbox. UAT does not use this mode; the Spark Connect server is not affected.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5614",
+    "https://github.com/BenchBox-dev/BenchBox/actions/runs/52770379043"
+  ],
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T15:10:44Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "8d7aea5e21e74037856b2f0a81c73486",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}

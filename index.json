@@ -76203,6 +76203,13 @@
       "status": "open",
       "title": "Velox: check for an existing database before loading, as Spark and LakeSail do"
     },
+    "velox-runner-image-no-writable-home-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "benchbox run fails inside the Velox runner image because its user has no writable home"
+    },
     "velox-spark-map-live-verification-20261017": {
       "claim": null,
       "needs": [],
