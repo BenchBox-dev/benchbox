@@ -6,7 +6,7 @@
     "Live files and viewer checked; result IDs recorded."
   ],
   "blocked_reason": "Wait for the v0.6.1 tag and confirm it contains #5435 and #5436. Then check for any active seed job or PR before dispatch.",
-  "context": "Keep blocked until a live v0.6.1 tag with both corrections. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.",
+  "context": "Keep blocked until a live v0.6.1 tag with both corrections. Owner authorized the existing DuckDB-only path, not a release or an expanded matrix. Count TPC-DS logical query numbers and emitted lettered cases separately. Reject missing parts, bad hashes, unexpected redaction, incorrect identity or viewer/ranking failures. Preserve all legacy companions.\n\nBefore dispatch, check the owner answer on plan-unknown-steps-compare-as-identical-20261230. If that fix changes DuckDB fingerprints after publication, these plans would need publishing again.",
   "decisions": [
     {
       "actor": "query-plan-01a1da40-40b3-773f-8113-76eeb13301a3",
@@ -51,6 +51,14 @@
       "op": "update",
       "op_id": "d530de968bb14044b7e8c6cac01fdeec",
       "session_id": "6682330c23634dce8ed306962a6055fa"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:07:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e48de3570b844e5cba3fde0bdb3a5554",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
     }
   ]
 }
