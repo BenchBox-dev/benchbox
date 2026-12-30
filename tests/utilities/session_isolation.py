@@ -87,7 +87,7 @@ def warn_lock_bypass() -> None:
     sys.stderr.flush()
 
 
-def start(acquire_lock: bool = True) -> bool:
+def start(acquire_lock: bool = True, precheck: bool = False) -> bool:
     global _state
     if _state is not None:
         return False
@@ -96,7 +96,7 @@ def start(acquire_lock: bool = True) -> bool:
     lock_path = lock_dir / host_lock.LOCK_NAME
     handle = None
     if acquire_lock:
-        handle = host_lock.acquire(lock_path, phase="pytest-session", gate="hermetic")
+        handle = host_lock.acquire(lock_path, phase="pytest-session", gate="hermetic", precheck=precheck)
     inherited = handle is not None and handle.inherited
     if not inherited and (not acquire_lock or lock_path != host_lock.default_lock_path()):
         warn_lock_bypass()

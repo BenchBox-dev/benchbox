@@ -375,6 +375,21 @@ def test_an_unready_host_does_not_turn_away_a_job_that_arrives_while_the_lock_is
         hl.acquire(lock_file, phase="test", admit=True)
 
 
+def test_a_job_queues_when_another_takes_the_lock_during_its_first_check(
+    lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = iter([False, True])
+    monkeypatch.setattr(hl, "lock_is_held", lambda path: next(held))
+    monkeypatch.setattr(rl, "read_host_pressure", lambda: healthy(pressure_level=2))
+
+    def queue(*args: object, **kwargs: object) -> int:
+        raise hl.LockUnavailable("queued")
+
+    monkeypatch.setattr(hl, "wait_for_lock", queue)
+    with pytest.raises(hl.LockUnavailable, match="queued"):
+        hl.acquire(lock_file, phase="test", admit=True)
+
+
 def test_a_host_that_fails_after_the_first_check_is_still_refused_under_the_lock(
     lock_file: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

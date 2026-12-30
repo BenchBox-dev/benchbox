@@ -694,6 +694,7 @@ def _acquire_handle(
     admit: bool = False,
     admit_need_gib: float | None = None,
     guard: bool = False,
+    precheck: bool = False,
 ) -> tuple[HostLock, bool]:
     path = default_lock_path() if lock_path is None else lock_path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -721,8 +722,8 @@ def _acquire_handle(
         if _inherits_lock(path, env):
             handle = HostLock(path, None, pid, inherited=True, run=run)
         else:
-            if admit and not lock_is_held(path):
-                _refuse_unready_host(run, need_gib=admit_need_gib, environ=env)
+            if (admit or precheck) and not lock_is_held(path):
+                _refuse_unready_host(path, run, need_gib=admit_need_gib, environ=env)
             fd = wait_for_lock(path, timeout, handoff_hint=gate in HANDOFF_GATES)
             write_holder(fd, path, phase=phase, gate=gate, command=command)
             handle = HostLock(path, fd, pid, run=run)
@@ -733,7 +734,7 @@ def _acquire_handle(
         raise
     if run is not None:
         run.acquired_at = _now()
-        run.wait_seconds = run.acquired_at - run.started
+        run.wait_seconds = run.acquired_at - run.started - run.admission_seconds
         _emit(run, "lock_acquired", duration=run.wait_seconds, outcome="inherited" if handle.inherited else "acquired")
     with _registry_lock:
         _registry[key] = handle
@@ -921,18 +922,20 @@ def check_admission(
     return report
 
 
-def _refuse_unready_host(run: _Run | None, *, need_gib: float | None, environ: Mapping[str, str]) -> None:
+def _refuse_unready_host(path: Path, run: _Run | None, *, need_gib: float | None, environ: Mapping[str, str]) -> None:
     if environ.get(ADMIT_ENV, "").strip().lower() == "force":
         return
     started = _now()
     try:
         check_admission(need_gib=need_gib, environ=environ, echo=False, hold=False)
     except AdmissionRefused as exc:
-        if run is not None:
-            elapsed = _now() - started
-            run.admission_seconds += elapsed
-            _emit(run, "admission_finished", duration=elapsed, outcome=_failure_outcome(exc))
+        if lock_is_held(path):
+            return
+        _emit(run, "admission_finished", duration=_now() - started, outcome=_failure_outcome(exc))
         raise
+    finally:
+        if run is not None:
+            run.admission_seconds += _now() - started
 
 
 def admit_and_guard(
@@ -995,6 +998,7 @@ def _acquire(
     admit: bool,
     admit_need_gib: float | None,
     guard: bool,
+    precheck: bool = False,
 ) -> tuple[HostLock, bool]:
     handle, created = _acquire_handle(
         lock_path,
@@ -1006,6 +1010,7 @@ def _acquire(
         admit=admit,
         admit_need_gib=admit_need_gib,
         guard=guard,
+        precheck=precheck,
     )
     admit_and_guard(
         handle,
@@ -1033,6 +1038,7 @@ def acquire(
     admit: bool = False,
     admit_need_gib: float | None = None,
     guard: bool = False,
+    precheck: bool = False,
 ) -> HostLock:
     return _acquire(
         lock_path,
@@ -1044,6 +1050,7 @@ def acquire(
         admit=admit,
         admit_need_gib=admit_need_gib,
         guard=guard,
+        precheck=precheck,
     )[0]
 
 
