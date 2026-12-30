@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "changed",
+      "breaking": false,
+      "lead": "Strict validation and `benchbox submit` now report measured queries with no cache information.",
+      "text": "A missing value is no longer passed over, because it does not show that the query ran without the result cache. A Redshift result is refused; rerun it and check that query history is read for every query. A Snowflake or Databricks result is accepted with a warning, and `benchbox submit` now shows the warnings on a result it accepts. Throughput, refresh, maintenance and write operations are exempt, and published results are unchanged.",
+      "platforms": [
+        "redshift",
+        "snowflake",
+        "databricks"
+      ]
+    }
+  ]
+}
