@@ -4,8 +4,11 @@
     "DDL and queries both succeed through each script, or the item records why no change was needed.",
     "External-mode CSV either loads the right columns or is refused before upload."
   ],
-  "context": "2026-12-30: partly delivered by PR 5537 (ea96a81ba5). The EMR Serverless and Dataproc scripts now share benchbox/platforms/base/cloud_spark/result_writer.py, which skips the JSON write when a statement returns no columns. Still open: criterion 0 (a real local Spark run of the scripts, with versions) and criterion 2. For external CSV, base/cloud_spark/external_tables.py still builds CREATE TABLE ... USING CSV LOCATION without a header, delimiter or schema, although its own message says headers are required. Read on develop 6a9de2a6b5, not run.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
+  "context": "2026-12-30: partly delivered by PR 5537 (ea96a81ba5). The EMR Serverless and Dataproc scripts now share benchbox/platforms/base/cloud_spark/result_writer.py, which skips the JSON write when a statement returns no columns. Still open: criterion 0 (a real local Spark run of the scripts, with versions) and criterion 2. For external CSV, base/cloud_spark/external_tables.py still builds CREATE TABLE ... USING CSV LOCATION without a header, delimiter or schema, although its own message says headers are required. Read on develop 6a9de2a6b5, not run.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\n2026-12-30: PR 5612 is open at 5a2e879e07. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item. Criterion 0: the generated EMR Serverless and Dataproc scripts were run on local Spark (PySpark 4.2.0, OpenJDK 17.0.21) for CREATE, INSERT, SELECT and DROP, and needed no change. Session 95739 measured the TPC-DI digests at 49254a375c: none changes.",
   "description": "## Problem\nThe EMR Serverless and Dataproc job scripts write every statement's result as JSON. DDL returns no columns, and Spark may refuse to write that, so table creation would fail as a job. Not run; a local attempt was refused for low memory.\n\n## Change\nRun the exact scripts on local Spark first. If they fail, run DDL without writing a result, and share the repeated script text.\n\n## Decision gates\n- If the scripts work on the Spark versions these services offer, record that and close without a change.\n- Check external-mode CSV in the same run: refuse it before upload if the statement has no delimiter, header or columns.\n- Start after the managed Spark branch merges.\n\n## Verification rubric\nPass: a real local Spark run of each script succeeds for CREATE, DROP and SELECT, and the SELECT result is unchanged.\nFail: a query failure is hidden, or the evidence comes only from a stub.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create`; pinned human identity; named paths only; no agent attribution.\n- No live cloud call or spend. Heavy work only through its lock; never override a lock, disk or memory limit.\n- Never skip, xfail or loosen a check to pass, never post a stand-in review, and arm only after required CI and the hosted review pass on the exact head.\n- Except for the Athena fix, do not arm a PR until the 0.6.1 release session says its merge pause has ended.\n- Do only this change; file anything else separately. Never delete or replace what BenchBox cannot show it made.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5612"
+  ],
   "sessions": [
     {
       "actor": "external-tables-completion",
@@ -38,6 +41,14 @@
       "generation": "7d960d39be684aefa97780f5443dfe23",
       "op": "take",
       "op_id": "07c552644ef74c1f81a15d7f725d0122",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-30T16:24:46Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "28c72eca0811451194ce9a9f4cfbf4ce",
       "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]
