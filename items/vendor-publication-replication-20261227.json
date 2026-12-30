@@ -8,7 +8,8 @@
   "acceptance_met": [
     "An index install is recorded as a release. An editable install, a local wheel, a source tree on the import path and a missing distribution are recorded as development. Each case has a test.",
     "BigQuery, Snowflake and Databricks submissions dated after the vendor cutoff are refused when the build is development or not recorded. Results labelled pre_policy, and other platforms, are unaffected.",
-    "Bundles without the new field stay valid under the result schema, and the published corpus validates as before."
+    "Bundles without the new field stay valid under the result schema, and the published corpus validates as before.",
+    "The change is merged through normal review with a changelog entry and an updated terms record."
   ],
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve minimum reproducibility checks and a compatibility strategy for results that cannot be recreated? Current campaign query records contain IDs and metrics, not query text.\n\n2026-12-29 proof, all three private BigQuery TPC-Havoc results against the SQL BigQuery ran (table qualifiers and identifier case ignored). Source commit 07cd1c13fe: 219 of 219 match at each scale. Release 0.6.0, the only BenchBox version the bundles record: 214 of 219; 1_v7 is absent and 7_v8, 12_v8, 13_v8 and 18_v4 differ. The bundles do record the SQL translator build (30.41.0.9; release 0.6.0 pins 30.40.0.9), generator version and data hash. They record no source commit. 0 of 416 published bundles carry query text.\n\n2026-12-29: implemented on branch feat/record-release-build, stacked on PR #5562. Real installs classified correctly: worktree and editable install as development, 0.6.0 from the package index as release. A value forged in the manifest is ignored, and the published corpus classification is unchanged. Remaining: PR, review and merge after #5562.\n\n2026-12-29: PR #5578. The result schema rises to 2.17. All core readers accept it; benchbox-site needs no code change but refuses 2.17 in local preview until it takes a core bundle with this change. Real installs: PyPI through pip and uv tool report release; local wheels, editable installs and checkouts report development; pip --find-links from a folder reports release and cannot be told apart. Wanted for 0.6.1, which does not wait for it.",
   "decisions": [
@@ -117,6 +118,14 @@
       "generation": "0196ce6bee8f46c6b8916553136a1159",
       "op": "take",
       "op_id": "2f7a4802838c01d516c79ad1fb1bf6ce",
+      "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:98681d5db8dba9b25f7481b4",
+      "at": "2026-12-30T04:59:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "63136f7ec5b052b8e57332806e0298f1",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
     }
   ]
