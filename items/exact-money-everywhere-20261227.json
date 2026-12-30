@@ -135,6 +135,15 @@
       "session": "dc6fa7f49424407ba0c47be8182bb33b",
       "source": "Joe, SPLIT session, 2026-12-30",
       "text": "\"we must maintain consistency with the spec of the original benchmark source\". Keep the equal Q4/Q66 forms on ClickHouse and CedarDB. Leave Transaction Primitives transaction_nested_subquery_updates as it is and name it."
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "id": 15,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T04:18:39Z",
+      "session": "dc6fa7f49424407ba0c47be8182bb33b",
+      "source": "Joe, native data session, 2026-12-30",
+      "text": "Read Primitives decimal_arithmetic returns to its original SQL. DataFrame unit prices stay DECIMAL(38,23)."
     }
   ],
   "description": "Exact money storage, sums, differences and products everywhere; divide exact totals once. Exceptions only as decided below. No relaxed assertions, skips or limits.",
@@ -394,6 +403,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "40b765e658834681993c7566ce793b14",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:18:39Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "f7d5baa6635f4aa78428a0785cadc431",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
