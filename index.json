@@ -37579,6 +37579,13 @@
       "status": "done",
       "title": "Fix DataFusion adapter ingest of trailing-delimiter TPC .tbl/.dat files"
     },
+    "datafusion-text-conversion-small-row-groups-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Write normal Parquet row groups when DataFusion SQL converts text files"
+    },
     "datafusion-tpch-money-columns-double-20261017": {
       "claim": null,
       "needs": [],

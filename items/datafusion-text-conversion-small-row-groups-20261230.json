@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "A compressed and an uncompressed text source both give groups of 122,880 rows, except the last. A test fails on the current code.",
+    "Memory stays bounded by one row group for a source larger than 256 MiB.",
+    "Values and row counts are unchanged, and tables that come from several source files still load completely.",
+    "The layout change is in the changelog and separates old and new results where identity requires it. Merged with CI and review."
+  ],
+  "context": "Found by the published layout inventory for native-layout-publication-reconciliation. All 72 published text-loaded DataFusion SQL results predate #5427.",
+  "description": "Problem: since #5427 (7fb449760c, first released in 0.6.1), DataFusion SQL streams every compressed text file to Parquet and writes one row group per 1 MiB CSV block. BenchBox text output is compressed by default, so this is the normal path. It ignores the 122,880-row standard that native Parquet uses.\n\nMeasured 2026-12-30 on TPC-H SF 1 lineitem, DataFusion 55.0.0, Zstandard, median of 5, files rewritten to each layout: 8,735 rows per group gives 688 groups and 201 MiB; 122,880 gives 49 groups and 178 MiB; 1,048,576 gives 6 groups and 155 MiB. Five scan and aggregate queries were 9% to 46% slower with 688 groups than with 49. Against 6 groups, close to the 0.6.0 layout, they were between 15% faster and 20% slower.\n\nCause: DataFusionAdapter._write_csv_file_to_parquet calls write_batch once per reader batch.\n\nOutcome: rows are collected to the standard group size before writing, without holding a whole file in memory. The layout is recorded, because timings before and after are not comparable.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5427"
+  ],
+  "sessions": [
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T07:51:08Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "038cdedc99a449dcacf93f187fb09203",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    }
+  ]
+}
