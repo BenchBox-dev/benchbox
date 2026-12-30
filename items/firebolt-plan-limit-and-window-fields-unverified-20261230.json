@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "A real or attributed Firebolt plan with a limit and a window step is recorded, or the item states why none can be obtained.",
+    "If the plan prints the value, changing it is reported as different (test). If not, the limit is recorded in PROVENANCE.md."
+  ],
+  "context": "Source: comparison with the Delphi project, 2026-12-29, one of its three suspicions.",
+  "description": "## Question\nDoes a real Firebolt plan print the limit count and the window definition, and does BenchBox drop them?\n\n## What is known\nWith made-up text, changing a limit or a window order compares as identical, and firebolt.py reads no fields for either step. The real format is not confirmed. Firebolt Core started locally on 2026-12-29 but answered every query with a server error.\n\n## Limits\nDo not guess the format. Use a real or attributed recorded plan. No paid Firebolt run without separate approval.",
+  "links": [
+    "benchbox/core/query_plans/parsers/firebolt.py"
+  ],
+  "sessions": [
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-30T01:05:07Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "64de0098c3b6493c9a41c35514286f37",
+      "session_id": "b07be01c6ff845668ffcabe7bd1a5173"
+    }
+  ]
+}

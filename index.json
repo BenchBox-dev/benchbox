@@ -44793,6 +44793,13 @@
       "status": "open",
       "title": "Price Firebolt engines by node family, region and edition"
     },
+    "firebolt-plan-limit-and-window-fields-unverified-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Check whether Firebolt limit and window changes are missed in plan comparison"
+    },
     "firebolt-platform-documentation": {
       "claim": null,
       "needs": [],
