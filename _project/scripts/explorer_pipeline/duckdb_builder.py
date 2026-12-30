@@ -607,28 +607,7 @@ class DuckDBSnapshotBuilder:
             )
         """)
         con.execute("CREATE INDEX idx_query_executions_result ON query_executions (result_id)")
-        con.execute(
-            """
-            CREATE TABLE benchmark_matrix_cells (
-                benchmark    VARCHAR  NOT NULL,
-                scale_factor DOUBLE   NOT NULL,
-                phase        VARCHAR  NOT NULL,
-                result_id    VARCHAR  NOT NULL,
-                platform_id  VARCHAR  NOT NULL,
-                query_id     VARCHAR  NOT NULL,
-                display_ms   DOUBLE,
-                is_valid_display_timing BOOLEAN NOT NULL,
-                timing_exclusion_reason VARCHAR,
-                stream_count INTEGER"""
-            + self._sequence_ddl(read_model_version)
-            + self._workload_ddl(read_model_version)
-            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
-            + """,
-                PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
-            )
-        """
-        )
-        con.execute("CREATE INDEX idx_matrix_cells_cohort ON benchmark_matrix_cells (benchmark, scale_factor, phase)")
+        self._create_matrix_cells_table(con, read_model_version)
         con.execute(
             """
             CREATE TABLE benchmark_rankings (
@@ -753,6 +732,30 @@ class DuckDBSnapshotBuilder:
         )
         self._create_cohort_tables(con, read_model_version)
         self._create_versioned_tables(con, read_model_version)
+
+    def _create_matrix_cells_table(self, con: Any, read_model_version: int) -> None:
+        con.execute(
+            """
+            CREATE TABLE benchmark_matrix_cells (
+                benchmark    VARCHAR  NOT NULL,
+                scale_factor DOUBLE   NOT NULL,
+                phase        VARCHAR  NOT NULL,
+                result_id    VARCHAR  NOT NULL,
+                platform_id  VARCHAR  NOT NULL,
+                query_id     VARCHAR  NOT NULL,
+                display_ms   DOUBLE,
+                is_valid_display_timing BOOLEAN NOT NULL,
+                timing_exclusion_reason VARCHAR,
+                stream_count INTEGER"""
+            + self._sequence_ddl(read_model_version)
+            + self._workload_ddl(read_model_version)
+            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
+            + """,
+                PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
+            )
+        """
+        )
+        con.execute("CREATE INDEX idx_matrix_cells_cohort ON benchmark_matrix_cells (benchmark, scale_factor, phase)")
 
     def _create_cohort_tables(self, con: Any, read_model_version: int) -> None:
         con.execute(
@@ -1479,16 +1482,12 @@ class DuckDBSnapshotBuilder:
             placeholders = ", ".join(["?"] * len(rows[0]))
             con.executemany(f"INSERT INTO benchmark_rankings VALUES ({placeholders})", rows)
 
-    def _populate_cohort_metadata(
-        self,
-        con: Any,
-        meta: dict[str, Any],
+    @staticmethod
+    def _ranking_context_by_result(
         summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
         entries_by_result: dict[str, ManifestEntry],
-        read_model_version: int = EXPLORER_READ_MODEL_VERSION,
-    ) -> None:
-        rows: list[tuple] = []
-        ranking_context_by_result: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
+    ) -> dict[str, tuple[TimingEligibility, str | None, int, str | None]]:
+        context: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
         for _, summary in summaries:
             ranked = rank_platforms(summary)
             cohort_reason = "no_rankable_results" if ranked.total_ranked == 0 else None
@@ -1499,13 +1498,25 @@ class DuckDBSnapshotBuilder:
                     if entry is not None
                     else _platform_row_timing_eligibility(ranked_row.row, len(summary.query_ids))
                 )
-                ranking_context_by_result[ranked_row.row.result_id] = (
+                context[ranked_row.row.result_id] = (
                     timing_contract,
                     ranked_row.ranking_exclusion_reason
                     or (entry.ranking_exclusion_reason if entry is not None else None),
                     ranked.total_ranked,
                     cohort_reason,
                 )
+        return context
+
+    def _populate_cohort_metadata(
+        self,
+        con: Any,
+        meta: dict[str, Any],
+        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        entries_by_result: dict[str, ManifestEntry],
+        read_model_version: int = EXPLORER_READ_MODEL_VERSION,
+    ) -> None:
+        rows: list[tuple] = []
+        ranking_context_by_result = self._ranking_context_by_result(summaries, entries_by_result)
 
         for cohort in meta.get("cohorts", []):
             cohort_key = cohort["key"]
