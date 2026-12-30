@@ -4,7 +4,7 @@
     "The error names the folder and the first missing table.",
     "Runs that reuse a database, and runs with a complete staging folder, behave as before."
   ],
-  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.",
+  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.",
   "description": "In external mode a forced rebuild on Snowflake, Trino or Presto can drop the old database before BenchBox finds that the staging folder is missing files or cannot be read. The run then stops with the old database gone. Other adapters check their listed source files first (fix/native-missing-sources); these three read a staging folder and not the listed files, so that check does not cover them. Found by reading the code on 2026-12-27; not run.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "generation": "ac68bdbef40b4136999e0ac9176c8d4e",
       "op": "take",
       "op_id": "c3b2e195a26646caa2c6cfb70ecb4015",
+      "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-30T13:41:30Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "4c1e7fecabfd49cabb8aa3573d0ba11e",
       "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
     }
   ]
