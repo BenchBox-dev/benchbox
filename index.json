@@ -65111,12 +65111,17 @@
       "title": "Spark Parquet/ORC DDL keeps column-level REFERENCES clauses that it should strip"
     },
     "spark-job-scripts-write-empty-ddl-results-20261226": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:40:17Z",
+        "generation": "7d960d39be684aefa97780f5443dfe23",
+        "renewals": 0,
+        "worker": "external-tables-databricks"
+      },
       "needs": [
         "managed-spark-load-reports-zero-rows-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check and fix Spark job scripts that write DDL results as JSON"
     },
     "spark-load-converted-iceberg-and-organized-delta-20261225": {
