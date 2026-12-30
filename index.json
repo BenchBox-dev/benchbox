@@ -65395,6 +65395,15 @@
       "status": "done",
       "title": "SQL Cross-Platform Benchmark Suite"
     },
+    "sql-engines-parquet-load-measurement-20261230": {
+      "claim": null,
+      "needs": [
+        "datafusion-text-conversion-small-row-groups-20261230"
+      ],
+      "priority": "low",
+      "status": "open",
+      "title": "Measure Parquet loading on SQL engines that import data"
+    },
     "sql-execution-evidence-gate-config-hygiene-20261107": {
       "claim": null,
       "needs": [],
