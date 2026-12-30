@@ -7,6 +7,16 @@
     "Guardrail: change only the omp section. Rollback is a revert plus a gateway restart on 19.8.9. If any repository's reviews fail, stop and ask the owner.",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "id": 1,
+      "kind": "question",
+      "recorded_at": "2026-12-30T13:24:01Z",
+      "session": "33acc57e967d45bbbe4ab64ba6c01aac",
+      "text": "Which way for the open omp proposal: qualify it now, first adopt Theseus 0.3.16 with the stronger backup check (recommended), or stay on 19.8.9 and close it?"
+    }
+  ],
   "description": "PR 5608 proposes omp 19.9.0. Its hosted review says SHIP. The review gate refuses it because the owner's candidate evidence is missing, which is correct. The workflow closed the 19.8.15 proposal (PR 5515) and opened this one, and it will replace this one when a newer version is out. This item covers the upgrade, not one PR number. The BenchBox pin applies to all four repositories. omp 19.8.9 supports every model in use.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5608",
@@ -19,6 +29,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "61bb7eb478ca4b38b8c10c948073d831",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:24:01Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "66deb597d22f4dcfb63be1874fb7914d",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
