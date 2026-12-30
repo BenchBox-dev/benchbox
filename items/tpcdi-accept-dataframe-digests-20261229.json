@@ -5,7 +5,13 @@
     "Hosted scale factor 3 evidence for every added digest passes: 258 of 258 audit checks and all 20 tables equal to DuckDB.",
     "check_tpcdi_digest_acceptance.py --release passes on the merge commit, and the release coordinator has the SHA."
   ],
-  "context": "Planned with acceptance: one hosted SF5 run of the five DataFrame engines on the final digests, because #5506, #5433 and #5411 each change them and their profiles state SF5 as the largest scale passed. Dispatch tpcdi-sf3-evidence.yml with scale=5 on the acceptance branch. Agreed with the release coordinator 2026-12-29: start it once the final code is on develop; 0.6.1 does not wait for it. Report any unaccepted difference before the tag at once; that stops the release until the owner decides. Do not call SF5 verified until it has finished.\n\nOrder agreed with the release coordinator 2026-12-29: #5506; then the datagen 0.5.1 adoption (adopt-datagen-source-file-parts-20261229), #5433 and #5411; SQLGlot .13 and .14 after #5506. Collect the final SF3 evidence once, when all are on develop, because each result records the generator and SQLGlot versions. Check 0.5.1 output for TPC-DI against 0.5.0: source e425f25d at SF0.01, report 61c7be53 at SF3.\n\n2026-12-29: #5433 merged as 123e2b02c3 (all five DataFrame digests changed). datagen 0.5.0 and 0.5.1 SF3 output compared from the hash lists made by the 0.5.1 adoption owner: 475 of 476 files identical, the other is digen_report.txt (times and paths). So 0.5.1 changes only the recorded version. New order: #5575 (canary repair) before #5411, because they share three test files; #5506 may go before #5411.\n\n2026-12-30, agreed with the release session: start the one SF3 evidence run on the first develop commit that contains both #5501 and #5585. Measured against develop 0bf9059c23: #5501 at 1474130bea changes datafusion, polars, pyspark and lakesail; #5585, #5588 and the Spark rerun fix fb37ae383e change none. All 14 SQL digests are already accepted. Six DataFrame digests need acceptance.",
+  "acceptance_met": [
+    "#5506, #5433, #5417 and #5411 are on develop, or the release coordinator has agreed in writing which one is left out.",
+    "A pull request adds each current DataFrame digest with generate_corpus_rule_data.py --accept, and --review passes on it.",
+    "Hosted scale factor 3 evidence for every added digest passes: 258 of 258 audit checks and all 20 tables equal to DuckDB.",
+    "check_tpcdi_digest_acceptance.py --release passes on the merge commit, and the release coordinator has the SHA."
+  ],
+  "context": "Planned with acceptance: one hosted SF5 run of the five DataFrame engines on the final digests, because #5506, #5433 and #5411 each change them and their profiles state SF5 as the largest scale passed. Dispatch tpcdi-sf3-evidence.yml with scale=5 on the acceptance branch. Agreed with the release coordinator 2026-12-29: start it once the final code is on develop; 0.6.1 does not wait for it. Report any unaccepted difference before the tag at once; that stops the release until the owner decides. Do not call SF5 verified until it has finished.\n\nOrder agreed with the release coordinator 2026-12-29: #5506; then the datagen 0.5.1 adoption (adopt-datagen-source-file-parts-20261229), #5433 and #5411; SQLGlot .13 and .14 after #5506. Collect the final SF3 evidence once, when all are on develop, because each result records the generator and SQLGlot versions. Check 0.5.1 output for TPC-DI against 0.5.0: source e425f25d at SF0.01, report 61c7be53 at SF3.\n\n2026-12-29: #5433 merged as 123e2b02c3 (all five DataFrame digests changed). datagen 0.5.0 and 0.5.1 SF3 output compared from the hash lists made by the 0.5.1 adoption owner: 475 of 476 files identical, the other is digen_report.txt (times and paths). So 0.5.1 changes only the recorded version. New order: #5575 (canary repair) before #5411, because they share three test files; #5506 may go before #5411.\n\n2026-12-30, agreed with the release session: start the one SF3 evidence run on the first develop commit that contains both #5501 and #5585. Measured against develop 0bf9059c23: #5501 at 1474130bea changes datafusion, polars, pyspark and lakesail; #5585, #5588 and the Spark rerun fix fb37ae383e change none. All 14 SQL digests are already accepted. Six DataFrame digests need acceptance.\n\n2026-12-30 DONE except the dependency: #5599 merged as a2c215066e. Run 52676047120 on 61b0194e6f (develop 1f13878688 + d8cbd9acf3): six DataFrame engines, each 258/258, 20 tables identical to DuckDB, digest equal to the accepted one. --release passes on the merge commit; SHA sent to the release session. SF5 run 52677760819 is still going and is not a criterion.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -90,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "ca43b2e8ccb0146709fd89df4b915f94",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T04:32:39Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8a4fa73f70ac47e68d8f900af2ec22a9",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
