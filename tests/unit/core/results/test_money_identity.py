@@ -441,6 +441,16 @@ def test_reimport_repairs_old_money_identity_once(tmp_path: Path) -> None:
             "statistical_variance_stddev, statistical_correlation, timeseries_trend_analysis, "
             "statistical_percentiles, decimal_arithmetic",
         ),
+        *(
+            (
+                platform,
+                "read_primitives",
+                "decimal",
+                "statistical_variance_stddev, statistical_correlation, timeseries_trend_analysis, "
+                "statistical_percentiles, decimal_arithmetic",
+            )
+            for platform in ("GizmoSQL", "Hardcharger", "DataFusion")
+        ),
         ("DuckDB", "tpch", "decimal", None),
         ("ClickHouse", "tpch", "float", None),
     ],
