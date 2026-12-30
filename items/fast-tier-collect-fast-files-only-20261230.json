@@ -1,0 +1,19 @@
+{
+  "acceptance": [
+    "CI compares the selected IDs with a full collection and fails on any difference",
+    "Only the fast-tier marker expression triggers the hook",
+    "Collection time per worker before and after is reported"
+  ],
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. ",
+  "description": "Each worker collects about 77,700 tests and discards 41%. An ignore hook cut collection CPU by about 29%, about 34 s per CI worker. Passing file names instead gives no gain. PR #5591 also edits tests/conftest.py; land after it.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T16:28:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "d2c402c0d49d41998e0af5c2fa13919b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
