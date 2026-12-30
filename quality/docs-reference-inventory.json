@@ -3857,12 +3857,12 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 4
+    "unresolved": 5
    },
-   "occurrences": 38,
+   "occurrences": 41,
    "path": "tests/unit/scripts/test_remote_closeout.py",
    "rule": "test-sample-data",
-   "target_count": 4,
+   "target_count": 5,
    "targets": [
     {
      "kind": "unresolved",
@@ -3879,6 +3879,10 @@
     {
      "kind": "unresolved",
      "target": "docs/second.md"
+    },
+    {
+     "kind": "unresolved",
+     "target": "docs/unrelated.md"
     }
    ]
   },
@@ -4159,9 +4163,9 @@
    "generated": 3,
    "pattern": 300,
    "root": 202,
-   "unresolved": 2099
+   "unresolved": 2102
   },
-  "references": 33216,
+  "references": 33219,
   "unclassified": 0
  }
 }
