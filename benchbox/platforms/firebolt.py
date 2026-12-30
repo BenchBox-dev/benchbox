@@ -613,7 +613,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     conn.close()
             except Exception as e:
                 self.logger.debug(f"Core mode database existence check failed: {e}")
-                return self._existence_check_failed(e)
+                return self._existence_check_failed(e) if self.force_recreate else False
 
         cursor = None
         conn = None
@@ -622,7 +622,11 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             check_params = params.copy()
             check_params["database"] = "information_schema"
 
-            conn = firebolt_connect(**check_params)
+            try:
+                conn = firebolt_connect(**check_params)
+            except Exception as e:
+                self.logger.debug(f"Could not connect to check database existence: {e}")
+                return self._existence_check_failed(e) if self.force_recreate else False
             cursor = conn.cursor()
 
             database = connection_config.get("database", self.database)

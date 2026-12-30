@@ -240,21 +240,18 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self,
         connection: DatabaseConnection,
         table_name: str,
-    ) -> int:
+    ) -> int | None:
         if table_name not in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:
                 quoted_empty = self._quote_identifier(table_name)
                 return fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_empty}")
             except Exception:
-                return 0
+                return None
 
         source_table = "orders" if "orders" in table_name else ("lineitem" if "lineitem" in table_name else "customer")
         quoted_table = self._quote_identifier(table_name)
 
-        try:
-            current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
-        except Exception:
-            current_count = 0
+        current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
 
         if current_count > 0:
             self.log_verbose(f"Table {table_name} already populated ({current_count} rows)")

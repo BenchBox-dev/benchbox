@@ -607,9 +607,10 @@ def _build_summary_section(
     if skipped_queries:
         summary["queries"]["skipped"] = skipped_queries
 
-    if result.total_rows_loaded or result.data_loading_time:
+    counted_rows = result.total_rows_loaded is not None and (result.total_rows_loaded or result.table_statistics)
+    if counted_rows or result.data_loading_time:
         data_stats: dict[str, Any] = {}
-        if result.total_rows_loaded:
+        if counted_rows:
             data_stats["rows_loaded"] = result.total_rows_loaded
         if result.data_loading_time:
             data_stats["load_time_ms"] = round(result.data_loading_time * 1000, 1)

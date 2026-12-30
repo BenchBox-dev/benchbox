@@ -659,12 +659,10 @@ class DatabendAdapter(PlatformAdapter):
         return [str(row[0]).lower() for row in rows]
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        try:
-            rows = self.fetch_rows(connection, f"SELECT COUNT(*) FROM {self._quote_identifier(table.lower())}")
-            return int(rows[0][0]) if rows else 0
-        except Exception as e:
-            self.logger.debug(f"Failed to get row count for {table}: {e}")
-            return 0
+        rows = self.fetch_rows(connection, f"SELECT COUNT(*) FROM {self._quote_identifier(table.lower())}")
+        if not rows:
+            raise RuntimeError(f"The row count query for table {table} returned no rows")
+        return int(rows[0][0])
 
     def _validate_data_integrity(
         self, benchmark: Any, connection: Any, table_stats: dict[str, int]

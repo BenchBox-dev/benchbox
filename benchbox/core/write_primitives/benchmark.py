@@ -408,8 +408,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             try:
                 quoted = self._quote_identifier(table_name)
                 row_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted}")
-            except Exception:
-                row_count = 0
+            except Exception as e:
+                return f"staging table '{table_name}' could not be checked: {e}"
             if row_count == 0:
                 return (
                     f"staging table '{table_name}' is empty (source data was unavailable at setup): {capability_note}"
@@ -519,10 +519,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         for table_name, source_table in tables.items():
             quoted_table = self._quote_identifier(table_name)
 
-            try:
-                current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
-            except Exception:
-                current_count = 0
+            current_count = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted_table}")
 
             if current_count == 0:
                 try:
@@ -636,14 +633,14 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
             population_status = self._populate_staging_tables(connection, table_population_map)
 
-            status: dict[str, int] = dict(population_status)
+            status: dict[str, int | None] = dict(population_status)
             for table_name in STAGING_TABLES:
                 if table_name not in status:
                     try:
                         quoted = self._quote_identifier(table_name)
                         status[table_name] = fetch_count_probe(connection, f"SELECT COUNT(*) FROM {quoted}")
                     except Exception:
-                        status[table_name] = 0
+                        status[table_name] = None
 
             self._write_staging_manifest(connection, required_tables)
 

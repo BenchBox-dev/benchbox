@@ -3029,6 +3029,14 @@ class DatabricksAdapter(PlatformAdapter):
         finally:
             cursor.close()
 
+    def _lacks_information_schema(self, error: Exception) -> bool:
+        if self.catalog.lower() in ("hive_metastore", "spark_catalog"):
+            return True
+        message = str(error).lower()
+        return "information_schema" in message and any(
+            condition in message for condition in ("table_or_view_not_found", "schema_not_found")
+        )
+
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         cursor = connection.cursor()
         try:
@@ -3040,6 +3048,8 @@ class DatabricksAdapter(PlatformAdapter):
                 )
                 rows = cursor.fetchall()
             except Exception as e:
+                if not self._lacks_information_schema(e):
+                    raise
                 self.log_verbose(f"Table types unavailable, treating every table as managed: {e}")
                 cursor.execute(f"SHOW TABLES IN {self.catalog}.{self.schema}")
                 rows = [(row[1], "MANAGED") for row in cursor.fetchall() if not row[2]]

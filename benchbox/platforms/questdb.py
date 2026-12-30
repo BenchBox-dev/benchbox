@@ -593,9 +593,10 @@ class QuestDBAdapter(PsycopgConnectionMixin, PlatformAdapter):
                 test_conn.close()
 
         except (psycopg.Error, OSError) as e:
-            self.logger.debug(f"Error checking existing tables: {e}")
-            self.log_verbose("Unable to verify existing tables - treating as fresh database")
-            return False
+            raise RuntimeError(
+                f"Could not check existing tables: {str(e) or type(e).__name__}. "
+                "BenchBox will not replace tables it could not inspect. Fix the problem and re-run."
+            ) from e
 
     def _benchmark_columns(self, benchmark: Any) -> dict[str, list[dict[str, str]]]:
         from benchbox.core.dataframe.schema_utils import get_benchmark_schema_columns

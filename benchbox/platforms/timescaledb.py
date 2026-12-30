@@ -231,6 +231,35 @@ class TimescaleDBAdapter(PostgreSQLAdapter):
             )
         super().handle_existing_database(**connection_config)
 
+    def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
+        benchmark = self._current_benchmark()
+        if benchmark is None:
+            return None
+        expected = self._get_expected_tables(benchmark)
+        if not expected:
+            return None
+
+        from benchbox.platforms.base.validation import ConnectionValidator
+
+        self._managed_load_retains_tables = False
+        try:
+            with ConnectionValidator(self, connection_config).create_temporary_connection() as connection:
+                present = set(expected) & {name.lower() for name in self._get_existing_tables(connection)}
+                self._managed_load_retains_tables = bool(present) and not self.force_recreate
+                if present != set(expected):
+                    return False
+                with connection.cursor() as cursor:
+                    for table in sorted(present):
+                        cursor.execute(f'SELECT 1 FROM "{self.schema}"."{table}" LIMIT 1')
+                        if cursor.fetchone() is None:
+                            return False
+        except Exception as e:
+            raise RuntimeError(
+                f"Could not check existing database '{self._server_database_name(**connection_config)}': "
+                f"{str(e) or type(e).__name__}. It was left unchanged. Fix the problem and re-run."
+            ) from e
+        return True
+
     def create_connection(self, **connection_config) -> Any:
         conn = super().create_connection(**connection_config)
 

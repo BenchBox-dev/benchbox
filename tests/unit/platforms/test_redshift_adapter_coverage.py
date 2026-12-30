@@ -1352,13 +1352,12 @@ class TestCheckServerDatabaseExists:
 
         assert result is False
 
-    def test_exception_returns_false(self):
+    def test_exception_raises(self):
         adapter = _make_adapter()
 
         with patch.object(adapter, "_create_admin_connection", side_effect=Exception("connection refused")):
-            result = adapter.check_server_database_exists(database="test_db")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists(database="test_db")
 
 
 class TestComputeConnectTimeout:

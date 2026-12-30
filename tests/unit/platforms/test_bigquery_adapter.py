@@ -1151,7 +1151,8 @@ class TestBigQueryAdapter:
             patch("benchbox.platforms.bigquery.bigquery") as mock_bigquery,
             patch("benchbox.platforms.bigquery.storage") as mock_storage,
         ):
-            mock_client = Mock(spec=["query", "close"])
+            mock_client = Mock(spec=["query", "close", "list_datasets"])
+            mock_client.list_datasets.return_value = []
             mock_bigquery.Client.return_value = mock_client
 
             mock_query_job = Mock()

@@ -302,13 +302,12 @@ class TestCheckServerDatabaseExists:
 
         assert result is False
 
-    def test_returns_false_on_exception(self):
+    def test_raises_on_exception(self):
         adapter = _make_adapter()
 
         with patch.object(adapter, "_create_admin_client", side_effect=RuntimeError("auth error")):
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
 
 class TestExecuteQueryFailure:

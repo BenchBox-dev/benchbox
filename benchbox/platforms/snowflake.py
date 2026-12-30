@@ -150,6 +150,9 @@ def _variant_value(stored_name: str) -> str:
     return 'VALUE:"' + stored_name.replace('"', '""') + '"'
 
 
+_SNOWFLAKE_MISSING_OBJECT_ERRNOS = frozenset({2003, 2043})
+
+
 class SnowflakeAdapter(PlatformAdapter):
     connection_target_keys = ("account", "database", "schema")
     marks_server_database = True
@@ -820,8 +823,9 @@ class SnowflakeAdapter(PlatformAdapter):
 
                     if tables:
                         return True
-            except Exception:
-                pass
+            except Exception as exc:
+                if getattr(exc, "errno", None) not in _SNOWFLAKE_MISSING_OBJECT_ERRNOS:
+                    raise
 
             return False
 
@@ -973,39 +977,34 @@ class SnowflakeAdapter(PlatformAdapter):
         if self.force_recreate:
             self.log_verbose("Force recreate enabled - schema creation required")
             return False
-        try:
-            cursor = connection.cursor()
+        cursor = connection.cursor()
 
-            expected_tables = self._get_expected_tables(benchmark)
-            if not expected_tables:
+        expected_tables = self._get_expected_tables(benchmark)
+        if not expected_tables:
+            return False
+
+        for table_name in expected_tables:
+            table_upper = table_name.upper()
+
+            cursor.execute(f"SHOW TABLES LIKE '{table_upper}'")
+            row = cursor.fetchone()
+            if not row:
+                self.log_verbose(f"Table {table_upper} missing - schema creation required")
                 return False
 
-            for table_name in expected_tables:
-                table_upper = table_name.upper()
+            catalog_name = row[1] if len(row) > 1 and row[1] else table_upper
 
-                cursor.execute(f"SHOW TABLES LIKE '{table_upper}'")
-                row = cursor.fetchone()
-                if not row:
-                    self.log_verbose(f"Table {table_upper} missing - schema creation required")
-                    return False
+            try:
+                cursor.execute(f"SELECT COUNT(*) FROM {table_upper}")
+            except Exception:
+                cursor.execute(f'SELECT COUNT(*) FROM "{catalog_name}"')
+            row_count = cursor.fetchone()[0]
+            if row_count == 0:
+                self.log_verbose(f"Table {table_upper} empty - schema creation required")
+                return False
 
-                catalog_name = row[1] if len(row) > 1 and row[1] else table_upper
-
-                try:
-                    cursor.execute(f"SELECT COUNT(*) FROM {table_upper}")
-                except Exception:
-                    cursor.execute(f'SELECT COUNT(*) FROM "{catalog_name}"')
-                row_count = cursor.fetchone()[0]
-                if row_count == 0:
-                    self.log_verbose(f"Table {table_upper} empty - schema creation required")
-                    return False
-
-            self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
-            return True
-
-        except Exception as e:
-            self.log_very_verbose(f"Schema check failed: {e} - proceeding with creation")
-            return False
+        self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
+        return True
 
     def _create_database_container(self, connection: Any) -> None:
         self._guard_greybeam_database_write()

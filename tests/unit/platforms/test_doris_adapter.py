@@ -347,9 +347,8 @@ class TestDorisDatabaseOperations:
 
         with patch("benchbox.platforms.doris.pymysql") as mock_pymysql:
             mock_pymysql.connect.side_effect = Exception("Connection refused")
-            result = adapter.check_server_database_exists()
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists()
 
     def test_drop_database(self):
         try:

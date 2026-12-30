@@ -337,9 +337,8 @@ class TestSnowflakeAdapter:
             database="TEST_DB",
         )
 
-        exists = adapter.check_server_database_exists()
-
-        assert exists is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_drop_database(self, mock_snowflake):
@@ -1764,16 +1763,15 @@ class TestSnowflakeShouldSkipSchemaCreation:
         assert result is False
 
     @patch("benchbox.platforms.snowflake.snowflake")
-    def test_returns_false_on_exception(self, mock_snowflake):
+    def test_a_failed_check_is_raised(self, mock_snowflake):
         adapter = SnowflakeAdapter(account="a", username="u", password="p", compute_resource="WH", database="DB")
 
         mock_connection = Mock()
         mock_connection.cursor.side_effect = Exception("DB unavailable")
 
         with patch.object(adapter, "_get_expected_tables", return_value=["LINEITEM"]):
-            result = adapter._should_skip_schema_creation(Mock(), mock_connection)
-
-        assert result is False
+            with pytest.raises(Exception, match="DB unavailable"):
+                adapter._should_skip_schema_creation(Mock(), mock_connection)
 
 
 class TestSnowflakeGetExistingTables:

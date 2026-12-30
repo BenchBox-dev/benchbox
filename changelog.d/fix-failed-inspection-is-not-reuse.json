@@ -4,7 +4,10 @@
     {
       "category": "fixed",
       "breaking": false,
-      "text": "BenchBox now stops and names the cause when it cannot inspect an existing database, instead of reusing or replacing it. A row count that cannot be read is left out of the saved result rather than recorded as 0, and a file layout mismatch is reported as one."
+      "text": "BenchBox now stops when it cannot check an existing database, table, table type, row count or tuning record, instead of treating the failure as a missing, reusable or empty database. A row count that cannot be read is reported as unknown, not 0, and a file layout mismatch is reported as one.",
+      "details": [
+        "After a stop, fix the cause named in the message (usually permissions, connectivity or a timeout) and run again. To replace a database BenchBox created, re-run with --force datagen. Managed databases are never dropped: reset the benchmark tables yourself or use another database."
+      ]
     }
   ]
 }

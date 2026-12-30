@@ -135,6 +135,16 @@ def _normalize_platform_key(raw: object) -> str:
     return _PLATFORM_KEY_ALIASES.get(key, key)
 
 
+_SNOWFLAKE_NO_CURRENT_NAMESPACE_ERRNOS = frozenset({90105, 90106})
+
+
+def _spark_error_class(error: BaseException) -> Optional[str]:
+    for name in ("getCondition", "getErrorClass"):
+        if callable(getter := getattr(error, name, None)):
+            return getter()
+    return None
+
+
 def metadata_store_unsupported_reason(platform: object) -> Optional[str]:
     if _normalize_platform_key(platform) == "athena":
         return (
@@ -306,7 +316,11 @@ class TuningMetadataManager:
         while current is not None and id(current) not in seen:
             seen.add(id(current))
             message = str(current).lower()
+            if getattr(current, "errno", None) in _SNOWFLAKE_NO_CURRENT_NAMESPACE_ERRNOS:
+                return True
             if self._metadata_table_name.lower() in message:
+                if _spark_error_class(current) == "TABLE_OR_VIEW_NOT_FOUND" or "table_or_view_not_found" in message:
+                    return True
                 code = getattr(current, "sqlstate", None) or getattr(current, "pgcode", None)
                 errno = getattr(current, "errno", None) or getattr(current, "code", None)
                 if code == "42P01" or errno in {60, 1146}:

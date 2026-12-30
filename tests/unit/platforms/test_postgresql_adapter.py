@@ -213,7 +213,8 @@ class TestPostgreSQLAdapter:
 
         adapter = PostgreSQLAdapter()
 
-        assert adapter.check_server_database_exists() is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     def test_drop_database_success(self, postgres_stubs):
         mock_conn = Mock()

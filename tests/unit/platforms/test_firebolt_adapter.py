@@ -732,9 +732,8 @@ class TestFireboltDatabaseOperations:
         mock_cursor.execute.side_effect = Exception("boom")
 
         with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="benchbox")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists(database="benchbox")
         mock_cursor.close.assert_called_once()
         mock_conn.close.assert_called_once()
 

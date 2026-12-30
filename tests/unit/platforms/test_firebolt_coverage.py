@@ -86,7 +86,7 @@ class TestCheckServerDatabaseExistsCloud:
 
         assert result is False
 
-    def test_cloud_query_error_returns_false(self):
+    def test_cloud_query_error_raises(self):
         adapter = _make_cloud_adapter()
 
         mock_conn = Mock()
@@ -95,9 +95,8 @@ class TestCheckServerDatabaseExistsCloud:
         mock_cursor.execute.side_effect = Exception("query error")
 
         with patch("benchbox.platforms.firebolt.firebolt_connect", return_value=mock_conn):
-            result = adapter.check_server_database_exists(database="db")
-
-        assert result is False
+            with pytest.raises(RuntimeError, match="Could not check whether database"):
+                adapter.check_server_database_exists(database="db")
 
 
 class TestCheckServerDatabaseExistsCore:

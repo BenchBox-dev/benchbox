@@ -279,9 +279,8 @@ class TestDatabricksAdapter:
             access_token="test_token",
         )
 
-        exists = adapter.check_server_database_exists()
-
-        assert exists is False
+        with pytest.raises(RuntimeError, match="Could not check whether database"):
+            adapter.check_server_database_exists()
 
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_drop_database(self, mock_databricks_sql):

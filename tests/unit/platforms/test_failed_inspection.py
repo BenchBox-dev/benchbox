@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
-from contextlib import closing
+from contextlib import closing, nullcontext
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,13 +12,22 @@ from unittest.mock import MagicMock
 import pytest
 
 from benchbox.clickbench import ClickBench
+from benchbox.core.results.loader import reconstruct_benchmark_results
 from benchbox.core.results.schema import build_result_payload
 from benchbox.core.runner.runner import _collect_reused_table_stats
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
+from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.bigquery import BigQueryAdapter
+from benchbox.platforms.databend.adapter import DatabendAdapter
+from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
+from benchbox.platforms.questdb import QuestDBAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
+from benchbox.platforms.snowflake import SnowflakeAdapter
 from benchbox.platforms.sqlite import SQLiteAdapter
+from benchbox.platforms.timescaledb import TimescaleDBAdapter
 from tests.unit.platforms.test_no_implicit_database_drop import _Server
 from tests.unit.platforms.test_server_database_marker import _ServerAdapter
 
@@ -172,3 +183,273 @@ def test_a_server_database_is_still_reused(tmp_path: Path):
 
     assert adapter.database_was_reused is True
     assert adapter.drop_calls == []
+
+
+def test_a_failed_databend_count_is_not_zero(monkeypatch):
+    adapter = DatabendAdapter.__new__(DatabendAdapter)
+    adapter.logger = logging.getLogger(__name__)
+    monkeypatch.setattr(adapter, "fetch_rows", MagicMock(side_effect=TimeoutError("count timed out")))
+
+    with pytest.raises(TimeoutError, match="count timed out"):
+        adapter.get_table_row_count(object(), "lineitem")
+
+    adapter.fetch_rows.side_effect = None
+    adapter.fetch_rows.return_value = []
+    with pytest.raises(RuntimeError, match="returned no rows"):
+        adapter.get_table_row_count(object(), "lineitem")
+
+    adapter.fetch_rows.return_value = [(0,)]
+    assert adapter.get_table_row_count(object(), "lineitem") == 0
+
+
+def test_a_failed_questdb_table_check_stops_instead_of_reloading(monkeypatch):
+    driver = MagicMock()
+    driver.Error = ConnectionError
+    monkeypatch.setattr("benchbox.platforms.questdb.psycopg", driver)
+    adapter = QuestDBAdapter.__new__(QuestDBAdapter)
+    adapter.logger = logging.getLogger(__name__)
+    adapter.force_recreate = False
+    monkeypatch.setattr(adapter, "_open_connection", MagicMock(side_effect=TimeoutError("probe timed out")))
+
+    with pytest.raises(RuntimeError, match="Could not check existing tables: probe timed out"):
+        adapter.check_benchmark_tables_exist()
+
+
+@pytest.mark.parametrize("force_recreate", [False, True])
+def test_a_failed_existence_check_stops_with_or_without_force(force_recreate):
+    adapter = BigQueryAdapter.__new__(BigQueryAdapter)
+    adapter.force_recreate = force_recreate
+    adapter.drop_unrelated_tables = False
+    adapter.dataset_id = "bench"
+    adapter.manual_drop_hint = None
+    adapter._create_admin_client = MagicMock(side_effect=PermissionError("list denied"))
+
+    with pytest.raises(RuntimeError, match="Could not check whether database .* exists: list denied"):
+        adapter.check_server_database_exists()
+
+
+@pytest.mark.parametrize(("listed", "exists"), [([], False), (["bench"], True)])
+def test_an_answered_existence_check_still_says_whether_the_database_is_there(listed, exists):
+    adapter = BigQueryAdapter.__new__(BigQueryAdapter)
+    adapter.dataset_id = "bench"
+    client = MagicMock()
+    client.list_datasets.return_value = [SimpleNamespace(dataset_id=name) for name in listed]
+    adapter._create_admin_client = lambda **_: client
+
+    assert adapter.check_server_database_exists() is exists
+
+
+class _SnowflakeMissing(Exception):
+    errno = 2043
+
+
+@pytest.mark.parametrize(
+    ("databases", "use_error", "exists"),
+    [
+        ([("", "BENCH")], None, True),
+        ([], _SnowflakeMissing("Object does not exist"), False),
+    ],
+    ids=["present", "missing"],
+)
+def test_snowflake_answers_whether_the_database_is_there(monkeypatch, databases, use_error, exists):
+    cursor = MagicMock()
+    cursor.fetchall.return_value = databases
+    cursor.execute.side_effect = lambda sql: _raise(use_error) if sql.startswith("USE DATABASE") else None
+    adapter = SnowflakeAdapter.__new__(SnowflakeAdapter)
+    adapter.database, adapter.schema = "BENCH", "PUBLIC"
+    monkeypatch.setattr(adapter, "_create_admin_connection", lambda **_: MagicMock(cursor=lambda: cursor))
+    monkeypatch.setattr(adapter, "_database_object_name", lambda name, kind: name)
+
+    assert adapter.check_server_database_exists() is exists
+
+
+def _raise(error: Exception | None) -> None:
+    if error is not None:
+        raise error
+
+
+def test_snowflake_stops_when_the_schema_of_an_unlisted_database_cannot_be_checked(monkeypatch):
+    cursor = MagicMock()
+    cursor.fetchall.return_value = []
+    cursor.execute.side_effect = lambda sql: _raise(
+        TimeoutError("timed out") if sql.startswith("SHOW SCHEMAS") else None
+    )
+    adapter = SnowflakeAdapter.__new__(SnowflakeAdapter)
+    adapter.database, adapter.schema, adapter.force_recreate = "BENCH", "PUBLIC", False
+    monkeypatch.setattr(adapter, "_create_admin_connection", lambda **_: MagicMock(cursor=lambda: cursor))
+    monkeypatch.setattr(adapter, "_database_object_name", lambda name, kind: name)
+
+    with pytest.raises(RuntimeError, match="Could not check whether database 'BENCH' exists: timed out"):
+        adapter.check_server_database_exists()
+
+
+class _SparkMissingTable(Exception):
+    def getErrorClass(self) -> str:
+        return "TABLE_OR_VIEW_NOT_FOUND"
+
+
+class _SnowflakeNoSchema(Exception):
+    errno = 90106
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        _SparkMissingTable("The table or view `benchbox_tuning_metadata` cannot be found."),
+        Exception("Table not found: [TABLE_OR_VIEW_NOT_FOUND] Table or view not found: benchbox_tuning_metadata"),
+        _SnowflakeNoSchema("Cannot perform SELECT. This session does not have a current schema."),
+    ],
+    ids=["spark-3.5", "lakesail", "snowflake-no-schema"],
+)
+def test_a_missing_tuning_table_is_not_a_failed_check(missing):
+    spark = SimpleNamespace(sql=MagicMock(side_effect=missing))
+    adapter = SQLiteAdapter(database_path=":memory:")
+    manager = TuningMetadataManager(adapter, connection=spark)
+
+    assert manager.has_tuned_run_marker() is False
+    assert manager.has_refresh_marker() is False
+
+
+def test_a_denied_tuning_table_is_still_a_failed_check():
+    spark = SimpleNamespace(sql=MagicMock(side_effect=PermissionError("denied on benchbox_tuning_metadata")))
+    manager = TuningMetadataManager(SQLiteAdapter(database_path=":memory:"), connection=spark)
+
+    with pytest.raises(RuntimeError, match="denied"):
+        manager.has_tuned_run_marker()
+
+
+class _CloudTables:
+    def __init__(self, tables: dict[str, list[int]], error: Exception | None = None):
+        self.tables, self.error, self.row = tables, error, None
+
+    def cursor(self) -> Any:
+        return nullcontext(self)
+
+    def execute(self, sql: str) -> None:
+        _raise(self.error)
+        rows = self.tables[sql.split('"')[-2]]
+        self.row = (1,) if rows else None
+
+    def fetchone(self) -> tuple | None:
+        return self.row
+
+
+@pytest.mark.parametrize(
+    ("tables", "reused"),
+    [
+        ({}, False),
+        ({"orders": [1]}, False),
+        ({"orders": [1], "lineitem": []}, False),
+        (dict.fromkeys(SCHEMA, [1]), True),
+    ],
+    ids=["empty-database", "partial", "empty-table", "loaded"],
+)
+def test_timescaledb_cloud_reuses_only_a_loaded_database(monkeypatch, tables, reused):
+    adapter = _timescale_cloud(monkeypatch, _CloudTables(tables))
+
+    adapter.handle_existing_database()
+
+    assert adapter.database_was_reused is reused
+
+
+def test_timescaledb_cloud_stops_when_its_tables_cannot_be_checked(monkeypatch):
+    adapter = _timescale_cloud(monkeypatch, _CloudTables(dict.fromkeys(SCHEMA, [1]), PermissionError("denied")))
+
+    with pytest.raises(RuntimeError, match="Could not check existing database 'analytics': denied"):
+        adapter.handle_existing_database()
+
+
+def _timescale_cloud(monkeypatch: pytest.MonkeyPatch, connection: _CloudTables) -> TimescaleDBAdapter:
+    monkeypatch.setattr("benchbox.platforms.postgresql.psycopg", MagicMock())
+    adapter = TimescaleDBAdapter(
+        _deployment_selector="cloud", host="h.tsdb.cloud.timescale.com", password="p", database="analytics"
+    )
+    adapter.benchmark_instance = WITH_SCHEMA
+    monkeypatch.setattr(adapter, "_create_direct_connection", lambda **_: connection, raising=False)
+    monkeypatch.setattr(adapter, "close_connection", lambda _: None)
+    monkeypatch.setattr(adapter, "_get_existing_tables", lambda _: list(connection.tables))
+    monkeypatch.setattr(adapter, "_require_unrefreshed_managed_database", lambda **_: None)
+    monkeypatch.setattr(adapter, "tuning_metadata_unsupported_reason", lambda: "not stored in this test")
+    return adapter
+
+
+def _databricks(catalog: str, error: Exception) -> tuple[Any, Any]:
+    cursor = MagicMock()
+    cursor.execute.side_effect = lambda sql: _raise(error if "information_schema" in sql else None)
+    cursor.fetchall.return_value = [("s", "lineitem", False)]
+    adapter = DatabricksAdapter.__new__(DatabricksAdapter)
+    adapter.catalog, adapter.schema = catalog, "s"
+    return adapter, SimpleNamespace(cursor=lambda: cursor)
+
+
+def test_databricks_stops_when_table_types_are_denied():
+    adapter, connection = _databricks("main", PermissionError("[INSUFFICIENT_PERMISSIONS] information_schema.tables"))
+
+    with pytest.raises(PermissionError, match="INSUFFICIENT_PERMISSIONS"):
+        adapter.relation_kinds(connection, {"lineitem"})
+
+
+@pytest.mark.parametrize(
+    ("catalog", "message"),
+    [
+        ("hive_metastore", "no such namespace"),
+        ("legacy", "[TABLE_OR_VIEW_NOT_FOUND] The table or view `legacy`.`information_schema`.`tables`"),
+    ],
+)
+def test_databricks_still_lists_tables_where_there_is_no_information_schema(catalog, message):
+    adapter, connection = _databricks(catalog, RuntimeError(message))
+
+    assert set(adapter.relation_kinds(connection, {"lineitem"})) == {"lineitem"}
+
+
+def test_a_failed_tpcdi_count_keeps_the_finished_run(tmp_path, monkeypatch):
+    benchmark = TPCDIBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    module = "benchbox.core.tpcdi.benchmark"
+    monkeypatch.setattr(f"{module}.run_audit", lambda *a, **k: MagicMock())
+    for name in ("export_warehouse", "staging_is_unchanged"):
+        monkeypatch.setattr(f"{module}.{name}", lambda *a, **k: True)
+    recorded = MagicMock()
+    monkeypatch.setattr(benchmark, "record_power_phases", recorded)
+
+    def row_count(name: str) -> int:
+        if name == "gone":
+            raise TimeoutError("count timed out")
+        return 3
+
+    _finish_tpcdi(benchmark, monkeypatch, row_count, ("kept", "gone"))
+
+    assert benchmark._table_statistics == {"kept": 3, "gone": None}
+    recorded.assert_called_once()
+
+
+def _finish_tpcdi(benchmark: Any, monkeypatch: pytest.MonkeyPatch, row_count: Any, tables: tuple[str, ...]) -> None:
+    monkeypatch.setattr("benchbox.core.tpcdi.benchmark.evaluate_validity", lambda *a, **k: MagicMock())
+    now = datetime(2026, 1, 1)
+    phase = SimpleNamespace(batch_id=3, completed_mono=1.0, completed_at=now)
+    benchmark._measured_phases = (phase, (phase, phase, phase), MagicMock())
+    benchmark._staging_manifest = object()
+    runtime = MagicMock()
+    runtime.profile.sql_engine = None
+    benchmark.finish_power_test(
+        object(),
+        audit_runtime=runtime,
+        export_runtime=runtime,
+        audit_engine="sut",
+        row_count=row_count,
+        tables=tables,
+    )
+
+
+@pytest.mark.parametrize(("total", "saved"), [(None, None), (0, 0), (7, 7)])
+def test_the_loaded_row_total_survives_a_reload(tmp_path, total, saved):
+    benchmark = ClickBench(scale_factor=0.01, output_dir=tmp_path)
+    result = benchmark.create_enhanced_benchmark_result(
+        platform="SQLite", query_results=[], table_statistics={"hits": 0 if total == 0 else total}
+    )
+    result.total_rows_loaded = total
+
+    payload = build_result_payload(result)
+    reloaded = reconstruct_benchmark_results(payload)
+
+    assert payload["summary"].get("data", {}).get("rows_loaded") == saved
+    assert reloaded.total_rows_loaded == saved

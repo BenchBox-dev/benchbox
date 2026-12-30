@@ -620,41 +620,23 @@ class BigQueryAdapter(PlatformAdapter):
         try:
             client = self._create_admin_client(**connection_config)
             dataset_ref = client.dataset(self.dataset_id, project=self.project_id)
-
-            try:
-                tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
-            except Exception as e:
-                self.log_very_verbose(f"Could not list tables for empty table check: {e}")
-                return result
-
-            if not tables:
-                return result
-
-            empty_count = 0
-            empty_tables = []
-
-            for table_info in tables:
-                try:
-                    table = client.get_table(table_info.reference)
-                    if table.num_rows == 0:
-                        empty_count += 1
-                        empty_tables.append(table.table_id)
-                except Exception as e:
-                    self.log_very_verbose(f"Failed to check table {table_info.table_id}: {e}")
-
-            if empty_count > len(tables) / 2:
-                self.log_verbose(
-                    f"Found {empty_count}/{len(tables)} empty tables - database appears to have failed data load"
-                )
-                result.issues.append(
-                    f"Empty tables detected: {empty_count}/{len(tables)} tables have no rows "
-                    f"(indicates failed previous load)"
-                )
-                result.is_valid = False
-                result.can_reuse = False
-
+            tables = [t for t in client.list_tables(dataset_ref) if t.table_id.lower() not in BOOKKEEPING_TABLES]
+            empty_tables = [info.table_id for info in tables if client.get_table(info.reference).num_rows == 0]
         except Exception as e:
-            self.log_very_verbose(f"Empty table check failed: {e}")
+            result.check_error = f"Could not check for empty tables: {str(e) or type(e).__name__}"
+            result.is_valid = result.can_reuse = False
+            return result
+
+        if len(empty_tables) > len(tables) / 2:
+            self.log_verbose(
+                f"Found {len(empty_tables)}/{len(tables)} empty tables - database appears to have failed data load"
+            )
+            result.issues.append(
+                f"Empty tables detected: {len(empty_tables)}/{len(tables)} tables have no rows "
+                f"(indicates failed previous load)"
+            )
+            result.is_valid = False
+            result.can_reuse = False
 
         return result
 

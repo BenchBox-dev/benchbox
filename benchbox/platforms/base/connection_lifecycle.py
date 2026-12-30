@@ -214,6 +214,11 @@ class ConnectionLifecycleMixin:
 
     def _check_managed_database(self, **connection_config: Any) -> None:
         tables_exist = self.check_benchmark_tables_exist(**connection_config)
+        if tables_exist is None and self._current_benchmark() is not None:
+            raise RuntimeError(
+                f"Could not check existing database '{self._server_database_name(**connection_config)}': "
+                f"{self.platform_name} cannot tell whether its benchmark tables are loaded. It was left unchanged."
+            )
         retains_tables = tables_exist is False and getattr(self, "_managed_load_retains_tables", False)
         if tables_exist is False and not retains_tables:
             self.log_verbose("Managed database cannot be safely reused - treating as fresh database")
@@ -339,13 +344,13 @@ class ConnectionLifecycleMixin:
             self._check_load_source(benchmark)
 
     def _existence_check_failed(self, error: Exception) -> bool:
-        if not self.force_recreate:
-            return False
-        if self.drop_unrelated_tables:
+        if self.force_recreate and self.drop_unrelated_tables:
             return True
         failure = f"Could not check whether database '{self._server_database_name()}' exists: {error}. "
         if self._database_removed:
             raise RuntimeError(f"{failure}Fix the problem and re-run.") from error
+        if not self.force_recreate:
+            raise RuntimeError(f"{failure}It was left unchanged. Fix the problem and re-run.") from error
         raise RuntimeError(
             f"{failure}It was left unchanged. Fix the problem and re-run{self._replacement_advice('replace it')}"
         ) from error
