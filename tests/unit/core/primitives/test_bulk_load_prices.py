@@ -420,3 +420,17 @@ def test_bulk_receipt_and_output_moves_share_publication_lock(tmp_path: Path, mo
     monkeypatch.setattr(organized_publication, "_place_staged_file", move)
     gen.generate_bulk_load_files()
     assert gen.check_bulk_load_files_exist()
+
+
+def test_parquet_staging_file_groups_rows_up_to_the_limit(tmp_path):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    gen = WritePrimitivesDataGenerator(scale_factor=0.01, output_dir=tmp_path, quiet=True)
+    source = tmp_path / "orders.parquet"
+    pq.write_table(pa.table({"o_orderkey": range(130_000)}), source)
+
+    path = gen._write_parquet_staging_file("stage", "orders", "parquet", [source], limit=125_000)
+
+    metadata = pq.read_metadata(path)
+    assert [metadata.row_group(i).num_rows for i in range(metadata.num_row_groups)] == [122_880, 2_120]
