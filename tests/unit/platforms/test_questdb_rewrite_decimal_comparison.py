@@ -82,6 +82,19 @@ def test_decimal_operands_get_the_type_questdb_requires(sql: str, expected: str)
     assert rewrite_query(sql) == expected
 
 
+@pytest.mark.parametrize(
+    ("ratio", "expected"),
+    [
+        ("CAST(b AS DOUBLE PRECISION) / l_quantity", "CAST(b AS DOUBLE) / CAST(l_quantity AS DOUBLE)"),
+        ("l_quantity / CAST(b AS DOUBLE PRECISION)", "CAST(l_quantity AS DOUBLE) / CAST(b AS DOUBLE)"),
+    ],
+)
+def test_double_precision_operands_make_a_floating_ratio(ratio: str, expected: str) -> None:
+    assert rewrite_query(f"SELECT 1 FROM lineitem WHERE {ratio} > 0.1") == (
+        f"SELECT 1 FROM lineitem WHERE {expected} > 0.1"
+    )
+
+
 def test_non_decimal_comparisons_are_left_unchanged():
     for sql in (
         "SELECT 1 FROM t WHERE c < 0.5",

@@ -30,6 +30,22 @@ def test_correlated_decimal_average_is_joined_with_its_scale():
     )
 
 
+@pytest.mark.parametrize(
+    ("ratio", "typed"),
+    [
+        ("SUM(l2.q) / MAX(l2.q)", "CAST(SUM(l2.q) AS DECIMAL(76, 18)) / MAX(l2.q)"),
+        ("CAST(SUM(l2.q) AS DOUBLE) / MAX(l2.q)", "CAST(SUM(l2.q) AS DOUBLE) / CAST(MAX(l2.q) AS DOUBLE)"),
+    ],
+    ids=["decimal", "floating"],
+)
+def test_correlated_decimal_ratio_is_joined_with_its_casts(ratio, typed):
+    sql = f"SELECT l1.k, (SELECT {ratio} FROM l AS l2 WHERE l2.k = l1.k) AS r FROM l AS l1"
+    assert rewrite_query(sql, decimal_columns=frozenset({"q"})) == (
+        f"SELECT l1.k, _cs1._cv AS r FROM l AS l1 LEFT JOIN (SELECT {typed} AS _cv, l2.k AS _ck0 FROM l AS l2 "
+        "WHERE NOT l2.k IS NULL GROUP BY l2.k) AS _cs1 ON _cs1._ck0 = l1.k"
+    )
+
+
 def test_count_defaults_to_zero_when_no_group_matches():
     sql = "SELECT s.a, (SELECT COUNT(*) FROM t WHERE t.a = s.a) AS n FROM (SELECT DISTINCT a FROM z) AS s"
     assert rewrite_query(sql) == (
