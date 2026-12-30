@@ -4,6 +4,7 @@ import sys
 from typing import Any, Callable
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.platforms.base.connection_wrappers import PlatformAdapterConnection
 from benchbox.utils.clock import elapsed_seconds, mono_time
 from benchbox.utils.sql_identifier import is_valid_sql_identifier
 
@@ -280,6 +281,9 @@ class MySqlWireLifecycleMixin:
             except Exception as close_error:
                 self.logger.debug("Failed to close stream connection after setup error: %r", close_error)
             raise
+
+    def _staging_ownership_connection(self, connection: Any) -> PlatformAdapterConnection:
+        return PlatformAdapterConnection(self._raw_schema_connection(connection), self, maintenance_mode=True)
 
     def _transform_schema_statement(self, stmt: str, benchmark: Any) -> str:
         return stmt

@@ -12,6 +12,7 @@ from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.platforms.athena import AthenaAdapter
 from benchbox.platforms.aws.glue_adapter import AWSGlueAdapter
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
+from benchbox.platforms.doris import DorisAdapter, _DorisConnectionWrapper
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
@@ -124,6 +125,40 @@ def test_tsql_records_ownership_without_limit_or_if_not_exists(benchmark_class):
         assert benchmark_class(scale_factor=0.01).record_staging_ownership(connection, "tsql")
 
     assert sum(sql.startswith("CREATE TABLE") for sql in connection.statements) == 1
+
+
+@pytest.mark.parametrize("benchmark_class", _BENCHMARKS)
+def test_doris_manifest_uses_the_configured_replica_count(benchmark_class, monkeypatch):
+    statements: list[str] = []
+
+    class Cursor:
+        description = None
+        rowcount = 0
+
+        def execute(self, sql: str, _params: Any = None) -> None:
+            statements.append(sql)
+
+        def fetchall(self) -> list[tuple[Any, ...]]:
+            return []
+
+        def close(self) -> None:
+            pass
+
+    adapter = DorisAdapter(host="localhost", replication_num=2)
+    monkeypatch.setattr(adapter, "claim_database_for_schema", lambda *_, **__: None)
+    benchmark = benchmark_class(scale_factor=0.01)
+    monkeypatch.setattr(benchmark, "_present_staging_tables", lambda _connection: [])
+    connection = _DorisConnectionWrapper(
+        SimpleNamespace(cursor=Cursor, commit=lambda: None, rollback=lambda: None),
+        ddl_optimizer=adapter._translate_create_table,
+    )
+
+    adapter._staging_ownership_claim(benchmark, connection)
+
+    created = [sql for sql in statements if sql.startswith("CREATE TABLE")]
+    assert len(created) == 1
+    assert "staging_manifest" in created[0]
+    assert "'replication_num'='2'" in created[0]
 
 
 @pytest.mark.parametrize("benchmark_class", _BENCHMARKS)
