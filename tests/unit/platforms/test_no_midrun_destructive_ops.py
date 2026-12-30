@@ -1623,6 +1623,8 @@ def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate,
         adapter.external_table_action = "create"
         adapter.validate_external_table_requirements = lambda: None
         adapter.check_database_exists = lambda **_: force_recreate
+    else:
+        adapter.relation_objects = lambda connection, names: []
     benchmark = list_a_missing_file(case, world)
     adapter.benchmark_instance = benchmark
     files = set(world.rglob("*"))

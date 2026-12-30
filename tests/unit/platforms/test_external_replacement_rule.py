@@ -1348,6 +1348,29 @@ def test_external_clickhouse_mode_ignores_a_real_table_whose_name_differs_by_cas
     assert list(platform.tables) == ["orders"]
 
 
+def _unreadable(*_args, **_kwargs):
+    raise PermissionError("catalog access denied")
+
+
+@pytest.mark.parametrize("platform", ["bigquery", "snowflake", "synapse", "clickhouse"])
+def test_a_native_run_keeps_an_incomplete_database_whose_object_types_cannot_be_read(platform) -> None:
+    if platform == "clickhouse":
+        adapter, drop, statements = _native_clickhouse([], tuned=True)
+        connection = SimpleNamespace(execute=_unreadable)
+        adapter._create_direct_connection = lambda **_: connection
+    else:
+        adapter, drop, statements = _native_run(platform, [])
+        connection = adapter._create_direct_connection()
+        connection.list_tables.side_effect = _unreadable
+        connection.cursor.return_value.execute.side_effect = _unreadable
+
+    with pytest.raises(RuntimeError, match="catalog access denied.*will not drop a database it could not inspect"):
+        adapter.handle_existing_database()
+
+    drop.assert_not_called()
+    assert not [sql for sql in statements if "DROP" in sql.upper()]
+
+
 def _failing_query(platform: Platform, fragment: str, error: Exception) -> None:
     answer = platform.execute
 

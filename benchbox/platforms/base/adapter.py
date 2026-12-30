@@ -214,8 +214,12 @@ class PlatformAdapter(
 
         target = getattr(benchmark, "_impl", benchmark)
         if table_name is not None and self.stores_staging_ownership and isinstance(target, TransactionalBenchmarkBase):
-            wrapped = PlatformAdapterConnection(self._raw_schema_connection(connection), self)
-            target.record_created_staging_table(wrapped, table_name.lower())
+            target.record_created_staging_table(self._staging_ownership_connection(connection), table_name.lower())
+
+    def _staging_ownership_connection(self, connection: Any) -> PlatformAdapterConnection:
+        raw = self._raw_schema_connection(connection)
+        rewrites = getattr(type(raw), "rewrites_statements", False)
+        return PlatformAdapterConnection(raw, self, maintenance_mode=rewrites)
 
     def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
@@ -227,7 +231,7 @@ class PlatformAdapter(
         self.claim_database_for_schema(benchmark, connection, commit_marker=False)
         if not self.stores_staging_ownership:
             return
-        wrapped = PlatformAdapterConnection(connection, self)
+        wrapped = self._staging_ownership_connection(connection)
         dialect = getattr(self, "operation_platform_key", None) or self.get_target_dialect()
 
         if not target.record_staging_ownership(wrapped, dialect, force=self.force_recreate):
