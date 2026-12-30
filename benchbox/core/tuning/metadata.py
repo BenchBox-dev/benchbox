@@ -322,8 +322,6 @@ class TuningMetadataManager:
             if self._metadata_table_name.lower() in message:
                 if _spark_error_class(current) == "TABLE_OR_VIEW_NOT_FOUND" or "table_or_view_not_found" in message:
                     return True
-                if any(phrase in message for phrase in _MAY_BE_A_DENIAL):
-                    return self._metadata_table_is_not_listed()
                 code = getattr(current, "sqlstate", None) or getattr(current, "pgcode", None)
                 errno = getattr(current, "errno", None) or getattr(current, "code", None)
                 if code == "42P01" or errno in {60, 1146}:
@@ -341,6 +339,8 @@ class TuningMetadataManager:
                         "invalid object name",
                     )
                 ):
+                    if any(phrase in message for phrase in _MAY_BE_A_DENIAL):
+                        return self._metadata_table_is_not_listed()
                     return True
             current = getattr(current, "orig", None) or current.__cause__ or current.__context__
         return False
@@ -352,7 +352,8 @@ class TuningMetadataManager:
         except Exception as exc:
             self.logger.debug(f"Could not list tables to tell a missing metadata table from a denied one: {exc}")
             return False
-        if self._metadata_table_name.lower() in {str(name).lower() for name in listed}:
+        table = self._metadata_table_name.split(".")[-1].strip('`"[]').lower()
+        if table in {str(name).strip('`"[]').lower() for name in listed}:
             return False
         self.logger.warning(
             "No tuning records table is listed, although the server's message also fits a denial. If this role "

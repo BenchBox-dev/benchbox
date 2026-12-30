@@ -359,6 +359,34 @@ def test_a_denial_stops_when_the_listing_fails_too(platform):
         manager.has_tuned_run_marker()
 
 
+PLAIN_DENIALS = {
+    "redshift": "permission denied for relation benchbox_tuning_metadata",
+    "starrocks": "Access denied; you need (at least one of) the SELECT privilege(s) on TABLE "
+    "benchbox_tuning_metadata for this operation",
+    "synapse": "The SELECT permission was denied on the object 'benchbox_tuning_metadata', database 'd', schema 'dbo'.",
+    "trino": "Access Denied: Cannot select from table hive.bench.benchbox_tuning_metadata",
+}
+
+
+@pytest.mark.parametrize("platform", PLAIN_DENIALS)
+def test_a_plain_denial_is_a_failed_check_whatever_the_listing_says(platform):
+    manager = _manager_over(PLAIN_DENIALS[platform], lambda _: [])
+
+    with pytest.raises(RuntimeError, match="(?i)denied"):
+        manager.has_tuned_run_marker()
+
+
+def test_a_schema_qualified_records_table_is_found_by_its_bare_name_in_the_listing():
+    manager = _manager_over(
+        "Table hive.bench.benchbox_tuning_metadata does not exist or not authorized",
+        lambda _: ["benchbox_tuning_metadata"],
+    )
+    manager._metadata_table_name = "hive.bench.benchbox_tuning_metadata"
+
+    with pytest.raises(RuntimeError, match="does not exist"):
+        manager.has_tuned_run_marker()
+
+
 class _CloudTables:
     def __init__(self, tables: dict[str, list[int]], error: Exception | None = None):
         self.tables, self.error, self.row = tables, error, None
