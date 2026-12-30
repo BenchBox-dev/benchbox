@@ -59072,6 +59072,7 @@
         "platform-format-profiles-and-slow-test-ci-20261226",
         "release-canary-spark-jdk-20261227",
         "sqlglot-presto-trino-typed-decimal-literal-scale-20261228",
+        "staging-setup-fails-doris-pg-duckdb-20261230",
         "tpcdi-accept-dataframe-digests-20261229",
         "uat-questdb-decimal-sql-20261229",
         "windows-organized-cleanup-tests-20261229"
