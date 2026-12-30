@@ -50,6 +50,15 @@
       "op": "update",
       "op_id": "28c72eca0811451194ce9a9f4cfbf4ce",
       "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
+    },
+    {
+      "actor": "external-tables-databricks",
+      "at": "2026-12-30T16:24:50Z",
+      "client": "omp-coding-agent",
+      "generation": "7d960d39be684aefa97780f5443dfe23",
+      "op": "renew",
+      "op_id": "da86a5cb4ac34434a1f95b090e227156",
+      "session_id": "8e33e1ef87f1447aaba0c1d8c4d9e65b"
     }
   ]
 }
