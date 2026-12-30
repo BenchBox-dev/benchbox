@@ -1305,11 +1305,11 @@ def run_command(
         except AdmissionRefused as exc:
             remaining = admit_deadline - _now()
             if remaining <= 0:
-                _log(f"REFUSED: host is not ready for heavy work; lock released\n{exc.report}")
+                _log(f"REFUSED: host is not ready for heavy work; lock not held\n{exc.report}")
                 return EXIT_ADMISSION
             pause = min(ADMIT_RETRY_SECONDS, remaining)
             _log(
-                "admission refused; lock released; "
+                "admission refused; lock not held; "
                 f"checking again in {pause:.0f}s (up to {remaining:.0f}s more)\n{exc.report}"
             )
             try:
