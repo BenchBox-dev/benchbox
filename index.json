@@ -45477,12 +45477,17 @@
       "title": "force_recreate is silently ignored on BigQuery, Trino, Presto, StarRocks and Firebolt"
     },
     "forced-external-rebuild-checks-staging-first-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:40:12Z",
+        "generation": "ac68bdbef40b4136999e0ac9176c8d4e",
+        "renewals": 0,
+        "worker": "external-tables-synapse"
+      },
       "needs": [
         "native-load-skips-missing-listed-files-20261226"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check the staging folder before a forced external rebuild drops the database on Snowflake, Trino and Presto"
     },
     "forced-run-follow-ups-20261227": {
