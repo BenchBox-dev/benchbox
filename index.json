@@ -50818,7 +50818,7 @@
         "vector-search-constant-size-scale-adoption"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "open",
       "title": "Route all dynamic query generation through verified Rust draws"
     },
     "native-queue-local-landing": {

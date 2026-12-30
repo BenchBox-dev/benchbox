@@ -3,8 +3,7 @@
     "TSBS, NYC Taxi and TPC-DS stream-ordering draws come from the library through public callers, in that order. For every inventory row exercise actual public caller with Python draw and C tools absent. Verify against frozen fixture, including TSBS overrides, seeds and historical replay. Keep static templates, dialect translation, licenses and accurate version evidence.",
     "Official, qualification and DataFrame paths agree. Reject unsupported requests explicitly. Confirm released wheel pin and independent TPC-DI verification."
   ],
-  "blocked_reason": "Waits for library release-0-4-4 and its BenchBox pin (vector-search-constant-size-scale-adoption).",
-  "context": " 2026-12-15: unblocks when library release-0-4-4 (library tracker) publishes #65; then replace TSBS, Taxi and TPC-DS ordering draws through public callers with frozen fixtures.",
+  "context": " 2026-12-15: unblocks when library release-0-4-4 (library tracker) publishes #65; then replace TSBS, Taxi and TPC-DS ordering draws through public callers with frozen fixtures.\n\n2026-12-30: unblocked. benchbox-datagen 0.4.4 and later contain #65 (merge 88045debb0). BenchBox pins 0.5.1 or later since #5585, and vector-search-constant-size-scale-adoption is done. Not started and not part of 0.6.1.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:1656778e88f9a0900fef679d",
@@ -57,6 +56,14 @@
       "op": "update",
       "op_id": "d9a0ce699518460f99e5010911d2bdaa",
       "session_id": "cd40a78bf71940c1b904f4261ede50a0"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-30T13:22:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a4a5e7c6256f4562bab426150e92e286",
+      "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
     }
   ]
 }
