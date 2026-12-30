@@ -8,6 +8,11 @@
     "exact-division item done.",
     "Explorer data proven; fix/datafusion-old-money-label merged. Compare: site item compare-money-types-before-061-promotion-20261230."
   ],
+  "acceptance_met": [
+    "Conversions listed.",
+    "Platforms proven exact, refused or not run.",
+    "exact-division item done."
+  ],
   "context": "Evidence: docs/internal/exact-money-evidence.md",
   "decisions": [
     {
@@ -461,6 +466,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "95d0340f1e2c499e8d43496bb495dd9b",
+      "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T04:58:17Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "894a862e79064352a11240896893d4df",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
     }
   ]
