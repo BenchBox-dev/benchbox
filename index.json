@@ -59533,6 +59533,13 @@
       "status": "done",
       "title": "Make skill-sync readiness diagnostics truthful across all configured agents"
     },
+    "repeat-run-on-live-engines-check-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Check on a schedule that a benchmark can run twice on the same live database"
+    },
     "replace-embedded-todo-cli-with-todo-db-0-3": {
       "claim": null,
       "needs": [
