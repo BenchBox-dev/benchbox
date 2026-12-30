@@ -65142,10 +65142,15 @@
       "title": "Write and Transaction Primitives: make local Spark operations run, or refuse them up front"
     },
     "spark-rerun-tests-near-time-limit-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2026-12-31T13:30:18Z",
+        "generation": "7992db63f42d4825b4aa0d869988d89d",
+        "renewals": 0,
+        "worker": "tpcdi-lead-01a2bf7b"
+      },
       "needs": [],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Make the Spark second-run tests faster so they stop failing CI at the 60 s limit"
     },
     "spark-session-config-map-validation-20261013": {
