@@ -46,7 +46,11 @@ from benchbox.core.spark_local import failed_task_attempts, failed_task_total, l
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
 )
-from benchbox.platforms.dataframe.shared_loading import decimal_text_pattern, resolve_empty_string_restore_columns
+from benchbox.platforms.dataframe.shared_loading import (
+    decimal_arrow_types,
+    decimal_text_pattern,
+    resolve_empty_string_restore_columns,
+)
 from benchbox.utils.file_format import TRAILING_DUMMY_COLUMN, has_trailing_delimiter
 
 if TYPE_CHECKING:
@@ -282,7 +286,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
         null_marker: str | None = None,
         string_columns: list[str] | None = None,
         temporal_columns: dict[str, str] | None = None,
-        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
+        column_types: dict[str, pa.DataType] | None = None,
     ) -> PySparkLazyDF:
         path_str = _spark_path(path)
 
@@ -304,7 +308,7 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             df = df.fillna("", subset=present)
 
         amounts = {}
-        for name, kind in (decimal_columns or {}).items():
+        for name, kind in decimal_arrow_types(column_types or {}).items():
             declared = f"decimal({kind.precision},{kind.scale})"
             text = F.when(F.col(name) != (null_marker or ""), F.col(name))
             amount = text.cast(declared)

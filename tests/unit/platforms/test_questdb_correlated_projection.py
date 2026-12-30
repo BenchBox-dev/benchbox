@@ -24,8 +24,25 @@ def test_correlated_decimal_average_is_joined_with_its_scale():
     sql = "SELECT l1.k AS k, (SELECT AVG(l2.q) FROM l AS l2 WHERE l2.k = l1.k) AS avg_q FROM l AS l1 GROUP BY l1.k"
     assert rewrite_query(sql, decimal_columns=frozenset({"q"})) == (
         "SELECT l1.k AS k, MAX(_cs1._cv) AS avg_q FROM l AS l1 "
-        "LEFT JOIN (SELECT AVG(l2.q, 18) AS _cv, l2.k AS _ck0 FROM l AS l2 WHERE NOT l2.k IS NULL GROUP BY l2.k) AS _cs1 "
+        "LEFT JOIN (SELECT AVG(CAST(l2.q AS DECIMAL(76, 18))) AS _cv, l2.k AS _ck0 FROM l AS l2 "
+        "WHERE NOT l2.k IS NULL GROUP BY l2.k) AS _cs1 "
         "ON _cs1._ck0 = l1.k GROUP BY l1.k"
+    )
+
+
+@pytest.mark.parametrize(
+    ("ratio", "typed"),
+    [
+        ("SUM(l2.q) / MAX(l2.q)", "CAST(SUM(l2.q) AS DECIMAL(76, 18)) / MAX(l2.q)"),
+        ("CAST(SUM(l2.q) AS DOUBLE) / MAX(l2.q)", "CAST(SUM(l2.q) AS DOUBLE) / CAST(MAX(l2.q) AS DOUBLE)"),
+    ],
+    ids=["decimal", "floating"],
+)
+def test_correlated_decimal_ratio_is_joined_with_its_casts(ratio, typed):
+    sql = f"SELECT l1.k, (SELECT {ratio} FROM l AS l2 WHERE l2.k = l1.k) AS r FROM l AS l1"
+    assert rewrite_query(sql, decimal_columns=frozenset({"q"})) == (
+        f"SELECT l1.k, _cs1._cv AS r FROM l AS l1 LEFT JOIN (SELECT {typed} AS _cv, l2.k AS _ck0 FROM l AS l2 "
+        "WHERE NOT l2.k IS NULL GROUP BY l2.k) AS _cs1 ON _cs1._ck0 = l1.k"
     )
 
 

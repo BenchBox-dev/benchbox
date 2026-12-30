@@ -90,19 +90,39 @@ class TestManifestProvenance:
         assert not vr.ok
         assert any("written permission" in e for e in vr.errors)
 
-    def test_preview_with_permission_ok(self):
-        vr = self._run(
+    @pytest.mark.parametrize("build", ["release", "development"])
+    def test_preview_with_permission_needs_a_released_build_recorded_in_the_bundle(self, tmp_path, build):
+        bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(
+            json.dumps({"platform": {"name": "Snowflake"}, "execution": {"benchbox_build": build}}), encoding="utf-8"
+        )
+        vr = ValidationResult("test")
+        _validate_manifest_provenance(
             {
-                "platform": "snowflake",
                 "plan_tier": "paid",
                 "preview_features": ["hybrid tables"],
                 "vendor_permission": "approval 2026-11-01",
                 "vendor_notice": {"sent_on": "2026-11-01", "reference": "ticket"},
                 "self_run": True,
-            }
+                "bundle_benchbox_build": "release",
+            },
+            bundle,
+            vr,
         )
-        assert vr.ok
+        assert vr.ok == (build == "release")
         assert vr.warnings == []
+
+    def test_contradictory_schema_versions_are_refused_instead_of_raising(self, tmp_path):
+        bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"
+        bundle.parent.mkdir(parents=True)
+        bundle.write_text(
+            json.dumps({"platform": {"name": "BigQuery"}, "result_schema_version": "2.14", "version": "2.17"}),
+            encoding="utf-8",
+        )
+        vr = ValidationResult("test")
+        _validate_manifest_provenance({"plan_tier": "paid", "self_run": True, "released_build": True}, bundle, vr)
+        assert any("released BenchBox version" in error for error in vr.errors)
 
     def test_mandatory_platform_without_fields_refused_after_cutoff(self):
         vr = self._run({"platform": "snowflake", "submitted_at": "2026-11-18T00:00:00+00:00"})

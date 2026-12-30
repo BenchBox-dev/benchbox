@@ -13,6 +13,11 @@ from benchbox.core.expected_results.loader import load_tpch_value_digest_seed, l
 from benchbox.core.expected_results.models import ValidationMode
 from benchbox.core.expected_results.registry import get_registry
 from benchbox.core.results.loader import find_latest_result
+from benchbox.core.results.result_digest import (
+    EMIT_RESULT_DIGEST_ENV,
+    LEGACY_RESULT_DIGEST_VERSION,
+    result_digest_enabled,
+)
 from benchbox.core.run_service import decimal_refusal
 from benchbox.core.validation.query_validation import QueryValidator
 from tests.e2e.utils import is_dataframe_available, is_gpu_available, is_platform_available
@@ -436,13 +441,12 @@ def test_local_platform_benchmark_matrix(
     ]
     if query_subset:
         command.extend(["--queries", ",".join(query_subset)])
+    uses_legacy_digest = benchmark_name == "tpch" and scale_factor == 1.0 and result_digest_enabled()
     if (
         query_subset
-        and benchmark_name == "tpch"
         and platform_name == "duckdb"
-        and scale_factor == 1.0
+        and uses_legacy_digest
         and os.environ.get("BENCHBOX_STRICT_EXPECTED_RESULTS", "").strip().lower() in {"1", "true", "yes", "on"}
-        and os.environ.get("BENCHBOX_EMIT_RESULT_DIGEST", "").strip().lower() in {"1", "true", "yes", "on"}
     ):
         seed = load_tpch_value_digest_seed()
         if not set(query_subset) <= load_tpch_value_digests(scale_factor).keys():
@@ -450,7 +454,8 @@ def test_local_platform_benchmark_matrix(
         if seed is not None:
             command.extend(["--seed", str(seed)])
 
-    result = run_cli_command(command, cwd=case_dir, timeout=MATRIX_CASE_TIMEOUT)
+    digest_env = {EMIT_RESULT_DIGEST_ENV: LEGACY_RESULT_DIGEST_VERSION} if uses_legacy_digest else None
+    result = run_cli_command(command, cwd=case_dir, env=digest_env, timeout=MATRIX_CASE_TIMEOUT)
 
     assert result.returncode == 0, (
         f"CLI failed for {platform_name}/{benchmark_name} (sf={scale_factor})\n"

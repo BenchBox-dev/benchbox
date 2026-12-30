@@ -708,14 +708,14 @@ def variant_db_path(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
     tuned = copy.deepcopy(MINIMAL_BUNDLE)
     tuned["run"]["id"] = "run-tuned"
-    tuned["config"] = {"tuning_mode": "tuned"}
+    tuned["config"]["tuning_mode"] = "tuned"
     for q in tuned["queries"]:
         q["ms"] = q["ms"] / 4.0
     with_power(tuned, 5000.0)
 
     notuning = scored_minimal_bundle()
     notuning["run"]["id"] = "run-notuning"
-    notuning["config"] = {"tuning_mode": "notuning"}
+    notuning["config"]["tuning_mode"] = "notuning"
 
     base = tmp_path_factory.mktemp("variant_pipeline_output")
     data_dir = base / "data"

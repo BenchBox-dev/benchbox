@@ -1,6 +1,7 @@
 import pytest
 
 from benchbox.core.query_catalog_base import QuerySkippedError
+from benchbox.core.read_primitives.benchmark import ReadPrimitivesBenchmark
 from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
 from benchbox.core.read_primitives.sampling_sql import (
     SAMPLING_QUERIES,
@@ -130,6 +131,23 @@ def test_sampling_key_is_clickhouse_only():
     for dialect in ("duckdb", "postgres", "sqlite"):
         with pytest.raises(QuerySkippedError):
             translate_sampling_query("sampling_key", dialect)
+
+
+@pytest.mark.parametrize(
+    "module",
+    ["benchbox.platforms.clickhouse.client", "chdb.session", "clickhouse_connect.driver.httpclient"],
+)
+def test_sampling_query_runs_on_a_clickhouse_connection(module):
+    executed = []
+
+    def execute(self, sql):
+        executed.append(sql)
+        return self
+
+    connection = type("Connection", (), {"__module__": module, "execute": execute, "fetchall": lambda self: [(1,)]})()
+
+    assert ReadPrimitivesBenchmark(scale_factor=0.01).execute_query("sampling_key", connection) == [(1,)]
+    assert executed == [translate_sampling_query("sampling_key", "clickhouse")]
 
 
 def test_unknown_dialect_is_skipped():
