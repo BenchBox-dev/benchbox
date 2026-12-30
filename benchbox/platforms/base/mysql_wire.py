@@ -70,6 +70,7 @@ def split_sql_statements(sql: str) -> list[str]:
 
 
 class MySqlWireConnectionWrapper:
+    rewrites_statements = True
     optimize_contains_create = False
     reject_create_or_replace = False
 

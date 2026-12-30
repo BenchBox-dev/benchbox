@@ -23,6 +23,7 @@ class ValidationResult:
     foreign_tables: set[str] = field(default_factory=set)
     holds_tables: bool = True
     object_type_issue: str | None = None
+    object_type_check_error: str | None = None
     check_error: str | None = None
 
     def add_error(self, error: str) -> None:
@@ -96,6 +97,7 @@ class SchemaValidator(BaseValidator):
             result.check_error = "Its tables were not checked: no benchmark is set on the adapter"
             return result
 
+        existing_tables: set[str] = set()
         try:
             expected_tables = self._get_expected_tables()
             existing_tables = self._get_existing_tables(connection)
@@ -129,7 +131,11 @@ class SchemaValidator(BaseValidator):
 
         names = created_table_names(self._benchmark())
         if names:
-            self._check_object_types(connection, names | self._tpcdi_staging_names(), result)
+            names = names | self._tpcdi_staging_names()
+            self._check_object_types(connection, names, result)
+            resets_only_named_tables = getattr(self.adapter, "resets_tables_in_place", False) is True
+            if not (names & existing_tables if resets_only_named_tables else result.holds_tables):
+                result.object_type_check_error = None
 
         return result
 
@@ -143,8 +149,8 @@ class SchemaValidator(BaseValidator):
                 result.object_type_issue = message
                 result.add_error(message)
             else:
+                result.object_type_check_error = message
                 result.add_warning(message)
-                result.check_error = result.check_error or message
             return
         if external:
             found = sorted(name for name, kind in kinds.items() if kind == TABLE)
@@ -453,6 +459,7 @@ class DatabaseValidator:
         foreign_tables: set[str] = set()
         holds_tables = True
         object_type_issue = None
+        object_type_check_error = None
         check_error = None
 
         try:
@@ -468,6 +475,7 @@ class DatabaseValidator:
                 foreign_tables = schema_result.foreign_tables
                 holds_tables = schema_result.holds_tables
                 object_type_issue = schema_result.object_type_issue
+                object_type_check_error = schema_result.object_type_check_error
                 check_error = schema_result.check_error or getattr(tuning_result, "check_error", None)
                 issues.extend(schema_result.errors)
                 warnings.extend(schema_result.warnings)
@@ -508,6 +516,8 @@ class DatabaseValidator:
         is_valid, can_reuse = self._determine_validity(tuning_valid, tables_valid, row_counts_valid)
         if refreshed or check_error:
             is_valid = can_reuse = False
+        if not is_valid:
+            check_error = check_error or object_type_check_error
 
         status = "valid" if is_valid else ("reusable" if can_reuse else "invalid")
         self.adapter.log_operation_complete(

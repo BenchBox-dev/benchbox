@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     from benchbox.platforms.base.models import ConnectionConfig
 
 DATABASE_MARKER = "benchbox_database_marker"
-BOOKKEEPING_TABLES = frozenset({"benchbox_tuning_metadata", "__benchbox_refresh_state__", DATABASE_MARKER})
+TUNING_METADATA_TABLE = "benchbox_tuning_metadata"
+BOOKKEEPING_TABLES = frozenset({TUNING_METADATA_TABLE, "__benchbox_refresh_state__", DATABASE_MARKER})
 _NO_SERVER_MARKER = (
     f"it has no BenchBox marker (a table named {DATABASE_MARKER}; benchbox_tuning_metadata does not count)"
 )
@@ -386,8 +387,11 @@ class ConnectionLifecycleMixin:
         if tables and not self.drop_unrelated_tables:
             raise RuntimeError(self._unrelated_tables_refusal(tables))
 
+    @staticmethod
+    def _first_names(tables: tuple[str, ...]) -> str:
+        return ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
+
     def _unrelated_tables_refusal(self, tables: tuple[str, ...]) -> str:
-        shown = ", ".join(tables[:10]) + (f" and {len(tables) - 10} more" if len(tables) > 10 else "")
         remedy = (
             self.manual_drop_hint + "."
             if self.manual_drop_hint
@@ -395,8 +399,8 @@ class ConnectionLifecycleMixin:
             "to delete everything."
         )
         return (
-            f"refusing to drop the database: it holds objects that do not belong to this benchmark ({shown}), "
-            f"and recreating it would delete them. {remedy}"
+            f"refusing to drop the database: it holds objects that do not belong to this benchmark "
+            f"({self._first_names(tables)}), and recreating it would delete them. {remedy}"
         )
 
     def _needs_replacing(self, validation_result: Any, db_info: str, is_file_based: Any) -> bool:
@@ -412,13 +416,22 @@ class ConnectionLifecycleMixin:
         self.log_operation_complete("Database validation", details="Existing database kept for loading")
         return False
 
+    def _rebuild_loss_warning(self, validation_result: Any) -> str:
+        unrelated = getattr(validation_result, "foreign_tables", None)
+        if not isinstance(unrelated, tuple) or not unrelated or self.manual_drop_hint or self.resets_tables_in_place:
+            return ""
+        return (
+            f" That option would also delete objects that do not belong to this benchmark: "
+            f"{self._first_names(unrelated)}."
+        )
+
     def _refuse_unsafe_replacement(self, validation_result: Any, db_info: str) -> None:
         check_error = getattr(validation_result, "check_error", None)
         if isinstance(check_error, str):
             raise RuntimeError(
                 f"Could not check existing database {db_info}: {check_error}. "
                 "BenchBox will not drop a database it could not inspect. Fix the problem and re-run"
-                f"{self._replacement_advice('replace it')}"
+                f"{self._replacement_advice('replace it')}{self._rebuild_loss_warning(validation_result)}"
             )
         issue = getattr(validation_result, "object_type_issue", None)
         if isinstance(issue, str):
@@ -426,7 +439,7 @@ class ConnectionLifecycleMixin:
             raise RuntimeError(
                 f"Existing database {db_info} cannot be used for {mode} run. {issue}. "
                 "BenchBox will not drop or replace it. Use another database or schema, or remove those objects"
-                f"{self._replacement_advice('recreate it')}"
+                f"{self._replacement_advice('recreate it')}{self._rebuild_loss_warning(validation_result)}"
             )
 
     def _clear_stale_refresh_marker(self, **connection_config) -> None:

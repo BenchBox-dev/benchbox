@@ -6,7 +6,7 @@ import hashlib
 import json
 import logging
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -109,6 +109,56 @@ def _driver_paramstyle(connection: Any) -> str | None:
             if isinstance(style, str):
                 return style
     return None
+
+
+def is_spark_session(connection: Any) -> bool:
+    return hasattr(connection, "sql") and not any(
+        hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
+    )
+
+
+@contextmanager
+def _statement_cursor(connection: Any, sql: str | None = None) -> Iterator[Any]:
+    cursor = connection.cursor()
+    try:
+        if sql is not None:
+            cursor.execute(sql)
+            if (err := failed_platform_error(cursor)) is not None:
+                raise RuntimeError(f"Tuning metadata query failed: {err}")
+        yield cursor
+    finally:
+        close = getattr(cursor, "close", None)
+        if cursor is not connection and callable(close):
+            close()
+
+
+def read_rows(
+    platform_adapter: Any,
+    connection: Any,
+    sql: str,
+    qualify: Callable[[str], str] = lambda sql: sql,
+    columns: tuple[str, ...] = (),
+    execute: Callable[[Any, str], Any] | None = None,
+) -> list[tuple]:
+    if hasattr(connection, "cursor"):
+        with _statement_cursor(connection, sql) as cursor:
+            return cursor.fetchall()
+    if hasattr(connection, "execute"):
+        result = connection.execute(sql)
+        if (err := failed_platform_error(result)) is not None:
+            raise RuntimeError(f"Tuning metadata query failed: {err}")
+        return result.fetchall() if hasattr(result, "fetchall") else list(result)
+    if callable(query := getattr(connection, "query", None)):
+        return list(query(qualify(sql)).result())
+    if is_spark_session(connection):
+        return [tuple(row) for row in connection.sql(sql).collect()]
+    if callable(fetch_rows := getattr(platform_adapter, "fetch_rows", None)):
+        rows = fetch_rows(connection, sql)
+    else:
+        rows = execute(connection, sql) if execute is not None else None
+    if rows is None:
+        raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
+    return [tuple(row[key] for key in columns or row) if isinstance(row, Mapping) else row for row in rows]
 
 
 def _first_column(row: Any) -> Any:
@@ -1175,7 +1225,7 @@ class TuningMetadataManager:
         with self._managed_connection() as conn:
             if not hasattr(conn, "cursor"):
                 dialect = getattr(self.platform_adapter, "get_target_dialect", None)
-                spark = self._is_spark_session(conn) or (callable(dialect) and dialect() == "spark")
+                spark = is_spark_session(conn) or (callable(dialect) and dialect() == "spark")
                 timestamp = "TIMESTAMP " if spark else ""
                 rows = ", ".join(
                     f"({self._format_literal(record.table_name)}, {self._format_literal(record.tuning_type)}, "
@@ -1214,7 +1264,7 @@ class TuningMetadataManager:
                     ]
                 )
 
-            with self._statement_cursor(conn) as cursor:
+            with _statement_cursor(conn) as cursor:
                 for params in param_lists:
                     res = cursor.execute(insert_sql, params)
                     target = res if res is not None else cursor
@@ -1719,7 +1769,7 @@ class TuningMetadataManager:
             if (err := failed_platform_error(result)) is not None:
                 raise RuntimeError(f"Tuning metadata execution failed: {err}")
             return result.get("result", result.get("results"))
-        with self._statement_cursor(connection) as cursor:
+        with _statement_cursor(connection) as cursor:
             if params:
                 cursor.execute(sql, params)
             else:
@@ -1739,52 +1789,14 @@ class TuningMetadataManager:
             return qualify(sql)
         return sql
 
-    @staticmethod
-    def _is_spark_session(connection: Any) -> bool:
-        return hasattr(connection, "sql") and not any(
-            hasattr(connection, name) for name in ("cursor", "execute", "query", "exec")
-        )
-
     def _fetch_all(self, connection, sql: str, columns: tuple[str, ...] = ()) -> list[tuple]:
-        if hasattr(connection, "cursor"):
-            with self._statement_cursor(connection, sql) as cursor:
-                return cursor.fetchall()
-        if hasattr(connection, "execute"):
-            result = connection.execute(sql)
-            if (err := failed_platform_error(result)) is not None:
-                raise RuntimeError(f"Tuning metadata query failed: {err}")
-            return result.fetchall() if hasattr(result, "fetchall") else list(result)
-        if callable(query := getattr(connection, "query", None)):
-            return list(query(self._qualify_metadata_read_sql(sql)).result())
-        if self._is_spark_session(connection):
-            return [tuple(row) for row in connection.sql(sql).collect()]
-        if callable(fetch_rows := getattr(self.platform_adapter, "fetch_rows", None)):
-            rows = fetch_rows(connection, sql)
-        elif callable(getattr(self.platform_adapter, "execute_query", None)):
-            rows = self._execute_sql(connection, sql)
-        else:
-            rows = None
-        if rows is None:
-            raise TypeError(f"Cannot read tuning metadata through a {type(connection).__name__}")
-        return [tuple(row[key] for key in columns or row) if isinstance(row, Mapping) else row for row in rows]
+        execute = self._execute_sql if callable(getattr(self.platform_adapter, "execute_query", None)) else None
+        return read_rows(
+            self.platform_adapter, connection, sql, self._qualify_metadata_read_sql, columns=columns, execute=execute
+        )
 
     def _fetch_one(self, connection, sql: str, columns: tuple[str, ...] = ()) -> Optional[tuple]:
         if hasattr(connection, "cursor"):
-            with self._statement_cursor(connection, sql) as cursor:
+            with _statement_cursor(connection, sql) as cursor:
                 return cursor.fetchone()
         return next(iter(self._fetch_all(connection, sql, columns)), None)
-
-    @staticmethod
-    @contextmanager
-    def _statement_cursor(connection: Any, sql: str | None = None) -> Iterator[Any]:
-        cursor = connection.cursor()
-        try:
-            if sql is not None:
-                cursor.execute(sql)
-                if (err := failed_platform_error(cursor)) is not None:
-                    raise RuntimeError(f"Tuning metadata query failed: {err}")
-            yield cursor
-        finally:
-            close = getattr(cursor, "close", None)
-            if cursor is not connection and callable(close):
-                close()

@@ -19,6 +19,7 @@ from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.lakesail import LakeSailAdapter
+from benchbox.platforms.pg_duckdb import PgDuckDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 from benchbox.platforms.presto import PrestoAdapter
 from benchbox.platforms.redshift import RedshiftAdapter
@@ -251,6 +252,35 @@ def test_postgresql_commits_the_marker_with_the_tables(tmp_path: Path, monkeypat
 
         committed = reader.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()
     assert committed == [(DATABASE_MARKER,), ("orders",)]
+
+
+@pytest.mark.parametrize(("adapter_class", "nested"), [(PostgreSQLAdapter, True), (PgDuckDBAdapter, False)])
+def test_marker_transaction_is_nested_only_where_savepoints_work(
+    adapter_class: Any, nested: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("benchbox.platforms.postgresql.psycopg", MagicMock(__version__="3.1.0"))
+    adapter = adapter_class()
+    monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: "CREATE TABLE orders (id INT)")
+    monkeypatch.setattr(adapter, "_verify_partitioning_catalog", lambda _connection: None)
+    published: list[bool] = []
+    monkeypatch.setattr(adapter, "_publish_server_marker", lambda *_: published.append(True))
+    connection = MagicMock()
+    open_work: list[bool] = []
+    entered: list[bool] = []
+    connection.cursor.return_value.execute.side_effect = lambda *_: open_work.append(True)
+    connection.commit.side_effect = open_work.clear
+    connection.transaction.side_effect = lambda: entered.append(bool(open_work)) or MagicMock()
+    adapter._new_marker_connection = connection
+    adapter._new_marker_namespace = adapter._creation_target(connection)
+    adapter._deferred_marker = True
+    adapter._pending_marker_commit = False
+    open_work.clear()
+
+    adapter.create_schema(object(), connection)
+
+    assert entered == [nested]
+    assert published == [True]
+    assert not open_work
 
 
 def test_external_table_mode_does_not_skip_the_check(adapter: Any) -> None:

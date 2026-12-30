@@ -52,6 +52,8 @@ class _FoldingServer(_Server):
         return (5,) if self.statements[-1].startswith("SELECT COUNT(*) FROM") else super().fetchone()
 
     def fetchall(self) -> list[tuple]:
+        if "FROM sys.objects" in self.statements[-1]:
+            return []
         if "FROM INFORMATION_SCHEMA.TABLES" in self.statements[-1]:
             return [(name,) for name in self.public]
         return super().fetchall()
@@ -120,8 +122,8 @@ def test_a_denied_row_count_stops_and_drops_nothing(monkeypatch):
     assert server.dropped == []
 
 
-def test_a_denied_object_kind_listing_stops(monkeypatch):
-    server = _FoldingServer(public=list(SCHEMA), deny="sys.external_tables")
+def test_a_denied_object_kind_listing_stops_the_replacement_of_an_incomplete_database(monkeypatch):
+    server = _FoldingServer(public=list(SCHEMA)[:1], deny="sys.external_tables")
     adapter = _synapse(monkeypatch, server)
     adapter.benchmark_instance = WITH_SCHEMA
 

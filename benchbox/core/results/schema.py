@@ -986,6 +986,7 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
             payload["execution"] = exec_block
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
+    _record_benchbox_build(payload["execution"], result)
     _record_derived_seed(payload["execution"], result)
     if (attempts := getattr(result, "failed_task_attempts", None)) is not None:
         payload["execution"]["failed_task_attempts"] = attempts
@@ -997,6 +998,12 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
         payload["execution"]["timeout"] = {
             key: timeout[key] for key in ("timeout_seconds", "phase", "query_id") if timeout.get(key) is not None
         }
+
+
+def _record_benchbox_build(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
+    metadata = result.execution_metadata if isinstance(result.execution_metadata, Mapping) else {}
+    if metadata.get("benchbox_build"):
+        exec_block["benchbox_build"] = metadata["benchbox_build"]
 
 
 def _record_derived_seed(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
@@ -1233,6 +1240,7 @@ _CONFIG_RUN_ONLY = [
     "table_format",
     "table_format_compression",
     "table_format_partition_cols",
+    "money_type",
     "query_parameters",
     "query_generator",
 ]

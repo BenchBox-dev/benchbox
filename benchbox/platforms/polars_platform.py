@@ -6,13 +6,14 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from benchbox.core.execution_engine import ExecutionEngineReceipt
 
+from benchbox.core.loaded_data import frame_column_types
 from benchbox.core.removed_options import reject_removed_keywords
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -201,6 +202,9 @@ class PolarsAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             platform_info["platform_version"] = None
 
         return platform_info
+
+    def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
+        return frame_column_types(connection.get_table(table)).items()
 
     def create_connection(self, **connection_config) -> Any:
         self.log_operation_start("Polars connection")
