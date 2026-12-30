@@ -68,6 +68,14 @@ def test_only_named_queries_use_floating_point_money_early(name, tmp_path):
         ("SELECT sum(price * (1 - price)) / count(*) FROM t", False),
         ("SELECT avg(price) FROM t", False),
         ("SELECT 100.0 * sum(price) / sum(price) FROM t", False),
+        ("SELECT sum(price) / count(*) FROM t", False),
+        ("SELECT sum(price)::DOUBLE / count(*) FROM t", False),
+        ("SELECT sum(price::DOUBLE) / count(*) FROM t", True),
+        ("SELECT sum(price::DOUBLE / 7) FROM t", True),
+        ("SELECT (price::DOUBLE / 7) + 1 FROM t", True),
+        ("SELECT quantile_cont(price, 0.5) FROM t", False),
+        ("SELECT * FROM t WHERE price > (SELECT sum(price) / count(*) FROM t)", True),
+        ("SELECT sum(price) FROM t HAVING sum(price) / sum(price) > 0.5", False),
         ("SELECT avg(weight) * 2 FROM t", False),
         ("SELECT sum(price / 7) FROM t", True),
         ("SELECT sum(price::DOUBLE) FROM t", True),
@@ -87,3 +95,13 @@ def test_the_plan_reader_separates_a_final_division_from_an_early_one(sql, early
     with duckdb.connect() as connection:
         connection.execute("CREATE TABLE t (price DECIMAL(15, 2), weight DOUBLE)")
         assert uses_float_before_the_last_division(connection, sql) is early
+
+
+def test_casting_an_exact_total_before_its_only_division_changes_no_average():
+    with duckdb.connect() as connection:
+        differing = connection.execute(
+            "SELECT count(*) FROM (SELECT sum(price) / count(*) AS plain, sum(price)::DOUBLE / count(*) AS cast_first "
+            "FROM (SELECT (i * 7919 % 10000019 / 100)::DECIMAL(15, 2) AS price, i % 997 AS k FROM range(100000) r(i)) "
+            "GROUP BY k) WHERE plain <> cast_first"
+        ).fetchone()
+    assert differing == (0,)
