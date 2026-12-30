@@ -7,6 +7,14 @@
     "A child-query test and a test through both real drivers' parameter handling pass without a server.",
     "Strict validation names a query with no trusted ID."
   ],
+  "acceptance_met": [
+    "Statements that differ only inside a literal never match each other.",
+    "An earlier identical statement outside the recorder is never credited to a later one.",
+    "The probe rejects a wrong ID, a missing statement and a cache hit with scanned bytes, shown with contradictory fakes.",
+    "Workload duration excludes evidence collection.",
+    "A child-query test and a test through both real drivers' parameter handling pass without a server.",
+    "Strict validation names a query with no trusted ID."
+  ],
   "context": "Collected from the closing notes of redshift-trust-metrics, redshift-trust-lifecycle and redshift-trust-regression.\n\n2026-12-29: PR 5413 has no text conflict with develop. The release session asks it to wait for PR 5546 and fix/direct-load-replacement-ownership.\n\n2026-12-29: the wait for table-ownership protection is over; #5564 merged as 13c04fe09a. Creating tables now checks ownership first, and the BenchBox marker is written after the schema succeeds. When updating #5409, #5413 or #5414, recheck benchbox/platforms/redshift.py and azure_synapse.py even if Git reports no conflict. Conflicts seen: #5409 in azure_synapse.py; #5414 in base/dataset_upload.py and databricks/adapter.py; #5413 none. A follow-up for direct-loads-add-rows-to-user-tables-20261228 also changes redshift.py and azure_synapse.py, so check whether it has merged first.",
   "decisions": [
     {
@@ -109,6 +117,14 @@
       "generation": "08de87643b1e423980dc016aba5c400a",
       "op": "take",
       "op_id": "a89d2c6018ac4c8594ad4835b5746932",
+      "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2026-12-30T01:20:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a2ff384c084940d0b1a8c62b4502dfae",
       "session_id": "ebbdf0a2d6684a22933b1778a9964b31"
     }
   ]
