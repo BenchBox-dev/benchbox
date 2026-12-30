@@ -4,10 +4,12 @@
     {
       "category": "documentation",
       "breaking": false,
-      "text": "Some queries still return floating point for money on every platform: TPC-DS and TPC-DS OBT Q4, Q23 and Q66, the approximate price sketches in Write Primitives, and the NYC Taxi averages of per-trip ratios. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 also return floating-point statistics of exact amounts. The platform workaround index lists them all and gives the reasons.",
+      "text": "BenchBox keeps queries consistent with their published source, so some still use floating point for money. In TPC-DS and TPC-DS OBT, Q4 and Q66 divide each row before adding on DuckDB, DataFusion SQL and QuestDB; ClickHouse and CedarDB add exact amounts. Q23 compares exact totals with a floating-point threshold on most engines. Q1, Q6, Q24, Q30, Q32, Q44, Q65, Q81 and Q92, and TPC-Havoc 11_v1, compare an amount with a multiple of an average, and Q47, Q53, Q57, Q63 and Q89 subtract an average from a total. Six NYC Taxi queries average per-trip ratios, Transaction Primitives transaction_nested_subquery_updates stores a multiplied average, and the Write Primitives price sketches are estimates. Variance, correlation, slope and percentile queries in Read Primitives and H2ODB Q9 return floating-point statistics of exact amounts.",
       "benchmarks": [
         "tpcds",
         "tpcds_obt",
+        "tpchavoc",
+        "transaction_primitives",
         "write_primitives",
         "nyctaxi",
         "read_primitives",
