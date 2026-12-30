@@ -5,6 +5,7 @@
     "An existing dataset written the old way is reused or refused with a clear message. It is not silently regenerated, and unlisted files are never deleted.",
     "Pull request merged with required CI, hosted review and a changelog fragment, and the limit is removed from the site guide."
   ],
+  "context": "2026-12-30: fixed on branch fix/sorted-open-tables-without-text-files at b61cefbff7 (committed, not pushed; waits for the 0.6.1 release PRs). No delimited files remain for tpch, tpcds and ssb with sort, cluster and partition settings on Delta Lake and Iceberg. Old datasets are reused unchanged. 3,469 related unit tests pass. After the merge, remove the limit from docs/usage/organized-data-generation.md on the site.",
   "description": "Problem: a run with --table-format delta or iceberg and a sort, cluster or partition setting writes every table without a setting as delimited text, then converts it. The text files stay behind. Data is correct; time and disk are wasted. ADR adr-benchbox-datagen.md says organized output is written without intermediate delimited files, and #5271 said the same, so this is not intended.\n\nEvidence, 2026-12-30, code 42cc46a6be, benchbox-datagen 0.5.0, TPC-H SF 0.01: plain delta leaves 0 text files (2,700 KiB); delta-sorted leaves 7 (5,728 KiB); iceberg-sorted leaves 7; parquet-sorted leaves 0. All 8 delta tables have equal rows and types in the plain and sorted runs. The site blog session reported 568 MiB against 276 MiB at SF 1 with 0.5.1.\n\nCause: benchbox/utils/native_datagen.py. build_library_layout skips tables without a setting unless the config is OpenTableOutput, which only plain runs use. write_native_organized_tables then sends those tables to publish_native_tables as text.\n\nOutcome: tables without a setting go through the same direct open-table writer as a plain run. Not a 0.6.1 prerequisite unless the release session says so. The site guide states the limit until this is fixed.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5271",
@@ -26,6 +27,14 @@
       "generation": "7dbcb65c4f5f48668986409ff0ad75e5",
       "op": "take",
       "op_id": "c91a30b625e64b7ba3f8b107bf4503a1",
+      "session_id": "8bd00a83784d4e36844184cf803b9c2b"
+    },
+    {
+      "actor": "sorted-open-tables-20261230",
+      "at": "2026-12-30T08:02:47Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "97cbb91d500a467ea52a84c84438134e",
       "session_id": "8bd00a83784d4e36844184cf803b9c2b"
     }
   ]
