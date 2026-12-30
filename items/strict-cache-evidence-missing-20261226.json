@@ -3,7 +3,6 @@
     "The owner decision is recorded for each platform.",
     "Tests cover present, absent and unavailable cache evidence."
   ],
-  "blocked_reason": "Needs the owner to choose fail, warn or no change for each platform.",
   "decisions": [
     {
       "actor": "external-tables-completion",
@@ -56,6 +55,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b989194d202b471797afee79c7e84741",
+      "session_id": "a5268e2856ee49c0851817e78815cbf1"
+    },
+    {
+      "actor": "external-tables-replacement",
+      "at": "2026-12-30T13:37:55Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "1e39d6829b1c498f9cde25aedf826fb1",
       "session_id": "a5268e2856ee49c0851817e78815cbf1"
     }
   ]
