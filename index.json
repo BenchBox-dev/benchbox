@@ -42515,6 +42515,13 @@
       "status": "done",
       "title": "Keep money exact when ClickHouse and CedarDB divide inside a total"
     },
+    "exact-grouped-sums-speed-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make exact grouped sums on pandas and Dask as fast as before exact money"
+    },
     "exact-money-everywhere-20261227": {
       "claim": {
         "expires_at": "2026-12-31T01:33:54Z",
