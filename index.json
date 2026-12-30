@@ -32638,9 +32638,9 @@
     },
     "clickhouse-plan-compare-ignores-projections-20261229": {
       "claim": {
-        "expires_at": "2026-12-30T22:42:41Z",
-        "generation": "00ec0d4c6a644aeca81b3320b64b8c8a",
-        "renewals": 0,
+        "expires_at": "2026-12-31T00:59:18Z",
+        "generation": "4046a6b9258c4be1937078689a5fdb01",
+        "renewals": 1,
         "worker": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5"
       },
       "needs": [],
