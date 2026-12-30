@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Limits of that protection.** Keep your tables out of marked databases; dropping one also removes unchecked objects, such as functions. Real servers: PostgreSQL, plus forced runs on Trino, Presto and StarRocks. Other servers, including Databricks, Snowflake, BigQuery and Redshift, were only simulated. After 0.6.1 resets a shared Snowflake or Databricks schema, running 0.6.0 there is unsafe.
 - **Tables still replaced without `--force`.** Fabric Warehouse, QuestDB and Snowpark Connect runs, and Python code calling `create_schema` or `load_data` directly, can replace same-named tables. Keep other tables elsewhere.
 - **One-time cleanup.** Drop external tables created by earlier versions once. Use `--force datagen` once for older local TPC-DS, Write Primitives or Metadata Primitives databases. On Athena, empty older Parquet tables' S3 folders before reloading. If BenchBox names a file in an older converted dataset, move those table folders aside and rerun.
-- **Check scripts and baselines.** Result files use schema 2.16, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, changing `--fail-on-regression` outcomes.
+- **Check scripts and baselines.** Result files use schema 2.17, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, changing `--fail-on-regression` outcomes.
 
 ### Added
 
