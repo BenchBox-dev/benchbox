@@ -6,7 +6,7 @@
     "Upgrade text names the exceptions.",
     "PR merged with CI, review, changelog.",
     "exact-division item done.",
-    "Explorer data proven; fix/datafusion-old-money-label merged. Compare: site item compare-money-types-before-061-promotion-20261230."
+    "Explorer data proven; label fix merged (#5604). Compare: site item compare-money-types-before-061-promotion-20261230."
   ],
   "acceptance_met": [
     "Guard test names every exception (#5600).",
@@ -494,6 +494,14 @@
       "op": "update",
       "op_id": "868c1926d811436788d9d96befee9e0b",
       "session_id": "dc6fa7f49424407ba0c47be8182bb33b"
+    },
+    {
+      "actor": "split-exact-money-20261230",
+      "at": "2026-12-30T13:04:58Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "403dcef8ed8142b98afcc2a3b54c516d",
+      "session_id": "f8437d9dbc184a08b9922f1a85ea0524"
     }
   ]
 }
