@@ -107,8 +107,12 @@ runs: a raw driver connection does not identify the engine behind it.
   can fall on the wrong side. BenchBox tested the thresholds of Q1, Q6, Q30, Q32,
   Q65, Q81 and Q92 on generated data at scale factor 1, without the queries'
   other filters, and found no wrong row.
-- **TPC-DS and TPC-DS OBT Q47, Q53, Q57, Q63 and Q89**: a floating-point average
-  is subtracted from an exact total.
+- **TPC-DS and TPC-DS OBT Q47, Q53, Q57, Q63 and Q89**: an average is subtracted
+  from an exact total. The average is floating point on most engines. QuestDB
+  keeps it decimal.
+- **TPC-DS and TPC-DS OBT Q58**: three exact totals are averaged, and each total
+  is then divided by that average. The average is floating point on DuckDB,
+  ClickHouse and QuestDB.
 - **NYC Taxi** `passenger-count-analysis`, `cross-fare-comparison`,
   `tip-analysis`, `revenue-by-payment-type`, `hvfhv-base-dispatch-patterns` and
   `hvfhv-driver-pay-analysis`: these average a ratio per trip, which has no exact
@@ -116,11 +120,13 @@ runs: a raw driver connection does not identify the engine behind it.
 - **Transaction Primitives** `transaction_nested_subquery_updates`: it stores an
   average multiplied by 1.5. With its fixed input the stored value is exact.
 - **Write Primitives** approximate price quantile sketches: these are estimates.
-- **Reason**: BenchBox keeps each query consistent with its published source, so
-  it does not rewrite these to avoid floating point. TPC-DS Q49 is not affected:
-  it adds exact amounts and divides once.
+- **Reason**: BenchBox keeps each query's published formula. For one engine it
+  may send a mathematically equal form, as it does for Q4 and Q66 on ClickHouse
+  and CedarDB. TPC-DS Q49 is not affected: it adds exact amounts and divides
+  once.
 - **Check**: `tests/unit/core/test_money_queries.py` reads the DuckDB plan of
-  every catalog query and fails if a query outside this list does the same.
+  every catalog query and fails if a query outside this list does the same. It
+  does not detect a division by an average, as in Q58.
 - **Statistics**: Read Primitives `statistical_variance_stddev`,
   `statistical_correlation`, `timeseries_trend_analysis` and
   `statistical_percentiles`, and H2ODB `Q9`, calculate a statistic from exact
