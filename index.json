@@ -44962,6 +44962,13 @@
       "status": "done",
       "title": "Firebolt Core native file loading (#3949) has never been verified against a real Firebolt Core server"
     },
+    "firebolt-core-runs-fail-out-of-the-box-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make benchbox run work on Firebolt Core: create the database, run queries and save the result"
+    },
     "firebolt-mode-validation": {
       "claim": null,
       "needs": [],

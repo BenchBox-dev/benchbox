@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "A first benchbox run with --platform firebolt:core on an empty server creates its database and loads TPC-H.",
+    "TPC-H queries run on Firebolt Core. Find why COMMIT is sent outside a transaction, and handle the queries that fail on Firebolt types through named rewrites or declared exclusions.",
+    "A run whose queries fail still saves a result or a failed-run record, without the row_count_validation error.",
+    "A hosted check runs TPC-H on Firebolt Core and reads query outcomes from the result file, not from log text."
+  ],
+  "context": "Evidence, engine image from docker/firebolt/docker-compose.yml:\n- Missing database: develop run 52863390677; v0.6.0 run 52864534911.\n- Database created by hand: develop run 52863692026; v0.6.0 run 52865554791. Twenty queries fail with \"cannot COMMIT transaction: no transaction is in progress\"; two fail on operand types. Saving then stops with \"row_count_validation.actual (1) must match rows_returned (0)\".\n- A load-only run succeeds (run 52864211559), and lineitem stores money as NUMERIC(15, 2).\nThe existing Firebolt live tests cover native loading, not a full benchbox run.",
+  "description": "On Firebolt Core, a first TPC-H run at scale 0.01 stops because the database does not exist. With the database created by hand, data loads but all 22 queries fail, and then the result cannot be saved. The same happens on v0.6.0, so these faults are not new in 0.6.1.",
+  "sessions": [
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T23:54:48Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "f7bda9e60c9848f38401a0e58a4a1782",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    }
+  ]
+}
