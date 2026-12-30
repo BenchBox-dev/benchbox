@@ -27520,7 +27520,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "blocked",
       "title": "Adopt Theseus 0.3.16 so omp proposals must prove a backup answers"
     },
     "adopt-todo-db-standalone-cli-for-amendable-items": {

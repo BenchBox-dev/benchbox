@@ -8,6 +8,7 @@
     "Guardrail: rollback is a revert of the lock change.",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
+  "blocked_reason": "Waits for a published Theseus release that contains Theseus PR 216 (release-0-3-16-20261230 in the Theseus tracker). Unblock when it is published.",
   "description": "Theseus PR 216 makes the omp candidate check require an answer from the backup model and raises the evidence line to contract=4. BenchBox holds the only omp pin, so it is the only repository that needs this now. Theseus, benchbox-datagen and benchbox-sqlglot can take it with their next ordinary lock update.",
   "links": [
     "https://github.com/joeharris76/theseus/pull/216",
@@ -20,6 +21,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "f879a4e7182049b484c40400be2f6c93",
+      "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
+      "at": "2026-12-30T13:23:57Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9b39a4a3dc2d4985930bca411f4feaaf",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
     }
   ]
