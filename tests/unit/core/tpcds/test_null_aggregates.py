@@ -294,6 +294,36 @@ def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
 
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q89_leaves_a_month_without_known_sales_out_of_the_average(monkeypatch, family):
+    spec = {
+        "item": (
+            "i_item_sk INTEGER,i_category VARCHAR,i_class VARCHAR,i_brand VARCHAR",
+            [(1, "Home", "wallpaper", "brand")],
+        ),
+        "store": ("s_store_sk INTEGER,s_store_name VARCHAR,s_company_name VARCHAR", [(1, "ought", "Unknown")]),
+        "date_dim": (
+            "d_date_sk INTEGER,d_year INTEGER,d_moy INTEGER",
+            [(month, 2000, month) for month in (1, 2, 3)],
+        ),
+        "store_sales": (
+            "ss_item_sk INTEGER,ss_sold_date_sk INTEGER,ss_store_sk INTEGER,ss_sales_price DOUBLE",
+            [(1, 1, 1, 10.0), (1, 2, 1, 30.0), (1, 3, 1, None)],
+        ),
+    }
+    sql = """
+        SELECT i_category,i_class,i_brand,s_store_name,s_company_name,d_moy,sum_sales,avg_monthly_sales FROM (
+            SELECT i_category,i_class,i_brand,s_store_name,s_company_name,d_moy,SUM(ss_sales_price) AS sum_sales,
+                AVG(SUM(ss_sales_price)) OVER (PARTITION BY i_category,i_brand,s_store_name,s_company_name)
+                    AS avg_monthly_sales
+            FROM item JOIN store_sales ON i_item_sk=ss_item_sk JOIN date_dim ON ss_sold_date_sk=d_date_sk
+            JOIN store ON ss_store_sk=s_store_sk
+            WHERE d_year=2000 GROUP BY i_category,i_class,i_brand,s_store_name,s_company_name,d_moy
+        ) WHERE ABS(sum_sales-avg_monthly_sales)/avg_monthly_sales>0.1 ORDER BY sum_sales-avg_monthly_sales
+    """
+    assert [row[-3:] for row in _check(monkeypatch, family, 89, {}, spec, sql)] == [(1, 10.0, 20.0), (2, 30.0, 20.0)]
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
 def test_q75_null_amount_and_quantity_remain_null(monkeypatch, family):
     spec = {
         "item": (

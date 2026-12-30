@@ -2541,7 +2541,7 @@ def q89_expression_impl(ctx: DataFrameContext) -> Any:
         .join(ctx.get_table("store"), left_on="ss_store_sk", right_on="s_store_sk")
         .filter((col("d_year") == lit(year)) & (in_a | in_b))
         .group_by("i_category", "i_class", "i_brand", "s_store_name", "s_company_name", "d_moy")
-        .agg(col("ss_sales_price").sum().alias("sum_sales"))
+        .agg(_sum_or_null_expression(ctx, col("ss_sales_price")).alias("sum_sales"))
     )
     partition = ["i_category", "i_brand", "s_store_name", "s_company_name"]
     with_avg = grouped.with_columns(ctx.window_avg("sum_sales", partition_by=partition).alias("avg_monthly_sales"))
@@ -2576,11 +2576,12 @@ def q89_pandas_impl(ctx: DataFrameContext) -> Any:
     in_a = (merged["i_category"].isin(categories_a)) & (merged["i_class"].isin(classes_a))
     in_b = (merged["i_category"].isin(categories_b)) & (merged["i_class"].isin(classes_b))
     filtered = merged[(merged["d_year"] == year) & (in_a | in_b)]
-    grouped = filtered.groupby(
+    grouped = _grouped_pandas_aggregates(
+        filtered,
         ["i_category", "i_class", "i_brand", "s_store_name", "s_company_name", "d_moy"],
-        as_index=False,
+        {"sum_sales": ("ss_sales_price", "sum")},
         dropna=False,
-    ).agg(sum_sales=("ss_sales_price", "sum"))
+    )
     partition = ["i_category", "i_brand", "s_store_name", "s_company_name"]
     grouped["avg_monthly_sales"] = group_mean(grouped.groupby(partition, dropna=False)["sum_sales"], transform=True)
     deviation = (grouped["sum_sales"] - grouped["avg_monthly_sales"]).abs() / grouped["avg_monthly_sales"]
