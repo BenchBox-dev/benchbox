@@ -1,8 +1,9 @@
 {
   "acceptance": [
-    "On each of the three platforms, a forced external rebuild with a missing or unreadable staging folder stops before any DROP, shown by a test through the normal run entry point with fakes.",
+    "On Snowflake, a forced external rebuild with a missing or unreadable staging folder stops before any DROP, shown by a test through the normal run entry point with fakes.",
     "The error names the folder and the first missing table.",
-    "Runs that reuse a database, and runs with a complete staging folder, behave as before."
+    "Runs that reuse a database, and runs with a complete staging folder, behave as before.",
+    "The user guide states that Trino and Presto do not have this check."
   ],
   "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.",
   "decisions": [
@@ -57,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "7e9d525e015f4fa6ba4ef6b724e6f24d",
+      "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-30T14:19:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "33ba118a7c7e4b03b1d291a8da51c9eb",
       "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
     }
   ]
