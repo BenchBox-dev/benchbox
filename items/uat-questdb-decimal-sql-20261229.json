@@ -73,6 +73,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
       "text": "General rule, recorded here for want of space elsewhere: BenchBox may change queries it wrote itself, such as TPC-Havoc variants and Write Primitives, if the change is documented and old and new timings are kept apart. TPC query text stays as published."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 8,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T13:35:40Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-30, answer to a blocking question form",
+      "text": "The hand-started 0.6.1 entry acceptance run may count as the QuestDB proof instead of a scheduled run. All nine QuestDB workloads must pass, with only array_slice, array_min_max, list_transform and list_reduce reported as unsupported."
     }
   ],
   "description": "Run 52420010292 at 5a37ef1a2397 artifact 18104589399. Restore the nine affected workloads. Use named SQLGlot fork rewrites and wait for a maintainer release before pinning. No SQL text substitutions, blanket casts, weaker validation or skips beyond the four explicit unsupported decimal-array operations. Coordinate with #5506 and write-primitives-cleanup-leaves-changed-prices-20261228 before changing shared cleanup.",
@@ -349,6 +358,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "b38f2680ee48dbf7cf01489bc7421b0a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T13:35:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "35d2099639f65bd2b6ec6914de1ace5f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
