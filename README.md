@@ -133,8 +133,9 @@ package extras.
 BenchBox includes several kinds of analytical workloads:
 
 - **TPC standards:** TPC-H, TPC-DS, and
-  [TPC-DI](https://benchbox.dev/docs/benchmarks/tpc-di.html) (beta; unofficial
-  results, derived from TPC-DI and not comparable to TPC Benchmark Results)
+  [TPC-DI](https://benchbox.dev/docs/benchmarks/tpc-di.html) (beta; unofficial,
+  self-reported results, derived from TPC-DI and not comparable to TPC Benchmark
+  Results)
 - **Academic benchmarks:** SSB, AMPLab, and Join Order Benchmark
 - **Industry and real-world workloads:** ClickBench, H2O DB Benchmark, NYC
   Taxi, Flight Data, TSBS DevOps, and CoffeeShop
