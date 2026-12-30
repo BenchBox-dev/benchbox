@@ -47,7 +47,9 @@ def test_datafusion_pyarrow_fallback_keeps_null_looking_text(tmp_path):
     path = tmp_path / "t.tbl"
     path.write_text(ROWS)
 
-    frame = DataFusionDataFrameAdapter()._read_tbl_via_pyarrow(path, delimiter="|", column_names=COLUMNS)
+    frame = DataFusionDataFrameAdapter().read_csv(
+        path, delimiter="|", has_header=False, column_names=COLUMNS, null_marker=""
+    )
 
     table = frame.to_arrow_table()
     assert table.column("a").to_pylist() == TOKENS

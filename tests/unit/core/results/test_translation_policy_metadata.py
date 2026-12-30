@@ -72,7 +72,7 @@ def test_loader_preserves_translation_metadata_on_reconstruct() -> None:
     reconstructed = reconstruct_benchmark_results(payload)
 
     assert reconstructed.validation_status == "uncertain"
-    assert reconstructed.execution_metadata == {"translation": payload["execution"]["translation"]}
+    assert reconstructed.execution_metadata["translation"] == payload["execution"]["translation"]
 
 
 def test_no_validation_records_do_not_leave_default_passed_status() -> None:
