@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "The Write Primitives and Transaction Primitives benchmarks create their staging tables again on pg_duckdb and on Doris clusters with fewer than three backends. On Doris, the staging manifest table now uses the configured replication_num."
+    }
+  ]
+}

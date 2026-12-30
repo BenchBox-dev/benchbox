@@ -81,6 +81,7 @@
   ],
   "README.md": [
     "tests/unit/cli/test_logo.py",
+    "tests/unit/core/results/test_builder.py",
     "tests/unit/core/test_benchmark_dependency_errors.py",
     "tests/unit/core/test_platform_registry.py",
     "tests/unit/core/test_tpc_notices.py",
@@ -152,6 +153,7 @@
     "tests/unit/cli/test_shipped_docs_urls.py"
   ],
   "benchbox/utils/VERSION_MANAGEMENT.md": [
+    "tests/unit/core/results/test_builder.py",
     "tests/unit/core/test_benchmark_dependency_errors.py",
     "tests/unit/scripts/test_changelog_fragments.py",
     "tests/unit/scripts/test_doc_contracts.py",
@@ -169,6 +171,7 @@
     "tests/unit/workflows/test_trunk_uat_workflow.py"
   ],
   "docs/README.md": [
+    "tests/unit/core/results/test_builder.py",
     "tests/unit/core/test_benchmark_dependency_errors.py",
     "tests/unit/scripts/test_batch_evidence.py",
     "tests/unit/scripts/test_batch_finish.py",

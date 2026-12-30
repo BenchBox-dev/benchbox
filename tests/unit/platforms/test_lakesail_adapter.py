@@ -400,6 +400,37 @@ class TestLakeSailAdapterExecution:
         assert result["status"] == "SUCCESS"
         mock_spark_session.catalog.clearCache.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "statement",
+        ["INSERT INTO t VALUES (1)", "-- marker\nINSERT INTO t VALUES (1)", "DELETE FROM t WHERE a = 1"],
+    )
+    def test_write_statement_with_unsigned_row_count_succeeds(self, mock_pyspark, statement):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        write_result = MagicMock(columns=["count"])
+        write_result.collect.side_effect = TypeError("uint64 is not supported in conversion to Arrow")
+        write_result.selectExpr.return_value.collect.return_value = [(3,)]
+        mock_spark_session.sql.return_value = write_result
+
+        result = LakeSailAdapter().execute_query(mock_spark_session, statement, "metadata")
+
+        assert result["status"] == "SUCCESS", result
+        assert result["first_row"] == (3,)
+        mock_spark_session.sql.assert_called_once_with(statement)
+        write_result.selectExpr.assert_called_once_with("CAST(`count` AS BIGINT) AS `count`")
+
+    def test_rejected_write_statement_still_fails(self, mock_pyspark):
+        from benchbox.platforms.lakesail import LakeSailAdapter
+
+        _, mock_spark_session = mock_pyspark
+        mock_spark_session.sql.side_effect = RuntimeError("TABLE_OR_VIEW_NOT_FOUND")
+
+        result = LakeSailAdapter().execute_query(mock_spark_session, "INSERT INTO missing VALUES (1)", "metadata")
+
+        assert result["status"] == "FAILED"
+        assert "TABLE_OR_VIEW_NOT_FOUND" in result["error"]
+
     def test_execute_query_failure(self, mock_pyspark):
 
         from benchbox.platforms.lakesail import LakeSailAdapter
