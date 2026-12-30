@@ -601,6 +601,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
             leaf_name = table_name.split(".")[-1].strip("`")
             database = spark.catalog.currentDatabase()
+            if spark.conf.get("spark.sql.caseSensitive", "false") != "true":
+                leaf_name, database = leaf_name.lower(), database.lower()
             database_path = warehouse_path if database == "default" else warehouse_path / f"{database}.db"
             table_dir = (database_path / leaf_name).resolve()
             if table_dir.is_relative_to(warehouse_path):

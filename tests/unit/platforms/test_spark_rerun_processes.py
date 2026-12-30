@@ -96,6 +96,23 @@ def test_a_table_spark_knows_keeps_its_folder_even_beside_a_marker(
     assert (database / "orders" / "part-0.parquet").exists()
 
 
+@pytest.mark.parametrize(
+    ("case_sensitive", "folder"), [("false", "benchdb.db/dimaccount"), ("true", "BenchDb.db/DimAccount")]
+)
+def test_a_mixed_case_table_is_looked_up_in_the_folder_spark_uses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case_sensitive: str, folder: str
+) -> None:
+    (tmp_path / folder).mkdir(parents=True)
+    session = _session(tmp_path, set())
+    session.catalog.currentDatabase = lambda: "BenchDb"
+    settings = {"spark.sql.warehouse.dir": str(tmp_path), "spark.sql.caseSensitive": case_sensitive}
+    session.conf.get = settings.get
+
+    found = _adapter(monkeypatch)._warehouse_table_dir(session, "`DimAccount`")
+
+    assert found == (tmp_path / folder).resolve()
+
+
 def test_a_refused_load_keeps_the_tuning_records_it_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     database = _leftover_warehouse(tmp_path, marked=False)
     record = database / TUNING_METADATA_TABLE / "part-0.parquet"
