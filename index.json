@@ -32752,7 +32752,7 @@
       "needs": [],
       "priority": "medium",
       "status": "open",
-      "title": "Let Write Primitives run again on an existing ClickHouse Server database"
+      "title": "Reuse a loaded Write Primitives database on a second run, instead of refusing or dropping it"
     },
     "clickhouse-server-tpcds-q10-memory-20261008": {
       "claim": null,
