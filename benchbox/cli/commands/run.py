@@ -66,7 +66,9 @@ from benchbox.cli.run_platform_resolution import (
     _resolve_platform_mode,
     _resolve_table_format_compression,
     _table_format_option_entries,
+    env_disables_compression,
     normalize_benchmark_name,
+    refuse_unwritable_table_format,
 )
 from benchbox.cli.run_resolution import (
     ResolvedRunPlan,
@@ -95,7 +97,6 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
 )
@@ -788,7 +789,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             sorted_ingestion_method=s.sorted_ingestion_method,
             parsed_platform_options=s.parsed_platform_options,
         )
-        s.data_organization_payload = _resolve_input_layout(s, _env_disables_compression())
+        s.data_organization_payload = _resolve_input_layout(s, env_disables_compression())
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         ctx: click.Context = s.ctx
@@ -822,10 +823,6 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
 
-def _env_disables_compression() -> bool:
-    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
-
-
 def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
     if s.no_compression:
         s.compress_data = False
@@ -834,7 +831,7 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.debug("Compression disabled via --no-compression flag")
     else:
-        if _env_disables_compression():
+        if env_disables_compression():
             s.compress_data = False
             s.compression_type = "none"
             if s.logger:
@@ -956,6 +953,7 @@ def _resolve_run_request(
     _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
+    refuse_unwritable_table_format(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
     validate_paired_request(s)
@@ -1901,7 +1899,10 @@ def _data_or_load_handle_result(
     "--table-format",
     type=TABLE_FORMAT,
     default=None,
-    help="Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month",
+    help=(
+        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month. "
+        "Omit it for the benchmark's native delimited text."
+    ),
 )
 @advanced_option(
     "--presort",
@@ -2092,7 +2093,10 @@ def _data_or_load_handle_result(
     "datagen_part",
     type=str,
     default=None,
-    help="Generate only part K/N (or A-B/N) of a native dataset; use `benchbox datagen`.",
+    help=(
+        "Generate only part K/N (or A-B/N) of a native dataset with --phases generate. Takes --seed, "
+        "--compression zstd, --table-format delta or iceberg, and generator --benchmark-option settings."
+    ),
 )
 @click.pass_context
 @host_guarded("run", skip=lambda kwargs: bool(kwargs.get("dry_run")))

@@ -28,8 +28,8 @@ from benchbox.core.contracts import run_categorized_query_benchmark
 from benchbox.core.hooks.benchmark_hooks import BenchmarkOptionError
 from benchbox.core.read_primitives.complexity import PAIR_WIDTHS_OPTION, complexity_probes
 from benchbox.core.read_primitives.generator import ReadPrimitivesDataGenerator
-from benchbox.core.read_primitives.queries import ReadPrimitivesQueryManager
-from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES, translate_sampling_query
+from benchbox.core.read_primitives.queries import DECIMAL_ARITHMETIC, ReadPrimitivesQueryManager
+from benchbox.core.read_primitives.sampling_sql import SAMPLING_QUERIES
 from benchbox.core.read_primitives.schema import TABLES, get_all_create_table_sql
 from benchbox.core.read_primitives.simplification import PROBES, Probe
 from benchbox.core.utils.tuning import extract_constraint_flags
@@ -107,7 +107,11 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         if dialect:
             translated_queries = {}
             for query_id in base_queries.keys():
-                is_variant = query_id in SAMPLING_QUERIES or self.query_manager.has_variant(query_id, dialect)
+                is_variant = (
+                    query_id == DECIMAL_ARITHMETIC
+                    or query_id in SAMPLING_QUERIES
+                    or self.query_manager.has_variant(query_id, dialect)
+                )
                 try:
                     query_sql = self.query_manager.get_query(query_id, dialect=dialect)
                 except QuerySkippedError:
@@ -121,8 +125,8 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         return base_queries
 
     def translate_query(self, query_id: Union[int, str], dialect: str) -> str:
-        if str(query_id) in SAMPLING_QUERIES:
-            return translate_sampling_query(str(query_id), dialect)
+        if query_id == DECIMAL_ARITHMETIC or query_id in SAMPLING_QUERIES:
+            return self.query_manager.get_query(str(query_id), dialect=dialect)
         return super().translate_query(query_id, dialect)
 
     def get_all_queries(self) -> dict[str, str]:
@@ -140,17 +144,35 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
         connection: Any,
         params: Optional[dict[str, Any]] = None,
     ) -> Any:
-        if query_id in SAMPLING_QUERIES:
-            driver = type(connection).__module__.split(".")[0].lstrip("_")
-            dialect = getattr(connection, "dialect", None) or {
-                "sqlite3": "sqlite",
-                "psycopg": "postgres",
-                "psycopg2": "postgres",
-            }.get(driver, driver)
-            sql = translate_sampling_query(str(query_id), dialect)
-        else:
-            sql = self.get_query(query_id)
+        sql = self._connection_query(query_id, connection)
+        return self._execute_sql(sql, connection)
 
+    def _connection_query(self, query_id: Union[int, str], connection: Any) -> str:
+        if query_id != DECIMAL_ARITHMETIC and query_id not in SAMPLING_QUERIES:
+            return self.get_query(query_id)
+
+        driver = type(connection).__module__.removeprefix("benchbox.platforms.").split(".")[0].lstrip("_")
+        dialect = getattr(connection, "dialect", None)
+        if query_id == DECIMAL_ARITHMETIC:
+            platform = getattr(connection, "benchbox_platform", None)
+            if platform:
+                return self.query_manager.get_query(DECIMAL_ARITHMETIC, dialect=platform)
+            if driver in {"psycopg", "psycopg2"}:
+                raise QuerySkippedError(
+                    f"Query '{DECIMAL_ARITHMETIC}' requires a BenchBox adapter connection to identify the "
+                    "platform behind the PostgreSQL driver"
+                )
+        dialect = dialect or {
+            "sqlite3": "sqlite",
+            "psycopg": "postgres",
+            "psycopg2": "postgres",
+            "chdb": "clickhouse",
+            "clickhouse_connect": "clickhouse",
+        }.get(driver, driver)
+        return self.query_manager.get_query(str(query_id), dialect=dialect)
+
+    @staticmethod
+    def _execute_sql(sql: str, connection: Any) -> Any:
         if hasattr(connection, "execute"):
             cursor = connection.execute(sql)
             return cursor.fetchall()
@@ -237,13 +259,19 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
                 "avg_time": 0,
                 "min_time": float("inf"),
                 "max_time": 0,
-                "sql_text": self._get_query_safe(query_id),
+                "sql_text": None if query_id == DECIMAL_ARITHMETIC else self._get_query_safe(query_id),
             }
 
             for i in range(iterations):
                 start_time = time.perf_counter()
                 try:
-                    result = self.execute_query(query_id, connection)
+                    if query_id == DECIMAL_ARITHMETIC:
+                        sql = query_results["sql_text"]
+                        if sql is None:
+                            sql = query_results["sql_text"] = self._connection_query(query_id, connection)
+                        result = self._execute_sql(sql, connection)
+                    else:
+                        result = self.execute_query(query_id, connection)
                     end_time = time.perf_counter()
                     execution_time = end_time - start_time
 
@@ -574,7 +602,7 @@ class ReadPrimitivesBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, D
             )
 
             return list(FIREBOLT_READ_PRIMITIVES_SKIPS)
-        return []
+        return [DECIMAL_ARITHMETIC] if self.query_manager.skips_exact_decimal(name) else []
 
     def get_df_platform_skip_queries(self, platform_name: str) -> list[str]:
         name = platform_name.lower()

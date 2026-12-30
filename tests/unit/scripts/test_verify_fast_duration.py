@@ -1297,6 +1297,27 @@ def test_the_ceiling_verdict_does_not_depend_on_runner_speed() -> None:
     assert slower["over_ceiling"] is steady["over_ceiling"] is False
 
 
+@pytest.mark.parametrize(("newer_seconds", "refused"), [(10.0, False), (12.0, True)])
+def test_a_faster_suite_counts_newer_tests_at_their_measured_time(newer_seconds: float, refused: bool) -> None:
+    recorded = {f"tests/a.py::test_{index}": 1.0 for index in range(100)}
+    newer = {f"tests/m.py::test_{index}": newer_seconds for index in range(10)}
+    added = {"tests/new.py::test_tiny": 0.1}
+    base_ids = {*recorded, *newer}
+
+    report = baseline.verify_durations(
+        recorded,
+        {**dict.fromkeys(recorded, 0.4), **newer, **added},
+        base_ids=base_ids,
+        head_ids=base_ids | set(added),
+        ceiling_seconds=215.0,
+    )
+
+    assert report["median_test_ratio"] == pytest.approx(0.4)
+    assert report["tier_measured_seconds"] == pytest.approx(10 * newer_seconds)
+    assert report["ceiling_rule_fired"] is refused
+    assert report["verdict"] == ("would-block" if refused else "pass")
+
+
 def test_the_measured_tier_time_is_left_raw_without_a_median_ratio() -> None:
     report = baseline.verify_durations(
         {"tests/pad.py::test_pad": 5.0},
