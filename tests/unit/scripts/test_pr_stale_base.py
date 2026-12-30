@@ -490,10 +490,10 @@ def test_a_head_without_a_ci_run_is_refused(live: LiveGh, capsys: pytest.Capture
     assert "no CI run is recorded" in _refusal(live, capsys)
 
 
-def _enqueue(gh: LiveGh, monkeypatch: pytest.MonkeyPatch, landing: ModuleType = pr_arm.pr_landing) -> dict:
+def _enqueue(gh: LiveGh, monkeypatch: pytest.MonkeyPatch) -> dict:
     monkeypatch.setattr(pr_arm.theseus_cli, "gate_refusals", lambda *_a: [])
     monkeypatch.setattr(pr_arm.pr_combined_tree, "combined_tree_refusals", lambda *_a: [])
-    return landing.enqueue_pr(gh, REPO, 7, gh.head, gh.head)
+    return pr_arm.pr_landing.enqueue_pr(gh, REPO, 7, gh.head, gh.head)
 
 
 def test_enqueue_refuses_an_overlapping_develop_commit_the_run_did_not_test(
@@ -516,17 +516,30 @@ def test_enqueue_arms_an_overlapping_develop_commit_that_the_run_tested(
     assert repository.merged == [0]
 
 
-def test_enqueue_run_as_a_script_refuses_an_unreadable_tested_merge(
+def _second_pr_landing(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    spec = importlib.util.spec_from_file_location("pr_landing_second_copy", ROOT / "scripts" / "pr_landing.py")
+    assert spec is not None and spec.loader is not None
+    second = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, second)
+    spec.loader.exec_module(second)
+    return second
+
+
+def test_arm_refuses_when_the_guard_holds_another_copy_of_pr_landing(
+    live: LiveGh, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(pr_arm.pr_stale_base, "pr_landing", _second_pr_landing(monkeypatch))
+    live.runs[0].merges = ()
+    assert "the commit it tested cannot be established" in _refusal(live, capsys, 1)
+
+
+def test_enqueue_refuses_when_the_guard_holds_another_copy_of_pr_landing(
     live: LiveGh, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spec = importlib.util.spec_from_file_location("pr_landing_as_script", ROOT / "scripts" / "pr_landing.py")
-    assert spec is not None and spec.loader is not None
-    script = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, script)
-    spec.loader.exec_module(script)
+    monkeypatch.setattr(pr_arm.pr_stale_base, "pr_landing", _second_pr_landing(monkeypatch))
     live.runs[0].merges = ()
-    with pytest.raises(script.LandingError, match="the commit it tested cannot be established"):
-        _enqueue(live, monkeypatch, script)
+    with pytest.raises(pr_arm.pr_landing.LandingError, match="the commit it tested cannot be established"):
+        _enqueue(live, monkeypatch)
     assert live.merged == []
 
 

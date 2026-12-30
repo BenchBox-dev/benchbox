@@ -1597,7 +1597,7 @@ def enqueue_pr(
         refused = pr_stale_base.stale_base_refusals(
             run, repo_full, pr_number, expected_head, base
         ) or pr_combined_tree.combined_tree_refusals(run, repo_full, pr_number, expected_head, base)
-    except (pr_combined_tree.CombinedTreeError, pr_stale_base.pr_landing.LandingError) as exc:
+    except (pr_combined_tree.CombinedTreeError, pr_stale_base.StaleBaseError) as exc:
         raise LandingError(str(exc)) from exc
     if refused:
         raise LandingError("; ".join(refused))

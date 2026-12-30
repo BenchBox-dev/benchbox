@@ -969,6 +969,21 @@ def test_arm_refuses_a_run_whose_tested_merge_cannot_be_read(
     assert ready_pr.arms() == []
 
 
+def test_arm_refuses_when_the_guard_holds_another_copy_of_pr_landing(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = importlib.util.spec_from_file_location("pr_landing_second_copy", ROOT / "scripts" / "pr_landing.py")
+    assert spec is not None and spec.loader is not None
+    second = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, second)
+    spec.loader.exec_module(second)
+    monkeypatch.setattr(remote_closeout.pr_stale_base, "pr_landing", second)
+    ready_pr.tested_merge_listed = False
+    assert arm(world, ready_pr) == 1
+    assert "the commit it tested cannot be established" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
 def _refreshed(gh: FakeGitHub, conclusion: str, check: str | None) -> None:
     gh.ci_runs = [(91, "success"), (92, conclusion)]
     gh.check_run_id = 92

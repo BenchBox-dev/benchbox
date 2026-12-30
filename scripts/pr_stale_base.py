@@ -28,6 +28,10 @@ OTHER_RUNS_JQ = '.workflow_runs[] | select(.path | startswith(".github/workflows
 NAMED_LIMIT = 8
 
 
+class StaleBaseError(ValueError):
+    pass
+
+
 class CiRun(NamedTuple):
     created_at: str
     run_id: int
@@ -208,6 +212,13 @@ def _named(items: Sequence[str], separator: str = ", ") -> str:
 
 
 def stale_base_refusals(run: Runner, repo: str, number: int, head: str, base: str) -> list[str]:
+    try:
+        return _guard_refusals(run, repo, number, head, base)
+    except pr_landing.LandingError as exc:
+        raise StaleBaseError(str(exc)) from exc
+
+
+def _guard_refusals(run: Runner, repo: str, number: int, head: str, base: str) -> list[str]:
     runs = ci_runs(run, repo, head)
     if not runs:
         return [f"no CI run is recorded for {head[:9]}, so the base it was tested on cannot be established"]
