@@ -5,7 +5,7 @@
     "Runs that reuse a database, and runs with a complete staging folder, behave as before.",
     "The user guide states that Trino and Presto do not have this check."
   ],
-  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.",
+  "context": "Decision gate: these platforms may be able to see the staging folder only through SQL. If a check needs a connection to the database that is about to be dropped, or new cloud credentials, stop and ask. Guardrails: reuse the lifecycle check point from fix/native-missing-sources; no per-table storage calls beyond one listing; no live cloud call.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: on each platform, tests that record statement order through the normal run entry point fail on develop and pass after the fix, with no DROP when the staging folder is missing, unreadable or incomplete. Fail: any DROP before the folder is checked, or an existing refusal is lost.\n\n2026-12-30: PR 5613 is open at 6f9f59f139. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item.",
   "decisions": [
     {
       "actor": "external-tables-synapse",
@@ -18,6 +18,9 @@
     }
   ],
   "description": "In external mode a forced rebuild on Snowflake, Trino or Presto can drop the old database before BenchBox finds that the staging folder is missing files or cannot be read. The run then stops with the old database gone. Other adapters check their listed source files first (fix/native-missing-sources); these three read a staging folder and not the listed files, so that check does not cover them. Found by reading the code on 2026-12-27; not run.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5613"
+  ],
   "sessions": [
     {
       "actor": "external-tables-ci",
@@ -66,6 +69,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "33ba118a7c7e4b03b1d291a8da51c9eb",
+      "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-30T16:24:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "7f7f0aab08304fc798a5c1a87720f292",
       "session_id": "b6682a64ce10467c91e0cc9aeb0241ad"
     }
   ]
