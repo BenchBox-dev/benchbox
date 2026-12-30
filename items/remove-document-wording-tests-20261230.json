@@ -4,6 +4,17 @@
     "No test of the publication state machine or of a licence notice is removed"
   ],
   "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. ",
+  "decisions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 1,
+      "kind": "decision",
+      "recorded_at": "2026-12-30T16:29:29Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner answer to the approval form in the agent session, 2026-12-30",
+      "text": "Document wording checks: \"remove\". AGENTS.md phrase tests and the safety ledger stay."
+    }
+  ],
   "description": "Register rows with fix=D3-docs (46 rows). The AGENTS.md phrase tests and the safety ledger tests stay. The owner approved removing the publication-document tests.",
   "sessions": [
     {
@@ -12,6 +23,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "c3026a62a47e4837a004bf68671ab6f9",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-30T16:29:29Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "20712b3cbffe4e6a8ace82b62d5727e5",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
