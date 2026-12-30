@@ -246,6 +246,15 @@
       "op": "decide",
       "op_id": "f13c9a16f227473091d034440ce91afd",
       "session_id": "54f213cbb6964876b9743e1abc6ab868"
+    },
+    {
+      "actor": "external-tables-explorer",
+      "at": "2026-12-30T16:25:51Z",
+      "client": "omp-coding-agent",
+      "generation": "6a2478f1c5184416ae5760a3887b5b53",
+      "op": "take",
+      "op_id": "1923483c12c24bc9a2188bbd158b9d3c",
+      "session_id": "54f213cbb6964876b9743e1abc6ab868"
     }
   ]
 }
