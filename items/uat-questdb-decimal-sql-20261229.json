@@ -11,7 +11,7 @@
     "On QuestDB only report array_slice, array_min_max, list_transform and list_reduce as unsupported, not passes. Match the DECIMAL(15,2) ARRAY_AGG error on 10.4.0. Assert the complete inventory and unaffected controls. Revisit on engine support.",
     "Verify exact decimal predicates, ratios and wide averages, statistical overloads and percentiles, NULL and NOT IN, ARG_MAX and correlated projections with fork and adapter tests and real QuestDB. Merge reviewed PRs. Do not pin until a maintainer release."
   ],
-  "context": "Condensed; earlier wording is in the todo-state history.\n\nEvidence of the fault: Trunk UAT run 52420010292 at 5a37ef1a2397, nine failed QuestDB workloads.\n\nFixed and merged:\n- benchbox-sqlglot#306 (9b9df6485adf), released as 30.41.0.13, adopted in #5584 (9a463c820c): named decimal rewrites.\n- #5574 (0b6c1d86335c): ARG_MAX, percentiles, one correlated query, the four approved exclusions.\n- #5588 (55cafc399ca9): BenchBox calls the fork rewrites; more decimal ratio and HAVING fixes.\n\nProof: the owner agreed that the manually started release acceptance run counts. Run 52790302325 on db3cb3c571, artifact 18259129546: all nine workloads passed first time with no failed queries, as did all 17 QuestDB cells. QuestDB's server log shows 196 of 213 Read Primitives queries finished; the other 17 are declared exclusions, 13 from 0.6.0 plus the four approved. TPC-H 22 of 22, TPC-Havoc 220 of 220. Apart from stale-plan notices, the only server errors were table-existence probes.\n\nStill needed:\n- Criterion 2: PR #5626 restores eight updates exactly. Passed CI, review and eight real engines at fee74a2bb1 (run 52848176022, no cleanup warnings, QuestDB included). It waits for the 0.6.1 release commit.\n- Criterion 4: the acceptance logs do not show cleanup warnings. Check a scheduled run after #5626 merges.\n- Remove the unused QuestDB list_transform text, which casts to DOUBLE.\n\nLimits: no blanket DOUBLE casts, no SQL text substitution, no further skips.\n\nOwner: worker nightly-01a1da40-445a-7411-97b7-827334956871. Do not reassign.\n",
+  "context": "Condensed; earlier wording is in the todo-state history. The closing note holds the proof and its limits.\n\nEvidence of the fault: Trunk UAT run 52420010292 at 5a37ef1a2397, nine failed QuestDB workloads.\n\nFixed and merged:\n- benchbox-sqlglot#306 (9b9df6485adf), released as 30.41.0.13, adopted in #5584 (9a463c820c): named decimal rewrites.\n- #5574 (0b6c1d86335c): ARG_MAX, percentiles, one correlated query, the four approved exclusions.\n- #5588 (55cafc399ca9): BenchBox calls the fork rewrites; more decimal ratio and HAVING fixes.\n\nOwner limits: no blanket DOUBLE casts, no SQL text substitution, no further skips. DOUBLE ratios were accepted.",
   "decisions": [
     {
       "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
@@ -393,6 +393,14 @@
       "generation": "608590fdcfec4d8ab44d19a676fc3cd4",
       "op": "take",
       "op_id": "da105c6efd0e4c41b5df8ab97fa8b86d",
+      "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "nightly-01a1da40-445a-7411-97b7-827334956871",
+      "at": "2026-12-30T23:00:11Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "21475c4a93f44b188d5ee33c79071049",
       "session_id": "159b793e6a824c849b924add78cd8a29"
     }
   ]
