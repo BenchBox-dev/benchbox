@@ -9,17 +9,13 @@ permissions:
 
 jobs:
   tpcds:
-    name: tpcds ${{ matrix.engine }} ${{ matrix.check }}
+    name: tpcds ${{ matrix.engine }}
     runs-on: ubuntu-latest
     timeout-minutes: 330
     strategy:
       fail-fast: false
       matrix:
         engine: [dask, pandas]
-        check: [trace-current, trace-released, missing-values]
-        exclude:
-          - {engine: pandas, check: trace-current}
-          - {engine: pandas, check: trace-released}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -29,19 +25,7 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Trace three slow or failing queries on this commit
-        if: matrix.check == 'trace-current'
-        run: uv run --no-sync -- python .github/evidence/dask_trace.py 1 66 75 78
-      - name: Install released 0.6.0
-        if: matrix.check == 'trace-released'
-        run: |
-          uv venv --python 3.12 /tmp/released
-          uv pip install --python /tmp/released/bin/python 'benchbox[dask]==0.6.0' duckdb pyarrow
-      - name: Trace three slow or failing queries on released 0.6.0
-        if: matrix.check == 'trace-released'
-        run: /tmp/released/bin/python .github/evidence/dask_trace.py 1 66 75 78
-      - name: Compare all queries with missing values at random
-        if: matrix.check == 'missing-values'
+      - name: Compare all queries on this commit
         env:
           ENGINE: ${{ matrix.engine }}
-        run: uv run --no-sync -- python .github/evidence/null_fuzz.py tpcds 3 "$ENGINE"
+        run: uv run --no-sync -- python .github/evidence/tpcds_nonempty.py "$ENGINE" 1 all
