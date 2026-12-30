@@ -54,6 +54,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_VALIDATION_BATCH_ROWS = 2048
+
 if DATAFUSION_DF_AVAILABLE:
     DataFusionDF = pa.Table
     DataFusionLazyDF = "DFDataFrame"
@@ -366,8 +368,10 @@ class DataFusionDataFrameAdapter(ExpressionFamilyAdapter[DataFusionDF, DataFusio
         return df.count()
 
     def _count_loaded_text_rows(self, df: DataFusionLazyDF, decimal_columns: tuple[str, ...]) -> int:
+        session = SessionContext(SessionConfig().with_batch_size(_VALIDATION_BATCH_ROWS))
         amounts = [f.count(col(name)).alias(f"amount_count_{i}") for i, name in enumerate(decimal_columns)]
-        counts = df.aggregate([], [f.count(lit(1)).alias("row_count"), *amounts])
+        text = session.create_dataframe_from_logical_plan(df.logical_plan())
+        counts = text.aggregate([], [f.count(lit(1)).alias("row_count"), *amounts])
         return pa.Table.from_batches(counts.collect()).column("row_count")[0].as_py()
 
     def scalar(self, df: DataFusionLazyDF | DataFusionDF, column: str | None = None) -> Any:
