@@ -73,8 +73,15 @@ def materialize_rows(result: Any) -> list[tuple[Any, ...]]:
 
 
 def _pandas_rows(frame: Any) -> Iterable[tuple[Any, ...]]:
+    import pandas as pd
+
+    string_columns = {
+        position for position, dtype in enumerate(getattr(frame, "dtypes", ())) if isinstance(dtype, pd.StringDtype)
+    }
+    if not string_columns:
+        return frame.itertuples(index=False, name=None)
     return (
-        tuple(None if isinstance(value, float) and math.isnan(value) else value for value in row)
+        tuple(None if position in string_columns and pd.isna(value) else value for position, value in enumerate(row))
         for row in frame.itertuples(index=False, name=None)
     )
 
