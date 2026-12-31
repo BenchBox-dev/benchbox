@@ -70,7 +70,7 @@ BenchBox 0.6.1 writes Parquet, Delta Lake and Iceberg directly, protects your ow
 - **Keep benchmark databases separate.** Python code that calls `load_data` directly can still add rows to your table if it has a benchmark table's name, and a rebuild deletes rows you added to a BenchBox database.
 - **Exact money has gaps.** Cloud platforms are untested, and some queries still use floating point; the platform workaround index names them.
 - **Firebolt Core does not work.** All TPC-H queries fail there, as in 0.6.0.
-- **TPC-DI readers.** While data is loading, StarRocks 4.1.8 can return a new row count with an old batch ID, and Doris 4.0.3 can rarely fail with error 1105.
+- **TPC-DI on StarRocks and Doris.** Queries that run while data is loading can return inconsistent counts on StarRocks 4.1.8 or, rarely, fail on Doris 4.0.3. Wait for the load to finish before you query those tables.
 - **Windows: one job at a time on the same Delta Lake or Iceberg files.** If you regenerate or convert them while another run is reading them, the second job stops. Wait for the first to finish, then try again.
 
 ### Security
