@@ -14,7 +14,7 @@
     "The Polars SQL external-table method is removed or fixed.",
     "platform_manifest.py --check passes."
   ],
-  "context": "2026-12-30: implementation started on branch fix/load-failures-format-lists.\n\n2026-12-30: PR #5627 open at ba10b2e04f, checks green, hosted review found nothing. Waiting for the 0.6.1 release to merge. Its DataFrame loader edit conflicts textually with PR #5628.",
+  "context": "2026-12-30: implementation started on branch fix/load-failures-format-lists.\n\n2026-12-30: PR #5627 open at ba10b2e04f, checks green, hosted review found nothing. Waiting for the 0.6.1 release to merge. Its DataFrame loader edit conflicts textually with PR #5628.\n\n2026-12-30: review follow-ups committed locally (3dfca9799b), not pushed: Quanton now creates Delta tables by default, and the PostgreSQL failed-load test still passes when #5583 is merged in. Push when the release session says there is room.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -96,6 +96,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6972fc6678544ec591587e609ec24df0",
+      "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T02:19:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "949fc91abf1f4d1f82b92499b4c55734",
       "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
     }
   ]
