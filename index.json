@@ -27526,15 +27526,10 @@
       "title": "Move BenchBox to Theseus 0.3.15 first and prove it"
     },
     "adopt-theseus-0-3-16-20261230": {
-      "claim": {
-        "expires_at": "2027-01-01T22:13:46Z",
-        "generation": "00701ed3ea8342a0a5eec49361244158",
-        "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:78f35f2330304c526126505b"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Adopt Theseus 0.3.16 so omp proposals must prove a backup answers"
     },
     "adopt-todo-db-standalone-cli-for-amendable-items": {
