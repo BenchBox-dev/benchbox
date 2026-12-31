@@ -74,7 +74,10 @@ def test_external_runs_that_read_generated_files_use_parquet(platform):
 
 
 def test_external_runs_that_attach_existing_tables_get_no_format():
-    assert _chosen("redshift", _config(table_mode="external"), attaches_tables=True) is None
+    config = _config(table_mode="external")
+
+    assert _chosen("redshift", config) is None
+    assert _chosen("redshift", config, platform_config={"external_table_action": "create"}) == "parquet"
 
 
 @pytest.mark.parametrize("platform", ["sqlite", "datafusion", "polars", "pandas", "dask", "cudf"])
@@ -113,8 +116,30 @@ def test_the_requested_compression_becomes_the_parquet_codec(compression, codec)
     ],
 )
 def test_compression_parquet_cannot_apply_is_refused(compression):
+    config = _config(compression_typed=True).model_copy(update=compression)
+
     with pytest.raises(RunRefusedError, match="--table-format text"):
-        with_default_table_format(_config().model_copy(update=compression), "datafusion")
+        with_default_table_format(config, "datafusion")
+
+
+@pytest.mark.parametrize(
+    ("compression", "codec"),
+    [
+        ({"compress_data": True, "compression_type": "gzip", "compression_level": 9}, "gzip"),
+        ({"compress_data": True, "compression_type": "bzip2"}, "zstd"),
+    ],
+)
+def test_compression_that_was_not_typed_never_refuses_a_run(compression, codec):
+    config = _config().model_copy(update=compression)
+
+    assert with_default_table_format(config, "datafusion").options["table_format_compression"] == codec
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"), [("datafusion", "parquet"), ("polars-df", "parquet"), ("duckdb", None)]
+)
+def test_generate_only_runs_take_the_format_of_the_requested_platform(platform, expected):
+    assert _chosen(None, _config(format_target={"platform": platform})) == expected
 
 
 @pytest.mark.parametrize("platform", ["polars-df", "pandas-df", "cudf-df"])

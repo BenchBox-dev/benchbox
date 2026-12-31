@@ -568,6 +568,8 @@ def _build_run_configs(
         },
     )
     benchmark_config.test_execution_type = map_phases_to_execution_type(phases)
+    if resolved.resolved_mode == "data_only":
+        benchmark_config.options = {**(benchmark_config.options or {}), "format_target": {"platform": request.platform}}
     if "statistics" in phases:
         benchmark_config.options = dict(benchmark_config.options or {})
         benchmark_config.options["gather_statistics"] = True
@@ -689,6 +691,7 @@ def _execute_mcp_run_via_core(request: MCPRunRequest, resolved: MCPResolvedRun) 
     if get_default_datagen_backend(benchmark, scale_factor=request.scale_factor) == "native":
         compression = (False, "none", None)
     benchmark_instance = _build_benchmark_instance(request, resolved, benchmark, data_dir, compression)
+    constructed_dir = getattr(benchmark_instance, "output_dir", None)
 
     adapter_options: dict[str, object] = {}
     if not data_only:
@@ -745,6 +748,8 @@ def _execute_mcp_run_via_core(request: MCPRunRequest, resolved: MCPResolvedRun) 
         )
     if result is not None:
         result.execution_context = execution_context.model_dump()
+    if data_dir is not None and benchmark_instance.output_dir != constructed_dir:
+        data_dir = Path(str(benchmark_instance.output_dir))
     return _shape_run_response(request, resolved, benchmark, result, data_dir)
 
 

@@ -230,7 +230,7 @@ POLARS = MatrixSpec(
     versions=("1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0"),
     benchmarks=(("tpch", 10.0), ("tpcds", 10.0), ("clickbench", 10.0), ("ssb", 10.0)),
     repetitions=3,
-    compression="zstd:3",
+    compression="zstd",
     required_validation="passed",
     setup_versions=(
         ("A", ("1.31.0", "1.35.2", "1.40.1", "1.44.2", "2.0.0", "2.1.0")),

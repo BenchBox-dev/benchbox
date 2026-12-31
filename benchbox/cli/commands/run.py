@@ -1048,6 +1048,7 @@ def _build_benchmark_config(
         **({"validation_mode": s.validation_mode} if s.validation_mode is not None else {}),
         **({"cache_dir": str(Path.home() / ".benchbox" / "datagen")} if s.global_cache else {}),
         **_table_format_option_entries(s),
+        **_format_choice_option_entries(s),
         **(
             {"table_format_partition_cols": list(s.table_format_partition_cols)}
             if s.table_format_partition_cols
@@ -1085,6 +1086,19 @@ def _build_benchmark_config(
         link_probe=not getattr(s, "no_link_probe", False),
         options=options,
     )
+
+
+def _format_choice_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
+    entries: dict[str, Any] = {}
+    if getattr(s, "requested_compression", None) is not None:
+        entries["compression_typed"] = True
+    if s.test_execution_type == "data_only" and s.platform_key:
+        entries["format_target"] = {
+            "platform": s.platform_key,
+            "mode": s.resolved_mode,
+            "options": dict(s.parsed_platform_options),
+        }
+    return entries
 
 
 def _enforce_billable_acknowledgement(s: types.SimpleNamespace) -> dict[str, object] | None:
@@ -1136,7 +1150,7 @@ def _dry_run_validate_inputs(s: types.SimpleNamespace) -> None:
                 logger.error("Dry run with --phases generate requires --benchmark parameter")
             ctx.exit(1)
         if s.platform:
-            console.print("[yellow]⚠️️  Note: Platform parameter ignored in data-only dry run[/yellow]")
+            console.print("[yellow]⚠️️  Note: In a data-only dry run the platform only selects the data format[/yellow]")
     else:
         if not (s.platform and s.benchmark):
             console.print("[red]❌ Dry run mode requires --platform and --benchmark parameters[/red]")
@@ -1530,7 +1544,7 @@ def _data_or_load_validate_inputs(s: types.SimpleNamespace) -> None:
     if s.test_execution_type == "data_only":
         if s.platform:
             if not s.quiet:
-                console.print("[yellow]⚠️️  Note: Platform parameter ignored in data-only mode[/yellow]")
+                console.print("[yellow]⚠️️  Note: In data-only mode the platform only selects the data format[/yellow]")
     else:
         if not s.platform:
             console.print("[red]❌ Error: --platform parameter is required for --phases load[/red]")

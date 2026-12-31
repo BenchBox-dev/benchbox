@@ -123,6 +123,7 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
         from benchbox.sql_compat.rules.query_source.coffeeshop_variants import (
             CLICKHOUSE_SA4_SQL,
             CLICKHOUSE_TM1_SQL,
+            TEXT_TIME_DIALECTS,
         )
 
         queries = self.query_manager.get_all_queries()
@@ -140,7 +141,8 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
             params = dict(self.query_manager._queries["SA4"].get("defaults", {}))
             translated["SA4"] = SPARK_SA4_SQL.format(**params)
 
-        platform = next((name for name in ("clickhouse", "questdb", "datafusion") if name in dialect.lower()), None)
+        rewritten = ("clickhouse", "questdb", "datafusion", *TEXT_TIME_DIALECTS)
+        platform = next((name for name in rewritten if name in dialect.lower()), None)
         if platform is None:
             return translated
 
@@ -172,7 +174,10 @@ class CoffeeShopBenchmark(GeneratorOutputDirMixin, TranslatableQueryMixin, BaseB
                 continue
             entry = qm._queries[query_id]
             params = dict(entry.get("defaults", {}))
-            translated[query_id] = variant_sql.format(**params)
+            variant = variant_sql.format(**params)
+            if registry_decision is not None and registry_decision.payload.variant_key == "translated":
+                variant = self.translate_query_text(variant, dialect)
+            translated[query_id] = variant
 
         return translated
 

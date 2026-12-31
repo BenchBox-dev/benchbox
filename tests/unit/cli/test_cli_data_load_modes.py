@@ -875,7 +875,7 @@ class TestCLIDataLoadModesDryRun:
                 ],
             )
             assert result.exit_code == 0
-            assert "Platform parameter ignored in data-only dry run" in result.output
+            assert "the platform only selects the data format" in result.output
 
     def test_dry_run_load_only_requires_database(self):
 

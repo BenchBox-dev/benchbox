@@ -120,7 +120,7 @@ REGISTRY.register(
     query_id="TM1",
 )
 
-DATAFUSION_TM1_SQL = """\
+CAST_TIME_TM1_SQL = """\
 SELECT
     CASE
         WHEN EXTRACT(HOUR FROM CAST(ol.order_time AS TIME)) BETWEEN 5 AND 10 THEN 'Morning'
@@ -146,7 +146,7 @@ REGISTRY.register(
         failure_mode=FailureMode.UNSUPPORTED_FEATURE,
         payload=SelectVariantPayload(
             variant_key="datafusion",
-            variant_sql=DATAFUSION_TM1_SQL,
+            variant_sql=CAST_TIME_TM1_SQL,
         ),
         reason="Native Parquet stores order_time as a string, which DataFusion cannot EXTRACT from without a cast to TIME",
     ),
@@ -155,3 +155,21 @@ REGISTRY.register(
     benchmark=_B,
     query_id="TM1",
 )
+
+TEXT_TIME_DIALECTS = ("duckdb", "bigquery", "snowflake", "redshift", "trino", "presto", "athena", "tsql")
+
+for _platform in TEXT_TIME_DIALECTS:
+    REGISTRY.register(
+        CompatibilityDecision(
+            rule_id=f"query_source.{_platform}.coffeeshop.tm1_translated_cast_time",
+            action=CompatAction.SELECT_VARIANT,
+            support_level=SupportLevel.REWRITTEN,
+            failure_mode=FailureMode.UNSUPPORTED_FEATURE,
+            payload=SelectVariantPayload(variant_key="translated", variant_sql=CAST_TIME_TM1_SQL),
+            reason="External tables over native Parquet expose order_time as a string; cast to TIME before extracting the hour",
+        ),
+        _P,
+        _platform,
+        benchmark=_B,
+        query_id="TM1",
+    )

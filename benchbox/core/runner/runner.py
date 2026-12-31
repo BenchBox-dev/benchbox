@@ -2187,7 +2187,6 @@ def _bind_table_format(
         benchmark_config,
         platform_name,
         mode="dataframe" if dataframe else "sql",
-        attaches_tables=attaches_tables,
         platform_config=getattr(adapter, "__dict__", None),
     )
     if not needs_data:

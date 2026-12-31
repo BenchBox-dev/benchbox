@@ -187,14 +187,15 @@ def test_verified_empty_ranges_load_but_must_still_exist(tmp_path: Path, mode: s
     empty = next(directory / entry["path"] for entry in entries if entry["row_count"] == 0)
     assert empty.stat().st_size == 0
 
-    result = _run(directory, suite, "--table-mode", mode)
+    options = ["--table-mode", mode, *(["--table-format", "text"] if mode == "external" else [])]
+    result = _run(directory, suite, *options)
     assert result.exit_code == 0, result.output
     (database,) = (directory / "databases").rglob("*.duckdb")
     with duckdb.connect(str(database), read_only=True) as db:
         assert db.execute("SELECT count(*), count(DISTINCT id) FROM company_type").fetchone() == (4, 4)
 
     empty.unlink()
-    result = _run(directory, suite, "--table-mode", mode)
+    result = _run(directory, suite, *options)
     assert result.exit_code != 0
     assert empty.name in _flat(result)
 

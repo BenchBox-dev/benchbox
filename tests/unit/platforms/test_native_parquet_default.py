@@ -320,3 +320,84 @@ def test_an_mcp_run_reads_native_parquet_by_default(tmp_path, monkeypatch):
     lineitem = json.loads(exported.read_text(encoding="utf-8"))["config"]["queried_file_layout"]["lineitem"]
     assert (lineitem["format"], lineitem["writer"]) == ("parquet", NATIVE_WRITER.decode())
     assert list((tmp_path / "runs").rglob("tpch_sf001__format_parquet/lineitem.parquet"))
+
+
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_coffeeshop_day_part_answers_do_not_depend_on_the_time_column_type(tmp_path, table_mode):
+    duckdb = pytest.importorskip("duckdb")
+    from benchbox.core.coffeeshop.benchmark import CoffeeShopBenchmark
+
+    queries = CoffeeShopBenchmark(scale_factor=SCALE).get_queries(dialect="duckdb")
+    connection = duckdb.connect()
+    answers = []
+    for time_type in ("TIME", "VARCHAR"):
+        connection.execute(
+            f"CREATE OR REPLACE TABLE order_lines AS SELECT i AS order_id, 1 AS location_record_id, "
+            f"DATE '2023-06-01' AS order_date, strftime(TIMESTAMP '2023-01-01' + to_hours(i), '%H:%M:%S')::{time_type} "
+            "AS order_time, CAST(i AS DECIMAL(10, 2)) AS total_price FROM range(24) t(i)"
+        )
+        connection.execute("CREATE OR REPLACE TABLE dim_locations AS SELECT 1 AS record_id, 'South' AS region")
+        answers.append(connection.execute(queries["TM1"]).fetchall())
+
+    assert answers[0] == answers[1]
+    assert [(row[0], row[1]) for row in answers[0]] == [
+        ("Afternoon", 3),
+        ("Evening", 11),
+        ("Midday", 4),
+        ("Morning", 6),
+    ]
+
+
+def test_generate_then_load_uses_one_dataset(tmp_path):
+    from click.testing import CliRunner
+
+    from benchbox.cli.main import cli
+
+    command = ["run", "--platform", "datafusion", "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+    for phases in ("generate", "load"):
+        result = CliRunner().invoke(cli, [*command, "--phases", phases, "--output", str(tmp_path / "out")])
+        assert result.exit_code == 0, result.output
+
+    assert [path.parent.name for path in (tmp_path / "out").rglob("lineitem.tbl*")] == []
+    assert [path.parent.name for path in (tmp_path / "out").rglob("_datagen_manifest.json")] == [
+        "tpch_sf001__format_parquet"
+    ]
+
+
+def test_an_mcp_generate_run_reports_the_parquet_files(tmp_path, monkeypatch):
+    from benchbox.mcp.tools import benchmark as benchmark_tools
+
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+
+    response = benchmark_tools._run_benchmark_impl(
+        benchmark_tools.MCPRunRequest(
+            platform="datafusion",
+            benchmark="tpch",
+            scale_factor=SCALE,
+            mode="data_only",
+            results_dir=tmp_path / "results",
+            anonymize=False,
+        )
+    )
+
+    assert response["data_generation"]["data_path"].endswith("tpch_sf001__format_parquet")
+    assert list((tmp_path / "results").rglob("tpch_sf001__format_parquet/lineitem.parquet"))
+    assert not list((tmp_path / "results").rglob("*.tbl"))
+
+
+@pytest.mark.parametrize(("platform", "typed"), [("datafusion", True), ("datafusion", False)])
+def test_only_a_typed_compression_level_refuses_a_run(tmp_path, monkeypatch, platform, typed):
+    from click.testing import CliRunner
+
+    from benchbox.cli.main import cli
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "benchbox.yaml").write_text(
+        "output:\n  compression:\n    enabled: true\n    type: zstd\n    level: 9\n", encoding="utf-8"
+    )
+    command = ["run", "--platform", platform, "--benchmark", "tpch", "--scale", "0.01", "--non-interactive"]
+    command += ["--datagen-backend", "legacy", "--phases", "generate", "--output", str(tmp_path / "out")]
+
+    result = CliRunner().invoke(cli, [*command, *(["--compression", "zstd:9"] if typed else [])])
+
+    assert (result.exit_code != 0) is typed, result.output

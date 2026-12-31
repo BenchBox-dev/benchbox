@@ -1227,6 +1227,7 @@ def preview_benchmark_run(
             scale_factor=scale_factor,
             queries=[q.strip() for q in queries.split(",")] if queries else None,
             test_execution_type="data_only" if resolved_mode == "data_only" else "standard",
+            options={"format_target": {"platform": platform_lower}} if resolved_mode == "data_only" else {},
         )
         database_config = (
             None
