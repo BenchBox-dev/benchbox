@@ -4,7 +4,7 @@
     "Compare exact candidate reuse, development open during qualification and one pause near three hours with actual outcomes. Report deviations, not forecasts. Evaluate fragment compilation only on repeated preparation; no blocking slice without four G12 records and owner decision."
   ],
   "blocked_reason": "Await next actual develop release. No extra run authorized.",
-  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).\n\nThe 0.6.1 release session agreed on 2026-12-26 to do two extra checks. For each UAT run it counts: the shards ran and the run record names the tested commit; it starts none while a release-v2 run or probe is active. For #5412, the two data-loss PRs and the preparation PR: it checks which develop commit CI merged with. Record both results here.\n\n2026-12-30: required 0.6.1 scope complete at 2c1466e55aea7206ea48735d52583fc86fe0208d (Trunk 52760533605 green 13:59 UTC, releasable). Entry acceptance run 52765029559 dispatched 13:59 UTC on that commit. Newest green canary 52662959478 (821648c59f, 02:27 UTC). The rule that optional fixes wait for the release commit covers the external-table session; the TPC-DI Velox PR #5446 may merge before the pause, as Joe asked earlier.\n0.6.1 entry runs, all pinned to develop commits:\n- 52765029559 (2c1466e55a), 2026-12-30: cancelled, red. #5580 broke the Velox image build; fixed by #5614.\n- 52790302325 (db3cb3c571), 2026-12-30: red. 17 groups passed, including QuestDB (artifact 18259129546). pandas and Dask failed on time, memory and an OBT fault from #5506; fixed by #5635.\n- 52965760121 (7e0dfe236c), 2026-12-31: every shard green (19 groups, 435 stage 1 cells). The combined gate failed only on 95 cross-scale clean pairs against a floor of 99. #5494 refuses 13 of 17 SQLite benchmarks, so 95 is the most the stage can count; 80% of the 118 eligible pairs is 94. Fixed by #5646.\nPreparation: #5638 merged as 11e650d629. The commit that merges #5646 becomes the candidate. Newest green canary: 52884342134 (bbe8f5d796, 2026-12-31 02:11 UTC).",
+  "context": "Also decide the advisory PR UAT slice at this release: remove it unless it caught something the required checks missed (owner, 2026-12-22).\n\nThe 0.6.1 release session agreed on 2026-12-26 to do two extra checks. For each UAT run it counts: the shards ran and the run record names the tested commit; it starts none while a release-v2 run or probe is active. For #5412, the two data-loss PRs and the preparation PR: it checks which develop commit CI merged with. Record both results here.\n\n0.6.1 entry runs, all pinned to develop commits:\n- 52765029559 (2c1466e55a), 2026-12-30: cancelled, red. #5580 broke the Velox image build; fixed by #5614.\n- 52790302325 (db3cb3c571), 2026-12-30: red. 17 groups passed, including QuestDB (artifact 18259129546). pandas and Dask failed on time, memory and an OBT fault from #5506; fixed by #5635.\n- 52965760121 (7e0dfe236c), 2026-12-31: every shard green (19 groups, 435 stage 1 cells). The combined gate failed only on 95 cross-scale clean pairs against a floor of 99. #5494 refuses 13 of 17 SQLite benchmarks, so 95 is the most the stage can count; 80% of the 118 eligible pairs is 94. Fixed by #5646.\nPreparation: #5638 merged as 11e650d629. The commit that merges #5646 becomes the candidate. Newest green canary: 52884342134 (bbe8f5d796, 2026-12-31 02:11 UTC).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -275,6 +275,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "68c6a2571b43b081a29e4cd48be49d7f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T17:34:08Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "2ef8ef2f0e3f7b267a6bbce14ade0a88",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
