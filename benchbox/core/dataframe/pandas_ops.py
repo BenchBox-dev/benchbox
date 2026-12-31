@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal
+from functools import cache
 from typing import Any
 
 import numpy as np
@@ -162,6 +163,70 @@ def mean(values: Any, *, total: Any = None) -> Any:
     return float(total) / count if count else pd.NA
 
 
+def _is_pandas(values: Any) -> bool:
+    return type(values).__module__.partition(".")[0] == "pandas"
+
+
+def _group_codes(groups: Any) -> Any:
+    return groups.ngroup().fillna(-1).to_numpy("int64")
+
+
+def exact_group_sum(groups: Any) -> Any:
+    import pandas as pd
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    amounts = groups.obj
+    rows = pa.table({"group": _group_codes(groups), "amount": pa.array(amounts.array)})
+    summed = rows.group_by("group").aggregate([("amount", "sum")]).sort_by("group")
+    totals = summed.filter(pc.greater_equal(summed["group"], 0))["amount_sum"]
+    exact = pc.fill_null(totals, pa.scalar(Decimal(0), totals.type)).cast(amounts.dtype.pyarrow_dtype)
+    return pd.Series(pd.arrays.ArrowExtensionArray(exact), index=groups.size().index, name=amounts.name)
+
+
+@cache
+def _lazy_exact_group_sum() -> Any:
+    import dask.dataframe as dd
+
+    return dd.Aggregation("exact_sum", chunk=exact_group_sum, agg=exact_group_sum)
+
+
+def _group_totals(groups: Any, *, transform: bool = False) -> Any:
+    if not _is_pandas(groups.obj):
+        return groups.transform("sum") if transform else groups.sum()
+    totals = exact_group_sum(groups)
+    if not transform:
+        return totals
+    import pandas as pd
+
+    return pd.Series(totals.array.take(_group_codes(groups), allow_fill=True), index=groups.obj.index)
+
+
+def _named_aggregates(agg_spec: dict[str, Any]) -> dict[str, tuple[str, Any]]:
+    return {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
+
+
+def aggregate_groups(frame: Any, by: str | list[str], agg_spec: dict[str, Any], **kwargs: Any) -> Any:
+    groups = frame.groupby(by, **kwargs)
+    lazy = is_lazy_frame(frame)
+    named = _named_aggregates(agg_spec)
+    sums = {
+        name: column
+        for name, (column, function) in named.items()
+        if (lazy or _is_pandas(frame)) and isinstance(function, str) and function == "sum" and is_decimal(frame[column])
+    }
+    if sums and lazy:
+        lazy_sums = {name: (column, _lazy_exact_group_sum()) for name, column in sums.items()}
+        return groups.agg(**{**named, **lazy_sums})
+    if sums:
+        placeholders = {name: (column, "size") for name, column in sums.items()}
+        totals = {name: exact_group_sum(groups[column]).array for name, column in sums.items()}
+        return groups.agg(**{**named, **placeholders}).assign(**totals)
+    if any(isinstance(spec, tuple) for spec in agg_spec.values()):
+        return groups.agg(**agg_spec)
+    return groups.agg(agg_spec)
+
+
 def _averages(totals: Any, counts: Any) -> Any:
     return to_float(totals) / counts.where(counts > 0)
 
@@ -170,8 +235,8 @@ def group_mean(groups: Any, *, transform: bool = False) -> Any:
     if not is_decimal(groups.sum() if is_lazy_frame(groups.obj) else groups.obj):
         return groups.transform("mean") if transform else groups.mean()
     if transform:
-        return _averages(groups.transform("sum"), groups.transform("count"))
-    return _averages(groups.sum(), groups.count())
+        return _averages(_group_totals(groups, transform=True), groups.transform("count"))
+    return _averages(_group_totals(groups), groups.count())
 
 
 def _deviations(totals: Any, squares: Any, counts: Any) -> Any:
@@ -182,7 +247,7 @@ def _deviations(totals: Any, squares: Any, counts: Any) -> Any:
 def aggregate_exactly(frame: Any, agg_spec: dict[str, Any], aggregate: Callable[[Any, Any], Any]) -> Any:
     if not all(isinstance(spec, str | tuple) for spec in agg_spec.values()):
         return aggregate(frame, agg_spec)
-    named = {name: spec if isinstance(spec, tuple) else (name, spec) for name, spec in agg_spec.items()}
+    named = _named_aggregates(agg_spec)
     exact = {
         name: (column, function)
         for name, (column, function) in named.items()
@@ -267,7 +332,9 @@ def is_top_revenue(revenue: Any, top: Any) -> Any:
 
 
 def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:
-    return aggregate_exactly(frame, aggregates, lambda source, spec: source.groupby(keys, as_index=False).agg(**spec))
+    return aggregate_exactly(
+        frame, aggregates, lambda source, spec: aggregate_groups(source, keys, spec, as_index=False)
+    )
 
 
 def loaded_decimal(kind: Any) -> Any:

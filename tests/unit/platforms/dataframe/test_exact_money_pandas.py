@@ -75,6 +75,61 @@ def test_every_q17_variant_adds_the_prices_before_it_divides(variant: int) -> No
     assert materialize_rows(_make_q17_pandas_impl(variant)(ctx)) == [(pytest.approx(0.24 / 7, rel=1e-12),)]
 
 
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("dropna", [True, False], ids=["drop_null_keys", "keep_null_keys"])
+def test_grouped_totals_are_exact_for_negative_missing_and_very_large_amounts(engine: str, dropna: bool) -> None:
+    beyond_64_bits = Decimal("99999999999999999999999.99")
+    keys = [2, None, 1, 2, 3, 1, None, 4, 2, 4]
+    amounts = [
+        beyond_64_bits,
+        Decimal("7.01"),
+        Decimal("-1.10"),
+        beyond_64_bits,
+        None,
+        Decimal("0.10"),
+        Decimal("-0.02"),
+        -beyond_64_bits,
+        Decimal("0.03"),
+        Decimal("0.01"),
+    ]
+    table = pa.table(
+        {
+            "k": pa.array(keys, pa.int64()),
+            "part": pa.array(["a"] * len(keys)),
+            "v": pa.array(amounts, pa.decimal256(30, 2)),
+        }
+    )
+    expected: dict[Any, Decimal] = {}
+    for key, amount in zip(keys, amounts, strict=True):
+        if key is not None or not dropna:
+            expected[key] = expected.get(key, Decimal(0)) + (amount or Decimal(0))
+
+    grouped = (
+        _context(engine, table)
+        .get_table("t")
+        .groupby(["k", "part"], as_index=False, dropna=dropna)
+        .agg(counted=("part", "size"), total=("v", "sum"), again=("v", "sum"))
+    )
+
+    rows = materialize_rows(grouped)
+    assert {key: total for key, _, _, total, _ in rows} == expected
+    assert all(total == again and isinstance(total, Decimal) for *_, total, again in rows)
+    assert {key: count for key, _, count, *_ in rows} == {key: keys.count(key) for key in expected}
+
+
+def test_a_row_without_a_group_key_gets_no_group_average() -> None:
+    from benchbox.core.dataframe.pandas_ops import group_mean
+
+    pd = pytest.importorskip("pandas")
+    kind = pd.ArrowDtype(pa.decimal256(30, 2))
+    amounts = pd.Series([Decimal("1.01"), Decimal("5.00"), Decimal("1.02")], dtype=kind)
+
+    averages = group_mean(amounts.groupby(pd.Series([1.0, None, 1.0])), transform=True)
+
+    assert averages.isna().tolist() == [False, True, False]
+    assert averages.dropna().tolist() == [1.015, 1.015]
+
+
 def test_q58_keeps_an_item_exactly_ten_percent_above_the_others() -> None:
     from benchbox.core.tpcds.dataframe_queries.queries import _q58_balance_pandas
 
