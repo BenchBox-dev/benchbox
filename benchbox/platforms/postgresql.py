@@ -292,10 +292,10 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
-_RELATIONS_BY_NAME = """
-SELECT c.relname
+_RELATIONS_IN_SCHEMA = """
+SELECT c.relname, c.relkind IN ('r', 'p')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = %s AND c.relname = ANY(%s) AND c.relkind IN ('r', 'p', 'f', 'v', 'm')
+WHERE n.nspname = %s AND c.relkind IN ('r', 'p', 'f', 'v', 'm')
 """
 
 _TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
@@ -463,21 +463,19 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         finally:
             cursor.close()
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
-        if not self.supports_extensions:
-            return
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         cursor = connection.cursor()
         try:
-            cursor.execute(_RELATIONS_BY_NAME, (self.schema, sorted(names)))
-            found = {row[0].lower() for row in cursor.fetchall()}
+            cursor.execute(_RELATIONS_IN_SCHEMA, (self.schema,))
+            found = [(name, is_table) for name, is_table in cursor.fetchall() if name in names]
         finally:
             cursor.close()
-        if found:
-            self._refuse_elsewhere(
-                found - set(self._get_existing_tables(connection)),
-                f"schema '{self.schema}' holds each as a foreign table, view, partition or extension table, "
-                "or as a table this user cannot read; use another schema or rename them",
-            )
+        tables = existing | self._session_created_tables
+        self._refuse_elsewhere(
+            {name for name, is_table in found if not is_table or name not in tables},
+            f"schema '{self.schema}' holds each as a foreign table, view, partition or extension table, "
+            "or as a table this user cannot read; use another schema or rename them",
+        )
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         try:

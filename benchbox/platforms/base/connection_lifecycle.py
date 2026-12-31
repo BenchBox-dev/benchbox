@@ -74,6 +74,8 @@ class ConnectionLifecycleMixin:
     _session_created_tables: frozenset[str] = frozenset()
     _creation_connection: Any = None
     _creation_namespace: tuple[str, ...] = ()
+    _creation_scope_is_current = False
+    _inside_create_schema = False
     _new_marker_connection: Any = None
     _new_marker_namespace: tuple[str, ...] = ()
     _deferred_marker = False
@@ -681,14 +683,14 @@ class ConnectionLifecycleMixin:
         try:
             self._scope_created_tables(connection)
             sources = {name.strip('"`[]').lower() for name in tables}
-            self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark))
             existing = {name.lower() for name in self._get_existing_tables(connection)}
+            self._refuse_loads_written_elsewhere(connection, sources | created_table_names(benchmark), existing)
             targets = self._tables_of_this_benchmark(existing) | (existing & sources) - BOOKKEEPING_TABLES
             self.require_ownership(connection, targets, existing)
         finally:
             self.benchmark_instance = previous
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         return None
 
     def _refuse_stream_load_elsewhere(self, connection: Any, names: set[str]) -> None:

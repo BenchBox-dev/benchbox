@@ -602,7 +602,7 @@ class HardchargerAdapter(PlatformAdapter):
             super()._creation_target(connection)
         )
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(
             duckdb_names_written_elsewhere(lambda sql: self._rows(connection=connection, sql=sql), names),
             "an unqualified insert would write to a temporary or attached table, or to another schema",

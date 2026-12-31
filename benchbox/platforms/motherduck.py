@@ -355,7 +355,7 @@ class MotherDuckAdapter(PlatformAdapter):
     def _proves_ownership(self, connection: Any, existing: set[str]) -> bool:
         return current_schema_holds(connection, {DATABASE_MARKER})
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(
             duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
             "an unqualified insert would write to a temporary or attached table, or to another schema",

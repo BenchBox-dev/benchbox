@@ -13,6 +13,7 @@ from benchbox.core.transaction_primitives.benchmark import TransactionPrimitives
 from benchbox.core.tuning.metadata import TuningMetadataManager
 from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER
+from benchbox.platforms.cedardb import CedarDBAdapter
 from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.firebolt import FireboltAdapter
 from benchbox.platforms.motherduck import MotherDuckAdapter
@@ -276,27 +277,33 @@ def test_redshift_lists_its_schema_whether_or_not_the_server_keeps_case(stored_s
 
 
 class _PostgresRelations(_Server):
-    def __init__(self, tables: list[str], relations: list[str]) -> None:
+    def __init__(self, tables: list[str], relations: dict[str, bool]) -> None:
         super().__init__("bench", {"bench": tables})
         self.relations = relations
         self.copied: list[str] = []
+        self.listings = 0
 
     def execute(self, sql: str, params: Any = None) -> None:
         super().execute(sql, params)
-        if "c.relname = ANY(%s)" in sql:
-            self._rows = [(name,) for name in self.relations if name in params[1]]
+        if "information_schema.tables" in sql:
+            self.listings += 1
+            self._rows = [(name,) for name in self.tables["bench"]]
+        elif "c.relkind IN ('r', 'p', 'f', 'v', 'm')" in sql:
+            self._rows = list(self.relations.items())
 
     def copy(self, sql: str) -> Any:
         self.copied.append(sql)
         return MagicMock()
 
 
+@pytest.mark.parametrize("cls", [PostgreSQLAdapter, CedarDBAdapter])
+@pytest.mark.parametrize("is_table", [False, True], ids=["view-or-foreign-table", "unlisted-table"])
 @pytest.mark.parametrize("tables", [[], [DATABASE_MARKER]], ids=["looks-empty", "marked"])
 def test_postgresql_does_not_load_into_a_relation_missing_from_its_table_list(
-    tables: list[str], tmp_path: Path
+    tables: list[str], is_table: bool, cls: type, tmp_path: Path
 ) -> None:
-    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
-    server = _PostgresRelations(tables, ["orders", "unrelated_view"])
+    adapter = cls(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(tables, {"orders": is_table, "unrelated_view": False})
 
     with pytest.raises(RuntimeError, match=r"refusing to load table\(s\) orders because .*foreign table"):
         adapter.load_data(_benchmark(tmp_path), server, tmp_path)
@@ -304,13 +311,71 @@ def test_postgresql_does_not_load_into_a_relation_missing_from_its_table_list(
     assert server.copied == []
 
 
-def test_postgresql_loads_the_tables_it_can_list(tmp_path: Path) -> None:
-    adapter = PostgreSQLAdapter(host="localhost", username="u", schema="bench")
-    server = _PostgresRelations(["orders", DATABASE_MARKER], ["orders"])
+def test_cedardb_does_not_load_through_a_view_that_shares_a_name_with_another_schemas_table(tmp_path: Path) -> None:
+    adapter = CedarDBAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(["orders", DATABASE_MARKER], {"orders": False})
+
+    with pytest.raises(RuntimeError, match=r"refusing to load table\(s\) orders because"):
+        adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert server.copied == []
+
+
+@pytest.mark.parametrize("cls", [PostgreSQLAdapter, CedarDBAdapter])
+def test_postgresql_loads_the_tables_it_can_list(cls: type, tmp_path: Path) -> None:
+    adapter = cls(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations(["orders", DATABASE_MARKER], {"orders": True})
 
     adapter.load_data(_benchmark(tmp_path), server, tmp_path)
 
     assert len(server.copied) == 1
+    assert server.listings == 1
+
+
+def test_cedardb_loads_a_table_it_created_but_does_not_list(tmp_path: Path) -> None:
+    adapter = CedarDBAdapter(host="localhost", username="u", schema="bench")
+    server = _PostgresRelations([], {"orders": True})
+    adapter._scope_created_tables(server)
+    adapter.remember_created_table(DDL)
+
+    adapter.load_data(_benchmark(tmp_path), server, tmp_path)
+
+    assert len(server.copied) == 1
+
+
+def test_creating_more_tables_does_not_ask_more_often_where_they_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    benchmark = _benchmark(tmp_path)
+
+    def times_asked(tables: int) -> int:
+        adapter = MotherDuckAdapter(token="unused")
+        asked: list[Any] = []
+        target = adapter._creation_target
+        monkeypatch.setattr(
+            adapter, "_creation_target", lambda connection: asked.append(connection) or target(connection)
+        )
+        benchmark.get_create_tables_sql = lambda **_: ";".join(f"CREATE TABLE t{n} (id INTEGER)" for n in range(tables))
+        with duckdb.connect() as connection:
+            adapter.create_schema(benchmark, connection)
+        return len(asked)
+
+    assert times_asked(tables=5) == times_asked(tables=1)
+
+
+def test_a_second_schema_creation_records_the_schema_the_connection_moved_to(tmp_path: Path) -> None:
+    adapter = MotherDuckAdapter(token="unused")
+    benchmark = _benchmark(tmp_path)
+    with duckdb.connect() as connection:
+        connection.execute("CREATE SCHEMA second")
+        adapter.create_schema(benchmark, connection)
+        connection.execute("USE second")
+        benchmark.get_create_tables_sql = lambda **_: "CREATE TABLE lineitem (id INTEGER)"
+
+        adapter.create_schema(benchmark, connection)
+
+    assert adapter._creation_namespace[-1] == "second"
+    assert adapter._session_created_tables == {"lineitem"}
 
 
 def test_postgresql_keeps_the_server_search_path_behind_public() -> None:

@@ -669,7 +669,7 @@ class SQLiteAdapter(PlatformAdapter):
         views = SchemaValidator(self, {}).unrelated_tables({name.lower() for kind, name in objects if kind == "view"})
         return [f"{kind} {name}" for kind, name in objects if kind == "trigger" or name.lower() in views]
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         databases = connection.execute("PRAGMA database_list").fetchall()
         if not isinstance(databases, list):
             return

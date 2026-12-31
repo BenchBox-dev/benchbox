@@ -460,7 +460,7 @@ class DuckDBAdapter(VectorSearchExecutionMixin, PlatformAdapter):
             return self._is_marked_or_empty(connection) or current_schema_holds(connection, BOOKKEEPING_TABLES)
         return current_schema_holds(connection, {DATABASE_MARKER})
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(
             duckdb_names_written_elsewhere(lambda sql: connection.execute(sql).fetchall(), names),
             _UNQUALIFIED_ELSEWHERE,

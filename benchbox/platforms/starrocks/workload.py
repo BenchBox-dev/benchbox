@@ -240,7 +240,7 @@ class StarRocksWorkloadMixin:
             connection
         )
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_stream_load_elsewhere(connection, names)
 
     case_sensitive_table_names = True
