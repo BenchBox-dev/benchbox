@@ -9,6 +9,7 @@
     "For each affected caller, verify it uses the approved client ID and existing key without widening permissions. Verify absent configuration fails closed on trusted token paths while untrusted PRs cannot request privileged tokens. No live secret values in test fixtures or logs.",
     "Record green site workflow tests and safe hosted token mint plus certified bundle fetch without app-id warnings. Check release, monitoring and deployment consumers by nonpublishing fixtures, then record any required authorized-run evidence. Link the merged site PR and coordinate rollback with the core task before removing legacy configuration."
   ],
+  "closing_note": "All eight token steps in the site's workflows use SITE_BRIDGE_CLIENT_ID on main and next. Proof after the 0.6.1 release: release-docs runs 53039810822 (both pin-job tokens, opened site PR 610) and 53044846631 (release pull request token, opened site PR 613) minted with client-id and logged no app-id warning. With the owner's approval, the unused SITE_BRIDGE_APP_ID Actions secret was deleted from BenchBox and benchbox-site on 31 December; the client ID and private key stay. A rollback to app-id would need the numeric ID from the App's settings page.",
   "context": "Condensed 2026-12-23; earlier wording is in the state-branch history.\n\nScope: the eight token steps in the site's workflows. SQLGlot delivery and the review App are tracked in github-app-token-client-id-migration-20261120.\n\nDone:\n- next: https://github.com/BenchBox-dev/benchbox-site/pull/460. It needed the parse5 update in #462 first, because an advisory failed the required audit.\n- main: https://github.com/BenchBox-dev/benchbox-site/pull/481 (c5b922f3), the same change without the unreleased documentation. main is merged back into next (#484).\n- No app-id input or SITE_BRIDGE_APP_ID reference is left in the site's workflows. The site makes no other use of the numeric ID.\n- Jobs that may run without the App test for the client ID or the private key: a half-configured App fails at the token step, and a fork with neither secret skips it (scripts/bridge-token-workflows.test.mjs). The pinned action, run locally with an empty client-id or key, exits 1. Owner, repositories and permissions are unchanged.\n\nHosted token mint, no app-id annotation: ci.yml 51113589311; nightly-browser.yml 51122027567; next-bundle-compatibility.yml 51122033771; deploy.yml report success in production, https://github.com/BenchBox-dev/benchbox-site/actions/runs/51382111224. Control before the change: 50879524288, two warnings.\n\nNot exercised yet: deploy.yml report failure, which runs only when a deploy fails and has the same inputs; and the three release-docs.yml token steps, which run only for a core release newer than the pin. Fixture tests cover all of them.\n\nRollback: revert #481 and #460. SITE_BRIDGE_APP_ID is still configured in both repositories. Core uses the client ID since BenchBox #5211. Remove the old secret only after the release-docs steps have run.",
   "decisions": [
     {
@@ -226,6 +227,15 @@
       "generation": "6966dfea6c144ff9ba8f7e23b5c07694",
       "op": "take",
       "op_id": "2dca6b0d223f7626e33bcaf707a0d0ca",
+      "session_id": "7a76d30037cd40d0afa9bf4ca9b55598"
+    },
+    {
+      "actor": "omp-app-client-id-migration",
+      "at": "2026-12-31T22:01:45Z",
+      "client": "omp-coding-agent",
+      "generation": "6966dfea6c144ff9ba8f7e23b5c07694",
+      "op": "finish",
+      "op_id": "ac148c2cbd15ec44b4a772a0a5dfcff3",
       "session_id": "7a76d30037cd40d0afa9bf4ca9b55598"
     }
   ]

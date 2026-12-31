@@ -63854,15 +63854,10 @@
       "title": "Investigate why astro check fails in the website on a read-model-24 worktree"
     },
     "site-bridge-client-id-migration-20261220": {
-      "claim": {
-        "expires_at": "2027-01-01T22:01:38Z",
-        "generation": "6966dfea6c144ff9ba8f7e23b5c07694",
-        "renewals": 1,
-        "worker": "omp-app-client-id-migration"
-      },
+      "claim": null,
       "needs": [],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Migrate the benchbox-site bridge token callers off the deprecated app-id input"
     },
     "site-browser-acceptance-ci-20261017": {
