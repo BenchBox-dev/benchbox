@@ -23,14 +23,10 @@ class SavedRows:
             raise RuntimeError(f"No rows to save: {RESTORE_TABLE} is empty")
         first_key = int(first[0][0])
         self._key_filter = f"o_orderkey BETWEEN {first_key} AND {first_key + key_span}"
-        try:
-            run(f"INSERT INTO {SAVED_ROWS_TABLE} SELECT * FROM {RESTORE_TABLE} WHERE {self._key_filter}")
-            self._original = self._rows(RESTORE_TABLE)
-            if not self._original or self._rows(SAVED_ROWS_TABLE) != self._original:
-                raise RuntimeError(f"{SAVED_ROWS_TABLE} does not hold an exact copy of the rows the write will change")
-        except Exception:
-            clear(SAVED_ROWS_TABLE)
-            raise
+        run(f"INSERT INTO {SAVED_ROWS_TABLE} SELECT * FROM {RESTORE_TABLE} WHERE {self._key_filter}")
+        self._original = self._rows(RESTORE_TABLE)
+        if not self._original or self._rows(SAVED_ROWS_TABLE) != self._original:
+            raise RuntimeError(f"{SAVED_ROWS_TABLE} does not hold an exact copy of the rows the write will change")
 
     def _rows(self, table: str) -> list[tuple[Any, ...]]:
         return self._fetch(f"SELECT * FROM {table} WHERE {self._key_filter} ORDER BY o_orderkey")

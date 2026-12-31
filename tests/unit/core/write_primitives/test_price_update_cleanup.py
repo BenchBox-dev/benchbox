@@ -305,6 +305,51 @@ def test_a_restore_that_loses_a_value_fails_the_operation(source, tmp_path, oper
     assert result.error == result.cleanup_warning
 
 
+@pytest.mark.parametrize("clearing_fails", [False, True])
+def test_a_failed_save_in_an_open_transaction_reports_its_own_error(source, tmp_path, monkeypatch, clearing_fails):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+    original = _all_rows(connection)
+    connection.execute("CREATE TABLE once (k INTEGER PRIMARY KEY)")
+    connection.execute("INSERT INTO once VALUES (1)")
+    interfering = _Interfering(
+        connection, "INSERT INTO update_ops_orders_pre_write", lambda raw: raw.execute("INSERT INTO once VALUES (1)")
+    )
+    if clearing_fails:
+
+        def fail(_connection, _table):
+            raise RuntimeError("clearing failed")
+
+        monkeypatch.setattr(benchmark, "_clear_owned_staging_table", fail)
+    connection.execute("BEGIN")
+
+    result = benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
+
+    assert (result.success, result.status) == (False, "FAILED")
+    assert "Duplicate key" in result.error
+    assert _all_rows(connection) == original
+    assert _saved_rows(connection) == []
+    assert benchmark.is_setup(connection) is not clearing_fails
+
+
+def test_a_failed_write_still_reports_the_time_spent_saving_rows(source, tmp_path, monkeypatch):
+    connection = _duckdb(source, None)
+    benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)
+    benchmark.setup(connection, dialect="duckdb")
+
+    def fail(_raw):
+        raise RuntimeError("connection lost")
+
+    monkeypatch.setattr(benchmark, "_run_operation_cleanup", lambda *_, **__: (True, None, 0.0))
+    interfering = _Interfering(connection, "UPDATE update_ops_orders", fail)
+
+    result = benchmark.execute_operation("update_set_multiple_columns", interfering, platform_key="duckdb")
+
+    assert result.status == "FAILED"
+    assert result.cleanup_duration_ms > 0
+
+
 def test_rows_are_restored_when_the_write_fails_part_way(source, tmp_path):
     connection = _duckdb(source, None)
     benchmark = WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path)

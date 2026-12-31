@@ -920,6 +920,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         saved_rows: SavedRows | None = None
+        capture_duration_ms = 0.0
         try:
             effective_sql, skip_reason = self._get_effective_write_sql(
                 operation,
@@ -945,7 +946,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             if (platform_key or "").lower() in {"duckdb", "ducklake"}:
                 effective_sql = rewrite_datasketches_install_sql(effective_sql)
             write_sql = self._replace_placeholders(effective_sql)
-            capture_duration_ms = 0.0
             if operation.restore_key_span is not None:
                 capture_start = mono_time()
                 saved_rows = self._save_rows(operation.restore_key_span, connection, platform_key or fallback_key)
@@ -1006,7 +1006,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         except Exception as e:
-            return self._failed_operation(operation, connection, operation_id, e, platform_key, saved_rows)
+            return self._failed_operation(
+                operation, connection, operation_id, e, platform_key, saved_rows, capture_duration_ms
+            )
         finally:
             if bulk_inputs is not None:
                 bulk_inputs.close()
@@ -1019,6 +1021,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         error: Exception,
         platform_key: str | None,
         saved_rows: SavedRows | None,
+        capture_duration_ms: float,
     ) -> OperationResult:
         self._rollback_connection_after_error(connection)
         error_msg = f"Operation {operation_id} failed: {error}"
@@ -1038,7 +1041,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             validation_duration_ms=0.0,
             validation_passed=False,
             validation_results=[],
-            cleanup_duration_ms=cleanup_duration_ms,
+            cleanup_duration_ms=capture_duration_ms + cleanup_duration_ms,
             cleanup_success=cleanup_success,
             status="FAILED",
             error=error_msg,
@@ -1075,7 +1078,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         platform_fallback_key: str | None = None,
     ) -> tuple[bool, list[dict], float]:
         self.log_verbose(f"Validating operation: {operation_id}")
-        validation_start = time.perf_counter()
+        validation_start = mono_time()
         validation_results = []
         validation_passed = True
 
@@ -1130,7 +1133,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 }
             )
 
-        validation_duration_ms = (time.perf_counter() - validation_start) * 1000
+        validation_duration_ms = elapsed_seconds(validation_start) * 1000
         return validation_passed, validation_results, validation_duration_ms
 
     def _run_operation_cleanup(
@@ -1143,7 +1146,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         saved_rows: SavedRows | None = None,
     ) -> tuple[bool, str | None, float]:
         self.log_verbose(f"Cleaning up operation: {operation_id}")
-        cleanup_start = time.perf_counter()
+        cleanup_start = mono_time()
         cleanup_success = True
         cleanup_warning = None
 
@@ -1174,7 +1177,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 )
                 self.log_verbose(f"WARNING: {cleanup_warning}")
 
-        cleanup_duration_ms = (time.perf_counter() - cleanup_start) * 1000
+        cleanup_duration_ms = elapsed_seconds(cleanup_start) * 1000
         return cleanup_success, cleanup_warning, cleanup_duration_ms
 
     def _save_rows(self, key_span: int, connection: DatabaseConnection, platform_key: str | None) -> SavedRows:
@@ -1189,7 +1192,16 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         def clear(table_name: str) -> None:
             self._clear_owned_staging_table(connection, table_name)
 
-        return SavedRows(key_span, fetch, run, clear)
+        try:
+            return SavedRows(key_span, fetch, run, clear)
+        except Exception:
+            self._rollback_connection_after_error(connection)
+            try:
+                clear(SAVED_ROWS_TABLE)
+            except Exception as clear_error:
+                self.log_verbose(f"Warning: Could not clear {SAVED_ROWS_TABLE}: {clear_error}")
+                self._require_staging_rebuild(connection)
+            raise
 
     def supports_dataframe_mode(self) -> bool:
         return True
