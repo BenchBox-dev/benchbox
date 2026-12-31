@@ -27039,7 +27039,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Reconcile two other-session worktrees that still hold branches of closed pull requests"
+      "title": "Verify remaining work from superseded EULA and anchor PRs before retirement close-out"
     },
     "abfs-scheme-classifies-as-local-and-provider-strings-diverge": {
       "claim": null,

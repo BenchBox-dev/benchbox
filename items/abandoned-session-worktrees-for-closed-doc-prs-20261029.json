@@ -1,9 +1,11 @@
 {
   "acceptance": [
-    "Each of the two worktrees is removed after confirming nothing unique remains, or its unique commits are on a pushed branch with an open PR",
-    "git worktree list no longer lists a branch whose PR is closed and superseded"
+    "Recheck both source branches and current registrations. Record superseding PRs and file or patch comparison for each. Prove the fate of 176a9e8bb or identify missing evidence explicitly.",
+    "If unique work remains, preserve it independently and ask the owner whether to recover it in a new PR. Do not disturb live checkouts or delete retained refs.",
+    "Close only with a recoverable source, verified integration, or explicit owner disposition for each candidate. Missing is not merged."
   ],
-  "description": "Found 2026-10-28. PR 3542 and PR 3571 were superseded by 3664 and 3662 because their branches were checked out in other sessions' worktrees, and those worktrees were left untouched. ../BenchBox.wt-markdown-anchor-check holds the closed 3571 branch. Another worktree holds test/eula-notice-coverage-package-binaries with unpushed commit 176a9e8bb, which is not part of 3664. Owner or the session's owner should inspect each: if the unpushed commit holds work not in develop, move it to a new PR; otherwise remove the worktree with the repository's worktree-finish tooling. Do not delete without checking.",
+  "context": "2026-12-31: Both originals closed; replacements merged. Anchor branch still points to #3571 head 9e8712fe0. Git cannot resolve 176a9e8bb locally and GitHub returned 422 for the abbreviation. Neither proves loss. Look for a full ID and saved diff in prior records or backups.",
+  "description": "The two worktrees formerly associated with #3542 and #3571 are no longer registered. #3664 and #3662 merged, but that alone cannot establish every change survived. Check historical EULA commit 176a9e8bb reported outside #3664, and the retained ci/markdown-anchor-check ref. No deletion, remote publication or rewrite on branch name or PR status alone.",
   "links": [
     "BenchBox-dev/BenchBox: scripts/worktree_finish.py"
   ],
@@ -15,6 +17,14 @@
       "op": "create",
       "op_id": "7053ca5440224f849b6d065ac6b52ef6",
       "session_id": "b7a0d5af3d3243c499ea74b111ae0532"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:06:15Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a8882b3a0aa04a9caec1232007937ad5",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
