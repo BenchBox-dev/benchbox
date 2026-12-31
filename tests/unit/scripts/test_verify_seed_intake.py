@@ -272,7 +272,15 @@ def test_clean_candidate_passes_with_bounded_report(tmp_path: Path, monkeypatch:
         verifier.COMPLIANCE_PATH: "compliance",
         verifier.LEDGER_PATH: "ledger",
     }
-    assert report["compliance"]["results_reranked"] == 3
+    ranks = {
+        name: entry["today"]["ranks"]["subscale"]
+        for name, entry in json.loads((world.repo / verifier.COMPLIANCE_PATH).read_bytes())["results"].items()
+    }
+    assert sorted((rank["cohort"], rank["total"]) for rank in ranks.values()) == [
+        *[("tpch/sf0.01/power", 3)] * 3,
+        ("tpch/sf0.01/power/float-money", 1),
+    ]
+    assert report["compliance"]["results_reranked"] == 2
     assert len(report["compliance"]["results_reranked_sha256"]) == 64
     assert report["ledger"]["source_advanced"] is False
     assert len(json.dumps(report)) < 4000
@@ -732,7 +740,8 @@ def test_corpus_validation_requires_canonical_plan_diagnostics(secret: str) -> N
     payload = {"queries": {}, "errors": [{"query_id": "Q1", "error": secret}]}
     assert unanonymized_plans_findings(payload) == ["errors contains private plan capture diagnostics"]
     payload["errors"][0]["error"] = PUBLIC_PLAN_ERROR
-    assert unanonymized_plans_findings(payload) == []
+    assert unanonymized_plans_findings(payload, primary={"queries": [{"id": "Q1"}]}) == []
+    assert unanonymized_plans_findings(payload, primary={"queries": [{"id": "Q2"}]})
 
 
 @pytest.mark.parametrize(
@@ -821,8 +830,15 @@ def test_capture_totals_must_be_supported_by_the_companion(change: dict[str, Any
         verifier.check_plans(primary, plans)
 
 
-@pytest.mark.parametrize("identity", [{"query_id": "unrelated"}, {"stream_id": 17}, {"iteration": 999}])
-def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    ("identity", "reason"),
+    [
+        ({"query_id": "unrelated"}, "private plan capture diagnostics"),
+        ({"stream_id": 17}, "diagnostics do not identify"),
+        ({"iteration": 999}, "diagnostics do not identify"),
+    ],
+)
+def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, Any], reason: str) -> None:
     primary = json.loads(FIXTURE.read_bytes())
     plans = current_plans()
     plans.update(
@@ -831,7 +847,7 @@ def test_capture_error_must_match_an_uncaptured_execution(identity: dict[str, An
         capture_failures=1,
         errors=[{"query_id": "1", "error": PUBLIC_PLAN_ERROR, **identity}],
     )
-    with pytest.raises(verifier.Refusal, match="diagnostics do not identify"):
+    with pytest.raises(verifier.Refusal, match=reason):
         verifier.check_plans(primary, plans)
 
 

@@ -919,13 +919,16 @@ DATABRICKS = Spec(
 )
 
 SPECS: dict[str, Spec] = {
-    "athena": Spec(config=AWS),
+    "athena": Spec(config=AWS, scripted={r"FROM information_schema\.tables": []}),
     "athena-spark": Spec(
         config={**AWS, "compute_resource": "spark-wg"},
         patches={"_wait_for_session_ready": lambda *a, **k: None},
         source=PARQUET_SOURCE,
     ),
-    "bigquery": Spec(config={"project_id": "bench-project", "dataset_id": CATALOG_NAME}),
+    "bigquery": Spec(
+        config={"project_id": "bench-project", "dataset_id": CATALOG_NAME},
+        patches={"_get_existing_tables": lambda *a, **k: []},
+    ),
     "clickhouse-cloud": Spec(),
     "duckdb": Spec(scripted={r"table_schema <> current_schema": []}),
     "sqlite": Spec(scripted={r"type IN \('view', 'trigger'\)": []}),
@@ -1618,6 +1621,8 @@ def test_a_missing_source_file_changes_nothing(case, table_mode, force_recreate,
         adapter.external_table_action = "create"
         adapter.validate_external_table_requirements = lambda: None
         adapter.check_database_exists = lambda **_: force_recreate
+    else:
+        adapter.relation_kinds = lambda connection, names: {}
     benchmark = list_a_missing_file(case, world)
     adapter.benchmark_instance = benchmark
     files = set(world.rglob("*"))

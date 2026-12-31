@@ -1,4 +1,4 @@
-FROM apache/spark:4.0.2-scala2.13-java17-python3-ubuntu@sha256:87e5d6062e955a045b68376bbf97487d5057ecd8f4f896fb0590339981645de3
+FROM apache/spark:4.0.2-scala2.13-java17-python3-ubuntu@sha256:87e5d6062e955a045b68376bbf97487d5057ecd8f4f896fb0590339981645de3 AS server
 
 ARG GLUTEN_VERSION=1.8.0
 ARG SPARK_CONNECT_VERSION=4.0.2
@@ -10,8 +10,6 @@ LABEL org.opencontainers.image.description="BenchBox + Apache Gluten + Velox on 
 LABEL org.opencontainers.image.version="${GLUTEN_VERSION}"
 
 USER root
-
-COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
 
 COPY docker/velox/fetch-spark-connect.sh /tmp/fetch-spark-connect.sh
 RUN set -eux; \
@@ -62,8 +60,24 @@ RUN set -eux; \
     rm -rf /tmp/codec_build /tmp/ZstdJniCodec.java; \
     echo "Built: /opt/spark/jars/benchbox-zstd-codec.jar"
 
-COPY --chown=spark:spark . /opt/benchbox
+COPY docker/velox/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh && mkdir -p /var/lib/spark-warehouse && chown spark:spark /var/lib/spark-warehouse
 ENV GLUTEN_VERSION="${GLUTEN_VERSION}"
+
+USER spark
+
+EXPOSE 50051
+
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["connect"]
+
+FROM server AS runner
+
+USER root
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /uvx /usr/local/bin/
+COPY --chown=spark:spark pyproject.toml MANIFEST.in README.md LICENSE /opt/benchbox/
+COPY --chown=spark:spark benchbox /opt/benchbox/benchbox
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
 ENV VIRTUAL_ENV=/opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
@@ -76,12 +90,4 @@ RUN set -eux; \
     rm -f /tmp/pyspark-constraint.txt; \
     chmod -R a+rX "${VIRTUAL_ENV}" "${UV_PYTHON_INSTALL_DIR}"
 
-COPY docker/velox/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh && mkdir -p /var/lib/spark-warehouse && chown spark:spark /var/lib/spark-warehouse
-
 USER spark
-
-EXPOSE 50051
-
-ENTRYPOINT ["/entrypoint.sh"]
-CMD ["connect"]

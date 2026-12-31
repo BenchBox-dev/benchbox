@@ -23,6 +23,7 @@ from benchbox.platforms.azure_synapse import AzureSynapseAdapter
 from benchbox.platforms.base import PlatformAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from tests.unit.platforms.test_base_adapter_database_management import _TrackingAdapter
+from tests.unit.platforms.test_snowflake_shared_database import _ExistingTablesAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
@@ -80,6 +81,53 @@ def _sql(storage: Path, *statements: str) -> list[tuple]:
         return [connection.execute(statement).fetchall() for statement in statements][-1]
 
 
+def _deny_object_types(monkeypatch: pytest.MonkeyPatch) -> None:
+    def denied(*_args: Any) -> dict[str, str]:
+        raise PermissionError("catalog access denied")
+
+    monkeypatch.setattr(_ServerAdapter, "relation_kinds", denied)
+
+
+def test_an_incomplete_database_whose_object_types_cannot_be_read_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(storage, "CREATE VIEW customer AS SELECT 7 AS id")
+    before = storage.read_bytes()
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage)
+
+    with pytest.raises(RuntimeError, match="catalog access denied.*will not drop a database it could not inspect"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert storage.read_bytes() == before
+
+
+@pytest.mark.parametrize("tuned", [False, True])
+def test_a_complete_database_is_reused_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tuned: bool
+) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=tuned)
+    _deny_object_types(monkeypatch)
+
+    assert _is_reused(storage, tuned=tuned)
+
+
+def test_an_empty_database_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE placeholder (id INTEGER)", "DROP TABLE placeholder")
+    _deny_object_types(monkeypatch)
+
+    _open_loaded(storage, tuned=False)
+
+    assert _sql(storage, "SELECT id FROM orders") == [(1,)]
+
+
 def _user_tables(storage: Path) -> None:
     _sql(
         storage,
@@ -94,9 +142,13 @@ def _interrupted_load(storage: Path, monkeypatch: pytest.MonkeyPatch, **config: 
 
     def create_one_table(benchmark: Any, connection: sqlite3.Connection) -> float:
         connection.execute("CREATE TABLE orders (id INTEGER)")
+        return 0.0
+
+    def interrupt(*args: Any) -> Any:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(adapter, "create_schema", create_one_table)
+    monkeypatch.setattr(adapter, "load_data", interrupt)
     with pytest.raises(KeyboardInterrupt):
         adapter.open_loaded_database(adapter.benchmark_instance)
     return adapter
@@ -174,10 +226,11 @@ def _next_run_after_an_interrupted_load(storage: Path, benchmark_class: type) ->
     benchmark = benchmark_class(scale_factor=1.0, output_dir=storage.parent / "data")
     adapter.benchmark_instance = next_run.benchmark_instance = benchmark
 
-    def interrupt(benchmark: Any, connection: sqlite3.Connection) -> float:
+    def interrupt(*args: Any) -> Any:
         raise KeyboardInterrupt
 
-    adapter.create_schema = interrupt
+    adapter.create_schema = lambda benchmark, connection: 0.0
+    adapter.load_data = interrupt
     with pytest.raises(KeyboardInterrupt):
         adapter.open_loaded_database(benchmark)
     assert _tables(storage) == {"benchbox_database_marker"}
@@ -301,6 +354,81 @@ class _SharedSchemaAdapter(_ServerAdapter):
             clear = self._clear_tuning_records_statements("benchbox_tuning_metadata", existing)
             _sql(self.storage, *(statement.replace("TRUNCATE TABLE", "DELETE FROM") for statement in clear))
         return True
+
+
+def test_a_shared_schema_with_only_other_tables_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _sql(storage, "CREATE TABLE ledger (id INTEGER)", "INSERT INTO ledger VALUES (7)")
+    _deny_object_types(monkeypatch)
+
+    _SharedSchemaAdapter(storage).create_connection().close()
+
+    assert _sql(storage, "SELECT id FROM ledger") == [(7,)]
+
+
+def test_a_shared_schema_with_only_tuning_records_is_loaded_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=True)
+    _sql(storage, "DROP TABLE orders")
+    remaining = _tables(storage)
+    assert "benchbox_tuning_metadata" in remaining
+    _deny_object_types(monkeypatch)
+
+    _SharedSchemaAdapter(storage).create_connection().close()
+
+    assert _tables(storage) == remaining
+
+
+def test_a_shared_schema_with_a_partial_load_is_kept_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(storage, "INSERT INTO orders VALUES (7)")
+    _deny_object_types(monkeypatch)
+
+    with pytest.raises(RuntimeError, match="catalog access denied.*will not drop a database it could not inspect"):
+        _SharedSchemaAdapter(storage).create_connection()
+
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+def test_a_database_with_only_bookkeeping_tables_is_not_dropped_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _sql(
+        storage,
+        "DROP TABLE orders",
+        "CREATE TABLE IF NOT EXISTS benchbox_tuning_metadata (id INTEGER)",
+        "CREATE VIEW orders AS SELECT 7 AS id",
+    )
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage)
+
+    with pytest.raises(RuntimeError, match="catalog access denied"):
+        adapter.create_connection()
+
+    assert adapter.drop_calls == []
+    assert _sql(storage, "SELECT id FROM orders") == [(7,)]
+
+
+def test_force_replaces_a_partial_load_when_object_types_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    storage = tmp_path / "server"
+    _interrupted_load(storage, monkeypatch)
+    _deny_object_types(monkeypatch)
+    adapter = _ServerAdapter(storage, force_recreate=True)
+
+    adapter.create_connection().close()
+
+    assert len(adapter.drop_calls) == 1
 
 
 @pytest.mark.parametrize(("other_tables", "reused"), [((), True), (("store_sales",), False)])
@@ -511,6 +639,25 @@ def test_an_interrupted_load_is_replaced_by_the_next_run(tmp_path: Path, monkeyp
     assert _sql(storage, "SELECT count(*) FROM sqlite_master") == [(0,)]
 
 
+def test_an_interrupted_schema_preserves_ambiguous_tables(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    adapter = _ServerAdapter(storage)
+
+    def interrupt(benchmark: Any, connection: sqlite3.Connection) -> float:
+        connection.execute("CREATE TABLE orders (id INTEGER)")
+        raise KeyboardInterrupt
+
+    adapter.create_schema = interrupt
+    with pytest.raises(KeyboardInterrupt):
+        adapter.open_loaded_database(adapter.benchmark_instance)
+
+    next_run = _ServerAdapter(storage)
+    with pytest.raises(RuntimeError, match="no BenchBox marker"):
+        next_run.create_connection()
+    assert next_run.drop_calls == []
+    assert _tables(storage) == {"orders"}
+
+
 def test_force_replaces_a_database_without_a_marker(tmp_path: Path) -> None:
     storage = tmp_path / "server"
     _user_tables(storage)
@@ -564,6 +711,109 @@ def test_a_platform_that_cannot_store_the_marker_warns_and_then_refuses(
         adapter.create_connection()
 
     assert adapter.drop_calls == []
+
+
+@pytest.mark.parametrize(
+    ("existing", "resets_in_place", "holds_tables"),
+    [
+        (["benchbox_tuning_metadata"], False, False),
+        (["benchbox_tuning_metadata"], True, True),
+        (["benchbox_tuning_metadata", "benchbox_database_marker"], False, True),
+        (["benchbox_tuning_metadata", "users_table"], False, True),
+    ],
+)
+def test_only_unmarked_bookkeeping_is_kept_and_loaded_into(
+    existing: list[str], resets_in_place: bool, holds_tables: bool
+) -> None:
+    from benchbox.platforms.base.validation import SchemaValidator
+
+    adapter = _ExistingTablesAdapter(existing, ["orders"])
+    adapter.resets_tables_in_place = resets_in_place
+
+    assert SchemaValidator(adapter, {}).validate(MagicMock()).holds_tables is holds_tables
+
+
+def test_a_tuned_load_that_stopped_before_its_first_table_loads_again(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+
+    def reused(*, marked: bool) -> bool:
+        return _reused(storage, "orders", tuned=True, marked=marked, adapter_class=_ServerAdapter)
+
+    assert reused(marked=False) is False
+    _sql(storage, "DROP TABLE orders")
+
+    assert reused(marked=True) is False
+    assert reused(marked=True) is True
+
+
+def _orders_adapter(storage: Path, *, tuned: bool) -> _ServerAdapter:
+    adapter = _ServerAdapter(storage, tuning_enabled=tuned)
+    adapter.unified_tuning_configuration = UnifiedTuningConfiguration() if tuned else build_baseline_unified_config()
+    adapter.benchmark_instance = SimpleNamespace(
+        name="orders", _name="orders", scale_factor=1.0, get_schema=lambda: {"orders": {}}
+    )
+    return adapter
+
+
+def _is_reused(storage: Path, *, tuned: bool) -> bool:
+    adapter = _orders_adapter(storage, tuned=tuned)
+    adapter.create_connection().close()
+    return adapter.database_was_reused
+
+
+def _open_loaded(storage: Path, *, tuned: bool, stop: bool = False, unlisted: tuple[str, ...] = ()) -> None:
+    adapter = _orders_adapter(storage, tuned=tuned)
+    adapter.unlisted_objects_in_database = lambda connection: list(unlisted)
+
+    def create_schema(benchmark: Any, connection: sqlite3.Connection) -> float:
+        if stop:
+            raise KeyboardInterrupt
+        connection.execute("CREATE TABLE orders (id INTEGER)")
+        return 0.0
+
+    def load_data(benchmark: Any, connection: sqlite3.Connection, data_dir: Path) -> tuple[Any, ...]:
+        connection.execute("INSERT INTO orders VALUES (1)")
+        connection.commit()
+        return {"orders": 1}, 0.0, None
+
+    adapter.create_schema = create_schema
+    adapter.load_data = load_data
+    adapter.open_loaded_database(adapter.benchmark_instance).close()
+
+
+def test_a_tuned_load_stopped_before_its_first_table_can_be_retried(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    with pytest.raises(KeyboardInterrupt):
+        _open_loaded(storage, tuned=True, stop=True)
+    assert _tables(storage) == {"benchbox_tuning_metadata"}
+
+    _open_loaded(storage, tuned=True)
+
+    assert _is_reused(storage, tuned=True)
+
+
+def test_records_of_removed_tuned_tables_do_not_describe_an_untuned_reload(tmp_path: Path) -> None:
+    storage = tmp_path / "server"
+    _open_loaded(storage, tuned=True)
+    _sql(storage, "DROP TABLE orders")
+    _sql(storage, "DROP TABLE benchbox_database_marker")
+
+    _open_loaded(storage, tuned=False)
+
+    assert _is_reused(storage, tuned=False)
+    assert not _is_reused(storage, tuned=True)
+
+
+@pytest.mark.parametrize("tuned", [True, False])
+def test_a_load_stops_when_leftover_records_sit_beside_other_objects(tmp_path: Path, tuned: bool) -> None:
+    storage = tmp_path / "server"
+    with pytest.raises(KeyboardInterrupt):
+        _open_loaded(storage, tuned=True, stop=True)
+
+    with pytest.raises(RuntimeError, match=r"benchbox_tuning_metadata.*view sales.*Nothing was changed"):
+        _open_loaded(storage, tuned=tuned, unlisted=("view sales",))
+
+    assert _tables(storage) == {"benchbox_tuning_metadata"}
 
 
 def test_doris_gets_a_table_definition_it_accepts() -> None:

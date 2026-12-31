@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -136,7 +137,19 @@ class TestPandasDataFrameAdapter:
         )
 
         completed = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "no:xdist", str(tmp_path)],
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "-p",
+                "no:xdist",
+                "--confcutdir",
+                str(tmp_path),
+                str(tmp_path),
+            ],
             cwd=repo_root,
             env={**os.environ, "PYTHONPATH": str(repo_root)},
             capture_output=True,
@@ -161,6 +174,21 @@ class TestPandasDataLoading:
         assert isinstance(df, pd.DataFrame)
         assert len(df) == 2
         assert list(df.columns) == ["id", "name", "amount"]
+
+    def test_whole_amounts_in_text_load_as_floats(self, tmp_path: Path) -> None:
+        path = tmp_path / "lines.csv"
+        path.write_text("9007199254740993|7|1\n2|8|2\n", encoding="utf-8")
+
+        frame = PandasDataFrameAdapter().read_csv(
+            path,
+            delimiter="|",
+            header=None,
+            names=["line", "part", "price"],
+            column_types=["BIGINT", "BIGINT", "DECIMAL(15,2)"],
+        )
+
+        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64", "float64"]
+        assert frame["line"].tolist() == [9007199254740993, 2]
 
     def test_read_csv_with_delimiter(self, tmp_path):
 

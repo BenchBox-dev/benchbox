@@ -32,8 +32,10 @@ from _project.scripts.explorer_pipeline.models import (
     ranking_exclusion_reason,
 )
 from _project.scripts.explorer_pipeline.ranking import MINIMUM_RANKED_COHORT, rank_platforms
+from benchbox.core.execution_variant import NATIVE_TABLE_MODE
 from benchbox.core.expected_results.row_count_references import REFERENCE_BENCHMARKS
 from benchbox.core.results import comparison_identity, corpus_rule, corpus_score
+from benchbox.core.results.execution_variant import money_cohort, read_table_mode
 from benchbox.core.results.power_stream_policy import cohort_power_sequence
 from benchbox.core.results.query_workload_policy import bundle_query_workload_tag
 from benchbox.validation.bundle import discover_bundles
@@ -59,7 +61,7 @@ UNTUNED = "notuning"
 Outcome = dict[str, Any]
 Snapshot = dict[str, Outcome]
 IdentityMedians = dict[str, list[dict[str, Any]]]
-CohortKey = tuple[str, float, str, int | None, str | None, str | None]
+CohortKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 
 
 def _round(value: float | None) -> float | None:
@@ -67,11 +69,13 @@ def _round(value: float | None) -> float | None:
 
 
 def cohort_label(key: CohortKey) -> str:
-    benchmark, scale_factor, phase, streams, power_sequence, workload_revision = key
+    benchmark, scale_factor, phase, streams, power_sequence, workload_revision, money, table_mode = key
     label = f"{benchmark}/sf{scale_factor:g}/{phase}"
     label = label if streams is None else f"{label}/streams={streams}"
     label = label if power_sequence is None else f"{label}/{power_sequence}"
-    return label if workload_revision is None else f"{label}/{workload_revision}"
+    label = label if workload_revision is None else f"{label}/{workload_revision}"
+    label = label if money is None else f"{label}/{money}-money"
+    return label if table_mode == NATIVE_TABLE_MODE else f"{label}/{table_mode}"
 
 
 class _Loaded:
@@ -94,7 +98,8 @@ def _load(bundles_dir: Path, path: Path, seen: dict[str, str]) -> tuple[_Loaded 
         if explorer_pipeline._is_vendor_subtree(path, bundles_dir):
             trust, visibility = explorer_pipeline.VENDOR_TRUST_LABEL, explorer_pipeline.VENDOR_VISIBILITY
         else:
-            trust = explorer_pipeline._manifest_trust_label(path, trust)
+            manifest = explorer_pipeline._load_submission_manifest(path)
+            trust = explorer_pipeline._manifest_trust_label(manifest, trust)
         transformer = explorer_transformer.BundleTransformer()
         result_id = transformer.result_id_from_bundle(path, data=data, raw=raw)
         entry = transformer.to_manifest_entry(
@@ -148,6 +153,8 @@ def _rule_lane_key(item: _Loaded, lane: str) -> CohortKey:
         streams,
         cohort_power_sequence(item.data),
         bundle_query_workload_tag(item.data),
+        money_cohort(item.entry.money_arithmetic),
+        read_table_mode(item.data)[0],
     )
 
 

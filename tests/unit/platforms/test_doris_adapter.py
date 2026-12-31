@@ -135,6 +135,15 @@ class TestDorisFromConfig:
         assert adapter.port == 9030
         assert adapter.database == "test_db"
 
+    def test_run_database_preserves_explicit_and_environment_overrides(self, monkeypatch):
+        pytest.importorskip("pymysql")
+        config = {"benchmark": "tpch", "run_benchmark_name": "write_primitives", "scale_factor": 0.01}
+        monkeypatch.delenv("DORIS_DATABASE", raising=False)
+        assert DorisAdapter.from_config(config).database == "benchbox_write_primitives_sf001"
+        monkeypatch.setenv("DORIS_DATABASE", "configured")
+        assert DorisAdapter.from_config(config).database == "configured"
+        assert DorisAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self):
         config = {
             "benchmark": "tpch",

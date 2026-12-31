@@ -32,6 +32,8 @@ def _normalize_literal_text(text: str) -> str:
     return normalized
 
 
+_GENERATED_STEP_ID_RE = re.compile(r"#\d+|\s*\(\d+\)$")
+
 _logged_unknown_operator_types: set[str] = set()
 _logged_unknown_join_types: set[str] = set()
 
@@ -225,6 +227,14 @@ class LogicalOperator:
             offset_count=data.get("offset_count"),
         )
 
+    @property
+    def unrecognized_step(self) -> str | None:
+        if self.physical_operator is None:
+            return None
+        if get_operator_type_str(self.operator_type) != LogicalOperatorType.OTHER.value:
+            return None
+        return _GENERATED_STEP_ID_RE.sub("", self.physical_operator.operator_type).strip() or None
+
     def get_structural_signature(self, normalize_literals: bool = False) -> str:
         return json.dumps(
             self._structural_signature_obj(normalize_literals=normalize_literals),
@@ -237,6 +247,9 @@ class LogicalOperator:
         norm = _normalize_literal_text if normalize_literals else (lambda value: value)
 
         node: dict[str, Any] = {"op": get_operator_type_str(self.operator_type)}
+
+        if step := self.unrecognized_step:
+            node["step"] = step
 
         if self.table_name:
             node["table"] = self.table_name

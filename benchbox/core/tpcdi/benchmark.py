@@ -2,7 +2,7 @@
 
 # Licensed under the MIT License. See LICENSE file in the project root for details.
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from importlib import metadata
 from pathlib import Path
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from benchbox.core.tuning.interface import UnifiedTuningConfiguration
 
 from benchbox.base import BaseBenchmark, GeneratorOutputDirMixin
+from benchbox.core.loaded_data import sql_money_type
 from benchbox.core.native_organization import pop_data_organization_config
 from benchbox.core.results.models import BenchmarkResults
 from benchbox.core.results.status import (
@@ -30,7 +31,7 @@ from benchbox.core.tpcdi.config import TPCDIConfig
 from benchbox.core.tpcdi.export import export_warehouse
 from benchbox.core.tpcdi.hooks import TPCDIRuntime
 from benchbox.core.tpcdi.phases import PhaseRecord, check_staging, run_initialization, staging_is_unchanged
-from benchbox.core.tpcdi.platform_profile import TPCDIPlatformProfile
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, TPCDIPlatformProfile
 from benchbox.core.tpcdi.result_block import build_tpcdi_evidence
 from benchbox.core.tpcdi.run_gate import tpcdi_runtime
 from benchbox.core.tpcdi.schema import (
@@ -112,11 +113,13 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._source_staging_dir: Optional[Path] = None
         self._staging_manifest: dict[str, Any] | None = None
         self._table_statistics: dict[str, int] = {}
+        self._money_type: Optional[str] = None
         self._initialization: Optional[PhaseRecord] = None
         self._measured_phases: (
             tuple[PhaseRecord, tuple[PhaseRecord, PhaseRecord, PhaseRecord], VisibilityRunner] | None
         ) = None
         self._power_evidence: tuple[dict[str, Any], dict[str, float | int] | None, str] | None = None
+        self._server_version: str | None = None
         self._profile: TPCDIPlatformProfile | None = None
         if get_default_datagen_backend("tpcdi", scale_factor=self.scale_factor) == "native":
             self.datagen_binding = BoundDatagenBackend("native", resolve_installed_package_version(NATIVE_BACKEND_NAME))
@@ -169,6 +172,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
+        self._money_type = None
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
         self._initialization = run_initialization(connection, runtime=runtime)
@@ -186,6 +190,33 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     ) -> None:
         self._measured_phases = (initialization, phases, visibility)
 
+    def measured_money_type(self) -> Optional[str]:
+        return self._money_type
+
+    def _sql_warehouse_money_type(self, adapter: Any, runtime: TPCDIRuntime, connection: Any) -> str:
+        def column_types(connection: Any, table: str) -> Iterable[tuple[str, str]]:
+            stored = adapter.resolve_physical_table(table, connection)
+            return adapter.loaded_column_types(connection, stored) or [
+                (row[0], row[1]) for row in runtime.hooks.execute(connection, f"DESCRIBE {table}").fetchall()
+            ]
+
+        return sql_money_type(
+            self, "tpcdi", connection, tuple(TABLES), column_types, adapter.declared_decimal_money_type
+        )
+
+    def _delta_warehouse_money_type(self) -> str:
+        from deltalake import DeltaTable
+
+        from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
+        from benchbox.core.tpcdi.dataframe.power import DELTA_DIRECTORY
+
+        warehouse = DeltaWarehouse(Path(self.config.warehouse_dir) / DELTA_DIRECTORY)
+
+        def column_types(_connection: Any, table: str) -> Iterable[tuple[str, str]]:
+            return [(field.name, str(field.type.type)) for field in DeltaTable(warehouse.path(table)).schema().fields]
+
+        return sql_money_type(self, "tpcdi", None, DELTA_TABLES, column_types)
+
     def complete_power_test(self, adapter: Any, connection: Any) -> Optional[tuple[str, str, int]]:
         runtime = tpcdi_runtime(adapter)
         return self.finish_power_test(
@@ -195,6 +226,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
             audit_engine=TPCDI_AUDIT_ROLE_SUT,
             row_count=lambda name: int(adapter.get_table_row_count(connection, name)),
             tables=tuple(TABLES),
+            read_money_type=lambda: self._sql_warehouse_money_type(adapter, runtime, connection),
         )
 
     def finish_power_test(
@@ -206,6 +238,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         audit_engine: str,
         row_count: Callable[[str], int],
         tables: tuple[str, ...],
+        read_money_type: Optional[Callable[[], str]] = None,
     ) -> Optional[tuple[str, str, int]]:
         if self._measured_phases is None:
             return None
@@ -234,6 +267,7 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         if not unchanged:
             validity = replace(validity, reasons=(*validity.reasons, "TPC-DI source staging changed after loading"))
         self._table_statistics = {name: row_count(name) for name in tables}
+        self._money_type = (read_money_type or self._delta_warehouse_money_type)()
         self.record_power_phases(
             initialization, phases, outcome, validity, staging_unchanged=unchanged, audit_engine=audit_engine
         )
@@ -334,6 +368,25 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
     def skip_dataframe_data_loading(self) -> bool:
         return True
 
+    def _check_server_version(self, profile: TPCDIPlatformProfile) -> None:
+        from packaging.version import InvalidVersion, Version
+
+        from benchbox.core.run_service import RunRefusedError
+
+        found = self._server_version
+        try:
+            actual = Version(found or "")
+        except InvalidVersion as error:
+            raise RunRefusedError(
+                f"Cannot verify the TPC-DI server version for {profile.platform}: {found!r}"
+            ) from error
+        if actual >= Version(profile.qualified_version):
+            return
+        raise RunRefusedError(
+            f"TPC-DI on {profile.platform} needs server version {profile.qualified_version} or newer; found {found}. "
+            f"Start the tested server, for example with docker/{profile.platform}/docker-compose.yml."
+        )
+
     def execute_dataframe_workload(
         self,
         *,
@@ -347,6 +400,8 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         from benchbox.core.tpcdi.dataframe.power import execute_dataframe_power_test
 
         _ = (benchmark_config, query_filter, monitor, run_options)
+        server_version = getattr(adapter, "server_version", None)
+        self._server_version = server_version() if server_version else None
         create_etl_context = getattr(adapter, "create_etl_context", None)
         return execute_dataframe_power_test(self, adapter, create_etl_context() if create_etl_context else ctx)
 
@@ -371,13 +426,18 @@ class TPCDIBenchmark(GeneratorOutputDirMixin, BaseBenchmark):
         configuration = dict(platform_info.get("configuration") or {})
         packages = sorted({self._profile.engine_package, *self._profile.companion_packages})
         configuration["tpcdi_engine_versions"] = {package: metadata.version(package) for package in packages}
+        if self._server_version:
+            platform_info["platform_version"] = self._server_version
         result.platform_info = {**platform_info, "configuration": configuration}
 
     def begin_dataframe_run(self, profile: TPCDIPlatformProfile) -> dict[str, Any]:
+        if profile.server_engine and profile.execution_mode == EXECUTION_DATAFRAME:
+            self._check_server_version(profile)
         self._profile = profile
         self._measured_phases = None
         self._power_evidence = None
         self._table_statistics = {}
+        self._money_type = None
         self._staging_manifest = check_staging(self.source_staging_dir, scale_factor=self.scale_factor)
         self._prepare_input_layout()
         return self._staging_manifest

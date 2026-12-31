@@ -21,6 +21,8 @@ import yaml
 
 from benchbox.core.data_fetch.errors import ChecksumMismatchError
 from benchbox.core.nyctaxi.schema import (
+    MONEY_TYPE,
+    NYC_TAXI_SCHEMA,
     get_fhv_trips_columns,
     get_green_trips_columns,
     get_hvfhv_trips_columns,
@@ -29,7 +31,12 @@ from benchbox.core.nyctaxi.schema import (
 from benchbox.utils.compression_mixin import CompressionMixin
 from benchbox.utils.datagen_manifest import file_entries, file_sha256, read_source_manifest, recorded_sha256
 from benchbox.utils.generation_marker import generation_in_progress
-from benchbox.utils.organized_publication import owned_table_paths, publishing_files, refuse_unlisted_files
+from benchbox.utils.organized_publication import (
+    owned_table_paths,
+    publishing_files,
+    recover_staged_moves,
+    refuse_unlisted_files,
+)
 from benchbox.utils.part_publication import publish_json
 from benchbox.utils.tls import download_to_file
 from benchbox.utils.verbosity import VerbosityMixin, compute_verbosity
@@ -109,6 +116,7 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             "year": self.year,
             "months": list(self.months),
             "urls": urls,
+            "money_type": MONEY_TYPE,
             "expected_sha256": {url: PINNED_SOURCE_SHA256[url] for url in urls if url in PINNED_SOURCE_SHA256},
             "taxi_zones_url": _DOWNLOADER_SPECS["taxi_zones_url"],
         }
@@ -164,6 +172,16 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         }
         publish_json(self._pending_download_path(output_path), pending)
         return pending
+
+    def _refresh_pending_download(self, name: str, original: list[Any]) -> None:
+        output_path = self.output_dir / name
+        pending = self._read_pending_download(output_path)
+        previous = pending.get("previous_identity")
+        if isinstance(previous, list) and previous[1:] == [int(original[1]), *original[2:5]]:
+            publish_json(
+                self._pending_download_path(output_path),
+                {**pending, "previous_identity": self._file_identity(output_path)},
+            )
 
     def clear_pending_download(self, output_path: Path, pending: dict[str, Any]) -> None:
         if self._read_pending_download(output_path) == pending:
@@ -290,10 +308,14 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
         }
         self._contract_sidecar_path(output_path).write_text(json.dumps(sidecar, indent=2) + "\n", encoding="utf-8")
 
-    def download(self) -> Path:
+    def _prepare_output_dir(self) -> None:
         if generation_in_progress(self.output_dir):
             self.force_redownload = True
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        recover_staged_moves(self.output_dir, self._refresh_pending_download)
+
+    def download(self) -> Path:
+        self._prepare_output_dir()
         return self._download_and_process_trips()
 
     def _download_and_process_trips(self) -> Path:
@@ -477,12 +499,23 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             return series.astype(np.int64).tolist()
         return [self._clean_csv_value(value, default) for value in series.astype(object).tolist()]
 
+    @staticmethod
+    def _cent_series(series: Any, count: int) -> list[str]:
+        if series is None:
+            return ["0.00"] * count
+        values = series.to_numpy(dtype="float64", na_value=np.nan)
+        return [f"{value:.2f}" for value in np.where(np.isnan(values), 0.0, values).tolist()]
+
     def _map_frame_to_rows(self, df: Any, start_trip_id: int) -> Any:
         count = len(df)
+        schema = NYC_TAXI_SCHEMA[self._TABLE_NAME]["columns"]
         columns: list[Any] = [range(start_trip_id, start_trip_id + count)]
         for column in type(self)._COLUMN_PROVIDER():
             default = self._COLUMN_DEFAULTS.get(column, 0)
             series = self._source_series(df, column)
+            if schema[column]["type"] == MONEY_TYPE:
+                columns.append(self._cent_series(series, count))
+                continue
             if series is None:
                 values = [self._clean_csv_value(default, default)] * count
             else:
@@ -547,9 +580,7 @@ class NYCTaxiDataDownloader(_TripDataDownloader):
     }
 
     def download(self) -> dict[str, Path]:
-        if generation_in_progress(self.output_dir):
-            self.force_redownload = True
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self._prepare_output_dir()
         tables = {"taxi_zones": self._generate_taxi_zones(), "trips": self._download_and_process_trips()}
         listed = {name for names in self._owned_outputs().values() for name in names}
         refuse_unlisted_files(self.output_dir, [tables["taxi_zones"].name], listed)

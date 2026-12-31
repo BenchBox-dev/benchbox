@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.dataframe.pandas_groups import collect, native_frame
+from benchbox.core.dataframe.pandas_ops import mean
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.read_primitives.sampling_sql import (
     LIMIT_ROWS,
@@ -53,13 +54,19 @@ def _ordered_expression(ctx: DataFrameContext) -> Any:
     return rows.sort(list(TOPN_KEYS)).limit(LIMIT_ROWS).select(*_aggregates(ctx))
 
 
+def polars_average(column: str) -> Any:
+    import polars as pl
+
+    return (pl.col(column).sum().cast(pl.Float64) / pl.count(column)).fill_nan(None)
+
+
 def _polars_summary(frame: Any) -> Any:
     import polars as pl
 
     counts = [(pl.col("l_returnflag") == flag).sum().cast(pl.Int64).alias(name) for name, flag in _FLAGS]
     return frame.select(
         pl.len().cast(pl.Int64).alias("sampled_rows"),
-        pl.col("l_extendedprice").mean().alias("avg_price"),
+        polars_average("l_extendedprice").alias("avg_price"),
         *counts,
     )
 
@@ -99,7 +106,7 @@ def _pandas_summary(ctx: DataFrameContext, rows: Any) -> Any:
     flags = rows["l_returnflag"]
     data: dict[str, Any] = {
         "sampled_rows": count,
-        "avg_price": float(rows["l_extendedprice"].mean()) if count else None,
+        "avg_price": mean(rows["l_extendedprice"]) if count else None,
     }
     data.update({name: int((flags == flag).sum()) for name, flag in _FLAGS})
     return ctx.scalar_to_df(data)

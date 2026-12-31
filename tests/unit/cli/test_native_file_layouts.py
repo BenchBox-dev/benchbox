@@ -146,9 +146,30 @@ def test_a_requested_layout_loads_the_same_rows_as_plain_data(
     _assert_same_tables(tmp_path / "plain", tmp_path / "organized")
 
 
-@pytest.mark.parametrize(("suite", "scale"), [("nyctaxi", "0.01"), ("flightdata", "0.1")])
+def test_partitioned_taxi_fallback_writes_decimal_fares(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(_TripDataDownloader, "_fetch_month_frame", unavailable)
+    command = ["run", "--platform", "duckdb", "--benchmark", "nyctaxi", "--scale", "0.01", "--phases", "generate"]
+    command += ["--table-format", "parquet", "--benchmark-option", "allow_synthetic_fallback=true"]
+    command += ["--file-layout", "partition=trips.vendor_id", "--output", str(tmp_path), "--non-interactive"]
+    result = CliRunner().invoke(cli, command)
+    assert result.exit_code == 0, result.output
+    manifest = _manifest(tmp_path)
+    (manifest_path,) = tmp_path.rglob(MANIFEST_FILENAME)
+    files = manifest["tables"]["trips"]["formats"]["parquet"]
+    assert len(files) > 1
+    for entry in files:
+        schema = pq.read_schema(manifest_path.parent / entry["path"])
+        assert str(schema.field("fare_amount").type) == "decimal128(10, 2)"
+
+
+@pytest.mark.parametrize(
+    ("suite", "scale", "parts"), [("nyctaxi", "0.01", 1), ("nyctaxi", "0.01", 2), ("flightdata", "0.1", 1)]
+)
 def test_a_synthetic_fallback_writes_requested_parquet_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suite: str, scale: str, parts: int
 ) -> None:
     def unreachable(*args: Any, **kwargs: Any) -> None:
         raise OSError("connection reset")
@@ -165,6 +186,8 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
     monkeypatch.setattr(native_datagen, "write_native_tables", counted)
     command = ["run", "--platform", "duckdb", "--benchmark", suite, "--scale", scale, "--phases", "generate"]
     command += ["--table-format", "parquet", "--benchmark-option", "allow_synthetic_fallback=true"]
+    if parts > 1:
+        command += ["--file-layout", f"parts={parts}"]
     result = CliRunner().invoke(
         cli, [*command, "--output", str(tmp_path / "out"), "--non-interactive", "--no-progress"]
     )
@@ -176,6 +199,14 @@ def test_a_synthetic_fallback_writes_requested_parquet_once(
         assert set(table["formats"]) == {"parquet"}
         assert all(entry["sha256"] for entry in table["formats"]["parquet"])
     assert not list((tmp_path / "out").rglob("*.csv*"))
+    if suite == "nyctaxi":
+        files = manifest["tables"]["trips"]["formats"]["parquet"]
+        assert len(files) == parts
+        (manifest_path,) = (tmp_path / "out").rglob(MANIFEST_FILENAME)
+        for entry in files:
+            schema = pq.read_schema(manifest_path.parent / entry["path"])
+            for column in ("fare_amount", "tip_amount", "total_amount"):
+                assert str(schema.field(column).type) == "decimal128(10, 2)"
 
 
 SORTED_AND_CLUSTERED = """

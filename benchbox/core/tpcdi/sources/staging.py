@@ -6,8 +6,10 @@ import re
 import stat
 import sys
 from collections.abc import Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from shutil import rmtree
 from tempfile import mkdtemp
 from typing import Any
 from xml.etree import ElementTree
@@ -585,10 +587,13 @@ def generate(scale_factor: Any, output_dir: Path | str, *, parts: int = 1) -> St
     if reusable is not None:
         return result_from_manifest(output, reusable, elapsed_seconds(started), reused=True)
     native_parts = parts if parts > 1 and supports_source_parts(module) else 1
-    with track_generation(output):
+    with track_generation(output), ExitStack() as cleanup:
         prepare_output_dir(output)
         _check_deadline()
-        destination = Path(mkdtemp(dir=output)) if native_parts > 1 else output
+        destination = output
+        if native_parts > 1:
+            destination = Path(mkdtemp(dir=output))
+            cleanup.callback(rmtree, destination, ignore_errors=True)
         deadline = current_run_deadline()
         if deadline is None:
             options = {"parts": native_parts} if native_parts > 1 else {}

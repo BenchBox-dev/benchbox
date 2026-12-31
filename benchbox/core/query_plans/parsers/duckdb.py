@@ -201,10 +201,13 @@ class DuckDBQueryPlanParser(QueryPlanParser):
             kwargs = self._sort_fields(raw_extra, logical_extra)
         elif operator_type == LogicalOperatorType.LIMIT:
             kwargs = self._limit_fields(raw_extra, "Limit")
-        elif operator_type == LogicalOperatorType.PROJECT and isinstance(raw_extra, dict):
+        elif operator_type in (LogicalOperatorType.PROJECT, LogicalOperatorType.WINDOW) and isinstance(raw_extra, dict):
             projections = self._declared_list(raw_extra.get("Projections"))
             if projections:
-                kwargs = {"projection_expressions": projections}
+                is_window = operator_type == LogicalOperatorType.WINDOW
+                kwargs = {"aggregation_functions" if is_window else "projection_expressions": projections}
+        elif sample := self._sample_clause(raw_extra):
+            kwargs = {"filter_expressions": sample}
 
         rows_scanned = node.get("rows_scanned", node.get("operator_rows_scanned"))
         physical_op = owner._create_physical_operator(
@@ -254,13 +257,19 @@ class DuckDBQueryPlanParser(QueryPlanParser):
         if table_name:
             fields["table_name"] = table_name if embedded else table_name.rsplit(".", 1)[-1].strip('"')
         if isinstance(raw_extra, dict):
-            filters = self._declared_list(raw_extra.get("Filters"))
+            filters = self._declared_list(raw_extra.get("Filters")) + self._sample_clause(raw_extra)
             if filters:
                 fields["filter_expressions"] = filters
             projections = self._declared_list(raw_extra.get("Projections"))
             if projections:
                 fields["projection_expressions"] = projections
         return fields
+
+    @staticmethod
+    def _sample_clause(raw_extra: Any) -> list[str]:
+        if not isinstance(raw_extra, dict):
+            return []
+        return [f"{key}: {raw_extra[key]}" for key in ("Sample Method", "Sample Size") if raw_extra.get(key)]
 
     def _aggregate_fields(self, raw_extra: Any, logical_extra: str) -> dict[str, Any]:
         declared = raw_extra if isinstance(raw_extra, dict) else {}

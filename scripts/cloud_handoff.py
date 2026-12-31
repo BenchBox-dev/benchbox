@@ -17,6 +17,7 @@ import threading
 from collections.abc import Sequence
 from contextlib import suppress
 from contextvars import ContextVar
+from datetime import UTC, datetime
 from pathlib import Path
 from string import Template
 from time import monotonic, sleep
@@ -42,6 +43,15 @@ FINAL_STATES = {"success": 0, "failure": 1, "error": 1}
 PR_NUMBER = re.compile(r"PR #(?P<number>[0-9]+)")
 STALLED_EXIT = 3
 CREATE_TIMEOUT_SECONDS = 180.0
+USAGE_TIMEOUT_SECONDS = 8
+USAGE_INTERVAL_SECONDS = 300
+CURSOR_COLUMN = re.compile(r"\x1b\[[0-9]*[CG]")
+USAGE_MAX_AGE_SECONDS = 900
+LIMIT_MESSAGE = re.compile(
+    r"you['’]ve hit your (?:session |weekly |claude )?limit\b|"
+    r"(?:claude (?:ai |code )?|weekly |session )?usage limit (?:reached|exceeded)\b",
+    re.IGNORECASE,
+)
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 CODEX_TIMEOUT_SECONDS = 3 * 60 * 60.0
 CODEX_ENV = "BENCHBOX_CODEX_ENV"
@@ -191,6 +201,11 @@ def session_id(output: str) -> str | None:
 
 def trust_prompt_shown(output: str) -> bool:
     return TRUST_PROMPT in re.sub(r"\s+", "", ANSI.sub("", output))
+
+
+def usage_limit_shown(output: str) -> bool:
+    visible = ANSI.sub("", CURSOR_COLUMN.sub(" ", output))
+    return LIMIT_MESSAGE.search(" ".join(visible.split())) is not None
 
 
 def parse_report(message: str) -> tuple[str, str]:
@@ -355,6 +370,55 @@ def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
     return command
 
 
+def _usage_json(command: list[str], deadline: float) -> dict:
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise TimeoutError
+    raw = subprocess.check_output(command, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining)
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError
+    return data
+
+
+def _usage_reset() -> str | None:
+    if not shutil.which("omp") or not shutil.which("claude"):
+        return None
+    deadline = monotonic() + USAGE_TIMEOUT_SECONDS
+    try:
+        login = _usage_json(["claude", "auth", "status", "--json"], deadline)
+        if login.get("loggedIn") is not True or login.get("authMethod") != "claude.ai":
+            return None
+        email, org = login["email"], login["orgId"]
+        if not isinstance(email, str) or not email or not isinstance(org, str) or not org:
+            return None
+        usage = _usage_json(["omp", "usage", "--provider", "anthropic", "--json", "--no-extensions"], deadline)
+        (report,) = (
+            row
+            for row in usage["reports"]
+            if row["provider"] == "anthropic"
+            and row["metadata"].get("email") == email
+            and row["metadata"].get("orgId") == org
+        )
+        now = datetime.now(UTC).timestamp() * 1000
+        if not 0 <= now - report["fetchedAt"] <= USAGE_MAX_AGE_SECONDS * 1000:
+            return None
+        resets = []
+        for limit in report["limits"]:
+            if limit["id"] not in {"anthropic:5h", "anthropic:7d"} or limit["scope"].get("shared") is not True:
+                continue
+            if limit["status"] != "exhausted" or limit["amount"]["remainingFraction"] != 0:
+                continue
+            reset = limit["window"]["resetsAt"]
+            if now < reset <= now + 7 * 86400 * 1000:
+                resets.append(reset)
+        if resets:
+            return datetime.fromtimestamp(max(resets) / 1000, UTC).strftime("%Y-%m-%d %H:%M UTC")
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+        return None
+    return None
+
+
 def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:
     if shutil.which("claude") is None:
         raise HandoffError("the claude CLI is not on PATH")
@@ -408,6 +472,11 @@ def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TI
             found = session_id(output)
             if found:
                 return found
+            if usage_limit_shown(output):
+                raise HandoffError(
+                    "Claude reported a usage limit. Check /usage for the reset and https://claude.ai/code "
+                    "for an existing session before retrying."
+                )
         status = proc.poll()
         if status is None and reason == "terminal closed":
             with suppress(subprocess.TimeoutExpired):
@@ -523,6 +592,11 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
             f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}. "
             "If a pending session has ended without reporting, verify that it stopped and use a new commit."
         )
+    if reset := _usage_reset():
+        raise HandoffError(
+            f"Claude shared usage exhausted; reset expected {reset}. No push or session attempted. "
+            "Check /usage before retrying or run make pr-preflight locally."
+        )
     push_branch(branch, sha)
     remote = _run(["git", "ls-remote", "origin", f"refs/heads/{branch}"]).split()
     if not remote or remote[0] != sha:
@@ -590,6 +664,8 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
     seen = ""
     link = ""
     missing_until = None
+    next_usage = started
+    reset = None
     while True:
         now = monotonic()
         final_poll = now >= last_poll
@@ -643,6 +719,19 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                     )
                 return code
         now = monotonic()
+        if reset:
+            print(
+                f"cloud-handoff: local Claude shared usage exhausted; reset expected {reset}. "
+                f"No final report confirmed for {sha}. The session may still be running: {link or 'check Claude Code'}. "
+                "Keep the pending report and resume ACTION=wait; do not start another session."
+            )
+            return STALLED_EXIT
+        if report and now >= next_usage and last_poll - now > USAGE_TIMEOUT_SECONDS:
+            next_usage = now + USAGE_INTERVAL_SECONDS
+            reset = _usage_reset()
+            if reset:
+                continue
+            now = monotonic()
         if final_poll or now >= deadline:
             print(
                 f"cloud-handoff: stalled: no final report for {sha} within {timeout_minutes:g} minutes; "

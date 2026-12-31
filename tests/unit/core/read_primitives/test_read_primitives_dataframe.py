@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -38,7 +40,7 @@ def _to_pandas(result: Any) -> pd.DataFrame:
     if isinstance(result, pl.LazyFrame):
         result = result.collect()
     if isinstance(result, pl.DataFrame):
-        return result.to_pandas()
+        return result.with_columns(pl.selectors.decimal().cast(pl.Float64)).to_pandas()
     if isinstance(result, pd.DataFrame):
         return result
     raise TypeError(f"Cannot convert {type(result)} to pandas DataFrame")
@@ -529,14 +531,18 @@ def _tpch_partsupp_pandas() -> pd.DataFrame:
 
 
 def _register_all_polars(ctx):
-    ctx.register_table("nation", _tpch_nation_polars())
-    ctx.register_table("region", _tpch_region_polars())
-    ctx.register_table("customer", _tpch_customer_polars())
-    ctx.register_table("orders", _tpch_orders_polars())
-    ctx.register_table("lineitem", _tpch_lineitem_polars())
-    ctx.register_table("part", _tpch_part_polars())
-    ctx.register_table("supplier", _tpch_supplier_polars())
-    ctx.register_table("partsupp", _tpch_partsupp_polars())
+    tables = {
+        "nation": _tpch_nation_polars(),
+        "region": _tpch_region_polars(),
+        "customer": _tpch_customer_polars(),
+        "orders": _tpch_orders_polars(),
+        "lineitem": _tpch_lineitem_polars(),
+        "part": _tpch_part_polars(),
+        "supplier": _tpch_supplier_polars(),
+        "partsupp": _tpch_partsupp_polars(),
+    }
+    for name, table in tables.items():
+        ctx.register_table(name, table.with_columns(pl.selectors.float().cast(pl.Decimal(38, 6))))
 
 
 def _register_all_pandas(ctx):
@@ -965,6 +971,81 @@ class TestExpressionDecimalArithmetic:
         assert "unit_price" in result.columns
         assert (result["final_price"] > 0).all()
         assert (result["unit_price"] > 0).all()
+
+
+@pytest.mark.parametrize("engine", ["polars", "pandas", "datafusion"])
+def test_decimal_unit_price_order_and_cancellation(engine):
+    import pyarrow as pa
+
+    from benchbox.core.read_primitives.dataframe_queries import (
+        decimal_arithmetic_expression_impl,
+        decimal_arithmetic_pandas_impl,
+    )
+    from benchbox.platforms.dataframe.unified_frame import UnifiedExpr, wrap_dataframe
+
+    keys = [3, 1, 2, 8, 5, 7]
+    decimal_type = pa.decimal128(15, 2)
+    table = pa.table(
+        {
+            "l_orderkey": keys,
+            "l_extendedprice": pa.array(
+                list(map(Decimal, ["1000000000000.01", ".02", "-1000000000000.01", ".01", "-.04", ".01"])),
+                type=decimal_type,
+            ),
+            "l_quantity": pa.array(list(map(Decimal, [".01", "2", ".01", "2", "3", "0"])), type=decimal_type),
+            "l_discount": pa.array([Decimal(0)] * len(keys), type=decimal_type),
+            "l_tax": pa.array([Decimal(0)] * len(keys), type=decimal_type),
+        }
+    )
+    if engine == "pandas":
+        from benchbox.core.dataframe.pandas_ops import loaded_decimal
+
+        frame = table.to_pandas(types_mapper=pd.ArrowDtype)
+        frame = frame.astype({name: loaded_decimal(decimal_type) for name in table.column_names[1:]})
+        result = decimal_arithmetic_pandas_impl(SimpleNamespace(get_table=lambda _: frame))
+        rows = list(zip(result.l_orderkey, result.unit_price, strict=True))
+        total = result.unit_price.iloc[:3].sum()
+    else:
+        if engine == "polars":
+            from benchbox.platforms.dataframe.polars_df import widen_decimals
+
+            frame, col, lit = widen_decimals(pl.from_arrow(table).lazy()), pl.col, pl.lit
+        else:
+            datafusion = pytest.importorskip("datafusion")
+            frame = datafusion.SessionContext().from_arrow(table)
+            col, lit = datafusion.col, datafusion.lit
+        ctx = SimpleNamespace(
+            get_table=lambda _: wrap_dataframe(frame, None),
+            col=lambda name: UnifiedExpr(col(name)),
+            lit=lambda value: UnifiedExpr(lit(value)),
+        )
+        result = decimal_arithmetic_expression_impl(ctx).native
+        output = result.collect().to_arrow() if engine == "polars" else result.to_arrow_table()
+        rows = list(zip(output["l_orderkey"].to_pylist(), output["unit_price"].to_pylist(), strict=True))
+        total = pa.compute.sum(output["unit_price"].slice(0, 3)).as_py()
+
+    assert all(isinstance(price, Decimal) for _, price in rows)
+    assert rows == list(
+        zip(
+            keys[:-1],
+            map(Decimal, ["100000000000001", ".01", "-100000000000001", ".005", "-.01333333333333333333333"]),
+            strict=True,
+        )
+    )
+    assert total == Decimal(".01")
+
+
+def test_fixed_quotient_rejects_excess_terminating_scale():
+    import pyarrow as pa
+
+    from benchbox.core.dataframe.fixed_quotient import divide_fixed
+
+    decimal_type = pa.decimal128(15, 2)
+    numerator = pa.array([Decimal(".01")], type=decimal_type)
+    with pytest.raises(OverflowError, match="fractional places"):
+        divide_fixed(numerator, pa.array([Decimal("167772.16")], type=decimal_type))
+    zero = divide_fixed(numerator, pa.array([Decimal(0)], type=decimal_type))
+    assert zero.to_pylist() == [None]
 
 
 CORE_EXPRESSION_QUERIES = [

@@ -19,6 +19,12 @@ def session_class_survives_an_import_without_pyspark(monkeypatch):
     monkeypatch.setattr(velox, "SparkSession", velox.SparkSession or MagicMock())
 
 
+@pytest.fixture(autouse=True)
+def _spark_available():
+    with patch("benchbox.platforms.velox.SparkSession", MagicMock()):
+        yield
+
+
 class TestVeloxAdapterInit:
     @pytest.fixture
     def mock_pyspark(self):

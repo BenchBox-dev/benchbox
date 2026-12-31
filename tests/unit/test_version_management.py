@@ -9,6 +9,7 @@ import pytest
 
 import benchbox
 from benchbox.utils.version import (
+    build_origin_of,
     check_version_consistency,
     format_version_report,
 )
@@ -50,6 +51,29 @@ def test_format_version_report_supports_json_payload() -> None:
     assert payload["version_consistent"] is True
     assert payload["expected_version"] == benchbox.__version__
     assert "README.md" in " ".join(payload["documentation_versions"].keys())
+
+
+@pytest.mark.parametrize(
+    ("files", "imported_from_install", "expected"),
+    [
+        ({"WHEEL": ""}, True, "release"),
+        ({"WHEEL": "", "direct_url.json": '{"dir_info": {"editable": true}}'}, True, "development"),
+        ({"WHEEL": "", "direct_url.json": '{"url": "file:///dist/benchbox.whl"}'}, True, "development"),
+        ({"WHEEL": ""}, False, "development"),
+        ({}, True, "development"),
+    ],
+    ids=["index-install", "editable", "local-wheel", "source-tree-on-path", "egg-info"],
+)
+def test_build_origin(tmp_path, files, imported_from_install, expected) -> None:
+    class Dist:
+        def locate_file(self, path):
+            return tmp_path / path
+
+        def read_text(self, name):
+            return files.get(name)
+
+    imported = tmp_path if imported_from_install else tmp_path / "checkout"
+    assert build_origin_of(Dist(), imported / "benchbox" / "__init__.py") == expected
 
 
 def test_check_version_consistency_reports_clean_state() -> None:

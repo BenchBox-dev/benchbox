@@ -821,12 +821,8 @@ class SchemaInspector:
             return len(columns)
 
         first_line = file_handle.readline().rstrip("\r\n")
-        if first_line:
-            column_count = len(first_line.split(delimiter))
-            file_handle.seek(0)
-            return column_count
-
-        return None
+        file_handle.seek(0)
+        return len(first_line.split(delimiter)) if first_line else None
 
 
 _TEXT_TYPE_PREFIXES = ("CHAR", "VARCHAR", "NCHAR", "NVARCHAR", "TEXT", "STRING", "CLOB", "BPCHAR", "CHARACTER")
@@ -2509,7 +2505,9 @@ class SchemaHelpersMixin:
 
         return schema_sql
 
-    def _execute_schema_statements(self, statements: list[str], cursor: Any) -> tuple[int, list[tuple[str, str]]]:
+    def _execute_schema_statements(
+        self, statements: list[str], cursor: Any, *, on_created: Callable[[str], None] | None = None
+    ) -> tuple[int, list[tuple[str, str]]]:
         tables_created = 0
         failed_tables: list[tuple[str, str]] = []
 
@@ -2527,6 +2525,8 @@ class SchemaHelpersMixin:
                 self.log_very_verbose(f"SQL: {statement[:150]}...")
 
                 cursor.execute(statement)
+                if on_created is not None:
+                    on_created(statement)
                 tables_created += 1
                 self.log_very_verbose(f"✅ Created table {table_name}")
 

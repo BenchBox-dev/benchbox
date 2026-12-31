@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Iterable, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Protocol, runtime_checkable
+
+if TYPE_CHECKING:
+    import pyarrow as pa
 
 from benchbox.core.dataframe.csv_dialect import (
     dialect_preserves_empty_strings as dialect_preserves_empty_strings,
@@ -28,6 +31,8 @@ class LoadableAdapter(Protocol):
         column_names: list[str] | None = None,
         *,
         format_hint: str | None = None,
+        data_source: Any | None = None,
+        benchmark: Any | None = None,
     ) -> int: ...
     def _log_verbose(self, msg: str) -> None: ...
 
@@ -118,6 +123,31 @@ def declared_string_columns(
     ]
 
 
+def declared_arrow_types(
+    benchmark: Any | None,
+    table_name: str,
+    column_names: list[str] | None,
+) -> dict[str, pa.DataType]:
+    import pyarrow as pa
+
+    from benchbox.utils.format_converters.base import ArrowTypeMapper
+
+    arrow_types: dict[str, pa.DataType] = {}
+    for name, sql_type in _declared_column_types(benchmark, table_name, column_names).items():
+        arrow_type = ArrowTypeMapper.map_sql_type_to_arrow(sql_type)
+        if pa.types.is_floating(arrow_type):
+            arrow_type = pa.float64()
+        if not (pa.types.is_string(arrow_type) or pa.types.is_boolean(arrow_type)):
+            arrow_types[name] = arrow_type
+    return arrow_types
+
+
+def decimal_arrow_types(column_types: Mapping[str, pa.DataType]) -> dict[str, pa.Decimal128Type]:
+    import pyarrow as pa
+
+    return {name: kind for name, kind in column_types.items() if pa.types.is_decimal(kind)}
+
+
 def declared_temporal_columns(
     benchmark: Any | None,
     table_name: str,
@@ -131,6 +161,12 @@ def declared_temporal_columns(
         if normalized_type in {"date32", "timestamp[us]"}:
             temporal_columns[name] = normalized_type
     return temporal_columns
+
+
+def decimal_text_pattern(scale: int) -> str:
+    fraction = rf"[0-9]{{0,{scale}}}0*"
+    nonempty_fraction = rf"[0-9]{{1,{scale}}}0*" if scale else "0+"
+    return rf"^\s*[+-]?(?:[0-9]+(?:\.{fraction})?|\.{nonempty_fraction})\s*\z"
 
 
 def resolve_empty_string_restore_columns(
@@ -172,6 +208,9 @@ def load_tables_from_data_source_impl(
     class MinimalBenchmark:
         tables: dict = {}
 
+        def get_schema(self) -> dict[str, Any]:
+            return schema_info or {}
+
     benchmark = MinimalBenchmark()
     data_source = resolver.resolve(benchmark, data_dir)
 
@@ -202,6 +241,7 @@ def load_tables_from_data_source_impl(
             column_names,
             format_hint=format_hint,
             data_source=typed_ds,
+            benchmark=benchmark if schema_info else None,
         )
         table_stats[table_name.lower()] = row_count
 

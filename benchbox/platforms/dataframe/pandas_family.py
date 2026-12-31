@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from benchbox.core.dataframe.context import DataFrameContextImpl
+from benchbox.core.dataframe.pandas_ops import aggregate_exactly, materialize_result
 from benchbox.core.dataframe.profiling import (
     MemoryTracker,
     QueryExecutionProfile,
@@ -497,12 +498,13 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
         as_index: bool = False,
         **kwargs: Any,
     ) -> DF:
-        is_named_agg = any(isinstance(v, tuple) for v in agg_spec.values())
+        def aggregate(source: DF, spec: dict[str, Any]) -> DF:
+            grouped = source.groupby(by, as_index=as_index, **kwargs)
+            if any(isinstance(v, tuple) for v in spec.values()):
+                return grouped.agg(**spec)
+            return grouped.agg(spec)
 
-        if is_named_agg:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(**agg_spec)
-        else:
-            return df.groupby(by, as_index=as_index, **kwargs).agg(agg_spec)
+        return aggregate_exactly(df, agg_spec, aggregate)
 
     def create_context(self) -> PandasFamilyContext[DF]:
         self._context = PandasFamilyContext(self)
@@ -527,6 +529,7 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
     ) -> int:
         format_type = self._resolve_load_format(table_name, file_paths, format_hint)
         first_file = file_paths[0]
+        row_count = None
 
         if format_type == "parquet":
             load_columns = declared_load_columns(benchmark, table_name)
@@ -558,10 +561,12 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
                 column_types=column_types,
                 file_headers=table_file_headers(data_source, table_name),
             )
+            if column_types:
+                row_count = self._count_loaded_text_rows(df)
 
         ctx.register_table(table_name, df)
-
-        row_count = self.get_row_count(df)
+        if row_count is None:
+            row_count = self.get_row_count(df)
         self._log_verbose(f"Loaded table {table_name}: {row_count:,} rows")
 
         return row_count
@@ -597,15 +602,14 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             result_df = impl(ctx)
 
             lazy_result = result_df
-            if hasattr(result_df, "compute"):
-                compute = getattr(self, "compute", None)
-                result_df = compute(result_df) if callable(compute) else result_df.compute()
+            result_df = self._compute_result(result_df)
 
             execution_time = elapsed_seconds(start_time)
 
             with outside_query_timer():
                 row_count = self.get_row_count(result_df)
                 first_row = self._get_first_row(result_df)
+                self._require_computed(first_row)
 
             result = self._build_query_success_result(qid, execution_time, row_count, first_row, ledger, result_df)
             self._record_engine_observation(result, lazy_result)
@@ -644,16 +648,16 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             result_df = impl(ctx)
 
             lazy_result = result_df
-            if hasattr(result_df, "compute"):
+            if hasattr(result_df, "compute") or self._computes_lazily:
                 profile_ctx.start_collect()
-                compute = getattr(self, "compute", None)
-                result_df = compute(result_df) if callable(compute) else result_df.compute()
+                result_df = self._compute_result(result_df)
                 profile_ctx.end_collect()
 
             timed_profile = profile_ctx.get_profile()
             execution_time = timed_profile.execution_time_ms / 1000.0
 
             row_count, first_row = self._measure_profiled_result(profile_ctx, memory_tracker, result_df)
+            self._require_computed(first_row)
 
             profile = dataclasses.replace(profile_ctx.get_profile(), execution_time_ms=timed_profile.execution_time_ms)
 
@@ -682,6 +686,20 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             profile = profile_ctx.get_profile()
             execution_time = profile.execution_time_ms / 1000.0
             return self._build_dataframe_query_failure(qid, execution_time, e, logger), profile
+
+    @property
+    def _computes_lazily(self) -> bool:
+        return callable(getattr(self, "compute", None))
+
+    def _compute_result(self, result: Any) -> Any:
+        if not self._computes_lazily:
+            return result.compute() if hasattr(result, "compute") else result
+        computed = self.compute(result) if hasattr(result, "compute") else result
+        return materialize_result(computed)
+
+    def _require_computed(self, first_row: tuple | None) -> None:
+        if any(hasattr(value, "compute") for value in first_row or ()):
+            raise RuntimeError(f"{self.platform_name} returned a value that was never computed.")
 
     def _read_parquet_file(self, path: Path, columns: list[str] | None) -> DF:
         if columns is None:
@@ -726,6 +744,9 @@ class PandasFamilyAdapter(BenchmarkExecutionMixin, TuningConfigurableMixin, ABC,
             for f in file_paths
         ]
         return dfs[0] if len(dfs) == 1 else self.concat_shards(dfs)
+
+    def _count_loaded_text_rows(self, df: DF) -> int | None:
+        return None
 
     def _get_first_row(self, df: DF) -> tuple | None:
         return None

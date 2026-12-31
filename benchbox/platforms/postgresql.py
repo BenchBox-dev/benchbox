@@ -45,6 +45,7 @@ from .base.drop_scope import unlisted_postgres_relations, unlisted_postgres_stan
 from .base.vector_search import VectorSearchExecutionMixin
 
 POSTGRES_DIALECT = "postgres"
+_IN_FAILED_SQL_TRANSACTION = "25P02"
 
 try:
     import psycopg
@@ -175,7 +176,7 @@ def _add_postgres_compatible_arguments(
 
 
 def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: int = 5432) -> dict[str, Any]:
-    from benchbox.utils.scale_factor import format_benchmark_name
+    from benchbox.utils.database_naming import server_database_name
 
     result: dict[str, Any] = {
         "host": config.get("host", "localhost"),
@@ -197,8 +198,7 @@ def _build_postgres_connection_kwargs(config: dict[str, Any], *, default_port: i
     if config.get("database"):
         result["database"] = config["database"]
     elif config.get("benchmark") and config.get("scale_factor") is not None:
-        benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-        result["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+        result["database"] = server_database_name(config)
     else:
         result["database"] = "benchbox"
 
@@ -316,6 +316,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     supports_refresh_functions = True
     supports_native_refresh_ingest = True
     default_service_port = 5432
+    supports_schema_savepoints = True
     configure_session_is_tuning = True
     supports_extensions = True
 
@@ -332,6 +333,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return connection.execute(
+            "SELECT attname, format_type(atttypid, atttypmod) FROM pg_attribute "
+            "WHERE attrelid = to_regclass(%s) AND attnum > 0 AND NOT attisdropped",
+            (table,),
+        ).fetchall()
 
     def enforced_primary_key_tables(self, connection: Any, tables: Sequence[str]) -> list[str]:
         rows = connection.execute(
@@ -450,8 +458,13 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             cursor.close()
 
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
-        connection.rollback()
-        objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        try:
+            objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
+        except Exception as exc:
+            if getattr(exc, "sqlstate", None) != _IN_FAILED_SQL_TRANSACTION:
+                raise
+            connection.rollback()
+            objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
         if self.supports_extensions:
             objects.extend(unlisted_postgres_standalone_objects(connection))
         return objects
@@ -528,6 +541,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         params = self._get_connection_params()
         conn = psycopg.connect(**params)
+        conn.dialect = self.get_target_dialect()
 
         cursor = conn.cursor()
         settings_applied = []
@@ -617,6 +631,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
 
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="standard")
+        if self._marker_is_pending(connection):
+            schema_sql = self.nonreplacing_schema_sql(schema_sql, self.get_target_dialect())
 
         if re.search(r"\bVECTOR\s*\(", schema_sql, re.IGNORECASE):
             require_postgres_extension(connection, "vector", "https://github.com/pgvector/pgvector")
@@ -642,9 +658,19 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.rollback()
                     self.logger.error(f"Schema statement failed even without FK constraints: {e2}")
                     raise
+            name = self.remember_created_table(stmt)
+            if name is not None:
+                self._record_primitive_table_created(benchmark, connection, name)
             for child in partition_children:
                 cursor.execute(child)
 
+        if not self.supports_schema_savepoints:
+            connection.commit()
+        self._finish_pending_marker(
+            connection,
+            should_commit=False,
+            transaction=getattr(self._raw_schema_connection(connection), "transaction", None),
+        )
         connection.commit()
         cursor.close()
 

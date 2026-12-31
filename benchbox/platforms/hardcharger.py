@@ -208,6 +208,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 
 
 class HardchargerAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     _tuning_inventory_in_current_schema = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
@@ -658,6 +659,7 @@ class HardchargerAdapter(PlatformAdapter):
         schema_sql = translate_schema_with_tpcds_fk_strip(self, benchmark, HARDCHARGER_SQL_DIALECT)
         for statement in split_sql_statements(schema_sql, HARDCHARGER_SQL_DIALECT):
             self._rows(connection=connection, sql=statement)
+            self._record_primitive_ddl(benchmark, connection, statement)
         return elapsed_seconds(start)
 
     def load_data(

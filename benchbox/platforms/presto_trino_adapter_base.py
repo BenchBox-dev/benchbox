@@ -35,6 +35,7 @@ _RUNTIME_QUERIES_POLL_SECONDS = 0.25
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "catalog", "schema")
+    column_types_sql = "DESCRIBE {table}"
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""
@@ -521,13 +522,19 @@ class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTa
         from benchbox.platforms.presto_trino_utils import execute_schema_statements
 
         start_time = mono_time()
+        self.claim_database_for_schema(benchmark, connection)
         schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
+        statements = self._schema_ddl(schema_sql)
+        if not self.may_replace_schema_tables(connection):
+            statements = self.schema_statements(statements)
         execute_schema_statements(
-            statements=self._schema_ddl(schema_sql),
+            statements=statements,
             connection=connection,
             logger=self.logger,
             extract_table_name=self._extract_table_name,
             log_notice=self.log_notice,
+            require_ownership_to_drop=self.require_ownership_to_drop,
+            on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
         )
         return elapsed_seconds(start_time)
 

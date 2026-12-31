@@ -96,6 +96,8 @@ def test_variant_label_cases() -> None:
 def _write_bundle(tmp_path: Path, name: str, platform_block: dict) -> Path:
     payload = copy.deepcopy(MINIMAL_BUNDLE)
     payload["platform"] = platform_block
+    payload["export"] = {**payload.get("export", {}), "benchbox_version": "0.6.1"}
+    payload["config"]["money_type"] = "decimal"
     path = tmp_path / name
     path.write_text(json.dumps(payload))
     return path

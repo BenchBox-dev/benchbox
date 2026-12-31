@@ -1,0 +1,254 @@
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+import duckdb
+import pyarrow as pa
+import pytest
+
+from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
+from benchbox.core.equivalence.dataframe_surface import build_dataframe_contexts_from_specs, materialize_rows
+from benchbox.core.tpchavoc.validation import ResultValidator
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+LARGE = Decimal("90071992547409.93")
+
+
+def _context(engine: str, table: pa.Table) -> Any:
+    pd = pytest.importorskip("pandas")
+    if engine == "dask":
+        pytest.importorskip("dask")
+        import dask.dataframe as dd
+
+        from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+        ctx = DaskDataFrameAdapter(execution_engine="threaded").create_context()
+        ctx.register_table("t", dd.from_pandas(table.to_pandas(types_mapper=pd.ArrowDtype), npartitions=3))
+        return ctx
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+
+    ctx = PandasDataFrameAdapter().create_context()
+    ctx.register_table("t", table.to_pandas(types_mapper=pd.ArrowDtype))
+    return ctx
+
+
+def _money(keys: list[int], amounts: list[Decimal | None], precision: int = 30) -> pa.Table:
+    return pa.table({"k": keys, "v": pa.array(amounts, pa.decimal256(precision, 2))})
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_a_grouped_average_of_amounts_divides_the_exact_total_once(engine: str) -> None:
+    ctx = _context(engine, _money([1, 1, 2, 2, 3], [Decimal("1.01"), Decimal("1.02"), LARGE, Decimal("0.01"), None]))
+
+    grouped = ctx.get_table("t").groupby("k", as_index=False).agg(average=("v", "mean"))
+
+    assert sorted(materialize_rows(grouped)) == [(1, 1.015), (2, float(LARGE + Decimal("0.01")) / 2), (3, None)]
+
+
+def test_the_obt_average_ticket_adds_exactly_before_it_divides() -> None:
+    from benchbox.core.tpcds_obt.dataframe_queries import OBT_TABLE, REGISTRY
+
+    amounts = [LARGE, *[Decimal("0.01")] * 9, -LARGE, *[Decimal("0.03")] * 5]
+    ctx = _context("pandas", _money([1] * len(amounts), amounts))
+    table = ctx.get_table("t").rename(columns={"k": "channel", "v": "net_paid"})
+    ctx.register_table(OBT_TABLE, table.assign(sale_id=range(len(amounts))))
+    query = next(query for query in REGISTRY.get_all_queries() if query.query_name == "obt_avg_ticket_by_channel")
+
+    assert materialize_rows(query.pandas_impl(ctx)) == [(1, 0.015, len(amounts))]
+
+
+@pytest.mark.parametrize("variant", range(2, 11))
+def test_every_q17_variant_adds_the_prices_before_it_divides(variant: int) -> None:
+    from benchbox.core.tpchavoc.dataframe_queries.q17 import _make_q17_pandas_impl
+
+    amounts = [LARGE, *[Decimal("0.01")] * 9, -LARGE, *[Decimal("0.03")] * 5, Decimal(5)]
+    ctx = _context("pandas", _money([1] * len(amounts), amounts))
+    prices = ctx.get_table("t").rename(columns={"k": "l_partkey", "v": "l_extendedprice"})
+    pd = pytest.importorskip("pandas")
+    ctx.register_table("lineitem", prices.assign(l_quantity=[1] * (len(amounts) - 1) + [1000]))
+    ctx.register_table(
+        "part", pd.DataFrame({"p_partkey": [1], "p_brand": ["Brand#23"], "p_container": ["MED BOX"], "p_size": [1]})
+    )
+
+    assert materialize_rows(_make_q17_pandas_impl(variant)(ctx)) == [(pytest.approx(0.24 / 7, rel=1e-12),)]
+
+
+def test_q58_keeps_an_item_exactly_ten_percent_above_the_others() -> None:
+    from benchbox.core.tpcds.dataframe_queries.queries import _q58_balance_pandas
+
+    pd = pytest.importorskip("pandas")
+    revenue = pd.ArrowDtype(pa.decimal256(30, 3))
+    amounts = {"ss_item_rev": Decimal("36.355"), "cs_item_rev": Decimal("33.050"), "ws_item_rev": Decimal("33.050")}
+    sales = pd.DataFrame({name: pd.array([amount], dtype=revenue) for name, amount in amounts.items()})
+
+    assert len(_q58_balance_pandas(sales)) == 1
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("transform", [False, True], ids=["reduce", "transform"])
+def test_a_grouped_column_average_is_not_rounded_to_cents(engine: str, transform: bool) -> None:
+    from benchbox.core.dataframe.pandas_ops import group_mean, materialize
+
+    frame = _context(engine, _money([1, 1], [Decimal("1.01"), Decimal("1.02")])).get_table("t").native
+
+    averages = materialize(group_mean(frame.groupby("k")["v"], transform=transform))
+
+    assert list(averages) == [1.015] * (2 if transform else 1)
+
+
+def test_lazy_averages_and_counts_come_back_in_the_order_asked() -> None:
+    from benchbox.core.dataframe.pandas_ops import materialize, mean
+
+    frame = _context("dask", _money([1, 1, 2], [Decimal("1.01"), Decimal("1.02"), None])).get_table("t").native
+    amounts, none = frame["v"], frame[frame["k"] > 5]["v"]
+
+    values = materialize(mean(amounts), amounts.count(), mean(none), none.count())
+
+    assert (values[0], values[1], str(values[2]), values[3]) == (1.015, 2, "<NA>", 0)
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_a_running_total_of_amounts_stays_decimal(engine: str) -> None:
+    from benchbox.core.dataframe.pandas_groups import per_group
+    from benchbox.core.dataframe.pandas_ops import running_total
+
+    table = _money([1, 2, 1, 1], [LARGE, Decimal("5.00"), None, Decimal("0.01")])
+    ctx = _context(engine, table.append_column("n", pa.array([1, 2, 3, 4])))
+
+    def accumulate(part: Any) -> Any:
+        ordered = part.sort_values("n")
+        return ordered.assign(total=running_total(ordered["v"], ordered["k"]))
+
+    totals = per_group(ctx.get_table("t"), "k", accumulate)
+
+    assert sorted(materialize_rows(totals[["k", "total"]]), key=repr) == sorted(
+        [(1, LARGE), (2, Decimal("5.00")), (1, None), (1, LARGE + Decimal("0.01"))], key=repr
+    )
+
+
+def test_the_gate_tables_give_pandas_the_float_amounts_its_loader_gives() -> None:
+    with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE t AS SELECT 1 AS k, 99999.99::DECIMAL(7,2) AS v FROM range(100)")
+        contexts = build_dataframe_contexts_from_specs(connection, [("t", [("k", "INTEGER"), ("v", "DECIMAL(7,2)")])])
+
+    grouped = contexts["pandas"].get_table("t").groupby("k", as_index=False).agg(total=("v", "sum"))
+
+    ((_, total),) = materialize_rows(grouped)
+    assert type(total) is float
+    assert total == pytest.approx(9999999.00, rel=1e-10)
+
+
+class _Query:
+    def __init__(self, total: float) -> None:
+        self.total = total
+
+    def get_impl_for_family(self, family: str) -> Any:
+        return lambda ctx: pa.table({"total": [self.total]})
+
+
+@pytest.mark.parametrize(
+    ("backend", "total", "problem"),
+    [
+        ("pandas", 1000000000000.01, None),
+        ("pandas", 1000000001000.01, "1000000001000.01"),
+        ("expression", 1000000000000.01, "returns a float where the reference returns a decimal"),
+        ("datafusion", 1000000000000.01, "returns a float where the reference returns a decimal"),
+    ],
+)
+def test_the_gate_accepts_float_amounts_only_from_pandas_and_only_when_they_match(
+    backend: str, total: float, problem: str | None
+) -> None:
+    with duckdb.connect() as connection:
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: "SELECT 1000000000000.01::DECIMAL(15,2) AS total",
+            dataframe_query=lambda _: _Query(total),
+            contexts={backend: None},
+            validator=ResultValidator(tolerance=1e-10),
+            backends=(backend,),
+        )
+
+    assert [problem in d.detail for d in divergences] == ([] if problem is None else [True])
+
+
+@pytest.mark.parametrize(
+    ("backend", "reference", "matches"),
+    [
+        ("pandas", "NULL::DOUBLE", True),
+        ("pandas", "'nan'::DOUBLE", True),
+        ("pandas", "0::DOUBLE", False),
+        ("expression", "NULL::DOUBLE", False),
+        ("datafusion", "NULL::DOUBLE", False),
+    ],
+)
+def test_nan_stands_for_null_only_in_pandas_results_and_never_for_a_number(
+    backend: str, reference: str, matches: bool
+) -> None:
+    with duckdb.connect() as connection:
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: f"SELECT {reference} AS total",
+            dataframe_query=lambda _: _Query(float("nan")),
+            contexts={backend: None},
+            validator=ResultValidator(tolerance=1e-10),
+            backends=(backend,),
+        )
+
+    assert (divergences == []) is matches
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_tpcdi_money_stays_decimal_while_loaded_tables_use_floats(engine: str) -> None:
+    from benchbox.core.tpcdi.dataframe.family.steps import _cents_to_decimal
+    from benchbox.platforms import get_dataframe_adapter
+
+    pytest.importorskip(engine)
+    options = {"execution_engine": "threaded"} if engine == "dask" else {}
+    ctx = get_dataframe_adapter(f"{engine}-df", **options).create_etl_context()
+    staged = pa.table({"c": [12345, 999999999999999], "fee": pa.array([Decimal("0.10"), LARGE], pa.decimal128(18, 2))})
+
+    rows = ctx.from_arrow(staged)
+    table = ctx.to_arrow(rows.select(_cents_to_decimal(ctx, ctx.col("c"), "FactCashBalances", "Cash"), ctx.col("fee")))
+
+    assert [pa.types.is_decimal(kind) for kind in table.schema.types] == [True, True]
+    assert sorted(table["Cash"].to_pylist()) == [Decimal("123.45"), Decimal("9999999999999.99")]
+    assert sorted(table["fee"].to_pylist()) == [Decimal("0.10"), LARGE]
+
+
+def test_a_distributed_shuffle_leaves_amounts_decimal() -> None:
+    pd = pytest.importorskip("pandas")
+    dd = pytest.importorskip("dask.dataframe")
+    pytest.importorskip("distributed")
+    from benchbox.platforms.dataframe.dask_df import DaskDataFrameAdapter
+
+    table = _money([1, 2, 1, 1], [LARGE, Decimal("5.00"), None, Decimal("0.01")])
+    adapter = DaskDataFrameAdapter(n_workers=1, threads_per_worker=1, execution_engine="distributed")
+    try:
+        frame = dd.from_pandas(table.to_pandas(types_mapper=pd.ArrowDtype), npartitions=3)
+        shuffled = frame.shuffle(on="k").compute()
+    finally:
+        adapter.close()
+
+    assert shuffled["v"].dtype == pd.ArrowDtype(pa.decimal256(30, 2))
+    assert sorted(shuffled["v"].dropna()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_whole_cent_totals_equal_decimal_totals(engine: str) -> None:
+    from benchbox.core.dataframe.pandas_ops import from_units, to_units
+
+    amounts = [Decimal("0.10"), Decimal("0.20"), Decimal("-99999.99"), Decimal("99999.99"), None, Decimal("0.01")]
+    frame = _context(engine, _money([1, 1, 2, 2, 3, 3], amounts, precision=17)).get_table("t")
+    dtype = frame["v"].dtype
+    expected = sorted(materialize_rows(frame.groupby("k", as_index=False).agg(total=("v", "sum"))))
+
+    frame["v"] = to_units(frame["v"])
+    totals = frame.groupby("k", as_index=False).agg(total=("v", "sum"))
+    totals["total"] = from_units(totals["total"], dtype)
+
+    assert sorted(materialize_rows(totals)) == expected
+    assert expected == [(1, Decimal("0.30")), (2, Decimal("0.00")), (3, Decimal("0.01"))]

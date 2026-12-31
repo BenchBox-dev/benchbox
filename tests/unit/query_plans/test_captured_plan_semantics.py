@@ -1,5 +1,6 @@
 import json
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -89,27 +90,28 @@ def _of_type(op: LogicalOperator, operator_type: LogicalOperatorType) -> list[Lo
     return [n for n in _collect(op) if n.operator_type == operator_type]
 
 
-_ids = [e.name for e in _ENGINES]
 _NAMED = tuple(e for e in _ENGINES if e.named_scans)
 _named_ids = [e.name for e in _NAMED]
 
 
-@pytest.mark.parametrize("engine", _ENGINES, ids=_ids)
-@pytest.mark.parametrize("shape", _SHAPES)
 class TestCapturedFixtureMetadata:
-    def test_sidecar_marks_captured_and_live_validated(self, engine, shape):
-        sidecar = json.loads(Path(f"{_fixture_path(engine, shape)}.meta.json").read_text(encoding="utf-8"))
-        assert sidecar["provenance"] == "captured"
-        assert sidecar["validated_against_live"] is True
-        assert sidecar["models"].strip()
+    def test_sidecars_mark_captured_and_live_validated(self):
+        for engine, shape in product(_ENGINES, _SHAPES):
+            path = Path(f"{_fixture_path(engine, shape)}.meta.json")
+            sidecar = json.loads(path.read_text(encoding="utf-8"))
+            assert sidecar["provenance"] == "captured", path.name
+            assert sidecar["validated_against_live"] is True, path.name
+            assert sidecar["models"].strip(), path.name
 
-    def test_fingerprint_survives_dict_round_trip(self, engine, shape):
-        dag = _parse(engine, shape)
-        assert dag.verify_fingerprint()
-        restored = QueryPlanDAG.from_dict(json.loads(json.dumps(dag.to_dict(max_depth=None))))
-        assert restored.fingerprint_integrity == FingerprintIntegrity.VERIFIED
-        assert restored.plan_fingerprint == dag.plan_fingerprint
-        assert restored.compute_plan_fingerprint() == dag.plan_fingerprint
+    def test_fingerprints_survive_dict_round_trip(self):
+        for engine, shape in product(_ENGINES, _SHAPES):
+            case = f"{engine.name} {shape}"
+            dag = _parse(engine, shape)
+            assert dag.verify_fingerprint(), case
+            restored = QueryPlanDAG.from_dict(json.loads(json.dumps(dag.to_dict(max_depth=None))))
+            assert restored.fingerprint_integrity == FingerprintIntegrity.VERIFIED, case
+            assert restored.plan_fingerprint == dag.plan_fingerprint, case
+            assert restored.compute_plan_fingerprint() == dag.plan_fingerprint, case
 
 
 @pytest.mark.parametrize("engine", _NAMED, ids=_named_ids)

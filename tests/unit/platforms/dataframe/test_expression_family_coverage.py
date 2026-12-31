@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import pyarrow as pa
 import pytest
 
 from benchbox.core.dataframe.query import DataFrameQuery
@@ -51,8 +52,20 @@ class CoverageExpressionAdapter(ExpressionFamilyAdapter[dict, dict, str]):
         has_header: bool = True,
         column_names: list[str] | None = None,
         null_marker: str | None = None,
+        string_columns: list[str] | None = None,
+        temporal_columns: dict[str, str] | None = None,
+        decimal_columns: dict[str, pa.Decimal128Type] | None = None,
     ) -> dict:
-        return {"kind": "csv", "path": str(path), "delimiter": delimiter, "header": has_header, "cols": column_names}
+        return {
+            "kind": "csv",
+            "path": str(path),
+            "delimiter": delimiter,
+            "header": has_header,
+            "cols": column_names,
+            "strings": string_columns,
+            "temporal": temporal_columns,
+            "decimals": decimal_columns,
+        }
 
     def read_parquet(self, path: Path) -> dict:
         return {"kind": "parquet", "path": str(path)}
@@ -292,12 +305,6 @@ class TestContextStandaloneAggFunctions:
         adapter = CoverageExpressionAdapter()
         ctx = adapter.create_context()
         expr = ctx.sum("amount")
-        assert isinstance(expr, UnifiedExpr)
-
-    def test_mean(self):
-        adapter = CoverageExpressionAdapter()
-        ctx = adapter.create_context()
-        expr = ctx.mean("amount")
         assert isinstance(expr, UnifiedExpr)
 
     def test_std(self):

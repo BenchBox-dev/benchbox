@@ -70,6 +70,7 @@ def split_sql_statements(sql: str) -> list[str]:
 
 
 class MySqlWireConnectionWrapper:
+    rewrites_statements = True
     optimize_contains_create = False
     reject_create_or_replace = False
 
@@ -124,6 +125,7 @@ class MySqlWireLifecycleMixin:
     database_exists_rethrow_error_code: int | None = None
     connection_runtime_error_code: int | None = None
     current_database_sql = "SELECT DATABASE()"
+    column_types_sql = "DESCRIBE `{table}`"
     empty_load_details: Any = None
     reset_table_rows_on_load_error = False
 
@@ -307,6 +309,8 @@ class MySqlWireLifecycleMixin:
                     if stmt.strip().upper().startswith(("CREATE TABLE", "CREATE REFERENCE TABLE")):
                         critical_failures.append((stmt[:80], str(exc)))
                     self.logger.warning(f"Schema statement failed: {exc}")
+                else:
+                    self._record_primitive_ddl(benchmark, connection, stmt)
             connection.commit()
         finally:
             cursor.close()

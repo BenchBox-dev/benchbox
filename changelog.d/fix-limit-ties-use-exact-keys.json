@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "Equivalence checks swap rows at a LIMIT only when DuckDB ranks their sort keys equal; corrects an unreleased change and does not affect benchmark results"
-}

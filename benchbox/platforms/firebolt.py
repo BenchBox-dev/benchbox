@@ -137,6 +137,9 @@ def _validate_firebolt_mode_config(adapter: FireboltAdapter) -> None:
 
 class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
     connection_target_keys = ("database",)
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
+    column_types_schema = "public"
+    has_to_regclass = False
     marks_server_database = True
     plan_capture_phase_eligible = True
     timing_method = TIMING_METHOD_QUERY_ONLY
@@ -702,20 +705,25 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         cursor = connection.cursor()
 
         try:
+            self.claim_database_for_schema(benchmark, connection)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect=self.get_target_dialect())
 
-            for statement in self._translate_schema_ddl(schema_sql):
+            statements = self._translate_schema_ddl(schema_sql)
+            for statement in self.schema_statements(statements, replace=self.may_replace_schema_tables(connection)):
                 try:
                     cursor.execute(statement)
                     self.logger.debug(f"Executed schema statement: {statement[:100]}...")
                 except Exception as e:
                     if "already exists" in str(e).lower():
                         table_name = self._extract_table_name(statement)
-                        if table_name:
-                            cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
-                            cursor.execute(statement)
+                        if not table_name:
+                            raise
+                        self.require_ownership_to_drop(connection, table_name)
+                        cursor.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
+                        cursor.execute(statement)
                     else:
                         raise
+                self._record_primitive_ddl(benchmark, connection, statement)
 
             self.logger.info("Schema created")
 

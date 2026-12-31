@@ -9,10 +9,11 @@ from datetime import date, timedelta
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import where as pandas_where
+from benchbox.core.dataframe.pandas_ops import group_mean, materialize, mean, ratio, where as pandas_where
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.datavault.dataframe_queries.parameters import get_parameters
 from benchbox.core.datavault.dataframe_queries.registry import register_query
+from benchbox.core.tpch.dataframe_queries import exact_share
 
 _AUDIT_COLUMNS = ("load_dts", "record_source", "load_end_dts", "hashdiff")
 
@@ -618,7 +619,7 @@ def q8_pandas_impl(ctx: DataFrameContext) -> Any:
 
     df["nation_vol"] = pandas_where(df["supp_nation"] == target_nation, df["volume"], 0)
     result = df.groupby("o_year").agg(nation_vol=("nation_vol", "sum"), total_vol=("volume", "sum")).reset_index()
-    result["mkt_share"] = result["nation_vol"] / result["total_vol"]
+    result["mkt_share"] = ratio(result["nation_vol"], result["total_vol"])
     return result[["o_year", "mkt_share"]].sort_values("o_year")
 
 
@@ -786,7 +787,7 @@ def q11_expression_impl(ctx: DataFrameContext) -> Any:
     df = df.with_columns((col("ps_supplycost") * col("ps_availqty")).alias("stock_value"))
 
     total = df.agg(col("stock_value").sum().alias("total_value"))
-    threshold = ctx.scalar(total, "total_value") * fraction
+    threshold = exact_share(ctx.scalar(total, "total_value"), fraction)
 
     by_part = df.group_by("p_partkey").agg(
         col("stock_value").sum().alias("value"),
@@ -814,7 +815,7 @@ def q11_pandas_impl(ctx: DataFrameContext) -> Any:
     df = df.merge(hp[["hk_part", "p_partkey"]], on="hk_part")
 
     df["value"] = df["ps_supplycost"] * df["ps_availqty"]
-    threshold = df["value"].sum() * fraction
+    threshold = exact_share(materialize(df["value"].sum()), fraction)
 
     by_part = df.groupby("p_partkey").agg(value=("value", "sum")).reset_index()
     result = by_part[by_part["value"] > threshold]
@@ -961,7 +962,7 @@ def q14_expression_impl(ctx: DataFrameContext) -> Any:
         col("revenue").count().alias("n"),
     ).select(
         ctx.when(col("n") > lit(0))
-        .then(col("promo_sum") * lit(100.0) / col("revenue_sum"))
+        .then(col("promo_sum") * lit(100) / col("revenue_sum"))
         .otherwise(lit(None))
         .alias("promo_revenue")
     )
@@ -993,7 +994,7 @@ def q14_pandas_impl(ctx: DataFrameContext) -> Any:
     revenue_sum = float(revenue_total.compute() if hasattr(revenue_total, "compute") else revenue_total)
     if revenue_sum == 0:
         return pd.DataFrame({"promo_revenue": [float("nan")]})
-    promo_pct = 100.0 * float(promo_total.compute() if hasattr(promo_total, "compute") else promo_total) / revenue_sum
+    promo_pct = ratio(100 * materialize(promo_total), revenue_sum)
     return pd.DataFrame({"promo_revenue": [promo_pct]})
 
 
@@ -1108,7 +1109,7 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     df = parts.merge(lps, on="hk_part")
     df = df[~df["hk_supplier"].isin(bad)]
 
-    result = df.groupby(["p_brand", "p_type", "p_size"]).agg(supplier_cnt=("hk_supplier", "nunique")).reset_index()
+    result = df.groupby(["p_brand", "p_type", "p_size"], as_index=False).agg(supplier_cnt=("hk_supplier", "nunique"))
     return result.sort_values(["supplier_cnt", "p_brand", "p_type", "p_size"], ascending=[False, True, True, True])
 
 
@@ -1158,7 +1159,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
     df = ll.merge(sl, on="hk_lineitem_link").merge(sp, on="hk_part")
     df = df[(df["p_brand"] == brand) & (df["p_container"] == container)]
 
-    avg_qty = df.groupby("hk_part")["l_quantity"].mean().reset_index()
+    avg_qty = group_mean(df.groupby("hk_part")["l_quantity"]).reset_index()
     avg_qty.columns = ["hk_part", "avg_qty"]
     avg_qty["avg_qty"] = avg_qty["avg_qty"] * 0.2
 
@@ -1169,7 +1170,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     if len(df) == 0:
         return pd.DataFrame({"avg_yearly": [None]})
-    return pd.DataFrame({"avg_yearly": [df["l_extendedprice"].sum() / 7.0]})
+    return pd.DataFrame({"avg_yearly": [ratio(materialize(df["l_extendedprice"].sum()), 7.0)]})
 
 
 def q18_expression_impl(ctx: DataFrameContext) -> Any:
@@ -1418,7 +1419,7 @@ def q20_pandas_impl(ctx: DataFrameContext) -> Any:
     li = ll.merge(sl, on="hk_lineitem_link")
     li = li[(li["l_shipdate"] >= start_date) & (li["l_shipdate"] < end_date)]
     li_qty = li.groupby(["hk_part", "hk_supplier"])["l_quantity"].sum().reset_index()
-    li_qty["half_qty"] = li_qty["l_quantity"] * 0.5
+    li_qty["half_qty"] = li_qty["l_quantity"] / 2
 
     ps = lps.merge(sps, on="hk_part_supplier").merge(color_parts[["hk_part"]], on="hk_part")
     ps = ps.merge(li_qty[["hk_part", "hk_supplier", "half_qty"]], on=["hk_part", "hk_supplier"])
@@ -1560,7 +1561,7 @@ def q22_pandas_impl(ctx: DataFrameContext) -> Any:
     customers["cntrycode"] = customers["c_phone"].str[:2]
     customers = customers[customers["cntrycode"].isin(codes)]
 
-    avg_bal = customers[customers["c_acctbal"] > 0]["c_acctbal"].mean()
+    avg_bal = materialize(mean(customers[customers["c_acctbal"] > 0]["c_acctbal"]))
 
     has_orders = set(loc["hk_customer"].unique())
     no_orders = customers[~customers["hk_customer"].isin(has_orders)]

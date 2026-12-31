@@ -180,8 +180,9 @@ def _resolve_validation_sql(
     return override, None
 
 
-_SINGLE_STATEMENT_SETUP_DIALECTS = frozenset({"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse"})
-_NO_TRUNCATE_DIALECTS = frozenset({"sqlite"})
+_SINGLE_STATEMENT_SETUP_DIALECTS = frozenset(
+    {"sqlite", "databricks", "questdb", "presto", "trino", "clickhouse", "redshift"}
+)
 _COUNT_PROBE_DIALECTS = frozenset({"clickhouse"})
 _SUMMED_ROWCOUNT_DIALECTS = frozenset({"sqlite"})
 
@@ -219,6 +220,8 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
     _staging_tables = STAGING_TABLES
     DATAFRAME_WORKLOAD_USES_PLATFORM_ENGINE = False
 
+    _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
+
     def __init__(
         self,
         scale_factor: float = 1.0,
@@ -231,7 +234,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         super().__init__(scale_factor, quiet=quiet, **config)
 
         self._name = "Write Primitives Benchmark"
-        self._version = "2.0"
+        self._version = "2.1"
         self._description = "Write Primitives benchmark - Testing fundamental write operations using TPC-H schema"
 
         if output_dir is None:
@@ -247,7 +250,6 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
         self._setup_dialect: str = "standard"
         self._escape_file_paths = False
-        self._manifest_verified_connection: Any = None
         self._dataframe_loaded_table_counts: dict[str, int] | None = None
 
     def _acquire_setup_lock(
@@ -566,22 +568,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return status
 
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
-        self._setup_dialect = dialect
-        self._manifest_verified_connection = None
+        dialect = self._adopt_dialect(connection, dialect)
         self.log_verbose("Setting up Write Primitives benchmark...")
 
         required_tables = ["orders", "lineitem"]
-        for table in required_tables:
-            try:
-                probe_res = connection.execute(f"SELECT 1 FROM {table} LIMIT 1")
-                if (err := failed_platform_error(probe_res)) is not None:
-                    raise RuntimeError(f"Source table check failed: {err}")
-            except Exception as e:
-                raise RuntimeError(
-                    f"Required TPC-H table '{table}' not found. "
-                    f"Please load TPC-H data first using generate_data() and loading the files. "
-                    f"Error: {e}"
-                ) from e
+        self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
             raise RuntimeError(
@@ -591,14 +582,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             )
 
         try:
-            rebuild = force or not self._staging_manifest_matches(connection, required_tables)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
-                reason = "force mode" if force else "stale/absent staging manifest"
-                self._drop_legacy_staging_manifests(connection)
-                if replace_in_place:
-                    self._invalidate_staging_manifest(connection)
+                reason = "force mode" if force else "stale staging manifest"
                 for table_name in [] if replace_in_place else STAGING_TABLES:
                     try:
                         quoted = self._quote_identifier(table_name)
@@ -609,16 +597,24 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
 
             created_tables = []
             for table_name in STAGING_TABLES:
-                table_existed = self._table_exists(connection, table_name)
+                table_existed = self._staging_table_present(connection, table_name)
+                if table_existed and not replace_in_place:
+                    self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        self._clear_owned_staging_table(connection, table_name)
+                    continue
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))
                     if replace_in_place
-                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True)
+                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True).replace(
+                        "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1
+                    )
                 )
                 try:
                     create_res = connection.execute(create_sql)
                     if (err := failed_platform_error(create_res)) is not None:
                         raise RuntimeError(f"Failed to create {table_name}: {err}")
+                    self.record_created_staging_table(connection, table_name)
                     if not table_existed:
                         created_tables.append(table_name)
                         self.log_verbose(f"Created {table_name}")
@@ -664,8 +660,11 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             self._release_setup_lock(connection, dialect=dialect)
 
     def teardown(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Tearing down Write Primitives benchmark...")
-        self._manifest_verified_connection = None
+
+        if self._remove_nothing_unless_owned(connection):
+            return
 
         for table_name in STAGING_TABLES:
             try:
@@ -692,7 +691,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return self.setup(connection, force=False, dialect=kwargs.get("dialect", "standard"))
 
     def reset(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Resetting Write Primitives staging tables...")
+        self.require_staging_ownership(connection)
 
         reset_map = {
             "update_ops_orders": "orders",
@@ -707,11 +708,9 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "ddl_truncate_target": "orders",
         }
 
-        clear_verb = "DELETE FROM" if self._setup_dialect.lower() in _NO_TRUNCATE_DIALECTS else "TRUNCATE TABLE"
         for table_name in reset_map:
             try:
-                quoted = self._quote_identifier(table_name)
-                connection.execute(f"{clear_verb} {quoted}")
+                connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")
@@ -725,6 +724,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
         return f"SELECT 1 FROM {quoted_table} LIMIT 1"
 
     def is_setup(self, connection: DatabaseConnection) -> bool:
+        self._adopt_dialect(connection)
         try:
             required_tables = [
                 "update_ops_orders",
@@ -746,12 +746,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 row = probe.fetchone()
                 if row is None or (self._setup_dialect.lower() in _COUNT_PROBE_DIALECTS and not row[0]):
                     return False
-            if self._manifest_verified_connection is connection:
-                return True
-            if self._staging_manifest_matches(connection, ["orders", "lineitem"]):
-                self._manifest_verified_connection = connection
-                return True
-            return False
+            return self._staging_manifest_matches(connection, ["orders", "lineitem"])
         except Exception:
             return False
 
@@ -1541,7 +1536,7 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
             "paths": path_stamps,
             "identity": source_manifest.get("data_generation_identity_hash"),
             "layout_hash": (source_manifest.get("layout_hashes") or {}).get(source_table),
-            "target_format": "parquet_zstd",
+            "target_format": "parquet_zstd_decimal",
         }
         return hashlib.sha256(json.dumps(key_payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
@@ -1608,10 +1603,10 @@ class WritePrimitivesBenchmark(TranslatableQueryMixin, TransactionalBenchmarkBas
                 ("l_partkey", "BIGINT"),
                 ("l_suppkey", "BIGINT"),
                 ("l_linenumber", "INTEGER"),
-                ("l_quantity", "DOUBLE"),
-                ("l_extendedprice", "DOUBLE"),
-                ("l_discount", "DOUBLE"),
-                ("l_tax", "DOUBLE"),
+                ("l_quantity", "DECIMAL(15,2)"),
+                ("l_extendedprice", "DECIMAL(15,2)"),
+                ("l_discount", "DECIMAL(15,2)"),
+                ("l_tax", "DECIMAL(15,2)"),
                 ("l_returnflag", "VARCHAR"),
                 ("l_linestatus", "VARCHAR"),
                 ("l_shipdate", "DATE"),
