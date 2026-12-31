@@ -70709,6 +70709,13 @@
       "status": "done",
       "title": "Prove the DataFusion SQL audit on populated warehouses and exact earnings boundaries"
     },
+    "tpcdi-datagen-format-advice-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "TPC-DI datagen tells users to pass Delta or Iceberg to a run that refuses them"
+    },
     "tpcdi-dedicated-audit-check-automatic-20261204": {
       "claim": null,
       "needs": [
