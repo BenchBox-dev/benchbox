@@ -4,9 +4,9 @@
     "Snowflake needs actual results shared reasonably in advance of the first public action. Test missing, same-day, late, future, impossible and malformed dates; do not invent a contractual day count. Test approval-required routes with a sent notice but no written approval. Require opaque public references, reject email addresses and placeholders; keep supporting receipts private. Do not call declarations verified evidence.",
     "Provide a source-dated channel and payload checklist. Verify Snowflake general legalnotices@snowflake.com; general Google legal-notices@google.com and Databricks legal@databricks.com are not proof of a duty. For ClickHouse Cloud check order form and acknowledgement at legal@clickhouse.com. AWS and MotherDuck require replication disclosure; confirm the contractual route instead of assuming support email suffices. Keep D5 refusals for unsettled vendors including Starburst. No notices, uploads or credentials in tests."
   ],
-  "blocked_reason": "The approved notice change merged in BenchBox #5562. The rest of this item needs revised criteria after owner decisions 3 to 6 on vendor-publication-decisions-20261227, or the owner decides to drop it.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: which declarations, timing checks and public status names are approved? Disclosure clauses do not necessarily use formal-notice channels. D2 sets no fixed lead time.\n\n2026-12-29 approved scope: notice optional for BigQuery and Databricks, mandatory and unchanged for Snowflake; community BigQuery results still accepted on declaration; no new route checks. The public checklist in benchbox-site wrongly says that bundles contain query text and needs its own change.\n\n2026-12-31: the checklist correction is done on the next branch of benchbox-site (#583): it no longer says that bundles contain query text, and no longer asks for a notice for BigQuery and Databricks. It reaches the live site with the 0.6.1 promotion.",
   "description": "Use the approved matrix in the existing standalone validator, CLI help, site checklist and terms record. Apply private preflight before any disclosure. No mail automation. Prefer the actual agreement and any benchmark-specific route. Distinguish a general notice address from a benchmark-specific one; do not confuse delivery with permission. If this changes an existing status value, require a consumer migration and explicit owner approval.",
+  "drop_reason": "Owner decision, 2026-12-31: drop. The approved notice change merged in BenchBox #5562, and the checklist correction merged into benchbox-site next in #583. No other part was approved.",
   "links": [
     "benchbox/cli/commands/submit.py",
     "tests/unit/scripts/test_vendor_publication_conditions.py",
@@ -58,6 +58,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "dd3e25f8e169c02b3468ce095b2e0f57",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T01:28:32Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "f215391e1ad3d92eb85556006f6a53b0",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]

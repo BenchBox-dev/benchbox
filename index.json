@@ -76409,7 +76409,7 @@
         "vendor-publication-scope-20261227"
       ],
       "priority": "high",
-      "status": "blocked",
+      "status": "dropped",
       "title": "Distinguish notice, permission, sharing and disclosure in the validator and CLI"
     },
     "vendor-publication-history-20261227": {
