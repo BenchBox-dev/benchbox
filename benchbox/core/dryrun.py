@@ -90,6 +90,24 @@ class DryRunQueryExtractionError(DryRunError):
     pass
 
 
+def _previewed_config(
+    benchmark_config: BenchmarkConfig, database_config: Optional[DatabaseConfig], execution_mode: str
+) -> BenchmarkConfig:
+    platform_type = database_config.type if database_config else None
+    refuse_unsupported_run(
+        benchmark_config.name,
+        platform=platform_type,
+        mode=execution_mode,
+        table_mode=(benchmark_config.options or {}).get("table_mode"),
+    )
+    return with_default_table_format(
+        benchmark_config,
+        platform_type,
+        mode="dataframe" if execution_mode == "dataframe" or str(platform_type).endswith("-df") else "sql",
+        platform_config=getattr(database_config, "options", None),
+    )
+
+
 class DryRunExecutor:
     def __init__(self, output_dir: Optional[Path] = None):
         if output_dir:
@@ -109,18 +127,7 @@ class DryRunExecutor:
     ) -> DryRunResult:
         platform_type = database_config.type if database_config else None
         execution_mode = self._resolve_execution_mode(database_config)
-        refuse_unsupported_run(
-            benchmark_config.name,
-            platform=platform_type,
-            mode=execution_mode,
-            table_mode=(benchmark_config.options or {}).get("table_mode"),
-        )
-        benchmark_config = with_default_table_format(
-            benchmark_config,
-            platform_type,
-            mode="dataframe" if execution_mode == "dataframe" or str(platform_type).endswith("-df") else "sql",
-            platform_config=getattr(database_config, "options", None),
-        )
+        benchmark_config = _previewed_config(benchmark_config, database_config, execution_mode)
         try:
             benchmark = self._get_benchmark_instance(benchmark_config, system_profile)
         except Exception as exc:
@@ -1144,6 +1151,28 @@ def tuning_preview_notes(platform_type: str, unified_config: Any) -> list[str]:
     return notes
 
 
+def _preview_configs(
+    benchmark: str,
+    display_name: str,
+    platform: str,
+    resolved_mode: str,
+    scale_factor: float,
+    queries: str | None,
+) -> tuple[BenchmarkConfig, Optional[DatabaseConfig]]:
+    data_only = resolved_mode == "data_only"
+    benchmark_config = BenchmarkConfig(
+        name=benchmark,
+        display_name=display_name,
+        scale_factor=scale_factor,
+        queries=[q.strip() for q in queries.split(",")] if queries else None,
+        test_execution_type="data_only" if data_only else "standard",
+        options={"format_target": {"platform": platform}} if data_only else {},
+    )
+    if data_only:
+        return benchmark_config, None
+    return benchmark_config, DatabaseConfig(type=platform, name=f"mcp_dryrun_{platform}", execution_mode=resolved_mode)
+
+
 def preview_benchmark_run(
     platform: str,
     benchmark: str,
@@ -1155,7 +1184,6 @@ def preview_benchmark_run(
 
     from benchbox.core.benchmark_registry import get_all_benchmarks
     from benchbox.core.platform_registry import PlatformRegistry
-    from benchbox.core.schemas import BenchmarkConfig as _BenchmarkConfig, DatabaseConfig as _DatabaseConfig
     from benchbox.core.system import SystemProfiler as _SystemProfiler
 
     _logger = _logging.getLogger(__name__)
@@ -1221,18 +1249,8 @@ def preview_benchmark_run(
         meta = all_benchmarks[benchmark_lower]
         display_name = meta.get("display_name", benchmark_lower.upper())
 
-        benchmark_config = _BenchmarkConfig(
-            name=benchmark_lower,
-            display_name=display_name,
-            scale_factor=scale_factor,
-            queries=[q.strip() for q in queries.split(",")] if queries else None,
-            test_execution_type="data_only" if resolved_mode == "data_only" else "standard",
-            options={"format_target": {"platform": platform_lower}} if resolved_mode == "data_only" else {},
-        )
-        database_config = (
-            None
-            if resolved_mode == "data_only"
-            else _DatabaseConfig(type=platform_lower, name=f"mcp_dryrun_{platform_lower}", execution_mode=resolved_mode)
+        benchmark_config, database_config = _preview_configs(
+            benchmark_lower, display_name, platform_lower, resolved_mode, scale_factor, queries
         )
 
         system_profile = _SystemProfiler().get_system_profile()

@@ -2178,16 +2178,32 @@ def _refuse_unsupported_request(
     refuse_unsupported_pgvector_input(platform_name, benchmark, options, getattr(benchmark_config, "queries", None))
 
 
-def _bind_table_format(
+def _prepare_lifecycle_adapter(
+    benchmark: Any,
     benchmark_config: BenchmarkConfig,
     database_config: DatabaseConfig | None,
-    adapter: Any | None,
+    platform_adapter: Any | None,
+    platform_config: dict[str, Any] | None,
     platform_name: str | None,
-    is_dataframe_adapter: bool,
-    needs_data: bool,
-) -> tuple[BenchmarkConfig, str | None, bool]:
-    options = benchmark_config.options or {}
-    table_mode = str(options.get("table_mode") or "native").lower()
+    validation_opts: ValidationOptions,
+    verbosity_settings: VerbositySettings,
+    table_mode: str,
+) -> tuple[BenchmarkConfig, Any | None, bool, str | None, bool]:
+    needs_data = getattr(benchmark_config, "test_execution_type", "standard") != "data_only"
+    adapter = platform_adapter
+    is_dataframe_adapter = False
+    if needs_data:
+        _refuse_unsupported_request(benchmark, benchmark_config, platform_name, benchmark_config.options or {})
+        adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
+            platform_adapter,
+            database_config,
+            platform_config,
+            benchmark,
+            benchmark_config,
+            validation_opts,
+            verbosity_settings,
+            table_mode,
+        )
     attaches_tables = (
         needs_data and table_mode == "external" and getattr(adapter, "attaches_external_tables", False) is True
     )
@@ -2203,12 +2219,13 @@ def _bind_table_format(
         platform_config=getattr(adapter, "__dict__", None),
     )
     if not needs_data:
-        return benchmark_config, None, attaches_tables
+        return benchmark_config, adapter, is_dataframe_adapter, None, attaches_tables
     options = benchmark_config.options or {}
     requested_format = _requested_table_format(adapter, options)
     if adapter is not None and requested_format:
         adapter.requested_table_format = requested_format
-    return benchmark_config, _resolve_lifecycle_table_format(adapter, options, table_mode), attaches_tables
+    table_format = _resolve_lifecycle_table_format(adapter, options, table_mode)
+    return benchmark_config, adapter, is_dataframe_adapter, table_format, attaches_tables
 
 
 def run_benchmark_lifecycle(
@@ -2254,27 +2271,16 @@ def run_benchmark_lifecycle(
     datagen_duration, freshly_generated, manifest_reused = 0.0, False, False
     target_platform_name = _target_platform_name(database_config, platform_adapter, platform_config)
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
-    adapter = platform_adapter
-    is_dataframe_adapter = False
-    if needs_data:
-        _refuse_unsupported_request(benchmark, benchmark_config, target_platform_name, options_map)
-        adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
-            platform_adapter,
-            database_config,
-            platform_config,
-            benchmark,
-            benchmark_config,
-            validation_opts,
-            verbosity_settings,
-            table_mode,
-        )
-    benchmark_config, table_format, attaches_tables = _bind_table_format(
+    benchmark_config, adapter, is_dataframe_adapter, table_format, attaches_tables = _prepare_lifecycle_adapter(
+        benchmark,
         benchmark_config,
         database_config,
-        adapter,
+        platform_adapter,
+        platform_config,
         target_platform_name,
-        is_dataframe_adapter,
-        needs_data,
+        validation_opts,
+        verbosity_settings,
+        table_mode,
     )
     options_map = benchmark_config.options or {}
     if (needs_data or phases.generate) and not attaches_tables:
