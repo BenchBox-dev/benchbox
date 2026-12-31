@@ -4,7 +4,7 @@
     "A scheduled acceptance run that includes #5626 passes Write Primitives on QuestDB, and its evidence shows whether cleanup gave warnings. If the uploaded logs cannot show that, fix the evidence first; do not assume a clean result.",
     "The unused QuestDB list_transform text, which casts to DOUBLE, and its integration test are removed. The four approved exclusions stay reported as unsupported."
   ],
-  "context": "Owner decision: restore actual pre-write values by key outside the timed write, verify them, and fail on loss, on every engine that supports the update. The scope grew from four updates to eight because the other four had the same faulty cleanup.\n\nEvidence so far: #5626 at fee74a2bb1 passed CI and hosted review. Run 52848176022 passed on eight real engines with no failed operations and no cleanup warnings. Not tested on Redshift, Databricks or other cloud platforms.",
+  "context": "Owner decision: restore actual pre-write values by key outside the timed write, verify them, and fail on loss, on every engine that supports the update. The scope grew from four updates to eight because the other four had the same faulty cleanup.\n\nEvidence so far: #5626 at fee74a2bb1 passed CI and hosted review. Run 52848176022 passed on eight real engines with no failed operations and no cleanup warnings. Not tested on Redshift, Databricks or other cloud platforms.\n\n2026-12-31 adversarial review of #5626 (fee74a2bb1) — Required fixes to address before or right after merge:\n1. Transactional rollback bug (`benchbox/core/write_primitives/row_restore.py` `SavedRows.__init__`): if `INSERT INTO update_ops_orders_pre_write` or `_rows(...)` fails inside an explicit transaction (PostgreSQL/TimescaleDB/pg_duckdb/CedarDB), `except Exception: clear(SAVED_ROWS_TABLE)` runs without rolling back the aborted transaction first, raising `InFailedSqlTransaction`, masking the root error, and leaving `saved_rows = None` so `_require_staging_rebuild` is skipped. Roll back before clearing in a nested `try/except`, and call `_require_staging_rebuild` if clearing fails.\n2. BenchBox invariant violation (`benchbox/core/write_primitives/benchmark.py`): `_run_operation_cleanup` uses `time.perf_counter()` instead of `benchbox.utils.clock.mono_time()` / `elapsed_seconds()`, and `_failed_operation` drops `capture_duration_ms`.\n3. Perf/round-trip overhead (`row_restore.py`): each restored update runs 10 SQL round trips including an always-true pre-restore `SELECT *` diff check and a re-fetch of `SAVED_ROWS_TABLE` verified milliseconds earlier; skip the pre-restore `SELECT *` on normal post-UPDATE execution (keep only on failure/rollback) to cut cloud-warehouse latency.",
   "description": "Write Primitives updates must put back the exact values they changed. PR #5626 does this for eight updates. It is tested but waits for the 0.6.1 release commit. This item holds the work left when the QuestDB decimal item closed.",
   "sessions": [
     {
@@ -14,6 +14,14 @@
       "op": "create",
       "op_id": "fe02847b66d24908bb93db522e375654",
       "session_id": "159b793e6a824c849b924add78cd8a29"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:23:47Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2000000000000000000000000000005",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
     }
   ]
 }
