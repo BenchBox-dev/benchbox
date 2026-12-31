@@ -29,7 +29,10 @@ _MENTIONS_SECRET_RE = re.compile(
 )
 _FROM_FIRST_QUOTE_RE = re.compile(rf"(?<!\\)\\*{_QUOTE}.*", flags=re.DOTALL)
 _UNQUOTED_SECRET_RE = re.compile(
-    rf"((?:{_SECRET_WORD}|\btoken|\bsas)[\w.-]{{0,99}}\s{{0,99}}(?:=>|:=|==?)\s{{0,99}})\S+", flags=re.IGNORECASE
+    rf"((?:{_SECRET_WORD}|\btoken|\bsas)[\w.-]{{0,99}}\s{{0,99}}"
+    r"(?:=>|:=|==?|:(?=\s{0,99}(?:basic|digest|negotiate)\s))\s{0,99})"
+    r"(?:(?:bearer|basic|digest|negotiate)\s{1,99})?\S+",
+    flags=re.IGNORECASE,
 )
 _SYNTAX_ERROR_RE = re.compile(
     r"syntax|unexpected(?! (?:keyword|error|value))|mismatched|extraneous|unclosed|unterminated|unrecognized token|"

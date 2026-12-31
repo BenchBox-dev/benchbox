@@ -847,8 +847,8 @@ class AnonymizationManager:
         return any(is_secret_option_key(match.group(1)) for match in _MESSAGE_SECRET_ASSIGNMENT_RE.finditer(value))
 
     def _sanitize_public_message(self, value: str) -> str:
-        cleaned = redact_quoted_secrets(value)
-        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", cleaned)
+        cleaned = BEARER_TOKEN_RE.sub(lambda match: f"{match.group(1)} {PUBLIC_REDACTED_VALUE}", value)
+        cleaned = redact_quoted_secrets(cleaned)
         cleaned = self.remove_pii(cleaned)
         cleaned = _MESSAGE_SECRET_ASSIGNMENT_RE.sub(
             lambda match: (
