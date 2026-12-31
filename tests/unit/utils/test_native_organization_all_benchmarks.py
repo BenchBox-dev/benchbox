@@ -24,6 +24,7 @@ from benchbox.core.tpch.benchmark import TPCHBenchmark
 from benchbox.core.tpch_skew.benchmark import TPCHSkewBenchmark
 from benchbox.core.tsbs_devops.benchmark import TSBSDevOpsBenchmark
 from benchbox.core.vector_search.benchmark import VectorSearchBenchmark
+from benchbox.core.write_primitives.benchmark import WritePrimitivesBenchmark
 from benchbox.utils import native_datagen
 from benchbox.utils.datagen_backend import DatagenBackendError, resolve_datagen_backend
 from benchbox.utils.datagen_manifest import MANIFEST_FILENAME

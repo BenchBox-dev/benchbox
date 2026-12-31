@@ -231,7 +231,7 @@ class DataOrganizationConfig:
         if not isinstance(data, dict):
             raise ValueError("Data organization must be a JSON object")
         values = dict(data)
-        if unknown := values.keys() - cls.__dataclass_fields__.keys():
+        if unknown := values.keys() - (cls.__dataclass_fields__.keys() - {"converted_tables"}):
             raise ValueError(f"Unknown data organization settings: {sorted(unknown)}")
         values["sort_columns"] = [SortColumn.from_dict(sc) for sc in data.get("sort_columns", [])]
         values["table_configs"] = {
