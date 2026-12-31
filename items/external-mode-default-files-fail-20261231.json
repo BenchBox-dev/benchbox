@@ -32,6 +32,15 @@
       "op": "decide",
       "op_id": "977dc7b6a6bb4f2d95d5a2ac2bf4a52d",
       "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2026-12-31T23:00:13Z",
+      "client": "omp-coding-agent",
+      "generation": "32b28376bf934f3aa3b8ce3b26ad915b",
+      "op": "take",
+      "op_id": "2b9e360fe0544163aced3d08801bdab7",
+      "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
     }
   ]
 }
