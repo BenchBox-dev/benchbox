@@ -2,34 +2,65 @@ name: float-money-proof
 
 on:
   push:
-    branches: [ci/float-money-pandas-text]
+    branches: [ci/float-money-text-final]
 
 permissions:
   contents: read
 
 jobs:
-  bisect:
-    name: ${{ matrix.group }} ${{ matrix.machine }}
+  cell:
+    name: ${{ matrix.platform }} ${{ matrix.benchmark }} ${{ matrix.scale }} ${{ matrix.attempt }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        group: [pandas]
-        machine: [1, 2, 3, 4]
+        include:
+          - {platform: pandas-df, benchmark: tpcds, scale: '1', attempt: 1}
+          - {platform: pandas-df, benchmark: tpcds, scale: '1', attempt: 2}
+          - {platform: pandas-df, benchmark: tpchavoc, scale: '1', attempt: 1}
+          - {platform: pandas-df, benchmark: tpchavoc, scale: '1', attempt: 2}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
-          path: source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - name: Time each version in turn on this machine
-        working-directory: source
+      - run: uv sync --group dev --extra duckdb --extra dataframe-all
+      - name: Run one acceptance cell under its real limits
         env:
-          GROUP: ${{ matrix.group }}
+          PYTHONPATH: .
+          PLATFORM: ${{ matrix.platform }}
+          BENCHMARK: ${{ matrix.benchmark }}
+          SCALE: ${{ matrix.scale }}
           BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: '13'
-        run: python .github/evidence/bisect_dask.py "$GROUP"
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          uv run --no-sync -- python .github/evidence/float_money_cell.py "$PLATFORM" "$BENCHMARK" "$SCALE"
+
+  text:
+    name: text ${{ matrix.benchmark }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {benchmark: tpcds, script: 'fuzz_text.py tpcds 0 1'}
+          - {benchmark: tpch, script: 'fuzz_text.py tpch 0 1'}
+          - {benchmark: obt, script: 'obt_text.py 1'}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
+      - run: uv sync --group dev --extra duckdb --extra dataframe-all
+      - name: Compare pandas loaded from text with the reference
+        env:
+          PYTHONPATH: .
+        run: uv run --no-sync -- python -W ignore .github/evidence/${{ matrix.script }}
