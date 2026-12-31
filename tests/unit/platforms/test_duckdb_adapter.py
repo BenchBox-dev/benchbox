@@ -685,8 +685,8 @@ class TestDuckDBAdapter:
         after_r.fetchone.return_value = [100]
         mock_connection.execute.side_effect = [
             Mock(),
-            Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
             pragma_r,
             before_r,
             insert_r,
@@ -739,8 +739,8 @@ class TestDuckDBAdapter:
         after_r.fetchone.return_value = [200]
         mock_connection.execute.side_effect = [
             Mock(),
-            Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
             pragma_r,
             before_r,
             insert_r,
@@ -799,8 +799,8 @@ class TestDuckDBAdapter:
         after_r.fetchone.return_value = [123]
         mock_connection.execute.side_effect = [
             Mock(),
-            Mock(),
             Mock(fetchall=Mock(return_value=[("benchbox_database_marker",)])),
+            Mock(),
             pragma_r,
             before_r,
             insert_r,

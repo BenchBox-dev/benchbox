@@ -821,7 +821,7 @@ class GizmoSQLAdapter(PlatformAdapter):
             super()._creation_target(connection)
         )
 
-    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(
             duckdb_names_written_elsewhere(lambda sql: self._all_rows(connection, sql), names),
             "an unqualified insert would write to a temporary or attached table, or to another schema",
@@ -836,7 +836,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 {name.lower() for name in tables},
                 f"the load writes to {'.'.join(written)} but the given connection is in {'.'.join(checked)}",
             )
-        self._refuse_loads_written_elsewhere(loader, {name.lower() for name in tables})
+        self._refuse_loads_written_elsewhere(loader, {name.lower() for name in tables}, set())
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         rows = self._all_rows(

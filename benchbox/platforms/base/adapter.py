@@ -148,13 +148,17 @@ class _ManifestStreamCapability:
 def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
     @functools.wraps(create_schema)
     def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
+        nested = getattr(self, "_inside_create_schema", False)
         try:
             self._staging_ownership_claim(benchmark, connection)
+            self._inside_create_schema, self._creation_scope_is_current = True, False
             elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
         except BaseException:
             if isinstance(self, PlatformAdapter):
                 self._discard_pending_marker(connection)
             raise
+        finally:
+            self._inside_create_schema, self._creation_scope_is_current = nested, False
         if isinstance(self, PlatformAdapter):
             self._finish_pending_marker(connection)
         return elapsed
@@ -214,7 +218,9 @@ class PlatformAdapter(
     def _record_primitive_ddl(
         self, benchmark: Any, connection: Any, statement: str, *, before: set[str] | None = None
     ) -> None:
-        self._scope_created_tables(connection)
+        if not self._creation_scope_is_current:
+            self._scope_created_tables(connection)
+            self._creation_scope_is_current = self._inside_create_schema
         name = self.remember_created_table(statement, before=before)
         self._record_primitive_table_created(benchmark, connection, name)
 
