@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "tests/uat/mocker_launch.py copied_sources parses non-URL ADD instructions alongside COPY (test fails on develop).",
+    "copied_sources indexes stages by both ordinal string (\"0\", \"1\", ...) and AS alias without overwriting duplicate unnamed FROM stages, so COPY --from=0 and duplicate base-image stages are tracked accurately (tests fail on develop).",
+    "test_uat_images_build_while_the_checkout_package_is_hidden still passes against all repository UAT Dockerfiles.",
+    "Pull request merged with required CI and hosted review."
+  ],
+  "context": "Source: 24-hour adversarial review of #5614 (26ea1f1d41) on 2026-12-30 (finding R21). Note: negative-wait-test-a-healthcheck-that-never-passes (PR #5644) has a live claim touching mocker healthchecks—check for hunk overlap in tests/uat/mocker_launch.py before editing.",
+  "description": "## Problem\n`copied_sources(dockerfile, stage)` in `tests/uat/mocker_launch.py` (added in `#5614` to enforce `test_uat_images_build_while_the_checkout_package_is_hidden`) silently drops copied build-context sources for valid Dockerfiles:\n1. It ignores `ADD` instructions entirely.\n2. It ignores numeric stage references such as `COPY --from=0`.\n3. It keys unnamed stages by base-image string, so two unnamed `FROM` stages using the same base image overwrite each other.\nAny UAT Dockerfile using `ADD benchbox` or `COPY --from=0` bypasses the checkout-isolation guard silently.\n\n## Outcome\n`copied_sources` accurately parses `COPY` and non-URL `ADD` instructions and resolves both numeric (`--from=0`) and named (`AS <alias>`) stages without stage collisions.\n\n## Prior art\nExtends `copied_sources` in `tests/uat/mocker_launch.py` and its unit tests.\n\n## Decision gates\n- Check whether `PR #5644` (`negative-wait-test-a-healthcheck-that-never-passes`) edits `tests/uat/mocker_launch.py`; wait for or rebase onto it if hunks overlap.\n- Keep URL sources in `ADD https://...` excluded as remote fetches (not build-context files), and do not introduce a third-party Dockerfile parser dependency unless existing parsing cannot handle multi-line continuations cleanly.\n\n## Verification rubric\n- Pass: Synthetic Dockerfile unit tests covering `ADD benchbox /app`, `ADD https://example.com/a.tar.gz /tmp`, `COPY --from=0`, and two unnamed stages with the same base image fail on `origin/develop` and pass after the fix; all existing UAT Dockerfile build-isolation tests pass.\n- Fail: Any valid existing UAT Dockerfile produces false positives or misses a context `COPY`/`ADD` of `benchbox`.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Follow the comment policy (`make comment-policy-check`); no container builds required for parser unit tests.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5614"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:22:55Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1000000000000000000000000000009",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
