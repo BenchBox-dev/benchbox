@@ -11,6 +11,7 @@ _PRODUCT_SAFE_DIGITS = 17
 _SQL_DECIMAL_DIGITS = 38
 _FLOAT_EXACT_DIGITS = 15
 _FLOAT_NOISE_DIGITS = 6
+_HALF_REVENUE_UNIT = 0.00005
 
 
 def is_lazy_frame(value: Any) -> bool:
@@ -257,6 +258,12 @@ def window_sums(values: Any, starts: Any) -> Any:
     running = running_total(values)
     before = (running - values).iloc[starts]
     return running - pd.Series(before.array, index=values.index)
+
+
+def is_top_revenue(revenue: Any, top: Any) -> Any:
+    if is_decimal(revenue):
+        return revenue == top
+    return revenue > top - _HALF_REVENUE_UNIT
 
 
 def grouped_agg(frame: Any, keys: list[str], **aggregates: tuple[str, Any]) -> Any:

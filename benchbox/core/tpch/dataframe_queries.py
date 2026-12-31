@@ -17,7 +17,7 @@ from typing import Any
 from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import SPARK_ENGINES, DataFrameEngine
-from benchbox.core.dataframe.pandas_ops import mean, ratio
+from benchbox.core.dataframe.pandas_ops import is_top_revenue, mean, ratio
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory, QueryRegistry
 
 TPCH_DEFAULT_PARAMS: dict[int, dict[str, Any]] = {
@@ -1402,7 +1402,7 @@ def q15_pandas_impl(ctx: DataFrameContext) -> Any:
 
     max_revenue = revenue["total_revenue"].max()
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return supplier.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey")

@@ -701,14 +701,9 @@ def test_a_spark_column_reports_its_output_name(described: str, name: str) -> No
     assert _pyspark_output_name(column) == name
 
 
-@pytest.mark.usefixtures("spark_runtime_environment")
-@pytest.mark.parametrize("engine", _TEXT_READERS)
-def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: Path) -> None:
-    from benchbox.core.tpch.dataframe_queries import get_query
-
-    amounts = [Decimal("0.10"), Decimal("0.20"), Decimal("0.30")]
-    first, second, third = map(float, amounts)
-    assert first + second + third != third + second + first
+def _load_tied_suppliers(engine: str, folder: Path) -> tuple[Any, Any]:
+    prices = [Decimal("76312.08"), Decimal("64588.86"), Decimal("16647.02")]
+    discounts = [Decimal("0.07"), Decimal("0.03"), Decimal("0.07")]
     money = pa.decimal128(15, 2)
     tables = {
         "supplier": pa.table(
@@ -717,8 +712,8 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
         "lineitem": pa.table(
             {
                 "l_suppkey": [1, 1, 1, 2, 2, 2, 3],
-                "l_extendedprice": pa.array([*amounts, *reversed(amounts), Decimal("0.59")], money),
-                "l_discount": pa.array([Decimal("0.00")] * 7, money),
+                "l_extendedprice": pa.array([*prices, *reversed(prices), Decimal("14910315.71")], money),
+                "l_discount": pa.array([*discounts, *reversed(discounts), Decimal("0.99")], money),
                 "l_shipdate": [date(1996, 1, 1)] * 7,
             }
         ),
@@ -726,8 +721,17 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
     adapter = _adapter(engine)
     ctx = adapter.create_context()
     for name, table in tables.items():
-        pq.write_table(table, tmp_path / f"{name}.parquet")
-        adapter.load_table(ctx, name, [tmp_path / f"{name}.parquet"])
+        pq.write_table(table, folder / f"{name}.parquet")
+        adapter.load_table(ctx, name, [folder / f"{name}.parquet"])
+    return adapter, ctx
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: Path) -> None:
+    from benchbox.core.tpch.dataframe_queries import get_query
+
+    adapter, ctx = _load_tied_suppliers(engine, tmp_path)
 
     result = get_query("Q15").get_impl_for_family("pandas" if engine in ("pandas", "dask") else "expression")(ctx)
     native = getattr(result, "native", result)
@@ -738,5 +742,21 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
         else materialize_rows(native.compute() if engine == "dask" else result)
     )
 
-    top = 0.6 if engine in ("pandas", "dask") else Decimal("0.60")
-    assert [(int(row[0]), row[-1]) for row in rows] == [(1, top), (2, top)]
+    top = Decimal("149103.1572")
+    expected = pytest.approx(float(top), abs=1e-6) if engine in ("pandas", "dask") else top
+    assert [int(row[0]) for row in rows] == [1, 2]
+    assert all(row[-1] == expected for row in rows)
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("variant", range(1, 11))
+def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: int, tmp_path: Path) -> None:
+    from benchbox.core.tpchavoc.dataframe_queries import q15
+
+    _, ctx = _load_tied_suppliers(engine, tmp_path)
+
+    result = getattr(q15, f"q15_v{variant}_pandas_impl")(ctx)
+    native = getattr(result, "native", result)
+    native = native.compute() if hasattr(native, "compute") else native
+
+    assert sorted(int(key) for key in native["s_suppkey"]) == [1, 2]
