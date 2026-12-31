@@ -78,7 +78,7 @@ except ImportError:
         pass
 
 
-from benchbox.core.default_format import with_default_table_format
+from benchbox.core.default_format import dataset_table_format, with_default_table_format
 from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
@@ -107,7 +107,6 @@ from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
     TEXT_TABLE_FORMATS,
     bind_requested_output,
-    dataset_table_format,
     recorded_parquet_output,
     validate_generation_layout,
 )
@@ -201,7 +200,8 @@ def _apply_requested_format(
     if output_dir_handler is None:
         return None
     table_format = dataset_table_format(benchmark, options)
-    if table_format is None and output_root and (stored := dataset_path_format(output_dir_handler)):
+    stored = dataset_path_format(output_dir_handler) if table_format is None and output_root else None
+    if stored:
         raise RuntimeError(dataset_format_refusal(output_dir_handler, stored, "--table-format"))
     target = dataset_format_path(output_dir_handler, table_format)
     if target is not output_dir_handler:
@@ -2192,7 +2192,8 @@ def _bind_table_format(
     if not needs_data:
         return benchmark_config, None, attaches_tables
     options = benchmark_config.options or {}
-    if adapter is not None and (requested_format := _requested_table_format(adapter, options)):
+    requested_format = _requested_table_format(adapter, options)
+    if adapter is not None and requested_format:
         adapter.requested_table_format = requested_format
     return benchmark_config, _resolve_lifecycle_table_format(adapter, options, table_mode), attaches_tables
 
@@ -2876,15 +2877,15 @@ def _populate_tables_from_manifest(
             if not paths:
                 continue
             tbl_map[table] = paths if len(paths) > 1 else paths[0]
-        if tbl_map:
-            benchmark.tables = tbl_map
-        return {
-            "table_count": len(tbl_map),
-            "file_count": total_files,
-            "created_at": manifest_data.get("created_at"),
-        }
     except Exception:
         return None
+    if tbl_map:
+        benchmark.tables = tbl_map
+    return {
+        "table_count": len(tbl_map),
+        "file_count": total_files,
+        "created_at": manifest_data.get("created_at"),
+    }
 
 
 def _load_manifest_data(output_dir: Any, manifest: dict | None) -> dict | None:

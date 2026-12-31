@@ -307,7 +307,7 @@ def classify_outcome(
     return "completed"
 
 
-def generate_command(benchmark: str, scale: float) -> list[str]:
+def generate_command(platform: str, benchmark: str, scale: float) -> list[str]:
     return [
         "uv",
         "run",
@@ -317,6 +317,8 @@ def generate_command(benchmark: str, scale: float) -> list[str]:
         "run",
         "--non-interactive",
         "--quiet",
+        "--platform",
+        platform,
         "--phases",
         "generate",
         "--benchmark",
@@ -376,7 +378,7 @@ def plan_lines(spec: MatrixSpec, *, shuffle_seed: int, first_round: int, rounds:
         f"# {rounds} rounds x {len(spec.cells())} cells = {rounds * len(spec.cells())} invocations "
         f"(shuffle seed {shuffle_seed}, first round {first_round})"
     ]
-    lines.extend(f"$ {shlex.join(generate_command(name, scale))}" for name, scale in spec.benchmarks)
+    lines.extend(f"$ {shlex.join(generate_command(spec.platform, name, scale))}" for name, scale in spec.benchmarks)
     lines.extend(f"$ {shlex.join(prime_command(spec, name, scale))}" for name, scale in spec.benchmarks)
     for round_index in range(first_round, first_round + rounds):
         order = round_order(spec, shuffle_seed, round_index)
@@ -967,7 +969,9 @@ def _prepare_matrix_data(
     spec: MatrixSpec, *, output_dir: Path, repo_root: Path, env: dict[str, str], log_path: Path
 ) -> None:
     for name, scale in spec.benchmarks:
-        status, _, _ = _run_logged(generate_command(name, scale), cwd=repo_root, env=env, log_path=log_path)
+        status, _, _ = _run_logged(
+            generate_command(spec.platform, name, scale), cwd=repo_root, env=env, log_path=log_path
+        )
         if status:
             raise RuntimeError(f"data generation failed for {name}; see {log_path}")
     first_cell = Cell(spec.benchmark_ids[0], spec.baseline_version, "A")

@@ -55,10 +55,6 @@ class DataVault(BaseBenchmark):
         return self._impl.get_table_loading_order(available_tables)
 
     @property
-    def tables(self) -> dict[str, Path]:
-        return getattr(self._impl, "tables", {})
-
-    @property
     def table_count(self) -> int:
         return self._impl.get_table_count()
 

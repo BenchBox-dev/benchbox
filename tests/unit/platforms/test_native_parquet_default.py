@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -7,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from benchbox.core.benchmark_loader import get_benchmark_instance
+from benchbox.core.benchmark_registry import get_all_benchmarks, get_public_benchmark_class
 from benchbox.core.dryrun import DryRunExecutor
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
@@ -401,3 +403,36 @@ def test_only_a_typed_compression_level_refuses_a_run(tmp_path, monkeypatch, pla
     result = CliRunner().invoke(cli, [*command, *(["--compression", "zstd:9"] if typed else [])])
 
     assert (result.exit_code != 0) is typed, result.output
+
+
+def test_an_mcp_run_of_a_converted_benchmark_reads_parquet_on_fresh_data(tmp_path, monkeypatch):
+    import json
+
+    from benchbox.mcp.tools import benchmark as benchmark_tools
+
+    monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
+
+    response = benchmark_tools._run_benchmark_impl(
+        benchmark_tools.MCPRunRequest(
+            platform="datafusion",
+            benchmark="flightdata",
+            scale_factor=SCALE,
+            phases="load,power",
+            results_dir=tmp_path / "results",
+            anonymize=False,
+        )
+    )
+
+    [exported] = (tmp_path / "results").glob("*.json")
+    payload = json.loads(exported.read_text(encoding="utf-8"))
+    assert payload["summary"]["queries"]["failed"] == 0, response
+    layout = payload["config"]["queried_file_layout"]
+    assert {table["format"] for table in layout.values()} == {"parquet"}
+    assert list((tmp_path / "runs").rglob("flightdata_sf001__format_parquet/flights.csv"))
+
+
+@pytest.mark.parametrize("name", sorted(get_all_benchmarks()))
+def test_every_public_benchmark_accepts_generated_table_paths(name):
+    public = get_public_benchmark_class(name)
+
+    assert inspect.getattr_static(public, "tables").fset is not None

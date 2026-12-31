@@ -39,6 +39,8 @@ ignore_imports =
     benchbox.core.equivalence.dataframe_surface -> benchbox.platforms.dataframe.pandas_df
     benchbox.core.equivalence.dataframe_surface -> benchbox.platforms.dataframe.polars_df
     benchbox.core.manifest.preferences -> benchbox.platforms.base.format_capabilities
+    benchbox.core.dataframe.data_loader -> benchbox.platforms.base.format_capabilities
+    benchbox.core.default_format -> benchbox.platforms.base.format_capabilities
     benchbox.core.platform_registry -> benchbox.platforms.base
     benchbox.core.runner.runner -> benchbox.platforms
     benchbox.core.runner.runner -> benchbox.platforms.base.data_loading

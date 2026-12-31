@@ -1,8 +1,8 @@
 # 3 rounds x 52 cells = 156 invocations (shuffle seed 1, first round 1)
-$ uv run --no-sync -- benchbox run --non-interactive --quiet --phases generate --benchmark tpch --scale 10
-$ uv run --no-sync -- benchbox run --non-interactive --quiet --phases generate --benchmark tpcds --scale 10
-$ uv run --no-sync -- benchbox run --non-interactive --quiet --phases generate --benchmark clickbench --scale 10
-$ uv run --no-sync -- benchbox run --non-interactive --quiet --phases generate --benchmark ssb --scale 10
+$ uv run --no-sync -- benchbox run --non-interactive --quiet --platform polars-df --phases generate --benchmark tpch --scale 10
+$ uv run --no-sync -- benchbox run --non-interactive --quiet --platform polars-df --phases generate --benchmark tpcds --scale 10
+$ uv run --no-sync -- benchbox run --non-interactive --quiet --platform polars-df --phases generate --benchmark clickbench --scale 10
+$ uv run --no-sync -- benchbox run --non-interactive --quiet --platform polars-df --phases generate --benchmark ssb --scale 10
 $ uv run --no-sync -- benchbox run --non-interactive --quiet --phases load --platform polars-df --benchmark tpch --scale 10 --tuning notuning --ignore-memory-warnings --platform-option rechunk=false --execution-engine default
 $ uv run --no-sync -- benchbox run --non-interactive --quiet --phases load --platform polars-df --benchmark tpcds --scale 10 --tuning notuning --ignore-memory-warnings --platform-option rechunk=false --execution-engine default
 $ uv run --no-sync -- benchbox run --non-interactive --quiet --phases load --platform polars-df --benchmark clickbench --scale 10 --tuning notuning --ignore-memory-warnings --platform-option rechunk=false --execution-engine default

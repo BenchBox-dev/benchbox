@@ -60,10 +60,6 @@ class NYCTaxi(BaseBenchmark):
         return self._impl.get_benchmark_info()
 
     @property
-    def tables(self) -> dict[str, Path]:
-        return getattr(self._impl, "tables", {})
-
-    @property
     def year(self) -> int:
         return self._impl.year
 

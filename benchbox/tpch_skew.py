@@ -94,10 +94,6 @@ class TPCHSkew(BaseBenchmark):
         return self._impl.get_benchmark_info()
 
     @property
-    def tables(self) -> dict[str, Path]:
-        return getattr(self._impl, "tables", {})
-
-    @property
     def skew_preset(self) -> str:
         return self._impl.skew_preset
 

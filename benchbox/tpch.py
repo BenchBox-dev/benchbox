@@ -92,10 +92,6 @@ class TPCH(BaseBenchmark):
     def get_all_streams_info(self) -> list[dict[str, Any]]:
         return self._impl.get_all_streams_info()
 
-    @property
-    def tables(self) -> dict[str, Path]:
-        return getattr(self._impl, "tables", {})
-
     def run_official_benchmark(self, connection_factory, config=None, *, adapter=None):
         try:
             from benchbox.core.throughput.entrypoints import warn_legacy_throughput_api

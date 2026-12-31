@@ -36,10 +36,6 @@ class WritePrimitives(
     def get_data_source_benchmark(self) -> Optional[str]:
         return self._impl.get_data_source_benchmark()
 
-    @property
-    def tables(self) -> dict[str, Path]:
-        return getattr(self._impl, "tables", {})
-
     def generate_data(self, tables: Optional[list[str]] = None) -> list[Union[str, Path]]:
         return self._impl.generate_data(tables)
 
