@@ -81,6 +81,7 @@ ATHENA_STATISTICS_FIELDS = (
 
 class AthenaAdapter(PlatformAdapter):
     connection_target_keys = ("database",)
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
     load_staging_suffix = "_staging"
     guards_unmarked_tables = True
     stores_staging_ownership = False
@@ -807,6 +808,10 @@ class AthenaAdapter(PlatformAdapter):
 
         total_time = elapsed_seconds(start_time)
         return table_stats, total_time, None
+
+    @property
+    def column_types_schema(self) -> str:
+        return self.database
 
     def _athena_table_types(self, cursor: Any, names: set[str]) -> list[tuple[str, str]]:
         escaped_database = self.database.replace("'", "''")

@@ -209,6 +209,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 
 
 class HardchargerAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     _tuning_inventory_in_current_schema = True
     marks_server_database = True
     marks_managed_database = True
