@@ -28756,9 +28756,9 @@
     },
     "autogen-site-contract-bump-sequencing-20261018": {
       "claim": {
-        "expires_at": "2026-12-31T16:25:12Z",
-        "generation": "0063d9f0815641039ac7abb9db4f4074",
-        "renewals": 1,
+        "expires_at": "2027-01-01T22:09:56Z",
+        "generation": "2f71ab3471b9437380094f9e39ffd879",
+        "renewals": 0,
         "worker": "external-tables-contract"
       },
       "needs": [
