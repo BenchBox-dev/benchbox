@@ -459,6 +459,9 @@ def _validate_submission_bundle(ctx: click.Context, source_path: Path) -> None:
         ctx.exit(1)
         return
 
+    if any(result.warnings for result in validation_results):
+        console.print(format_summary(validation_results), soft_wrap=True, markup=False)
+
 
 def _dispatch_service_mode(
     ctx: click.Context,
