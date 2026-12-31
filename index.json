@@ -63855,9 +63855,9 @@
     },
     "site-bridge-client-id-migration-20261220": {
       "claim": {
-        "expires_at": "2027-01-01T22:01:05Z",
-        "generation": "b242592b60144f0e968a3832aa5d9b0c",
-        "renewals": 0,
+        "expires_at": "2027-01-01T22:01:38Z",
+        "generation": "6966dfea6c144ff9ba8f7e23b5c07694",
+        "renewals": 1,
         "worker": "omp-app-client-id-migration"
       },
       "needs": [],
