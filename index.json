@@ -37277,6 +37277,13 @@
       "status": "done",
       "title": "DataFrame Dependency Resolution and Optional Groups Strategy"
     },
+    "dataframe-direct-text-regex-validation-once-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Validate direct-text decimal columns once at load time instead of on every DataFrame query"
+    },
     "dataframe-joinorder-feasibility": {
       "claim": null,
       "needs": [],
