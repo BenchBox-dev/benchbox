@@ -130,6 +130,15 @@
       "op": "update",
       "op_id": "1a806e253183e4052c07213227dce487",
       "session_id": "42b88449978444b4a66c1fb077eb5c0b"
+    },
+    {
+      "actor": "omp-vendor-exemption-20261231",
+      "at": "2026-12-31T01:52:36Z",
+      "client": "omp-coding-agent",
+      "generation": "6a591bd638ab40128a2e616fb74f7375",
+      "op": "release",
+      "op_id": "a4cf2c538f8b1bd9d91de01cb3255162",
+      "session_id": "42b88449978444b4a66c1fb077eb5c0b"
     }
   ]
 }
