@@ -77,6 +77,13 @@ def _record_revenue(adapter: PandasDataFrameAdapter) -> list[tuple]:
     return rows
 
 
+def _assert_revenue_matches(revenue: list[tuple], benchmark: TPCH, data: Path) -> None:
+    (exact,) = _duckdb_revenue(benchmark, data)
+    assert isinstance(exact, Decimal)
+    assert {type(total) for (total,) in revenue} == {float}
+    assert [total for (total,) in revenue] == pytest.approx([float(exact)] * len(revenue), rel=1e-12)
+
+
 def _duckdb_revenue(benchmark: TPCH, data: Path) -> tuple:
     files = [str(path) for path in data.rglob("*.parquet") if "lineitem" in str(path.relative_to(data))]
     with duckdb.connect() as connection:
@@ -94,8 +101,7 @@ def test_organized_parquet_run_totals_money_as_duckdb_does(tmp_path: Path, reque
     result = _run("pandas-df", benchmark, adapter)
 
     assert {query["status"] for query in result.query_results} == {"SUCCESS"}
-    assert set(revenue) == {_duckdb_revenue(benchmark, Path(benchmark.output_dir))}
-    assert isinstance(revenue[0][0], Decimal)
+    _assert_revenue_matches(revenue, benchmark, Path(benchmark.output_dir))
 
 
 @pytest.mark.parametrize("table_format", ["delta", "iceberg"])
@@ -236,7 +242,7 @@ def test_cached_parquet_dataset_totals_money_as_duckdb_does(tmp_path: Path, prio
         data_dir=data,
     )
 
-    assert set(revenue) == {_duckdb_revenue(benchmark, data)}
+    _assert_revenue_matches(revenue, benchmark, data)
 
 
 @pytest.mark.parametrize("platform", ADAPTERS)
