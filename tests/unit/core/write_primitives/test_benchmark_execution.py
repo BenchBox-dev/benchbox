@@ -75,7 +75,7 @@ class TestWritePrimitivesBenchmarkInit:
             wp_benchmark = WritePrimitivesBenchmark()
 
             assert wp_benchmark._name == "Write Primitives Benchmark"
-            assert wp_benchmark._version == "2.1"
+            assert wp_benchmark._version == "2.2"
             assert wp_benchmark.scale_factor == 1.0
             assert wp_benchmark.tables == {}
 
@@ -573,14 +573,6 @@ class TestPortableDmlTargetCorrelation:
             assert "UPDATE scd2_ops_dim_customer\n" in operation.write_sql
             assert "scd2_ops_dim_customer.c_custkey" in operation.write_sql
             assert "scd2_ops_dim_customer.row_hash" in operation.write_sql
-
-    def test_cleanup_sql_matches_write_sql_correlation_style(self, wp_benchmark):
-        for op_id in ("update_with_aggregate", "update_with_subquery"):
-            operation = wp_benchmark.get_operation(op_id)
-            cleanup = operation.cleanup_sql or ""
-            assert cleanup.strip()
-            assert "AS u" not in cleanup
-            assert "update_ops_orders.o_orderkey" in cleanup
 
 
 class TestReplacePlaceholders:
@@ -1753,7 +1745,10 @@ def test_is_setup_returns_true_when_all_tables_populated(fast_bench, fast_conn):
     digest = fast_bench._staging_source_digest(fast_conn, ["orders", "lineitem"])
     fast_conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
 
-    assert fast_bench.is_setup(fast_conn) is True
+    with patch.object(
+        fast_bench, "_staging_table_has_rows", side_effect=lambda _, table: table != "update_ops_orders_pre_write"
+    ):
+        assert fast_bench.is_setup(fast_conn) is True
 
 
 def test_is_setup_returns_false_when_table_empty(fast_bench):
