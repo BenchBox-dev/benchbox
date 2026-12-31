@@ -1256,6 +1256,22 @@ def _read_primitives_percentile_decimal_residue(divergence: SurfaceDivergence) -
     )
 
 
+_READ_PRIMITIVES_FLOAT_HALF_CENT = (
+    "pandas and Dask load money as floating point, so a product that is exactly half a cent can round down "
+    "where DECIMAL rounds up. The rounded revenue then differs by one cent."
+)
+_READ_PRIMITIVES_ROUNDED_REVENUE_COLUMN = 6
+_READ_PRIMITIVES_ONE_CENT = 0.01 + 1e-6
+
+
+def _read_primitives_float_half_cent(divergence: SurfaceDivergence) -> bool:
+    return _read_primitives_decimal_scale_residue(
+        divergence,
+        column=_READ_PRIMITIVES_ROUNDED_REVENUE_COLUMN,
+        max_residue=_READ_PRIMITIVES_ONE_CENT,
+    )
+
+
 _READ_PRIMITIVES_ARGMIN_TIE = (
     "ARG_MIN(p_name, p_retailprice) is non-deterministic when several parts in a brand "
     "share the minimum retail price; DuckDB's tie pick is engine-defined and not "
@@ -1366,6 +1382,9 @@ _READ_PRIMITIVES_KNOWN_DIVERGENCES: dict[str, str | ClassifiedDivergence] = {
     **dict.fromkeys(
         ("json_aggregates_expression", "json_aggregates_pandas"),
         ClassifiedDivergence(_READ_PRIMITIVES_JSON_TEXT, _read_primitives_json_agg_accepts),
+    ),
+    "optimizer_common_subexpression_pandas": ClassifiedDivergence(
+        _READ_PRIMITIVES_FLOAT_HALF_CENT, _read_primitives_float_half_cent
     ),
     **dict.fromkeys(
         ("map_access_expression", "map_construction_expression", "map_keys_values_expression"),

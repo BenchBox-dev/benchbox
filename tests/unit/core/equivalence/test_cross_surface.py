@@ -1550,7 +1550,7 @@ def test_read_primitives_known_divergences_are_all_classified():
     from benchbox.core.equivalence.cross_surface import GATES
 
     known = GATES["read_primitives"].known_divergences
-    assert len(known) == 15
+    assert len(known) == 16
     assert all(isinstance(entry, ClassifiedDivergence) for entry in known.values())
     assert set(known) == {
         "approx_count_distinct_simple_expression",
@@ -1568,6 +1568,7 @@ def test_read_primitives_known_divergences_are_all_classified():
         "map_access_expression",
         "map_construction_expression",
         "map_keys_values_expression",
+        "optimizer_common_subexpression_pandas",
     }
     assert GATES["read_primitives"].dtype_skip_keys == frozenset(
         {
@@ -1612,6 +1613,19 @@ def test_read_primitives_sketch_residue_predicate_accepts_bounded_rejects_wide()
     assert not _read_primitives_sketch_residue(
         SurfaceDivergence("Qapprox_quantile_groupby", "expression", "error: boom")
     )
+
+
+@pytest.mark.parametrize(
+    ("column", "variant", "accepted"),
+    [(6, "4721058.04", True), (6, "4721058.02", False), (4, "4721058.04", False)],
+)
+def test_read_primitives_accepts_one_cent_only_in_the_rounded_revenue(column, variant, accepted):
+    from benchbox.core.equivalence.cross_surface import _read_primitives_float_half_cent
+
+    detail = f"Qx.0: Value mismatch at row 0, column {column}. Original: 4721058.05, Variant: {variant}"
+    divergence = SurfaceDivergence("optimizer_common_subexpression", "pandas", detail)
+
+    assert _read_primitives_float_half_cent(divergence) is accepted
 
 
 def test_read_primitives_percentile_decimal_residue_predicate():
@@ -1738,6 +1752,14 @@ def _read_primitives_live_baseline_divergences() -> list[SurfaceDivergence]:
                     f"Q{base}.0: Value mismatch at row 0, column {col}. Original: {orig}, Variant: {variant}",
                 )
             )
+    divergences.append(
+        SurfaceDivergence(
+            "optimizer_common_subexpression",
+            "pandas",
+            "Qoptimizer_common_subexpression.0: Value mismatch at row 0, column 6. "
+            "Original: 4721058.05, Variant: 4721058.04",
+        )
+    )
     for cell in ("expression", "pandas"):
         divergences.append(
             SurfaceDivergence(
