@@ -71767,6 +71767,13 @@
       "status": "done",
       "title": "Correct TPC-DS composite primary keys and pin every benchmark's PK sets with a conformance test"
     },
+    "tpcds-dataframe-sums-over-missing-values-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Return NULL, not zero, when every value in a TPC-DS DataFrame group is missing"
+    },
     "tpcds-default-compression-generate-writes-one-chunk-20261004": {
       "claim": null,
       "needs": [],

@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "Each listed function is checked against DuckDB with a group whose values are all missing, on pandas and Polars. Every difference is fixed with the existing helpers, or the function is shown not to need them.",
+    "TPC-DS still matches DuckDB on pandas and Dask at scale factors 0.1 and 1, apart from differences already recorded."
+  ],
+  "context": "Found while returning pandas and Dask to floating-point money for 0.6.1. Not needed for that release.",
+  "description": "SQL returns NULL for SUM over a group whose values are all missing. pandas, Dask and Polars return 0. Q89 showed the effect at scale factor 0.1: an extra row and a wrong average. That query is fixed. These pandas-family functions still sum without the NULL-keeping helper _grouped_pandas_aggregates: _three_channel_return_ratio_pandas, _q80_channel_pandas, q46, q68, q72, q45, q31, _channel_year_total_pandas, q8, q14, q14b and q21. Release 0.6.0 behaves the same. No wrong row was found for them at scale factors 0.1 and 1.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T00:31:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "c7c7496a9b71413d80b6d69fc3a67417",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
