@@ -7,6 +7,7 @@
     "Trace the preceding shared TPC-H loads, later consumers, and persistence on each affected platform. Distinguish valid refusals from lost evidence; identify upstream dependencies before editing.",
     "Require tests for matching, mismatched, missing and interrupted layout evidence and generated StarRocks targets at all three scales. No implicit destructive reload. Verify a reviewed correction and fresh scheduled evidence on all fifteen cells."
   ],
+  "closing_note": "Fixed by #5566 (45d591caf6). Manual Trunk UAT run 52965760121 at 7e0dfe236c: all fifteen cells refused in run 52420010292 passed on the first attempt, without --force and with no failed queries: write_primitives and tpchavoc on PostgreSQL, pg-duckdb, TimescaleDB, Doris and SingleStore (SF 0.01); StarRocks write_primitives (SF 0.01, 0.1) and tpchavoc (SF 0.01, 0.1, 1). Joe accepted a manual run on 2026-12-31. Layout states: test_file_layout_reload.py, test_notuning_marker_fail_closed.py. StarRocks names: test_starrocks_setup_config.py.",
   "context": "Owner decision: scope of run-specific database names for TPC-H-derived server workloads. Ten pre-query collisions; preserve explicit target and all refusal checks.\n\nVerified in five cell sequences: TPC-H passed; Write expects staging evidence not present in plain TPC-H; Transaction reloads with auxiliary staging files; Havoc rejects the changed whole-file identity. Use the existing run_benchmark_name fallback only for generated names. Verify explicit precedence and do not clean up old databases.\n\n62613179219c03dc4da9b4a3cede28b732ea7f48: generated database uses run name rather than shared input name. 491 focused tests passed including the five adapters, layout refusals and markers. Ruff, format and comment policy passed; ty reports seven unrelated psycopg cursor warnings. Local preflight awaiting normal memory, provider exhausted. No scheduled ten-cell proof yet.\n\nIndependently confirmed all five file layout refusals in 18109246076: benchbox_tpch_sf001, _sf01, _sf1. c875add0e9493d69f573d6ba15bbf8bcce967317 extends the same branch to StarRocks. All 550 tests passed including six adapters, SF 0.01/0.1/1 and prior guards. Not scheduled evidence.\n\nRebased to 136a442f05be. 390 tests in the changed test files passed. No pull request yet.\n\n2026-12-29: work held by load-safety-20261229 (one claim slot, now on the direct-load item). fix/server-run-database-names at 754fd2ab09 includes current develop and StarRocks; focused tests pass; preflight running. After merge, a scheduled Trunk UAT run on all fifteen cells is still required.\n\n2026-12-29: #5566 merged as 45d591caf6883543f135c45fba140d9b62abc3e0. It covers the PostgreSQL family, Doris, SingleStore and StarRocks. Left for criterion 1: a scheduled UAT run on that commit or later in which all fifteen cells pass.\n\n2026-12-30: no Trunk UAT run has started since #5566 merged. The next scheduled one is 2026-12-31 17:00 UTC (cron 0 17 * * 1,4). Held until 21:00 UTC that day; then check the fifteen cells.",
   "decisions": [
     {
@@ -239,6 +240,15 @@
       "generation": "adeaa9a8326d4ceb9e7935b7fd187954",
       "op": "take",
       "op_id": "2236d68c9bab4708a79969be6018522c",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-31T15:52:33Z",
+      "client": "omp-coding-agent",
+      "generation": "adeaa9a8326d4ceb9e7935b7fd187954",
+      "op": "finish",
+      "op_id": "077a829298da48d6a34cf5ee31195ac5",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
