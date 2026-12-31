@@ -135,6 +135,20 @@ def test_second_parquet_run_reuses_the_download(tmp_path, local_tlc, compress_da
     assert run() == (False, True)
 
 
+def test_parquet_from_another_writer_is_not_reused(tmp_path, local_tlc):
+    def downloader():
+        built = module.NYCTaxiDataDownloader(months=[1], output_dir=tmp_path / "out", scale_factor=100.0)
+        built.parquet_codec = "zstd"
+        return built
+
+    path = downloader().download()["trips"]
+    pq.write_table(pq.read_table(path).replace_schema_metadata(), path, compression="zstd")
+
+    rewritten = downloader().download()["trips"]
+
+    assert PARQUET_WRITER_METADATA_KEY in pq.read_metadata(rewritten).metadata
+
+
 def test_switching_to_parquet_removes_the_csv_and_its_contract(tmp_path, local_tlc):
     output_dir = tmp_path / "data"
     config = BenchmarkConfig(name="nyctaxi", display_name="NYC Taxi", scale_factor=0.01)

@@ -125,6 +125,8 @@ class _TripDataDownloader(CompressionMixin, VerbosityMixin):
             metadata = pq.ParquetFile(path).metadata
         except (OSError, pa.ArrowInvalid):
             return False
+        if (metadata.metadata or {}).get(PARQUET_WRITER_METADATA_KEY) != PARQUET_WRITER.encode():
+            return False
         if not metadata.num_row_groups:
             return True
         codec = metadata.row_group(0).column(0).compression.lower()
