@@ -2218,14 +2218,13 @@ def run_benchmark_lifecycle(
         table_format = _resolve_lifecycle_table_format(adapter, options_map, table_mode)
         attaches_tables = table_mode == "external" and getattr(adapter, "attaches_external_tables", False) is True
     if (needs_data or phases.generate) and not attaches_tables:
-        output_dir_handler = _apply_requested_format(benchmark, benchmark_config, output_dir_handler, output_root)
         enter_run_phase("generate")
         datagen_duration, freshly_generated, manifest_reused = _run_data_generation_phase(
             benchmark=benchmark,
             benchmark_config=benchmark_config,
             phases=phases,
             validation_opts=validation_opts,
-            output_dir_handler=output_dir_handler,
+            output_dir_handler=_apply_requested_format(benchmark, benchmark_config, output_dir_handler, output_root),
             monitor=monitor,
             validation_records=validation_records,
             before_generate=_dataframe_generation_guard(adapter, benchmark, benchmark_config),
