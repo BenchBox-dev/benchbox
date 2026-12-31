@@ -179,6 +179,15 @@
       "op": "update",
       "op_id": "10196929b9c24497840a0bd85d43e7e2",
       "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
+    },
+    {
+      "actor": "test-docker-healthcheck-20261231",
+      "at": "2026-12-31T17:08:47Z",
+      "client": "omp",
+      "generation": "8641d413259043eb8fee35e731932ff3",
+      "op": "renew",
+      "op_id": "8024a4cb69b8493fa3d56b7521be7ae8",
+      "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
     }
   ]
 }
