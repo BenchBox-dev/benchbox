@@ -59,6 +59,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-31 UTC, chat message 'Yes, I approve it'",
       "text": "Joe approved the 0.6.1 release notes at e5163aebe2 and suggested five small wording fixes, applied in 09550ef609 on chore/release-0.6.1-candidate. This replaces his approval of 2589ca9b99, which he reopened. The release session may correct the date or remove a statement that the last tests disprove; any other change needs his approval. The tag, PyPI and the site update are not covered."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T14:29:01Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-31, answer to a blocking question form",
+      "text": "Joe pre-approved the v0.6.1 tag. The release session may create it once, on 11e650d6293b6e14f3df005ada6e0eec6001afc5 only, after both acceptance runs and the pre-tag check have passed with no exceptions, and then tells him. Any failure, waiver or change of commit needs a new approval. PyPI and the site update still need separate approval."
     }
   ],
   "description": "Release driver: observe the next actual qualifying release. Record links and timings on its release item. No synthetic dispatch, release authority or new gate.",
@@ -216,6 +225,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "550e1105e62ff52375fc125ace7740b0",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T14:29:02Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "cefde8ed49be11e493222ccbf11e8b2c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
