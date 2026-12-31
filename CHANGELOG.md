@@ -71,7 +71,7 @@ BenchBox 0.6.1 writes Parquet, Delta Lake and Iceberg directly, protects your ow
 - **Exact money has gaps.** Cloud platforms are untested, and some queries still use floating point; the platform workaround index names them.
 - **Firebolt Core does not work.** All TPC-H queries fail there, as in 0.6.0.
 - **TPC-DI readers.** While data is loading, StarRocks 4.1.8 can return a new row count with an old batch ID, and Doris 4.0.3 can rarely fail with error 1105.
-- **Windows.** A converted table cannot be converted again while a run reads it.
+- **Windows: one job at a time on the same Delta Lake or Iceberg files.** If you regenerate or convert them while another run is reading them, the second job stops. Wait for the first to finish, then try again.
 
 ### Security
 
