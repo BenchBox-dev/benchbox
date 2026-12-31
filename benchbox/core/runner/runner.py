@@ -2135,6 +2135,9 @@ def _refuse_unsupported_run(benchmark_config: BenchmarkConfig, database_config: 
         raise ValueError("Semi-Structured requires the original Parquet files")
 
 
+_PARQUET_SOURCE_BENCHMARKS = frozenset({"joinorder", "semi_structured"})
+
+
 def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platform: Any, mode: str | None) -> None:
     from benchbox.core.run_service import RunRefusedError
 
@@ -2144,7 +2147,7 @@ def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platfor
         and mode != "dataframe"
         and str(options.get("table_mode")).lower() == "external"
         and not options.get("table_format")
-        and benchmark_config.name != "semi_structured"
+        and benchmark_config.name not in _PARQUET_SOURCE_BENCHMARKS
         and benchmark_config.compress_data
         and benchmark_config.compression_type != "none"
     ):

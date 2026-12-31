@@ -245,6 +245,23 @@ def test_external_compressed_text_run_is_refused_before_generation(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize("name", ["joinorder", "semi_structured"])
+def test_default_compression_does_not_refuse_parquet_source_benchmarks(name):
+    from benchbox.core.runner.runner import _refuse_unscannable_external_text
+    from benchbox.core.schemas import BenchmarkConfig
+
+    config = BenchmarkConfig(
+        name=name,
+        display_name=name,
+        scale_factor=1.0,
+        compress_data=True,
+        compression_type="zstd",
+        options={"table_mode": "external"},
+    )
+
+    _refuse_unscannable_external_text(config, "datafusion", None)
+
+
 @pytest.mark.parametrize("table_mode", ["external", "native"])
 def test_text_with_a_null_marker_is_refused_instead_of_scanned(tmp_path, table_mode):
     data = tmp_path / "data"
