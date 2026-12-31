@@ -35,6 +35,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, 2026-12-26, BenchBox agent session on LIMIT, Top-K and sampling",
       "text": "Question: \"May I merge post 12's own publication PR?\" Answer: \"No, I will merge it\". The agent prepares the PR and stops for the owner to merge."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 4,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:52:21Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner choice dialog, 2026-12-31, BenchBox agent session on LIMIT, Top-K and sampling",
+      "text": "Owner: \"I will post these manually after reviewing again\". The owner sets the date and merges after post 11."
     }
   ],
   "description": "## Outcome\nThe Top-K draft (drafts/benchbox-in-action/drafts/12-two-top-100-queries.md on benchbox-site next) is live on benchbox.dev after post 11.\n\n## Decision gates, in order\n1. Post 11: publish-sampling-blog-post is done and its URL returns 200.\n2. Release: site main's release-pin/manifest.json names a release whose core commit contains #5241 (c315534825).\n3. Date: the owner answers question 1 with a date (YYYY-MM-DD). Ask with the choice dialog once gates 1 and 2 pass. Do not infer a date.\n4. Merge: the owner merges this post's PR (decision 3). The agent prepares it, reports the preview and checks, and stops.\n\n## Verification rubric\nPass only with evidence for each: post 11 URL; pin and ancestry; date recorded; every listed check at 0 findings; preview inspected on desktop and phone for text, tables and links; required ci green on the exact head given to the owner; live URL and chart return 200; next contains main.\n\n## Guardrails\n- Never move the post into blog/, open a PR to main or set a date before gates 1 to 3 pass.\n- Never merge this post's PR or arm auto-merge. The approval for post 11 does not cover it.\n- Never edit release-pin/ by hand, tag, or prepare a release from this item.\n- The PR holds only the post, its images, its queue and plan records, and the link from post 11.\n- No Databricks figure (rows, bytes, time, ratio) or comparison appears in a tracker item, commit, PR, doc or post. The account is on the free plan, whose terms forbid disclosing benchmark results without permission. Pass or fail and defect descriptions without figures are allowed.\n- No Redshift or Snowflake figure either: the owner chose pass or fail only.\n- If the live page is wrong, open a revert PR and tell the owner.\n- Follow drafts/PUBLISHING.md and benchbox-site AGENTS.md as written at the time.",
@@ -102,6 +111,14 @@
       "op": "update",
       "op_id": "c300000000000000000000000000000b",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T22:52:21Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "5459356976d04de7ac9b8d585af9bf02",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
