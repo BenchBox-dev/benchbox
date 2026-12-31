@@ -13,6 +13,7 @@
     "Verify: the lock and both caller refs name the same release commit, and the lock check passes.",
     "Verify: docs/internal/review-v2.md says contract=4 where it now says contract=3.",
     "Verify: after merge, a gate sweep job and a review sweep job succeed on the new release, and one ordinary review runs a model and gets a verdict. Cite the jobs, not only the workflow runs.",
+    "Decision gate: an open omp proposal needs new owner evidence after this merges. Tell the owner before arming.",
     "Guardrail: do not plan a revert as the rollback. The gate refuses a lock that moves back; a fault is fixed by a newer Theseus release (docs/internal/review-v2.md, Rollback).",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
@@ -96,6 +97,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "7a4af57f475a4eae861a72bb29c495be",
+      "session_id": "18dbd2a6d5624877866b381f5a473e93"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:78f35f2330304c526126505b",
+      "at": "2026-12-31T22:19:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "a0c31456df034d56a192e5a8e0fd9bd8",
       "session_id": "18dbd2a6d5624877866b381f5a473e93"
     }
   ]
