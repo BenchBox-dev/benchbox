@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import select
+import subprocess
 import sys
 from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
@@ -26,6 +29,7 @@ from benchbox.core.results.exporter import ResultExporter
 from benchbox.core.results.platform_options import REDACTED_VALUE, build_platform_options_capture
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms import get_platform_adapter
+from benchbox.utils.clock import mono_time
 from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.unit.cli.test_platform_options_reach_adapters import (
     CROSS_CUTTING_OPTIONS,
@@ -201,28 +205,73 @@ def test_accepting_a_saved_external_setting_does_not_stop_a_native_run(credentia
     assert (summary, recorded) == (None, {})
 
 
-@pytest.mark.parametrize(
-    ("platform", "name"),
-    [
-        ("clickhouse-cloud", "oauth_token"),
-        ("databend", "dsn"),
-        ("ducklake", "azure_connection_string"),
-        ("ducklake", "s3_secret"),
-        ("firebolt", "client_secret"),
-        ("postgresql", "password"),
-        ("quanton", "api_key"),
-        ("questdb", "password"),
-        ("synapse", "storage_sas_token"),
-    ],
-)
-def test_typed_secret_never_appears_on_screen(monkeypatch, capsys, platform, name):
-    monkeypatch.setattr("getpass.getpass", lambda *_args, **_kwargs: "typed-secret-4b1d")
-    monkeypatch.setattr("builtins.input", lambda *_args: pytest.fail(f"{name} was read with visible input"))
+SECRET_OPTIONS = [
+    ("clickhouse-cloud", "oauth_token"),
+    ("databend", "dsn"),
+    ("ducklake", "azure_connection_string"),
+    ("ducklake", "s3_secret"),
+    ("firebolt", "client_secret"),
+    ("postgresql", "password"),
+    ("quanton", "api_key"),
+    ("questdb", "password"),
+    ("synapse", "storage_sas_token"),
+]
+ASK_SECRETS = """
+import json, pathlib, sys
+from benchbox.cli.benchmarks import _prompt_single_option
+from benchbox.cli.platform_hooks import PlatformHookRegistry
+answers = [
+    _prompt_single_option(name, PlatformHookRegistry.list_option_specs(platform)[name])
+    for platform, name in json.loads(sys.argv[1])
+]
+pathlib.Path(sys.argv[2]).write_text(json.dumps(answers), encoding="utf-8")
+"""
 
-    answer = benchmarks_module._prompt_single_option(name, PlatformHookRegistry.list_option_specs(platform)[name])
 
-    assert answer == "typed-secret-4b1d"
-    assert "typed-secret-4b1d" not in "".join(capsys.readouterr())
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX pseudo-terminal")
+def test_typed_secret_never_appears_on_a_real_terminal(tmp_path):
+    import pty
+    import termios
+
+    answers = tmp_path / "answers.json"
+    typed = [f"typed-secret-{index}-4b1d" for index in range(len(SECRET_OPTIONS))]
+    screen = bytearray()
+    keyboard, terminal = pty.openpty()
+    process = subprocess.Popen(
+        [sys.executable, "-c", ASK_SECRETS, json.dumps(SECRET_OPTIONS), str(answers)],
+        stdin=terminal,
+        stdout=terminal,
+        stderr=terminal,
+        start_new_session=True,
+    )
+
+    def read_screen_until(condition, expectation):
+        deadline = mono_time() + 60
+        while not condition():
+            assert mono_time() < deadline, f"{expectation}; screen: {screen.decode(errors='replace')[-400:]}"
+            if select.select([keyboard], [], [], 0.02)[0]:
+                screen.extend(os.read(keyboard, 4096))
+
+    def echoes():
+        return bool(termios.tcgetattr(terminal)[3] & termios.ECHO)
+
+    try:
+        for (platform, name), secret in zip(SECRET_OPTIONS, typed, strict=True):
+            read_screen_until(lambda: not echoes(), f"{platform} {name} was asked for with visible typing")
+            os.write(keyboard, f"{secret}\n".encode())
+            read_screen_until(echoes, f"{platform} {name} was not accepted")
+        read_screen_until(lambda: process.poll() is not None, "the questions did not end")
+        while select.select([keyboard], [], [], 0)[0]:
+            screen.extend(os.read(keyboard, 4096))
+    finally:
+        process.kill()
+        process.wait()
+        os.close(terminal)
+        os.close(keyboard)
+
+    assert json.loads(answers.read_text(encoding="utf-8")) == typed
+    assert all(name.encode() in screen for _, name in SECRET_OPTIONS)
+    assert b"typed-secret" not in screen
 
 
 @pytest.mark.parametrize("source", ["typed", "command line"])
