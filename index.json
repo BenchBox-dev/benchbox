@@ -65447,6 +65447,13 @@
       "status": "done",
       "title": "Add delta/iceberg/hudi loading to SparkDataLoadMixin and close shared Spark loader gaps"
     },
+    "spark-orphan-cleanup-and-rerun-test-tier-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Fix Spark orphan-table directory guards and move 12-JVM rerun subprocess tests out of unit/medium CI"
+    },
     "spark-primitives-operations-fail-20261230": {
       "claim": null,
       "needs": [],

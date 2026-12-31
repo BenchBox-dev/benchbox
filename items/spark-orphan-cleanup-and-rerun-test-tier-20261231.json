@@ -1,0 +1,23 @@
+{
+  "acceptance": [
+    "SparkAdapter._warehouse_table_dir parses optional qualified db.table names so lookup and deletion target the same database directory (unit test fails on develop).",
+    "_clear_own_orphaned_tables enforces skip_database_management and table_mode != \"external\" guards, requires a non-empty DATABASE_MARKER directory rather than accepting an empty dir or plain file, and redundant on_location_collision is removed from create_schema (unit tests).",
+    "Live Spark JVM subprocess tests in tests/unit/platforms/test_spark_rerun_processes.py are moved out of the unit/medium tier and coverage_always_select.txt into integration/slow (retaining fast stubbed tests in unit/medium), with before-and-after medium-tier wall-clock savings recorded in context.",
+    "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
+  ],
+  "context": "Source: 24-hour adversarial review of #5595 (f81f37b915) on 2026-12-30 (findings R6, R20).",
+  "description": "## Problem\nTwo issues landed in `#5595` (`benchbox/platforms/spark.py` and `tests/unit/platforms/test_spark_rerun_processes.py`):\n1. Local Spark orphan-table cleanup has three correctness/safety gaps: `_warehouse_table_dir` discards any database prefix (`table_name.split(\".\")[-1]`) and always resolves under `currentDatabase()`, while `_is_orphaned_location` checks `spark.catalog.tableExists(table_name)` against the qualified database—mismatching lookup vs deletion; `_clear_own_orphaned_tables` (called from `create_schema` and `_staging_ownership_claim`) lacks the `skip_database_management` and `table_mode == \"external\"` guards present in `_drop_leftover_records`, and accepts even an empty marker directory or plain file; and `create_schema` still passes a redundant `on_location_collision=self._remove_orphaned_table_location` hook that swallows `OSError`.\n2. `tests/unit/platforms/test_spark_rerun_processes.py` is tagged `[pytest.mark.unit, pytest.mark.medium]` and pinned in `tests/fixtures/coverage_always_select.txt`, yet spawns **12 separate local Spark JVM subprocesses** sequentially (`timeout=240` each) on every coverage-selected CI run.\n\n## Outcome\nLocal Spark orphan handling resolves qualified database paths consistently, respects `skip_database_management` and external mode, validates the marker directory cleanly, and no longer runs 12 sequential JVM startups inside `unit`/`medium` PR CI.\n\n## Prior art\nExtends `SparkAdapter` (`benchbox/platforms/spark.py`) and BenchBox test-tier boundaries (`tests/README.md`, `tests/fixtures/coverage_always_select.txt`).\n\n## Decision gates\n- Before moving live JVM subprocess tests out of `coverage_always_select.txt`, confirm they remain covered by scheduled/integration Spark CI (such as `repeat-run-on-live-engines-check-20261230` or `tests/integration/platforms/`) so rerun coverage is not lost—only re-homed to the proper tier.\n- Check whether `PR #5583` (`direct-loads-add-rows-to-user-tables-20261228`) edits the same hunks in `benchbox/platforms/spark.py`; coordinate or rebase after `#5583` if they overlap.\n\n## Verification rubric\n- Pass: Unit tests prove qualified `db.table` resolves to the right warehouse subdirectory, `skip_database_management=True` and `table_mode=\"external\"` never touch warehouse directories, empty/file markers are rejected, and fast stubbed rerun tests still run in `unit`/`medium` while live JVM subprocess tests pass under `integration`/`slow`.\n- Fail: Orphan cleanup deletes files outside the target database or in external/unmanaged mode, or live Spark rerun coverage is deleted rather than relocated to `integration`/`slow`.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Never weaken or skip ownership checks; follow the comment policy (`make comment-policy-check`) and keep `pyspark` imports lazy.\n- Run live Spark tests only through `make heavy-run` or lock-taking targets.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5595"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:22:47Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1000000000000000000000000000007",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
