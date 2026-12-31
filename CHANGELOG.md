@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.6.1] - 2026-12-27
+## [0.6.1] - 2026-12-31
 
 ### Before you upgrade
 
@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING: Zstandard replaces Snappy as the default compression.** To keep Snappy, use `--compression snappy` or a format such as `parquet:snappy`; on DuckLake, use `--platform-option parquet_compression=snappy`. DataFusion SQL always converts text to Zstandard Parquet.
 - **BREAKING: `--force datagen` no longer deletes other data.** If it finds unrelated tables, or cannot check, it stops and changes nothing. `--platform-option drop_unrelated_tables=true` deletes everything.
 - **BREAKING: Forced runs reload or stop.** BigQuery, Trino, Presto and StarRocks reload. Firebolt, TigerData, Fabric Warehouse, Snowpark Connect and most managed Spark services stop: remove the benchmark's tables yourself. Fabric Warehouse and Snowpark Connect refuse tables loaded by earlier versions, even without `--force`; use an empty schema.
-- **Exact money changes results.** BenchBox now stores most money as exact decimals, so start new baselines. This is untested on cloud platforms. Some queries still use floating point, including TPC-H Q11 and Q14 on ClickHouse; the platform workaround index names them. NYC Taxi, Data Vault and cached DataFrame data are rebuilt once.
+- **Exact money changes results.** BenchBox now stores most money as exact decimals, so start new baselines. pandas and Dask still use floating point, except in TPC-DI. Cloud platforms are untested. Some queries still use floating point, including TPC-H Q11 and Q14 on ClickHouse; the platform workaround index names them. NYC Taxi, Data Vault and cached DataFrame data are rebuilt once.
 - **One-time cleanup.** Drop external tables made by earlier versions. Empty the S3 folders of older Athena Parquet tables before reloading. Use `--force datagen` once for older tuned Snowflake or Databricks benchmarks in shared schemas, and for older local TPC-DS, Write Primitives or Metadata Primitives databases. PostgreSQL-family, CedarDB, Doris, SingleStore and StarRocks runs may create a separate database.
 - **Check scripts.** Result files use schema 2.17, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, which can change `--fail-on-regression` outcomes.
 
@@ -36,10 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Slower DataFrame runs.** In small tests of TPC-H at scale factor 0.1, exact money took pandas from 0.7 to 4.3 seconds and Dask from 2.0 to 10.3. Polars was about 14% slower and DataFusion 25%. PySpark was not measured.
+- **Slower DataFrame runs.** In a small test of TPC-H at scale factor 0.1, exact money made Polars about 14% slower and DataFusion 25%. PySpark was not measured.
 - **Timings you cannot compare with 0.6.0.** DataFusion SQL loads from text, TPC-DI loads on DuckDB and ClickHouse Local, TPC-Havoc `1_v7`, Write Primitives `bulk_load_parallel_multi_file`, and Velox, where earlier Spark 4 runs measured plain Spark. TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena no longer include collecting server timings.
 - **Submitting results.** New BigQuery, Snowflake and Databricks results must come from a released version. For results made with 0.6.0 or earlier, `--released-build` declares that you used one. Only Snowflake still needs a vendor notice. Redshift results need a trusted query ID for every measured query.
-- **Ranking results.** Exact, floating-point and unknown money are ranked apart, and `benchbox report` separates external tables from native ones. Run `benchbox report import` again on older external results; until then they count as native. Older SSB results at scale factor 10 are no longer ranked.
+- **Ranking results.** Exact, floating-point and unknown money are ranked apart. New results from Spark job services, such as Glue and Dataproc, are always unknown. `benchbox report` separates external tables from native ones; run `benchbox report import` again on older external results. Older SSB results at scale factor 10 are no longer ranked.
 - **Reusing generated data.** BenchBox checks file sizes and manifests, not contents. Use `benchbox datagen --verify-digests DIRECTORY` for a full check.
 - **Local Spark retries.** Local Spark, PySpark and Velox try each task up to four times, warn about failures and record the count. If every attempt fails, the run is invalid. This does not fix the Spark 4.2.0 lost-block fault.
 - **Presto and Trino decimals.** Your own SQL with typed literals such as `DECIMAL '1.10'` now keeps its decimal places, so its results can change.
@@ -51,8 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Your own files.** Generation and conversion no longer overwrite or delete files that BenchBox cannot identify as its own. The run stops and names the file. Before converting again, delete `convert --output` folders made by 0.6.0. Move away datasets without `_datagen_manifest.json`, or use an empty folder.
 - **Dask queries that never finished.** Seven queries reported success without calculating every value, so their times were too short: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2ODB Q2 and one NYC Taxi query. Run them again.
 - **Wrong or missing rows.** Loads now stop on missing, empty or repeated files. Trino and Presto match Parquet columns by name. Fixed StarRocks vector distances and PySpark date differences.
-- **TPC-DS.** Q36, Q70 and Q86 no longer fail falsely on PostgreSQL-style platforms, and DataFusion Q49 no longer returns an extra item. If you used `prefer_parquet=False`, rerun Q15, Q45, Q50 and Q81 on Polars and DataFusion, and Q71 on DataFusion.
-- **Query plans.** Many plans that differed were called identical. Plans saved by 0.6.0 cannot be compared with new ones, so capture both again. Some engines do not print every detail, such as `LIMIT` counts on PostgreSQL or external file names on DuckDB, so a few different plans still match.
+- **TPC-DS.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion: 0.6.0 gave some wrong rows. Q36, Q70 and Q86 no longer fail falsely on PostgreSQL-style platforms. If you used `prefer_parquet=False`, rerun Q15, Q45, Q50 and Q81 on Polars and DataFusion, and Q71 on DataFusion.
+- **Query plans.** Many plans that differed were called identical. Plans saved by 0.6.0 cannot be compared with new ones, so capture both again. Some engines hide details, such as `LIMIT` counts on PostgreSQL, so a few different plans still match.
 - **Cloud services.** Many fixes for Athena, Glue, Synapse, Fabric, Redshift, Databricks and Snowflake, tested only with simulated connections, not live. Rerun earlier managed Spark results, which could be wrong. Default runs now stop on Fabric Spark (add `--table-format delta`) and Quanton (add `--table-format delta --platform-option table_format=delta`).
 - **Cost estimates.** Redshift costs need node details and are otherwise left out. Databricks Premium Jobs on AWS and Google Cloud uses $0.15 per DBU.
 
@@ -61,12 +61,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Sharing results.** A password or key inside quoted SQL can remain in an error message, even in anonymized results. Check error messages before you share them.
 - **Keep benchmark databases separate.** Python code that calls `load_data` directly can still add rows to your table if it has a benchmark table's name. A rebuild deletes your own rows in a database that BenchBox created. Never run 0.6.0 on a schema that 0.6.1 has reset.
 - **TPC-DI readers.** While data is loading, StarRocks 4.1.8 can return a new row count with an old batch ID, and Doris 4.0.3 can rarely fail with error 1105.
-- **Write Primitives.** A second run on ClickHouse Server needs `--force datagen`. It and Transaction Primitives do not run on Databend. On Citus, an interrupted load can block the next run.
+- **Write Primitives.** A second run on ClickHouse Server needs `--force datagen`. It and Transaction Primitives do not run on Databend.
+- **Firebolt Core.** `benchbox run` does not work there: BenchBox does not create the database, and with one made by hand all TPC-H queries fail. 0.6.0 has the same fault.
 - **Windows and containers.** On Windows, a converted table cannot be converted again while a run reads it, and PyIceberg may not open BenchBox's Iceberg tables. In the Velox image, `benchbox run` needs `-e HOME=/tmp -w /tmp`.
 
 ### Security
 
-- **sqlparse.** The lock file moves to 0.6.1, fixing six advisories. Installing Firebolt with pip can still follow its SDK's older pin.
+- **sqlparse.** The lock file moves to 0.6.1, fixing six advisories. Firebolt installs can still use its older pin.
 
 ## [0.6.0] - 2026-12-18
 
