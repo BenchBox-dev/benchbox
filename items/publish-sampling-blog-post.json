@@ -8,6 +8,7 @@
     "The PR into main has a green required ci check on its head and is squash-merged under decision 5 on the publication date.",
     "npm run deploy -- deployed names the merged commit; the live post, its chart and both guides return 200; the post appears in the blog index and feed; main is merged into next with gh pr merge --merge, with any listed deletions reviewed."
   ],
+  "blocked_reason": "Open Q2: wait 0.6.1 pin.",
   "context": "Post, chart (sampling_share_by_method) and both guides are finished on benchbox-site next. Nothing to do before gate 1; no branch or PR is open.\n\nNot covered above:\n1. The post links to post 12 (publish-topk-blog-post), which publishes later. Drop that sentence from the published copy, as the queue row asks; post 12 adds the link back.\n2. The guides also need core #5241 (c3155348). Check the pin contains it too.\n3. Post and guides already say 0.6.1 (site #507). Only the script link in sampling.md must move to the release commit.\n4. The post cites one BigQuery measurement (site #483, decision 3). No more cloud runs needed.\n5. Read Primitives changed after c3155348 (#5396), so run the post command on the released package.\n\n2026-12-31: on 0.6.1 candidate 11e650d629 the post command passes a dry run (not executed).",
   "decisions": [
     {
@@ -224,6 +225,14 @@
       "op": "update",
       "op_id": "bd7ebe710b6743a2bfd35cf97edbfdd4",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:48:15Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "c300000000000000000000000000000f",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
