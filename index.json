@@ -48501,6 +48501,13 @@
       "status": "open",
       "title": "Fail load validation when an expected table was never loaded"
     },
+    "loaded-storage-and-historical-money-labels-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium-high",
+      "status": "open",
+      "title": "Fix loaded_storage Iceberg/sampling/reset, historical float-money labels, and released_build validation"
+    },
     "loader-dialect-source-and-pandas-null-groups": {
       "claim": null,
       "needs": [
