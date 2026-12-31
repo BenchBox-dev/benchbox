@@ -292,6 +292,12 @@ def _benchmark_date_years(benchmark: Any) -> tuple[int, int] | None:
     return _BENCHMARK_DATE_YEARS.get(key)
 
 
+_RELATIONS_IN_SCHEMA = """
+SELECT c.relname, c.relkind IN ('r', 'p')
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = %s AND c.relkind IN ('r', 'p', 'f', 'v', 'm')
+"""
+
 _TABLES_WITHOUT_PARTITIONS_OR_EXTENSIONS = """
 SELECT t.table_name
 FROM information_schema.tables t
@@ -457,6 +463,20 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
         finally:
             cursor.close()
 
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        cursor = connection.cursor()
+        try:
+            cursor.execute(_RELATIONS_IN_SCHEMA, (self.schema,))
+            found = [(name, is_table) for name, is_table in cursor.fetchall() if name in names]
+        finally:
+            cursor.close()
+        tables = existing | self._session_created_tables
+        self._refuse_elsewhere(
+            {name for name, is_table in found if not is_table or name not in tables},
+            f"schema '{self.schema}' holds each as a foreign table, view, partition or extension table, "
+            "or as a table this user cannot read; use another schema or rename them",
+        )
+
     def unlisted_objects_in_database(self, connection: Any) -> list[str]:
         try:
             objects = unlisted_postgres_relations(connection, self.schema, extensions=self.supports_extensions)
@@ -569,10 +589,11 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 conn.rollback()
                 self.logger.debug(f"Could not set {label}: {e}")
 
-        if self.schema != "public" and self._validate_identifier(self.schema):
-            cursor.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"')
-            cursor.execute(f'SET search_path TO "{self.schema}", public')
-            settings_applied.append(f"schema={self.schema}")
+        if self._validate_identifier(self.schema):
+            if self.schema != "public":
+                cursor.execute(f'CREATE SCHEMA IF NOT EXISTS "{self.schema}"')
+                settings_applied.append(f"schema={self.schema}")
+            cursor.execute(self._search_path_sql())
 
         conn.commit()
         cursor.close()
@@ -606,8 +627,8 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     conn.rollback()
                     self.logger.debug(f"Could not apply stream session setting ({sql}): {e}")
 
-            if self.schema != "public" and self._validate_identifier(self.schema):
-                cursor.execute(f'SET search_path TO "{self.schema}", public')
+            if self._validate_identifier(self.schema):
+                cursor.execute(self._search_path_sql())
 
             self._apply_stream_session_state(conn)
 
@@ -626,6 +647,24 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
     def _apply_stream_session_state(self, connection: Any) -> None:
         del connection
 
+    def _search_path_sql(self) -> str:
+        if self.schema != "public":
+            return f'SET search_path TO "{self.schema}", public'
+        return (
+            "SELECT set_config('search_path', "
+            "concat_ws(', ', 'public', NULLIF(current_setting('search_path'), '')), false)"
+        )
+
+    def _use_load_schema(self, connection: Any) -> None:
+        if not self._validate_identifier(self.schema):
+            return
+        cursor = connection.cursor()
+        try:
+            cursor.execute(self._search_path_sql())
+        finally:
+            cursor.close()
+        connection.commit()
+
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
@@ -639,9 +678,11 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
 
         self.log_very_verbose(f"Executing schema creation script ({len(schema_sql)} characters)")
 
+        statements = [s.strip() for s in schema_sql.split(";") if s.strip()]
+        self._use_load_schema(connection)
+        before = self.tables_before_create(connection, statements)
         cursor = connection.cursor()
 
-        statements = [s.strip() for s in schema_sql.split(";") if s.strip()]
         for raw_stmt in statements:
             stmt, partition_children = self.partitioned_create_statements(raw_stmt, benchmark)
             try:
@@ -658,9 +699,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                     connection.rollback()
                     self.logger.error(f"Schema statement failed even without FK constraints: {e2}")
                     raise
-            name = self.remember_created_table(stmt)
-            if name is not None:
-                self._record_primitive_table_created(benchmark, connection, name)
+            self._record_primitive_ddl(benchmark, connection, stmt, before=before)
             for child in partition_children:
                 cursor.execute(child)
 
@@ -809,6 +848,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             self.log_operation_complete("Data loading", loading_time, "Loaded 0 total rows")
             return {}, loading_time, None
 
+        self.require_ownership_to_load(benchmark, connection, data_source.tables)
         cursor = connection.cursor()
 
         for table_name, table_path in data_source.tables.items():
@@ -825,9 +865,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                 table_stats[table_name_lower] = 0
                 continue
 
-            qualified_table = (
-                f'"{self.schema}"."{table_name_lower}"' if self.schema != "public" else f'"{table_name_lower}"'
-            )
+            qualified_table = f'"{self.schema}"."{table_name_lower}"'
 
             load_failed = False
             sessions = self._group_files_into_copy_sessions(data_source, table_name, data_files, benchmark)

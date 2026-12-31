@@ -108,14 +108,14 @@ class TestSynapseCreateSchemaDdl:
     def test_adds_round_robin_and_schema(self):
         adapter = _make_adapter(distribution_default="ROUND_ROBIN", schema="dbo")
         executed = self._executed(adapter, "CREATE TABLE orders (id INT);")
-        create = executed[-1]
+        create = next(sql for sql in executed if "CREATE TABLE" in sql)
         assert "[dbo].[orders]" in create
         assert "DISTRIBUTION=ROUND_ROBIN" in create
 
     def test_uses_configured_distribution_default(self):
         adapter = _make_adapter(distribution_default="REPLICATE", schema="dbo")
         executed = self._executed(adapter, "CREATE TABLE orders (id INT);")
-        assert "DISTRIBUTION=REPLICATE" in executed[-1]
+        assert "DISTRIBUTION=REPLICATE" in next(sql for sql in executed if "CREATE TABLE" in sql)
 
     def test_drops_existing_table_before_create(self):
         adapter = _make_adapter(schema="dbo")

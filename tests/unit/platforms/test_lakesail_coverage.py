@@ -896,6 +896,8 @@ class _LeftoverWarehouse:
             listTables=lambda: [SimpleNamespace(name=name) for name in self.tables],
             listFunctions=lambda: self.functions,
             clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def sql(self, query: str) -> SimpleNamespace:

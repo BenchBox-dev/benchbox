@@ -706,7 +706,9 @@ class TestSchemaCreation:
 
         adapter.create_schema(StubBenchmark(), connection)
 
-        creates = [sql for sql in server.sql_log() if "create table" in sql.lower()]
+        creates = [
+            sql for sql in server.sql_log() if "create table" in sql.lower() and "benchbox_database_marker" not in sql
+        ]
         assert len(creates) == 2
         assert all("if not exists" in sql.lower() for sql in creates)
         assert not any(sql.lower().startswith("drop") for sql in server.sql_log())
@@ -828,7 +830,7 @@ class TestDatabaseReuse:
         return benchmark
 
     def test_kept_tables_are_reported_as_reused_with_no_load_time(self, server, driver, tmp_path):
-        server.tables = {"alpha": 4}
+        server.tables = {"alpha": 4, "benchbox_database_marker": 0}
         adapter = make_adapter()
         connection = adapter.create_connection()
         benchmark = StubBenchmark(
@@ -844,7 +846,7 @@ class TestDatabaseReuse:
         assert "reused" not in timings["beta"]
 
     def test_partial_table_is_not_reusable_and_load_is_not_skipped(self, server, driver, tmp_path):
-        server.tables = {"alpha": 7, "beta": 3}
+        server.tables = {"alpha": 7, "beta": 3, "benchbox_database_marker": 0}
         adapter = make_adapter()
         adapter.benchmark = self.sourced(tmp_path, {"alpha": 4, "beta": 3})
 
@@ -1170,6 +1172,7 @@ class TestLoading:
         connection = adapter.create_connection()
         benchmark = StubBenchmark(tables={"alpha": [self.write_tbl(tmp_path, "alpha", 4)]})
 
+        adapter.create_schema(benchmark, connection)
         adapter.load_data(benchmark, connection, tmp_path)
         stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 
@@ -1178,7 +1181,7 @@ class TestLoading:
         assert not any(sql.upper().startswith(("DELETE", "TRUNCATE", "DROP")) for sql in server.sql_log())
 
     def test_populated_table_that_differs_from_the_source_fails_without_deleting(self, server, driver, tmp_path):
-        server.tables = {"alpha": 7}
+        server.tables = {"alpha": 7, "benchbox_database_marker": 0}
         adapter = make_adapter()
         connection = adapter.create_connection()
         benchmark = StubBenchmark(tables={"alpha": [self.write_tbl(tmp_path, "alpha", 4)]})
@@ -1193,7 +1196,7 @@ class TestLoading:
         assert server.connections[1].commits == 0
 
     def test_populated_table_matching_the_source_is_reused_and_empty_ones_are_loaded(self, server, driver, tmp_path):
-        server.tables = {"alpha": 4}
+        server.tables = {"alpha": 4, "benchbox_database_marker": 0}
         adapter = make_adapter()
         connection = adapter.create_connection()
         benchmark = StubBenchmark(

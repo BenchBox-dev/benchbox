@@ -66,7 +66,7 @@ class TestInfluxAdapterCoverage:
                 return table.num_rows
 
             def execute(self, query):
-                return [(1,)]
+                return [] if "information_schema" in query else [(1,)]
 
         with patch("benchbox.platforms.influxdb._dependencies.INFLUXDB3_AVAILABLE", True):
             rows, duration, meta = adapter.load_data(benchmark=None, connection=Conn(), data_dir=tmp_path)

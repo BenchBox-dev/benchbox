@@ -54,6 +54,8 @@ class FakeGizmoSQLServer:
             return [(self.version, self.edition)]
         if normalized == "select version()":
             return [(self.duckdb_version,)]
+        if normalized == "select current_database(), current_schema()":
+            return [("bench", "main")]
         if "readonly from duckdb_databases()" in normalized:
             return [(self.database_readonly,)]
         if "select name, scope from duckdb_settings()" in normalized:
