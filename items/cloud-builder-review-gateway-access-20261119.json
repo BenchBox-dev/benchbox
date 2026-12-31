@@ -8,7 +8,7 @@
     "Guardrail: the key is ephemeral, tagged and pre-approved; no agent reads, prints or stores the auth key; tailnet policy and key creation are owner console actions only."
   ],
   "blocked_reason": "Owner confirmed restricted policy and deny tests. Userspace enrollment failed (403 and timeout). Awaiting republished Codex-managed VPN with BENCHBOX_CODEX_VPN=1 and TS_AUTHKEY removed from task variables, then authenticated gateway and new-PR proof.",
-  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\nVerify the existing Claude grant first. Codex verification separately requires cloud-codex-access-probe-20261214 before using credentials. Never infer policy from successful connection. Use policy tests, not network scans.",
+  "context": "2026-12-05: BenchBox docs now describe the cloud key as tagged tag:review-ci rather than a new tag:review-cloud, so the original plan to mint tag:review-cloud is superseded pending the owner's tag choice. Theseus's `theseus infra` supports one CI tag per environment (docs/infra.md); managing a second tag would be a Theseus feature request and is not part of this item unless the owner chooses a separate tag and asks for it. Live proof: oracle-gateway-cloud-builder-smoke-20261031 depends on this item.\n\nAuthorize cloud review access with the existing review-ci tag or require a dedicated tag?\n\n2026-12-14: Recorded owner decision supersedes manual launch or unresolved choice language. All remaining proof and safety gates stand.\n\nVerify the existing Claude grant first. Codex verification separately requires cloud-codex-access-probe-20261214 before using credentials. Never infer policy from successful connection. Use policy tests, not network scans.\n\n2026-12-31: owner confirmed the published managed VPN. In the named Codex environment the VPN flag was enabled, the task Tailscale key was absent, and all three scoped review variables were populated. TLS-verified /healthz and authenticated /v1/models both returned HTTP 200 via the managed HTTP CONNECT proxy. This confirms transport, not policy; the owner separately confirmed the restricted policy and denials in decision 5. The live builder guide and gateway runbook use the approved CI tag; reviewer guidance still needs the tag. No former cloud tag found in live docs or .github.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:df8910576391e9294e4c3a02",
@@ -210,6 +210,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "c594be9fa88b29f9e1638a85e8c9d24f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T15:37:53Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "ecb1dd08d27f8239a74f29a91e6c0146",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
