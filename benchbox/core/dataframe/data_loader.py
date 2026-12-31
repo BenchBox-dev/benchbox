@@ -52,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
 DATAFRAME_CACHE_VERSION = "v12"
+FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
+FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
 DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
@@ -247,6 +249,7 @@ class FormatConverter:
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
         has_header: bool = False,
+        money_as_float: bool = False,
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
@@ -292,6 +295,8 @@ class FormatConverter:
                 table = convert_float_array_columns(table, float_array_columns, float_array_widths)
                 if null_marker and dialect_preserves_empty_strings(null_marker):
                     table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+                if money_as_float:
+                    table = FormatConverter._decimals_to_nearest_float(table)
                 return FormatConverter._coerce_time_columns_to_string(table)
 
             if write_config:
@@ -453,6 +458,16 @@ class FormatConverter:
         except CompressionError as err:
             logger.error(f"Failed to read compressed file {source_path}: {err}")
             return None
+
+    @staticmethod
+    def _decimals_to_nearest_float(table: Any) -> Any:
+        import pyarrow as pa
+
+        for index, column in enumerate(table.schema):
+            if pa.types.is_decimal(column.type):
+                floats = table.column(index).cast(pa.string()).cast(pa.float64())
+                table = table.set_column(index, column.with_type(pa.float64()), floats)
+        return table
 
     @staticmethod
     def _stream_csv_to_parquet(
@@ -734,6 +749,8 @@ class DataFrameDataLoader:
     ):
         self.platform = platform.lower().replace("-df", "")
         self.cache = DataCache(cache_dir)
+        if self.platform in FLOAT_MONEY_PLATFORMS:
+            self.cache.cache_version = FLOAT_MONEY_CACHE_VERSION
         self.prefer_parquet = prefer_parquet
         self.force_regenerate = force_regenerate
         self.write_config = write_config
@@ -1103,6 +1120,7 @@ class DataFrameDataLoader:
                     column_types=column_types,
                     null_marker=dialect.null_marker,
                     has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
+                    money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
                 )
 
             if status == ConversionStatus.SUCCESS:
