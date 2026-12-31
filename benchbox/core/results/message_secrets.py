@@ -6,7 +6,7 @@ from benchbox.core.results.platform_options import REDACTED_VALUE
 
 _SECRET_WORD = (
     r"secret|passw(?:or)?d|pass_?phrase|passcode|pwd|credential|delegation|keytab|authori[sz]ation|bearer|"
-    r"connection[_ ]?string|shared[_ ]?access[_ ]?signature|key_?id(?![a-z])|encryptkey|\b(?:pat|dsn|jwt)\b|"
+    r"connection[_ ]?string|shared[_ ]?access[_ ]?signature|key_?id(?![a-z])|encryptkey|(?<![a-z])(?:pat|dsn|jwt|sas)(?![a-z])|"
     r"(?:access|account|api|auth|client|encryption|kms|master|private|shared|signing|ssh|symmetric)[_. -]?key|"
     r"(?:_|auth|access|session)token"
 )
@@ -24,13 +24,15 @@ _TOKEN_OPTION = (
 )
 _MENTIONS_SECRET_RE = re.compile(
     rf"{_SECRET_WORD}|{_STORAGE_OR_SERVER_FUNCTION}|\bidentified\b|\\[nrt]identified\b|(?-i:TOKEN\b)|"
-    rf"\btoken\s{{0,99}}=|{_TOKEN_OPTION}|\bsas\b|\bsalt\b|\bsse[\w.-]{{0,30}}key|{_QUOTE}[as]k\\*{_QUOTE}",
+    rf"\btoken\s{{0,99}}=|{_TOKEN_OPTION}|\bsalt\b|\bsse[\w.-]{{0,30}}key|{_QUOTE}[as]k\\*{_QUOTE}",
     flags=re.IGNORECASE,
 )
 _FROM_FIRST_QUOTE_RE = re.compile(rf"(?<!\\)\\*{_QUOTE}.*", flags=re.DOTALL)
+_AUTHORIZATION_HEADER_RE = re.compile(
+    r"(authori[sz]ation[\w-]{0,99}\s{0,99}(?:=>|:=|=|:)\s{0,99})(?!bearer\s)\S[^\r\n]*", flags=re.IGNORECASE
+)
 _UNQUOTED_SECRET_RE = re.compile(
-    rf"((?:{_SECRET_WORD}|\btoken|\bsas)[\w.-]{{0,99}}\s{{0,99}}"
-    r"(?:=>|:=|==?|:(?=\s{0,99}(?:basic|digest|negotiate)\s))\s{0,99})"
+    rf"((?:{_SECRET_WORD}|\btoken)[\w.-]{{0,99}}\s{{0,99}}(?:=>|:=|==?)\s{{0,99}})"
     r"(?:(?:bearer|basic|digest|negotiate)\s{1,99})?\S+",
     flags=re.IGNORECASE,
 )
@@ -81,6 +83,7 @@ def _redact_syntax_error(text: str) -> str:
 
 def redact_quoted_secrets(text: str) -> str:
     text = _PARSER_TOKEN_TEXT_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
+    text = _AUTHORIZATION_HEADER_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
     if _MENTIONS_SECRET_RE.search(text):
         text = _redact_from_quote_or_excerpt(text)
     elif _SYNTAX_ERROR_RE.search(text):
