@@ -49,6 +49,7 @@ def _in_schema(statement: str, schema: str) -> str:
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "catalog", "schema")
+    column_types_sql = "DESCRIBE {table}"
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""

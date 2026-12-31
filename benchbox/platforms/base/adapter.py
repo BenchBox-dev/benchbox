@@ -33,6 +33,7 @@ from benchbox.core.tuning.applied_ledger import (
     recording_connection,
 )
 from benchbox.core.tuning.introspection import Introspector
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base import tuning_trust
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
@@ -47,7 +48,14 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability as require_throughput_stream_capability,
     resolve_stream_connection_capability,
 )
-from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver, SchemaHelpersMixin, loading_from
+from benchbox.platforms.base.data_loading import (
+    DataSource,
+    DataSourceResolver,
+    SchemaHelpersMixin,
+    escape_sql_string_literal,
+    loading_from,
+    validate_sql_identifier,
+)
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
 from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
@@ -185,6 +193,11 @@ class PlatformAdapter(
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
     declared_decimal_money_type: str | None = None
+    column_types_sql: str | None = None
+    information_schema_column_types_sql = (
+        "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE LOWER(TABLE_SCHEMA) = LOWER('{schema}') AND LOWER(TABLE_NAME) = LOWER('{table}')"
+    )
     applied_system_defaults: frozenset[str] = frozenset()
     effective_config_fields: frozenset[str] = frozenset()
 
@@ -1449,8 +1462,18 @@ class PlatformAdapter(
             quiet_console.print("✅ Tuning metadata saved")
         return saved
 
+    @property
+    def column_types_schema(self) -> str:
+        return str(getattr(self, "schema", None) or "")
+
     def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
-        return catalog_column_types(connection, table)
+        if self.column_types_sql is None:
+            return catalog_column_types(connection, table)
+        sql = self.column_types_sql.format(
+            table=validate_sql_identifier(table, "table name"),
+            schema=escape_sql_string_literal(self.column_types_schema),
+        )
+        return [(row[0], row[1]) for row in read_rows(self, connection, sql)]
 
     def cancel_remote_work(self) -> None:
         return None

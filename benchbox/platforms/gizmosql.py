@@ -455,6 +455,7 @@ def _fetch_arrow_table(cursor: Any) -> Any:
 
 
 class GizmoSQLAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     reads_duckdb_path_patterns = True
