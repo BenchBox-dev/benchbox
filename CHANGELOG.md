@@ -9,47 +9,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.1] - 2026-12-31
 
-BenchBox 0.6.1 writes Parquet, Delta Lake and Iceberg directly, protects your own tables and files, and stores most money exactly. It also adds Hardcharger and runs TPC-DI on more platforms.
+BenchBox 0.6.1 fixes a fault that could delete your own databases, tables or files. It also writes Parquet, Delta Lake and Iceberg directly, stores most money as exact decimals, adds GizmoData's Hardcharger server, and runs TPC-DI on more platforms.
 
 ### Before you upgrade
 
-- **Money is now stored as `DECIMAL`, so start new baselines.** QuestDB, NYC Taxi, and Polars, DataFusion, PySpark and LakeSail DataFrames move from floating point. pandas and Dask still use floating point, except in TPC-DI.
+Six narrower breaking changes are listed under "Other breaking changes".
+
+- **Money is now stored as `DECIMAL`, so start new baselines.** This changes QuestDB, the NYC Taxi benchmark, and DataFrame runs on Polars, DataFusion, PySpark and LakeSail. pandas and Dask still use floating point, except in TPC-DI.
 - **BREAKING: Use DuckDB instead of SQLite or cuDF for TPC-H and TPC-DS.** Both now refuse benchmarks with decimal columns. SSB and ClickBench still run on SQLite.
 - **BREAKING: Reload when you change the file layout.** If file count, compression, sorting, partitioning or table format differs, the run stops and changes nothing. Add `--platform-option force_recreate=true` to reload, or `--force datagen` to regenerate files too.
-- **BREAKING: `--force datagen` no longer deletes other data.** It stops if it finds unrelated tables or cannot check. To delete everything, add `--platform-option drop_unrelated_tables=true`.
-- **Check your scripts.** Result files use schema 2.17, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, which can change `--fail-on-regression` outcomes.
+- **BREAKING: `--force datagen` no longer deletes other data.** It stops if the database holds unrelated tables, or if BenchBox cannot list them. To delete everything, add `--platform-option drop_unrelated_tables=true`.
+- **`compare` can reach a different verdict.** It now judges each query by the median of its power runs, not by one run, so `--fail-on-regression` may pass or fail differently.
+- **Result files use schema 2.17, up from 2.14.** Detailed CSV exports gain a last column, `run_type`.
+
+### Results to run again
+
+- **Dask queries that skipped work.** Seven reported success without calculating every value, so their times were too short: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2ODB Q2 and one NYC Taxi query.
+- **TPC-DS queries with wrong rows.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion.
+- **Managed Spark services.** Earlier runs could load rows from a similarly named table, such as `partsupp` rows into `part`.
+- **Two queries with wrong values.** Rerun Read Primitives `asof_join_basic` on PySpark and LakeSail DataFrames, which returned 0 days for every date difference, and Vector Search Q2 on StarRocks, which reported squared distances.
+- **Query plans.** Many plans that differed were called identical. Capture both plans again, because those saved by 0.6.0 cannot be compared with new ones.
+- **Not comparable with 0.6.0.** This applies to Vector Search recall, to DataFusion, Velox and Polars DataFrame timings, and to TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena.
 
 ### Native data generation
 
-- **Direct table formats.** `benchbox-datagen` now writes Parquet, Delta Lake and Iceberg itself. Most runs no longer generate text files and convert them, and Delta Lake and Iceberg output no longer needs extra Python packages.
-- **Organized output.** The generator sorts, clusters (Z-order or Hilbert), partitions and splits tables as it writes them, with no separate Python sort. Use `--presort`, `--file-layout` or a tuning file. Only DuckDB, Polars and pandas load partitioned Parquet.
-- **Faster Parquet.** ClickBench, AMPLab, H2ODB, Vector Search, and synthetic NYC Taxi and Flight Data generate 1.5 to 3 times as fast as with benchbox-datagen 0.4.10, measured at scale factor 10 on four-core Linux.
-- **Wider coverage.** `--table-format parquet` now loads on Dask, Doris, StarRocks, SingleStore, QuestDB, ClickHouse, DuckLake, Velox and PySpark, among others. TPC-DI source files can be sorted, clustered or split, for non-standard runs.
+- **Direct table formats.** `benchbox-datagen` now writes Parquet, Delta Lake and Iceberg. Most runs no longer generate text files and convert them, and Delta Lake and Iceberg output needs no extra Python packages.
+- **Organized output in one step.** The generator sorts, clusters (Z-order or Hilbert), partitions and splits tables as it writes them. Use `--presort`, `--file-layout` or a tuning file.
+- **Faster Parquet for six benchmarks.** ClickBench, AMPLab, H2ODB, Vector Search, and synthetic NYC Taxi and Flight Data generate 1.5 to 3 times as fast as with benchbox-datagen 0.4.10, at scale factor 10 on four-core Linux. TPC-H and TPC-DS speed barely changes.
+- **Parquet on more platforms.** `--table-format parquet` now also loads on Dask, Doris, StarRocks, SingleStore, QuestDB, ClickHouse, DuckLake, Velox and PySpark.
 - **Generation across machines.** `benchbox datagen --datagen-part K/N` makes one share of a dataset on each machine, including Delta Lake and Iceberg, then verifies the parts and repairs damaged files.
 
 ### New platforms and features
 
-- **Hardcharger (beta).** Run TPC-H and TPC-DS on GizmoData's server, 2.15.0 or later. Use it instead of GizmoSQL for new deployments.
+- **Hardcharger (beta).** Run TPC-H and TPC-DS on GizmoData's distributed SQL server, 2.15.0 or later. GizmoSQL still works, but GizmoData now gives it bug fixes only, so choose Hardcharger for new deployments.
 - **TPC-DI on more platforms (beta).** SQL runs add ClickHouse server, PostgreSQL, CedarDB, StarRocks, Doris, Databend, DuckLake, Hardcharger, GizmoSQL, Trino and PySpark. DataFrame runs use Polars, pandas, Dask, DataFusion, PySpark or LakeSail. All TPC-DI results are unofficial.
-- **Sampling and vector search.** Read Primitives gains sampling and top-N queries. Vector Search gains exact search in pandas, Polars and PySpark, and HNSW tuning on DuckDB and PostgreSQL. Its recall is not comparable with 0.6.0.
+- **Vector Search.** Exact search runs in pandas, Polars and PySpark, and you can tune HNSW indexes on DuckDB and PostgreSQL.
+- **Read Primitives.** New queries measure sampling and top-N.
 
 ### Safer runs
 
-- **Your own tables.** Without `--force`, BenchBox replaces only databases that hold its marker, and stops if it cannot tell what a database contains. Earlier versions could delete whole server databases or same-named tables.
+- **Your own tables.** Earlier versions could delete whole server databases or tables that shared a benchmark table's name. Without `--force`, BenchBox now replaces only databases that hold its marker, and stops if it cannot tell what a database contains.
 - **Your own files.** Generation and conversion no longer overwrite or delete files that BenchBox cannot identify as its own. The run stops and names the file.
-- **Failed loads and tasks.** Loads stop on missing, empty or repeated files. Local Spark, PySpark and Velox try each task up to four times and record failures; if every attempt fails, the run is invalid.
-
-### Results to run again
-
-- **Dask queries that never finished.** Seven reported success without calculating every value, so their times were too short: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2ODB Q2 and one NYC Taxi query.
-- **TPC-DS queries with wrong rows.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion.
-- **Other wrong values.** Rerun vector searches on StarRocks, date differences on PySpark, and anything on managed Spark services.
-- **Query plans.** Many plans that differed were called identical. Capture both plans again, because those saved by 0.6.0 cannot be compared with new ones.
-- **Timings.** Do not compare DataFusion, Velox, or Polars DataFrame timings with 0.6.0, nor TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena.
+- **Incomplete data.** Loads stop on missing, empty or repeated files.
+- **Spark retries.** Local Spark, PySpark and Velox try each task up to four times and record failures. If every attempt fails, the run is invalid.
 
 ### Other breaking changes
 
-- **BREAKING: Zstandard replaces Snappy as the default compression.** Use `--compression snappy` to keep Snappy.
+- **BREAKING: Zstandard replaces Snappy as the default compression.** Tools that read these files must support it. Use `--compression snappy` to keep Snappy.
 - **BREAKING: `datagen --format csv` and `--format json` are refused.** Earlier versions ignored them.
 - **BREAKING: External mode uses its own databases, ending in `_external`.** On Redshift, it reads existing tables and uploads nothing by default.
 - **BREAKING: TPC-DI no longer ignores compression and table formats.** Remove these options for a standard run.
@@ -58,24 +64,25 @@ BenchBox 0.6.1 writes Parquet, Delta Lake and Iceberg directly, protects your ow
 
 ### Other changes
 
+- **Managed Spark loads.** Native runs on Glue, EMR Serverless, Dataproc, Athena Spark and Synapse Spark no longer stop after loading with "no rows were loaded". On Fabric Spark, add `--table-format delta`. Tested with simulated connections, not live.
 - **Submitting results.** New BigQuery, Snowflake and Databricks results must come from a released version. For results made with 0.6.0 or earlier, add `--released-build` to declare that.
-- **Ranking results.** Exact, floating-point and unknown money rank apart, and `benchbox report` separates external tables from native ones.
+- **Ranking results.** Results with exact, floating-point and unverified amounts are ranked separately, and `benchbox report` separates external tables from native ones.
 - **Presto and Trino.** Your own SQL with typed literals such as `DECIMAL '1.10'` keeps its decimal places, so its results can change.
-- **Cloud services.** Fixes cover Athena, Glue, Synapse, Fabric, Redshift, Databricks and Snowflake. They were tested with simulated connections, not live.
 - **Components.** benchbox-datagen 0.5.1, SQLGlot 30.41.0.14, Sail 0.8.0, Gluten 1.8.0, CedarDB v2026-12-02 and QuestDB 10.4.0.
 
 ### Known limits
 
 - **Check error messages before you share results.** A password or key inside quoted SQL can remain in them, even in anonymized results.
 - **Keep benchmark databases separate.** Python code that calls `load_data` directly can still add rows to your table if it has a benchmark table's name, and a rebuild deletes rows you added to a BenchBox database.
-- **Exact money has gaps.** Cloud platforms are untested, and some queries still use floating point; the platform workaround index names them.
+- **Some amounts are not exact.** Cloud platforms are untested, and some queries still use floating point; the platform workaround index names them.
+- **Partitioned Parquet.** Only DuckDB, Polars and pandas can load it.
 - **Firebolt Core does not work.** All TPC-H queries fail there, as in 0.6.0.
 - **TPC-DI on StarRocks and Doris.** Queries that run while data is loading can return inconsistent counts on StarRocks 4.1.8 or, rarely, fail on Doris 4.0.3. Wait for the load to finish before you query those tables.
 - **Windows: one job at a time on the same Delta Lake or Iceberg files.** If you regenerate or convert them while another run is reading them, the second job stops. Wait for the first to finish, then try again.
 
 ### Security
 
-- **sqlparse.** The lock file moves to 0.6.1, fixing six advisories.
+- **sqlparse 0.6.1 fixes six advisories.** This covers source checkouts. If you installed Firebolt support with pip, its SDK can still pull in an older version.
 
 ### Thanks
 
