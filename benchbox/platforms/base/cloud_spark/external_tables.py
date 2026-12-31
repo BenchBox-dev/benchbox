@@ -209,6 +209,17 @@ class SparkTableRegistrationMixin:
             f"Run again with {self._readable_format_options('parquet')}."
         )
 
+    def _refuse_extra_fields(self, table: str, files: list[Path], dialect: CsvDialect, names: list[str]) -> None:
+        if any(
+            has_trailing_delimiter(
+                path, dialect.delimiter, names, quotechar=dialect.quote or '"', encoding=dialect.encoding
+            )
+            for path in files
+        ):
+            raise self._csv_refusal(
+                table, "its rows have more fields than the table has columns, such as a trailing delimiter"
+            )
+
     def _prepare_csv_tables(
         self,
         benchmark: Any,
@@ -225,11 +236,7 @@ class SparkTableRegistrationMixin:
             types = [(name, _spark_column_type(column_type)) for name, column_type in columns]
             if dialect.normalize_booleans and any(column_type == "BOOLEAN" for _, column_type in types):
                 raise self._csv_refusal(table, "Spark cannot read the way its boolean values are written")
-            names = [name for name, _ in types]
-            if any(has_trailing_delimiter(path, dialect.delimiter, names) for path in files):
-                raise self._csv_refusal(
-                    table, "its rows have more fields than the table has columns, such as a trailing delimiter"
-                )
+            self._refuse_extra_fields(table, files, dialect, [name for name, _ in types])
             quote = dialect.quote or '"'
             options = {
                 "header": str(dialect.has_header).lower(),

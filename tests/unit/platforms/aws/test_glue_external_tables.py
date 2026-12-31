@@ -392,8 +392,12 @@ def test_a_missing_benchmark_column_is_refused_before_any_table_is_created(adapt
 
 @pytest.mark.parametrize(
     ("row", "dialect"),
-    [("1|2\n", {"csv_delimiter": "|"}), ("1,\n", {"csv_delimiter": ",", "csv_null_marker": ""})],
-    ids=["pipe", "empty-null-marker"],
+    [
+        ("1|2\n", {"csv_delimiter": "|"}),
+        ("1,\n", {"csv_delimiter": ",", "csv_null_marker": ""}),
+        ("1,2,\n", {"csv_delimiter": ","}),
+    ],
+    ids=["pipe", "empty-null-marker", "trailing-delimiter"],
 )
 def test_csv_the_glue_catalog_entry_cannot_describe_is_refused_before_upload(adapter, tmp_path, row, dialect):
     (tmp_path / "lineitem.csv").write_text(row, encoding="utf-8")

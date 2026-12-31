@@ -117,6 +117,22 @@ def test_external_csv_tables_read_the_declared_columns_rows_and_values(tmp_path,
 
         assert [tuple(row) for row in spark.table(f"{DATABASE}.nation").collect()] == [(0, None, None, None)]
 
+        source = tmp_path / "single_quoted"
+        source.mkdir()
+        rows = "1,'A|B, C',2.25,1997-03-04\n0,ALGERIA,1.50,1996-01-02\n"
+        (source / "nation.csv").write_text(rows, encoding="utf-8")
+        metadata = {"csv_delimiter": ",", "csv_has_header": False, "csv_quote": "'"}
+        entry = ConvertedFileEntry(path="nation.csv", size_bytes=len(rows), row_count=2, metadata=metadata)
+        write_manifest(
+            ManifestV2(benchmark="tpch", scale_factor=0.01, tables={"nation": TableFormats({"csv": [entry]})}),
+            source / "_datagen_manifest.json",
+        )
+
+        adapter.create_external_tables(_benchmark(source / "nation.csv"), None, source)
+
+        table = spark.table(f"{DATABASE}.nation")
+        assert [tuple(row) for row in table.orderBy("n_nationkey").collect()] == ROWS
+
         good = "0|ALGERIA|1.50|1996-01-02\n"
         bad_rows = {
             "bad_number": "1|BRAZIL|abc|1997-03-04\n",

@@ -343,7 +343,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
         tables: list[str],
         data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
     ) -> dict[str, tuple[list[tuple[str, str]], str]]:
-        for table, _, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
+        for table, files, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
             if (
                 dialect.delimiter != ","
                 or dialect.has_header
@@ -354,6 +354,8 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 raise self._csv_refusal(
                     table, "the Glue catalog entry BenchBox writes reads only comma-delimited UTF-8 without a header"
                 )
+            names = [name for name, _ in external_columns(benchmark, table, "AWS Glue")]
+            self._refuse_extra_fields(table, files, dialect, names)
         return {}
 
     @staticmethod
