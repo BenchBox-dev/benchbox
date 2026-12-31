@@ -25,11 +25,11 @@ Six narrower breaking changes are listed under "Other breaking changes".
 ### Results to run again
 
 - **Dask queries that skipped work.** Seven reported success without calculating every value, so their times were too short: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2ODB Q2 and one NYC Taxi query.
-- **TPC-DS queries with wrong rows.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion.
+- **TPC-DS queries with wrong rows.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion. If you set `prefer_parquet=False` in Python, also rerun Q15, Q45, Q50 and Q81 on Polars and DataFusion, and Q71 on DataFusion.
 - **Managed Spark services.** Earlier runs could load rows from a similarly named table, such as `partsupp` rows into `part`. The fix was tested only with simulated connections, not on the live services.
 - **Two queries with wrong values.** Rerun Read Primitives `asof_join_basic` on PySpark and LakeSail DataFrames, which returned 0 days for every date difference, and Vector Search Q2 on StarRocks, which reported squared distances.
 - **Query plan comparisons.** `benchbox compare --include-plans` called many different plans identical. Capture both plans again, because those saved by 0.6.0 cannot be compared with new ones.
-- **Not comparable with 0.6.0.** Vector Search recall now averages 100 searches instead of one. DataFusion reads differently compressed files, Polars DataFrames use exact amounts, and earlier Velox runs on Spark 4 measured plain Spark. TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena no longer include collecting server timings.
+- **Not comparable with 0.6.0.** Vector Search recall now averages 100 searches, not one. DataFusion reads differently compressed files, Polars DataFrames use exact amounts, and Velox on Spark 4 measured plain Spark. Power durations on Redshift, Snowflake, BigQuery, Databricks and Athena exclude collecting server timings. TPC-DI loads on DuckDB and ClickHouse Local, TPC-Havoc `1_v7` and Write Primitives `bulk_load_parallel_multi_file` changed.
 
 ### Native data generation
 
@@ -55,7 +55,7 @@ Six narrower breaking changes are listed under "Other breaking changes".
 
 ### Other breaking changes
 
-- **BREAKING: Zstandard replaces Snappy as the default compression.** Tools that read these files must support it. Use `--compression snappy` to keep Snappy.
+- **BREAKING: Zstandard replaces Snappy as the default compression.** Tools that read these files must support it. To keep Snappy, use `--compression snappy`, or `--platform-option parquet_compression=snappy` on DuckLake.
 - **BREAKING: `datagen --format csv` and `--format json` are refused.** Earlier versions ignored them.
 - **BREAKING: External mode uses its own databases, ending in `_external`.** On Redshift, it reads existing tables and uploads nothing by default.
 - **BREAKING: TPC-DI no longer ignores compression and table formats.** Remove these options for a standard run.
