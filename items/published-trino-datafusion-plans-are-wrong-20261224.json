@@ -46,6 +46,15 @@
       "session": "6682330c23634dce8ed306962a6055fa",
       "source": "Owner choice dialog in query-plan session 2026-12-28, following the 85% status report",
       "text": "Preserve the withdrawal. Prepare a normal attribution check repair, leave the final #5308 archive merge to the owner. No bypass, additional historical deletions or live changes."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 5,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T14:29:14Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe Harris, 0.6.1 release coordination session, 2026-12-31, answer to a blocking question form",
+      "text": "Joe named PR #5308 and asked the release session to merge it for him."
     }
   ],
   "description": "## Problem\nThree Trino and nine DataFusion plan files on the site are wrong: most Trino plans stop at the first exchange, and DataFusion joins carry the wrong type. Timings in those results are not affected. The files hold no raw plan text, so they cannot be repaired.\n\n## Decision gate\nOwner: withdraw the plan files now, or leave them until a seed measured with fixed parsers replaces them.\n\n## Change\nIf withdrawn, follow the pattern of #5179 (develop) and #5178 (published-results): remove only the plan companions and their manifest entries, then regenerate the indexes. If replaced, wait for a seed measured after the parser fix.\n\n## Verification rubric\n- Live result pages for all affected results show no wrong plan; timings are unchanged.\n- Any replacement plan has a scan in every query and distinct fingerprints.\n\n## Guardrails\nNever hand-edit a plan. Do not remove a result or its timings. Merge no index change while a seed PR is open. published-results merges need the owner.",
@@ -177,6 +186,14 @@
       "op": "update",
       "op_id": "ce1ae85fda81dedb66289f58040e76f5",
       "session_id": "56bf06f8bf2a43648ffaa71432238518"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T14:29:14Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "692dc16a398bb4ebc868799e86548916",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
