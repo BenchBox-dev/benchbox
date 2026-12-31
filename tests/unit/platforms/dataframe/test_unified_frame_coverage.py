@@ -64,22 +64,6 @@ class _DFAggExpr(_DFExpr):
         return _DFExpr(("agg_build", self.value))
 
 
-class _DFCaseBuilder:
-    def __init__(self, cond):
-        self.cond = cond
-        self.pairs = []
-
-    def when(self, cond, value):
-        self.pairs.append((cond, value))
-        return self
-
-    def end(self):
-        return _DFExpr(("case_end", self.cond, len(self.pairs)))
-
-    def otherwise(self, value):
-        return _DFExpr(("case_otherwise", self.cond, len(self.pairs), getattr(value, "value", value)))
-
-
 class _DFFunctions:
     @staticmethod
     def _agg(name, x, filter=None):
@@ -112,12 +96,6 @@ class _DFFunctions:
 
     def coalesce(self, *exprs):
         return _DFExpr(("coalesce", tuple(getattr(e, "value", e) for e in exprs)))
-
-    def case(self, cond):
-        return _DFCaseBuilder(cond)
-
-    def when(self, cond, value):
-        return _DFCaseBuilder(cond).when(cond, value)
 
 
 class _DFWindow:
