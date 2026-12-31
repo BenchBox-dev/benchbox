@@ -81,11 +81,13 @@ class TestTPCHBenchmarkEnhanced:
     def test_query_translation_functionality(self, tpch_benchmark):
         tpch_benchmark.get_query(1)
 
-        dialects = ["sqlite", "postgres", "mysql", "bigquery"]
-        for dialect in dialects:
-            translated = tpch_benchmark.translate_query(1, dialect)
-            assert "l_returnflag" in translated.lower()
-            assert ("`" in translated) == (dialect in {"mysql", "bigquery"})
+        quoted_columns = {"sqlite": '"l_returnflag"', "mysql": "`l_returnflag`", "bigquery": "`l_returnflag`"}
+        for dialect, column in quoted_columns.items():
+            assert column in tpch_benchmark.translate_query(1, dialect)
+
+        assert "l_returnflag" in tpch_benchmark.translate_query(1, "postgres")
+        cast = tpch_benchmark.translate_query_text("SELECT CAST(l_tax AS DOUBLE) FROM lineitem", "netezza", "postgres")
+        assert "CAST(l_tax AS DOUBLE PRECISION)" in cast
 
     def test_sqlite_translation_executes_against_empty_schema(self, tpch_benchmark):
         conn = sqlite3.connect(":memory:")

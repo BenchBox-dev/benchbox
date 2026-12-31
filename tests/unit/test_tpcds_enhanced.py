@@ -79,17 +79,16 @@ class TestTPCDSBenchmarkEnhanced:
             assert len(all_queries) >= 10
             assert all(isinstance(k, str) for k in all_queries)
 
-    @patch("benchbox.core.tpcds.c_tools.DSQGenBinary.generate")
-    def test_query_translation_functionality(self, mock_generate, tpcds_benchmark):
-        mock_generate.return_value = "SELECT COUNT(*) FROM store_sales WHERE ss_sold_date_sk IS NOT NULL"
+    def test_query_translation_functionality(self, tpcds_benchmark):
+        quoted_columns = {"sqlite": '"c_customer_id"', "mysql": "`c_customer_id`", "bigquery": "`c_customer_id`"}
+        for dialect, column in quoted_columns.items():
+            assert column in tpcds_benchmark.translate_query(1, dialect)
 
-        tpcds_benchmark.get_query(1)
-
-        dialects = ["sqlite", "postgres", "mysql", "bigquery"]
-        for dialect in dialects:
-            translated = tpcds_benchmark.translate_query(1, dialect)
-            assert "select" in translated.lower()
-            assert ("`" in translated) == (dialect in {"mysql", "bigquery"})
+        assert "c_customer_id" in tpcds_benchmark.translate_query(1, "postgres")
+        cast = tpcds_benchmark.translate_query_text(
+            "SELECT CAST(ss_quantity AS DOUBLE) FROM store_sales", "netezza", "postgres"
+        )
+        assert "CAST(ss_quantity AS DOUBLE PRECISION)" in cast
 
     @patch("benchbox.core.tpcds.queries.DSQGenBinary.generate")
     def test_get_queries_with_dialect_parameter(self, mock_generate, tpcds_benchmark):
