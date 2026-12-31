@@ -5,6 +5,7 @@
     "Recheck exact OID, provenance, locks, active ownership and dirty/untracked files. Include failed enumeration and interrupted apply: no loss, no deletion of an unrelated branch, nonzero refusal and recovery instructions. Verify behavior with multiple repositories and no global prune.",
     "Run targeted lifecycle integration and direct-entry regression tests. Record evidence on the parent without changing the release-fetch or override decisions. Do not test with another session’s data."
   ],
+  "blocked_reason": "Owner decision of 26 Dec on the parent bars implementation until actual ignored-data loss or an explicit disposal policy. The review fixture is not that trigger.",
   "description": "Implementation gate for gap 1 of worktree-and-primary-clone-guard-residual-gaps-20261118, not a second general cleanup project. Branch retirement can discard ignored data that would block detached retirement. A disposable reproduction is not a confirmed user incident. Respect the existing owner decision: no code until a real loss or an owner policy. Review known generated caches separately from unclassified files; blindly copying the detached rule may hold routine generated packaging output. Use one policy across the existing entry points. No unattended cleanup, bypass, forced removal, new daemon or expansion of reaper eligibility.",
   "links": [
     "worktree-and-primary-clone-guard-residual-gaps-20261118",
@@ -19,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "create",
       "op_id": "4a323393ca954edeb842935f8b47d50d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:09:38Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "88a9cfdc906a4f2bb81586f9d3809545",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
