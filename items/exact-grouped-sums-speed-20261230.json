@@ -4,7 +4,6 @@
     "TPC-DS at SF 1 on pandas and Dask is measured before and after on the same machine.",
     "An amount too large for the fast method gives an exact total, not an error or a wrong value."
   ],
-  "blocked_reason": "Owner decision open: may exact grouped sums on pandas and Dask use Arrow instead of pandas own sum? Measurements are in the context.",
   "context": "SF 1, 0.6.0 and develop, hosted Linux run 52790830288. pandas: Q78 2.8 s and 344 s, Q51 0.5 and 26, Q67 5.6 and 30, Q4 2.6 and 23, Q11 2.0 and 14, Q23 1.5 and 13. Dask: Q78 alone 2.6 s and 1,118 s, Q23b 4.0 and 112, Q80 12 and 68, Q51 1.2 and 43, Q81 1.7 and 30, Q92 0.9 and 16, Q9 0.7 and 14.\n\nMeasured 2026-12-31 on the workstation (Python 3.12, pandas 3.0.5, pyarrow 24.0.0, Dask 2026.8.0), CPU time, best of 3, decimal(28,2) with negative and missing amounts. pandas, 400,000 rows and 240,000 groups: float 0.005 s, pandas' own exact sum 5.25 s, whole units as integers 0.061 s, Arrow's grouped sum 0.052 s. 50 groups: 0.002, 0.012, 0.024 and 0.008 s. Dask, 100,000 rows and 20,000 groups: float 0.01 s, own exact sum 1.49 s, Arrow in a dd.Aggregation 0.06 s. Totals were identical everywhere. With amounts near 10^23 the integer method fails and Arrow stays exact, so Arrow also removes the 64-bit constraint. pandas and Dask load money as float today, so this changes no current run. No code written; the decision gate is open.",
   "description": "## Problem\npandas adds exact decimals one group at a time in Python. A query with many groups becomes much slower. TPC-DS at SF 1 on pandas takes 791 s on develop f6b3df566f against 155 s in 0.6.0.\n\n## Outcome\nExact grouped totals are the same as today and take about as long as in 0.6.0.\n\n## Option\nAdd whole units as integers and return to a decimal afterwards. It is still pandas' own sum. In a test with 400,000 rows and 241,000 groups it took 0.038 s against 3.28 s, with identical totals. TPC-DS Q78 already does this.\n\n## Constraint\nA total can pass 64 bits for wide decimals, and Dask cannot check that in advance without a second pass. Splitting each amount into a high and a low part is one way.\n\n## Decision gate\nOn 2026-12-29 the owner chose to keep pandas' own sum and tell users. That choice rested on TPC-H at SF 0.1, where pandas was 5 to 6 times slower. Ask again before a general change.",
   "sessions": [
@@ -48,6 +47,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "096f8d0cd4074dd0b7eda4614de8f63d",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2026-12-31T23:11:04Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5bde2fe63e6b4a3bb651fc81434fcd1c",
       "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
