@@ -52,7 +52,7 @@ def _run(tmp_path: Path, **options):
             "scale_factor": 0.01,
             "working_dir": str(tmp_path / "working.datafusion"),
         },
-        output_root=str(tmp_path),
+        output_root=str(tmp_path / "data"),
     )
 
 
