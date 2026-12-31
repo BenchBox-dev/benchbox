@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from contextlib import ExitStack, nullcontext
 from types import SimpleNamespace
@@ -14,13 +15,18 @@ import benchbox.cli.benchmarks as benchmarks_module
 import benchbox.cli.dryrun as dryrun_module
 import benchbox.cli.run_interactive as interactive_module
 from benchbox.cli.commands.run import run
+from benchbox.cli.commands.submit import _stage_submission_bundle
 from benchbox.cli.database import DatabaseManager
 from benchbox.cli.platform_hooks import PlatformHookRegistry
 from benchbox.cli.tuning_runtime import build_baseline_unified_config
 from benchbox.core.platform_config import dataframe_adapter_options, get_platform_config
 from benchbox.core.platform_registry import PlatformRegistry
+from benchbox.core.results.anonymization import AnonymizationManager
+from benchbox.core.results.exporter import ResultExporter
+from benchbox.core.results.platform_options import REDACTED_VALUE, build_platform_options_capture
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms import get_platform_adapter
+from tests.fixtures.result_dict_fixtures import make_benchmark_results
 from tests.unit.cli.test_platform_options_reach_adapters import (
     CROSS_CUTTING_OPTIONS,
     OPTION_CASES,
@@ -233,6 +239,24 @@ def test_entered_secret_reaches_the_adapter_without_being_printed(credentials, t
 
     assert config["password"] == "entered-secret-6e0a"
     assert "entered-secret-6e0a" not in "\n".join([*shown, str(summary)])
+
+
+def test_typed_secret_is_in_no_export_or_submission(credentials, tmp_path):
+    config, _, recorded = _guided_run(tmp_path, "singlestore", typed={"password": "entered-secret-6e0a"})
+    captured, sources = build_platform_options_capture(requested_options=recorded, database_options=config)
+    result = make_benchmark_results(
+        execution_metadata={"run_config": {"platform_options": captured, "platform_option_sources": sources}}
+    )
+    exported = ResultExporter(output_dir=tmp_path / "exported").export_result(result, ["json", "csv", "html"])
+    staging = tmp_path / "submission"
+    staging.mkdir()
+    submitted, _ = _stage_submission_bundle(exported["json"], [], AnonymizationManager(), staging)
+
+    assert recorded["password"] == "entered-secret-6e0a"
+    assert json.loads(submitted.read_text(encoding="utf-8"))["config"]["platform_options"]["password"] == REDACTED_VALUE
+    assert set(exported) == {"json", "csv", "html"}
+    for path in [submitted, *(tmp_path / "exported").rglob("*")]:
+        assert path.is_dir() or b"entered-secret-6e0a" not in path.read_bytes(), path
 
 
 def test_saved_secret_is_kept_without_being_printed(credentials, tmp_path):
