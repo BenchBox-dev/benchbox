@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "benchbox/platforms/base/validation.py retains object_type_check_error on non-forced runs whenever relation_kinds() fails, unless the adapter proves zero relations of any kind (including views and external tables) exist in the schema (unit tests with PostgreSQL/Snowflake-style base-table-only _get_existing_tables fail on develop).",
+    "QueryPlan._structural_signature_obj(normalize_literals=True) normalizes node[\"step\"] (unrecognized_step) consistently with other text fields so raw SQLite OTHER detail literals do not break normalized plan matching (test fails on develop).",
+    "Spark plan parser _SCAN_COLUMNS_RE stops before DataFilters:/PushedFilters:/PartitionFilters: so a scan line without a column bracket list never records filter predicates as projection_expressions (test fails on develop).",
+    "Check plan-fingerprint-version-change-guard-20261231 rules: if any persisted v0.6.1 plan fingerprint changes after v0.6.1 is tagged, bump FINGERPRINT_VERSION accordingly.",
+    "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
+  ],
+  "context": "Source: 24-hour adversarial review of #5601 (02bd76f4fe) and #5594 (46590787ed) on 2026-12-30 (findings R19, S5c). Cross-reference failed-inspection-is-not-reuse-20261226 and plan-ignored-details-not-reported-20261230.",
+  "description": "## Problem\nTwo subtle correctness gaps landed on `origin/develop` in `#5601` and `#5594`:\n1. `benchbox/platforms/base/validation.py` clears `object_type_check_error = None` when `not (names & existing_tables if resets_only_named_tables else result.holds_tables)`, assuming `_get_existing_tables` includes views and external tables. Adapters that filter to base tables (`postgresql.py` `table_type = 'BASE TABLE'`, `snowflake.py` `table_type NOT LIKE '%VIEW'`) return `holds_tables=False` and `names & existing_tables == set()` for a schema holding a user view named `orders`, clearing `object_type_check_error` after a failed `relation_kinds()` call and permitting load/replace on an uninspected schema.\n2. In `#5594`, `_structural_signature_obj(normalize_literals=True)` (`benchbox/core/results/query_plan_models.py`) normalizes all other text fields but leaves `node[\"step\"]` (`unrecognized_step`) raw even though `sqlite.py` now puts full raw detail text into `op_type_str` for `OTHER` steps; and `spark.py`'s `_SCAN_COLUMNS_RE` (`^\\w*Scan\\b[^\\[]*(?=\\[)`) captures `DataFilters: [...]` as `projection_expressions` on any scan line lacking a column bracket list.\n\n## Outcome\nFailed `relation_kinds()` checks stay fail-closed whenever views or non-base relations could exist, normalized plan signatures normalize `unrecognized_step` text, and Spark scan projection parsing never swallows filter brackets.\n\n## Prior art\nExtends `benchbox/platforms/base/validation.py`, `benchbox/core/results/query_plan_models.py`, and `benchbox/core/query_plans/parsers/spark.py`.\n\n## Decision gates\n- Coordinate `validation.py` changes with `failed-inspection-is-not-reuse-20261226` if that branch is actively merging so the fail-closed contract stays unified.\n- Check whether `v0.6.1` has already been tagged before merging the plan signature/parser fix; if `v0.6.1` is already released and any stored plan fingerprint changes, bump `FINGERPRINT_VERSION` per `plan-fingerprint-version-change-guard-20261231`.\n\n## Verification rubric\n- Pass: Unit tests reproducing a PostgreSQL/Snowflake view-only schema with failing `relation_kinds()`, a SQLite `OTHER` step with differing literals under `normalize_literals=True`, and a Spark `Scan` line with `DataFilters: [...]` and no column list all fail on `origin/develop` and pass after the fix; existing validation and query-plan conformance tests pass.\n- Fail: Any valid empty-schema fresh database load breaks, or Spark scan column projections regress on normal bracketed scan lines.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Do not edit published result JSON or committed plan fixtures unless justified by a version bump; follow the comment policy (`make comment-policy-check`).\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5601",
+    "https://github.com/BenchBox-dev/BenchBox/pull/5594"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:22:51Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1000000000000000000000000000008",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
