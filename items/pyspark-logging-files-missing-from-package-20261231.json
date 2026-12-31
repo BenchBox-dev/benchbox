@@ -1,0 +1,26 @@
+{
+  "acceptance": [
+    "Before the fix, run a small local PySpark benchmark from an installed wheel and record what Spark prints and whether results or timings differ. If more than logging is affected, stop and report to the owner.",
+    "The wheel and the source distribution contain both files.",
+    "A check fails when a tracked file under benchbox/ is missing from the wheel, apart from a short list of intended exclusions. Extend an existing packaging check if there is one.",
+    "With the fixed wheel, a quiet run and a verbose run each use their own settings file.",
+    "Close when the PR is merged with a changelog entry, required CI and hosted review."
+  ],
+  "context": "The owner approved adding this item on 2026-12-31, for work after 0.6.1. The answer was given in the 0.6.1 release session, which passed it on.",
+  "description": "Problem: the BenchBox wheel leaves out benchbox/platforms/pyspark/log4j2-quiet.properties and log4j2-verbose.properties. benchbox/platforms/pyspark/session.py passes the path of one of them to Spark as log4j.configurationFile, so an installed BenchBox points Spark at a file that does not exist. A source checkout has both files.\n\nEvidence, 2026-12-31: a wheel built from develop 11e650d629 holds 1,802 of the 1,804 files under benchbox/; only these two are missing. The published 0.6.0 wheel has neither, so this is not new in 0.6.1.\n\nCause: MANIFEST.in and [tool.setuptools.package-data] in pyproject.toml do not list *.properties.\n\nEffect: untested. Expected to be noisier Spark logs, not wrong results.\n\nOutcome: an installed BenchBox uses the same Spark logging settings as a source checkout.",
+  "links": [
+    "benchbox/platforms/pyspark/session.py",
+    "MANIFEST.in",
+    "pyproject.toml"
+  ],
+  "sessions": [
+    {
+      "actor": "test-docker-healthcheck-20261231",
+      "at": "2026-12-31T17:09:38Z",
+      "client": "omp",
+      "op": "create",
+      "op_id": "62cb9c7fa5ef4bbd81fe51a5e496b94b",
+      "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
+    }
+  ]
+}
