@@ -4,9 +4,9 @@
     "Exercise Google direct, reseller, Dataproc; direct vs Azure Databricks; Snowflake and Snowpark Connect; AWS Athena, Redshift, EMR and Glue. Include negative controls for Fabric/Synapse, SingleStore competitive-use consent, Firebolt monitoring restrictions, Onehouse, Starburst, InfluxDB, Tiger Data and Databend Cloud; review remaining managed routes, do not silently approve them.",
     "Store rule provenance: clause, applicable service/tier and route, URL, read date, unresolved issues and owner. Review before each minor release, terms change and first unsettled submission. Missing or conflicting rights go to the owner, not an inferred email."
   ],
-  "blocked_reason": "Owner decision 6 on vendor-publication-decisions-20261227 (2026-12-29) leaves managed services without a review unchecked, so this item has no approved work. The owner decides whether to drop it.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve default refusal for unreviewed managed routes and an explicit route selector? An unknown route is not proof a standard direct contract applies.",
   "description": "Extend the platform manifest and standalone validator with the approved service classifications. A single product name does not identify a contract. Separate local/self-managed, reviewed managed route and held/unreviewed. Do not add a runtime dependency or second inconsistent registry. Require positive evidence before relaxing D5. Keep previously published historical handling stable until the migration is proven.",
+  "drop_reason": "Owner decision, 2026-12-31: drop. Decision 6 on vendor-publication-decisions-20261227 leaves managed services without a review unchecked, so no approved work remains.",
   "links": [
     "benchbox/core/platform_manifest.py",
     "benchbox/validation/bundle.py",
@@ -39,6 +39,14 @@
       "op": "update",
       "op_id": "98cd7eb338634ce78c77b317c15ebf15",
       "session_id": "4fc88eba72d7441eb4682e57b6a6eca1"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T01:28:36Z",
+      "client": "omp-coding-agent",
+      "op": "drop",
+      "op_id": "e9d4b3e0283539a2399cae4d8a9634a2",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
