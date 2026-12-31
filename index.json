@@ -33254,9 +33254,9 @@
     },
     "cloud-handoff-provider-contract-20261214": {
       "claim": {
-        "expires_at": "2027-01-01T20:38:01Z",
-        "generation": "38022715c5e149669634ae1255ce33eb",
-        "renewals": 0,
+        "expires_at": "2027-01-01T20:38:14Z",
+        "generation": "033ccd62c4404d30a76aff98bf58b3ef",
+        "renewals": 1,
         "worker": "codex-provider-5521-closeout"
       },
       "needs": [],
