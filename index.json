@@ -54261,6 +54261,13 @@
       "status": "open",
       "title": "Show rows read beside the plan comparison verdict"
     },
+    "plan-config-queries-ignored-on-sql-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make --plan-config queries:<ids> limit plan capture on every SQL platform"
+    },
     "plan-config-query-scope-ignored-sql-run-20261220": {
       "claim": null,
       "needs": [],

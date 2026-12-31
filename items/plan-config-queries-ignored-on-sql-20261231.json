@@ -1,0 +1,18 @@
+{
+  "acceptance": [
+    "On DuckDB, SQLite and one PostgreSQL-family adapter built through the real command-line path, only the named queries are captured and analysed.",
+    "A test goes through the CLI option path for every SQL adapter that captures plans, and fails on the 0.6.1 code.",
+    "The documentation limit is removed for the release that contains the fix."
+  ],
+  "description": "Seen with the published 0.6.1 on DuckDB: TPC-H with --plan-config queries:1 saved 22 plans; SQLite SSB with queries:Q1.1 saved 13. DataFusion SQL and Polars DataFrames respect it. Cause: benchbox/cli/commands/run.py puts plan_queries in the nested database options, benchbox/core/platform_config.py does not lift it, and adapters such as duckdb.py read only top-level keys. With --analyze-plans every SELECT also runs again. plan-config-query-scope-ignored-sql-run-20261220 was closed for the same symptom, so find out why its test did not catch this. The 0.6.1 docs state the limit.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T22:21:46Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "3542c7a572112190114be3a757f16705",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}
