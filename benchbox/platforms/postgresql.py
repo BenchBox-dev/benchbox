@@ -92,6 +92,23 @@ def _refuse_nested_parquet(tables: Mapping[str, Any]) -> None:
                 )
 
 
+def _write_text_to_copy(
+    data_file: Path, copy: Any, dialect: CsvDialect, *, strip_trailing: bool, include_header: bool, end_line: bool
+) -> None:
+    with (
+        prepare_local_load_file(data_file, dialect=dialect, strip_trailing_delim=strip_trailing) as load_path,
+        open(load_path, encoding="utf-8") as source,
+    ):
+        if not include_header:
+            source.readline()
+        ends_with_newline = True
+        while chunk := source.read(65536):
+            copy.write(chunk)
+            ends_with_newline = chunk.endswith("\n")
+        if end_line and not ends_with_newline:
+            copy.write("\n")
+
+
 def _write_parquet_to_copy(data_file: Path, copy: Any, *, include_header: bool = True) -> None:
     try:
         import pyarrow.csv as arrow_csv
@@ -861,22 +878,14 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
                             if is_parquet:
                                 _write_parquet_to_copy(data_file, copy, include_header=not skip_header)
                             else:
-                                with prepare_local_load_file(
+                                _write_text_to_copy(
                                     data_file,
-                                    dialect=dialect,
-                                    strip_trailing_delim=strip_trailing,
-                                ) as load_path:
-                                    with open(load_path, encoding="utf-8") as f:
-                                        if skip_header:
-                                            f.readline()
-                                        wrote_any = False
-                                        ends_with_newline = True
-                                        while chunk := f.read(65536):
-                                            copy.write(chunk)
-                                            wrote_any = True
-                                            ends_with_newline = chunk.endswith("\n")
-                                        if wrote_any and index < last_file_index and not ends_with_newline:
-                                            copy.write("\n")
+                                    copy,
+                                    dialect,
+                                    strip_trailing=strip_trailing,
+                                    include_header=not skip_header,
+                                    end_line=index < last_file_index,
+                                )
                     connection.commit()
                 except Exception as e:
                     failed_names = ", ".join(data_file.name for data_file, _ in session_files)
