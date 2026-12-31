@@ -35,6 +35,7 @@ _RUNTIME_QUERIES_POLL_SECONDS = 0.25
 
 class PrestoTrinoAdapterBase(CursorValidationQueryExecutionMixin, HiveExternalTableMixin, PlatformAdapter):
     connection_target_keys = ("host", "port", "catalog", "schema")
+    column_types_sql = "DESCRIBE {table}"
     platform_key = ""
     platform_log_name = ""
     local_start_hint = ""

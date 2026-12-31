@@ -33,6 +33,7 @@ except ImportError:
 
 
 class FabricLakehouseAdapter(PlatformAdapter):
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
 

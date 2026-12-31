@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "Queries on pandas and Dask DataFrames no longer stop with \"boolean value of NA is ambiguous\" when a filter or an average meets a missing value.",
+      "details": [
+        "TPC-DS Q39 now skips a product that has no recorded quantity. This affects pandas and Dask.",
+        "TPC-DS Q91 on Dask now skips a customer without a time zone or a household buying group.",
+        "Join Order text filters now combine with a range filter on a column that has missing values."
+      ],
+      "platforms": ["pandas-df", "dask-df"]
+    }
+  ]
+}
