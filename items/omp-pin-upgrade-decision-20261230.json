@@ -8,9 +8,10 @@
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
   "acceptance_met": [
-    "Decision gate: the owner chooses one: qualify the current proposal now; first adopt the stronger check (adopt-theseus-0-3-16-20261230), which is recommended; or stay on 19.8.9 and close it. Take no step before that."
+    "Decision gate: the owner chooses one: qualify the current proposal now; first adopt the stronger check (adopt-theseus-0-3-16-20261230), which is recommended; or stay on 19.8.9 and close it. Take no step before that.",
+    "Verify, before merge: with the new omp, one local review in which Claude's quota error is simulated is answered by Astra. The candidate check uses a stub for the backup, so it does not test the real Codex protocol."
   ],
-  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.\n\n31 December 2026: BenchBox runs Theseus 0.3.16 (PR 5622), so the condition in the owner decision is met. The open proposal is PR 5639 (omp 19.9.1). On this Mac the candidate check passed 33 of 33 on head 0baac9e399, including live-quota-fallback-answer; both Linux builds match their pinned hashes and the line says contract=4 result=releasable. make exits 1 because the report stays partial; that is normal. The line is not posted: that is the owner step. Still to do before merge: the owner posts the line and starts CI with Approve workflows to run, and one local review on 19.9.1 with a simulated Claude quota error is answered by the real Astra.",
+  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.\n\n31 December 2026: BenchBox runs Theseus 0.3.16 (PR 5622), so the condition in the owner decision is met. The open proposal is PR 5639 (omp 19.9.1). On this Mac the candidate check passed 33 of 33 on head 0baac9e399, including live-quota-fallback-answer; both Linux builds match their pinned hashes and the line says contract=4 result=releasable. make exits 1 because the report stays partial; that is normal. The line is not posted: that is the owner step. Still to do before merge: the owner posts the line and starts CI with Approve workflows to run, and one local review on 19.9.1 with a simulated Claude quota error is answered by the real Astra.\n\n31 December 2026, 22:43 UTC: the real-Astra test passed on omp 19.9.1. A local Theseus 0.3.16 review used the omp section and model overlay of PR 5639 in a throwaway repository, with one Claude Opus 5.6 call answered by an injected quota error. The real openai-codex/gpt-6.3-astra answered (five calls, all 200) and gave a valid verdict in 49 seconds with the planted High defect found. The build that ran hashes to a4653c878286, the pinned darwin-arm64 value. Not tested: a normal Claude review on 19.9.1, and either Linux build with a real model. Waiting on the owner: post the evidence line on PR 5639, then Approve workflows to run.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
@@ -74,6 +75,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0306854afc9a43009d52b416e1a611f4",
+      "session_id": "18dbd2a6d5624877866b381f5a473e93"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:78f35f2330304c526126505b",
+      "at": "2026-12-31T22:51:13Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5af9f8ef5bc74b628f402ad38efca0eb",
       "session_id": "18dbd2a6d5624877866b381f5a473e93"
     }
   ]
