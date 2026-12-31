@@ -37688,7 +37688,12 @@
       "title": "Fix DataFusion adapter ingest of trailing-delimiter TPC .tbl/.dat files"
     },
     "datafusion-text-conversion-small-row-groups-20261230": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T21:59:21Z",
+        "generation": "ed844f0d900742c081639cc27aa11973",
+        "renewals": 0,
+        "worker": "omp-parquet-inputs-delivery-20261230"
+      },
       "needs": [
         "queried-file-layout-in-results-20261230",
         "datafusion-parquet-input-fixes-20261230",
@@ -37698,7 +37703,7 @@
         "dataset-paths-by-format-20261230"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Use native Parquet by default where timed queries scan generated files"
     },
     "datafusion-tpch-money-columns-double-20261017": {
