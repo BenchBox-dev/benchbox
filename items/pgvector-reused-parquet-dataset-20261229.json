@@ -15,6 +15,15 @@
       "op": "create",
       "op_id": "33878ac0de394bef88d99444f5260703",
       "session_id": "1f1444243cfd439bbeee944ece5f419b"
+    },
+    {
+      "actor": "pgvector-parquet-20261231",
+      "at": "2026-12-31T14:47:59Z",
+      "client": "omp",
+      "generation": "f206fdd015ff490fb9286ab0b9260406",
+      "op": "take",
+      "op_id": "b7281c489a9445e7b18f5814d6ac389e",
+      "session_id": "b37a9d688c2c41d89e61b874a8ad0960"
     }
   ]
 }
