@@ -51114,10 +51114,15 @@
       "title": "Natural Language to SQL Testing Framework"
     },
     "negative-wait-test-a-healthcheck-that-never-passes": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T14:47:51Z",
+        "generation": "8641d413259043eb8fee35e731932ff3",
+        "renewals": 0,
+        "worker": "test-docker-healthcheck-20261231"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Make test-docker targets wait for healthchecks when the engine is mocker"
     },
     "new-platform-tpch-smoke-20261006": {

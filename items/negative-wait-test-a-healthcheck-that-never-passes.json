@@ -140,6 +140,15 @@
       "op": "update",
       "op_id": "d3fcafd652ab48aa8b6265f1ca46679b",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "test-docker-healthcheck-20261231",
+      "at": "2026-12-31T14:47:52Z",
+      "client": "omp",
+      "generation": "8641d413259043eb8fee35e731932ff3",
+      "op": "take",
+      "op_id": "66857a7b0fd54792a541f96025c94f76",
+      "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
     }
   ]
 }
