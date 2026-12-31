@@ -11,6 +11,7 @@ import pytest
 from benchbox.core.run_service import RunRefusedError
 from benchbox.core.tpcdi import audit
 from benchbox.core.tpcdi.appendix import load_appendix_sql
+from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.etl import apply, staging
 from benchbox.core.tpcdi.etl.historical import HISTORICAL_STEPS
 from benchbox.core.tpcdi.etl.incremental import INCREMENTAL_STEPS
@@ -60,6 +61,18 @@ def test_initialization_creates_lowercase_wide_typed_tables(warehouse):
         == "Date32"
     )
     assert connection.execute("EXISTS TABLE DimDate").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(("stored", "expected"), [(None, "decimal"), ("Float64", "float")])
+def test_money_is_labelled_from_the_lowercase_tables(warehouse, tmp_path, stored, expected):
+    adapter, connection, runtime = warehouse
+    run_initialization(connection, runtime=runtime)
+    if stored:
+        connection.execute(f"ALTER TABLE factcashbalances MODIFY COLUMN cash {stored}")
+
+    benchmark = TPCDIBenchmark(scale_factor=3, output_dir=tmp_path)
+
+    assert benchmark._sql_warehouse_money_type(adapter, runtime, connection) == expected
 
 
 def test_pre_epoch_dates_survive_the_warehouse_columns(warehouse):
