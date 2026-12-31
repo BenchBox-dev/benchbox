@@ -694,11 +694,11 @@ class ConnectionLifecycleMixin:
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         return None
 
-    def _refuse_stream_load_elsewhere(self, connection: Any, names: set[str]) -> None:
+    def _refuse_upload_elsewhere(self, connection: Any, names: set[str], method: str) -> None:
         current = self._creation_target(connection)[:1]
         if current not in ((), ("",), (self.database,)):
             self._refuse_elsewhere(
-                names, f"Stream Load writes to database '{self.database}' but the connection is in '{current[0]}'"
+                names, f"{method} writes to database '{self.database}' but the connection is in '{current[0]}'"
             )
 
     def _refuse_elsewhere(self, names: set[str], reason: str) -> None:

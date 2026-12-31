@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "Corrects the TPC-DI money label, which no released version has recorded. The money label itself is described in its own entry."
-}

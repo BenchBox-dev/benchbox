@@ -238,7 +238,7 @@ class StarRocksWorkloadMixin:
     creation_target_sql = "SELECT DATABASE()"
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
-        self._refuse_stream_load_elsewhere(connection, names)
+        self._refuse_upload_elsewhere(connection, names, "Stream Load")
 
     case_sensitive_table_names = True
 

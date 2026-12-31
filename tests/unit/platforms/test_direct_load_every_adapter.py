@@ -112,7 +112,7 @@ _BEFORE_THE_CHECK: dict[str, dict[str, Any]] = {
     },
     "ClickHouseCloudAdapter": {"s3_staging_url": None, "gcs_staging_url": None},
     "DatabendAdapter": {"database": "db"},
-    "FireboltAdapter": {"deployment_mode": "core", "database": "db"},
+    "FireboltAdapter": {"deployment_mode": "core", "core_native_load": False, "database": "db"},
     "SnowflakeAdapter": {
         "allow_greybeam_inline_load": False,
         "query_tag": None,

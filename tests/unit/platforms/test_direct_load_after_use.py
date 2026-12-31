@@ -108,7 +108,7 @@ def test_redshift_checks_the_configured_schema(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("cls", [FireboltAdapter, FabricWarehouseAdapter])
 def test_a_record_does_not_follow_a_database_switch(cls: type, tmp_path: Path) -> None:
-    adapter = _bare(cls, database="bench", schema="dbo", force_recreate=False, deployment_mode="core")
+    adapter = _bare(cls, database="bench", schema="dbo", force_recreate=False, deployment_mode="cloud")
     adapter._get_existing_tables = lambda connection: connection.tables[connection.current]
     server = _Server("bench", {"bench": [], "theirs": ["orders"]})
     adapter._scope_created_tables(server)
@@ -120,7 +120,7 @@ def test_a_record_does_not_follow_a_database_switch(cls: type, tmp_path: Path) -
 
 
 def test_a_created_table_is_not_loaded_when_the_server_does_not_say_where_it_went(tmp_path: Path) -> None:
-    adapter = _bare(FireboltAdapter, database="bench", schema="", force_recreate=False, deployment_mode="core")
+    adapter = _bare(FireboltAdapter, database="bench", schema="", force_recreate=False, deployment_mode="cloud")
     adapter._get_existing_tables = lambda connection: ["orders"]
     server = _Server("bench", {})
     server.current = None

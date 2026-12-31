@@ -827,8 +827,15 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
 
         return table_stats, total_time, None
 
+    def _core_upload_enabled(self) -> bool:
+        return bool(self.deployment_mode == "core" and self.core_native_load and self.url)
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        if self._core_upload_enabled():
+            self._refuse_upload_elsewhere(connection, names, "Firebolt Core upload")
+
     def _core_native_load_eligible(self, file_path: Path, dialect: Any) -> bool:
-        if self.deployment_mode != "core" or not self.core_native_load or not self.url:
+        if not self._core_upload_enabled():
             return False
         if len(dialect.delimiter) != 1 or dialect.quote is not None:
             return False
