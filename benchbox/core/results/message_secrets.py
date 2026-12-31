@@ -53,7 +53,7 @@ _SQL_EXCERPT_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _NOTHING_OR_ONE_WORD_QUOTED_RE = re.compile(
-    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*(?:(?P<quote>['\"`])(?P<word>[^'\"`$&\\]*)(?P=quote)(?![^\s.,:;)\]])"
+    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*(?:(?P<quote>['\"`])(?P<word>[^\s'\"`$&\\]*)(?P=quote)(?![^\s.,:;)\]])"
     r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*)?"
 )
 

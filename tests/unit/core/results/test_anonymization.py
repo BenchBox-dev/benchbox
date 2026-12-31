@@ -875,6 +875,7 @@ class TestPublicPayloadSecretMessages:
             "Authorization: ApiKey SENTINEL",
             "authorization := ApiKey SENTINEL",
             "authorization=AWS4-HMAC-SHA256 Credential=x, Signature=SENTINEL",
+            "syntax to use near 'SENTINEL REGION us-east-1)' at line 1",
             "SENTRY_DSN=SENTINEL rejected",
             "option AZURE_SAS 'SENTINEL' rejected",
             "login failed, token=SENTINEL",
