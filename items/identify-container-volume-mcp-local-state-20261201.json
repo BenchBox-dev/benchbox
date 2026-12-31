@@ -56,6 +56,15 @@
       "op": "decide",
       "op_id": "698fb6fd2c99ad06f9a68c1078ada268",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "volume-decision-20261231",
+      "at": "2026-12-31T23:00:04Z",
+      "client": "omp",
+      "generation": "4502bc2607124ec784e97672a915b032",
+      "op": "take",
+      "op_id": "b073af5139f84e43be1b58c5166709e5",
+      "session_id": "2074568bc756434fb261b90b0adaa6f1"
     }
   ]
 }

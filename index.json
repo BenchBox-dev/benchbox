@@ -47011,10 +47011,15 @@
       "title": "Decide whether Iceberg conversions should write versioned directories"
     },
     "identify-container-volume-mcp-local-state-20261201": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T23:00:04Z",
+        "generation": "4502bc2607124ec784e97672a915b032",
+        "renewals": 0,
+        "worker": "volume-decision-20261231"
+      },
       "needs": [],
       "priority": "low",
-      "status": "open",
+      "status": "active",
       "title": "Identify what owns the container volume mcp-local-state-96d1 and decide whether to keep it"
     },
     "implement-cli-progress-tracking-and-execution-reporting": {
