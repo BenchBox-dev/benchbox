@@ -261,7 +261,7 @@ def window_sums(values: Any, starts: Any) -> Any:
 
 
 def is_top_revenue(revenue: Any, top: Any) -> Any:
-    if is_decimal(revenue):
+    if is_decimal(revenue) or isinstance(top, Decimal):
         return revenue == top
     return revenue > top - _HALF_REVENUE_UNIT
 

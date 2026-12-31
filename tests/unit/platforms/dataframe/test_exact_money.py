@@ -748,6 +748,16 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
     assert all(row[-1] == expected for row in rows)
 
 
+def test_top_revenue_accepts_decimals_that_arrow_does_not_back() -> None:
+    import pandas as pd
+
+    from benchbox.core.dataframe.pandas_ops import is_top_revenue
+
+    revenue = pd.Series([Decimal("149103.1572"), Decimal("149103.1572"), Decimal("149103.1571")], dtype=object)
+
+    assert is_top_revenue(revenue, revenue.max()).tolist() == [True, True, False]
+
+
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 @pytest.mark.parametrize("variant", range(1, 11))
 def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: int, tmp_path: Path) -> None:
