@@ -77469,6 +77469,16 @@
       "status": "open",
       "title": "Remove the linked worktrees left by earlier corpus rule rounds"
     },
+    "worktree-closeout-disposition-20261231": {
+      "claim": null,
+      "needs": [
+        "worktree-cost-and-retirement-baseline-20261231",
+        "worktree-retention-triage-20261231"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Account for each worktree at merge or interruption without unattended deletion"
+    },
     "worktree-concurrent-session-ownership-guard-20261028": {
       "claim": null,
       "needs": [],
