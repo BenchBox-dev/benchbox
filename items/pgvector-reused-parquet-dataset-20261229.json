@@ -46,6 +46,15 @@
       "op": "update",
       "op_id": "fc34fd1b86c8434b8081e0d2338929c2",
       "session_id": "b37a9d688c2c41d89e61b874a8ad0960"
+    },
+    {
+      "actor": "pgvector-parquet-20261231",
+      "at": "2026-12-31T17:09:51Z",
+      "client": "omp",
+      "generation": "f206fdd015ff490fb9286ab0b9260406",
+      "op": "renew",
+      "op_id": "83f75cf588324d56bee6897cfcc36dd3",
+      "session_id": "b37a9d688c2c41d89e61b874a8ad0960"
     }
   ]
 }
