@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from benchbox.utils.source_files import is_plain_relative
+
 _FIRST_NUMBER = re.compile(r"(\d+)")
 
 
@@ -110,12 +112,7 @@ def _contained_file(
 ) -> str:
     relative = recorded[len(location) + 1 :]
     member = Path(relative)
-    if (
-        not recorded.startswith(f"{location}/")
-        or member.anchor
-        or ".." in member.parts
-        or not (table_path / member).is_file()
-    ):
+    if not recorded.startswith(f"{location}/") or not is_plain_relative(member) or not (table_path / member).is_file():
         raise ValueError(f"Iceberg table {table_path} refers to a {kind} it does not contain: {recorded}")
     if scan_path is not None:
         local = (table_path / member).resolve()
