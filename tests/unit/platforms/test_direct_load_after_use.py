@@ -53,12 +53,8 @@ class _Server:
         self.statements.append(sql)
         text = " ".join(sql.split())
         lowered = text.lower()
-        if lowered in (
-            "select current_database(), current_database()",
-            "select db_name()",
-            "select db_name(), db_name()",
-        ):
-            self._rows = [(self.current, self.current)]
+        if lowered in ("select current_database()", "select db_name()"):
+            self._rows = [(self.current,)]
         elif lowered.startswith("show tables from "):
             self._rows = [(name,) for name in self.tables.get(text.split()[-1].split(".")[-1], [])]
         elif lowered == "show tables" or "current_schema()" in lowered:
@@ -118,6 +114,18 @@ def test_a_record_does_not_follow_a_database_switch(cls: type, tmp_path: Path) -
     adapter._scope_created_tables(server)
     adapter.remember_created_table(DDL)
     server.current = "theirs"
+
+    with pytest.raises(RuntimeError, match=r"table\(s\) orders .*add rows"):
+        adapter.require_ownership_to_load(_benchmark(tmp_path), server)
+
+
+def test_a_created_table_is_not_loaded_when_the_server_does_not_say_where_it_went(tmp_path: Path) -> None:
+    adapter = _bare(FireboltAdapter, database="bench", schema="", force_recreate=False, deployment_mode="core")
+    adapter._get_existing_tables = lambda connection: ["orders"]
+    server = _Server("bench", {})
+    server.current = None
+    adapter._scope_created_tables(server)
+    adapter.remember_created_table(DDL)
 
     with pytest.raises(RuntimeError, match=r"table\(s\) orders .*add rows"):
         adapter.require_ownership_to_load(_benchmark(tmp_path), server)

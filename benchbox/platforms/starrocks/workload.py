@@ -235,10 +235,7 @@ class StarRocksWorkloadMixin:
         finally:
             cursor.close()
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT DATABASE(), DATABASE()") or super()._creation_target(
-            connection
-        )
+    creation_target_sql = "SELECT DATABASE()"
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_stream_load_elsewhere(connection, names)

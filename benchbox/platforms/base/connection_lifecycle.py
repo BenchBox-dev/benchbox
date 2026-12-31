@@ -71,6 +71,7 @@ class ConnectionLifecycleMixin:
     _load_source: Any = None
     database_marker_write_sql: str | None = None
     database_marker_replaceable_sql: str | None = None
+    creation_target_sql: str | None = None
     _session_created_tables: frozenset[str] = frozenset()
     _creation_connection: Any = None
     _creation_namespace: tuple[str, ...] = ()
@@ -708,6 +709,8 @@ class ConnectionLifecycleMixin:
             )
 
     def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        if self.creation_target_sql is not None:
+            return self._query_creation_target(connection, self.creation_target_sql)
         return tuple(str(getattr(self, key, "")) for key in ("project_id", "dataset_id", "database", "schema"))
 
     @staticmethod
@@ -716,7 +719,7 @@ class ConnectionLifecycleMixin:
         try:
             cursor.execute(sql)
             row = cursor.fetchone()
-            if isinstance(row, (tuple, list)) and len(row) == 2 and all(isinstance(value, str) for value in row):
+            if isinstance(row, (tuple, list)) and all(isinstance(value, str) for value in row):
                 return tuple(row)
             return ()
         finally:

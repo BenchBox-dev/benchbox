@@ -126,6 +126,7 @@ class MySqlWireLifecycleMixin:
     database_exists_rethrow_error_code: int | None = None
     connection_runtime_error_code: int | None = None
     current_database_sql = "SELECT DATABASE()"
+    creation_target_sql = "SELECT DATABASE()"
     column_types_sql = "DESCRIBE `{table}`"
     empty_load_details: Any = None
     reset_table_rows_on_load_error = False
@@ -474,11 +475,6 @@ class MySqlWireLifecycleMixin:
         except Exception as exc:
             self.logger.debug(f"Connection test failed: {exc}")
             return False
-
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT DATABASE(), DATABASE()") or super()._creation_target(
-            connection
-        )
 
     def _get_existing_tables(self, connection: Any) -> list[str]:
         cursor = connection.cursor()
