@@ -21,6 +21,7 @@ from benchbox.core.results.anonymization import (
     anonymize_applied_tuning_payload,
     find_public_path_leaks,
 )
+from benchbox.core.results.platform_options import _EXACT_SECRET_KEYS, _SECRET_KEY_PARTS
 
 pytestmark = [
     pytest.mark.unit,
@@ -884,6 +885,11 @@ class TestPublicPayloadSecretMessages:
             "syntax error\nLINE 1: ...SENTINEL', REGION 'us-east-1'",
             "syntax error\nLINE 1: ...SENTINEL' SECRET_ACCESS_KEY 'x'",
             "Expecting ). Line 1, Col: 40.\n  SENTINEL', 'x'",
+            "syntax error near '3306', 'SENTINEL'",
+            "syntax error near 'SENTINEL', '2026-01-01'",
+            "syntax error: isn't valid near '1' 'SENTINEL'",
+            "MySQLError(1064, \"syntax to use near 'SENTINEL' at line 1\")",
+            "mysqlerror_table('h', 'SENTINEL')",
         ],
     )
     @pytest.mark.parametrize(
@@ -943,11 +949,19 @@ class TestPublicPayloadSecretMessages:
             "Syntax error: failed at position 15 (t): t. Expected one of: token, Comma, FROM",
             "Column 'l_partkey' not found; did you mean 'ps_partkey'?",
             "no rows WHERE c_mktsegment = 'BUILDING' GROUP BY 'x'",
+            "syntax error near '30' and '1995-03-15'",
+            "MySQLError(1146, \"Table 'db.t' doesn't exist\")",
+            "RemoteException(code=500): relation 'orders' does not exist",
         ],
     )
     def test_messages_without_a_quoted_secret_stay_readable(self, message):
         out = AnonymizationManager().anonymize_result_payload({"error_message": message})
         assert out["error_message"] == message
+
+    @pytest.mark.parametrize("name", [*_SECRET_KEY_PARTS, *sorted(_EXACT_SECRET_KEYS)])
+    def test_every_secret_option_name_hides_its_quoted_value(self, name):
+        out = AnonymizationManager().anonymize_result_payload({"error_message": f"option {name} 'SENTINEL' rejected"})
+        assert "SENTINEL" not in out["error_message"]
 
 
 class TestPublicPayloadPathPrivacy:

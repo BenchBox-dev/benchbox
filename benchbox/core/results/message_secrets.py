@@ -13,13 +13,14 @@ _SECRET_WORD = (
 _STORAGE_OR_SERVER_FUNCTION = (
     r"(?:(?<![a-z0-9])|(?<=\\[nrt]))"
     r"(?:s3|gcs|oss|cosn|iceberg|paimon|delta_?lake|datalake|hudi|azure|hdfs|remote|mysql|postgresql|mongo|"
-    r"redis(?!t)|rabbitmq|jdbc|arrowflight|(?:add_)?parquet_key)\w{0,30}\s{0,99}\((?!\d+\.\d|\w+\))"
+    r"redis(?!t)|rabbitmq|jdbc|arrowflight|(?:add_)?parquet_key)"
+    r"(?!\w{0,30}(?:error|exception|warning)\s{0,99}\()\w{0,30}\s{0,99}\((?!\d+\.\d|\w+\))"
 )
 _QUOTE = r"(?:['\"`\u2018\u2019\u201c\u201d]|\$\w{0,63}\$|&#39;|&quot;|\\u0027|\\u0022)"
 _TOKEN_OPTION = (
     r"(?<!expected )(?<!illegal )(?<!unrecognized )(?<!mismatched )(?<!next )"
     r"(?<!last )(?<!got )"
-    rf"token(?:\\*{_QUOTE})?\s{{0,99}}(?:=>|:=|[=:,(]|\bto\b)?\s{{0,99}}\\*{_QUOTE}"
+    rf"token(?:\\*{_QUOTE})?\s{{0,99}}(?:(?:=>|:=|[=:,(]|\bto\b)\s{{0,99}})?\\*{_QUOTE}"
 )
 _MENTIONS_SECRET_RE = re.compile(
     rf"{_SECRET_WORD}|{_STORAGE_OR_SERVER_FUNCTION}|\bidentified\b|\\[nrt]identified\b|(?-i:TOKEN\b)|"
@@ -36,22 +37,23 @@ _SYNTAX_ERROR_RE = re.compile(
     r"LINE \d+:|\bexpecting \S+ line \d|\bexpected: .{1,99}, found: |== SQL ==|--> SQL:",
     flags=re.IGNORECASE,
 )
-_APOSTROPHE_NUMBER_OR_DATE_RE = re.compile(
-    r"(?<=n)'(?=t\b)|(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])"
-)
+_APOSTROPHE_RE = re.compile(r"(?<=n)'(?=t\b)")
+_NUMBER_OR_DATE_RE = re.compile(r"(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])")
 _SQL_EXCERPT_RE = re.compile(
     r"(?:position \d{1,9} \(|LINE \d{1,9}:(?!\d)|Line \d{1,9}, Col: \d{1,9}\.?|string literal|, found:|unrecognized token:|"
     r"tokenizing|token (?=\[')|== SQL ==|--> SQL:)\s{0,99}",
     flags=re.IGNORECASE,
 )
 _NOTHING_OR_ONE_WORD_QUOTED_RE = re.compile(
-    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*(?:(?P<quote>['\"`])[^'\"`$&\\]*(?P=quote)(?![^\s.,:;)\]])"
+    r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*(?:(?P<quote>['\"`])(?P<word>[^'\"`$&\\]*)(?P=quote)(?![^\s.,:;)\]])"
     r"[^'\"`\u2018\u2019\u201c\u201d$&\\]*)?"
 )
 
 
 def _quotes_more_than_one_word(text: str) -> bool:
-    return not _NOTHING_OR_ONE_WORD_QUOTED_RE.fullmatch(_APOSTROPHE_NUMBER_OR_DATE_RE.sub("", text))
+    text, numbers = _NUMBER_OR_DATE_RE.subn("", _APOSTROPHE_RE.sub("", text))
+    rest = _NOTHING_OR_ONE_WORD_QUOTED_RE.fullmatch(text)
+    return rest is None or bool(numbers and rest["word"])
 
 
 def _redact_from_quote_or_excerpt(text: str) -> str:
@@ -66,7 +68,7 @@ def _redact_from_quote_or_excerpt(text: str) -> str:
 def _redact_syntax_error(text: str) -> str:
     excerpt = _SQL_EXCERPT_RE.search(text)
     if excerpt and not _quotes_more_than_one_word(text[: excerpt.start()]):
-        shown_sql = _APOSTROPHE_NUMBER_OR_DATE_RE.sub("", text[excerpt.end() :])
+        shown_sql = _NUMBER_OR_DATE_RE.sub("", _APOSTROPHE_RE.sub("", text[excerpt.end() :]))
         return text[: excerpt.end()] + REDACTED_VALUE if _FROM_FIRST_QUOTE_RE.search(shown_sql) else text
     return _redact_from_quote_or_excerpt(text) if _quotes_more_than_one_word(text) else text
 
