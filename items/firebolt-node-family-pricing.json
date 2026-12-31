@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-19T15:56:38Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "How should a Firebolt engine's node family, region and edition reach the cost lookup (adapter options or engine metadata), and should an unknown family fail closed or assume storage-optimized?"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:17:48Z",
+      "session": "a2fd62f1490c429bb48962bba7fe9888",
+      "source": "Owner response in blocking question dialog, 2026-12-31",
+      "text": "Read from engine metadata with adapter-option override, and fail closed (None) on unknown family."
     }
   ],
   "description": "firebolt_node_fbu_rates holds the storage-optimized FBU per node size (S/M/L/XL = 8/16/32/64) and firebolt_fbu_price one Standard US price ($0.23 per FBU-hour). docs.firebolt.io/managed-service/billing (checked 2026-12-18) also lists compute-optimized nodes at half those FBU, Standard non-US at $0.28 and Enterprise at $0.35 and $0.42. resolve_firebolt_fbu_price() applies one price everywhere and the node lookup cannot tell the families apart, so firebolt_node_fbu_rates stays at retrieved unknown and normalized Firebolt cost is unavailable.\n\nDecision gate (owner): how the engine's family, region and edition reach the cost lookup (adapter options or engine metadata), and whether an unknown family fails closed or assumes storage-optimized.\n\nGuardrails: no live Firebolt spend; provenance stays unknown until every cell the lookup uses is verified; Firebolt Core (local) behaviour is unchanged.",
@@ -41,6 +51,14 @@
       "op": "update",
       "op_id": "6f0606c0e8e1469ea930c108bc7ab559",
       "session_id": "5ff5424131f74538b8b983ad3dd77934"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:17:48Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "c3000000000000000000000000000002",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
