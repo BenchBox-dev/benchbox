@@ -10,15 +10,10 @@
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
   "acceptance_met": [
-    "Every DECIMAL column of every benchmark arrives as a decimal on the three engines, from text and native Parquet (tests; fail on develop).",
-    "TPC-H 22 of 22, TPC-DS 103 of 103 and SSB 13 of 13 match DuckDB on pandas for text, plain and sorted native Parquet, with equal money totals (tests).",
-    "Every other cross-surface gate for a benchmark with decimals passes on pandas with equal money totals (tests).",
-    "Dask and Modin pass the same check for each benchmark they accept; every refusal is recorded here.",
     "TPC-H time at SF 0.1 before and after is recorded here.",
-    "Pull request merged with required CI, hosted review and a changelog fragment.",
     "After BenchBox runs with its Dask decimal support loaded, a workload without decimals gives the same results and types as before, in the same process and on a scheduler the user supplied (tests). Any process-wide effect that remains is documented."
   ],
-  "context": "Summary, 2026-12-30. Merged in #5506 (cb22688e60) and #5616 (db3cb3c571). Older notes are in this record's history.\n\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 match DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: on pandas every other difference is on a gate's approved list.\n- 3: on Dask, seven one-row queries reported success with uncalculated values, in 0.6.0 too. #5616 fixed them. No published result was affected. Refusals: Vector Search on Dask by design; Modin was removed in #2116.\n- 3, not proven: queries that find no data at SF 0.01. See dataframe-parity-queries-without-rows-20261230.\n- 4: the code compares exactly; #5621 adds the test. Close this item when it merges.\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s. The owner chose to keep this and tell users.\n- 7: tested on macOS and Linux. A Dask adapter collected without close leaves its decimal hooks in the process.",
+  "context": "Summary, 2026-12-31. Older notes are in this record's history.\n\nCurrent state: develop loads and calculates money in FLOATING POINT on pandas and Dask outside TPC-DI, by owner decision 6 (#5635, 7e0dfe236c). Results are labelled float. Exact money returns after 0.6.1, within the acceptance limits. This item is that work and stays open.\n\nWhy it was undone: exact decimals exceeded the acceptance run's time and memory limits (run 52790302325).\n\nWhat the exact version (#5506 cb22688e60, #5616 db3cb3c571) had proven, and #5635 undid on develop:\n- 0, 1: TPC-H 22, TPC-DS 103 and SSB 13 matched DuckDB on pandas from text, plain and sorted Parquet, SF 0.01.\n- 2: every other pandas difference was on a gate's approved list.\n- 3: refusals were Vector Search on Dask by design; Modin was removed in #2116.\nThese criteria must be met again on the new version.\n\nStill true:\n- 5: TPC-H SF 0.1, before and after #5506: pandas 0.7 s and 4.3 s, Dask 2.0 s and 10.3 s.\n- 7: tested on macOS and Linux. A Dask adapter collected without close leaves its decimal hooks in the process.\n\n4: #5621 adds the Q15 tie test. It expects floats from pandas and Dask today. When exact money returns, change it to expect decimals there.\n\nStart from:\n- exact-grouped-sums-speed-20261230: a faster exact grouped sum.\n- Text loading: Arrow strings and nullable integers made pandas TPC-DS 22 to 84% slower (runs 52891738120 and 52894583327). Do not bring that path back unmeasured.\n- Limits to meet: tpcds@1 and tpchavoc@1 on pandas within 1200 s and 13 GiB.\n",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -263,6 +258,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "9e211a275cdc49efa82b9d892738c36b",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T05:01:52Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "8c68e0ba5ad14a069e085dbd186e6a9c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
