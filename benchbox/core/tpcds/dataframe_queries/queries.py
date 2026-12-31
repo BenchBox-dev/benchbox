@@ -20,6 +20,8 @@ from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
+    float_cents,
+    from_float_cents,
     from_units,
     group_mean,
     is_decimal,
@@ -1254,11 +1256,7 @@ def _q58_balance_pandas(result: Any) -> Any:
     for left in revenues:
         for right in revenues:
             if left != right:
-                mask = (
-                    mask
-                    & (result[left] >= result[right] * Decimal("0.9"))
-                    & (result[left] <= result[right] * Decimal("1.1"))
-                )
+                mask = mask & (result[left] * 10 >= result[right] * 9) & (result[left] * 10 <= result[right] * 11)
     return result[mask]
 
 
@@ -2543,7 +2541,7 @@ def q89_expression_impl(ctx: DataFrameContext) -> Any:
         .join(ctx.get_table("store"), left_on="ss_store_sk", right_on="s_store_sk")
         .filter((col("d_year") == lit(year)) & (in_a | in_b))
         .group_by("i_category", "i_class", "i_brand", "s_store_name", "s_company_name", "d_moy")
-        .agg(col("ss_sales_price").sum().alias("sum_sales"))
+        .agg(_sum_or_null_expression(ctx, col("ss_sales_price")).alias("sum_sales"))
     )
     partition = ["i_category", "i_brand", "s_store_name", "s_company_name"]
     with_avg = grouped.with_columns(ctx.window_avg("sum_sales", partition_by=partition).alias("avg_monthly_sales"))
@@ -2578,11 +2576,12 @@ def q89_pandas_impl(ctx: DataFrameContext) -> Any:
     in_a = (merged["i_category"].isin(categories_a)) & (merged["i_class"].isin(classes_a))
     in_b = (merged["i_category"].isin(categories_b)) & (merged["i_class"].isin(classes_b))
     filtered = merged[(merged["d_year"] == year) & (in_a | in_b)]
-    grouped = filtered.groupby(
+    grouped = _grouped_pandas_aggregates(
+        filtered,
         ["i_category", "i_class", "i_brand", "s_store_name", "s_company_name", "d_moy"],
-        as_index=False,
+        {"sum_sales": ("ss_sales_price", "sum")},
         dropna=False,
-    ).agg(sum_sales=("ss_sales_price", "sum"))
+    )
     partition = ["i_category", "i_brand", "s_store_name", "s_company_name"]
     grouped["avg_monthly_sales"] = group_mean(grouped.groupby(partition, dropna=False)["sum_sales"], transform=True)
     deviation = (grouped["sum_sales"] - grouped["avg_monthly_sales"]).abs() / grouped["avg_monthly_sales"]
@@ -3692,7 +3691,7 @@ def q83_pandas_impl(ctx: DataFrameContext) -> Any:
     result["average"] = result["total_qty"] / 3.0
 
     result = result[["item_id", "sr_item_qty", "sr_dev", "cr_item_qty", "cr_dev", "wr_item_qty", "wr_dev", "average"]]
-    return result.sort_values(["item_id", "sr_item_qty"]).head(100)
+    return _none_for_null(result.sort_values(["item_id", "sr_item_qty"]).head(100), list(result.columns))
 
 
 _Q41_GROUPS = (
@@ -4517,7 +4516,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     base = base.merge(item, left_on="ss_item_sk", right_on="i_item_sk")
     base = base.merge(store, left_on="ss_store_sk", right_on="s_store_sk")
     base = base[(base["d_month_seq"] >= dms) & (base["d_month_seq"] <= dms + 11)]
-    base["sales_amount"] = (base["ss_sales_price"] * base["ss_quantity"].astype("Int64")).fillna(0)
+    base["sales_amount"] = (float_cents(base["ss_sales_price"]) * base["ss_quantity"].astype("Int64")).fillna(0)
 
     group_cols = [
         "i_category",
@@ -4535,6 +4534,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     rollup_result["rk"] = rollup_result.groupby("i_category", dropna=False)["sumsales"].rank(
         method="min", ascending=False, na_option="top"
     )
+    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"], base["ss_sales_price"])
 
     result = rollup_result[rollup_result["rk"] <= 100]
     result = result[
@@ -5633,6 +5633,7 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
     item, date_dim = _tables(ctx, "item", "date_dim")
 
     item_filtered = item[item["i_category"] == category]
+    product_columns = ["i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"]
 
     def channel(
         sales_table: str,
@@ -5656,10 +5657,8 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
             how="left",
         )
         joined["sales_cnt"] = joined[quantity_col] - joined[return_qty_col].fillna(0)
-        joined["sales_amt"] = joined[amount_col] - joined[return_amount_col].fillna(0)
-        return joined[
-            ["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id", "sales_cnt", "sales_amt"]
-        ]
+        joined["sales_amt"] = float_cents(joined[amount_col]) - float_cents(joined[return_amount_col]).fillna(0)
+        return joined[["d_year", *product_columns, "sales_cnt", "sales_amt"]]
 
     channel_specs = (
         (
@@ -5706,18 +5705,14 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
 
     all_sales = _grouped_pandas_aggregates(
         combined,
-        ["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"],
+        ["d_year", *product_columns],
         {"sales_cnt": ("sales_cnt", "sum"), "sales_amt": ("sales_amt", "sum")},
     )
 
     curr_yr = all_sales[all_sales["d_year"] == year]
     prev_yr = all_sales[all_sales["d_year"] == year - 1]
 
-    joined = curr_yr.merge(
-        prev_yr,
-        on=["i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"],
-        suffixes=("", "_prev"),
-    )
+    joined = curr_yr.merge(prev_yr, on=product_columns, suffixes=("", "_prev"))
 
     joined = joined[joined["sales_cnt"] / joined["sales_cnt_prev"] < 0.9]
 
@@ -5727,15 +5722,14 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
         prev_yr_cnt=joined["sales_cnt_prev"],
         curr_yr_cnt=joined["sales_cnt"],
         sales_cnt_diff=joined["sales_cnt"] - joined["sales_cnt_prev"],
-        sales_amt_diff=joined["sales_amt"] - joined["sales_amt_prev"],
+        sales_amt_diff=from_float_cents(
+            joined["sales_amt"] - joined["sales_amt_prev"], ctx.get_table("store_sales")["ss_ext_sales_price"]
+        ),
     )[
         [
             "prev_year",
             "year",
-            "i_brand_id",
-            "i_class_id",
-            "i_category_id",
-            "i_manufact_id",
+            *product_columns,
             "prev_yr_cnt",
             "curr_yr_cnt",
             "sales_cnt_diff",

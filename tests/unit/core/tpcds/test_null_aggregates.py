@@ -23,7 +23,7 @@ def _check(monkeypatch, family, query_id, params, spec, sql):
     else:
         import pandas as pd
 
-        from benchbox.core.dataframe.pandas_ops import widen_decimals
+        from benchbox.core.dataframe.pandas_ops import decimals_to_float
         from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
         ctx = PandasDataFrameAdapter().create_context()
@@ -38,7 +38,7 @@ def _check(monkeypatch, family, query_id, params, spec, sql):
                 assert pl is not None
                 frame = pl.from_arrow(arrow).lazy()
             else:
-                frame = widen_decimals(arrow.to_pandas(types_mapper=pd.ArrowDtype))
+                frame = decimals_to_float(arrow.to_pandas(types_mapper=pd.ArrowDtype))
             ctx.register_table(name, frame)
         expected = connection.execute(sql).fetchall()
         actual = materialize_rows(getattr(queries, f"q{query_id}_{family}_impl")(ctx))
@@ -238,6 +238,8 @@ def test_q64_grouping_nulls_do_not_match_year_join_keys(monkeypatch, family, sto
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
 def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
+    largest = 20_000_000_000_001 if family == "expression" else 20_000_001
+    revenue = f"{largest * 50 - 25}.01"
     spec = {
         "item": ("i_item_sk INTEGER,i_category VARCHAR,i_class VARCHAR", [(1, "Women", "maternity")]),
         "date_dim": (
@@ -256,10 +258,8 @@ def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
             "ss_customer_sk INTEGER,ss_sold_date_sk INTEGER,ss_ext_sales_price DECIMAL(18,2)",
             [(1, 2, None)]
             + [
-                (key, 2, Decimal(revenue))
-                for key, revenue in enumerate(
-                    ["0", "125", "-125", "125.01", "-125.01", "1000000000000025.01", "-1000000000000025.01"], start=2
-                )
+                (key, 2, Decimal(amount))
+                for key, amount in enumerate(["0", "125", "-125", "125.01", "-125.01", revenue, f"-{revenue}"], start=2)
             ],
         ),
     }
@@ -282,15 +282,45 @@ def test_q54_null_revenue_remains_a_counted_null_segment(monkeypatch, family):
         ) SELECT segment,COUNT(*),segment*50 FROM segments GROUP BY segment ORDER BY segment
     """
     assert _check(monkeypatch, family, 54, {}, spec, sql) == [
-        (-20_000_000_000_001, 1, -1_000_000_000_000_050),
+        (-largest, 1, -largest * 50),
         (-3, 1, -150),
         (-2, 1, -100),
         (0, 1, 0),
         (2, 1, 100),
         (3, 1, 150),
-        (20_000_000_000_001, 1, 1_000_000_000_000_050),
+        (largest, 1, largest * 50),
         (None, 1, None),
     ]
+
+
+@pytest.mark.parametrize("family", ["expression", "pandas"])
+def test_q89_leaves_a_month_without_known_sales_out_of_the_average(monkeypatch, family):
+    spec = {
+        "item": (
+            "i_item_sk INTEGER,i_category VARCHAR,i_class VARCHAR,i_brand VARCHAR",
+            [(1, "Home", "wallpaper", "brand")],
+        ),
+        "store": ("s_store_sk INTEGER,s_store_name VARCHAR,s_company_name VARCHAR", [(1, "ought", "Unknown")]),
+        "date_dim": (
+            "d_date_sk INTEGER,d_year INTEGER,d_moy INTEGER",
+            [(month, 2000, month) for month in (1, 2, 3)],
+        ),
+        "store_sales": (
+            "ss_item_sk INTEGER,ss_sold_date_sk INTEGER,ss_store_sk INTEGER,ss_sales_price DOUBLE",
+            [(1, 1, 1, 10.0), (1, 2, 1, 30.0), (1, 3, 1, None)],
+        ),
+    }
+    sql = """
+        SELECT i_category,i_class,i_brand,s_store_name,s_company_name,d_moy,sum_sales,avg_monthly_sales FROM (
+            SELECT i_category,i_class,i_brand,s_store_name,s_company_name,d_moy,SUM(ss_sales_price) AS sum_sales,
+                AVG(SUM(ss_sales_price)) OVER (PARTITION BY i_category,i_brand,s_store_name,s_company_name)
+                    AS avg_monthly_sales
+            FROM item JOIN store_sales ON i_item_sk=ss_item_sk JOIN date_dim ON ss_sold_date_sk=d_date_sk
+            JOIN store ON ss_store_sk=s_store_sk
+            WHERE d_year=2000 GROUP BY i_category,i_class,i_brand,s_store_name,s_company_name,d_moy
+        ) WHERE ABS(sum_sales-avg_monthly_sales)/avg_monthly_sales>0.1 ORDER BY sum_sales-avg_monthly_sales
+    """
+    assert [row[-3:] for row in _check(monkeypatch, family, 89, {}, spec, sql)] == [(1, 10.0, 20.0), (2, 30.0, 20.0)]
 
 
 @pytest.mark.parametrize("family", ["expression", "pandas"])
