@@ -15,7 +15,7 @@ from benchbox.core.results.platform_timing import (
     unavailable_platform_timing,
 )
 from benchbox.core.results.timer_scope import RecordedRequest
-from benchbox.core.results.timing_fields import PLATFORM_TIMING_STATUSES
+from benchbox.core.results.timing_fields import PLATFORM_TIMING_STATUSES, THROUGHPUT_LOOKUP_SKIPPED
 from benchbox.core.validation.stream_checks import reference_for, stream_checks_record
 from benchbox.platforms.base.timing_contract import TimingContractMixin
 from benchbox.validation.bundle import (
@@ -2021,7 +2021,9 @@ class TestCacheControlGate:
         data["run"]["platform_timing"] = {"source": "redshift.sys_query_history", "definition": "includes_fetch"}
         for number, query in enumerate(data["queries"]):
             query["platform_timing"] = build_platform_timing(
-                "redshift.sys_query_history", [StatementTiming(str(500 + number), platform_ms=5.0)], client_ms=100.0
+                "redshift.sys_query_history",
+                [StatementTiming(str(500 + number), platform_ms=5.0, cache_hit=False)],
+                client_ms=100.0,
             )
         data["queries"][5].update(row)
         if change:
@@ -2114,6 +2116,157 @@ class TestCacheControlGate:
         assert len(warnings) == 1
         assert "1 measured Redshift queries have no query ID" in warnings[0] and "does not look up" in warnings[0]
         assert self._id_findings(data, allow_partial_validation=True) == ([], [])
+
+    @staticmethod
+    def _cache_findings(data, **options):
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr, **options)
+        return (
+            [e for e in vr.errors if "cache information" in e or "served from the result cache" in e],
+            [w for w in vr.warnings if "cache information" in w],
+        )
+
+    @classmethod
+    def _bundle_with_cache_hits(cls, platform_name, *values):
+        data = cls._redshift_bundle()
+        data["platform"]["name"] = platform_name
+        for index, query in enumerate(data["queries"]):
+            value = values[index % len(values)]
+            query["platform_timing"].pop("cache_hit")
+            if value is not None:
+                query["platform_timing"]["cache_hit"] = value
+        return data
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    @pytest.mark.parametrize(
+        ("values", "hits", "missing"),
+        [
+            pytest.param([None], False, True, id="no-information"),
+            pytest.param([False], False, False, id="not-cached"),
+            pytest.param([True], True, False, id="cached"),
+            pytest.param([True, False, None], True, True, id="mixed"),
+        ],
+    )
+    def test_missing_cache_information_is_refused_on_redshift_and_warned_elsewhere(
+        self, platform_name, values, hits, missing
+    ):
+        data = self._bundle_with_cache_hits(platform_name, *values)
+        errors, warnings = self._cache_findings(data)
+        refused = missing and platform_name == "Redshift"
+        assert sum("served from the result cache" in e for e in errors) == hits
+        assert sum("cache information" in e for e in errors) == refused
+        assert len(warnings) == (missing and not refused)
+        if missing:
+            count = sum(values[index % len(values)] is None for index in range(len(data["queries"])))
+            (message,) = warnings if warnings else [e for e in errors if "cache information" in e]
+            assert message.startswith(f"{count} measured {platform_name} queries have no cache information")
+            assert "platform_timing.cache_hit" in message
+            assert ("rerun" in message.lower()) is True
+        assert self._cache_findings(data, allow_partial_validation=True) == ([], [])
+
+    @pytest.mark.parametrize(
+        ("platform_name", "source"),
+        [
+            ("Redshift", "redshift.sys_query_history"),
+            ("Snowflake", "snowflake.query_history"),
+            ("Databricks", "databricks.query_history_api"),
+        ],
+    )
+    def test_query_with_cache_information_for_only_some_requests_is_reported(self, platform_name, source):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        data["queries"][5]["platform_timing"] = build_platform_timing(
+            source,
+            [
+                StatementTiming("900", platform_ms=2.0, cache_hit=False),
+                StatementTiming("901", platform_ms=2.0, cache_hit=None),
+            ],
+            client_ms=100.0,
+        )
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors + warnings
+        assert message.startswith(f"1 measured {platform_name} queries have no cache information")
+        assert bool(errors) is (platform_name == "Redshift")
+
+    @pytest.mark.parametrize("other", [False, None])
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    def test_query_with_a_cache_hit_on_any_request_is_refused(self, platform_name, other):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        data["queries"][5]["platform_timing"] = build_platform_timing(
+            "redshift.sys_query_history",
+            [
+                StatementTiming("900", platform_ms=2.0, cache_hit=other),
+                StatementTiming("901", platform_ms=2.0, cache_hit=True),
+            ],
+            client_ms=100.0,
+        )
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors
+        assert message.startswith("1 measured queries were served from the result cache (Q6)")
+        assert warnings == []
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    def test_one_iteration_or_stream_without_cache_information_is_reported(self, platform_name):
+        data = self._bundle_with_cache_hits(platform_name, False)
+        repeated = json.loads(json.dumps(data["queries"][5]))
+        repeated.update(iter=2, stream=1)
+        repeated["platform_timing"].pop("cache_hit")
+        data["queries"].append(repeated)
+        errors, warnings = self._cache_findings(data)
+        (message,) = errors + warnings
+        assert message.startswith(f"1 measured {platform_name} queries have no cache information")
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    @pytest.mark.parametrize("value", ["false", 0])
+    def test_cache_hit_that_is_not_a_boolean_counts_as_missing(self, platform_name, value):
+        errors, warnings = self._cache_findings(self._bundle_with_cache_hits(platform_name, value))
+        (message,) = errors + warnings
+        assert "no cache information" in message
+
+    @pytest.mark.parametrize("platform_name", ["BigQuery", "DuckDB"])
+    def test_other_platforms_need_no_cache_information(self, platform_name):
+        assert self._cache_findings(self._bundle_with_cache_hits(platform_name, None)) == ([], [])
+
+    def test_redshift_query_without_a_trusted_id_is_named_once(self):
+        data = self._redshift_bundle(lambda query: query.pop("platform_timing"))
+        vr = ValidationResult("test")
+        _validate_bundle(data, vr)
+        assert [e for e in vr.errors if "(Q6)" in e] == [e for e in vr.errors if "query ID" in e]
+        assert self._cache_findings(data) == ([], [])
+
+    @pytest.mark.parametrize("platform_name", ["Redshift", "Snowflake", "Databricks"])
+    @pytest.mark.parametrize(
+        "row",
+        [
+            {"test_type": "throughput"},
+            {"test_type": "maintenance"},
+            {"skip_reason": True},
+            {"writes": True},
+            {"status": "FAILED"},
+            {"run_type": "warmup"},
+        ],
+    )
+    def test_rows_that_cannot_carry_cache_information_are_exempt(self, platform_name, row):
+        data = self._redshift_bundle()
+        data["platform"]["name"] = platform_name
+        query = data["queries"][5]
+        query["platform_timing"].pop("cache_hit")
+        if "writes" in row:
+            data["benchmark"].update(id="write_primitives", name="Write Primitives")
+        elif "skip_reason" in row:
+            query["platform_timing"]["reason"] = THROUGHPUT_LOOKUP_SKIPPED
+        else:
+            query.update(row)
+        assert self._cache_findings(data) == ([], [])
+
+    @pytest.mark.parametrize("platform_name", ["snowflake", "databricks"])
+    def test_published_result_without_cache_information_only_warns(self, platform_name):
+        corpus = Path(__file__).resolve().parents[3] / "results-data" / "bundles"
+        (bundle,) = [
+            path for path in corpus.glob(f"tpch_sf1_{platform_name}_sql_*.json") if not path.stem.endswith(".manifest")
+        ]
+        (result,) = bundle_module.validate_bundles([bundle])
+        assert not any("cache information" in e for e in result.errors)
+        assert sum("cache information" in w for w in result.warnings) == 1
 
     def test_absent_receipt_grandfathered(self):
         vr = ValidationResult("test")

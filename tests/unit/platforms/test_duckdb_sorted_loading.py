@@ -146,6 +146,7 @@ class TestCtasSortIntegration:
         tbl_file.write_text("3|2024-03-01|\n1|2024-01-15|\n2|2024-02-10|\n1|2024-01-01|\n")
 
         conn = duckdb.connect(":memory:")
+        conn.execute("CREATE TABLE benchbox_database_marker (table_name VARCHAR)")
         conn.execute("CREATE TABLE lineitem (l_orderkey INTEGER, l_shipdate VARCHAR)")
 
         with patch("benchbox.platforms.duckdb.duckdb"):

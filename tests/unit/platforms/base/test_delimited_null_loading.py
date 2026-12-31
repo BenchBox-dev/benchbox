@@ -175,6 +175,7 @@ class TestSqliteAdapterLoad:
         )
         adapter = SQLiteAdapter(database_path=":memory:")
         connection = adapter.create_connection()
+        adapter.write_database_marker(connection)
         connection.execute(_DDL)
         stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
 

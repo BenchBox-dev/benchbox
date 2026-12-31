@@ -21,9 +21,9 @@ Configure each cloud environment once:
 | `BENCHBOX_EPHEMERAL_CLONE` | `1` |
 | `BENCHBOX_GIT_NAME` | The human commit author's name |
 | `BENCHBOX_GIT_EMAIL` | The human commit author's email |
-| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
-| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier |
-| `TS_AUTHKEY` | Optional. A Tailscale auth key for `tag:review-ci` nodes (reusable, ephemeral, pre-approved, tagged) |
+| Setup script | Install `uv` 0.13.4 or later if the image lacks it, and put a `node` that satisfies `^22.22.2`, `^24.15.0`, or `>=26` first on `PATH`. Install `tailscale` and `tailscaled` only for the userspace gateway. Do not run `make cloud-bootstrap` here: the setup script runs before the environment variables below are set, so the session runs it |
+| Network | GitHub and the Python package index; add Docker registries for container checks. For the [review gateway](#review-gateway-access), also the OMP download host named in the `omp:` section of `.github/review.yml` and `dl.stencil.so`, where it redirects (or `*.stencil.so`), the Tailscale hosts (`*.tailscale.com`, `log.tailscale.io`), and `api.typesafe.ai` for the review classifier. A setup script that downloads the `uv` or Tailscale installer also needs the root domains `astral.sh` and `tailscale.com`; list them separately, because a wildcard entry may not cover its root |
+| `TS_AUTHKEY` | Userspace Tailscale only. A reusable, ephemeral, pre-approved key tagged `tag:review-ci`. Leave unset with managed VPN. |
 | `REVIEW_GATEWAY_URL` | Optional. The gateway's tailnet URL |
 | `REVIEW_CLOUD_GATEWAY_TOKEN` | Optional. The token of the `review-cloud` gateway client |
 | Repository access | `BenchBox-dev/BenchBox` with push access |
@@ -32,6 +32,12 @@ Set the `BENCHBOX_*` rows as environment variables, not secrets, so they stay
 visible to every command and Git hook in the session. `TS_AUTHKEY`,
 `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are credentials: never
 print, log, commit or paste their values anywhere.
+
+In a private Codex Cloud environment, select **Advanced → VPN → Set up
+Tailscale**. Put the tagged key there instead of in `TS_AUTHKEY`, set
+`BENCHBOX_CODEX_VPN=1`, and republish. Keep the scoped gateway URL, client
+token and classifier key. Restrict the VPN identity to the gateway on TCP
+4000. This route needs neither Tailscale binary in the task image.
 
 The `node` range comes from a dependency of the markdownlint pre-commit hook;
 an older `node` makes that hook fail to install. `make cloud-bootstrap` refuses
@@ -63,8 +69,23 @@ environments, the host's free disk) are test bugs to fix, not sandbox limits.
 
 ## Review gateway access
 
-When `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN` are
-all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
+Codex Cloud supports the managed VPN route. A live builder verified gateway
+health, authenticated model access and local review through `make pr-open`.
+The userspace `TS_AUTHKEY` route is not verified on Codex Cloud.
+
+With `BENCHBOX_CODEX_VPN=1`, the gateway script skips steps 2 and 3 below.
+A loopback listener forwards the reviewer's HTTPS tunnels to the
+[Codex VPN proxy](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
+at `proxy:8088`. The listener may stop during preflight. `make pr-open`
+starts it again immediately before local review and requires two HTTP 200
+responses and a verified OMP installation. If either check fails, `make pr-open`
+stops before classification or push, even for an existing PR or a diff that
+needs no review. There is no draft fallback for this failure. Check the
+published VPN configuration and scoped credentials, leave `TS_AUTHKEY` unset
+and run `make cloud-gateway` before retrying.
+
+Otherwise, when `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN`
+are all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 
 1. downloads the OMP build that CI reviewers use, checks its SHA-256 and
    installs it into the versioned cache `~/.cache/benchbox/omp/<version>/<platform>/omp`.
@@ -89,8 +110,8 @@ all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:
 4. checks `/healthz` and an authenticated `/v1/models` call through that
    proxy, printing only the status codes.
 
-Tailscale (`tailscale` and `tailscaled`) must already be installed in the
-environment image or setup script. The marker file records `gateway=reachable`
+The userspace route requires `tailscale` and `tailscaled` in the image
+or setup script. The marker file records `gateway=reachable`
 with `gateway_proxy=...`, or `gateway=unavailable` with the reason, and
 `omp=installed` or `omp=not-installed`. When `tailscaled` fails to start, the
 script prints the last 20 lines of its log with key material, tailnet host
@@ -98,8 +119,9 @@ names, addresses other than `127.0.0.1` and the gateway credentials replaced by
 placeholders.
 
 The cloud environment also needs `TYPESAFE_API_KEY`, which `make pr-open`'s
-local review uses to classify the diff. The gateway client token, the Tailscale
-key and `TYPESAFE_API_KEY` stay in the session environment and may be readable
+local review uses to classify the diff. The gateway client token,
+`TYPESAFE_API_KEY` and, only in userspace mode, the Tailscale key stay in
+the session environment and may be readable
 by the review process; that residual is accepted because the `review-cloud`
 client has its own quota and can be revoked alone, the Tailscale key is
 ephemeral and tagged so it reaches only the gateway, and the TypeSafe key
@@ -112,8 +134,9 @@ and have no Yama. `make pr-open` then prints `review-local: isolation
 prerequisite not met, the review runs without it` and reviews anyway, as it
 does on a workstation. As root, the reviewer can read the memory and
 environment of every process in the session, so `REVIEW_CLOUD_GATEWAY_TOKEN`,
-`REVIEW_GATEWAY_URL`, `TS_AUTHKEY`, the tailnet node key held by `tailscaled`
-and `TYPESAFE_API_KEY` are all within its reach. That is accepted on the same
+`REVIEW_GATEWAY_URL` and `TYPESAFE_API_KEY` are within its reach. In userspace
+mode that also includes `TS_AUTHKEY` and the node key held by `tailscaled`.
+That is accepted on the same
 grounds as above, and because the provider's sandbox isolates the session from
 other sessions and holds the GitHub credential outside it.
 
@@ -132,22 +155,21 @@ gateway port, and the TypeSafe key only classifies. Revoke the affected value
 if a published record ever shows one. Redact any findings text you copy into
 your own report. The hosted review keeps its fail-closed isolation check.
 
-The daemon socket lives in a per-checkout directory under `/tmp` (or a short
+The userspace daemon socket lives in a per-checkout directory under `/tmp` (or a short
 `TMPDIR`). The script refuses to start the daemon when that path is a symbolic
 link or is owned by another user, so another local user cannot pre-create it
 to capture the join.
 
-Without the three variables, or when Tailscale is missing or the join or check
-fails, bootstrap still succeeds, stops any daemon it started, and records the
-gateway as unavailable. When the diff needs a review, `make pr-open` then
-refuses before any push (exit 2) unless the local review reports an availability
-cause (the gateway is unreachable, rejects the token, or serves no usable
-provider). In that case it opens a draft (an existing PR is only marked) marked `Local review: unavailable
-(<reason>); the hosted review decides`, which `make pr-arm` refuses until the
-hosted `review-gate` passes for the head. For any other cause, fix the
-missing variable or Tailscale install and run `make cloud-gateway`, or report
-the blocker. A diff the policy classifies as needing no review proceeds without
-the gateway. A builder never skips a required review.
+In userspace mode, if variables or Tailscale are missing or the join or
+gateway check fails, bootstrap still succeeds. It stops any daemon it started
+and records the gateway as unavailable. A diff that needs no review can
+proceed without the gateway. For other diffs, `make pr-open` refuses before
+push unless local review reports an availability cause, such as an unreachable
+gateway, a rejected token or no usable provider. In that case it opens a draft
+or marks the existing PR `Local review: unavailable (<reason>); the hosted review decides`.
+`make pr-arm` then requires a passing hosted `review-gate` for that head.
+For setup errors, fix the missing variable or Tailscale installation and run
+`make cloud-gateway`, or report the blocker.
 
 `make pr-open` does the proxy wiring itself. It reads `gateway_proxy=` from the
 status file (accepting only a loopback `http://127.0.0.1:<port>` value), reaches
@@ -166,16 +188,16 @@ reaches only the tailnet and would break GitHub and package access:
 HTTPS_PROXY=http://127.0.0.1:1055 "$(cat "$(git rev-parse --git-dir)/benchbox-cloud-gateway/omp-binary")" ...
 ```
 
-`make cloud-gateway` repeats the setup idempotently: a live daemon and a
-verified install are reused, never duplicated. After a restart or resume, run
+`make cloud-gateway` reuses a verified install and a live userspace daemon.
+In managed VPN mode it restarts the listener. After a restart or resume, run
 `make cloud-gateway ACTION=status`. It checks the daemon and recorded local
 proxy before reporting `gateway=reachable`. If either is down, it records
 `gateway=unreachable`; run `make cloud-gateway` to reconnect and verify the
 remote service. `make cloud-gateway ACTION=stop` stops the daemon.
 
-Codex Cloud is not yet enabled for the gateway: the same variables are set on
-its environments, but the path has not been tested there and the owner has
-deferred it. Only Claude Code on the web is verified.
+Configure Codex Cloud with scoped gateway and classifier credentials and
+keep the GitHub token outside the session. Only with managed VPN disabled
+can an existing PR update rely on accepted review evidence without the gateway.
 
 ## Batch work
 
@@ -189,14 +211,14 @@ landed are not dispatched to a cloud session.
 ## Hand-off of a committed branch
 
 A local session whose `make pr-preflight` cannot get the host lock should hand its
-committed branch to a Claude cloud session, which runs `make pr-preflight` and
+committed branch to a cloud session, which runs `make pr-preflight` and
 `make pr-open` there. The receipt and the local review then live in the cloud
 session, which is where `make pr-open` reads them.
 
 Hand off an update to an existing pull request the same way; never open a
-replacement. If the pull request already has a review from the review App, the
-cloud session cannot confirm that no review was edited after posting, because
-that check needs GitHub GraphQL and the session cannot use it. `make pr-open`
+replacement. If the pull request already has a review from the review App and
+the session lacks GitHub GraphQL access, the local reviewer cannot confirm
+that no review was edited after posting. `make pr-open`
 then reports the local review as unavailable, pushes the update to the same pull
 request and marks it. `make pr-arm` waits until the hosted review-gate passes
 for the new head, and that gate still checks the edit state.
@@ -237,7 +259,7 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
-When `omp` is installed, the handoff checks `claude auth status --json` and
+When `omp` is installed, a Claude handoff checks `claude auth status --json` and
 `omp usage --provider anthropic --json --no-extensions` before pushing and
 every five minutes while a report is pending. Only a fresh report (at most
 15 minutes old) for the same Claude login and organization can stop the
@@ -254,6 +276,39 @@ Run the printed `ACTION=wait` command to follow the existing session or
 read its final result. Retry only after the old report is gone. If the session
 stopped without a final report, confirm it has ended before submitting a new
 commit. A stale pending report is never automatically deleted.
+
+`PROVIDER=codex` hands the branch to Codex Cloud instead, with the same report
+branch, `wait` command and checks. Its pending reports start with `pending: Codex`
+so a resumed wait can identify the provider. Claude usage limits do not stop
+Codex dispatch or polling.
+
+```bash
+make cloud-handoff PROVIDER=codex
+```
+
+- The ChatGPT Codex Connector GitHub App must be installed on the organization
+  with access to the repository. Without it a session can still read this
+  public repository, but every push gets HTTP 403.
+- Set `BENCHBOX_CODEX_ENV` to the ID of the saved BenchBox environment. The
+  command refuses to start without it, because the account's default
+  environment has none of the variables or tools set up above. The ID has the
+  form `<uuid>~asenvcfg_<hex>`; a `ccarenv_` ID names a running environment and
+  is rejected. After changing the environment, republish it: new sessions
+  start from the published version.
+- The session checks out the exact pushed branch and commit.
+- The command stays attached until the session ends, so run it in the
+  background and leave it running. Stopping it can stop the session. The
+  command reserves the report branch before starting Codex. If it drops the
+  connection, check `ACTION=wait` before starting another session. It stops
+  waiting after three hours; the cloud session may still finish and report.
+- `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
+  `codex exec --cloud` accepts no effort setting.
+- Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
+  5 GiB, the value hosted CI uses. The lock, admission and watchdog stay on.
+- If its GitHub CLI lacks `gh api --slurp`, the hand-off verifies a pinned
+  `cli/cli` release archive against a fixed SHA-256 digest. It uses the
+  verified binary for preflight and publication without replacing the system
+  CLI.
 
 If no session ID appears, check the client status and the number of bytes
 received. The diagnostic omits terminal contents because they can contain
@@ -298,9 +353,8 @@ It reports late edits but does not stop an already-armed or manual
 merge. To inspect a timed-out handoff, open the linked cloud session. Do not use
 `claude --teleport`: it moves the session to the local machine.
 
-The cloud environment needs the same network allowlist and `TS_AUTHKEY` as any
-cloud builder (Environment setup, above); a session that cannot install `omp`
-or join the tailnet reports `error` before preflight.
+Use the network allowlist and gateway setup above. Supply `TS_AUTHKEY` only
+for userspace Tailscale, never for the managed Codex VPN.
 
 A hand-off costs a cloud bootstrap of about three to six minutes before
 preflight starts, so it pays off only when the lock wait is longer. The
@@ -388,12 +442,13 @@ again.
    one line per local-review finding of id, severity, file:line and title, never a
    finding body, with URLs, addresses and secret-shaped text redacted.
 
-   `make pr-open` first runs the same review driver as CI on the committed
+   After the [gateway checks](#review-gateway-access), `make pr-open` runs
+   the same review driver as CI on the committed
    `HEAD`, from a trusted export of `origin/develop` (see
    `docs/internal/review-v2.md`, Local pre-PR review), and refuses before
    any push on a DO NOT SHIP or a Critical or High defect, including one carried
    from an earlier review of the PR, a missing `TYPESAFE_API_KEY` in the cloud
-   environment, an unreachable gateway, a missing `review-cloud` client
+   environment, a missing `review-cloud` client
    (`REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN`), a secret value found
    on disk, an `origin/develop` that cannot be fetched, or an `omp` that is not
    the CI-pinned version. A Medium-only SHIP WITH FIXES proceeds. Fix a finding

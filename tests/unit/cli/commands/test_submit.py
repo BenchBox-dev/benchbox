@@ -463,6 +463,21 @@ def test_submit_dry_run_validation_rejects_pr_package_errors(monkeypatch: pytest
     assert not out_dir.exists()
 
 
+def test_submit_shows_validation_warnings_when_the_result_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    src = tmp_path / "tpch_snowflake.json"
+    bundle = _valid_submission_bundle()
+    bundle["platform"] = {"name": "Snowflake", "version": "9.0"}
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 0, result.output
+    assert "22 measured Snowflake queries have no cache information" in " ".join(result.output.split())
+
+
 def _write_flat_plateau_bundle(path: Path) -> None:
     queries = [
         {"id": f"Q{i}", "ms": 4400.0 + (i % 5) * 15.0, "status": "SUCCESS", **_passed_row_count()} for i in range(1, 23)

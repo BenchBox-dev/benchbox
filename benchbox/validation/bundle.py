@@ -10,7 +10,7 @@ import math
 import re
 import statistics
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -2003,34 +2003,72 @@ def _validate_measured_cache_hits(data: dict, vr: ValidationResult) -> None:
             f"{len(cached)} measured queries were served from the result cache ({', '.join(sorted(set(cached))[:5])}); "
             "cached timings are not comparable evidence"
         )
+    _validate_recorded_cache_use(data, str(platform["name"]), vr)
+
+
+def _validate_recorded_cache_use(data: dict, platform_name: str, vr: ValidationResult) -> None:
+    name = platform_name.lower()
+    writes_only = _bundle_benchmark_id(data) in ROWLESS_DML_BENCHMARKS
+    unrecorded = [
+        str(q.get("id"))
+        for q, timing in _measured_passing_queries(data)
+        if not isinstance(timing.get("cache_hit"), bool)
+        and not _is_history_lookup_exempt(q, timing, writes_only)
+        and (name != "redshift" or _has_trusted_query_id(timing))
+    ]
+    if not unrecorded:
+        return
+    message = (
+        f"{len(unrecorded)} measured {platform_name} queries have no cache information "
+        f"(platform_timing.cache_hit is missing: {', '.join(sorted(set(unrecorded))[:5])}), so BenchBox cannot "
+        "confirm that they ran without the result cache"
+    )
+    if name == "redshift":
+        vr.error(f"{message}; rerun and check that the Redshift query history lookup records cache use for every query")
+    elif name == "databricks":
+        vr.warn(f"{message}; to record it, rerun with access to Databricks query history")
+    else:
+        vr.warn(f"{message}; BenchBox does not record cache use for {platform_name} yet, so a rerun will not add it")
 
 
 ROWLESS_DML_BENCHMARKS = frozenset({"write_primitives", "transaction_primitives"})
 
 
+def _measured_passing_queries(data: dict) -> Iterator[tuple[dict, dict]]:
+    queries = data.get("queries")
+    for q in queries if isinstance(queries, list) else ():
+        if (
+            isinstance(q, dict)
+            and str(q.get("run_type") or "measurement").strip().lower() == "measurement"
+            and str(q.get("status")).upper() in _PASS_TIMING_STATUSES
+        ):
+            yield q, q["platform_timing"] if isinstance(q.get("platform_timing"), dict) else {}
+
+
+def _has_trusted_query_id(timing: dict) -> bool:
+    requests = timing["requests"] if isinstance(timing.get("requests"), list) else []
+    ids = [r.get("id") for r in requests if isinstance(r, dict) and r.get("kind") == "query"]
+    return bool(timing.get("status") == PLATFORM_TIMING_VALID_STATUS and ids and all(ids))
+
+
+def _is_history_lookup_exempt(query: dict, timing: dict, writes_only: bool) -> bool:
+    return (
+        writes_only
+        or query.get("test_type") in ("throughput", "maintenance")
+        or timing.get("reason") == THROUGHPUT_LOOKUP_SKIPPED
+    )
+
+
 def _validate_redshift_query_ids(data: dict, vr: ValidationResult) -> None:
-    platform, queries = data.get("platform"), data.get("queries")
+    platform = data.get("platform")
     if not isinstance(platform, dict) or str(platform.get("name")).lower() != "redshift":
         return
     writes_only = _bundle_benchmark_id(data) in ROWLESS_DML_BENCHMARKS
     untrusted, not_looked_up = [], 0
-    for q in queries if isinstance(queries, list) else ():
-        if (
-            not isinstance(q, dict)
-            or str(q.get("run_type") or "measurement").strip().lower() != "measurement"
-            or str(q.get("status")).upper() not in _PASS_TIMING_STATUSES
-        ):
+    for q, timing in _measured_passing_queries(data):
+        if _has_trusted_query_id(timing):
             continue
-        timing = q["platform_timing"] if isinstance(q.get("platform_timing"), dict) else {}
-        requests = timing["requests"] if isinstance(timing.get("requests"), list) else []
-        ids = [r.get("id") for r in requests if isinstance(r, dict) and r.get("kind") == "query"]
-        if timing.get("status") == PLATFORM_TIMING_VALID_STATUS and ids and all(ids):
-            continue
-        if (
-            writes_only
-            or q.get("test_type") in ("throughput", "maintenance")
-            or timing.get("reason") == THROUGHPUT_LOOKUP_SKIPPED
-        ):
+        if _is_history_lookup_exempt(q, timing, writes_only):
             not_looked_up += 1
         else:
             untrusted.append(str(q.get("id")))
