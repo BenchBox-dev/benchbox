@@ -7,6 +7,7 @@
     "lint:blog, lint:guard, lint:comments, lint:docs, inventory:core-links -- --check, build and check:llms pass, and the rendered post, tables and every link are inspected in preview on desktop and phone.",
     "The owner has merged the PR with required ci green on the merged head; the live URL returns 200, post 11 links to it, the post is in the blog index and feed, and main is merged into next."
   ],
+  "context": "2026-12-31 pre-check on the 0.6.1 candidate (11e650d629, not yet tagged): the post's benchbox run command passes a dry run and selects all four queries. It has not been executed: the host refuses heavy work while free disk is below 50 GiB. Run it on the released package before publication.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -83,6 +84,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "0a43c2fb6920478aa6ceb3b267b41034",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T14:56:23Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "9c1d69afeffc42dfbc4621a0d59b8f90",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
