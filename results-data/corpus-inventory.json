@@ -1,6 +1,6 @@
 {
   "schema_version": "2.5",
-  "generated_at": "2026-12-31T23:28:46.145811+00:00",
+  "generated_at": "2026-12-31T23:33:11.106080+00:00",
   "bundles": [
     {
       "file": "amplab_sf01_bigquery_sql_20260920_000055_35490af7.json",
@@ -10147,7 +10147,7 @@
       "bundle_sha256": "013e70550f571129d7bcb90ae87a6351d3b0026602dfe7f7075f24cb783346b1"
     },
     {
-      "file": "tpchavoc/bigquery/sf0.1/tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json",
+      "file": "tpchavoc_sf01_bigquery_sql_20261227_061318_a5b8a692.json",
       "benchmark": "tpchavoc",
       "benchmark_name": "TPC-Havoc",
       "platform": "BigQuery",
@@ -10179,7 +10179,7 @@
       "bundle_sha256": "3fe79bebac0477a2a4fec6108dd9575b05fcf7cc488719eedc9688107dd6d570"
     },
     {
-      "file": "tpchavoc/bigquery/sf1/tpchavoc_sf1_bigquery_sql_20261227_064604_80251edf.json",
+      "file": "tpchavoc_sf1_bigquery_sql_20261227_064604_80251edf.json",
       "benchmark": "tpchavoc",
       "benchmark_name": "TPC-Havoc",
       "platform": "BigQuery",
@@ -10211,7 +10211,7 @@
       "bundle_sha256": "55993d797642f303c1f6d44332f7677ea2f8d38be30a48773d9f93440e18d40d"
     },
     {
-      "file": "tpchavoc/bigquery/sf10/tpchavoc_sf10_bigquery_sql_20261227_121649_83658f4b.json",
+      "file": "tpchavoc_sf10_bigquery_sql_20261227_121649_83658f4b.json",
       "benchmark": "tpchavoc",
       "benchmark_name": "TPC-Havoc",
       "platform": "BigQuery",
