@@ -667,6 +667,32 @@ class FormatConversionOrchestrator:
             return None
         return total
 
+    def write_export_manifest(
+        self,
+        manifest_path: Path,
+        export_dir: Path,
+        target_format: str,
+        results: dict[str, ConversionResult],
+        options: ConversionOptions,
+    ) -> Path:
+        manifest = load_manifest(manifest_path)
+        if not isinstance(manifest, ManifestV2):
+            manifest = upgrade_v1_to_v2(manifest)
+        target_key = target_format.lower()
+        self._add_converted_files(manifest, results, target_key, export_dir)
+        manifest.tables = {
+            name: TableFormats(formats={target_key: manifest.tables[name].formats[target_key]}) for name in results
+        }
+        manifest.format_preference = []
+        for key in (*_PARQUET_STAMP_KEYS, "part_set"):
+            manifest.extra_fields.pop(key, None)
+        if "formats" in manifest.extra_fields:
+            manifest.extra_fields["formats"] = []
+        self._stamp_converted_dataset(manifest, results, target_key, options)
+        export_path = export_dir / manifest_path.name
+        write_manifest(manifest, export_path)
+        return export_path
+
     def _update_manifest_with_results(
         self,
         manifest: ManifestV2,
@@ -840,6 +866,11 @@ class FormatConversionOrchestrator:
 
             def count_rows(path: Path) -> int:
                 return open_iceberg_directory(path).scan().count()
+        elif target_format == "vortex":
+            import vortex
+
+            def count_rows(path: Path) -> int:
+                return len(vortex.open(str(path)))
         else:
             raise RuntimeError(
                 f"Cannot validate existing {target_format} files for {table_name} without delimited source files"
