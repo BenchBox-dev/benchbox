@@ -69,7 +69,6 @@ from benchbox.validation.bundle import (
     COMPANION_SUFFIXES,
     PLAN_TIERS,
     SUBMISSION_NOTES_MAX_LEN,
-    VENDOR_CONDITIONS_MANDATORY_FROM,
     VENDOR_PROVENANCE_FIELDS,
     _hash_bytes,
     _hash_file,
@@ -830,7 +829,7 @@ def _print_submission_summary(
     "--self-run",
     is_flag=True,
     default=False,
-    help=f"Attest that you ran the benchmark yourself, not on behalf of a cloud provider. Required for BigQuery, Snowflake and Databricks submissions dated on or after {VENDOR_CONDITIONS_MANDATORY_FROM}.",
+    help="Attest that you ran the benchmark yourself, not on behalf of a cloud provider. Required for BigQuery, Snowflake and Databricks submissions.",
 )
 @click.option(
     "--released-build",

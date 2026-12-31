@@ -906,7 +906,6 @@ UNSETTLED_VENDOR_PLATFORMS: frozenset[str] = frozenset(
     {"redshift", "athena", "clickhouse-cloud", "motherduck", "starburst"}
 )
 
-VENDOR_CONDITIONS_MANDATORY_FROM = "2026-11-18"
 MANDATORY_VENDOR_PLATFORMS: frozenset[str] = frozenset({"bigquery", "snowflake", "databricks"})
 VENDOR_CONDITION_FIELDS: tuple[str, ...] = ("plan_tier", "vendor_notice", "self_run")
 MANDATORY_PLAN_TIERS: tuple[str, ...] = ("paid", "free", "trial")
@@ -915,7 +914,154 @@ VENDOR_STATUS_EVIDENCE_BACKED = "evidence_backed"
 VENDOR_STATUS_INCOMPLETE = "incomplete"
 VENDOR_STATUS_NOT_APPLICABLE = "not_applicable"
 BUNDLE_RUN_TIMESTAMP_KEY = "bundle_run_timestamp"
+BUNDLE_SHA256_KEY = "bundle_file_sha256"
 BUNDLE_BENCHBOX_BUILD_KEY = "bundle_benchbox_build"
+PUBLISHED_BEFORE_VENDOR_RULES: frozenset[str] = frozenset(
+    {
+        "013e70550f571129d7bcb90ae87a6351d3b0026602dfe7f7075f24cb783346b1",
+        "04ab3d974f90ef046d9de13d9f61af87ab6961f73a655086348e156e82fa0602",
+        "05eb026b8983314b0984c874e9f3683f6a7bec556a76978f90a3cfc7567358f0",
+        "0724827e372caf1af4257f53ecd009bb71315a3ff480f1daacd7c8e83c6969fc",
+        "08319270d02d3c72a360ac11ffa600453c99d9248e457a114917349446bb0f74",
+        "08d392e75fa40625a23c913b4f259e4504f9cb551c9e79415308535f4fe774cd",
+        "0e8be8ceba555e7e6653bf4bbb0913c5cb0a6f728373da680fd60d5aa5abcbcd",
+        "0ea8db8cec4e25efb71d70e41fa3fb23be1c191396a98cd48d00ddf753f7302a",
+        "0ed999aeedb299c989676e02605f16c636d53f8d9cca7442859a461aa36ebba2",
+        "111bc635cb1babfc8d98de932a481540de1c9a475bad45ff2d5bdb5a5ca4dccb",
+        "12488739cca47da9d95e2bab27aca16c7a09a0860fbee2fcee6e4456757145c5",
+        "13927168102979e0442fe8fc302ff254c1cbe266c59e930824e70c0024187288",
+        "15aac0e036cc2093a084c47d1b999ec0b324f61e5cdf61bfebd1f40a1546e2de",
+        "18bac617e25534fa78ad81a73d81e704eff56f83a970a090a83bea236d79a03e",
+        "19ed922401b9c292bbfe0385ab57045be882d13605037852f326d61fca06e8fc",
+        "19fcf35add0b50c2404f3712cc5245088bbfeea017ec9ddb76ed7892aff8418b",
+        "1a77d0354f6ed20da15b4a8ebcb15658a7ce487de4a6a2485a3e1c0d1ae64aba",
+        "1b2d33ac77454ae2e0cda247663371ae4171c13395ab816bdebbf90d1c8bca39",
+        "1cfe475c3a3fa58e6636849d9fe041512725e7528e0359a83249fdb4685d08d0",
+        "1da08002305b877eedb148593212da89501a7eb15cffc2f5ccf9ec0841c1e148",
+        "1e73eddf521fda7e5b63bc86d674dda53be4059b446e5d20a05fe69f78b376ce",
+        "21c306b8f0ad23d8dfacc850f251410d59dd1fe1f461d6b2f35736dafd5255ee",
+        "22e9d6bda2346f567c59d09441e8bfd05f6a416f0c18623ea68dd13fee824e6c",
+        "2310a86f759e29d821f82906bd87c05553a10bccd1e533b6a766ad201126760a",
+        "24ae1e276158b4007b04d86a8dbcd88c693e40490b42ad2776e00a3ac9612d3d",
+        "2505704c1227c6f27c6f6023434961c967eff9fc514ddbbead12c64bf4250559",
+        "277db6ea20ec1fecb8166aa6b32b1fd2eae62f9383cc5ff04a937618d6faa67e",
+        "2dab70bc39202aaedd9264bb6173319e12ccccc3d01efe1fe8d69e98c2bba48f",
+        "2f99b2b78c5bafc797270d9704e1488a7b03080f7a83d4ede2d154debf2250c6",
+        "32d307f91048971807177fac687c29e5bb14b00f5658eb9adb582b514c8fc90a",
+        "396a864b6a52413b3a48063d8fc6b234f9c0067ee22943f4f2c85de027ef219b",
+        "3b9eba6e4186e648c7d657d46e58ea16b63488fea6d0af1331c118b1b1577cd6",
+        "3c01e54d5b1f9b3d9cd6c86875f8f76a96fd7397fcaddc1df42fad51cb8547c9",
+        "3eeebe24bad274bb218b009375a36038d30150d541284f3060fae685f78d06dd",
+        "3fe79bebac0477a2a4fec6108dd9575b05fcf7cc488719eedc9688107dd6d570",
+        "408bdababac42ef4c57223cd7fd60afc381068e5e4b87f754001c3a0e15e44b1",
+        "41342d9336a7dd205698d676fc4993e238ddc9db2d966a7e17aa0289bdb42b37",
+        "41893d3535434d14c963b93dd319462d795197f91e2dac90b4ed242e3ce59d14",
+        "4327e3694c45f65af5fdc82d7dd311229d97864461b7e5dae0728416a8e4a248",
+        "43e0f5753e8f2581fbca580040e387061d75724dbf43a2c5af436dbb3995ee55",
+        "4441e69ffb1ef281521cc24ec3db431589e607a6c7c6fbc99df04deb45029560",
+        "4465f261f547144bd1dd7006482d9003fdb6ee06208d96e886122ed2c8d28fff",
+        "468770932ab625b51deb9858793c4fa7103dacac5b9b5163729ca0630f90c003",
+        "4cb6dd981d811e8536ab38fa281cdc2928807066f1bded12d31d7c1d9946c605",
+        "4fe2b13cfc113e8209554879d8ab5014d524d533897e568ed9bb635b3fdecbb7",
+        "513e9aafdc5c3d9faa620e37d55adce4d48382b1e3352aa87acf0d5845406952",
+        "51db791a1fa5a91beda641fd7228d24c59524217ff68df6e22df6d3feb64b6dd",
+        "52178d9201101ad7afe74c94470d1ecbeb69a080596d3ae08cf88e354133ad99",
+        "52ea84ec8b3272fea65c93af9545df151a40d96051cbb5070bd5ee3d019d52ea",
+        "53dd2783fc80a3090fedb0c2881a2b9ec30ed70c8afe6be1f06af4364b224e7e",
+        "55993d797642f303c1f6d44332f7677ea2f8d38be30a48773d9f93440e18d40d",
+        "5605a923874eaa3b159b110cd4f94001c4f6dcee55c2ddd7ff7b12e70ad7144c",
+        "5b978cab523f1d58cf391c547318977888928cee8a595004608d5e62d85ba8b4",
+        "5db25e33edd2845bfd58b57f44e874ff3227c9b1dc0e22eb245028de93f5a0ea",
+        "5e9ad890f5bb598869ac88f7bcffdacefdf149c544e1f506abfc2f26bd6d8baf",
+        "5f5ccaf2062354fa06d158513d7c4748f377a2b42f0f6d0c8f07d9e81acd5833",
+        "5f80e54518ea2566c89c9ff3b3b895d0923df3138dea47b232c78c3faa7ba56c",
+        "603530ec76feb51e947cc9179b8cba91f2234a02ae10bba6ac73b6904d232329",
+        "632e6bd2503d8735c44f89bb6f7d02a3bc6dfcb7268afa96abfe68b191e7aaff",
+        "6a5eb592e6e491a720bdad6ab9c0daa117fc76f5db2624de0131856b60256ebc",
+        "6b3ae89c7bf29c932047df8b283406c79566925f235d8554d2efb1154019f0a2",
+        "6e5072c7e2ab5eb181006a88afa0a7730e788fc71179f9b1b6c0f7be22846d93",
+        "752d592406de95bfa0c4cdc351f6b7db084ac63a3d8050cb54f2335c64809214",
+        "761e4ef014410d8b28db80ef919cb8b98d21cb149004294a78c88b5b0c07fcf9",
+        "7659f7358f87386c1b664bcd66d7a3ffe9791a2cdb105430ead5543d8243bda8",
+        "7771856754bff526fa37e62a606f1d0623963a9b2c7d53a4db37529a4bb31071",
+        "79d0287247c6f044992a03facf161a279f2f2597cc61947b271641a3531f5e85",
+        "79d8c861395b18d2f8f2c783d069fdde9b9a9cb328f09da2a0f041fbba19f20c",
+        "7ae8837e6cea2fae09bc76b5ee85108436ce55ac3dfe59a5d48859a818b68baa",
+        "7b9b41027ec26e0098122c270a113be18317b827cc4cd6a5cd9d7f45484b7afd",
+        "7d5f2ef43e552cdf6ce232f1771b6e710b9ea574614a6195a9713ed9a2a2929b",
+        "819de8622ab5aca0fb51bf9366c44bf8c95020662d1a61f3c4b385a4d9ef260b",
+        "83ba93f47da0b841fe1db4152ae1adac807e0a541d820d9a9396c3f0d352cb60",
+        "8880ffca0b8f7eb4871c811047e7d12c6923fe800c4b7cbe8c5dc57eedeeecc4",
+        "8c3912550b56b6794c083625afee27490664f4fbb7931042d3a3cf536ae16ebe",
+        "8d767d1ac4ba6cd4d3f6ab6dc8050ebe0f71adb95654a5e3ba941bfc7d5387ec",
+        "922007e29fca5608c12ff0dbc7d71dbd581a513ad7ba9457e2071405c556190b",
+        "92776915a182c1a00384bac85d3e0d06ae8f7744def35ccd1b3c1b5ef8b23400",
+        "9380b8f7b3807af7385fe9b33a49fe170acc82863b5ba1b3a8825cbc8d07ae0b",
+        "94419bc6ba0164de24b62277b66445c6722de962f8765f3eeed18a09d1a8a4ea",
+        "9571f6cb15f8eb0e6fa51bb8239d0515c40fbe50d9cd1a25e51b9b6ab243d23d",
+        "9643735477b2870e14599212fb5eaa85e91aea6ce21745310d827a403eee072f",
+        "965376a0d00c4109a250604ea3d84df9579c0e20813baf41045e22e68d2b4cfc",
+        "97662b89526034ef19757ab84010a4a86279a54af0000e1d3354658c0e5ac58c",
+        "98c910bd128f0d7c7c0ac302d360436a28b6c93bd105b6085ef972218e985e55",
+        "9b56ac5abbbe778d8699b7574a1ba370dbe486d9aa2b1452a0a25b6611c30593",
+        "9b756b43f9714debff635b1ecc2f95851c10929463a5c5c2ba522d3d8f35cb44",
+        "9c975de1c7bd815cce7b1103a4f903d7647f8850b7d10aa23fe8706f247abd58",
+        "9d1e2028f4391a1ea4c6e15f0d61333d3fd78d3bebd1698c92f9040ad8a18d7b",
+        "9d9ebc92ea53fea876407b80bec704847d2af1f5f870ba2ad436ce72c4c218c4",
+        "9e9d13a02f415cb9be4e3c5ff60c3a3d2bf121618c2de14f7e36333503c8645f",
+        "a06ed469b1ca54c725d7bc87e5ef30101650ee028c82f5d7cad4b0680fc72427",
+        "a0d57f7b03537aec3be95b74b85e62211b2a19dbecd6ef9e982fe639b3854b9e",
+        "a25d144ece3b2cb5387561a4d438090e626c6ec6ebc73012dc03b1404aa7c46e",
+        "a278d476536bf6deeda105fecc8388cf54fdf8f2c7b62f7316012d4a5b542796",
+        "a35aab13831f75eb93f455ec7c5d161eb85a2de4382d8c2d50833f103af81e76",
+        "a4f7be0baff4746ca81f87510c9aff6c44e1d0bea7abbd19c5d596daea77a974",
+        "a5cb56c288e2e5aea763ceaa68cc856700bb52fbbcb7627ef4da66ee753b45e3",
+        "a6dc5a469ba4ca4d651fcdd13e3c7d8336797f4f571137682b8b93aec69b711a",
+        "a884cd219e68d772ecee238e3217eecdf86619c0add253dee84a3ed8d3f90683",
+        "ab4880d26b8e61c23ec763b542e8ba2d5c3daf167e3713cafc64cb8fb6b2db57",
+        "ac45996a2ce8e932180e84636b28c6988496cf55ea040966963044706d99155c",
+        "ad51ff5c4f3d823165060f72f93979ae39e3ea9138c63e6d4075b6754b91de7c",
+        "af519c10ce882d402141e14b035c86c011ba003f142f60481ff3db78accbcace",
+        "afb5b616c986d78643213e74c6931359b9b874c2ea77429dc9c6f2454ecdcbfe",
+        "b2e57e92c73f0a004bac5fac3355fe301377b978b8846f7791b1f62a4ced12b0",
+        "b43bdbfb8e82cbbbe55632fcd116466bfd0b05f848a0f6d4db79f0ae06836d2a",
+        "b7780640c93bec54baa2f2be0132c47bd94a5754c2082176b8dc6a8508047db1",
+        "b79ac4affc6272c8a5d7c00886b4c7c819042215b6b29f0f8fa68f6fcf07a317",
+        "b8579144c8286c8ce54ac9a4c0ea1d65194c647bb21e68d5b6e2d64c65314105",
+        "ba8e148ad2b375d29d09e6d7f38dd1da098a4a187a2d490f9b5e5b55af7a7bf2",
+        "bdb26f4135f216a86fa913015d891f4d11a6bd848333962612319760c032f2d4",
+        "bf13acd02279003f4df194d01ff5de452c8107b3cd0c8e30674aa8614e868b15",
+        "c5e04a8feb93590aec2d19730d35d7bf0f63b9b6c350b736262e48a510f6a3ad",
+        "c66d3b240e6e69adedbb6c12f5949fecdee45086f12d1a97b58c0e725dbee328",
+        "c6bd347fcd5ffd8ddcc2ec826ea6cc8f351a10d073385560554f4b0990137f38",
+        "c7a73929e42b1b9251268bd983c60fb09a8a875b8dde9dd6a594b0db4217cb24",
+        "ccbc7e792beb8f846f49ae8a70380b00e9b6f7b8c0dc630330a5296ade4ca63f",
+        "ce50cdc542f8827c200b269fb4cbfda7629a8556687f8ac26e775612ba203c27",
+        "d3495b289b5d51d1968917880fcf02751657e7376f850ca4e065590804a3f158",
+        "d36b1aa848346ba686a47f31ff6db8e308cb305f51d69f8c0f8f59df0f270ff0",
+        "d391f4e8b2c01896ab56d0c6a523a054bb828e2bc080ff06075d6ca2c95b931c",
+        "d39bb2e236b0971d25b110924a1cdfc57461653f1fa23bbab99b67da3293d99e",
+        "d9adf47f73f52e2edbe88efc6802fd5d045df11783603059cf5b8d15aabe60d9",
+        "daa96d004da287dab69450dddc9e849ac2682931c12b25f0628697023bb1094f",
+        "e47fa13a2cf5bc6441698b77424294dfdf6d0fbd98fab69aebeebc5fce330662",
+        "e8157037ee2a2122ed30e24e050a39278b01b2d7a70eada3f58a520a05e53b19",
+        "e90649c3655c424463db29edd2145dbd73f89e8f9b752e172acfcbe33f19b664",
+        "ec6c7dbf1ac19db03d6af9b03755efce380ea1bc28cefa9b88b8804304364d81",
+        "ee781566c2ee1786071bd8dbe1d027946341677cf6d14714905f768b287595b9",
+        "ef199e55c94d4b962ab93f01924382ebbfafd60a90473dd68f4bf757d10a52d6",
+        "ef408a5198ea75118a64138e4e6e34b0b1581be097744a4a283f45dc3bdd6862",
+        "ef5d5e2bd34c47f4f132a247d74554490b71bc5e43696d41e3ee3d94828e27f1",
+        "f25de4d45d6bedbd0cdb86e1f4bb19be6cb0cc2ae43058871c6c2e385c5eec92",
+        "f347deb7200943e9547c15397b8aa052be0eb031c0ad852cef59fdaee250ace4",
+        "f4820de0b8f0a3180aa6cbe0f327ca2046ee5ec17fd4fb3fb3831e57bd5fb6e0",
+        "f520a772342bc112b5ac5fc3228878187bbe4e7d985102a548b40eb9552b08f0",
+        "f5efe937271235b6235fc1177b92bbae2dc09aa8fb02166d3bdf321d66e41e1d",
+        "f830fa9abf22561ebcc9ba5bc64976aa7adee15e3dcf6cf19343d77cc164a211",
+        "fa81287123dc9eba0d1948b3268615b8e75862ad36d4e563c943c23d4feea28c",
+        "fa8a31f65f77681e51c48df4868d9c3f6e7fa3a2790376c6e1aa3e4532b331d2",
+        "fb47946351a6a1f9bb82f0563ff3b8ce103c84149f5b249bcf4a7c11f005ee59",
+    }
+)
 
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
@@ -975,33 +1121,8 @@ def _self_run_errors_and_warnings(manifest: Mapping[str, Any], platform: str) ->
     return [], []
 
 
-def _is_submit_stamped(manifest: Mapping[str, Any]) -> bool:
-    return manifest.get("submission_tool_version") is not None or manifest.get("result_source") == "community"
-
-
-def _vendor_manifest_date(manifest: Mapping[str, Any]) -> datetime.date | None:
-    if _is_submit_stamped(manifest):
-        if manifest.get("submitted_at") is None:
-            return None
-    elif manifest.get("result_source") != "internal":
-        return None
-    candidates = [
-        manifest.get(key) for key in ("submitted_at", BUNDLE_RUN_TIMESTAMP_KEY) if manifest.get(key) is not None
-    ]
-    parsed: list[datetime.date] = []
-    for candidate in candidates:
-        if not isinstance(candidate, str):
-            return None
-        try:
-            parsed.append(datetime.date.fromisoformat(candidate.strip()[:10]))
-        except ValueError:
-            return None
-    return max(parsed) if parsed else None
-
-
-def _before_vendor_cutoff(manifest: Mapping[str, Any]) -> bool:
-    manifest_date = _vendor_manifest_date(manifest)
-    return manifest_date is not None and manifest_date < datetime.date.fromisoformat(VENDOR_CONDITIONS_MANDATORY_FROM)
+def _published_before_vendor_rules(manifest: Mapping[str, Any]) -> bool:
+    return manifest.get(BUNDLE_SHA256_KEY) in PUBLISHED_BEFORE_VENDOR_RULES
 
 
 def bundle_benchbox_build(bundle: Mapping[str, Any]) -> Any:
@@ -1039,7 +1160,7 @@ def vendor_publication_status(manifest: Mapping[str, Any]) -> str:
         return VENDOR_STATUS_NOT_APPLICABLE
     if _mandatory_fields_present(manifest, platform):
         return VENDOR_STATUS_EVIDENCE_BACKED
-    if _before_vendor_cutoff(manifest):
+    if _published_before_vendor_rules(manifest):
         return VENDOR_STATUS_PRE_POLICY
     return VENDOR_STATUS_INCOMPLETE
 
@@ -1056,8 +1177,8 @@ def _mandatory_field_messages(manifest: Mapping[str, Any], platform: str) -> lis
     if not missing:
         return []
     return [
-        f"Submissions for {platform} dated on or after {VENDOR_CONDITIONS_MANDATORY_FROM} must record "
-        f"{', '.join(missing)}; a manifest without them is refused"
+        f"Submissions for {platform} must record {', '.join(missing)}, whatever the date of the run; "
+        "a manifest without them is refused"
     ]
 
 
@@ -1129,7 +1250,7 @@ def evaluate_vendor_conditions(
         )
     if (
         status in (VENDOR_STATUS_INCOMPLETE, VENDOR_STATUS_EVIDENCE_BACKED)
-        and not _before_vendor_cutoff(manifest)
+        and not _published_before_vendor_rules(manifest)
         and not _from_released_build(manifest)
     ):
         errors.append(
@@ -1142,9 +1263,8 @@ def evaluate_vendor_conditions(
         errors.extend(_mandatory_field_messages(manifest, platform))
     elif status == VENDOR_STATUS_PRE_POLICY:
         warnings.append(
-            f"Status {VENDOR_STATUS_PRE_POLICY}: {platform} result published before vendor-condition checks "
-            f"(manifest date before {VENDOR_CONDITIONS_MANDATORY_FROM}); plan_tier, vendor_notice and self_run "
-            "are not recorded and not required for this manifest"
+            f"Status {VENDOR_STATUS_PRE_POLICY}: {platform} result published before vendor-condition checks; "
+            "plan_tier, vendor_notice and self_run are not recorded and not required for this file"
         )
 
     return errors, warnings
@@ -4717,14 +4837,16 @@ def _validate_manifest_translator_version(manifest: dict[str, Any], primary_path
 
 
 def _manifest_with_bundle_identity(manifest: dict[str, Any], primary_path: Path) -> dict[str, Any]:
-    from_bundle_only = (BUNDLE_RUN_TIMESTAMP_KEY, BUNDLE_BENCHBOX_BUILD_KEY)
+    from_bundle_only = (BUNDLE_RUN_TIMESTAMP_KEY, BUNDLE_BENCHBOX_BUILD_KEY, BUNDLE_SHA256_KEY)
     merged = {key: value for key, value in manifest.items() if key not in from_bundle_only}
     try:
-        bundle = json.loads(primary_path.read_text(encoding="utf-8")) if primary_path.is_file() else {}
+        content = primary_path.read_bytes() if primary_path.is_file() else b"{}"
+        bundle = json.loads(content.decode("utf-8"))
     except (OSError, ValueError):
         return merged
     if not isinstance(bundle, dict):
         return merged
+    merged[BUNDLE_SHA256_KEY] = _hash_bytes(content)
     platform = bundle.get("platform")
     platform_name = platform.get("name") if isinstance(platform, dict) else None
     if isinstance(platform_name, str) and platform_name.strip():

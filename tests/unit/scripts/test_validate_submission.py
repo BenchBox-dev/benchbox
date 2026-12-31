@@ -129,7 +129,7 @@ class TestManifestProvenance:
         assert not vr.ok
         assert any("vendor_notice" in e for e in vr.errors)
 
-    def test_mandatory_platform_without_fields_labelled_pre_policy_from_bundle_run_date(self, tmp_path):
+    def test_old_bundle_run_date_does_not_excuse_missing_vendor_fields(self, tmp_path):
         bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"
         bundle.parent.mkdir(parents=True)
         bundle.write_text(
@@ -138,8 +138,8 @@ class TestManifestProvenance:
         )
         vr = ValidationResult("test")
         _validate_manifest_provenance({"funding": "unspecified", "result_source": "internal"}, bundle, vr)
-        assert vr.ok
-        assert any("pre_policy" in w for w in vr.warnings)
+        assert not vr.ok
+        assert any("plan_tier" in e for e in vr.errors)
 
     def test_manifest_cannot_supply_its_own_bundle_run_date(self, tmp_path):
         bundle = tmp_path / "results-data" / "bundles" / "tpch_result.json"

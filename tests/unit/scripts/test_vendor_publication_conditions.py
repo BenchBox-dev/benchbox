@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import hashlib
+import json
+
 import pytest
 
+import benchbox.validation.bundle as bundle_validation
 from benchbox.validation.bundle import (
     BUNDLE_BENCHBOX_BUILD_KEY,
     BUNDLE_RUN_TIMESTAMP_KEY,
+    BUNDLE_SHA256_KEY,
     MANDATORY_VENDOR_PLATFORMS,
-    VENDOR_CONDITIONS_MANDATORY_FROM,
+    PUBLISHED_BEFORE_VENDOR_RULES,
     VENDOR_STATUS_EVIDENCE_BACKED,
     VENDOR_STATUS_INCOMPLETE,
     VENDOR_STATUS_NOT_APPLICABLE,
     VENDOR_STATUS_PRE_POLICY,
     bundle_benchbox_build,
+    bundle_vendor_publication_status,
     evaluate_vendor_conditions,
     vendor_platform_key,
     vendor_publication_status,
@@ -21,8 +27,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 NOTICE = {"sent_on": "2026-11-01", "reference": "ticket-123"}
 COMPLETE = {"plan_tier": "paid", "vendor_notice": NOTICE, "self_run": True, BUNDLE_BENCHBOX_BUILD_KEY: "release"}
-POST_CUTOFF = f"{VENDOR_CONDITIONS_MANDATORY_FROM}T00:00:00+00:00"
+POST_CUTOFF = "2026-11-18T00:00:00+00:00"
 PRE_CUTOFF = "2026-09-19T21:11:34.793439"
+PUBLISHED = {BUNDLE_SHA256_KEY: min(PUBLISHED_BEFORE_VENDOR_RULES)}
 
 
 def complete(platform: str, **extra):
@@ -199,7 +206,7 @@ class TestMandatoryFieldsAfterCutoff:
         errors, _ = evaluate_vendor_conditions(manifest)
         assert len(errors) == 1
         assert missing in errors[0]
-        assert VENDOR_CONDITIONS_MANDATORY_FROM in errors[0]
+        assert "whatever the date of the run" in errors[0]
         assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
 
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
@@ -237,7 +244,7 @@ class TestMandatoryFieldsAfterCutoff:
 
     def test_build_not_checked_on_other_platforms_or_pre_policy_results(self):
         assert evaluate_vendor_conditions({"platform": "duckdb", BUNDLE_BENCHBOX_BUILD_KEY: "development"})[0] == []
-        earlier = {"platform": "snowflake", "result_source": "internal", BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF}
+        earlier = {"platform": "snowflake", **PUBLISHED}
         assert evaluate_vendor_conditions(earlier)[0] == []
         with_evidence = {**COMPLETE, **earlier, BUNDLE_BENCHBOX_BUILD_KEY: None}
         assert vendor_publication_status(with_evidence) == VENDOR_STATUS_EVIDENCE_BACKED
@@ -277,37 +284,20 @@ class TestMandatoryFieldsAfterCutoff:
         assert errors
         assert vendor_publication_status({"platform": "bigquery"}) == VENDOR_STATUS_INCOMPLETE
 
-    def test_unparseable_date_is_never_exempt(self):
-        manifest = {"platform": "bigquery", "submitted_at": "last tuesday"}
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
-
-    def test_post_cutoff_submission_date_overrides_old_bundle_timestamp(self):
-        manifest = {
-            "platform": "snowflake",
-            "result_source": "internal",
-            "submitted_at": POST_CUTOFF,
-            BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF,
-        }
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
-
-    @pytest.mark.parametrize(
-        "stamp",
-        [{"submission_tool_version": "benchbox/0.0.0"}, {"result_source": "community"}],
-    )
-    def test_submit_written_manifest_without_submitted_at_is_never_exempt(self, stamp):
-        manifest = {"platform": "snowflake", BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF, **stamp}
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
+    @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
+    @pytest.mark.parametrize("submitted_at", ["2026-11-17T10:00:00+00:00", POST_CUTOFF, "last tuesday", None])
+    @pytest.mark.parametrize("source", ["internal", "community", None])
+    def test_old_dates_never_exempt_an_unpublished_result(self, platform, submitted_at, source):
+        manifest = {"platform": platform, BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF}
+        manifest |= {k: v for k, v in {"submitted_at": submitted_at, "result_source": source}.items() if v}
         errors, _ = evaluate_vendor_conditions(manifest)
-        assert errors
+        assert any("plan_tier" in error for error in errors)
+        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
 
-    def test_submit_written_manifest_with_pre_cutoff_submitted_at_is_pre_policy(self):
-        manifest = {
-            "platform": "snowflake",
-            "submission_tool_version": "benchbox/0.0.0",
-            "submitted_at": "2026-11-17T10:00:00+00:00",
-            BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF,
-        }
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_PRE_POLICY
+    def test_complete_unpublished_result_with_an_old_date_still_needs_a_released_build(self):
+        manifest = complete("snowflake", result_source="internal", **{BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF})
+        del manifest[BUNDLE_BENCHBOX_BUILD_KEY]
+        assert any("--released-build" in error for error in evaluate_vendor_conditions(manifest)[0])
 
     def test_other_platforms_not_affected(self):
         manifest = {"platform": "duckdb", "submitted_at": POST_CUTOFF}
@@ -317,8 +307,8 @@ class TestMandatoryFieldsAfterCutoff:
 
 class TestPrePolicyLabel:
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
-    def test_pre_cutoff_manifest_labelled_not_refused(self, platform):
-        manifest = {"platform": platform, "result_source": "internal", BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF}
+    def test_published_result_labelled_not_refused(self, platform):
+        manifest = {"platform": platform, **PUBLISHED}
         errors, warnings = evaluate_vendor_conditions(manifest)
         assert errors == []
         assert len(warnings) == 1
@@ -326,16 +316,17 @@ class TestPrePolicyLabel:
         assert "published before vendor-condition checks" in warnings[0]
         assert vendor_publication_status(manifest) == VENDOR_STATUS_PRE_POLICY
 
-    def test_pre_cutoff_submission_date_labelled(self):
-        manifest = {"platform": "databricks", "result_source": "internal", "submitted_at": "2026-11-17T23:59:59+00:00"}
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_PRE_POLICY
+    def test_only_the_exact_published_file_is_exempt(self, tmp_path, monkeypatch):
+        bundle_path = tmp_path / "result.json"
+        content = json.dumps({"platform": {"name": "Snowflake"}, "run": {"timestamp": PRE_CUTOFF}})
+        bundle_path.write_text(content, encoding="utf-8")
+        digest = hashlib.sha256(content.encode()).hexdigest()
+        monkeypatch.setattr(bundle_validation, "PUBLISHED_BEFORE_VENDOR_RULES", frozenset({digest}))
+        assert bundle_vendor_publication_status({}, bundle_path) == VENDOR_STATUS_PRE_POLICY
 
-    @pytest.mark.parametrize("source", [None, "vendor"])
-    def test_unstamped_manifest_not_labelled_internal_is_never_exempt(self, source):
-        manifest = {"platform": "databricks", BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF}
-        if source:
-            manifest["result_source"] = source
-        assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
+        bundle_path.write_text(content + "\n", encoding="utf-8")
+        claimed = {BUNDLE_SHA256_KEY: digest, "bundle_hash": digest, "result_source": "internal"}
+        assert bundle_vendor_publication_status(claimed, bundle_path) == VENDOR_STATUS_INCOMPLETE
 
     @pytest.mark.parametrize("tier", [["paid"], {"tier": "paid"}])
     @pytest.mark.parametrize("platform", sorted(MANDATORY_VENDOR_PLATFORMS))
@@ -345,16 +336,16 @@ class TestPrePolicyLabel:
         assert any("Invalid manifest plan_tier" in e for e in errors)
         assert vendor_publication_status(manifest) == VENDOR_STATUS_INCOMPLETE
 
-    def test_pre_cutoff_manifest_with_fields_is_evidence_backed(self):
-        manifest = complete("snowflake", **{BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF})
+    def test_published_result_with_fields_is_evidence_backed(self):
+        manifest = complete("snowflake", **PUBLISHED)
         assert evaluate_vendor_conditions(manifest) == ([], [])
         assert vendor_publication_status(manifest) == VENDOR_STATUS_EVIDENCE_BACKED
 
-    def test_pre_cutoff_does_not_excuse_free_tier_or_preview(self):
+    def test_earlier_publication_does_not_excuse_free_tier_or_preview(self):
         manifest = {
             "platform": "databricks",
             "plan_tier": "free",
-            BUNDLE_RUN_TIMESTAMP_KEY: PRE_CUTOFF,
+            **PUBLISHED,
             "preview_features": ["x"],
             "vendor_permission": "email",
         }
