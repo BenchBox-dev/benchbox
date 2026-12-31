@@ -89,19 +89,30 @@ def test_unchanged_default_above_the_site_range_makes_no_request(tmp_path: Path,
     assert requests == []
 
 
-@pytest.mark.parametrize("failure", ["unreachable", "renamed"])
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        ("unreachable", "timed out"),
+        ("export const NEWEST = 30;\n", "has no line"),
+        (SITE_SOURCE.replace("= 25;", "= 25 - 1;"), "has no line"),
+        (SITE_SOURCE.replace("= 17;", "= 30;"), "impossible range, 30 through 25"),
+    ],
+    ids=["unreachable", "renamed", "expression", "reversed"],
+)
 def test_changed_default_is_refused_when_the_site_range_cannot_be_read(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], failure: str, reason: str
 ) -> None:
     def fetch(url: str) -> str:
         if failure == "unreachable":
             raise check.SiteUnreadableError(f"cannot fetch {url}: timed out")
-        return "export const NEWEST = 30;\n"
+        return failure
 
     root = _repo(tmp_path, 24, 25)
 
     assert check.main(["--base-ref", "HEAD", "--root", str(root)], fetch=fetch) == 1
-    assert "Cannot confirm that benchbox-site main reads read model 25" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "Cannot confirm that benchbox-site main reads read model 25" in err
+    assert reason in err
 
 
 def test_a_failed_fetch_is_reported_as_an_unreadable_site(tmp_path: Path) -> None:

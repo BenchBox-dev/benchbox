@@ -81,9 +81,14 @@ def site_range(source: str) -> tuple[int, int]:
     for name in ("MINIMUM_READ_MODEL_VERSION", "LATEST_READ_MODEL_VERSION"):
         match = re.search(rf"^export const {name} = (\d+);", source, re.MULTILINE)
         if match is None:
-            raise SiteUnreadableError(f"{name} is not declared in the site's explorer-build-contract.mjs")
+            raise SiteUnreadableError(
+                f"the site's explorer-build-contract.mjs has no line 'export const {name} = <integer>;'"
+            )
         bounds.append(int(match.group(1)))
-    return bounds[0], bounds[1]
+    lowest, latest = bounds
+    if lowest > latest:
+        raise SiteUnreadableError(f"the site declares an impossible range, {lowest} through {latest}")
+    return lowest, latest
 
 
 def refusal(base: int, head: int, lowest: int, latest: int) -> str:
