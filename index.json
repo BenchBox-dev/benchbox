@@ -37030,7 +37030,7 @@
         "pricing-reverify-after-0-6-0"
       ],
       "priority": "low",
-      "status": "open",
+      "status": "blocked",
       "title": "Make the Databricks DBU table fully verifiable so normalized cost can return"
     },
     "databricks-df-live-plan-test-and-cli-path-20261106": {
