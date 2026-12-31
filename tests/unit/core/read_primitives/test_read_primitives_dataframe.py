@@ -998,9 +998,10 @@ def test_decimal_unit_price_order_and_cancellation(engine):
         }
     )
     if engine == "pandas":
-        from benchbox.core.dataframe.pandas_ops import widen_decimals
+        from benchbox.core.dataframe.pandas_ops import loaded_decimal
 
-        frame = widen_decimals(table.to_pandas(types_mapper=pd.ArrowDtype))
+        frame = table.to_pandas(types_mapper=pd.ArrowDtype)
+        frame = frame.astype({name: loaded_decimal(decimal_type) for name in table.column_names[1:]})
         result = decimal_arithmetic_pandas_impl(SimpleNamespace(get_table=lambda _: frame))
         rows = list(zip(result.l_orderkey, result.unit_price, strict=True))
         total = result.unit_price.iloc[:3].sum()
