@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import gc
+import weakref
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -931,3 +934,32 @@ class TestDeploymentContractIsEnumerated:
 
         with pytest.raises(MCPValidationError, match="removed in BenchBox 0.6.0"):
             validate_platform_options("velox", {"deployment": "remote"})
+
+
+def test_remote_sessions_are_not_collected_during_a_run(monkeypatch):
+    from benchbox.platforms import velox
+
+    class Session:
+        conf = MagicMock()
+
+    class Builder:
+        def remote(self, _endpoint):
+            return self
+
+        def config(self, *_setting):
+            return self
+
+        def getOrCreate(self):
+            return Session()
+
+        create = getOrCreate
+
+    monkeypatch.setattr(velox, "SparkSession", SimpleNamespace(builder=Builder(), getActiveSession=lambda: None))
+    monkeypatch.setattr(velox.VeloxAdapter, "_ensure_server_ready", lambda self: None)
+    adapter = velox.VeloxAdapter(_deployment_selector="remote")
+
+    sessions = [weakref.ref(adapter._create_spark_session()), weakref.ref(adapter.open_separate_session())]
+    del adapter
+    gc.collect()
+
+    assert all(session() is not None for session in sessions)

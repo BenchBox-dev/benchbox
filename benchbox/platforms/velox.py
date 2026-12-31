@@ -95,6 +95,14 @@ def classify_physical_plan(plan_text: str) -> str | None:
 _WINDOWS_DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
 
 
+_REMOTE_SESSIONS_KEPT_UNTIL_EXIT: list[Any] = []
+
+
+def _keep_until_exit(session: Any) -> Any:
+    _REMOTE_SESSIONS_KEPT_UNTIL_EXIT.append(session)
+    return session
+
+
 def _is_local_jar_path(jar: str) -> bool:
     if "://" in jar:
         return False
@@ -447,13 +455,14 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         for key, value in spark_conf.items():
             builder = builder.config(key, value)
 
-        return create_session_with_default_codecs(builder, SparkSession, spark_conf)
+        session = create_session_with_default_codecs(builder, SparkSession, spark_conf)
+        return session if self.deployment == "local" else _keep_until_exit(session)
 
     def open_separate_session(self) -> Any:
         builder = SparkSession.builder.remote(self.endpoint)
         for key, value in self._get_spark_conf().items():
             builder = builder.config(key, value)
-        return builder.create()
+        return _keep_until_exit(builder.create())
 
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):
