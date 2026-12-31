@@ -9,6 +9,7 @@
     "A test for each path shows that a current pull request still arms, and that an unreadable tested merge refuses.",
     "Search shows no other command that turns on auto-merge without the check, or lists it here with the reason."
   ],
+  "closing_note": "PR 5619 merged as 08dfd7a21f on 2026-12-31. The stale base guard runs before every command that enables auto-merge: make pr-arm, the evidence-backed make pr-ready (pr_landing), and remote close-out. A search of scripts, make and workflows found no other. Tests cover the refusal, a current pull request that still arms, and an unreadable tested merge for the newly guarded paths; the accept test was corrected so that it fails if the tested base is ignored.",
   "context": "Session 5310 ran the #5419 check on all 29 open PRs on 2026-12-26: 25 without overlap, 4 with a real one (#5085, #5087, #5413, #5414), none refused wrongly; 2 to 3 seconds each. It reported the two message faults, which are in refresh_step (pr_combined_tree.py) and in the shallow-clone refusal.\n\nThe two message faults are fixed in #5419 itself, so they are not part of this item.\n\n2026-12-27: PR 5419 merged as 27eeb9c131bf28932ebf97df215cbc8e58950421, so this can start. Both refusal-message fixes (pr-refresh, pr-preflight, pr-open steps; git fetch --unshallow origin) are already in it; only pr_landing.py and remote_closeout.py remain. The session that planned this (4841) is no longer running.\n\n2026-12-30, owner decision (choice dialog, external-table session): fix this now. Merge gate, owner answer relayed by the 0.6.1 release session: open the pull request and take it through CI and hosted review, but do not arm it until that session says the 0.6.1 release commit is chosen.\n\nVerification rubric. Pass: for each command that turns on auto-merge, a test shows that a missing overlapping change stops it before any GitHub write, and a current pull request still arms. Fail: a path arms without the check, the check is copied instead of shared, or an existing refusal is loosened. Delivered in one pull request with other-arming-commands-skip-refresh-guard-20261226.\n\n2026-12-30: PR 5619 is open at ae0df844a8. Unarmed: BenchBox develop is in the 0.6.1 merge pause. Next: when the release session (agent 86581) ends it, merge develop in if files overlap, wait for CI and the hosted review on that head, make pr-arm, then finish this item. The same PR delivers other-arming-commands-skip-refresh-guard-20261226; claim and finish that item too.\n\n2026-12-31 adversarial review of #5619 (ae0df844a8) before arming:\n1. `test_arm_accepts_an_overlapping_develop_commit_that_the_run_tested` (`tests/unit/scripts/test_remote_closeout.py`) sets `ready_pr.tested_base = world.base` and lands `\"docs/unrelated.md\"`, testing a non-overlapping untested commit instead of an overlapping tested one; land `\"docs/note.md\"` with `tested_base = missing` (or `\"develop\"`).\n2. Neither `remote_closeout._arm` nor `pr_landing.enqueue_pr` wraps `run` in `pr_arm.AttemptReads`, causing 2-3x duplicate `gh api` calls (`ci_runs`, `live_check_runs`, `ruleset_required_contexts`) when `len(runs) >= 2`; pass fetched `runs`/`records` into `_unproven_newest_run`/`_ci_contexts`.\n3. `remote_closeout._arm` maps `CombinedTreeError -> Refused` (exit 2) but leaves `StaleBaseError` uncaught (exit 1); align exit codes and share the duplicated `git -c gc.auto=0 ... fetch --no-tags` prefix constant from `scripts/pr_landing.py`.",
   "description": "After #5419, make pr-arm refuses a pull request whose CI missed an overlapping develop change. Two other paths turn on auto-merge without that check: the enqueue step in scripts/pr_landing.py and the arming step in scripts/remote_closeout.py. Both already call pr_combined_tree.combined_tree_refusals just before they arm.\n\nOutcome: both also call pr_stale_base.stale_base_refusals at that point.\n\nBefore editing: confirm that each path is still used. If one is not, propose removing it instead.\n\nTiming: may land until the 0.6.1 merge pause; otherwise after 0.6.1 is published.\n\nGuardrails: one shared check, no copy. No change to holds, reviews or required checks. Remote close-out must still run without the project environment.",
   "links": [
@@ -112,6 +113,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6e2a0849a36240cd9056ca0d00bdc8a1",
+      "session_id": "f4e900f0b29f40a8af3d8bb3e38954b7"
+    },
+    {
+      "actor": "external-tables-guards",
+      "at": "2026-12-31T23:42:54Z",
+      "client": "omp-coding-agent",
+      "generation": "babf31e57edf48b298b6de05d6bfa236",
+      "op": "finish",
+      "op_id": "9b421dda3d7942a490003b5ef8821331",
       "session_id": "f4e900f0b29f40a8af3d8bb3e38954b7"
     }
   ]
