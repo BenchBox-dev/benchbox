@@ -16,7 +16,7 @@ logging.disable(logging.INFO)
 warnings.filterwarnings("ignore")
 
 
-def main(name: str, share: int) -> None:
+def main(name: str, share: int, engine: str) -> None:
     print("SRC", benchbox.__file__)
     gate = g.get_gate(name)
     with tempfile.TemporaryDirectory(prefix="nullfuzz-") as tmp:
@@ -47,7 +47,7 @@ def main(name: str, share: int) -> None:
                 connection.execute(f"COPY {table} TO '{sources[table]}' (FORMAT parquet)")
             data.benchmark.tables.clear()
             data.benchmark.tables.update(sources)
-            for engine in ("pandas", "dask"):
+            if engine:
                 adapter = (
                     PandasDataFrameAdapter()
                     if engine == "pandas"
@@ -83,4 +83,4 @@ def main(name: str, share: int) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], int(sys.argv[2]))
+    main(sys.argv[1], int(sys.argv[2]), sys.argv[3])
