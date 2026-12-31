@@ -3,7 +3,7 @@
     "Each medium shard uploads phase and collection data",
     "The measured split replaces the modelled shares in the proposal"
   ],
-  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch perf/medium-tier-phase-timing at bccf186f7f, not pushed. Checked locally with both pytest plugins on eight medium tests, without parallel workers; the first CI run is the real proof. Land after #5630. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.",
+  "context": "Source: the approved proposal and register on the owner's Mac, ~/.tractable/finding-drafts/BenchBox/2026-12-30-test-audit-review/ (proposal.md, register.csv, E_mutations.csv). Parent item: test-suite-value-and-setup-review-20261230. One PR. Open PRs stay unarmed until the 0.6.1 release session announces the end of the develop merge pause; trunk-uat.yml and uat-bts-cache.yml stay frozen until 0.6.1 is published. \n\n2026-12-31: implemented on local branch perf/medium-tier-phase-timing at bccf186f7f, not pushed. Checked locally with both pytest plugins on eight medium tests, without parallel workers; the first CI run is the real proof. Land after #5630. The 0.6.1 release session asked for no pushes or PRs until it gives a window. Not claimed: this worker identity holds the live 0.6.1 release claim.\n\n2026-12-31, later: 0.6.1 is published and the owner asked for the PRs to be opened. An independent review of this branch was done before publication and its findings are fixed. Waits for #5630. Records only when the full medium tier runs in ci.yml; trunk.yml and selected-test runs record nothing. PR not open yet. Branch head 18bd5a4e99.",
   "description": "Reuse the recorder in scripts/fast_tier_calibration.py for the medium shards in ci.yml. Change nothing else about how the shards run.",
   "sessions": [
     {
@@ -20,6 +20,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "653f9ff1a9bf47f8ad9ec1b0caae7691",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T22:59:45Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "5674f57724f745f0b6e7f37bf165b857",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
