@@ -30046,7 +30046,7 @@
       "claim": null,
       "needs": [],
       "priority": "medium-high",
-      "status": "open",
+      "status": "blocked",
       "title": "Give benchmark run output a lifecycle so sessions stop pushing the host below the heavy-work disk floor"
     },
     "benchmark-runs-duplicate-artifact-cleanup": {
