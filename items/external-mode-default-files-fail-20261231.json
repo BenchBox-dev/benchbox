@@ -4,6 +4,7 @@
     "Snowflake external mode refuses delimited files with a clear message, or declares a matching file format; covered with a simulated connection.",
     "polars and pandas platforms accept --table-format parquet, or the message names the option that works."
   ],
+  "context": "2026-12-31, split agreed between sessions: this item's Snowflake part is on branch fix/snowflake-external-text-files (refuse delimited files before anything is dropped, staged or created). DataFusion external mode is in PR 5645, which merges after PRs 5627 and 5628. polars, polars-df, pandas and pandas-df accepting parquet is on the unpublished native-Parquet-default branch of the session delivering native Parquet inputs. Close this item only when all three have merged.",
   "decisions": [
     {
       "actor": "external-tables-cache",
@@ -16,6 +17,9 @@
     }
   ],
   "description": "Found by checking the 0.6.1 docs. DataFusion: --table-mode external with default delimited files exits 1 with No field named l_shipdate, because schemas are filled only in create_schema, which external mode skips; --table-format parquet works. Snowflake: any file that is not Delta or Iceberg is treated as Parquet (snowflake.py _detect_external_table_format), so default text files would be read as Parquet; read from code, not run live. Also: polars, polars-df, pandas and pandas-df refuse --table-format parquet with an empty supported list, although --presort parquet-sorted works there. The 0.6.1 docs state these limits.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5645"
+  ],
   "sessions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -40,6 +44,14 @@
       "generation": "32b28376bf934f3aa3b8ce3b26ad915b",
       "op": "take",
       "op_id": "2b9e360fe0544163aced3d08801bdab7",
+      "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
+    },
+    {
+      "actor": "external-tables-cache",
+      "at": "2026-12-31T23:01:07Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "f0ee23621392442da2fb6645875937f4",
       "session_id": "6f91b02cdbbe40bbaba83cb3f82b1aa3"
     }
   ]
