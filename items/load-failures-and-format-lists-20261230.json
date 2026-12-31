@@ -14,7 +14,7 @@
     "The Polars SQL external-table method is removed or fixed.",
     "platform_manifest.py --check passes."
   ],
-  "context": "2026-12-30: implementation started on branch fix/load-failures-format-lists.\n\n2026-12-30: PR #5627 open at ba10b2e04f, checks green, hosted review found nothing. Waiting for the 0.6.1 release to merge. Its DataFrame loader edit conflicts textually with PR #5628.\n\n2026-12-30: review follow-ups committed locally (3dfca9799b), not pushed: Quanton now creates Delta tables by default, and the PostgreSQL failed-load test still passes when #5583 is merged in. Push when the release session says there is room.",
+  "context": "2026-12-30: implementation started on branch fix/load-failures-format-lists.\n\n2026-12-30: PR #5627 open at ba10b2e04f, checks green, hosted review found nothing. Waiting for the 0.6.1 release to merge. Its DataFrame loader edit conflicts textually with PR #5628.\n\n2026-12-30: review follow-ups committed locally (3dfca9799b), not pushed: Quanton now creates Delta tables by default, and the PostgreSQL failed-load test still passes when #5583 is merged in. Push when the release session says there is room.\n\n2026-12-31 status refresh: PR #5627 is now pushed at `c0acc8a0ee` (`MERGEABLE/CLEAN`, 0 failing checks) with Quanton defaulting to `delta` and the PostgreSQL failed-load test updated for `#5583` compatibility. Minor follow-up noted in review: in `benchbox/core/dataframe/data_loader.py` `_convert_table_files`, CSV failures raise `WriteLayoutError` whenever `not table_write_config.is_default()` (including compression/row_group_size, not just sorting).",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -105,6 +105,14 @@
       "op": "update",
       "op_id": "949fc91abf1f4d1f82b92499b4c55734",
       "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:23:43Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b2000000000000000000000000000004",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
     }
   ]
 }
