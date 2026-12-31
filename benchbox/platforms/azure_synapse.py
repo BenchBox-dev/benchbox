@@ -55,6 +55,7 @@ def _name_hash(*parts: str) -> str:
 
 
 class AzureSynapseAdapter(PlatformAdapter):
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
     connection_target_keys = ("server", "port", "database")
     stores_staging_ownership = False
     guards_unmarked_tables = True

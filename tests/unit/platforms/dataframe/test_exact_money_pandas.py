@@ -175,3 +175,20 @@ def test_a_distributed_shuffle_leaves_amounts_decimal() -> None:
 
     assert shuffled["v"].dtype == pd.ArrowDtype(pa.decimal256(30, 2))
     assert sorted(shuffled["v"].dropna()) == [Decimal("0.01"), Decimal("5.00"), LARGE]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_whole_cent_totals_equal_decimal_totals(engine: str) -> None:
+    from benchbox.core.dataframe.pandas_ops import from_units, to_units
+
+    amounts = [Decimal("0.10"), Decimal("0.20"), Decimal("-99999.99"), Decimal("99999.99"), None, Decimal("0.01")]
+    frame = _context(engine, _money([1, 1, 2, 2, 3, 3], amounts, precision=17)).get_table("t")
+    dtype = frame["v"].dtype
+    expected = sorted(materialize_rows(frame.groupby("k", as_index=False).agg(total=("v", "sum"))))
+
+    frame["v"] = to_units(frame["v"])
+    totals = frame.groupby("k", as_index=False).agg(total=("v", "sum"))
+    totals["total"] = from_units(totals["total"], dtype)
+
+    assert sorted(materialize_rows(totals)) == expected
+    assert expected == [(1, Decimal("0.30")), (2, Decimal("0.00")), (3, Decimal("0.01"))]

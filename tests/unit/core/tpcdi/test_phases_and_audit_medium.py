@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pathlib import Path
 from unittest.mock import Mock
 
 import duckdb
 import pytest
 
+from benchbox.core.loaded_data import dataframe_money_type, sql_money_type
 from benchbox.core.results.bundle_json_schema import build_result_bundle_schema
 from benchbox.core.results.corpus_rule import load_data
 from benchbox.core.results.loader import ResultLoadError, load_result_file
 from benchbox.core.results.schema import SchemaV2ValidationError, SchemaV2Validator, build_result_payload
 from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
-from benchbox.core.results.tpcdi_audit import legacy_tpcdi_note
+from benchbox.core.results.tpcdi_audit import TPCDI_AUDIT_ROLE_EXPORT, legacy_tpcdi_note
 from benchbox.core.tpcdi import audit, benchmark as benchmark_module, phases
 from benchbox.core.tpcdi.appendix import load_appendix_sql
 from benchbox.core.tpcdi.audit import AuditResult
@@ -29,6 +31,7 @@ from benchbox.validation.bundle import find_public_path_leaks, validate_bundles
 from tests.fixtures.tpcdi_result import native_manifest
 from tests.integration._tpcdi_staging_outputs import customer_mgmt_digest
 from tests.unit.core.tpcdi.test_phases_and_audit import (
+    DuckDBTarget,
     StubRunner,
     measured_benchmark,
     measured_records,
@@ -67,6 +70,58 @@ def test_audit_receipt_hashes_the_statements_sent_to_the_execution_hook(platform
     assert outcome.modifications == profile.approved_modifications
 
 
+@pytest.mark.parametrize(("stored", "expected"), [("DECIMAL(15,2)", "decimal"), ("DOUBLE", "float")])
+def test_an_engine_without_a_type_reader_is_labelled_from_its_real_tables(
+    measured_benchmark, monkeypatch, stored, expected
+):
+    connection = duckdb.connect()
+    TPCDISchemaManager().create_schema(connection, "duckdb")
+    connection.execute(f"ALTER TABLE FactCashBalances ALTER Cash TYPE {stored}")
+    monkeypatch.setattr(benchmark_module, "run_audit", lambda *args, **kwargs: outcome_with(()))
+    monkeypatch.setattr(benchmark_module, "export_warehouse", lambda *args: None)
+    measured_benchmark.record_measured_phases(
+        record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner()
+    )
+
+    measured_benchmark.complete_power_test(DuckDBTarget(), connection)
+
+    assert sql_money_type(measured_benchmark, "tpcdi", connection, (), lambda *_: ()) == expected
+
+
+@pytest.mark.parametrize(("stored", "expected"), [(None, "decimal"), ("float64", "float")])
+def test_dataframe_money_is_labelled_from_the_stored_delta_files(measured_benchmark, monkeypatch, stored, expected):
+    pytest.importorskip("deltalake")
+    import pyarrow as pa
+
+    from benchbox.core.tpcdi.dataframe.common import empty_table
+    from benchbox.core.tpcdi.dataframe.delta_warehouse import DELTA_TABLES, DeltaWarehouse
+    from benchbox.core.tpcdi.dataframe.power import DELTA_DIRECTORY
+
+    tables = {name: empty_table(name) for name in DELTA_TABLES}
+    if stored:
+        cash = tables["FactCashBalances"]
+        index = cash.schema.get_field_index("Cash")
+        tables["FactCashBalances"] = cash.set_column(index, "Cash", pa.array([], pa.type_for_alias(stored)))
+    DeltaWarehouse(Path(measured_benchmark.config.warehouse_dir) / DELTA_DIRECTORY).initialize(tables)
+    monkeypatch.setattr(benchmark_module, "run_audit", lambda *args, **kwargs: outcome_with(()))
+    monkeypatch.setattr(benchmark_module, "export_warehouse", lambda *args: None)
+    measured_benchmark.record_measured_phases(
+        record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner()
+    )
+    runtime = TPCDIRuntime(profile_for("duckdb"), TPCDIHooks())
+
+    measured_benchmark.finish_power_test(
+        None,
+        audit_runtime=runtime,
+        export_runtime=runtime,
+        audit_engine=TPCDI_AUDIT_ROLE_EXPORT,
+        row_count=lambda name: 0,
+        tables=(),
+    )
+
+    assert dataframe_money_type(measured_benchmark, "tpcdi", Mock(list_tables=list)) == expected
+
+
 def test_datafusion_power_results_include_measured_counts(measured_benchmark, monkeypatch, tmp_path):
     datafusion = pytest.importorskip("datafusion")
     from benchbox.platforms.datafusion import DataFusionAdapter, DataFusionConnectionCompat
@@ -80,6 +135,9 @@ def test_datafusion_power_results_include_measured_counts(measured_benchmark, mo
     monkeypatch.setattr(benchmark_module, "run_audit", lambda *args, **kwargs: outcome_with(()))
     benchmark.record_measured_phases(record(phases.INITIALIZATION_PHASE, 0, 1), measured_records(), StubRunner())
     benchmark.complete_power_test(adapter, connection)
+    run_config = {}
+    adapter._record_data_provenance(run_config, benchmark, "tpcdi", connection, {})
+    assert run_config["money_type"] == "decimal"
     result = benchmark.create_enhanced_benchmark_result("DataFusion", [], test_execution_type="power")
     assert build_result_payload(result)["tables"]["StatusType"]["rows"] == 2
     with pytest.raises(Exception, match="(?i)missing_table"):

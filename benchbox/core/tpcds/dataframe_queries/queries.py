@@ -20,6 +20,7 @@ from benchbox.core.dataframe.compat import _to_list
 from benchbox.core.dataframe.context import DataFrameContext
 from benchbox.core.dataframe.engine import DataFrameEngine
 from benchbox.core.dataframe.pandas_ops import (
+    from_units,
     group_mean,
     is_decimal,
     is_lazy_frame,
@@ -29,6 +30,7 @@ from benchbox.core.dataframe.pandas_ops import (
     running_max,
     running_total,
     to_datetime as pandas_to_datetime,
+    to_units,
 )
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 
@@ -1693,7 +1695,8 @@ def _joined_agg_pandas_condition(frame: Any, params: Any, condition: _JoinedAggC
         differs = frame[column].astype(str).str[: condition[3]] != frame[condition[2]].astype(str).str[: condition[3]]
         return differs & both_present
     if op == "starts_with":
-        return frame[column].str.startswith(_resolve_joined_agg_value(params, condition[2]))
+        prefix = _resolve_joined_agg_value(params, condition[2])
+        return frame[column].str[: len(prefix)] == prefix
     if op == "ratio_gt":
         return (frame[condition[1]] / frame[condition[2]]) > _resolve_joined_agg_value(params, condition[3])
     raise ValueError(f"Unsupported joined aggregate condition: {op}")
@@ -2445,7 +2448,7 @@ def q50_pandas_impl(ctx: DataFrameContext) -> Any:
     month = params.get("month", 9)
 
     store_sales, store_returns, store, date_dim = _tables(ctx, "store_sales", "store_returns", "store", "date_dim")
-    merged = store_sales.merge(
+    merged = store_sales.dropna(subset=["ss_customer_sk"]).merge(
         store_returns,
         left_on=["ss_ticket_number", "ss_item_sk", "ss_customer_sk"],
         right_on=["sr_ticket_number", "sr_item_sk", "sr_customer_sk"],
@@ -3668,17 +3671,17 @@ def q83_pandas_impl(ctx: DataFrameContext) -> Any:
 
     sr_merged = store_returns.merge(item, left_on="sr_item_sk", right_on="i_item_sk")
     sr_merged = sr_merged[sr_merged["sr_returned_date_sk"].isin(valid_date_sks)]
-    sr_items = sr_merged.groupby("i_item_id", as_index=False).agg(sr_item_qty=("sr_return_quantity", "sum"))
+    sr_items = _grouped_pandas_aggregates(sr_merged, "i_item_id", {"sr_item_qty": ("sr_return_quantity", "sum")})
     sr_items = sr_items.rename(columns={"i_item_id": "item_id"})
 
     cr_merged = catalog_returns.merge(item, left_on="cr_item_sk", right_on="i_item_sk")
     cr_merged = cr_merged[cr_merged["cr_returned_date_sk"].isin(valid_date_sks)]
-    cr_items = cr_merged.groupby("i_item_id", as_index=False).agg(cr_item_qty=("cr_return_quantity", "sum"))
+    cr_items = _grouped_pandas_aggregates(cr_merged, "i_item_id", {"cr_item_qty": ("cr_return_quantity", "sum")})
     cr_items = cr_items.rename(columns={"i_item_id": "item_id"})
 
     wr_merged = web_returns.merge(item, left_on="wr_item_sk", right_on="i_item_sk")
     wr_merged = wr_merged[wr_merged["wr_returned_date_sk"].isin(valid_date_sks)]
-    wr_items = wr_merged.groupby("i_item_id", as_index=False).agg(wr_item_qty=("wr_return_quantity", "sum"))
+    wr_items = _grouped_pandas_aggregates(wr_merged, "i_item_id", {"wr_item_qty": ("wr_return_quantity", "sum")})
     wr_items = wr_items.rename(columns={"i_item_id": "item_id"})
 
     result = sr_items.merge(cr_items, on="item_id").merge(wr_items, on="item_id")
@@ -5945,15 +5948,19 @@ def q78_pandas_impl(ctx: DataFrameContext) -> Any:
             ctx.get_table(returns_table), left_on=left_on, right_on=right_on, how="left"
         )
         joined = joined.merge(date_dim, left_on=date_key, right_on="d_date_sk")
+        kept = joined[joined[return_null_col].isna()].copy()
+        money = {alias: kept[source].dtype for alias, source in value_cols.items() if is_decimal(kept[source])}
+        for alias in money:
+            kept[value_cols[alias]] = to_units(kept[value_cols[alias]])
         agg_spec = {}
         for alias, source in value_cols.items():
             agg_spec[alias] = (source, "sum")
             agg_spec[f"{alias}_n"] = (source, "count")
-        grouped = (
-            joined[joined[return_null_col].isna()].groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
-        )
+        grouped = kept.groupby(group_cols, as_index=False, dropna=False).agg(**agg_spec)
         for alias in value_cols:
             grouped[alias] = grouped[alias].where(grouped[f"{alias}_n"] > 0)
+        for alias, dtype in money.items():
+            grouped[alias] = from_units(grouped[alias], dtype)
         return grouped.drop(columns=[f"{alias}_n" for alias in value_cols]).rename(columns=aliases)
 
     ss_agg = channel(
@@ -10170,9 +10177,8 @@ def _q39_pandas(ctx: DataFrameContext, first_month_min_cov: float | None) -> Any
         mean=("inv_quantity_on_hand", "mean"),
     )
 
-    grouped["cov"] = grouped.apply(lambda r: r["stdev"] / r["mean"] if r["mean"] != 0 else None, axis=1)
-
     inv_cov = grouped[(grouped["mean"] != 0) & (grouped["stdev"] / grouped["mean"] > 1)].copy()
+    inv_cov["cov"] = inv_cov["stdev"] / inv_cov["mean"]
 
     inv1 = inv_cov[inv_cov["d_moy"] == month1]
     if first_month_min_cov is not None:
