@@ -63,6 +63,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Owner choice dialog, Codex VPN integration",
       "text": "Use Codex’s built-in VPN. Owner configures it in the private environment; adapt BenchBox to support it, keeping Claude unchanged. Preserve TCP 4000-only policy."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 7,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T15:33:44Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Owner confirmation dialog, 2026-12-31, active VPN configuration",
+      "text": "I’ve republished the same BenchBox environment with those changes. Check it now."
     }
   ],
   "description": "On 2026-11-19 the owner removed `tag:oracle-cloud` from the tailnet policy (tagOwners, grant, test) while retiring oracle infrastructure names. That tag was in use by the cloud builder TS_AUTHKEY and its grant was the only path from cloud sessions to the review gateway on tcp:4000, so cloud sessions cannot reach the gateway and the existing key likely no longer authenticates. Current BenchBox docs (docs/agent/cloud-builder.md:26,86-88; docs/internal/review-gateway-host.md:49,406-423) already describe the cloud auth key as tagged `tag:review-ci`, the same tag the hosted review runner uses; no live doc names `tag:oracle-cloud`. The original plan was a separate `tag:review-cloud` (tagOwners, a grant to the gateway host on tcp:4000 only, and a tests block accepting :4000 and denying :22) with a newly minted reusable, ephemeral, pre-approved key. The tag choice, the tailnet policy edit and the key are owner console actions.",
@@ -193,6 +202,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "6abe50e6c56ee01a75214d1ea52a7e0f",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T15:33:44Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c594be9fa88b29f9e1638a85e8c9d24f",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
