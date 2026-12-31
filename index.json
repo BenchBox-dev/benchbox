@@ -57193,10 +57193,15 @@
       "title": "PySpark DataFrame read-primitives map/fulltext/window/array expression gaps"
     },
     "pyspark-dataframe-timed-count-may-skip-work-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T23:00:36Z",
+        "generation": "b68a722db5e64c7c8d5a1781cdcff6e7",
+        "renewals": 0,
+        "worker": "pyspark-timing-20261231"
+      },
       "needs": [],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Check whether PySpark DataFrame query times leave out work"
     },
     "pyspark-df-date-difference-zero-20261225": {
