@@ -44,12 +44,7 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         self._mark("end", connection)
 
     def visibility_session(self, connection: Any) -> HookSession:
-        from pyspark.sql import SparkSession
-
-        builder = SparkSession.builder.remote(self._adapter.endpoint)
-        for key, value in self._adapter._get_spark_conf().items():
-            builder = builder.config(key, value)
-        session = builder.create()
+        session = self._adapter.open_separate_session()
         try:
             session.catalog.setCurrentDatabase(unwrap(connection).catalog.currentDatabase())
         except BaseException:

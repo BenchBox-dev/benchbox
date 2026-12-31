@@ -449,6 +449,12 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         return create_session_with_default_codecs(builder, SparkSession, spark_conf)
 
+    def open_separate_session(self) -> Any:
+        builder = SparkSession.builder.remote(self.endpoint)
+        for key, value in self._get_spark_conf().items():
+            builder = builder.config(key, value)
+        return builder.create()
+
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):
             return

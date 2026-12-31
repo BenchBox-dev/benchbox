@@ -217,23 +217,21 @@ def test_a_marker_does_not_spend_its_deadline_waiting_for_another_poll(settled, 
     assert log.marks["audit"] == 2
 
 
-def test_the_hooks_load_without_pyspark():
-    code = "import sys; sys.modules['pyspark'] = None; import benchbox.platforms.velox_tpcdi"
-    subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)
+def test_importing_the_hooks_does_not_load_pyspark():
+    code = "import sys, benchbox.platforms.velox_tpcdi; print('pyspark' in sys.modules)"
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert loaded.stdout.strip() == "False", loaded.stderr
 
 
 @pytest.mark.parametrize("fail_setup", [False, True])
-def test_remote_reader_stops_only_its_own_connect_session(monkeypatch, fail_setup):
+def test_remote_reader_stops_only_its_own_connect_session(fail_setup):
     from unittest.mock import MagicMock
 
-    pytest.importorskip("grpc")
     from benchbox.platforms import velox_tpcdi
 
-    spark = MagicMock()
-    reader = spark.builder.remote.return_value.create.return_value
-    monkeypatch.setattr("pyspark.sql.SparkSession", spark)
-    hooks = velox_tpcdi.VeloxTPCDIHooks(SimpleNamespace(endpoint="sc://test", spark_ui_url="ui", _get_spark_conf=dict))
-    writer = MagicMock()
+    reader, writer = MagicMock(), MagicMock()
+    adapter = SimpleNamespace(spark_ui_url="ui", open_separate_session=lambda: reader)
+    hooks = velox_tpcdi.VeloxTPCDIHooks(adapter)
     if fail_setup:
         reader.catalog.setCurrentDatabase.side_effect = ValueError("catalog unavailable")
         with pytest.raises(ValueError, match="catalog unavailable"):
