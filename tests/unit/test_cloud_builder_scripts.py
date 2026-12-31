@@ -619,6 +619,7 @@ def _gateway_env(tmp_path: Path, *, credentials: bool = True, **overrides: str |
         "FAKE_THESEUS": str(stub_dir / "bin" / "theseus"),
         "THESEUS_OMP_DOWNLOAD_MIRROR": _omp_server(tmp_path, overrides.get("STUB_OMP_CONTENT") or FAKE_OMP).origin,
         "BENCHBOX_GATEWAY_PROXY_PORT": "1055",
+        "BENCHBOX_CODEX_VPN": None,
         "TS_AUTHKEY": FAKE_KEY if credentials else None,
         "REVIEW_GATEWAY_URL": FAKE_URL if credentials else None,
         "REVIEW_CLOUD_GATEWAY_TOKEN": FAKE_TOKEN if credentials else None,
@@ -770,6 +771,17 @@ def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes(monkeypatch: py
                     await writer.wait_closed()
 
     asyncio.run(exercise())
+
+
+def test_codex_vpn_refuses_an_exposed_enrollment_key(tmp_path: Path) -> None:
+    repo = _gateway_clone(tmp_path)
+    env = _gateway_env(tmp_path, BENCHBOX_CODEX_VPN="1")
+    result = _run(GATEWAY, cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "remove TS_AUTHKEY" in result.stdout
+    assert "gateway=unavailable" in _status(repo)
+    assert not (tmp_path / "stubs" / "tailscaled.log").exists()
+    _assert_no_secrets(result.stdout, result.stderr, _status(repo))
 
 
 @pytest.mark.parametrize("models", ["200", "401"])
