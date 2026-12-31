@@ -64,6 +64,15 @@
       "session": "624ffc2b23294aeaaae6413a0aea32cc",
       "source": "Joe Harris, native data generation session, 2026-12-29, answer to a blocking question form",
       "text": "Keep the grouped sum that pandas and Dask provide, although exact money makes TPC-H about five to six times slower there. State the slowdown and its figures in the release notes. Do not switch to the Arrow sum."
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "id": 6,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T00:39:40Z",
+      "session": "0193e93808414af7938980d1169701fe",
+      "source": "Joe, 2026-12-30 22:57 UTC, 0.6.1 release session",
+      "text": "0.6.1 ships labelled floating-point money on pandas and Dask only. Exact money returns after it, within the acceptance limits. Replaces the choice to accept slower exact sums."
     }
   ],
   "deferrals": [
@@ -247,6 +256,14 @@
       "op": "update",
       "op_id": "56c78113e7854943a0d3e88373da0fd9",
       "session_id": "624ffc2b23294aeaaae6413a0aea32cc"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T00:39:40Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "9e211a275cdc49efa82b9d892738c36b",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
