@@ -13,7 +13,7 @@ BenchBox 0.6.1 protects your own tables and files, stores most money exactly, an
 
 ### Before you upgrade
 
-- **Money is now stored as `DECIMAL`, so start new baselines.** BenchBox does not use native money types, even where a platform has one. QuestDB, NYC Taxi, and Polars, DataFusion, PySpark and LakeSail DataFrames move from floating point. pandas and Dask still use floating point, except in TPC-DI.
+- **Money is now stored as `DECIMAL`, so start new baselines.** QuestDB, NYC Taxi, and Polars, DataFusion, PySpark and LakeSail DataFrames move from floating point. pandas and Dask still use floating point, except in TPC-DI.
 - **BREAKING: Use DuckDB instead of SQLite or cuDF for TPC-H and TPC-DS.** Both now refuse benchmarks with decimal columns. SSB and ClickBench still run on SQLite.
 - **BREAKING: Reload when you change the file layout.** If file count, compression, sorting, partitioning or table format differs, the run stops and changes nothing. Add `--platform-option force_recreate=true` to reload, or `--force datagen` to regenerate files too.
 - **BREAKING: `--force datagen` no longer deletes other data.** It stops if it finds unrelated tables or cannot check. To delete everything, add `--platform-option drop_unrelated_tables=true`.
