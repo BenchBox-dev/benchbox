@@ -41,7 +41,6 @@ else:
 
 from benchbox.core.dataframe.tuning import DataFrameTuningConfiguration
 from benchbox.core.dataframe.window_spec import CalendarAggregate, OrderKey
-from benchbox.core.results.timer_scope import TIMING_METHOD_LEGACY
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.platforms.dataframe.expression_family import (
     ExpressionFamilyAdapter,
@@ -87,8 +86,6 @@ def _spark_path(path: Path) -> str:
 
 
 class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, PySparkExpr]):
-    timing_method = TIMING_METHOD_LEGACY
-
     def __init__(
         self,
         working_dir: str | Path | None = None,
@@ -323,12 +320,11 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
     def read_parquet(self, path: Path) -> PySparkLazyDF:
         return self.spark.read.parquet(_spark_path(path))
 
-    def collect(self, df: PySparkLazyDF) -> PySparkDF:
-        _ = df.count()
-        return df
+    def collect(self, df: PySparkLazyDF) -> pa.Table:
+        return self.native_to_arrow(df)
 
-    def get_row_count(self, df: PySparkLazyDF | PySparkDF) -> int:
-        return df.count()
+    def get_row_count(self, df: PySparkLazyDF | pa.Table) -> int:
+        return df.count() if hasattr(df, "count") else df.num_rows
 
     def _count_loaded_text_rows(self, df: PySparkLazyDF, decimal_columns: tuple[str, ...]) -> int:
         counts = df.agg(F.count("*"), *(F.count(df[name]) for name in decimal_columns))
@@ -669,11 +665,10 @@ class PySparkDataFrameAdapter(ExpressionFamilyAdapter[PySparkDF, PySparkLazyDF, 
             return dfs[0]
         return self.union_all(*dfs)
 
-    def _get_first_row(self, df: PySparkDF) -> tuple | None:
-        rows = df.take(1)
-        if not rows:
+    def _get_first_row(self, df: pa.Table) -> tuple | None:
+        if df.num_rows == 0:
             return None
-        return tuple(rows[0])
+        return tuple(column[0].as_py() for column in df.columns)
 
     def get_platform_info(self) -> dict[str, Any]:
         info = {

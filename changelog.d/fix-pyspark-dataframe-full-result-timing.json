@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PySpark and LakeSail DataFrame queries now time one run that returns the complete result. They used to time a row count, which let Spark skip output columns, final aggregates and sorting, so older times can be too low. New results record timing method 2. BenchBox does not compare or rank them against older results, which stay readable as timing method 1. A query result larger than Spark's `spark.driver.maxResultSize` (1 GB by default) now fails, as in Spark SQL mode."
+    }
+  ]
+}
