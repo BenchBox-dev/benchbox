@@ -3857,12 +3857,12 @@
   {
    "disposition": "fixture-data",
    "kinds": {
-    "unresolved": 5
+    "unresolved": 4
    },
    "occurrences": 41,
    "path": "tests/unit/scripts/test_remote_closeout.py",
    "rule": "test-sample-data",
-   "target_count": 5,
+   "target_count": 4,
    "targets": [
     {
      "kind": "unresolved",
@@ -3879,10 +3879,6 @@
     {
      "kind": "unresolved",
      "target": "docs/second.md"
-    },
-    {
-     "kind": "unresolved",
-     "target": "docs/unrelated.md"
     }
    ]
   },

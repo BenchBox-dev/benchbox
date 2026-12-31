@@ -934,10 +934,10 @@ def test_arm_refuses_when_the_combined_tree_gate_refuses(
     assert seen[0][1:] == (REPO, 7, world.head, "develop")
 
 
-def _land_on_develop(world: World, path: str) -> str:
+def _land_on_develop(world: World, path: str, content: str = "landed on develop\n") -> str:
     git(world.seed, "switch", "--quiet", "develop")
     (world.seed / path).parent.mkdir(parents=True, exist_ok=True)
-    (world.seed / path).write_text("landed on develop\n", encoding="utf-8")
+    (world.seed / path).write_text(content, encoding="utf-8")
     git(world.seed, "add", path)
     git(world.seed, "commit", "--quiet", "-m", f"land {path}")
     git(world.seed, "push", "--quiet", "origin", "develop")
@@ -955,8 +955,7 @@ def test_arm_refuses_an_overlapping_develop_commit_the_run_did_not_test(
 
 
 def test_arm_accepts_an_overlapping_develop_commit_that_the_run_tested(world: World, ready_pr: FakeGitHub) -> None:
-    ready_pr.tested_base = world.base
-    _land_on_develop(world, "docs/unrelated.md")
+    ready_pr.tested_base = _land_on_develop(world, "docs/note.md", "change\n")
     assert arm(world, ready_pr) == 0
     assert ready_pr.arms() == [merge_command(world.head)]
 
@@ -982,6 +981,18 @@ def test_arm_refuses_when_the_guard_holds_another_copy_of_pr_landing(
     ready_pr.tested_merge_listed = False
     assert arm(world, ready_pr) == 1
     assert "the commit it tested cannot be established" in capsys.readouterr().err
+    assert ready_pr.arms() == []
+
+
+def test_arm_reports_an_unreadable_combined_tree_as_unverified(
+    world: World, ready_pr: FakeGitHub, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unreadable(*_args: object) -> list[str]:
+        raise remote_closeout.pr_combined_tree.CombinedTreeError("cannot compare the merged tree")
+
+    monkeypatch.setattr(remote_closeout.pr_combined_tree, "combined_tree_refusals", unreadable)
+    assert arm(world, ready_pr) == 1
+    assert "live state could not be verified: cannot compare the merged tree" in capsys.readouterr().err
     assert ready_pr.arms() == []
 
 

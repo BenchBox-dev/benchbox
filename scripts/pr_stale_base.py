@@ -26,6 +26,7 @@ SHA_RE = re.compile(r"[0-9a-f]{40}")
 REOPENED_JQ = '.[] | select(.event == "reopened") | .created_at'
 OTHER_RUNS_JQ = '.workflow_runs[] | select(.path | startswith(".github/workflows/ci.yml") | not) | .id'
 NAMED_LIMIT = 8
+FETCH = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags"]
 
 
 class StaleBaseError(ValueError):
@@ -155,8 +156,7 @@ def _fetch_missing(run: Runner, commits: Sequence[str]) -> None:
 
     absent = missing()
     if absent:
-        fetch = ["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "fetch", "--no-tags", "--quiet", "origin"]
-        _lines(run, [*fetch, *absent], f"fetch {', '.join(absent)}")
+        _lines(run, [*FETCH, "--quiet", "origin", *absent], f"fetch {', '.join(absent)}")
         absent = missing()
     if absent:
         raise pr_landing.LandingError(f"local Git lacks {', '.join(absent)} after a fetch from origin")
