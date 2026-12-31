@@ -99,6 +99,11 @@ def _shipped_etl_evidence(previous: dict[str, Any], accept: bool) -> dict[str, o
         "accepted_strategies": {
             platform: _accepted(labels, platform, row["strategies"]) for platform, row in evidence.items()
         },
+        "minimum_native_scan_percent": {
+            tpcdi_evidence_key(*key): percent
+            for key in admitted_keys()
+            if (percent := tpcdi_profiles()[key].minimum_native_scan_percent) is not None
+        },
     }
 
 

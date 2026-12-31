@@ -559,10 +559,26 @@ def pyspark_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
     return adapter.tpcdi_hooks(), adapter.create_connection()
 
 
+def velox_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[TPCDIHooks, Any]:
+    if not os.environ.get("BENCHBOX_REQUIRE_VELOX"):
+        pytest.skip("set BENCHBOX_REQUIRE_VELOX=1 with a Delta-enabled Velox Connect server")
+    from benchbox.platforms import get_platform_adapter
+
+    monkeypatch.setenv("SPARK_CONNECT_MODE_ENABLED", "1")
+    adapter = get_platform_adapter("velox:remote", table_format="delta", database=SERVER_DATABASE)
+    return adapter.tpcdi_hooks(), adapter.create_connection()
+
+
+SPARK_ENGINES = {"pyspark_sql": pyspark_engine, "velox": velox_engine}
+
+
 def pyspark_reader(connection: Any) -> Query:
     session = connection.newSession()
     session.catalog.setCurrentDatabase(connection.catalog.currentDatabase())
+    return spark_query(session)
 
+
+def spark_query(session: Any) -> Query:
     def query(sql: str) -> tuple[Any, ...]:
         rows = session.sql(sql).collect()
         return tuple(rows[0]) if rows else ()
@@ -1013,6 +1029,7 @@ PUBLICATION_FAILURES = {
     "doris": assert_a_failed_append_changes_nothing,
     "trino": assert_a_failed_append_changes_nothing,
     "pyspark_sql": assert_a_failed_append_changes_nothing,
+    "velox": assert_a_failed_append_changes_nothing,
 }
 SQL_ENGINES: dict[str, Callable[[Path], tuple[TPCDIHooks, Any]]] = {
     "datafusion": lambda tmp_path: datafusion(),
@@ -1076,6 +1093,9 @@ def sql_subject(
         marker = lambda: wire.execute(MARKER_INSERT)
     elif engine == "pyspark_sql":
         reader = pyspark_reader(connection)
+        marker = lambda: reader(MARKER_INSERT)
+    elif engine == "velox":
+        reader = spark_query(session.connection)
         marker = lambda: reader(MARKER_INSERT)
     elif engine == "trino":
         assert session.connection is not connection
@@ -1195,12 +1215,13 @@ def subject_for(
             with loaded_warehouse(wire.hooks, wire.connection, staging) as warehouse:
                 yield sql_subject(engine, warehouse, wire, staging, monkeypatch)
         return
-    hooks, connection = pyspark_engine(monkeypatch) if engine == "pyspark_sql" else SQL_ENGINES[engine](tmp_path)
+    spark = SPARK_ENGINES.get(engine)
+    hooks, connection = spark(monkeypatch) if spark else SQL_ENGINES[engine](tmp_path)
     try:
         with loaded_warehouse(hooks, connection, staging) as warehouse:
             yield sql_subject(engine, warehouse, None, staging, monkeypatch)
     finally:
-        if engine != "pyspark_sql" and engine not in LEFT_OPEN_ENGINES:
+        if spark is None and engine not in LEFT_OPEN_ENGINES:
             connection.close()
 
 
@@ -1209,13 +1230,14 @@ def publication_method(engine: str) -> Any:
         "starrocks": [pytest.mark.live_starrocks],
         "doris": [pytest.mark.live_doris],
         "pyspark_sql": [pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)],
+        "velox": [pytest.mark.timeout(PYSPARK_TIMEOUT_SECONDS)],
     }
     return pytest.param(engine, marks=marks.get(engine, []))
 
 
 EVERY_PUBLICATION = [
     publication_method(engine)
-    for engine in (*SQL_ENGINES, "starrocks", "doris", "pyspark_sql", *(f"{name}-delta" for name in DATAFRAME_ENGINES))
+    for engine in (*SQL_ENGINES, "starrocks", "doris", *SPARK_ENGINES, *(f"{name}-delta" for name in DATAFRAME_ENGINES))
 ]
 
 

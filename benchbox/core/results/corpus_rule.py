@@ -1248,6 +1248,39 @@ def _digest_refusal_last(problems: list[str], scale: float | None, rule: Mapping
     return (*others, TPCDI_DIGEST_NOT_ACCEPTED)
 
 
+def tpcdi_native_scan_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
+    platform = _mapping(data.get("platform"))
+    rule = rule_data if rule_data is not None else load_data()
+    minima = _by_platform_mode(_mapping(rule.get("tpcdi_etl")).get("minimum_native_scan_percent"))
+    percent = minima.get((_platform_key(platform.get("name")), tpcdi_execution_mode(data)))
+    if percent is None:
+        return ()
+    engine = _mapping(platform.get("execution_engine"))
+    share = _mapping(engine.get("observed_native_share"))
+    problem = (
+        "The result must record the share of operators and table scans that the native engine ran in the ETL and the "
+        f"audit, with at least {percent}% of the table scans native.",
+    )
+    if engine.get("observed_source") != "runtime_state" or engine.get("observed") in (None, "standard", "not_captured"):
+        return problem
+    native = fallback = 0
+    for phase in ("etl", "audit"):
+        fraction = _number(share.get(phase))
+        scans, others = share.get(f"{phase}_native_delta_scans"), share.get(f"{phase}_fallback_scans")
+        if fraction is None or not 0 <= fraction <= 1:
+            return problem
+        if type(scans) is not int or type(others) is not int or min(scans, others) < 0:
+            return problem
+        if phase == "etl" and (scans == 0 or fraction == 0 or 100 * scans < percent * (scans + others)):
+            return problem
+        native += scans
+        fallback += others
+    total = native + fallback
+    if 100 * native < percent * total or _number(share.get("table_scans")) != round(native / total, 4):
+        return problem
+    return ()
+
+
 def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any] | None = None) -> tuple[str, ...]:
     problems: list[str] = []
     if normalize_benchmark_id(_mapping(data.get("benchmark")).get("id")) != "tpcdi":
@@ -1271,6 +1304,7 @@ def tpcdi_evidence_problems(data: Mapping[str, Any], rule_data: Mapping[str, Any
     platform = _mapping(data.get("platform")).get("name")
     mode = tpcdi_execution_mode(data)
     problems.extend(_tpcdi_provenance_problems(block, rule, platform, version, mode))
+    problems.extend(tpcdi_native_scan_problems(data, rule))
     audit = _mapping(block.get("audit"))
     inventory = _mapping(rule.get("tpcdi_audit"))
     audit_problems = [*_tpcdi_audit_problems(audit), *_tpcdi_audit_detail_problems(audit, inventory)]
