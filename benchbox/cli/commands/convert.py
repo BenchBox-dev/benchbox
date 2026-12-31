@@ -222,10 +222,6 @@ def convert(
     stored_format = _stored_format(manifest, target_key, partition_cols)
     effective_output_dir = output_dir or dataset_format_path(input_dir.resolve(), stored_format)
     exports = output_dir is None and effective_output_dir.resolve() != input_dir.resolve()
-    if exports and (effective_output_dir / manifest_path.name).exists():
-        raise click.ClickException(
-            f"{effective_output_dir} already holds a {target_key} dataset. Remove it or choose another --output."
-        )
     if exports or output_dir:
         console.print(f"Output: {effective_output_dir}")
 
@@ -253,11 +249,8 @@ def convert(
             target_format=target_key,
             schemas=schemas,
             options=options,
+            export=exports,
         )
-        if exports and results:
-            manifest_path = orchestrator.write_export_manifest(
-                manifest_path, effective_output_dir, target_key, results, options
-            )
     except Exception as e:
         raise click.ClickException(f"Conversion failed: {e}") from e
 
@@ -290,7 +283,7 @@ def convert(
         console.print(f"  Output size: {output_mb:.1f} MB")
         console.print(f"  Overall compression: {overall_ratio:.2f}x")
 
-    if exports and results:
+    if exports:
         _report_export(manifest, effective_output_dir, target_key, stored_format)
     elif effective_output_dir.resolve() == input_dir.resolve():
         console.print(f"  Manifest updated: {manifest_path}")
