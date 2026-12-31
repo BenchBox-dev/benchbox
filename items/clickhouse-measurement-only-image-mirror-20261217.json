@@ -5,7 +5,6 @@
     "Production ClickHouse pin unchanged at the merge or mirror commit (compose file and CLICKHOUSE_IMAGE diff empty).",
     "For (b): the mirror change merged through make pr-preflight, pr-open and pr-arm, and one dispatch mirrored only the measurement pin."
   ],
-  "blocked_reason": "Awaiting owner answer to open question 1 on how to mirror ClickHouse 26.10.30.10 to GHCR without changing the production pin.",
   "decisions": [
     {
       "actor": "chcore-20261217",
@@ -61,6 +60,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "c3000000000000000000000000000008",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:47:55Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "c300000000000000000000000000000c",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
