@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import runpy
@@ -13,6 +14,7 @@ import pytest
 import yaml
 
 import scripts.check_make_targets as make_targets
+from tests.utilities.posix_shell import run_posix_shell, skip_without_posix_shell
 
 pytestmark = pytest.mark.medium
 
@@ -794,12 +796,19 @@ def test_lint_guard_summary_step_exists() -> None:
     assert steps[-1] is aggregator, f"{AGGREGATOR_STEP_NAME!r} must be the last step in the code-lint job"
 
 
-def test_lint_guard_summary_accepts_only_success() -> None:
+@pytest.mark.parametrize("outcome", ["success", "skipped", "failure", "cancelled"])
+def test_lint_guard_summary_accepts_only_success(tmp_path: Path, outcome: str) -> None:
+    skip_without_posix_shell()
     aggregator = next(step for step in _load_lint_job_steps() if step.get("name") == AGGREGATOR_STEP_NAME)
-    run = aggregator["run"]
+    steps_context = {"guard-first": {"outcome": "success"}, "guard-second": {"outcome": outcome}}
+    env = {
+        **os.environ,
+        "STEPS_CONTEXT": json.dumps(steps_context),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+    }
 
-    assert 'if [ "$outcome" = "success" ]; then' in run
-    assert "merge_group" not in run
-    assert "skipped" not in run
-    assert 'echo "FAILED: $id ($outcome)"' in run
-    assert "All lint guards passed." in run
+    result = run_posix_shell(aggregator["run"], cwd=tmp_path, env=env, capture_output=True, encoding="utf-8")
+
+    assert result.returncode == (0 if outcome == "success" else 1), result.stdout + result.stderr
+    assert (f"FAILED: guard-second ({outcome})" in result.stdout) is (outcome != "success")
