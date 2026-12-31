@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -377,6 +377,23 @@ def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
     assert [type(amount) for _, amount in rows] == [float, type(None), float]
 
 
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_float_money_rounds_half_a_cent_away_from_zero(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import round_half_up
+
+    exact = ["4721058.045", "1.005", "2.675", "-1.005", "1.004999", "0.0049", "99999999.994999", "3.00"]
+    values = pd.Series([*map(float, exact), None], dtype="float64[pyarrow]", name="v")
+    if engine == "dask":
+        values = pytest.importorskip("dask.dataframe").from_pandas(values, npartitions=2)
+
+    rounded = materialize(round_half_up(values, 2))
+
+    expected = [float(Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)) for value in exact]
+    assert rounded.iloc[:-1].tolist() == expected
+    assert rounded.iloc[-1] is pd.NA
+
+
 @pytest.mark.parametrize(("precision", "scale"), [(7, 2), (15, 2), (18, 2), (38, 6)])
 def test_every_loaded_decimal_becomes_its_nearest_float(precision: int, scale: int) -> None:
     pd = pytest.importorskip("pandas")
@@ -387,9 +404,9 @@ def test_every_loaded_decimal_becomes_its_nearest_float(precision: int, scale: i
 
     loaded = decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype))
 
-    assert str(loaded["id"].dtype) == "int64[pyarrow]"
+    assert [str(kind) for kind in loaded.dtypes] == ["float64", "int64[pyarrow]"]
     assert loaded["amount"].iloc[:-1].tolist() == [float(amount) for amount in amounts]
-    assert loaded["amount"].iloc[-1] is pd.NA
+    assert pd.isna(loaded["amount"].iloc[-1])
 
 
 @pytest.mark.parametrize(("engine", "ending"), [("polars", ""), ("datafusion", ""), ("datafusion", "|")])

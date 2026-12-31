@@ -4534,7 +4534,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     rollup_result["rk"] = rollup_result.groupby("i_category", dropna=False)["sumsales"].rank(
         method="min", ascending=False, na_option="top"
     )
-    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"])
+    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"], base["ss_sales_price"])
 
     result = rollup_result[rollup_result["rk"] <= 100]
     result = result[
@@ -5633,6 +5633,7 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
     item, date_dim = _tables(ctx, "item", "date_dim")
 
     item_filtered = item[item["i_category"] == category]
+    product_columns = ["i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"]
 
     def channel(
         sales_table: str,
@@ -5657,9 +5658,7 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
         )
         joined["sales_cnt"] = joined[quantity_col] - joined[return_qty_col].fillna(0)
         joined["sales_amt"] = float_cents(joined[amount_col]) - float_cents(joined[return_amount_col]).fillna(0)
-        return joined[
-            ["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id", "sales_cnt", "sales_amt"]
-        ]
+        return joined[["d_year", *product_columns, "sales_cnt", "sales_amt"]]
 
     channel_specs = (
         (
@@ -5706,18 +5705,14 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
 
     all_sales = _grouped_pandas_aggregates(
         combined,
-        ["d_year", "i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"],
+        ["d_year", *product_columns],
         {"sales_cnt": ("sales_cnt", "sum"), "sales_amt": ("sales_amt", "sum")},
     )
 
     curr_yr = all_sales[all_sales["d_year"] == year]
     prev_yr = all_sales[all_sales["d_year"] == year - 1]
 
-    joined = curr_yr.merge(
-        prev_yr,
-        on=["i_brand_id", "i_class_id", "i_category_id", "i_manufact_id"],
-        suffixes=("", "_prev"),
-    )
+    joined = curr_yr.merge(prev_yr, on=product_columns, suffixes=("", "_prev"))
 
     joined = joined[joined["sales_cnt"] / joined["sales_cnt_prev"] < 0.9]
 
@@ -5727,15 +5722,14 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
         prev_yr_cnt=joined["sales_cnt_prev"],
         curr_yr_cnt=joined["sales_cnt"],
         sales_cnt_diff=joined["sales_cnt"] - joined["sales_cnt_prev"],
-        sales_amt_diff=from_float_cents(joined["sales_amt"] - joined["sales_amt_prev"]),
+        sales_amt_diff=from_float_cents(
+            joined["sales_amt"] - joined["sales_amt_prev"], ctx.get_table("store_sales")["ss_ext_sales_price"]
+        ),
     )[
         [
             "prev_year",
             "year",
-            "i_brand_id",
-            "i_class_id",
-            "i_category_id",
-            "i_manufact_id",
+            *product_columns,
             "prev_yr_cnt",
             "curr_yr_cnt",
             "sales_cnt_diff",

@@ -35,7 +35,8 @@ def _context(backend, tables):
 
         ctx = PandasDataFrameAdapter().create_context()
         for name, table in tables.items():
-            ctx.register_table(name, decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype)))
+            frame = table.to_pandas(types_mapper=pd.ArrowDtype)
+            ctx.register_table(name, frame if backend == "pandas-decimal" else decimals_to_float(frame))
     return ctx
 
 
@@ -185,7 +186,7 @@ def test_rollup_ranks_match_generated_sql_on_nullable_sales(backend, query_id, e
         assert Counter(actual) == Counter(expected)
 
 
-@pytest.mark.parametrize("backend", ["polars", "pandas", "datafusion"])
+@pytest.mark.parametrize("backend", ["polars", "pandas", "pandas-decimal", "datafusion"])
 @pytest.mark.parametrize("scenario", ["tie", "quantity", "empty"])
 def test_q67_ranks_decimal_sales_ties_before_display_conversion(backend, scenario, tpcds_benchmark):
     from decimal import Decimal
@@ -240,7 +241,7 @@ def test_q67_ranks_decimal_sales_ties_before_display_conversion(backend, scenari
         assert len(detail) == 2
         assert {row[9] for row in detail} == {3}
     ctx = _context(backend, tables)
-    family = "pandas" if backend == "pandas" else "expression"
+    family = "pandas" if backend.startswith("pandas") else "expression"
     with parameter_overrides({67: ADAPTERS[67](logged)}):
         actual = _rows(getattr(queries, f"q67_{family}_impl")(ctx), backend)
     assert [row[:8] + row[9:] for row in actual] == [row[:8] + row[9:] for row in expected]
