@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import shlex
@@ -29,6 +30,7 @@ COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 _VAR_RE = re.compile(r"\$\{(?P<var>[A-Za-z_][A-Za-z0-9_]*)(?:(?P<op>:?-)(?P<default>[^}]*))?\}")
 _ESCAPED_DOLLAR = "\x00"
 _HEALTH_POLL_INTERVAL_S = 5.0
+_HEALTH_PROBE_TIMEOUT_S = 60
 
 
 @dataclass(frozen=True)
@@ -425,7 +427,7 @@ def _failure(result: docker_assets.DockerCommandResult, label: str) -> docker_as
 def _first_unhealthy(
     healthchecks: Mapping[str, tuple[tuple[str, ...], float]],
     project_name: str,
-    call: Callable[[list[str]], docker_assets.DockerCommandResult],
+    call: Callable[[list[str], int], docker_assets.DockerCommandResult],
     *,
     timeout_s: int,
     deadline: float,
@@ -436,15 +438,20 @@ def _first_unhealthy(
         if not healthcheck:
             continue
         command = exec_command(project_name, service, healthcheck)
-        while not (last := call(command)).succeeded:
-            if monotonic() >= deadline:
-                return docker_assets.DockerCommandResult(
-                    argv=tuple(command),
-                    returncode=1,
-                    stdout="",
-                    stderr=f"service {service} did not become healthy within {timeout_s}s: {last.detail}",
-                )
-            sleep(interval_s)
+        detail = "no time was left to run its healthcheck"
+        while (remaining_s := deadline - monotonic()) > 0:
+            probe = call(command, min(_HEALTH_PROBE_TIMEOUT_S, math.ceil(remaining_s)))
+            if probe.succeeded:
+                break
+            detail = probe.detail
+            sleep(min(interval_s, max(0.0, deadline - monotonic())))
+        else:
+            return docker_assets.DockerCommandResult(
+                argv=tuple(command),
+                returncode=1,
+                stdout="",
+                stderr=f"service {service} did not become healthy within {timeout_s}s: {detail}",
+            )
     return None
 
 
@@ -474,7 +481,7 @@ def start_compose_stack(
 ) -> docker_assets.DockerCommandResult:
     run_env = dict(env) if env else None
 
-    def call(argv: list[str], step_timeout_s: int = 60) -> docker_assets.DockerCommandResult:
+    def call(argv: list[str], step_timeout_s: int) -> docker_assets.DockerCommandResult:
         return runner(argv, dry_run=dry_run, timeout_s=step_timeout_s, cwd=docker_assets.REPO_ROOT, env=run_env)
 
     deadline = monotonic() + timeout_s
@@ -502,7 +509,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     unhealthy = _first_unhealthy(
         _compose_healthchecks((args.compose_file,), (), None),
         args.project,
-        lambda command: docker_assets.run_docker_command(command, timeout_s=60, cwd=docker_assets.REPO_ROOT),
+        lambda command, limit_s: docker_assets.run_docker_command(
+            command, timeout_s=limit_s, cwd=docker_assets.REPO_ROOT
+        ),
         timeout_s=args.timeout_s,
         deadline=time.monotonic() + args.timeout_s,
         sleep=time.sleep,
@@ -555,7 +564,7 @@ def launch_stack(
         unhealthy = _first_unhealthy(
             {service.service: (service.healthcheck, service.health_interval_s) for service in services},
             project_name,
-            lambda argv: call(argv, step_timeout=60),
+            lambda argv, limit_s: call(argv, step_timeout=limit_s),
             timeout_s=timeout_s,
             deadline=monotonic() + timeout_s,
             sleep=sleep,

@@ -617,10 +617,10 @@ def test_the_mocker_bring_up_waits_until_the_healthcheck_passes(tmp_path: Path) 
 @posix_only
 @needs_make
 def test_the_mocker_bring_up_fails_and_removes_only_its_project_when_never_healthy(tmp_path: Path) -> None:
-    result = _make_up_on_mocker(tmp_path, failed_checks=1000, timeout_s=0)
+    result = _make_up_on_mocker(tmp_path, failed_checks=1000, timeout_s=1)
     assert result.returncode != 0
-    assert "service postgresql did not become healthy within 0s: starting up" in result.stderr
-    up, _check, down, *volumes = _calls(tmp_path)
+    assert "service postgresql did not become healthy within 1s: starting up" in result.stderr
+    up, down, *volumes = [call for call in _calls(tmp_path) if not call.startswith("exec ")]
     project = up.split()[2]
     assert down == f"compose -p {project} -f docker/postgresql/docker-compose.yml down -v"
     assert all(call.startswith(f"volume rm {project}") for call in volumes)
