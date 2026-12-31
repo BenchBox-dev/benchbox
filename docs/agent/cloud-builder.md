@@ -72,8 +72,9 @@ environments, the host's free disk) are test bugs to fix, not sandbox limits.
 With `BENCHBOX_CODEX_VPN=1`, the gateway script skips steps 2 and 3 below.
 A loopback listener forwards the reviewer's HTTPS tunnels to the
 [Codex VPN proxy](https://learn.chatgpt.com/docs/environments/cloud-environments#private-networking-vpn)
-at `proxy:8088`. Check `make cloud-gateway` for two HTTP 200 responses and
-a verified OMP installation before starting a review.
+at `proxy:8088`. The listener may stop during preflight. `make pr-open`
+starts it again immediately before local review and requires two HTTP 200
+responses and a verified OMP installation.
 
 Otherwise, when `TS_AUTHKEY`, `REVIEW_GATEWAY_URL` and `REVIEW_CLOUD_GATEWAY_TOKEN`
 are all set, `make cloud-bootstrap` runs `scripts/cloud_gateway.sh`, which:

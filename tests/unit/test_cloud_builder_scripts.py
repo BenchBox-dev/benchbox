@@ -784,6 +784,17 @@ def test_codex_vpn_refuses_an_exposed_enrollment_key(tmp_path: Path) -> None:
     _assert_no_secrets(result.stdout, result.stderr, _status(repo))
 
 
+@pytest.mark.parametrize("missing", ["REVIEW_GATEWAY_URL", "REVIEW_CLOUD_GATEWAY_TOKEN"])
+def test_codex_vpn_requires_configured_gateway(tmp_path: Path, missing: str) -> None:
+    repo = _gateway_clone(tmp_path)
+    env = _gateway_env(tmp_path, BENCHBOX_CODEX_VPN="1", TS_AUTHKEY=None, **{missing: None})
+    result = _run(GATEWAY, cwd=repo, env=env)
+    assert result.returncode == 1
+    assert "gateway=unavailable" in _status(repo)
+    assert "gateway_proxy=" not in _status(repo)
+    _assert_no_secrets(result.stdout, result.stderr, _status(repo))
+
+
 @pytest.mark.parametrize("models", ["200", "401"])
 def test_codex_vpn_requires_authenticated_gateway_without_joining(tmp_path: Path, models: str) -> None:
     repo = _gateway_clone(tmp_path)

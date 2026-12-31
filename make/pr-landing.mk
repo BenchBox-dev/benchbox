@@ -347,6 +347,7 @@ pr-open:
 	RECORD_FILE=$$(mktemp); \
 	UNAVAILABLE_FILE=$$(mktemp); \
 	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$ALLOW_FILE"' EXIT; \
+	if [ "$${BENCHBOX_CODEX_VPN:-}" = 1 ]; then $(MAKE) -s cloud-gateway ACTION=up; fi; \
 	LOCAL_STATUS=0; \
 	python3 scripts/local_review.py --policy .github/review.yml --base-ref "$$STACK_BASE" --trusted-ref "$$BASE_REMOTE" --head "$$REVIEWED" --rebuttals "$$PR_OPEN_REBUTTALS" --adjudicate "$$PR_OPEN_ADJUDICATE" --record-out "$$RECORD_FILE" --unavailable-out "$$UNAVAILABLE_FILE" || LOCAL_STATUS=$$?; \
 	UNAVAILABLE_CAUSE=; \

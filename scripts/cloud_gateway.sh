@@ -252,8 +252,12 @@ up() {
     finish_failed "remove TS_AUTHKEY when using the Codex VPN"
     return 1
   fi
-  if { [ "$managed" != 1 ] && [ -z "${TS_AUTHKEY:-}" ]; } ||
-    [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; then
+  if [ "$managed" = 1 ] && { [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; }; then
+    finish_failed "Codex VPN needs REVIEW_GATEWAY_URL and REVIEW_CLOUD_GATEWAY_TOKEN"
+    return 1
+  fi
+  if [ "$managed" != 1 ] && { [ -z "${TS_AUTHKEY:-}" ] || [ -z "${REVIEW_GATEWAY_URL:-}" ] ||
+    [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; }; then
     stop_daemon
     rm -f "$state_dir/omp-binary" "$state_dir/omp-install.log"
     record unavailable "TS_AUTHKEY, REVIEW_GATEWAY_URL and REVIEW_CLOUD_GATEWAY_TOKEN are not all set"
