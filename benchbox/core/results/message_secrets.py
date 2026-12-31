@@ -34,8 +34,11 @@ _UNQUOTED_SECRET_RE = re.compile(
 _SYNTAX_ERROR_RE = re.compile(
     r"syntax|unexpected(?! (?:keyword|error|value))|mismatched|extraneous|unclosed|unterminated|unrecognized token|"
     r"tokenizing|no viable alternative|\bpars(?:e|er|ing)\b|parse(?:r?error|exception)|\bnear\b|at position \d|"
-    r"LINE \d+:|\bexpecting \S+ line \d|\bexpected: .{1,99}, found: |== SQL ==|--> SQL:",
+    r"LINE \d+:|Line \d+, Col: \d|\bexpecting \S+ line \d|\bexpected: .{1,99}, found: |== SQL ==|--> SQL:",
     flags=re.IGNORECASE,
+)
+_PARSER_TOKEN_TEXT_RE = re.compile(
+    r"(<Token token_type: [^,]{1,99}, text: ).*?(?=, line: \d{1,9}, col: \d|\Z)", flags=re.DOTALL
 )
 _APOSTROPHE_RE = re.compile(r"(?<=n)'(?=t\b)")
 _NUMBER_OR_DATE_RE = re.compile(r"(?<![\w'])'(?:[\d.]{1,4}|\d{4}-\d\d-\d\d[\d:. ]{0,16})'(?![\w'])")
@@ -74,6 +77,7 @@ def _redact_syntax_error(text: str) -> str:
 
 
 def redact_quoted_secrets(text: str) -> str:
+    text = _PARSER_TOKEN_TEXT_RE.sub(rf"\g<1>{REDACTED_VALUE}", text)
     if _MENTIONS_SECRET_RE.search(text):
         text = _redact_from_quote_or_excerpt(text)
     elif _SYNTAX_ERROR_RE.search(text):

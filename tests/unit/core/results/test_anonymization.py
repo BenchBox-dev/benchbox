@@ -12,6 +12,8 @@ from unittest.mock import MagicMock, Mock, mock_open, patch
 
 import pytest
 
+from benchbox._vendor import sqlglot
+from benchbox._vendor.sqlglot.errors import ParseError
 from benchbox.core.results.anonymization import (
     _IDENTIFIER_KEYS,
     PUBLIC_REDACTED_VALUE,
@@ -957,6 +959,32 @@ class TestPublicPayloadSecretMessages:
     def test_messages_without_a_quoted_secret_stay_readable(self, message):
         out = AnonymizationManager().anonymize_result_payload({"error_message": message})
         assert out["error_message"] == message
+
+    @pytest.mark.parametrize(
+        "sql",
+        [
+            "SELECT CAST('SENTINEL' 'b' AS ) , 'q'",
+            "SELECT * FROM WHERE a = 'SENTINEL' AND b='z'",
+            "SELECT a FROM t JOIN ON 'SENTINEL' = 'v'",
+            "SELECT CASE 'SENTINEL' WHEN 'b' THEN",
+        ],
+    )
+    def test_sql_quoted_by_a_parser_error_is_hidden(self, sql):
+        with pytest.raises(ParseError) as raised:
+            sqlglot.parse_one(sql, read="duckdb")
+        message = str(raised.value)
+        assert "SENTINEL" in message
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert "SENTINEL" not in out["error_message"]
+        assert out["error_message"].startswith(message[:8])
+
+    def test_token_printed_by_a_parser_error_is_hidden(self):
+        message = (
+            "Expected table name but got <Token token_type: TokenType.STRING, text: SENTINEL, x, line: 1, col: 19, "
+            "start: 14, end: 18, comments: []>. Line 1, Col: 19.\n  SELECT * FROM"
+        )
+        out = AnonymizationManager().anonymize_result_payload({"error_message": message})
+        assert out["error_message"] == message.replace("SENTINEL, x", "<redacted>")
 
     @pytest.mark.parametrize("name", [*_SECRET_KEY_PARTS, *sorted(_EXACT_SECRET_KEYS)])
     def test_every_secret_option_name_hides_its_quoted_value(self, name):
