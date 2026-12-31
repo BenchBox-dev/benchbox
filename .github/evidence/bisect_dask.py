@@ -59,19 +59,16 @@ VARIANTS = {
     ),
     "head-old-queries": (HEAD, "benchbox/core/tpcds/dataframe_queries/queries.py"),
 }
-NEW = "98a26da27bd8428982d08343bc7bd34b9ad7ff9b"
+NEW = "eeacab5e1e"
 PANDAS = {
     "december": (DECEMBER, ()),
     "before-5506": (BEFORE_EXACT, ()),
-    "old-head": (HEAD, ()),
     "new": (NEW, ()),
-    "new-old-pandas-df": (NEW, "benchbox/platforms/dataframe/pandas_df.py"),
-    "new-old-tpchavoc": (NEW, "benchbox/core/tpchavoc/dataframe_queries"),
 }
 CELLS = {
     "commits": ("dask-df", "tpcds", 0.1, "18,66"),
     "variants": ("dask-df", "tpcds", 0.1, "18,66"),
-    "pandas": ("pandas-df", "tpchavoc", 1.0, "7_v5,10_v8,14_v7,18_v3,21_v1"),
+    "pandas": ("pandas-df", "tpcds", 1.0, "7,13,19,39,48,67,72,78"),
 }
 CELL = """
 import sys
