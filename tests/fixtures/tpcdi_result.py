@@ -334,18 +334,22 @@ def scheduled_payload(schedule: Schedule, ei1: float, ei2: float, scale_factor: 
     return build_complete_payload(scale_factor, ei1=ei1, ei2=ei2, schedule=schedule)
 
 
-def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
+def as_engine(payload: dict[str, Any], name: str, mode: str) -> dict[str, Any]:
     rule = corpus_rule.load_data()
-    for section in ("execution", "config"):
-        payload.setdefault(section, {})["mode"] = "dataframe"
-    payload["platform"]["name"] = "Polars"
-    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    payload["platform"]["name"] = name
     block = payload["benchmark"]["tpcdi"]
-    etl, audit, key = block["etl"], block["audit"], "polars:dataframe"
-    etl["platform"] = "polars"
+    etl, audit, key = block["etl"], block["audit"], f"{name.lower()}:{mode}"
+    etl["platform"] = name.lower()
     etl["strategies"] = dict(rule["tpcdi_etl"]["accepted_strategies"][key][-1])
     etl["sql_sha256"] = rule["tpcdi_etl"]["accepted_sql_sha256"][key][-1]
-    audit["engine"] = "duckdb-export"
     audit["approved_modifications"] = list(rule["tpcdi_audit"]["approved_modifications"][key])
     audit["executed_sql_sha256"] = rule["tpcdi_audit"]["accepted_audit_receipts"][key][-1]["sql_sha256"]
     return payload
+
+
+def as_polars_dataframe(payload: dict[str, Any]) -> dict[str, Any]:
+    for section in ("execution", "config"):
+        payload.setdefault(section, {})["mode"] = "dataframe"
+    payload["platform"]["config"]["execution_mode"] = "dataframe"
+    payload["benchmark"]["tpcdi"]["audit"]["engine"] = "duckdb-export"
+    return as_engine(payload, "Polars", "dataframe")

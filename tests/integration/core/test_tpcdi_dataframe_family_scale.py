@@ -189,6 +189,7 @@ def assert_the_dataframe_benchmark_passes(platform: str, engine: str, tmp_path, 
     (path,) = [path for path in tmp_path.rglob("tpcdi_*.json") if not path.name.endswith(".manifest.json")]
     data = json.loads(path.read_bytes())
     assert data["summary"]["validation"] == "passed"
+    assert data["config"]["money_type"] == "decimal"
     assert data["benchmark"]["tpcdi"]["etl"]["platform"] == engine
     assert corpus_rule.tpcdi_execution_mode(data) == "dataframe"
     assert corpus_rule.tpcdi_evidence_problems(data) == ()

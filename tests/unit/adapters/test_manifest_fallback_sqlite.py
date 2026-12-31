@@ -37,6 +37,7 @@ def test_sqlite_manifest_fallback_loads_data(tmp_path: Path):
     adapter = SQLiteAdapter(database_path=":memory:")
     conn = adapter.create_connection(database_path=":memory:")
 
+    adapter.write_database_marker(conn)
     conn.execute("CREATE TABLE test (c1 TEXT, c2 TEXT)")
     conn.commit()
 

@@ -129,12 +129,13 @@ def _decimals_mapped_to_float(node):
             yield from _decimals_mapped_to_float(value)
 
 
-def test_every_dataframe_engine_has_an_exact_money_test_or_refuses_decimals():
+def test_every_dataframe_engine_is_exact_or_a_named_exception():
     engines = {path.stem for path in (_ROOT / "platforms" / "dataframe").glob("*_df.py")}
-    tested = {module for module, _ in _ADAPTERS.values()}
+    floating_point = {"pandas_df", "dask_df"}
+    exact = {module for module, _ in _ADAPTERS.values()} - floating_point
     shares_pyspark_loading = {"lakesail_df"}
     refuses_decimals = {"cudf_df"}
-    assert engines == tested | shares_pyspark_loading | refuses_decimals
+    assert engines == exact | floating_point | shares_pyspark_loading | refuses_decimals
 
 
 def test_lakesail_replaces_only_session_settings_of_the_tested_pyspark_adapter():

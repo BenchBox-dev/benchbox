@@ -234,6 +234,7 @@
     "docs/internal/review-v2.md": "core-only",
     "docs/internal/pr-base-branch-policy.md": "core-only",
     "docs/internal/pr-triage.md": "core-only",
+    "docs/internal/published-layout-inventory.md": "core-only",
     "docs/internal/quality-gate-policy.md": "core-only",
     "docs/internal/release-artifacts.md": "core-only",
     "docs/internal/release-guide.md": "core-only",

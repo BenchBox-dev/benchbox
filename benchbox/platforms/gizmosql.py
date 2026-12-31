@@ -6,7 +6,7 @@ import os
 import re
 import threading
 import weakref
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from itertools import chain
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,7 @@ from benchbox.utils.run_deadline import current_run_deadline, limit_to_remaining
 
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import build_adapter_config, make_platform_config_builder
+from .base.connection_lifecycle import duckdb_names_written_elsewhere
 from .base.ddl_helpers import translate_schema_with_tpcds_fk_strip
 from .base.sql_execution import execute_sql_query
 
@@ -454,6 +455,7 @@ def _fetch_arrow_table(cursor: Any) -> Any:
 
 
 class GizmoSQLAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
     reads_duckdb_path_patterns = True
@@ -462,6 +464,11 @@ class GizmoSQLAdapter(PlatformAdapter):
     default_fetch_mode = FETCH_MODE_ARROW
     _supported_tuning_type_names = ()
     _tuning_inventory_in_current_schema = True
+    marks_server_database = True
+    marks_managed_database = True
+
+    def _replacement_advice(self, action: str) -> str:
+        return ", or re-run with --force datagen (force_recreate=true) to rebuild the benchmark tables."
 
     @property
     def platform_name(self) -> str:
@@ -809,20 +816,40 @@ class GizmoSQLAdapter(PlatformAdapter):
         finally:
             self._decision_connection = None
 
+    creation_target_sql = "SELECT current_database(), current_schema()"
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_elsewhere(
+            duckdb_names_written_elsewhere(lambda sql: self._all_rows(connection, sql), names),
+            "an unqualified insert would write to a temporary or attached table, or to another schema",
+        )
+
+    def _require_same_namespace(self, connection: Any, loader: Any, tables: Iterable[str]) -> None:
+        if self.force_recreate:
+            return
+        checked, written = self._creation_target(connection), self._creation_target(loader)
+        if checked != written:
+            self._refuse_elsewhere(
+                {name.lower() for name in tables},
+                f"the load writes to {'.'.join(written)} but the given connection is in {'.'.join(checked)}",
+            )
+        self._refuse_loads_written_elsewhere(loader, {name.lower() for name in tables}, set())
+
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        rows = self._all_rows(
+            connection,
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_catalog = current_database() AND table_schema = current_schema()",
+        )
+        return [str(row[0]).lower() for row in rows]
+
     def check_benchmark_tables_exist(self, **connection_config: Any) -> bool | None:
         connection = self._decision_connection
         expected = self._expected_tables()
         self._managed_load_retains_tables = False
         if connection is None or not expected:
             return False
-        present = {
-            str(row[0]).lower()
-            for row in self._all_rows(
-                connection,
-                "SELECT table_name FROM information_schema.tables "
-                "WHERE table_catalog = current_database() AND table_schema = current_schema()",
-            )
-        }
+        present = set(self._get_existing_tables(connection))
         self._managed_load_retains_tables = not self.force_recreate and not present.isdisjoint(expected)
         counts = {
             name: int((self._first_row(connection, f"SELECT count(*) FROM {quote_identifier(name)}") or [0])[0])
@@ -980,6 +1007,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         statements = self._schema_statements(benchmark)
         if self.force_recreate and not self.dry_run_mode and not getattr(self, "_pending_tuning_generation", None):
             self._replace_benchmark_tables(connection, statements)
+        self.claim_database_for_schema(benchmark, self._raw_schema_connection(connection))
+        before = set() if self.dry_run_mode else set(self._get_existing_tables(connection))
         created = 0
         for statement, table in statements:
             if self.dry_run_mode:
@@ -989,7 +1018,7 @@ class GizmoSQLAdapter(PlatformAdapter):
                 if table and not self.force_recreate and not self._is_primitive_staging_table(benchmark, table):
                     statement = _CREATE_TABLE_PREFIX_PATTERN.sub(r"\1IF NOT EXISTS ", statement, count=1)
                 connection.execute(statement)
-                self._record_primitive_ddl(benchmark, connection, statement)
+                self._record_primitive_ddl(benchmark, connection, statement, before=before)
                 created += 1
             except GizmoSQLError:
                 raise
@@ -1118,6 +1147,8 @@ class GizmoSQLAdapter(PlatformAdapter):
         loader.query_timeout = 0
         try:
             self._configure_session(loader)
+            self._require_same_namespace(connection, loader, tables)
+            self.require_ownership_to_load(benchmark, connection, tables)
             self._kept_tables = set()
             stats, total, timings = run_staged_table_loads(
                 self,

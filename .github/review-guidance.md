@@ -12,6 +12,7 @@ BenchBox conventions for the automated reviewer. They add to the review template
 - A baseline or lock file edited by hand, or changed without the change that justifies it.
 - A claim that a focused or fast test run certifies UAT or production behavior.
 - A new explanatory comment or docstring in maintained first-party source. The checker blocks them, so name the line and ask for clearer names or structure instead.
+- A cloud review that grants `tag:review-ci` access beyond the gateway on TCP 4000, or exposes the managed VPN enrollment key to the task.
 
 ## Omp pin-only pull requests
 

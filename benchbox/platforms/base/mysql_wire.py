@@ -125,6 +125,8 @@ class MySqlWireLifecycleMixin:
     database_exists_rethrow_error_code: int | None = None
     connection_runtime_error_code: int | None = None
     current_database_sql = "SELECT DATABASE()"
+    creation_target_sql = "SELECT DATABASE()"
+    column_types_sql = "DESCRIBE `{table}`"
     empty_load_details: Any = None
     reset_table_rows_on_load_error = False
 
@@ -298,6 +300,7 @@ class MySqlWireLifecycleMixin:
         statements = self._schema_statements(benchmark)
         self.log_very_verbose(f"Executing {len(statements)} schema creation statements")
 
+        before = self.tables_before_create(connection, statements)
         cursor = connection.cursor()
         critical_failures = []
         try:
@@ -309,7 +312,7 @@ class MySqlWireLifecycleMixin:
                         critical_failures.append((stmt[:80], str(exc)))
                     self.logger.warning(f"Schema statement failed: {exc}")
                 else:
-                    self._record_primitive_ddl(benchmark, connection, stmt)
+                    self._record_primitive_ddl(benchmark, connection, stmt, before=before)
             connection.commit()
         finally:
             cursor.close()
@@ -374,6 +377,8 @@ class MySqlWireLifecycleMixin:
             )
             return {}, loading_time, details
 
+        targets = [self._load_table_name(table_name) for table_name in data_source.tables]
+        self.require_ownership_to_load(benchmark, connection, targets)
         for table_name, table_path in data_source.tables.items():
             target_table = self._load_table_name(table_name)
             if not self._validate_identifier(target_table) and not self._handle_invalid_load_table(
