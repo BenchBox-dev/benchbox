@@ -77477,7 +77477,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Remove the linked worktrees left by earlier corpus rule rounds"
+      "title": "Verify retained corpus-rule refs after earlier worktree removals"
     },
     "worktree-closeout-disposition-20261231": {
       "claim": null,
