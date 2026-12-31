@@ -31,6 +31,15 @@
       "op": "update",
       "op_id": "989f295c1dde4adca7b577c5057ca5c4",
       "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2026-12-31T23:10:41Z",
+      "client": "omp-coding-agent",
+      "generation": "f063c5e46d7b44ed9c9b272c53310107",
+      "op": "release",
+      "op_id": "7d826bfa09444a68995c97c44d8c0ffb",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
 }
