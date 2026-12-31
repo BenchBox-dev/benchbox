@@ -512,6 +512,16 @@
           ],
           "sql_sha256": "ecaebc7d86ff0de890af83d930e739097df4c4a2bfbe88dd8c8a191dc2aa7b2e"
         }
+      ],
+      "velox:sql": [
+        {
+          "modifications": [
+            "flag_comparisons_to_boolean",
+            "aggregate_correlated_scalar_subqueries",
+            "decorrelate_aggregate_scalar_subqueries"
+          ],
+          "sql_sha256": "3813eb6c47e0ce2610bc9274675ef6af302c75420d32ff551eeda779fe3ae89c"
+        }
       ]
     },
     "approved_modifications": {
@@ -588,6 +598,11 @@
         "decorrelate_aggregate_scalar_subqueries",
         "insert_select_cast_to_target",
         "split_audit_union_branches"
+      ],
+      "velox:sql": [
+        "flag_comparisons_to_boolean",
+        "aggregate_correlated_scalar_subqueries",
+        "decorrelate_aggregate_scalar_subqueries"
       ]
     },
     "roles_by_mode": {
@@ -1292,6 +1307,9 @@
       ],
       "trino:sql": [
         "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
+      ],
+      "velox:sql": [
+        "4d81cd0785ca7cf234d763dc6a169860720a0ba53d6c4fb4dbaa846b4ca6e47a"
       ]
     },
     "accepted_strategies": {
@@ -1478,6 +1496,14 @@
           "ingest": "external_parquet",
           "xml": "client_python"
         }
+      ],
+      "velox:sql": [
+        {
+          "apply": "shadow_swap",
+          "boolean": "boolean",
+          "ingest": "spark_csv_reader",
+          "xml": "client_python"
+        }
       ]
     },
     "base": "databricks-tpc-di@8e0f944",
@@ -1492,7 +1518,10 @@
       "prospect-demographics-matched-by-name-and-address",
       "fact-lookups-at-trade-creation",
       "prospect-batchid-of-last-change"
-    ]
+    ],
+    "minimum_native_scan_percent": {
+      "velox:sql": 90
+    }
   },
   "tpcdi_source": {
     "downsample": {
