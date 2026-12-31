@@ -17,6 +17,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
       "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T01:31:46Z",
+      "session": "96d63281ff0d49d9a59e18fc990d32ac",
+      "source": "Joe, answer in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Merges into develop, including arming auto-merge, wait until v0.6.1 is released. Branches may be pushed, PRs opened and CI run."
     }
   ],
   "description": "Problem 1: a failed conversion or load can go unnoticed. The DataFrame loader logs an error and uses the text file instead. The PostgreSQL loader records 0 rows for the failed table and continues if another table has rows.\n\nProblem 2: the format lists are wrong. DataFusion lists Vortex but has no loader for it. Quanton lists Parquet but refuses it. CedarDB has no entry, so --table-format parquet is refused although its inherited loader accepts Parquet. The Polars SQL adapter cannot run queries, and its external-table method has no column list.\n\nOutcome: a run stops with the table name and cause when a table cannot be converted or loaded, and each list matches what the loader can do.",
@@ -65,6 +74,14 @@
       "op": "update",
       "op_id": "5678455e736e49d585ab5f5e45772c75",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T01:31:46Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "029d9c8e59e24a3e8e006f1145f84c45",
+      "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
     }
   ]
 }
