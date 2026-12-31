@@ -122,7 +122,12 @@ from benchbox.utils.organized_publication import (
     remove_replaced_tables,
     remove_superseded_tables,
 )
-from benchbox.utils.path_utils import dataset_format_path, dataset_format_refusal, dataset_path_format
+from benchbox.utils.path_utils import (
+    DATASET_LAYOUT_SUFFIX,
+    dataset_format_path,
+    dataset_format_refusal,
+    dataset_path_format,
+)
 from benchbox.utils.printing import emit
 from benchbox.utils.query_generation import resolve_query_generator_provenance
 from benchbox.utils.run_deadline import enter_run_phase
@@ -201,8 +206,11 @@ def _apply_requested_format(
     if output_dir_handler is None:
         return None
     table_format = dataset_table_format(benchmark, options)
-    stored = dataset_path_format(output_dir_handler) if table_format is None and output_root else None
-    if stored:
+    stored = dataset_path_format(output_dir_handler) if output_root else None
+    if stored and (
+        table_format is None
+        or (stored.endswith(DATASET_LAYOUT_SUFFIX) and not table_format.endswith(DATASET_LAYOUT_SUFFIX))
+    ):
         raise RuntimeError(dataset_format_refusal(output_dir_handler, stored, "--table-format"))
     target = dataset_format_path(output_dir_handler, table_format)
     if target is not output_dir_handler:
@@ -399,6 +407,7 @@ def _run_qualification_phase(
             qualification_config, system_profile, output_dir=data_directory
         )
         bind_datagen_backend(qualification_benchmark, *qualification.run_generator(benchmark))
+        data_directory = _apply_requested_format(qualification_benchmark, qualification_config, data_directory, None)
         _ensure_data_generated(qualification_benchmark, qualification_config)
     if is_dataframe_adapter:
         return qualification.qualify_dataframe(
