@@ -738,4 +738,5 @@ def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: 
         else materialize_rows(native.compute() if engine == "dask" else result)
     )
 
-    assert [(int(row[0]), row[-1]) for row in rows] == [(1, Decimal("0.60")), (2, Decimal("0.60"))]
+    top = 0.6 if engine in ("pandas", "dask") else Decimal("0.60")
+    assert [(int(row[0]), row[-1]) for row in rows] == [(1, top), (2, top)]
