@@ -59,12 +59,26 @@ VARIANTS = {
     ),
     "head-old-queries": (HEAD, "benchbox/core/tpcds/dataframe_queries/queries.py"),
 }
+NEW = "98a26da27bd8428982d08343bc7bd34b9ad7ff9b"
+PANDAS = {
+    "december": (DECEMBER, ()),
+    "before-5506": (BEFORE_EXACT, ()),
+    "old-head": (HEAD, ()),
+    "new": (NEW, ()),
+    "new-old-pandas-df": (NEW, "benchbox/platforms/dataframe/pandas_df.py"),
+    "new-old-tpchavoc": (NEW, "benchbox/core/tpchavoc/dataframe_queries"),
+}
+CELLS = {
+    "commits": ("dask-df", "tpcds", 0.1, "18,66"),
+    "variants": ("dask-df", "tpcds", 0.1, "18,66"),
+    "pandas": ("pandas-df", "tpchavoc", 1.0, "7_v5,10_v8,14_v7,18_v3,21_v1"),
+}
 CELL = """
 import sys
 from pathlib import Path
 from tests.uat.runner import run_cell
-r = run_cell(platform="dask-df", benchmark="tpcds", scale=0.1, timeout_s=900, memory_limit_gib=13,
-    phases="load,power", log_dir=Path("proof-logs"), extra_args=("--queries", "18,66"))
+r = run_cell(platform=sys.argv[1], benchmark=sys.argv[2], scale=float(sys.argv[3]), timeout_s=900, memory_limit_gib=13,
+    phases="load,power", log_dir=Path("proof-logs"), extra_args=("--queries", sys.argv[4]))
 print("CELL", r.status, round(r.elapsed_s, 1), r.result_path)
 """
 
@@ -108,16 +122,17 @@ def query_times(node: object, found: dict[str, list[float]]) -> None:
 def main(group: str) -> None:
     source = Path.cwd()
     trees = {
-        name: prepare(source, name, *spec) for name, spec in {"commits": COMMITS, "variants": VARIANTS}[group].items()
+        name: prepare(source, name, *spec)
+        for name, spec in {"commits": COMMITS, "variants": VARIANTS, "pandas": PANDAS}[group].items()
     }
     model = next(
         line for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines() if "model name" in line
     )
     print("CPU", model.split(":", 1)[1].strip(), flush=True)
-    for attempt in (1, 2, 3):
+    for attempt in (1, 2):
         for name, tree in trees.items():
             started = monotonic()
-            output = run(["uv", "run", "--no-sync", "--", "python", "-c", CELL], tree)
+            output = run(["uv", "run", "--no-sync", "--", "python", "-c", CELL, *map(str, CELLS[group])], tree)
             cell = next((line for line in output.splitlines() if line.startswith("CELL")), "CELL none 0 None")
             found: dict[str, list[float]] = defaultdict(list)
             result = Path(cell.split()[-1])
