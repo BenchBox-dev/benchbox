@@ -195,6 +195,30 @@ def test_accepting_a_saved_external_setting_does_not_stop_a_native_run(credentia
     assert (summary, recorded) == (None, {})
 
 
+@pytest.mark.parametrize(
+    ("platform", "name"),
+    [
+        ("clickhouse-cloud", "oauth_token"),
+        ("databend", "dsn"),
+        ("ducklake", "azure_connection_string"),
+        ("ducklake", "s3_secret"),
+        ("firebolt", "client_secret"),
+        ("postgresql", "password"),
+        ("quanton", "api_key"),
+        ("questdb", "password"),
+        ("synapse", "storage_sas_token"),
+    ],
+)
+def test_typed_secret_never_appears_on_screen(monkeypatch, capsys, platform, name):
+    monkeypatch.setattr("getpass.getpass", lambda *_args, **_kwargs: "typed-secret-4b1d")
+    monkeypatch.setattr("builtins.input", lambda *_args: pytest.fail(f"{name} was read with visible input"))
+
+    answer = benchmarks_module._prompt_single_option(name, PlatformHookRegistry.list_option_specs(platform)[name])
+
+    assert answer == "typed-secret-4b1d"
+    assert "typed-secret-4b1d" not in "".join(capsys.readouterr())
+
+
 def test_saved_secret_is_kept_without_being_printed(credentials, tmp_path):
     credentials["password"] = "saved-secret-9f2c"
     shown = []
