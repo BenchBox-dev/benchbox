@@ -9,7 +9,11 @@
   ],
   "acceptance_met": [
     "docs/reference/cli/datagen.md lists Write Primitives, Transaction Primitives, Data Vault, and TPC-DS OBT among direct-Parquet benchmarks.",
-    "The guide describes reuse, --verify-digests, repair, refused files and table folders as merged, and does not repeat what site pull request 540 already corrected."
+    "The guide describes reuse, --verify-digests, repair, refused files and table folders as merged, and does not repeat what site pull request 540 already corrected.",
+    "Document the merged format/CLI support, unsorted local file counts vs assignments, source limits, new Iceberg TIME and legacy compatibility, recovery and single-host evidence; explicitly distinguish unavailable upstream features. Match real CLI help and approved exceptions, no promises about future releases.",
+    "Pages for DataFrame engines, QuestDB, SQLite, cuDF, NYC Taxi and ClickHouse state how money is stored, calculated or refused, and name the approved exceptions (decisions 4, 5 and 6 on exact-money-everywhere-20261227).",
+    "Do not change PR #340, main, Explorer, releases or deployment. Verify only the guide PR targets next.",
+    "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
   "context": "Summary, 2026-12-31. The working notes are in this record's history.\n\nDelivered by benchbox-site #570 into next. #340, main, Explorer, releases and deployment were not changed by it.\n\nThe guide no longer waited for exact-money-everywhere-20261227, which stays open until exact money returns to pandas and Dask after 0.6.1. It states the floating-point exception instead.\n\nFound while checking, not fixed here: `benchbox datagen --benchmark tpcdi --format delta` tells users to pass the format to `benchbox run`, which refuses Delta Lake and Iceberg for TPC-DI.",
   "decisions": [
@@ -263,6 +267,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "5a6e40174f55475a99b483cc418a5f3e",
+      "session_id": "3623a592b006453cbb700cb2435cbec1"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-31T05:24:02Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "e4a680e4471a4c5da48d16c99bf0ed48",
       "session_id": "3623a592b006453cbb700cb2435cbec1"
     }
   ]
