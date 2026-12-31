@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from benchbox.core.tpchavoc.validation import ResultValidator, ValidationError, calculate_checksum
@@ -46,6 +48,22 @@ def test_the_value_digest_still_sorts_on_the_exact_float():
     rows = [(high, 1), (low, 0)]
 
     assert calculate_checksum(rows) == calculate_checksum([(low, 0), (high, 1)])
+
+
+def test_decimals_and_floats_line_up_before_rows_are_paired():
+    validator = ResultValidator()
+    amounts = ["9.50", "10.25", "-3.00", "100.00"]
+    exact = sorted([(Decimal(amount), 1) for amount in amounts], key=validator._pairing_sort_key)
+    floats = sorted([(float(amount), 1) for amount in amounts], key=validator._pairing_sort_key)
+
+    assert [float(amount) for amount, _ in exact] == [amount for amount, _ in floats] == [-3.0, 9.5, 10.25, 100.0]
+
+
+def test_the_value_digest_ignores_row_order_when_decimals_are_equal_as_floats():
+    rows = [(Decimal("90071992547409.931"), 1), (Decimal("90071992547409.932"), 0)]
+    assert float(rows[0][0]) == float(rows[1][0])
+
+    assert calculate_checksum(rows) == calculate_checksum(rows[::-1])
 
 
 def test_pairing_respects_configured_tolerance():
