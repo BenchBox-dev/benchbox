@@ -172,25 +172,40 @@ _SUPPORTED_KEYS = frozenset(
 def _build_arguments(raw: object, env: Mapping[str, str]) -> tuple[str, ...]:
     if raw is None:
         return ()
-    if not isinstance(raw, dict) or set(raw) - {"context", "dockerfile", "args"} or raw.get("context") != "../..":
+    supported = {"context", "dockerfile", "target", "args"}
+    if not isinstance(raw, dict) or set(raw) - supported or raw.get("context") != "../..":
         raise docker_assets.DockerAssetError(f"mocker launch cannot translate compose build settings: {raw!r}")
+    stage = ("--target", _expand(raw["target"], env)) if "target" in raw else ()
     arguments = [item for pair in _environment(raw.get("args"), env) for item in ("--build-arg", "=".join(pair))]
-    return ("-f", _expand(raw["dockerfile"], env), *arguments)
+    return ("-f", _expand(raw["dockerfile"], env), *stage, *arguments)
 
 
-def _copied_sources(dockerfile: str) -> list[str]:
-    sources: list[str] = []
+def copied_sources(dockerfile: str, stage: str | None = None) -> list[str]:
+    stages: dict[str, tuple[list[str], list[str]]] = {}
+    current = ""
     for line in dockerfile.replace("\\\n", " ").splitlines():
-        words = line.split()
-        if not words or words[0].upper() != "COPY" or any(word.startswith("--from=") for word in words):
-            continue
-        sources += [word.lstrip("/") or "." for word in words[1:-1] if not word.startswith("--")]
+        instruction, *words = line.split() or [""]
+        operands = [word for word in words if not word.startswith("--")]
+        if instruction.upper() == "FROM":
+            current = operands[-1]
+            stages[current] = ([operands[0]], [])
+        elif instruction.upper() == "COPY":
+            origins = [word.removeprefix("--from=") for word in words if word.startswith("--from=")]
+            stages[current][0].extend(origins)
+            if not origins:
+                stages[current][1].extend(source.lstrip("/") or "." for source in operands[:-1])
+    sources: list[str] = []
+    needed = [stage or current]
+    while needed:
+        origins, copied = stages.pop(needed.pop(), ([], []))
+        needed += origins
+        sources += copied
     return sources
 
 
-def stage_build_context(target: Path, dockerfile: str) -> None:
+def stage_build_context(target: Path, dockerfile: str, stage: str | None = None) -> None:
     try:
-        copied = _copied_sources((docker_assets.REPO_ROOT / dockerfile).read_text(encoding="utf-8"))
+        copied = copied_sources((docker_assets.REPO_ROOT / dockerfile).read_text(encoding="utf-8"), stage)
         listed = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"]
         listed += [dockerfile, ".dockerignore", *copied]
         names = subprocess.run(listed, cwd=docker_assets.REPO_ROOT, check=True, capture_output=True, text=True).stdout
@@ -218,7 +233,7 @@ def _remove_abandoned_contexts() -> None:
 
 
 @contextmanager
-def _staged_checkout(dockerfile: str) -> Iterator[Path]:
+def _staged_checkout(dockerfile: str, stage: str | None = None) -> Iterator[Path]:
     BUILD_CONTEXT_ROOT.mkdir(parents=True, exist_ok=True)
     with interprocess_lock(BUILD_CONTEXT_ROOT):
         _remove_abandoned_contexts()
@@ -226,7 +241,7 @@ def _staged_checkout(dockerfile: str) -> Iterator[Path]:
         owner = os.open(staged, os.O_RDONLY)
         lock_exclusive(owner)
     try:
-        stage_build_context(staged, dockerfile)
+        stage_build_context(staged, dockerfile, stage)
         yield staged
     finally:
         shutil.rmtree(staged, ignore_errors=True)
@@ -249,8 +264,9 @@ def build_images(
     for service in services:
         platform = ("--platform", service.platform) if service.platform else ()
         argv = [MOCKER_CLI, "build", *platform, *service.build, "-t", service.image, "."]
-        dockerfile = service.build[1]
-        with nullcontext(docker_assets.REPO_ROOT) if dry_run else _staged_checkout(dockerfile) as context:
+        options = dict(zip(service.build[::2], service.build[1::2], strict=True))
+        checkout = _staged_checkout(options["-f"], options.get("--target"))
+        with nullcontext(docker_assets.REPO_ROOT) if dry_run else checkout as context:
             result = runner(argv, dry_run=dry_run, timeout_s=timeout_s, cwd=context, env=dict(env) if env else None)
         if not result.succeeded:
             return _failure(result, f"mocker build of {service.image} failed")

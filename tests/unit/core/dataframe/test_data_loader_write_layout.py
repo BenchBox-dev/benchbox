@@ -47,6 +47,26 @@ class Benchmark:
         return SCHEMA
 
 
+def test_dask_prepares_money_as_floats_apart_from_the_exact_cache(tmp_path: Path) -> None:
+    amounts = ["99999999.99", "0.10", "", "-1234567.89"]
+    source = tmp_path / "data" / "orders.csv"
+    source.parent.mkdir()
+    source.write_text("".join(f"{row},O,{amount},2024-01-01\n" for row, amount in enumerate(amounts)), encoding="utf-8")
+    exact = [Decimal(amount) if amount else None for amount in amounts]
+    nearest = [None if amount is None else float(amount) for amount in exact]
+    expected = {"polars": exact, "dask": nearest}
+
+    prepared = {}
+    for platform in ("polars", "dask", "polars"):
+        loader = DataFrameDataLoader(platform=f"{platform}-df", cache_dir=tmp_path / "cache")
+        paths = loader.prepare_benchmark_data(Benchmark({"orders": source}), 1.0, data_dir=source.parent)
+        path = paths["orders"][0] if isinstance(paths["orders"], list) else paths["orders"]
+        assert pq.read_table(path, partitioning=None)["price"].to_pylist() == expected[platform]
+        assert prepared.setdefault(platform, path) == path
+
+    assert prepared["dask"] != prepared["polars"]
+
+
 def sort_by(column: str) -> DataFrameWriteConfiguration:
     return DataFrameWriteConfiguration(sort_by=[SortColumn(column)])
 
