@@ -5,7 +5,6 @@
     "Lookups for removed cells return fallback_used with a reason; unit tests cover them; a changelog fragment states the change.",
     "The PR merges after CI and review."
   ],
-  "blocked_reason": "Awaiting owner answer to open question 1 on handling the discontinued AWS/GCP standard tier and unpublished enterprise sql_warehouse cell.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:8d5a15b9e78cb9e7e386ddbc",
@@ -58,6 +57,14 @@
       "client": "antigravity-client",
       "op": "decide",
       "op_id": "c3000000000000000000000000000009",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:48:00Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "c300000000000000000000000000000d",
       "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
