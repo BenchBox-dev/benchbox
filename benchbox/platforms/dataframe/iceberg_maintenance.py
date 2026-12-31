@@ -72,9 +72,8 @@ class IcebergMaintenanceOperations(BaseDataFrameMaintenanceOperations):
 
         if not ICEBERG_AVAILABLE:
             raise ImportError(
-                "pyiceberg is not installed. Install with: pip install pyiceberg\n"
-                "For TPC-H/TPC-DS maintenance tests with Iceberg, install:\n"
-                "pip install 'benchbox[iceberg]'"
+                "pyiceberg is not installed. For TPC-H/TPC-DS maintenance tests with Iceberg, install:\n"
+                "pip install 'benchbox[table-formats]'"
             )
 
         if not PYARROW_AVAILABLE:
