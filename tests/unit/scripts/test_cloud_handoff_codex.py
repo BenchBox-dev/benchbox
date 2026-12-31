@@ -54,6 +54,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert not _git(repo, "ls-remote", "origin")
     assert not calls.exists()
 
+    monkeypatch.setattr(handoff, "_usage_reset", lambda: pytest.fail("Codex must not check Claude usage"))
     assert handoff.main(["start", "--provider", "codex", "--model", "gpt-x"]) == 0
     args = calls.read_text(encoding="utf-8").splitlines()
     assert args[:7] == ["exec", "--cloud", "--json", "--env", "configured-env", "--model", "gpt-x"]
@@ -77,6 +78,18 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert report[1].startswith("pending: Codex ")
     assert THREAD in report[1]
     assert f"ACTION=wait SHA={sha}" in capsys.readouterr().out
+
+    handoff.push_report(sha, "pending: Codex preflight running", report[0])
+    pending = handoff.read_report(sha)
+    assert pending is not None
+
+    def finish(_seconds: float) -> None:
+        handoff.push_report(sha, "failure: preflight failed", pending[0])
+
+    monkeypatch.setattr(handoff, "sleep", finish)
+    assert handoff.wait(sha, 90, 60) == 1
+    assert "failure: preflight failed" in capsys.readouterr().out
+    assert handoff.read_report(sha) is None
 
 
 @pytest.mark.parametrize(

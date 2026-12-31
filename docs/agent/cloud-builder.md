@@ -238,7 +238,7 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
-When `omp` is installed, the handoff checks `claude auth status --json` and
+When `omp` is installed, a Claude handoff checks `claude auth status --json` and
 `omp usage --provider anthropic --json --no-extensions` before pushing and
 every five minutes while a report is pending. Only a fresh report (at most
 15 minutes old) for the same Claude login and organization can stop the
@@ -258,7 +258,8 @@ commit. A stale pending report is never automatically deleted.
 
 `PROVIDER=codex` hands the branch to Codex Cloud instead, with the same report
 branch, `wait` command and checks. Its pending reports start with `pending: Codex`
-so a resumed wait can identify the provider.
+so a resumed wait can identify the provider. Claude usage limits do not stop
+Codex dispatch or polling.
 
 ```bash
 make cloud-handoff PROVIDER=codex

@@ -592,7 +592,7 @@ def start(dry_run: bool, model: str = "", effort: str = "", provider: str = "cla
             f"Read it first with: make cloud-handoff ACTION=wait SHA={sha}. "
             "If a pending session has ended without reporting, verify that it stopped and use a new commit."
         )
-    if reset := _usage_reset():
+    if provider == "claude" and (reset := _usage_reset()):
         raise HandoffError(
             f"Claude shared usage exhausted; reset expected {reset}. No push or session attempted. "
             "Check /usage before retrying or run make pr-preflight locally."
@@ -726,7 +726,12 @@ def wait(sha: str, timeout_minutes: float, interval_seconds: float) -> int:
                 "Keep the pending report and resume ACTION=wait; do not start another session."
             )
             return STALLED_EXIT
-        if report and now >= next_usage and last_poll - now > USAGE_TIMEOUT_SECONDS:
+        if (
+            report
+            and not report[1].startswith("pending: Codex ")
+            and now >= next_usage
+            and last_poll - now > USAGE_TIMEOUT_SECONDS
+        ):
             next_usage = now + USAGE_INTERVAL_SECONDS
             reset = _usage_reset()
             if reset:
