@@ -85,6 +85,7 @@ class TestTPCHBenchmarkEnhanced:
         for dialect in dialects:
             translated = tpch_benchmark.translate_query(1, dialect)
             assert "l_returnflag" in translated.lower()
+            assert ("`" in translated) == (dialect in {"mysql", "bigquery"})
 
     def test_sqlite_translation_executes_against_empty_schema(self, tpch_benchmark):
         conn = sqlite3.connect(":memory:")

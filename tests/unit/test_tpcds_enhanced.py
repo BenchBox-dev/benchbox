@@ -89,6 +89,7 @@ class TestTPCDSBenchmarkEnhanced:
         for dialect in dialects:
             translated = tpcds_benchmark.translate_query(1, dialect)
             assert "select" in translated.lower()
+            assert ("`" in translated) == (dialect in {"mysql", "bigquery"})
 
     @patch("benchbox.core.tpcds.queries.DSQGenBinary.generate")
     def test_get_queries_with_dialect_parameter(self, mock_generate, tpcds_benchmark):

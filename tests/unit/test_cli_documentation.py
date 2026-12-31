@@ -2,6 +2,7 @@ import click
 import pytest
 from click.testing import CliRunner
 
+from benchbox.cli.commands import LazyCommand
 from benchbox.cli.main import cli
 
 pytestmark = [
@@ -13,6 +14,8 @@ pytestmark = [
 def _command_paths(group, prefix=()):
     for name, command in group.commands.items():
         yield [*prefix, name]
+        if isinstance(command, LazyCommand):
+            command = command._load()
         if isinstance(command, click.Group):
             yield from _command_paths(command, [*prefix, name])
 
