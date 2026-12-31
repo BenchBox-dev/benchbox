@@ -907,7 +907,14 @@ class SnowflakeAdapter(PlatformAdapter):
             cursor = connection.cursor()
             cursor.execute(self._schema_tables_sql(f"{database}.information_schema", f"'{schema.upper()}'"))
             existing = {row[0].lower() for row in cursor.fetchall()}
-            if existing.intersection(table.lower() for table in tables):
+            names = {table.lower() for table in tables}
+            if existing & names:
+                if self.table_mode == "external":
+                    self.unambiguous_relation_kinds(
+                        self.relation_objects(
+                            connection, names, f"{database}.information_schema", f"'{schema.upper()}'"
+                        )
+                    )
                 self._require_staged_tables(cursor, f"{database}.{schema}")
             for table in tables:
                 self._drop_table_of_any_kind(cursor, f"{database}.{schema}.{table}")
@@ -2145,13 +2152,19 @@ class SnowflakeAdapter(PlatformAdapter):
     def relation_kinds(self, connection: Any, names: set[str]) -> dict[str, str]:
         return self.unambiguous_relation_kinds(self.relation_objects(connection, names))
 
-    def relation_objects(self, connection: Any, names: set[str]) -> list[tuple[str, str]]:
+    def relation_objects(
+        self,
+        connection: Any,
+        names: set[str],
+        information_schema: str = "information_schema",
+        schema_sql: str = "CURRENT_SCHEMA()",
+    ) -> list[tuple[str, str]]:
         cursor = connection.cursor()
         try:
             with self.catalog_lookup(names):
                 cursor.execute(
-                    "SELECT table_name, table_type, is_iceberg, comment FROM information_schema.tables "
-                    "WHERE table_schema = CURRENT_SCHEMA()"
+                    f"SELECT table_name, table_type, is_iceberg, comment FROM {information_schema}.tables "
+                    f"WHERE table_schema = {schema_sql}"
                 )
                 rows = cursor.fetchall()
         finally:

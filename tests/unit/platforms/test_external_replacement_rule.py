@@ -2079,8 +2079,10 @@ def test_a_csv_table_is_recreated_only_when_benchbox_can_show_it_made_it(make, s
     spoil(platform)
     before = _state(platform)
 
-    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders.*cannot compare") as refused:
         platform.load("first")
 
+    assert "differ from" not in str(refused.value)
+    assert "drop them yourself" in str(refused.value)
     assert platform.writes == []
     assert _state(platform) == before

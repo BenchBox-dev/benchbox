@@ -360,7 +360,13 @@ class ExternalObjectGuardMixin:
                 elif manifests is not None:
                     owner = (manifests.read(table, current.location) or {}).get("benchmark")
             actions[table] = external_action(definition, current, owner, benchmark)
-        self.refuse_replacing((table for table, action in actions.items() if action == REFUSE), advice=advice)
+        refused = [table for table, action in actions.items() if action == REFUSE]
+        self.refuse_foreign_objects(
+            (table for table in refused if not requested[table].comparable),
+            "are wanted as CSV, whose settings BenchBox cannot compare, and BenchBox cannot show it made them for "
+            f"this benchmark{advice}. Nothing was changed for them",
+        )
+        self.refuse_replacing((table for table in refused if requested[table].comparable), advice=advice)
         return actions
 
     def refuse_replacing(self, names: Iterable[str], kind: str = EXTERNAL_TABLE, advice: str = "") -> None:
