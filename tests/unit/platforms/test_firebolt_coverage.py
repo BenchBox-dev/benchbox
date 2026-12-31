@@ -478,6 +478,7 @@ class TestLoadDataInsertBranches:
 
         mock_conn = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_conn.cursor.return_value = mock_cursor
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -503,6 +504,7 @@ class TestLoadDataInsertBranches:
 
         mock_conn = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_conn.cursor.return_value = mock_cursor
 
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -516,6 +518,7 @@ class TestLoadDataInsertBranches:
 
         mock_conn = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_conn.cursor.return_value = mock_cursor
 
         rows = "\n".join(f"{i},value{i}" for i in range(600))
@@ -540,6 +543,7 @@ class TestLoadDataInsertBranches:
 
         mock_conn = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_conn.cursor.return_value = mock_cursor
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:
@@ -560,6 +564,7 @@ class TestLoadDataInsertBranches:
 
         mock_conn = Mock()
         mock_cursor = Mock()
+        mock_cursor.fetchall.return_value = []
         mock_conn.cursor.return_value = mock_cursor
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".csv", delete=False, encoding="utf-8") as f:

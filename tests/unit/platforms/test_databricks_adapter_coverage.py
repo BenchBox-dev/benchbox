@@ -1601,6 +1601,7 @@ class TestGetExistingTables:
         mock_cursor.fetchall.return_value = [
             ("bench", "orders", False),
             ("bench", "lineitem", False),
+            ("bench", "benchbox_database_marker", False),
             ("bench", "tmp_view", True),
         ]
 
@@ -2303,6 +2304,7 @@ class TestLoadData:
         cursor.fetchall.return_value = [
             ("bench", "orders", False),
             ("bench", "lineitem", False),
+            ("bench", "benchbox_database_marker", False),
         ]
         connection = MagicMock()
         connection.cursor.return_value = cursor
@@ -2341,7 +2343,7 @@ class TestLoadData:
         adapter.schema = "bench"
 
         cursor = MagicMock()
-        cursor.fetchall.return_value = [("bench", "orders", False)]
+        cursor.fetchall.return_value = [("bench", "orders", False), ("bench", "benchbox_database_marker", False)]
         connection = MagicMock()
         connection.cursor.return_value = cursor
 

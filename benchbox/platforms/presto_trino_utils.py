@@ -392,7 +392,7 @@ def execute_schema_statements(
                 if "already exists" in str(e).lower():
                     table_name = extract_table_name(statement)
                     if table_name:
-                        require_ownership_to_drop(connection, table_name)
+                        require_ownership_to_drop(connection, table_name.rsplit(".", 1)[-1])
                         log_notice(f"Dropping existing table before recreate: {table_name}")
                         cursor.execute(f"DROP TABLE IF EXISTS {table_name}")
                         cursor.execute(statement)

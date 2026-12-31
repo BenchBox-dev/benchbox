@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
 from benchbox.platforms.clickhouse.merge_settle import MergeSettleResult, wait_for_merges_to_settle
 from benchbox.platforms.clickhouse.workload import ClickHouseWorkloadMixin
 
@@ -68,7 +69,13 @@ def test_gives_up_at_the_timeout() -> None:
     assert result.active_parts == 100
 
 
-class _Adapter(ClickHouseWorkloadMixin):
+class _Adapter(ClickHouseWorkloadMixin, ConnectionLifecycleMixin):
+    is_dry_run = False
+    force_recreate = False
+
+    def _get_existing_tables(self, connection) -> list[str]:
+        return []
+
     def __init__(self, deployment_mode: str, tuning_enabled: bool = True) -> None:
         self.deployment_mode = deployment_mode
         self.tuning_enabled = tuning_enabled

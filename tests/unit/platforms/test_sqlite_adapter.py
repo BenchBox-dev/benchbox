@@ -194,6 +194,7 @@ class TestSQLiteAdapter:
     @patch("benchbox.platforms.sqlite.sqlite3")
     def test_create_schema_with_constraints(self, mock_sqlite3):
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [(1,)]
         mock_sqlite3.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
@@ -232,6 +233,7 @@ class TestSQLiteAdapter:
     @patch("benchbox.platforms.sqlite.sqlite3")
     def test_create_schema_without_constraints(self, mock_sqlite3):
         mock_connection = Mock()
+        mock_connection.execute.return_value.fetchall.return_value = [(1,)]
         mock_sqlite3.connect.return_value = mock_connection
 
         mock_benchmark = Mock()
