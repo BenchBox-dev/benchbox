@@ -26,9 +26,9 @@ def _load_with_adapter(tmp_path, data_path, benchmark):
     from benchbox.platforms.datafusion import DataFusionAdapter
 
     with patch("benchbox.platforms.datafusion.SessionContext"):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
     adapter._table_schemas = {"hits": {"name": "hits", "columns": _COLUMNS}}
-    rows = adapter._convert_and_register_parquet(Mock(), "hits", [data_path], pa, pq, benchmark=benchmark)
+    rows = adapter._convert_and_register_parquet(Mock(), "hits", [data_path], benchmark=benchmark)
     return rows, pq.read_table(adapter.working_dir / "hits.parquet").to_pylist()
 
 

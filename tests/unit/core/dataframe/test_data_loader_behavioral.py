@@ -130,7 +130,8 @@ class TestBuildWriteKwargs:
         kwargs = FormatConverter._build_write_kwargs("zstd", None, None)
         assert kwargs["compression"] == "zstd"
         assert kwargs["use_dictionary"] is True
-        assert "row_group_size" not in kwargs
+        assert kwargs["row_group_size"] == 122_880
+        assert kwargs["store_decimal_as_integer"] is True
 
     def test_with_row_group_size(self):
         config = DataFrameWriteConfiguration(row_group_size=5000)

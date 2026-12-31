@@ -21,7 +21,6 @@ def adapter(tmp_path):
     from benchbox.platforms.datafusion import DataFusionAdapter
 
     return DataFusionAdapter(
-        data_format="csv",
         memory_limit="256MB",
         output_dir=str(tmp_path),
     )

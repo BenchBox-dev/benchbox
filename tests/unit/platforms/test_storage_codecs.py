@@ -61,13 +61,24 @@ def test_a_connect_session_keeps_the_server_codecs() -> None:
 def test_datafusion_replaces_an_older_snappy_working_copy(tmp_path: Path) -> None:
     import pyarrow as pa
 
-    adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+    adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
     source = tmp_path / "nation.tbl"
     source.write_text("0|ALGERIA|0|x|\n", encoding="utf-8")
     stale = tmp_path / "wd" / "nation.parquet"
     pq.write_table(pa.table({"n_nationkey": [9]}), stale, compression="snappy")
     connection = adapter.create_connection()
     pq.write_table(pa.table({"n_nationkey": [9]}), stale, compression="snappy")
+
+    adapter._table_schemas = {
+        "nation": {
+            "columns": [
+                {"name": "n_nationkey", "type": "BIGINT"},
+                {"name": "n_name", "type": "VARCHAR"},
+                {"name": "n_regionkey", "type": "BIGINT"},
+                {"name": "n_comment", "type": "VARCHAR"},
+            ]
+        }
+    }
 
     adapter._load_table_parquet(connection, "nation", [source], tmp_path)
 

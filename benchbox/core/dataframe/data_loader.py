@@ -41,6 +41,7 @@ from benchbox.utils.file_format import (
     strip_compression_suffix,
 )
 from benchbox.utils.hive_paths import hive_key_types, hive_partition_keys
+from benchbox.utils.native_datagen import PARQUET_ROW_GROUP_ROWS
 from benchbox.utils.path_utils import get_benchmark_runs_dataframe_path, get_benchmark_runs_datagen_path
 from benchbox.utils.source_files import refuse_repeated_sources
 
@@ -51,10 +52,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_CACHE_DIR = Path("benchmark_runs") / "datagen"
-DATAFRAME_CACHE_VERSION = "v12"
+DATAFRAME_CACHE_VERSION = f"v13-rg{PARQUET_ROW_GROUP_ROWS}-decimal-int"
 FLOAT_MONEY_CACHE_VERSION = f"{DATAFRAME_CACHE_VERSION}-float"
 FLOAT_MONEY_PLATFORMS = frozenset({"pandas", "dask"})
-DEFAULT_PARQUET_ROW_GROUP_SIZE = 1024 * 1024
+DEFAULT_PARQUET_ROW_GROUP_SIZE = PARQUET_ROW_GROUP_ROWS
 
 _KNOWN_FORMAT_DIRS = frozenset(f.value for f in DataFormat)
 
@@ -401,6 +402,8 @@ class FormatConverter:
         write_kwargs: dict[str, Any] = {
             "compression": compression,
             "use_dictionary": True,
+            "store_decimal_as_integer": True,
+            "row_group_size": DEFAULT_PARQUET_ROW_GROUP_SIZE,
         }
         if not write_config:
             return write_kwargs
@@ -741,16 +744,10 @@ class DataFrameDataLoader:
         if not self.prefer_parquet:
             return DataFormat.CSV
 
-        if self.capabilities:
-            recommended = self.capabilities.recommended_data_format
-            if isinstance(recommended, DataFormat):
-                return recommended
-            elif recommended == "parquet":
-                return DataFormat.PARQUET
-            elif recommended == "arrow":
-                return DataFormat.ARROW
-            else:
-                return DataFormat.CSV
+        from benchbox.platforms.base.format_capabilities import dataframe_conversion_format
+
+        if recommended := dataframe_conversion_format(self.platform):
+            return DataFormat(recommended)
 
         if scale_factor >= 0.1:
             return DataFormat.PARQUET

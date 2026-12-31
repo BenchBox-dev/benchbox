@@ -125,13 +125,6 @@ def test_a_sorted_open_table_request_on_the_command_line_is_refused(tmp_path: Pa
     assert _files(data) == []
 
 
-def test_plain_decimal_parquet_table_format_is_refused_before_generation(tmp_path: Path) -> None:
-    data = tmp_path / "data"
-    with pytest.raises(RuntimeError, match="does not support table format 'parquet'"):
-        _run("pandas-df", TPCH(scale_factor=0.01, output_dir=data), table_format="parquet")
-    assert _files(data) == []
-
-
 def test_implicit_dataframe_adapter_checks_memory_before_generation(tmp_path: Path, monkeypatch) -> None:
     from benchbox.core.runner import runner
 

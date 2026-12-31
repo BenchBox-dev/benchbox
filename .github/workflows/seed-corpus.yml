@@ -206,12 +206,16 @@ jobs:
         env:
           SEED_PHASES: ${{ matrix.phases || 'generate,load,power' }}
         run: |
+          compression=zstd:9
+          if [ "${{ matrix.platform }}" = "datafusion" ] || [ "${{ matrix.platform }}" = "polars-df" ]; then
+            compression=zstd
+          fi
           command=(uv run benchbox run \
             --platform "${{ matrix.platform }}" \
             --benchmark "${{ matrix.benchmark }}" \
             --scale "${{ matrix.scale_factor }}" \
             --phases "$SEED_PHASES" \
-            --compression zstd:9)
+            --compression "$compression")
           if [ "${{ matrix.official }}" = "true" ]; then
             command+=(--official)
             command+=(--streams "${{ matrix.streams }}")

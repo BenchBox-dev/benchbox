@@ -78,6 +78,7 @@ except ImportError:
         pass
 
 
+from benchbox.core.default_format import with_default_table_format
 from benchbox.core.part_guard import refuse_part_set_rewrite, verified_part_set_in
 from benchbox.platforms import get_platform_adapter
 from benchbox.platforms.base.runtime_metadata import (
@@ -104,6 +105,7 @@ from benchbox.utils.format_converters import ConversionOptions
 from benchbox.utils.generation_marker import GENERATION_IN_PROGRESS_MARKER, generation_in_progress
 from benchbox.utils.native_datagen import (
     DELIMITED_FORMATS,
+    TEXT_TABLE_FORMATS,
     bind_requested_output,
     dataset_table_format,
     recorded_parquet_output,
@@ -1692,7 +1694,7 @@ def _run_data_generation_phase(
     released = False
     if phases.generate and str(table_format).lower() in {"delta", "iceberg"} and isinstance(leases, GenerationLeases):
         released = leases.release_converted()
-    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate else None
+    converted = _run_format_conversion(benchmark, benchmark_config) if phases.generate or freshly_generated else None
     if table_format and (converted or released):
         snapshot = _validate_load_snapshot(benchmark, benchmark_config, platform_name, platform_config)
         _populate_tables_from_manifest(
@@ -1985,10 +1987,6 @@ def _configure_lifecycle_adapter(
     if adapter is not None and hasattr(adapter, "table_mode"):
         adapter.table_mode = table_mode
 
-    requested_format = _requested_table_format(adapter, getattr(benchmark_config, "options", None) or {})
-    if adapter is not None and requested_format:
-        adapter.requested_table_format = requested_format
-
     if not _is_dataframe_adapter(adapter):
         return adapter, False
     from benchbox.core.run_service import refuse_open_table_layout_for_dataframes
@@ -2148,7 +2146,7 @@ def _refuse_unscannable_external_text(benchmark_config: BenchmarkConfig, platfor
         str(platform).lower() == "datafusion"
         and mode != "dataframe"
         and str(options.get("table_mode")).lower() == "external"
-        and not options.get("table_format")
+        and str(options.get("table_format")).lower() in TEXT_TABLE_FORMATS
         and benchmark_config.name != "semi_structured"
         and benchmark_config.compress_data
         and benchmark_config.compression_type != "none"
@@ -2165,6 +2163,39 @@ def _refuse_unsupported_request(
     from benchbox.core.run_service import refuse_unsupported_pgvector_input
 
     refuse_unsupported_pgvector_input(platform_name, benchmark, options, getattr(benchmark_config, "queries", None))
+
+
+def _bind_table_format(
+    benchmark_config: BenchmarkConfig,
+    database_config: DatabaseConfig | None,
+    adapter: Any | None,
+    platform_name: str | None,
+    is_dataframe_adapter: bool,
+    needs_data: bool,
+) -> tuple[BenchmarkConfig, str | None, bool]:
+    options = benchmark_config.options or {}
+    table_mode = str(options.get("table_mode") or "native").lower()
+    attaches_tables = (
+        needs_data and table_mode == "external" and getattr(adapter, "attaches_external_tables", False) is True
+    )
+    dataframe = (
+        is_dataframe_adapter
+        or getattr(database_config, "execution_mode", None) == "dataframe"
+        or str(platform_name or "").lower().endswith("-df")
+    )
+    benchmark_config = with_default_table_format(
+        benchmark_config,
+        platform_name,
+        mode="dataframe" if dataframe else "sql",
+        attaches_tables=attaches_tables,
+        platform_config=getattr(adapter, "__dict__", None),
+    )
+    if not needs_data:
+        return benchmark_config, None, attaches_tables
+    options = benchmark_config.options or {}
+    if adapter is not None and (requested_format := _requested_table_format(adapter, options)):
+        adapter.requested_table_format = requested_format
+    return benchmark_config, _resolve_lifecycle_table_format(adapter, options, table_mode), attaches_tables
 
 
 def run_benchmark_lifecycle(
@@ -2212,8 +2243,6 @@ def run_benchmark_lifecycle(
     table_mode = str(options_map.get("table_mode", "native") or "native").lower()
     adapter = platform_adapter
     is_dataframe_adapter = False
-    attaches_tables = False
-    table_format = None
     if needs_data:
         _refuse_unsupported_request(benchmark, benchmark_config, target_platform_name, options_map)
         adapter, is_dataframe_adapter = _configure_lifecycle_adapter(
@@ -2226,8 +2255,15 @@ def run_benchmark_lifecycle(
             verbosity_settings,
             table_mode,
         )
-        table_format = _resolve_lifecycle_table_format(adapter, options_map, table_mode)
-        attaches_tables = table_mode == "external" and getattr(adapter, "attaches_external_tables", False) is True
+    benchmark_config, table_format, attaches_tables = _bind_table_format(
+        benchmark_config,
+        database_config,
+        adapter,
+        target_platform_name,
+        is_dataframe_adapter,
+        needs_data,
+    )
+    options_map = benchmark_config.options or {}
     if (needs_data or phases.generate) and not attaches_tables:
         output_dir_handler = _apply_requested_format(benchmark, benchmark_config, output_dir_handler, output_root)
         enter_run_phase("generate")

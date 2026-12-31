@@ -94,7 +94,7 @@ def test_sql_adapter_loads_trailing_delimiter_chunk(tmp_path, filename):
     }
 
     with patch("benchbox.platforms.datafusion.SessionContext"):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
         with (
             patch.object(adapter, "_get_constraint_configuration", return_value=(False, False)),
             patch.object(adapter, "_log_constraint_configuration"),

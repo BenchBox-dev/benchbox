@@ -37,7 +37,6 @@ class TestDataFusionIntegration:
             working_dir=str(temp_working_dir),
             memory_limit="4G",
             target_partitions=2,
-            data_format="csv",
             batch_size=8192,
         )
         return adapter
@@ -81,7 +80,6 @@ class TestDataFusionIntegration:
         assert info["connection_mode"] == "in-memory"
         assert "configuration" in info
         assert info["configuration"]["memory_limit"] == "4G"
-        assert info["configuration"]["data_format"] == "csv"
 
     def test_csv_data_loading(self, datafusion_adapter, datafusion_connection, sample_csv_data, temp_working_dir):
 
@@ -237,7 +235,6 @@ class TestDataFusionIntegration:
         adapter = DataFusionAdapter(
             working_dir=str(temp_working_dir),
             memory_limit="4G",
-            data_format="parquet",
         )
 
         connection = adapter.create_connection()
@@ -245,8 +242,19 @@ class TestDataFusionIntegration:
         data_dir = temp_working_dir / "data"
         data_dir.mkdir()
 
-        customer_file = data_dir / "customer.csv"
+        customer_file = data_dir / "customer.tbl"
         customer_file.write_text("1|Customer One|1|1000.50\n2|Customer Two|2|2000.75\n")
+
+        adapter._table_schemas = {
+            "customer_parquet": {
+                "columns": [
+                    {"name": "id", "type": "INTEGER"},
+                    {"name": "name", "type": "VARCHAR"},
+                    {"name": "segment", "type": "INTEGER"},
+                    {"name": "balance", "type": "DECIMAL(10,2)"},
+                ]
+            }
+        }
 
         row_count = adapter._load_table_parquet(
             connection,
@@ -287,7 +295,6 @@ class TestDataFusionIntegration:
 
         assert adapter.memory_limit == "8G"
         assert adapter.target_partitions == 4
-        assert adapter.data_format == "parquet"
         assert adapter.platform_name == "DataFusion"
 
     def test_drop_database(self, temp_working_dir):

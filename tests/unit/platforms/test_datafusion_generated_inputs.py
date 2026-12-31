@@ -231,7 +231,7 @@ def test_external_compressed_text_run_is_refused_before_generation(tmp_path):
         scale_factor=0.01,
         compress_data=True,
         compression_type="zstd",
-        options={"table_mode": "external"},
+        options={"table_mode": "external", "table_format": "text"},
     )
 
     with pytest.raises(RunRefusedError, match="--table-format parquet"):
@@ -245,15 +245,16 @@ def test_external_compressed_text_run_is_refused_before_generation(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
-@pytest.mark.parametrize("table_mode", ["external", "native"])
-def test_text_with_a_null_marker_is_refused_instead_of_scanned(tmp_path, table_mode):
+def test_text_with_a_null_marker_is_refused_instead_of_scanned(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     source = data / "hits.csv"
     source.write_text("1,a\n2,__NULL__\n")
     schema = {"hits": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "referer", "type": "VARCHAR"}]}}
-    adapter = _adapter(tmp_path, data_format="csv")
-    adapter.table_mode = table_mode
+    adapter = _adapter(
+        tmp_path,
+    )
+    adapter.table_mode = "external"
     benchmark = SimpleNamespace(tables={"hits": [source]}, get_schema=lambda: schema, csv_null_marker="__NULL__")
     adapter._table_schemas = adapter._get_benchmark_schema(benchmark)
     connection = adapter.create_connection()
@@ -262,15 +263,16 @@ def test_text_with_a_null_marker_is_refused_instead_of_scanned(tmp_path, table_m
         adapter.load_data(benchmark, connection, data)
 
 
-@pytest.mark.parametrize("table_mode", ["external", "native"])
-def test_scanned_text_honours_quotes_like_conversion(tmp_path, table_mode):
+def test_scanned_text_honours_quotes(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     source = data / "notes.tbl"
     source.write_text('1|"a|b"\n')
     schema = {"notes": {"columns": [{"name": "id", "type": "INTEGER"}, {"name": "body", "type": "VARCHAR(10)"}]}}
-    adapter = _adapter(tmp_path, data_format="csv")
-    adapter.table_mode = table_mode
+    adapter = _adapter(
+        tmp_path,
+    )
+    adapter.table_mode = "external"
 
     connection, _ = _load(adapter, tmp_path, {"notes": [source]}, schema)
 

@@ -111,9 +111,7 @@ def _create_tables(connection: Any, family: str, sales: list[Sale]) -> None:
 
 
 def _run_q49(tmp_path: Any, family: str, sales: list[Sale]) -> tuple[dict[str, Any], list[tuple[Any, ...]]]:
-    adapter = DataFusionAdapter(
-        data_format="parquet", memory_limit="256MB", working_dir=str(tmp_path / "work"), batch_size=1024
-    )
+    adapter = DataFusionAdapter(memory_limit="256MB", working_dir=str(tmp_path / "work"), batch_size=1024)
     connection = adapter.create_connection()
     _create_tables(connection, family, sales)
     sql = adapter._get_dialect_queries(get_benchmark_class(family)(scale_factor=1), family, None)["49"]

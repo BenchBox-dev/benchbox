@@ -320,10 +320,10 @@ def _run_cli(platform: str, options: list[str], work: Path, monkeypatch: pytest.
 @pytest.mark.parametrize(
     ("platform", "options"),
     [
-        ("emr-serverless", ""),
-        ("glue", ""),
-        ("fabric-spark", ""),
-        ("synapse-spark", ""),
+        ("emr-serverless", "--table-format text"),
+        ("glue", "--table-format text"),
+        ("fabric-spark", "--table-format text"),
+        ("synapse-spark", "--table-format text"),
         ("quanton", ""),
         ("quanton", "--table-format iceberg"),
         ("athena-spark", "--table-format delta"),
@@ -345,6 +345,16 @@ def test_the_command_in_the_error_loads_every_row(platform, options, tmp_path, m
 
     assert loaded == TPCH_ROWS, rerun.output
     assert rerun.exit_code == 0, rerun.output
+
+
+@pytest.mark.parametrize("platform", ["emr-serverless", "glue", "fabric-spark", "synapse-spark"])
+def test_a_default_run_loads_every_row(platform, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    run, _, loaded = _run_cli(platform, [], tmp_path, monkeypatch)
+
+    assert loaded == TPCH_ROWS, run.output
+    assert run.exit_code == 0, run.output
 
 
 def test_only_platforms_with_external_mode_claim_it(monkeypatch):

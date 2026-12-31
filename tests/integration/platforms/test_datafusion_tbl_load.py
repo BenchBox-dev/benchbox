@@ -31,22 +31,23 @@ def tpch_tbl_dir(tmp_path_factory):
     return next(Path(paths[0] if isinstance(paths, list) else paths).parent for paths in generated.values())
 
 
-@pytest.mark.parametrize("data_format", ["parquet", "csv"])
-def test_datafusion_loads_trailing_delimiter_tbl(tpch_tbl_dir, tmp_path, data_format):
+@pytest.mark.parametrize("table_mode", ["native", "external"])
+def test_datafusion_loads_trailing_delimiter_tbl(tpch_tbl_dir, tmp_path, table_mode):
     pytest.importorskip("datafusion", reason="DataFusion not installed")
 
     from benchbox import TPCH
     from benchbox.platforms.datafusion import DataFusionAdapter
 
     benchmark = TPCH(scale_factor=0.01)
-    adapter = DataFusionAdapter(working_dir=str(tmp_path / f"wd_{data_format}"), data_format=data_format)
+    adapter = DataFusionAdapter(working_dir=str(tmp_path / f"wd_{table_mode}"))
+    adapter.table_mode = table_mode
     connection = adapter.create_connection()
     adapter.create_schema(benchmark, connection)
 
     table_stats, _, _ = adapter.load_data(benchmark, connection, tpch_tbl_dir)
 
     for table in _TPCH_TABLES:
-        assert table_stats.get(table, 0) > 0, f"{table} loaded 0 rows under {data_format}: {table_stats}"
+        assert table_stats.get(table, 0) > 0, f"{table} loaded 0 rows under {table_mode}: {table_stats}"
 
     columns = [
         row[0]
@@ -54,8 +55,8 @@ def test_datafusion_loads_trailing_delimiter_tbl(tpch_tbl_dir, tmp_path, data_fo
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'lineitem'"
         ).fetchall()
     ]
-    assert TRAILING_DUMMY_COLUMN not in columns, f"dummy column leaked under {data_format}: {columns}"
-    assert len(columns) == _LINEITEM_COLUMN_COUNT, f"unexpected lineitem schema under {data_format}: {columns}"
+    assert TRAILING_DUMMY_COLUMN not in columns, f"dummy column leaked under {table_mode}: {columns}"
+    assert len(columns) == _LINEITEM_COLUMN_COUNT, f"unexpected lineitem schema under {table_mode}: {columns}"
 
     queried = connection.execute("SELECT COUNT(*) FROM lineitem").fetchall()[0][0]
     assert queried == table_stats["lineitem"]

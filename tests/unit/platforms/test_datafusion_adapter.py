@@ -26,7 +26,6 @@ class TestDataFusionAdapter:
                 working_dir=tmpdir,
                 memory_limit="8G",
                 target_partitions=4,
-                data_format="parquet",
                 batch_size=16384,
             )
             assert adapter.platform_name == "DataFusion"
@@ -34,7 +33,6 @@ class TestDataFusionAdapter:
             assert str(adapter.working_dir) == tmpdir
             assert adapter.memory_limit == "8G"
             assert adapter.target_partitions == 4
-            assert adapter.data_format == "parquet"
             assert adapter.batch_size == 16384
 
     def test_initialization_with_defaults(self):
@@ -43,7 +41,6 @@ class TestDataFusionAdapter:
             assert adapter.working_dir == Path(tmpdir)
             assert adapter.memory_limit == "16G"
             assert adapter.target_partitions > 0
-            assert adapter.data_format == "parquet"
             assert adapter.batch_size == 8192
 
     def test_external_table_capability_declared(self):
@@ -349,7 +346,7 @@ class TestDataFusionAdapter:
             csv_file = Path(tmpdir) / "test.csv"
             csv_file.write_text("1,test\n2,data\n")
 
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="csv")
+            adapter = DataFusionAdapter(working_dir=tmpdir)
 
             mock_conn = Mock()
             mock_result = Mock()
@@ -364,62 +361,6 @@ class TestDataFusionAdapter:
             assert mock_conn.sql.called
 
     @patch("benchbox.platforms.datafusion.SessionContext")
-    @patch("pyarrow.csv.read_csv")
-    @patch("pyarrow.parquet.ParquetWriter")
-    def test_load_table_parquet(self, mock_parquet_writer, mock_read_csv, mock_session_context):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("1,test\n2,data\n")
-
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            mock_table = Mock()
-            mock_table.num_rows = 2
-            mock_read_csv.return_value = mock_table
-
-            mock_conn = Mock()
-
-            row_count = adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            assert row_count == 2
-            mock_parquet_writer.assert_called_once()
-            mock_conn.register_parquet.assert_called_once()
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    @patch("pyarrow.csv.read_csv")
-    @patch("pyarrow.parquet.ParquetWriter")
-    def test_parquet_conversion_honors_manifest_delimiter_over_format_hint(
-        self, mock_parquet_writer, mock_read_csv, mock_session_context
-    ):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            csv_file = Path(tmpdir) / "tags.csv"
-            csv_file.write_text("host,region\nhost_0,us-east-1\n")
-
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-            mock_table = Mock()
-            mock_table.num_rows = 1
-            mock_table.schema = Mock()
-            mock_read_csv.return_value = mock_table
-            data_source = DataSource(
-                source_type="manifest_v2",
-                tables={"tags": [csv_file]},
-                table_formats={"tags": "tbl"},
-                table_metadata={"tags": {"csv_delimiter": ",", "csv_has_header": True}},
-            )
-
-            adapter._load_table_parquet(
-                Mock(),
-                "tags",
-                [csv_file],
-                Path(tmpdir),
-                csv_format="tbl",
-                data_source=data_source,
-                benchmark=Mock(csv_delimiter=None, csv_has_header=True),
-            )
-
-            assert mock_read_csv.call_args.kwargs["parse_options"].delimiter == ","
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_table_parquet_with_parquet_input(self, mock_session_context):
         with tempfile.TemporaryDirectory() as tmpdir:
             import pyarrow as pa
@@ -429,7 +370,7 @@ class TestDataFusionAdapter:
             table = pa.table({"id": [1, 2, 3], "name": ["a", "b", "c"]})
             pq.write_table(table, parquet_file)
 
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
+            adapter = DataFusionAdapter(working_dir=tmpdir)
             mock_conn = Mock()
 
             row_count = adapter._load_table_parquet(mock_conn, "test_table", [parquet_file], Path(tmpdir))
@@ -450,7 +391,7 @@ class TestDataFusionAdapter:
 
             working_dir = Path(tmpdir) / "work"
             working_dir.mkdir()
-            adapter = DataFusionAdapter(working_dir=str(working_dir), data_format="parquet")
+            adapter = DataFusionAdapter(working_dir=str(working_dir))
             mock_conn = Mock()
 
             file_paths = [Path(tmpdir) / "part1.parquet", Path(tmpdir) / "part2.parquet"]
@@ -465,7 +406,7 @@ class TestDataFusionAdapter:
     @patch("benchbox.platforms.datafusion.SessionContext")
     def test_load_data_passes_platform_name_to_resolver(self, mock_session_context):
         with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
+            adapter = DataFusionAdapter(working_dir=tmpdir)
 
             mock_benchmark = Mock()
             mock_benchmark.tables = {}
@@ -486,7 +427,8 @@ class TestDataFusionAdapter:
             csv_file = Path(tmpdir) / "DimCustomer.csv"
             csv_file.write_text("1,test\n")
 
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="csv")
+            adapter = DataFusionAdapter(working_dir=tmpdir)
+            adapter.table_mode = "external"
             mock_conn = Mock()
             mock_benchmark = Mock()
             for table_formats in ({"DimCustomer": "csv"}, {"dimcustomer": "csv"}):
@@ -497,6 +439,7 @@ class TestDataFusionAdapter:
                 with (
                     patch("benchbox.platforms.base.data_loading.DataSourceResolver") as mock_resolver_cls,
                     patch.object(adapter, "_load_table_csv", return_value=1) as mock_load_csv,
+                    patch.object(adapter, "_select_external_sources", return_value=mock_data_source.tables),
                 ):
                     mock_resolver = Mock()
                     mock_resolver.resolve.return_value = mock_data_source
@@ -506,28 +449,6 @@ class TestDataFusionAdapter:
 
                 assert result[0] == {"dimcustomer": 1}
                 assert mock_load_csv.call_args.kwargs["csv_format"] == "csv"
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    @patch("pyarrow.csv.read_csv")
-    @patch("pyarrow.parquet.ParquetWriter")
-    def test_load_table_parquet_with_csv_input(self, mock_parquet_writer, mock_read_csv, mock_session_context):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("1,test\n2,data\n")
-
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            mock_table = Mock()
-            mock_table.num_rows = 2
-            mock_read_csv.return_value = mock_table
-            mock_conn = Mock()
-
-            row_count = adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            assert row_count == 2
-            mock_read_csv.assert_called_once()
-            mock_parquet_writer.assert_called_once()
-            mock_conn.register_parquet.assert_called_once()
 
     def test_detect_directory_format_delta(self, tmp_path):
         delta_dir = tmp_path / "customer"
@@ -925,7 +846,6 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
 
             assert adapter.memory_limit == "8G"
             assert adapter.target_partitions == 8
-            assert adapter.data_format == "parquet"
             assert adapter.batch_size == 16384
             assert str(Path(tmpdir) / "databases") in str(adapter.working_dir)
 
@@ -970,276 +890,11 @@ WHERE DATE '1994-01-01' <= DATE '1995-01-01'"""
                 "8G",
                 "--datafusion-partitions",
                 "4",
-                "--datafusion-format",
-                "parquet",
             ]
         )
 
         assert args.datafusion_memory_limit == "8G"
         assert args.datafusion_partitions == 4
-        assert args.datafusion_format == "parquet"
-
-
-class TestDataFusionColumnTypeMapping:
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_load_table_parquet_with_schema_types(self, mock_session_context):
-        import pyarrow as pa
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            csv_file = Path(tmpdir) / "customer_address.csv"
-            csv_file.write_text("1|89436|123 Main St\n2|07001|456 Oak Ave\n")
-
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {
-                "customer_address": {
-                    "name": "customer_address",
-                    "columns": [
-                        {"name": "ca_address_sk", "type": "INTEGER"},
-                        {"name": "ca_zip", "type": "CHAR(10)"},
-                        {"name": "ca_street", "type": "VARCHAR(60)"},
-                    ],
-                }
-            }
-
-            captured_convert_options = {}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                if convert_options:
-                    captured_convert_options["column_types"] = convert_options.column_types
-                mock_table = Mock()
-                mock_table.num_rows = 2
-                return mock_table
-
-            mock_conn = Mock()
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "customer_address", [csv_file], Path(tmpdir))
-
-            assert "column_types" in captured_convert_options
-            col_types = captured_convert_options["column_types"]
-
-            assert "ca_zip" in col_types
-            assert col_types["ca_zip"] == pa.string()
-
-            assert "ca_street" in col_types
-            assert col_types["ca_street"] == pa.string()
-
-            assert "ca_address_sk" in col_types
-            assert col_types["ca_address_sk"] == pa.int32()
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_column_type_mapping_char_variants(self, mock_session_context):
-        import pyarrow as pa
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {
-                "test_table": {
-                    "name": "test_table",
-                    "columns": [
-                        {"name": "col_char", "type": "CHAR(5)"},
-                        {"name": "col_char_no_len", "type": "CHAR"},
-                        {"name": "col_varchar", "type": "VARCHAR(100)"},
-                        {"name": "col_varchar_no_len", "type": "VARCHAR"},
-                        {"name": "col_text", "type": "TEXT"},
-                        {"name": "col_string", "type": "STRING"},
-                    ],
-                }
-            }
-
-            captured_types = {}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                if convert_options and convert_options.column_types:
-                    captured_types.update(convert_options.column_types)
-                mock_table = Mock()
-                mock_table.num_rows = 1
-                return mock_table
-
-            mock_conn = Mock()
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("a|b|c|d|e|f\n")
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            for col_name in [
-                "col_char",
-                "col_char_no_len",
-                "col_varchar",
-                "col_varchar_no_len",
-                "col_text",
-                "col_string",
-            ]:
-                assert col_name in captured_types, f"{col_name} should be in column_types"
-                assert captured_types[col_name] == pa.string(), f"{col_name} should be pa.string()"
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_column_type_mapping_date(self, mock_session_context):
-        import pyarrow as pa
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {
-                "test_table": {
-                    "name": "test_table",
-                    "columns": [
-                        {"name": "order_date", "type": "DATE"},
-                        {"name": "ship_date", "type": "DATE"},
-                    ],
-                }
-            }
-
-            captured_types = {}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                if convert_options and convert_options.column_types:
-                    captured_types.update(convert_options.column_types)
-                mock_table = Mock()
-                mock_table.num_rows = 1
-                return mock_table
-
-            mock_conn = Mock()
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("2024-01-01|2024-01-05\n")
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            assert "order_date" in captured_types
-            assert captured_types["order_date"] == pa.date32()
-            assert "ship_date" in captured_types
-            assert captured_types["ship_date"] == pa.date32()
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_column_type_mapping_decimal(self, mock_session_context):
-        import pyarrow as pa
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {
-                "test_table": {
-                    "name": "test_table",
-                    "columns": [
-                        {"name": "price", "type": "DECIMAL(10,2)"},
-                        {"name": "tax", "type": "DECIMAL"},
-                    ],
-                }
-            }
-
-            captured_types = {}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                if convert_options and convert_options.column_types:
-                    captured_types.update(convert_options.column_types)
-                mock_table = Mock()
-                mock_table.num_rows = 1
-                return mock_table
-
-            mock_conn = Mock()
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("99.99|5.50\n")
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            assert "price" in captured_types
-            assert captured_types["price"] == pa.decimal128(10, 2)
-            assert "tax" in captured_types
-            assert captured_types["tax"] == pa.decimal128(18, 2)
-
-    def test_decimal_mapping_is_exact_and_float_stays_float(self):
-        import pyarrow as pa
-
-        from benchbox.platforms.datafusion import DataFusionAdapter
-
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("DECIMAL(15,2)", pa) == pa.decimal128(15, 2)
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("NUMERIC(15, 2)", pa) == pa.decimal128(15, 2)
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("DECIMAL(10)", pa) == pa.decimal128(10, 0)
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("DECIMAL", pa) == pa.decimal128(18, 2)
-        with pytest.raises(ValueError, match="Invalid DECIMAL precision/scale"):
-            DataFusionAdapter._map_schema_type_to_pyarrow("DECIMAL(100)", pa)
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("DOUBLE", pa) == pa.float64()
-        assert DataFusionAdapter._map_schema_type_to_pyarrow("FLOAT", pa) == pa.float64()
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_column_type_mapping_integer_uses_inference(self, mock_session_context):
-        import pyarrow as pa
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {
-                "test_table": {
-                    "name": "test_table",
-                    "columns": [
-                        {"name": "id", "type": "INTEGER"},
-                        {"name": "quantity", "type": "BIGINT"},
-                        {"name": "small_num", "type": "SMALLINT"},
-                    ],
-                }
-            }
-
-            captured_types = {}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                if convert_options and convert_options.column_types:
-                    captured_types.update(convert_options.column_types)
-                mock_table = Mock()
-                mock_table.num_rows = 1
-                return mock_table
-
-            mock_conn = Mock()
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("1|100|5\n")
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "test_table", [csv_file], Path(tmpdir))
-
-            assert "id" in captured_types
-            assert captured_types["id"] == pa.int32()
-            assert "quantity" in captured_types
-            assert captured_types["quantity"] == pa.int64()
-            assert "small_num" in captured_types
-            assert captured_types["small_num"] == pa.int32()
-
-    @patch("benchbox.platforms.datafusion.SessionContext")
-    def test_no_schema_uses_no_column_types(self, mock_session_context):
-        with tempfile.TemporaryDirectory() as tmpdir:
-            adapter = DataFusionAdapter(working_dir=tmpdir, data_format="parquet")
-
-            adapter._table_schemas = {}
-
-            captured_types = {"called": False}
-
-            def capture_read_csv(file_path, read_options=None, parse_options=None, convert_options=None):
-                captured_types["called"] = True
-                if convert_options:
-                    captured_types["column_types"] = convert_options.column_types
-                mock_table = Mock()
-                mock_table.num_rows = 1
-                return mock_table
-
-            mock_conn = Mock()
-            csv_file = Path(tmpdir) / "test.csv"
-            csv_file.write_text("1|test|2024-01-01\n")
-
-            with patch("pyarrow.csv.read_csv", side_effect=capture_read_csv):
-                with patch("pyarrow.parquet.ParquetWriter"):
-                    adapter._load_table_parquet(mock_conn, "unknown_table", [csv_file], Path(tmpdir))
-
-            assert captured_types["called"]
-            col_types = captured_types.get("column_types")
-            assert col_types is None or len(col_types) == 0
 
 
 class TestDetectCsvFormatHint:

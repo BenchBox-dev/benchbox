@@ -940,7 +940,16 @@ SPECS: dict[str, Spec] = {
     ),
     "databricks": DATABRICKS,
     "databricks-df": DATABRICKS,
-    "datafusion": Spec(config={"working_dir": "{world}/db/dir_db"}),
+    "datafusion": Spec(
+        config={"working_dir": "{world}/db/dir_db"},
+        region_schema={
+            "columns": [
+                {"name": "r_regionkey", "type": "INTEGER"},
+                {"name": "r_name", "type": "VARCHAR(25)"},
+                {"name": "r_comment", "type": "VARCHAR(152)"},
+            ]
+        },
+    ),
     "dataproc": Spec(
         config=GCP,
         patches={"_retrieve_results": one_counted_row},

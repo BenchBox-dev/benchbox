@@ -88,6 +88,7 @@ PARQUET_WRITER_METADATA_KEY = b"benchbox.parquet_writer"
 PARQUET_LAYOUT_HASH_KEY = b"benchbox.layout_hash"
 OPEN_TABLE_FORMATS = frozenset({"delta", "iceberg"})
 DELIMITED_FORMATS = frozenset({"tbl", "dat", "csv"})
+TEXT_TABLE_FORMATS = DELIMITED_FORMATS | {"text"}
 NATIVE_ORGANIZATION_VERSION = 4
 PARQUET_ROW_GROUP_ROWS = 122_880
 VECTOR_TABLES = frozenset({"vectors", "vector_queries"})
@@ -1746,6 +1747,8 @@ def _requested_layouts(benchmark: Any) -> Iterator[Any]:
 
 def dataset_table_format(benchmark: Any, options: Mapping[str, Any]) -> str | None:
     named = str(options.get("table_format") or "").strip().lower()
+    if named in TEXT_TABLE_FORMATS:
+        named = ""
     from benchbox.core.data_organization.config import DataOrganizationConfig
 
     for config in _requested_layouts(benchmark):

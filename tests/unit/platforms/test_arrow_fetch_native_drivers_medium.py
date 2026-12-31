@@ -14,7 +14,7 @@ class TestDataFusionFetchMode:
         pytest.importorskip("datafusion")
         from benchbox.platforms.datafusion import DataFusionAdapter
 
-        config = {"data_format": "parquet", "output_dir": str(tmp_path)}
+        config = {"output_dir": str(tmp_path)}
         if mode is not None:
             config["fetch_mode"] = mode
         return DataFusionAdapter(**config)

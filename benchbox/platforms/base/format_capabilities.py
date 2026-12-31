@@ -10,28 +10,38 @@ from benchbox.core.platform_manifest import PLATFORM_MANIFEST
 class PlatformFormatProfile:
     native: tuple[str, ...]
     external: tuple[str, ...] | None = None
+    default_parquet: tuple[str, ...] = ()
+    dataframe: str | None = None
 
 
 _TEXT = ("tbl", "csv")
 _PARQUET = ("parquet",)
 _PARQUET_FIRST = (*_PARQUET, *_TEXT)
+_SQL = ("sql",)
+_DATAFRAME = ("dataframe",)
 _TEXT_FIRST = ("tbl", *_PARQUET, "csv")
 _STANDARD = PlatformFormatProfile(_TEXT_FIRST)
 _DELIMITED = PlatformFormatProfile(_TEXT)
 _DELTA_ICEBERG = ("delta", "iceberg")
 _SPARK = PlatformFormatProfile((*_DELTA_ICEBERG, "hudi", *_PARQUET_FIRST))
-_MANAGED_SPARK = PlatformFormatProfile((*_DELTA_ICEBERG, *_PARQUET_FIRST))
+_CLOUD_SPARK = PlatformFormatProfile(_SPARK.native, default_parquet=_SQL)
+_MANAGED_SPARK = PlatformFormatProfile((*_DELTA_ICEBERG, *_PARQUET_FIRST), default_parquet=_SQL)
 _TRINO = PlatformFormatProfile(("iceberg", "delta", *_PARQUET_FIRST), external=_PARQUET)
 
 _PROFILES: dict[str, PlatformFormatProfile] = {
     "duckdb": PlatformFormatProfile((*_TEXT_FIRST, "ducklake", "vortex", *_DELTA_ICEBERG)),
     "hardcharger": PlatformFormatProfile((*_TEXT_FIRST, "ducklake", *_DELTA_ICEBERG)),
-    "datafusion": PlatformFormatProfile((*_TEXT_FIRST, *_DELTA_ICEBERG)),
+    "datafusion": PlatformFormatProfile(
+        (*_TEXT_FIRST, *_DELTA_ICEBERG), default_parquet=(*_SQL, *_DATAFRAME), dataframe="parquet"
+    ),
+    "polars": PlatformFormatProfile(_TEXT_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
+    "pandas": PlatformFormatProfile(_TEXT_FIRST, dataframe="csv"),
+    "cudf": PlatformFormatProfile(_TEXT_FIRST, dataframe="parquet"),
     "clickhouse": _STANDARD,
     "clickhouse-cloud": PlatformFormatProfile(_TEXT_FIRST, external=("iceberg", *_PARQUET_FIRST)),
     "snowflake": PlatformFormatProfile(_TEXT_FIRST, external=("iceberg", "delta", *_PARQUET_FIRST)),
     "redshift": PlatformFormatProfile(_TEXT_FIRST, external=("delta", "iceberg", *_PARQUET_FIRST)),
-    "glue": PlatformFormatProfile(_PARQUET),
+    "glue": PlatformFormatProfile(_PARQUET, default_parquet=_SQL),
     "postgresql": _STANDARD,
     "pg_duckdb": _STANDARD,
     "cedardb": _STANDARD,
@@ -46,23 +56,23 @@ _PROFILES: dict[str, PlatformFormatProfile] = {
     "trino": _TRINO,
     "presto": _TRINO,
     "spark": _SPARK,
-    "emr-serverless": _SPARK,
-    "dataproc": _SPARK,
-    "dataproc-serverless": _SPARK,
+    "emr-serverless": _CLOUD_SPARK,
+    "dataproc": _CLOUD_SPARK,
+    "dataproc-serverless": _CLOUD_SPARK,
     "synapse-spark": _MANAGED_SPARK,
-    "athena-spark": PlatformFormatProfile((*_DELTA_ICEBERG, *_PARQUET_FIRST)),
+    "athena-spark": _MANAGED_SPARK,
     "fabric-lakehouse": PlatformFormatProfile(_PARQUET_FIRST),
     "fabric_dw": PlatformFormatProfile(_PARQUET_FIRST),
     "fabric-spark": _MANAGED_SPARK,
-    "lakesail": PlatformFormatProfile(_PARQUET_FIRST),
+    "lakesail": PlatformFormatProfile(_PARQUET_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
     "quanton": PlatformFormatProfile(("hudi", "delta")),
-    "dask": _STANDARD,
+    "dask": PlatformFormatProfile(_TEXT_FIRST, dataframe="parquet"),
     "doris": _STANDARD,
     "starrocks": _STANDARD,
     "singlestore": _STANDARD,
     "questdb": _STANDARD,
     "gizmosql": _STANDARD,
-    "motherduck": PlatformFormatProfile(_PARQUET),
+    "motherduck": PlatformFormatProfile(_PARQUET, default_parquet=_SQL),
     "timescaledb": _STANDARD,
     "paradedb": _STANDARD,
     "citus": _STANDARD,
@@ -71,7 +81,7 @@ _PROFILES: dict[str, PlatformFormatProfile] = {
     "velox": _STANDARD,
     "pg-mooncake": _STANDARD,
     "snowpark-connect": _STANDARD,
-    "pyspark": _STANDARD,
+    "pyspark": PlatformFormatProfile(_TEXT_FIRST, default_parquet=_DATAFRAME, dataframe="parquet"),
 }
 
 PLATFORM_FORMAT_PREFERENCES = {key: list(profile.native) for key, profile in _PROFILES.items()}
@@ -192,6 +202,27 @@ def get_supported_formats(
     if key == "duckdb" and _config_value(platform_config, "requested_table_format") != "iceberg":
         return [fmt for fmt in profile.native if fmt != "iceberg"]
     return list(profile.native)
+
+
+def default_table_format(
+    platform_name: str,
+    *,
+    mode: str = "sql",
+    table_mode: str = "native",
+    platform_config: Mapping[str, Any] | None = None,
+) -> str | None:
+    profile = _PROFILES.get(normalize_platform_key(platform_name))
+    if not profile:
+        return None
+    if mode != "dataframe" and (table_mode or "native").strip().lower() == "external":
+        supported = get_supported_formats(platform_name, table_mode="external", platform_config=platform_config)
+        return "parquet" if "parquet" in supported else None
+    return "parquet" if mode in profile.default_parquet else None
+
+
+def dataframe_conversion_format(platform_name: str) -> str | None:
+    profile = _PROFILES.get(normalize_platform_key(platform_name))
+    return profile.dataframe if profile else None
 
 
 def get_preferred_format(

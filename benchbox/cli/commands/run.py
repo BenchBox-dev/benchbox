@@ -1900,8 +1900,9 @@ def _data_or_load_handle_result(
     type=TABLE_FORMAT,
     default=None,
     help=(
-        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month. "
-        "Omit it for the benchmark's native delimited text."
+        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month, or text. "
+        "Omit it for the platform's default (Parquet on engines that scan files); "
+        "text keeps the benchmark's native delimited text."
     ),
 )
 @advanced_option(

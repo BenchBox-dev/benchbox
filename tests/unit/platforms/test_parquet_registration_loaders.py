@@ -510,9 +510,7 @@ NAME_VARIANTS = {
     "influxdb": [{"mode": mode} for mode in ("core", "cloud")],
     "databricks-df": [{"execution_mode": mode} for mode in ("sql", "dataframe")],
 }
-UNRESOLVED_PLATFORMS = {
-    "Polars": "no loader test loads Parquet",
-}
+UNRESOLVED_PLATFORMS: dict[str, str] = {}
 
 
 def test_every_registered_adapter_name_resolves_or_is_excluded() -> None:

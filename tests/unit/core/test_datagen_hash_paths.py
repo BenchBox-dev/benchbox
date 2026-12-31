@@ -414,7 +414,7 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
         def create_enhanced_benchmark_result(self, platform: str, query_results: list[Any], **kwargs: Any):
             return make_benchmark_results(benchmark_id="ssb", benchmark_name="Star Schema", scale_factor=0.01)
 
-    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={})
+    cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_format": "text"})
 
     class _FakeDFAdapter:
         is_dataframe_adapter = True
@@ -450,7 +450,9 @@ def test_dataframe_power_only_setup_only_and_external_tables_attach_hash(tmp_pat
 
     ext_bench = _Benchmark()
     ext_bench.tables = {"date": data_file}
-    ext_cfg = BenchmarkConfig(name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external"})
+    ext_cfg = BenchmarkConfig(
+        name="ssb", display_name="SSB", scale_factor=0.01, options={"table_mode": "external", "table_format": "text"}
+    )
     decision = evaluate_dataset_reuse(ext_bench, ext_cfg)
     assert decision.valid and decision.manifest is not None
 

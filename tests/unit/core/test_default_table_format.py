@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import pytest
+
+from benchbox.core.benchmark_registry import get_all_benchmarks
+from benchbox.core.default_format import with_default_table_format
+from benchbox.core.platform_manifest import PLATFORM_MANIFEST
+from benchbox.core.run_service import RunRefusedError
+from benchbox.core.schemas import BenchmarkConfig
+from benchbox.platforms.base.format_capabilities import get_supported_formats, normalize_platform_key
+
+pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+SQL_PARQUET = {
+    "datafusion",
+    "motherduck",
+    "glue",
+    "emr-serverless",
+    "athena-spark",
+    "dataproc",
+    "dataproc-serverless",
+    "fabric-spark",
+    "synapse-spark",
+}
+DATAFRAME_PARQUET = {"datafusion", "polars", "pyspark", "lakesail"}
+WITHOUT_DEFAULT = {"tpcdi", "semi_structured", "metadata_primitives"}
+PLATFORMS = sorted({entry.key for entry in PLATFORM_MANIFEST} | {"polars-df", "datafusion-df", "lakesail-df"})
+
+
+def _config(benchmark: str = "tpch", **options) -> BenchmarkConfig:
+    return BenchmarkConfig(name=benchmark, display_name=benchmark, scale_factor=0.01, options=options)
+
+
+def _chosen(platform: str, config: BenchmarkConfig, **kwargs) -> str | None:
+    return (with_default_table_format(config, platform, **kwargs).options or {}).get("table_format")
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+@pytest.mark.parametrize("mode", ["sql", "dataframe"])
+def test_every_platform_and_benchmark_pair_gets_the_expected_format(platform, mode):
+    expected_platforms = SQL_PARQUET if mode == "sql" else DATAFRAME_PARQUET
+    key = normalize_platform_key(platform)
+    for benchmark in get_all_benchmarks():
+        expected = "parquet" if key in expected_platforms and benchmark not in WITHOUT_DEFAULT else None
+        assert _chosen(platform, _config(benchmark), mode=mode) == expected, benchmark
+
+
+@pytest.mark.parametrize("platform", ["datafusion", "duckdb", "glue"])
+def test_an_explicit_table_format_is_kept(platform):
+    assert _chosen(platform, _config(table_format="delta")) == "delta"
+
+
+@pytest.mark.parametrize("text", ["text", "tbl", "csv"])
+def test_explicit_text_turns_the_default_off(text):
+    config = _config(table_format=text, table_format_compression="zstd")
+
+    resolved = with_default_table_format(config, "datafusion")
+
+    assert "table_format" not in resolved.options
+    assert "table_format_compression" not in resolved.options
+    assert config.options["table_format"] == text
+
+
+def test_the_callers_config_is_not_changed():
+    config = _config()
+
+    assert _chosen("datafusion", config) == "parquet"
+    assert config.options == {}
+
+
+@pytest.mark.parametrize("platform", ["duckdb", "datafusion", "snowflake", "trino", "athena"])
+def test_external_runs_that_read_generated_files_use_parquet(platform):
+    assert _chosen(platform, _config(table_mode="external")) == "parquet"
+
+
+def test_external_runs_that_attach_existing_tables_get_no_format():
+    assert _chosen("redshift", _config(table_mode="external"), attaches_tables=True) is None
+
+
+@pytest.mark.parametrize("platform", ["sqlite", "datafusion", "polars", "pandas", "dask", "cudf"])
+def test_native_runs_outside_the_default_list_stay_on_text(platform):
+    expected = "parquet" if platform == "datafusion" else None
+
+    assert _chosen(platform, _config()) == expected
+
+
+def test_prefer_parquet_off_keeps_text_for_dataframes():
+    assert _chosen("polars", _config(prefer_parquet=False), mode="dataframe") is None
+
+
+@pytest.mark.parametrize(("output_format", "expected"), [("delta", None), ("text", None), ("parquet", "parquet")])
+def test_a_file_layout_that_writes_another_format_is_left_alone(output_format, expected):
+    config = _config(data_organization={"output_format": output_format})
+
+    assert _chosen("datafusion", config) == expected
+
+
+@pytest.mark.parametrize(
+    ("compression", "codec"),
+    [({}, "zstd"), ({"compress_data": True, "compression_type": "gzip"}, "gzip")],
+)
+def test_the_requested_compression_becomes_the_parquet_codec(compression, codec):
+    config = _config().model_copy(update=compression)
+
+    assert with_default_table_format(config, "datafusion").options["table_format_compression"] == codec
+
+
+@pytest.mark.parametrize(
+    "compression",
+    [
+        {"compress_data": True, "compression_type": "zstd", "compression_level": 9},
+        {"compress_data": True, "compression_type": "bzip2"},
+    ],
+)
+def test_compression_parquet_cannot_apply_is_refused(compression):
+    with pytest.raises(RunRefusedError, match="--table-format text"):
+        with_default_table_format(_config().model_copy(update=compression), "datafusion")
+
+
+@pytest.mark.parametrize("platform", ["polars-df", "pandas-df", "cudf-df"])
+def test_dataframe_engines_accept_parquet(platform):
+    assert "parquet" in get_supported_formats(platform)

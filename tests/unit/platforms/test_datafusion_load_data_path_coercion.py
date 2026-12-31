@@ -34,7 +34,7 @@ def _capturing_adapter(tmp_path: Path, table_path: str):
         return 2
 
     with patch("benchbox.platforms.datafusion.SessionContext"):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
 
     resolver = Mock()
     resolver.resolve.return_value = data_source
@@ -84,7 +84,7 @@ def test_load_data_accepts_list_of_string_table_paths(tmp_path):
         return 4
 
     with patch("benchbox.platforms.datafusion.SessionContext"):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
 
     resolver = Mock()
     resolver.resolve.return_value = data_source
@@ -113,7 +113,7 @@ def test_load_data_still_detects_directory_format_from_string_path(tmp_path):
     )
 
     with patch("benchbox.platforms.datafusion.SessionContext"):
-        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+        adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
 
     resolver = Mock()
     resolver.resolve.return_value = data_source

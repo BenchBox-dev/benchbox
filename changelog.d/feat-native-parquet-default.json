@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "before-you-upgrade",
+      "breaking": true,
+      "lead": "Engines that scan files now read Parquet by default",
+      "text": "Without `--table-format`, DataFusion SQL, MotherDuck, Glue, EMR Serverless, Athena Spark, Dataproc, Dataproc Serverless, Fabric Spark, Synapse Spark, external table mode and the Polars, DataFusion, PySpark and LakeSail DataFrame engines now generate and read Parquet, in a folder ending in `__format_parquet`. DataFusion and DataFrame timings are not comparable with earlier releases.",
+      "details": [
+        "Pass `--table-format text` to keep delimited text. DataFusion SQL native mode still converts that text to Parquet, now with 122,880-row groups and integer decimals.",
+        "A compression level such as `--compression zstd:9` is refused on these platforms; `--compression zstd` selects the Parquet codec.",
+        "pandas, Dask and cuDF keep their previous default. Polars, pandas and cuDF now accept `--table-format parquet`.",
+        "DataFrame conversion caches are rebuilt once with 122,880-row groups and integer decimals.",
+        "The `--datafusion-format` option and the DataFusion `format` setting are removed."
+      ]
+    }
+  ]
+}

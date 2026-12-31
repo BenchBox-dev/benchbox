@@ -140,11 +140,11 @@ class TableFormatConfig:
         else:
             config.format = format_part.lower()
 
-        valid_formats = ("parquet", "vortex", "delta", "iceberg")
+        valid_formats = ("parquet", "vortex", "delta", "iceberg", "text")
         if config.format not in valid_formats:
             raise click.BadParameter(
                 f"Invalid format '{config.format}'. Valid formats: {', '.join(valid_formats)}; "
-                "omit --table-format for the benchmark's native delimited text"
+                "text is the benchmark's native delimited text"
             )
 
         valid_compressions = ("snappy", "gzip", "zstd", "none")

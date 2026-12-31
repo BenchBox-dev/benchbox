@@ -519,11 +519,6 @@ def test_motherduck_takes_only_parquet():
     assert get_supported_formats("MotherDuck") == ["parquet"]
 
 
-@pytest.mark.parametrize("platform", ["cudf-df", "polars-df", "Pandas"])
-def test_platforms_without_proof_claim_no_table_format(platform):
-    assert get_supported_formats(platform) == []
-
-
 def test_synapse_external_mode_selects_parquet():
     assert get_supported_formats("Azure Synapse", table_mode="external") == ["parquet"]
     assert get_preferred_format("Azure Synapse", ["tbl", "parquet"], table_mode="external") == "parquet"

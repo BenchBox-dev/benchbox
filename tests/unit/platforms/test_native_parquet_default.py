@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from benchbox.core.benchmark_loader import get_benchmark_instance
+from benchbox.core.dryrun import DryRunExecutor
+from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
+from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
+from benchbox.core.system import SystemProfiler
+from benchbox.utils.datagen_backend import DIRECT_PARQUET_BENCHMARKS
+from tests.utilities.optional_engines import pyspark_skip_reason, pyspark_usable
+from tests.utilities.session_isolation import own_environment
+
+pytest.importorskip("benchbox_datagen")
+pytest.importorskip("datafusion")
+pq = pytest.importorskip("pyarrow.parquet")
+
+pytestmark = [pytest.mark.unit, pytest.mark.medium]
+
+SCALE = 0.01
+NATIVE_WRITER = b"benchbox-datagen-0"
+SLOW_OR_UNAVAILABLE = {"nyctaxi", "tpcds", "vector_search"}
+
+
+def _generate(root: Path, name: str = "tpch", platform: str = "datafusion", adapter=None, **options):
+    config = BenchmarkConfig(name=name, display_name=name, scale_factor=SCALE, options=options)
+    if adapter is None:
+        config.test_execution_type = "data_only"
+    benchmark = get_benchmark_instance(config, None)
+    run_benchmark_lifecycle(
+        config,
+        DatabaseConfig(type=platform, name=platform),
+        None,
+        platform_adapter=adapter,
+        benchmark_instance=benchmark,
+        phases=LifecyclePhases(generate=True, load=adapter is not None, execute=False),
+        output_root=str(root),
+        enable_resource_monitoring=False,
+    )
+    return benchmark
+
+
+def _datafusion(working_dir: Path):
+    from benchbox.platforms.datafusion import DataFusionAdapter
+
+    return DataFusionAdapter(working_dir=str(working_dir), memory_limit="1G")
+
+
+def _files(paths) -> list[Path]:
+    found = []
+    for value in paths.values():
+        for item in value if isinstance(value, list) else [value]:
+            path = Path(item)
+            found.extend(path.rglob("*.parquet") if path.is_dir() else [path])
+    return found
+
+
+@pytest.fixture(scope="module")
+def datasets(tmp_path_factory):
+    root = tmp_path_factory.mktemp("tpch")
+    native = _generate(root / "tpch_sf001")
+    text = _generate(root / "tpch_sf001", table_format="text")
+    return SimpleNamespace(native=native, text=text, root=root)
+
+
+def test_the_default_and_text_datasets_do_not_share_a_folder(datasets):
+    assert datasets.native.output_dir.name == "tpch_sf001__format_parquet"
+    assert datasets.text.output_dir.name == "tpch_sf001"
+    assert {path.suffix for path in _files(datasets.text.tables)} == {".tbl"}
+    for path in _files(datasets.native.tables):
+        assert pq.read_metadata(path).metadata[b"benchbox.parquet_writer"] == NATIVE_WRITER
+
+
+@pytest.mark.parametrize("name", sorted(DIRECT_PARQUET_BENCHMARKS - SLOW_OR_UNAVAILABLE))
+def test_datafusion_scans_native_parquet_by_default(tmp_path, name):
+    adapter = _datafusion(tmp_path / "working")
+
+    _generate(tmp_path / "data", name, adapter=adapter)
+
+    files = _files(adapter._queried_files)
+    assert files
+    for path in files:
+        assert "__format_parquet" in str(path)
+        assert pq.read_metadata(path).row_group(0).num_rows <= 122_880
+
+
+def test_a_benchmark_without_a_native_binding_uses_the_shared_converter(tmp_path):
+    adapter = _datafusion(tmp_path / "working")
+
+    _generate(tmp_path / "data", adapter=adapter, datagen_backend="legacy")
+
+    writers = {pq.read_metadata(path).metadata[b"benchbox.parquet_writer"] for path in _files(adapter._queried_files)}
+    assert writers and NATIVE_WRITER not in writers
+
+
+def test_text_left_by_an_earlier_run_is_converted_with_the_native_layout(datasets, tmp_path):
+    adapter = _datafusion(tmp_path / "working")
+    adapter.table_mode = "native"
+    adapter._table_schemas = adapter._get_benchmark_schema(datasets.text)
+
+    adapter.load_data(datasets.text, adapter.create_connection(), datasets.text.output_dir)
+
+    lineitem = pq.ParquetFile(tmp_path / "working" / "lineitem.parquet")
+    column = lineitem.schema.column(lineitem.schema_arrow.get_field_index("l_extendedprice"))
+    assert column.physical_type == "INT64"
+    assert max(lineitem.metadata.row_group(i).num_rows for i in range(lineitem.num_row_groups)) <= 122_880
+
+
+def _answers(adapter, benchmark) -> dict[str, list]:
+    connection = adapter.create_connection()
+    adapter._table_schemas = adapter._get_benchmark_schema(benchmark)
+    adapter.load_data(benchmark, connection, benchmark.output_dir)
+    queries = benchmark.get_queries(dialect="datafusion")
+    return {key: sorted(map(repr, connection.sql(sql).to_arrow_table().to_pylist())) for key, sql in queries.items()}
+
+
+def test_tpch_answers_match_between_text_and_native_parquet(datasets, tmp_path):
+    native = _answers(_datafusion(tmp_path / "native"), datasets.native)
+    converted = _answers(_datafusion(tmp_path / "text"), datasets.text)
+
+    assert len(native) == 22
+    assert converted == native
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pandas", "dask", "pyspark"])
+def test_dataframe_answers_match_between_text_and_native_parquet(request, monkeypatch, datasets, tmp_path, engine):
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.core.tpch.dataframe_queries import TPCH_DATAFRAME_QUERIES
+    from benchbox.platforms import get_adapter
+
+    pytest.importorskip(engine)
+    own_environment(monkeypatch, ["MALLOC_TRIM_THRESHOLD_", "PYTHONHASHSEED", "__DASK_PARENT_PID"])
+    if engine == "pyspark":
+        if not pyspark_usable():
+            pytest.skip(pyspark_skip_reason())
+        request.getfixturevalue("spark_runtime_environment")
+        request.getfixturevalue("pyspark_test_environment")
+
+    def rows(result):
+        if engine != "pyspark":
+            return materialize_rows(result)
+        return [tuple(row) for row in getattr(result, "native", result).collect()]
+
+    def answers(benchmark, directory):
+        options = {"working_dir": str(tmp_path / directory)} if engine == "datafusion" else {}
+        adapter = get_adapter(engine, mode="dataframe", **options)
+        context = adapter.load_benchmark_into_context(benchmark, Path(benchmark.output_dir), scale_factor=SCALE)
+        return {
+            query.query_id: sorted(
+                repr(tuple(round(value, 4) if isinstance(value, float) else value for value in row))
+                for row in rows(query.execute(context, adapter.family))
+            )
+            for query in TPCH_DATAFRAME_QUERIES.get_all_queries()
+        }
+
+    native = answers(datasets.native, "native")
+
+    assert len(native) == 22
+    assert answers(datasets.text, "text") == native
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion", "pyspark", "lakesail"])
+def test_dataframe_engines_convert_nothing_by_default(datasets, tmp_path, engine):
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    loader = DataFrameDataLoader(platform=engine, cache_dir=tmp_path)
+
+    prepared = loader.prepare_benchmark_data(datasets.native, SCALE, datasets.native.output_dir)
+
+    assert sorted(_files(prepared)) == sorted(_files(datasets.native.tables))
+
+
+def test_dry_run_previews_the_default_format(tmp_path):
+    config = BenchmarkConfig(name="tpch", display_name="TPC-H", scale_factor=SCALE)
+
+    result = DryRunExecutor(output_dir=None).execute_dry_run(
+        config, SystemProfiler().get_system_profile(), DatabaseConfig(type="datafusion", name="datafusion")
+    )
+
+    assert result.benchmark_config["options"]["table_format"] == "parquet"
+
+
+def test_motherduck_accepts_the_default_data(datasets, tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    from benchbox.platforms.motherduck import MotherDuckAdapter
+
+    benchmark = _generate(datasets.root / "tpch_sf001", platform="motherduck")
+    adapter = MotherDuckAdapter(token="token")
+    adapter.requested_table_format = "parquet"
+    connection = duckdb.connect()
+    for statement in benchmark.get_create_tables_sql(dialect="duckdb").split(";"):
+        if statement.strip():
+            connection.execute(statement)
+
+    stats, _, _ = adapter.load_data(benchmark, connection, benchmark.output_dir)
+
+    assert stats["lineitem"] == connection.execute("SELECT count(*) FROM lineitem").fetchone()[0] > 0
+
+
+CLOUD_SPARK = {
+    "glue": ("aws.glue_adapter", "AWSGlueAdapter", {"s3_staging_dir": "s3://b/p", "job_role": "arn:aws:iam::1:role/r"}),
+    "emr-serverless": (
+        "aws.emr_serverless_adapter",
+        "EMRServerlessAdapter",
+        {"compute_resource": "a", "s3_staging_dir": "s3://b/p", "execution_role_arn": "arn:aws:iam::1:role/r"},
+    ),
+    "athena-spark": (
+        "aws.athena_spark_adapter",
+        "AthenaSparkAdapter",
+        {"compute_resource": "wg", "s3_staging_dir": "s3://b/p"},
+    ),
+    "dataproc": ("gcp.dataproc_adapter", "DataprocAdapter", {"project_id": "p", "gcs_staging_dir": "gs://b/d"}),
+    "dataproc-serverless": (
+        "gcp.dataproc_serverless_adapter",
+        "DataprocServerlessAdapter",
+        {"project_id": "p", "gcs_staging_dir": "gs://b/d"},
+    ),
+    "fabric-spark": (
+        "azure.fabric_spark_adapter",
+        "FabricSparkAdapter",
+        {"workspace_id": "w", "lakehouse_id": "l"},
+    ),
+    "synapse-spark": (
+        "azure.synapse_spark_adapter",
+        "SynapseSparkAdapter",
+        {"workspace_name": "w", "compute_resource": "pool", "storage_account": "sa", "storage_container": "c"},
+    ),
+}
+
+
+@pytest.mark.parametrize("platform", sorted(CLOUD_SPARK))
+def test_managed_spark_adapters_accept_the_default_data(datasets, platform):
+    import importlib
+
+    from benchbox.platforms.base.cloud_spark.staging import resolve_table_source_files
+
+    module_name, class_name, arguments = CLOUD_SPARK[platform]
+    module = importlib.import_module(f"benchbox.platforms.{module_name}")
+    flags = {name: True for name in vars(module) if name.endswith("_AVAILABLE")}
+    stand_ins = {
+        name: MagicMock()
+        for name in ("CloudSparkStaging", "DefaultAzureCredential", "boto3", "storage", "dataproc_v1")
+        if hasattr(module, name)
+    }
+    checks = {"check_platform_dependencies": MagicMock(return_value=(True, []))}
+    if not hasattr(module, "check_platform_dependencies"):
+        checks = {}
+    with patch.multiple(module, **flags, **stand_ins, **checks):
+        adapter = getattr(module, class_name)(**arguments)
+    adapter.requested_table_format = "parquet"
+    benchmark = _generate(datasets.root / "tpch_sf001", platform=platform)
+    staged = {}
+
+    def stage(tables, source_dir, *, file_format=None, data_files=None, **_kwargs):
+        for table in tables:
+            staged[table] = resolve_table_source_files(source_dir, table, file_format)
+        return {table: f"s3://b/{table}/" for table in tables}
+
+    adapter._staging = MagicMock()
+    adapter._staging.stage_dataset.side_effect = stage
+    rows = dict.fromkeys(("customer", "lineitem", "nation", "orders", "part", "partsupp", "region", "supplier"), 1)
+    with (
+        patch.object(adapter, "register_spark_tables", return_value={}),
+        patch.object(adapter, "_count_registered_tables", return_value=rows),
+    ):
+        stats, _, _ = adapter.load_data(benchmark, MagicMock(), Path(benchmark.output_dir))
+
+    assert stats == rows
+    assert set(staged) == set(rows)
+    assert {path.suffix for paths in staged.values() for path in paths} == {".parquet"}
+
+
+def test_dataframe_conversions_use_the_native_layout(tmp_path):
+    from decimal import Decimal
+
+    from benchbox.core.dataframe.data_loader import DataCache, DataFormat, FormatConverter
+
+    source = tmp_path / "amounts.csv"
+    source.write_text("".join(f"{index},1.25\n" for index in range(130_000)))
+
+    FormatConverter.convert_csv_to_parquet(
+        source,
+        tmp_path / "amounts.parquet",
+        column_names=["id", "amount"],
+        delimiter=",",
+        column_types={"id": "int64", "amount": "decimal128(15, 2)"},
+    )
+
+    converted = pq.ParquetFile(tmp_path / "amounts.parquet")
+    assert [converted.metadata.row_group(i).num_rows for i in range(converted.num_row_groups)] == [122_880, 7_120]
+    assert converted.schema.column(1).physical_type == "INT64"
+    assert converted.read().column("amount")[0].as_py() == Decimal("1.25")
+    assert "rg122880-decimal-int" in str(DataCache(tmp_path).get_cache_path("tpch", SCALE, DataFormat.PARQUET))

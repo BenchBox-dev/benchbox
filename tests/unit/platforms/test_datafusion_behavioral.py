@@ -28,7 +28,6 @@ def adapter(tmp_path):
     from benchbox.platforms.datafusion import DataFusionAdapter
 
     return DataFusionAdapter(
-        data_format="parquet",
         memory_limit="256MB",
         working_dir=str(tmp_path / "df_working"),
         batch_size=1024,
@@ -227,7 +226,7 @@ class TestParseMemoryLimit:
     def setup_method(self):
         from benchbox.platforms.datafusion import DataFusionAdapter
 
-        self.adapter = DataFusionAdapter(memory_limit="256MB", data_format="parquet")
+        self.adapter = DataFusionAdapter(memory_limit="256MB")
 
     def test_gigabytes_short(self):
         assert self.adapter._parse_memory_limit("2G") == str(2 * 1024 * 1024 * 1024)
@@ -265,18 +264,6 @@ class TestFromConfig:
         conn = adapter.create_connection()
         cursor = conn.execute("SELECT 1 + 1 AS result")
         assert cursor.fetchone() == (2,)
-
-    def test_from_config_default_format(self, tmp_path):
-        from benchbox.platforms.datafusion import DataFusionAdapter
-
-        adapter = DataFusionAdapter.from_config(
-            {
-                "benchmark": "ssb",
-                "scale_factor": 0.01,
-                "output_dir": str(tmp_path),
-            }
-        )
-        assert adapter.data_format == "parquet"
 
 
 class TestExternalTableSupport:

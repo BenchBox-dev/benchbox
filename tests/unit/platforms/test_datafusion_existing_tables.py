@@ -13,7 +13,7 @@ pytestmark = [
 def test_existing_tables_exclude_information_schema(tmp_path):
     datafusion = pytest.importorskip("datafusion")
     ctx = datafusion.SessionContext(datafusion.SessionConfig().with_information_schema(True))
-    adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"), data_format="parquet")
+    adapter = DataFusionAdapter(working_dir=str(tmp_path / "wd"))
 
     assert adapter._get_existing_tables(ctx) == []
 

@@ -10,7 +10,6 @@ import re
 import threading
 import time
 from collections.abc import Mapping
-from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -41,26 +40,25 @@ from benchbox.platforms.base.data_loading import (
     DataSource,
     normalize_table_paths,
     path_header_flags,
-    prepare_local_load_file,
     resolve_csv_dialect,
 )
 from benchbox.platforms.base.local_sources import FILE_FORMATS, TABLE_FOLDER_FORMATS, exact_local_sources
 from benchbox.platforms.base.no_constraint_mixin import NoConstraintEnforcementMixin
 from benchbox.utils.clock import elapsed_seconds, mono_time
-from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.file_format import (
     TRAILING_DUMMY_COLUMN,
     detect_compression,
     detect_data_format,
-    get_column_names_with_trailing,
     get_data_extension,
     has_trailing_delimiter,
+    is_tpc_format,
 )
+from benchbox.utils.format_converters import ConversionOptions
+from benchbox.utils.format_converters.parquet_converter import ParquetConverter
 from benchbox.utils.iceberg_layout import open_iceberg_directory
 
 logger = logging.getLogger(__name__)
 
-_CSV_TO_PARQUET_STREAM_THRESHOLD = 256 * 1024 * 1024
 PLAIN_STRING_TYPES_SETTING = "datafusion.sql_parser.map_string_types_to_utf8view"
 DECIMAL_LITERALS_SETTING = "datafusion.sql_parser.parse_float_as_decimal"
 
@@ -259,13 +257,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             help="Number of parallel partitions (default: CPU count)",
         )
         datafusion_group.add_argument(
-            "--datafusion-format",
-            type=str,
-            choices=["csv", "parquet"],
-            default="parquet",
-            help="Data format to use (parquet recommended for performance)",
-        )
-        datafusion_group.add_argument(
             "--datafusion-temp-dir",
             type=str,
             default=None,
@@ -327,8 +318,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             config.get("target_partitions") or config.get("partitions") or os.cpu_count()
         )
 
-        adapter_config["data_format"] = config.get("format", "parquet")
-
         adapter_config["temp_dir"] = config.get("temp_dir")
 
         adapter_config["batch_size"] = config.get("batch_size", 8192)
@@ -364,7 +353,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.working_dir = Path(config.get("working_dir", "./datafusion_working"))
         self.memory_limit = config.get("memory_limit", "16G")
         self.target_partitions = config.get("target_partitions", os.cpu_count())
-        self.data_format = config.get("data_format", "parquet")
         self.temp_dir = config.get("temp_dir")
         self.batch_size = config.get("batch_size", 8192)
         self.parquet_pushdown = bool(config.get("parquet_pushdown", True))
@@ -392,7 +380,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 "working_dir": str(self.working_dir),
                 "memory_limit": self.memory_limit,
                 "target_partitions": self.target_partitions,
-                "data_format": self.data_format,
                 "temp_dir": self.temp_dir,
                 "batch_size": self.batch_size,
                 "result_cache_enabled": False,
@@ -751,7 +738,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         from benchbox.platforms.base.data_loading import DataSourceResolver
 
         start_time = mono_time()
-        self.log_operation_start("Data loading", f"format: {self.data_format}")
+        self.log_operation_start("Data loading", f"table mode: {self.table_mode}")
 
         resolver = DataSourceResolver(
             platform_name=self.platform_name.lower(),
@@ -797,15 +784,12 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 row_count = self._load_table_delta(connection, table_name_lower, file_paths[0])
             elif dir_format == "iceberg":
                 row_count = self._load_table_iceberg(connection, table_name_lower, file_paths[0])
-            elif detect_data_format(file_paths[0]) == "parquet" or (
-                self.data_format == "parquet" and self.table_mode != "external"
-            ):
+            elif detect_data_format(file_paths[0]) == "parquet" or self.table_mode != "external":
                 row_count = self._load_table_parquet(
                     connection,
                     table_name_lower,
                     file_paths,
                     data_dir,
-                    csv_format=table_csv_format,
                     data_source=data_source,
                     benchmark=benchmark,
                 )
@@ -917,7 +901,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
                 table_name,
                 file_paths,
                 data_dir,
-                csv_format=csv_format,
                 data_source=data_source,
                 benchmark=benchmark,
             )
@@ -1013,25 +996,16 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         table_name: str,
         file_paths: list[Path],
         data_dir: Path,
-        csv_format: str | None = None,
         data_source: DataSource | None = None,
         benchmark: Any = None,
     ) -> int:
-        import pyarrow as pa
-        import pyarrow.parquet as pq
-
-        input_is_parquet = all(detect_data_format(fp) == "parquet" for fp in file_paths)
-
-        if input_is_parquet:
+        if all(detect_data_format(fp) == "parquet" for fp in file_paths):
             return self._register_parquet_files(connection, table_name, file_paths)
 
         return self._convert_and_register_parquet(
             connection,
             table_name,
             file_paths,
-            pa,
-            pq,
-            csv_format=csv_format,
             data_source=data_source,
             benchmark=benchmark,
         )
@@ -1151,103 +1125,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         self.log_very_verbose(f"Registered table {table_name}: {arrow_table.num_rows:,} rows")
         return arrow_table.num_rows
 
-    @staticmethod
-    def _map_schema_type_to_pyarrow(col_type: str, pa: Any) -> Any | None:
-        if col_type.startswith(("CHAR", "VARCHAR", "TEXT", "STRING")):
-            return pa.string()
-        if col_type.startswith("DATE"):
-            return pa.date32()
-        if col_type.startswith(("DECIMAL", "NUMERIC")):
-            match = re.search(r"\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)", col_type)
-            if match:
-                precision = int(match.group(1))
-                scale = int(match.group(2)) if match.group(2) is not None else 0
-            else:
-                precision = 18
-                scale = 2
-            if not (1 <= precision <= 76 and 0 <= scale <= precision):
-                raise ValueError(f"Invalid DECIMAL precision/scale: ({precision}, {scale}) in {col_type!r}")
-            if precision > 38:
-                return pa.decimal256(precision, scale)
-            return pa.decimal128(precision, scale)
-        if col_type.startswith(("FLOAT", "REAL", "DOUBLE")):
-            return pa.float64()
-        if col_type.startswith("BIGINT") or col_type.startswith("INT8"):
-            return pa.int64()
-        if col_type.startswith(("INTEGER", "INT4", "INT ")) or col_type in ("INT", "SMALLINT", "TINYINT"):
-            return pa.int32()
-        if col_type.startswith("BOOLEAN"):
-            return pa.bool_()
-        if col_type.startswith("TIMESTAMP"):
-            return pa.timestamp("us")
-        return None
-
-    def _build_pyarrow_columns(self, table_name: str, pa: Any) -> tuple[list[str] | None, dict[str, Any] | None]:
-        schema_info = self._table_schemas.get(table_name, {})
-        columns = schema_info.get("columns", [])
-        if not columns:
-            self.log_verbose(f"Warning: No schema found for {table_name}, using auto-generated column names")
-            return None, None
-
-        column_names = [col["name"].lower() for col in columns]
-        column_types: dict[str, Any] = {}
-        for col in columns:
-            col_name = col["name"].lower()
-            col_type = col.get("type", "VARCHAR").upper()
-            pa_type = self._map_schema_type_to_pyarrow(col_type, pa)
-            if pa_type is not None:
-                column_types[col_name] = pa_type
-        self.log_very_verbose(f"Using {len(column_names)} columns from schema for {table_name}: {column_names}")
-        return column_names, column_types
-
-    def _write_csv_file_to_parquet(
-        self,
-        file_path: Path,
-        parquet_file: Path,
-        writer_ref: list[Any],
-        read_opts: Any,
-        parse_opts: Any,
-        conv_opts: Any,
-        pq: Any,
-        csv_mod: Any,
-        table_name: str,
-    ) -> int:
-        import pyarrow as pa
-
-        try:
-            file_size = file_path.stat().st_size
-            compression = detect_compression(file_path)
-            with pa.input_stream(str(file_path), compression=compression or "detect") as source:
-                if compression or file_size > _CSV_TO_PARQUET_STREAM_THRESHOLD:
-                    self.log_verbose(
-                        f"Streaming {file_path.name} ({file_size / (1024**3):.1f} GB) to Parquet for {table_name}"
-                    )
-                    reader = csv_mod.open_csv(
-                        source, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
-                    )
-                    if writer_ref[0] is None:
-                        writer_ref[0] = pq.ParquetWriter(
-                            parquet_file, reader.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
-                        )
-                    rows = 0
-                    for batch in reader:
-                        writer_ref[0].write_batch(batch)
-                        rows += batch.num_rows
-                    return rows
-
-                table = csv_mod.read_csv(
-                    source, read_options=read_opts, parse_options=parse_opts, convert_options=conv_opts
-                )
-                if writer_ref[0] is None:
-                    writer_ref[0] = pq.ParquetWriter(
-                        parquet_file, table.schema, compression=DEFAULT_OUTPUT_COMPRESSION_TYPE
-                    )
-                writer_ref[0].write_table(table)
-                return table.num_rows
-        except Exception as e:
-            self.log_verbose(f"Error processing CSV file {file_path}: {e}")
-            raise RuntimeError(f"Failed to process CSV file {file_path}: {e}") from e
-
     def _register_parquet_or_cleanup(self, connection: Any, table_name: str, parquet_file: Path) -> None:
         try:
             connection.register_parquet(table_name, self._file_location(parquet_file))
@@ -1266,97 +1143,39 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         connection: Any,
         table_name: str,
         file_paths: list[Path],
-        pa: Any,
-        pq: Any,
-        csv_format: str | None = None,
         data_source: DataSource | None = None,
         benchmark: Any = None,
     ) -> int:
-        import pyarrow.csv as csv
-
-        parquet_dir = self.working_dir
-        parquet_dir.mkdir(exist_ok=True)
-        parquet_file = parquet_dir / f"{table_name}.parquet"
-
-        dialect = resolve_csv_dialect(
-            data_source or DataSource(source_type="datafusion_csv", tables={}),
-            table_name,
-            file_paths[0],
-            benchmark if benchmark is not None else NO_BENCHMARK,
+        columns = self._table_schemas.get(table_name, {}).get("columns", [])
+        if not columns:
+            raise RuntimeError(f"No schema found for table {table_name}; cannot convert its text files to Parquet")
+        source = data_source or DataSource(source_type="datafusion_csv", tables={})
+        bm = benchmark if benchmark is not None else NO_BENCHMARK
+        dialect = resolve_csv_dialect(source, table_name, file_paths[0], bm)
+        headers = path_header_flags(source, table_name, file_paths, bm)
+        null_marker = dialect.null_marker
+        if null_marker is None and is_tpc_format(file_paths[0]):
+            null_marker = ""
+        self.working_dir.mkdir(exist_ok=True)
+        options = ConversionOptions(
+            output_dir=self.working_dir,
+            delimiter=dialect.delimiter,
+            file_headers={path.name: header for path, header in zip(file_paths, headers, strict=True)},
+            null_marker=null_marker,
+            quote=dialect.quote,
         )
-        delimiter = dialect.delimiter
-        column_names, column_types = self._build_pyarrow_columns(table_name, pa)
+        schema = {"columns": [{**column, "name": column["name"].lower()} for column in columns]}
 
-        self.log_very_verbose(f"Converting {len(file_paths)} CSV file(s) to Parquet for {table_name}")
-
-        read_column_names = column_names
-        include_columns: list[str] = []
-        _is_tpc_raw = get_data_extension(file_paths[0]) in {".tbl", ".dat"}
-        is_trailing = (
-            column_names is not None and _is_tpc_raw and has_trailing_delimiter(file_paths[0], delimiter, column_names)
-        )
-        if is_trailing:
-            read_column_names = get_column_names_with_trailing(column_names, True)
-            include_columns = column_names
-            self.log_very_verbose(
-                f"Detected trailing delimiter for {table_name}; reading with a dummy "
-                f"'{TRAILING_DUMMY_COLUMN}' column and projecting it away"
-            )
-
-        def read_options_for(has_header: bool) -> Any:
-            return csv.ReadOptions(
-                column_names=read_column_names,
-                autogenerate_column_names=(read_column_names is None and not has_header),
-                skip_rows=1 if column_names is not None and has_header else 0,
-            )
-
-        header_flags = path_header_flags(
-            data_source or DataSource(source_type="datafusion_csv", tables={}),
-            table_name,
-            file_paths,
-            benchmark if benchmark is not None else NO_BENCHMARK,
-        )
-        if is_trailing:
-            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char=False)
-        else:
-            parse_opts = csv.ParseOptions(delimiter=delimiter, quote_char='"')
-        conv_opts = csv.ConvertOptions(
-            null_values=[dialect.null_marker if dialect.null_marker is not None else ""],
-            strings_can_be_null=True,
-            column_types=column_types,
-            include_columns=include_columns,
-        )
-
-        writer_ref: list[Any] = [None]
-        total_rows = 0
+        self.log_very_verbose(f"Converting {len(file_paths)} text file(s) to Parquet for {table_name}")
         try:
-            for file_path, file_has_header in zip(file_paths, header_flags, strict=True):
-                prepared = (
-                    prepare_local_load_file(file_path, dialect=dialect, strip_trailing_delim=False)
-                    if dialect.normalize_booleans or detect_compression(file_path) not in (None, "gzip", "zstd")
-                    else nullcontext(file_path)
-                )
-                with prepared as load_path:
-                    total_rows += self._write_csv_file_to_parquet(
-                        load_path,
-                        parquet_file,
-                        writer_ref,
-                        read_options_for(file_has_header),
-                        parse_opts,
-                        conv_opts,
-                        pq,
-                        csv,
-                        table_name,
-                    )
-        finally:
-            if writer_ref[0] is not None:
-                writer_ref[0].close()
-
-        self.log_very_verbose(f"Created Parquet file: {parquet_file} ({total_rows:,} rows)")
+            result = ParquetConverter().convert(list(file_paths), table_name, schema, options)
+        except Exception as e:
+            raise RuntimeError(f"Failed to convert the text files of table {table_name} to Parquet: {e}") from e
+        parquet_file = result.output_files[0]
 
         self._register_parquet_or_cleanup(connection, table_name, parquet_file)
         self._queried_files[table_name] = [parquet_file]
-        return total_rows
+        return result.row_count
 
     def configure_for_benchmark(self, connection: Any, benchmark_type: str) -> None:
         self.log_verbose(f"DataFusion configured for {benchmark_type} benchmark")
@@ -1560,7 +1379,6 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             "working_dir": str(self.working_dir),
             "memory_limit": self.memory_limit,
             "target_partitions": self.target_partitions,
-            "data_format": self.data_format,
         }
 
         if SessionContext:

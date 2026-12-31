@@ -617,14 +617,19 @@ def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) 
         if codec is not None:
             layout["compression"] = s.table_format_compression = codec
     elif s.table_format_value is None:
-        s.table_format_compression = None
-    if s.table_format_value == "vortex":
+        s.table_format_compression = _requested_default_codec(s)
+    if s.table_format_value in ("vortex", "text"):
         s.table_format_compression = None
     return layout
 
 
+def _requested_default_codec(s: types.SimpleNamespace) -> str | None:
+    requested = _requested_table_compression(s)
+    return requested.type if requested is not None and requested.type in PARQUET_CODECS else None
+
+
 def _requested_layout_output(table_format: str | None, codec: str | None, presort: str | None) -> dict[str, Any]:
-    if table_format is None:
+    if table_format in (None, "text"):
         return {}
     presort_format = (presort or "").removesuffix("-sorted")
     if presort_format in {"parquet", "delta", "iceberg"} and presort_format != table_format:
@@ -776,6 +781,8 @@ def _table_format_option_entries(s: types.SimpleNamespace) -> dict[str, Any]:
 
 def _resolve_table_format_compression(s: types.SimpleNamespace) -> str:
     table_format = s.table_format
+    if table_format is not None and table_format.format == "text":
+        return DEFAULT_OUTPUT_COMPRESSION_TYPE
     compression = _requested_table_compression(s)
     direct = _writes_tables_directly(s)
     if not direct and (table_format is None or table_format.format != "parquet"):

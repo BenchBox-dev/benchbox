@@ -57,8 +57,8 @@ def _run(tmp_path: Path, **options):
 
 
 def test_datafusion_results_record_the_layout_of_the_scanned_files(tmp_path: Path) -> None:
-    converted = _run(tmp_path)
-    external = _run(tmp_path, table_mode="external")
+    converted = _run(tmp_path, table_format="text")
+    external = _run(tmp_path, table_mode="external", table_format="text")
 
     converted_config = build_result_payload(converted)["config"]
     external_config = build_result_payload(external)["config"]
