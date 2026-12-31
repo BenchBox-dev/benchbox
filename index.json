@@ -76413,12 +76413,17 @@
       "title": "Distinguish notice, permission, sharing and disclosure in the validator and CLI"
     },
     "vendor-publication-history-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T01:29:58Z",
+        "generation": "6a591bd638ab40128a2e616fb74f7375",
+        "renewals": 0,
+        "worker": "omp-vendor-exemption-20261231"
+      },
       "needs": [
         "vendor-publication-decisions-20261227"
       ],
       "priority": "medium",
-      "status": "open",
+      "status": "active",
       "title": "Restrict historical vendor exemptions to demonstrably published result identities"
     },
     "vendor-publication-intake-20261227": {
