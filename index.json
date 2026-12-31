@@ -51151,12 +51151,17 @@
       "title": "Verify first naturally scheduled post-merge runs, Sunday pandas peak, and trunk-uat cell mapping"
     },
     "nightly-cross-engine-execution-20261227": {
-      "claim": null,
+      "claim": {
+        "expires_at": "2027-01-01T02:31:57Z",
+        "generation": "df077849e3e1452a9d2a3e184a057889",
+        "renewals": 0,
+        "worker": "nightly-01a1da40-445a-7411-97b7-827334956871"
+      },
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212"
       ],
       "priority": "high",
-      "status": "open",
+      "status": "active",
       "title": "Require 22 real TPC-H comparisons per selected nightly engine"
     },
     "nightly-liveness-diagnose-harden-20261008": {
