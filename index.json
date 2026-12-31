@@ -32981,18 +32981,13 @@
       "title": "Make cloud hand-off reports name the model that ran, and document the minimum Claude Code version"
     },
     "cloud-builder-review-gateway-access-20261119": {
-      "claim": {
-        "expires_at": "2027-01-01T21:13:06Z",
-        "generation": "e42f9787140c46068044145c49d3d253",
-        "renewals": 1,
-        "worker": "codex-provider-5521-closeout"
-      },
+      "claim": null,
       "needs": [
         "cloud-gateway-status-reports-stale-marker-20261208",
         "cloud-verify-raw-logs-unredacted-20261208"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Confirm and restore cloud-builder access to the review gateway (tag choice and auth key)"
     },
     "cloud-bundle-metadata-gaps": {
