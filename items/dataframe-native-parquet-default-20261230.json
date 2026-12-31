@@ -26,6 +26,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
       "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T21:59:17Z",
+      "session": "c394785f9be44f05899f25cefdbeabc2",
+      "source": "Joe, form in the 0.6.1 release session, 2026-12-31, relayed by that session (agent 22929); matches Joe's earlier answer to start step 2 in this session",
+      "text": "Start now on making native Parquet the default input for DataFusion and DataFrames, with one session in charge: the omp session delivering the Parquet input items."
     }
   ],
   "description": "Problem: DataFrame runs generate text, then convert it to a private Parquet cache with 1,048,576-row groups and byte-array decimals. The loader already passes native Parquet through unchanged, but the default never supplies it. Polars and pandas refuse --table-format parquet, because they have no format entry; cuDF has none either. The cache key does not include the default layout, so a layout change would reuse old files.\n\nOutcome: DataFrame engines read native Parquet by default. The remaining conversions use the standard layout.\n\nOwner decision, 2026-12-30: make this change together with the DataFusion SQL default. Deliver both items in one pull request.\n\nConstraint: databricks-df has no registered DataFrame adapter, so it is out of scope. Changing integer column types can change pandas timings.",
@@ -73,6 +82,14 @@
       "op": "update",
       "op_id": "c0739cba681449a1930957bcfaf55ee9",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T21:59:17Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "d86e47f5c8f14eb092bb3357265a4002",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
 }
