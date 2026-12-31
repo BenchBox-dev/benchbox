@@ -125,6 +125,7 @@ class MySqlWireLifecycleMixin:
     database_exists_rethrow_error_code: int | None = None
     connection_runtime_error_code: int | None = None
     current_database_sql = "SELECT DATABASE()"
+    column_types_sql = "DESCRIBE `{table}`"
     empty_load_details: Any = None
     reset_table_rows_on_load_error = False
 

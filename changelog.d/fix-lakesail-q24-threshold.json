@@ -1,4 +1,0 @@
-{
-  "schema": 1,
-  "internal": "TPC-DS Q24 runs on LakeSail again; the exact threshold change had broken it, and no release contains that fault."
-}

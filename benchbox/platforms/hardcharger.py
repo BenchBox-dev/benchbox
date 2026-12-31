@@ -208,6 +208,7 @@ class HardchargerIngestHandler(FileFormatHandler):
 
 
 class HardchargerAdapter(PlatformAdapter):
+    column_types_sql = "DESCRIBE {table}"
     _tuning_inventory_in_current_schema = True
     driver_isolation_capability = DriverIsolationCapability.FEASIBLE_CLIENT_ONLY
     plan_capture_phase_eligible = True
