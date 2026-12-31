@@ -4534,7 +4534,7 @@ def q67_pandas_impl(ctx: DataFrameContext) -> Any:
     rollup_result["rk"] = rollup_result.groupby("i_category", dropna=False)["sumsales"].rank(
         method="min", ascending=False, na_option="top"
     )
-    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"])
+    rollup_result["sumsales"] = from_float_cents(rollup_result["sumsales"], base["ss_sales_price"])
 
     result = rollup_result[rollup_result["rk"] <= 100]
     result = result[
@@ -5727,7 +5727,9 @@ def q75_pandas_impl(ctx: DataFrameContext) -> Any:
         prev_yr_cnt=joined["sales_cnt_prev"],
         curr_yr_cnt=joined["sales_cnt"],
         sales_cnt_diff=joined["sales_cnt"] - joined["sales_cnt_prev"],
-        sales_amt_diff=from_float_cents(joined["sales_amt"] - joined["sales_amt_prev"]),
+        sales_amt_diff=from_float_cents(
+            joined["sales_amt"] - joined["sales_amt_prev"], ctx.get_table("store_sales")["ss_ext_sales_price"]
+        ),
     )[
         [
             "prev_year",

@@ -10,6 +10,7 @@ _DIGITS_FOR_LARGE_SUMS = 12
 _PRODUCT_SAFE_DIGITS = 17
 _SQL_DECIMAL_DIGITS = 38
 _FLOAT_EXACT_DIGITS = 15
+_FLOAT_NOISE_DIGITS = 6
 
 
 def is_lazy_frame(value: Any) -> bool:
@@ -129,7 +130,9 @@ def fixed_quotient(numerator: Any, denominator: Any) -> Any:
 
 def round_half_up(values: Any, decimals: int) -> Any:
     if not is_decimal(values):
-        return values.round(decimals)
+        units = (values * 10**decimals).round(_FLOAT_NOISE_DIGITS)
+        magnitude = (units.abs() + 0.5) // 1
+        return magnitude.where(units.fillna(0) >= 0, -magnitude) / 10**decimals
     if is_lazy_frame(values):
         return values.map_partitions(round_half_up, decimals)
     import pandas as pd
@@ -215,8 +218,8 @@ def float_cents(amounts: Any) -> Any:
     return amounts if is_decimal(amounts) else (amounts * 100).round()
 
 
-def from_float_cents(cents: Any) -> Any:
-    return cents if is_decimal(cents) else cents.astype("Float64") / 100
+def from_float_cents(cents: Any, amounts: Any) -> Any:
+    return cents if is_decimal(amounts) else cents.astype("Float64") / 100
 
 
 def from_units(units: Any, dtype: Any) -> Any:
