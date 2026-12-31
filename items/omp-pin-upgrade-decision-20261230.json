@@ -7,7 +7,10 @@
     "Guardrail: change only the omp section. Rollback is a revert plus a gateway restart on 19.8.9. If any repository's reviews fail, stop and ask the owner.",
     "Guardrail: land through make pr-preflight, pr-open and pr-arm. Never bypass a gate, edit a ruleset or post an owner ruling."
   ],
-  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.",
+  "acceptance_met": [
+    "Decision gate: the owner chooses one: qualify the current proposal now; first adopt the stronger check (adopt-theseus-0-3-16-20261230), which is recommended; or stay on 19.8.9 and close it. Take no step before that."
+  ],
+  "context": "30 December 2026: the independent reviewer of Theseus 0.3.16 ran its three quota scenarios on the real omp 19.9.0 with BenchBox model settings and local stubs. All passed: Claude refused, then the backup answered. This is a good early sign, not the full candidate check.\n\n31 December 2026: BenchBox runs Theseus 0.3.16 (PR 5622), so the condition in the owner decision is met. The open proposal is PR 5639 (omp 19.9.1). On this Mac the candidate check passed 33 of 33 on head 0baac9e399, including live-quota-fallback-answer; both Linux builds match their pinned hashes and the line says contract=4 result=releasable. make exits 1 because the report stays partial; that is normal. The line is not posted: that is the owner step. Still to do before merge: the owner posts the line and starts CI with Approve workflows to run, and one local review on 19.9.1 with a simulated Claude quota error is answered by the real Astra.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9",
@@ -30,8 +33,7 @@
   ],
   "description": "PR 5608 proposes omp 19.9.0. Its hosted review says SHIP. The review gate refuses it because the owner's candidate evidence is missing, which is correct. The workflow closed the 19.8.15 proposal (PR 5515) and opened this one, and it will replace this one when a newer version is out. This item covers the upgrade, not one PR number. The BenchBox pin applies to all four repositories. omp 19.8.9 supports every model in use.",
   "links": [
-    "https://github.com/BenchBox-dev/BenchBox/pull/5608",
-    "https://github.com/BenchBox-dev/BenchBox/pull/5515"
+    "https://github.com/BenchBox-dev/BenchBox/pull/5639"
   ],
   "sessions": [
     {
@@ -65,6 +67,14 @@
       "op": "update",
       "op_id": "6830194ae4904db3abee9be6c9863d99",
       "session_id": "33acc57e967d45bbbe4ab64ba6c01aac"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:78f35f2330304c526126505b",
+      "at": "2026-12-31T22:30:03Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "0306854afc9a43009d52b416e1a611f4",
+      "session_id": "18dbd2a6d5624877866b381f5a473e93"
     }
   ]
 }
