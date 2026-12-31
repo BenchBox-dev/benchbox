@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-19T15:57:08Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "May an issue with a minimal reproduction be filed in the upstream datafusion-variant project for reading Variant columns across files with different shredding?"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:18:01Z",
+      "session": "a2fd62f1490c429bb48962bba7fe9888",
+      "source": "Owner response in blocking question dialog, 2026-12-31",
+      "text": "Yes — approve filing a minimal-reproduction issue upstream in datafusion-variant."
     }
   ],
   "description": "read_external('datafusion') raises a ValueError on layout=mixed: datafusion-variant 56.0.0 cannot combine Variant columns from files with different physical shredding (README semi_structured section; #5073). DataFusion validates SS01-SS20 on the unshredded, envelope and deep layouts; Spark validates all four.\n\nDecision gate (owner): filing an upstream issue in the datafusion-variant project is an external action and needs owner approval; bumping the datafusion-variant pin needs owner approval if it changes other results.\n\nGuardrails: no workaround that rewrites or unifies the files (it would change the measured physical layout); no partial fixed-mix score; until fixed, the gap stays a named ValueError.",
@@ -56,6 +66,14 @@
       "op": "update",
       "op_id": "e0e267e7689b9c2ee11118a4dec4aacd",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:18:01Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "c3000000000000000000000000000004",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
