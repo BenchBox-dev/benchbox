@@ -3,9 +3,11 @@
     "Decision gate: the owner approves the rule for deleting another session's test folders: minimum age, creating process gone, no open files.",
     "Verify: a command lists each leftover folder with its size, age, worktree and whether it is in use, and deletes only those the rule allows; a test covers a live, a recent and a dead folder.",
     "Verify: with the tracker servers running, uv cache prune completes, or the servers are started in a way that does not hold the cache lock; record the space it frees.",
-    "Guardrail: never use uv cache prune --force while uv processes run, never lower the free-space floor, and never delete run output or evidence named by an open item."
+    "Guardrail: never use uv cache prune --force while uv processes run, never lower the free-space floor, and never delete run output or evidence named by an open item.",
+    "Prove a bounded busy-cache refusal without stopping other workers or forcing prune. Verify tracker health and current disk/memory admission before and after any approved change. Report private versus shared storage and actual free bytes, not summed environment sizes.",
+    "Keep diagnosis separate from disposal. If uv can be addressed without test-folder deletion, proceed only with that safe part until owner policy is recorded; never delete unknown folders or unlink active locks."
   ],
-  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: free space is back to 200 GiB, so nothing is blocked today. The two causes are not fixed and will fill the disk again.",
+  "context": "Guardrails: work in a linked worktree and publish one focused pull request. Merge only with a hosted SHIP on the exact head and green required checks; Theseus gate, policy, workflow and lock changes also need a recorded independent review of that head. BenchBox lands through make pr-preflight, pr-open and pr-arm. Never bypass a gate, admin-merge, edit a ruleset or weaken a check. Commit as Joe Harris with no agent trailers. Put no credentials, raw logs or host configuration in the tracker or pull requests. If the first real fix does not hold, stop and ask the owner.\n\n25 Dec 2026: free space is back to 200 GiB, so nothing is blocked today. The two causes are not fixed and will fill the disk again.\n\n2026-12-31: A normal uv cache prune timed out after four minutes with active users, including tracker processes. No forced prune or measured recovery. The earlier free-space figure is not current. Keep the cache and environments on the same filesystem unless paired measurements support separation.",
   "description": "On 24 December free space fell to 36 GiB and make pr-preflight refused to run below its 50 GiB floor, which delayed one pull request for hours. Two causes are not covered by benchmark-run-output-retention-20261201. (1) Killed pytest runs leave folders under the user temp directory's pytest-of-<user>; three were 7.5, 2.1 and 0.9 GiB, two days old. (2) uv cache prune could not run: long-lived tractable-mcp processes started through uv hold the 57 GiB cache's lock for as long as they run.",
   "links": [
     "https://github.com/BenchBox-dev/BenchBox/pull/5298"
@@ -26,6 +28,14 @@
       "op": "update",
       "op_id": "0a5b94f23a8d4552998d308f3f128ddb",
       "session_id": "aa13c9e8b2d041e98ac54822bc2330de"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:07:54Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "34d47afbffac48779dc308a15bea77e3",
+      "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
 }
