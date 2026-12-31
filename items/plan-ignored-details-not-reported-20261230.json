@@ -4,7 +4,7 @@
     "Every leftover detail has a tracker item or a recorded reason to ignore it.",
     "The item records whether a permanent check is worth adding: an unread detail would then fail a test or make the plan not comparable."
   ],
-  "context": "Local finding draft: 2026-12-30-013000-plan-parsers-drop-printed-details-silently. The Delphi comparison of 2026-12-29 named the same common cause for its defects 1 to 4, 6 and 7.\n\nKnown open gaps: cedardb-set-operation-columns-not-compared-20261230 and firebolt-plan-limit-and-window-fields-unverified-20261230. A fix that changes fingerprints after v0.6.1 needs a new version; see plan-fingerprint-version-change-guard-20261231. Parent goal: plan-fields-missing-for-unpublished-engines-20261224.",
+  "context": "Local finding draft: 2026-12-30-013000-plan-parsers-drop-printed-details-silently. The Delphi comparison of 2026-12-29 named the same common cause for its defects 1 to 4, 6 and 7.\n\nKnown open gaps: cedardb-set-operation-columns-not-compared-20261230 and firebolt-plan-limit-and-window-fields-unverified-20261230. A fix that changes fingerprints after v0.6.1 needs a new version; see plan-fingerprint-version-change-guard-20261231. Parent goal: plan-fields-missing-for-unpublished-engines-20261224.\n\n2026-12-31 adversarial review of #5594 (`46590787ed`): two concrete parser/signature gaps filed in `validation-view-only-schema-and-plan-signatures-20261231` — `_structural_signature_obj(normalize_literals=True)` leaves `node[\"step\"]` (`unrecognized_step`, now populated with raw SQLite `OTHER` detail) unnormalized, and Spark's `_SCAN_COLUMNS_RE` can capture `DataFilters: [...]` as `projection_expressions` on scan lines without a column bracket list.",
   "description": "## Question\nWhich details that engines print are skipped by our parsers and not declared as ignored?\n\nA skipped detail leaves the plan comparable, so different plans can be reported as identical. The tests check only the fields someone listed. Many engines were fixed only after separate discoveries, most recently in #5571, #5586 and #5594.\n\n## Probe\nFor every recorded plan in tests/fixtures/query_plans, list each printed detail as read, ignored on purpose, or left over. It passes when nothing is left over.\n\n## Limits\n- This is an investigation. Report leftovers first; fix them in their own items.\n- Not yet covered by the one-change engine checks: Doris, SingleStore, Velox, GizmoSQL and Firebolt. The other local engines have had 12 kinds of change; plan-evidence-table-missing-live-checks-20261231 lists the results.\n- No paid engine runs.",
   "links": [
     "tests/unit/query_plans/test_parser_conformance.py",
@@ -34,6 +34,14 @@
       "op": "update",
       "op_id": "0e709ea3b7854aee90e16e506f45c767",
       "session_id": "95a95330ca76418193d0482036f67812"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:24:43Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b200000000000000000000000000000e",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
     }
   ]
 }
