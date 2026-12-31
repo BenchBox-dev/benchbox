@@ -6,6 +6,7 @@
   "acceptance_met": [
     "The owner's keep or delete decision, and any resulting Arq rule change, is recorded."
   ],
+  "closing_note": "Owner decision, 2026-12-31 (decision 1 on this item): keep the volume mcp-local-state-96d1 and both backup folders, and close the question.\n\nWhat created the volume was not found, so the first criterion is not met; the owner closed the question without it. No Arq rule was changed.\n\nKept: the volume, ~/Developer/container-recovery-20261224 (70 MB) and ~/Developer/container-recovery-20261229 (412 MB). The second also holds the files needed to go back to mocker 0.7.2. The volume was present on 2026-12-30 after the upgrade to mocker 0.9.10.",
   "context": "Filed 2026-12-01 while working out why an Arq backup uploaded 16.4 GB: the benchbox-agent VM disk under plugin-state was the cause.\n\n2026-12-23: still present in `container volume ls`. The other volumes left there are from UAT stacks (uat-mocker-teardown-leaves-volumes-20261223); this one matches no compose project name.\n\n2026-12-24 incident, during the Velox work (PR #5333): a UAT test on unfinished code bypassed its fake and ran real cleanup commands. It deleted this volume, the network `sandboxed`, the image builder and all images in the Apple store. The owner approved the restore the same day.\n- Volume: restored from the local Time Machine snapshot 2026-12-24-083615, with a matching checksum. `container volume inspect` now shows created 2026-12-24T19:03:59Z. That is the restore time; the original date was 2026-08-13. Do not use the new date as evidence of origin.\n- Network `sandboxed`: recreated as host-only, 192.168.200.0/24. It may belong to the same unknown tool, so look for both names.\n- Backup: ~/Developer/container-recovery-20261224 (70 MB) holds the volume, both original entity.json files and the list of lost images. It is a second copy that can be read without starting a container. Keep it until the owner decides about the volume.\n- UAT tests can no longer start a real docker, mocker or container command (tests/uat/conftest.py).\nChecked 2026-12-25: volume and network are present.\n\n2026-12-30: the volume is still present after the upgrade to mocker 0.9.10. A second backup exists: ~/Developer/container-recovery-20261229 (412 MB) holds a copy of this volume plus the files needed to go back to mocker 0.7.2. The owner decision should cover both backup folders. The 2026-12-29 folder is also the rollback copy, so keep it until the owner no longer wants a way back.",
   "decisions": [
     {
@@ -75,6 +76,15 @@
       "client": "omp",
       "op": "update",
       "op_id": "c441c8db00894a7289ded3714932365b",
+      "session_id": "2074568bc756434fb261b90b0adaa6f1"
+    },
+    {
+      "actor": "volume-decision-20261231",
+      "at": "2026-12-31T23:00:28Z",
+      "client": "omp",
+      "generation": "4502bc2607124ec784e97672a915b032",
+      "op": "finish",
+      "op_id": "073883568dd0487481913233285167a4",
       "session_id": "2074568bc756434fb261b90b0adaa6f1"
     }
   ]
