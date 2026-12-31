@@ -64722,6 +64722,13 @@
       "status": "done",
       "title": "Determine provenance of untracked ~/.skill-sync/skills/skill-sync.config.yaml"
     },
+    "skill-sync-warning-names-refused-command-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Make the stale agent-skills warning name a command that works"
+    },
     "skip-diff-advisory-20261203": {
       "claim": null,
       "needs": [
