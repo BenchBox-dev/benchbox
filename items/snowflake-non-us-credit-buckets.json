@@ -13,6 +13,16 @@
       "recorded_at": "2026-12-19T15:57:04Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "Should Snowflake credit prices be looked up per published region or per bucket, and what should an unmapped region return?"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:18:07Z",
+      "session": "a2fd62f1490c429bb48962bba7fe9888",
+      "source": "Owner response in blocking question dialog, 2026-12-31",
+      "text": "Look up per published region and fail closed (None/unavailable) on unmapped regions."
     }
   ],
   "description": "snowflake_credit_prices uses eu, ap, ca and other buckets that match no region on snowflake.com/en/pricing-options (checked 2026-12-18). Standard credits: table eu 2.50, ap 2.60, ca 2.20; the page shows EU Dublin and Frankfurt 2.60, AP Singapore 2.50, AP Sydney 2.75, Canada Central 2.25. Enterprise and Business Critical differ the same way. Only the us bucket is verified.",
@@ -40,6 +50,14 @@
       "op": "decide",
       "op_id": "25b492bc646044888d202c93efe883e8",
       "session_id": "b85da7c999c14ed1b8bbcc4cde50a8c7"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:18:07Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "c3000000000000000000000000000005",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
