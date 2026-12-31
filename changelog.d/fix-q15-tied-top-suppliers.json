@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "TPC-H Q15, its TPC-Havoc variants and the Data Vault version now return every supplier that shares the top revenue on pandas and Dask. Floating-point rounding could drop one of them.",
+      "platforms": ["pandas-df", "dask-df"]
+    }
+  ]
+}

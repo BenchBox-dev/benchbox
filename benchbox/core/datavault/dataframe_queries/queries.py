@@ -9,7 +9,14 @@ from datetime import date, timedelta
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import group_mean, materialize, mean, ratio, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import (
+    group_mean,
+    is_top_revenue,
+    materialize,
+    mean,
+    ratio,
+    where as pandas_where,
+)
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.datavault.dataframe_queries.parameters import get_parameters
 from benchbox.core.datavault.dataframe_queries.registry import register_query
@@ -1055,7 +1062,7 @@ def q15_pandas_impl(ctx: DataFrameContext) -> Any:
     revenue = li.groupby("hk_supplier").agg(total_revenue=("rev", "sum")).reset_index()
 
     max_rev = revenue["total_revenue"].max()
-    top = revenue[revenue["total_revenue"] == max_rev]
+    top = revenue[is_top_revenue(revenue["total_revenue"], max_rev)]
 
     suppliers = hs.merge(ss, on="hk_supplier")
     result = suppliers.merge(top, on="hk_supplier")

@@ -475,7 +475,10 @@ class TestDatabricksAdapter:
         mock_cursor = Mock()
         mock_connection.cursor.return_value = mock_cursor
 
-        mock_cursor.fetchall.return_value = [("test_schema", "test_table", False)]
+        mock_cursor.fetchall.return_value = [
+            ("test_schema", "test_table", False),
+            ("test_schema", "benchbox_database_marker", False),
+        ]
         mock_cursor.fetchone.return_value = (100,)
 
         mock_benchmark = Mock()

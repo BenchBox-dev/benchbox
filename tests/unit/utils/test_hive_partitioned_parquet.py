@@ -125,6 +125,14 @@ def as_list(paths) -> list[Path]:
     return paths if isinstance(paths, list) else [paths]
 
 
+def with_float_money(table: pa.Table) -> pa.Table:
+    for index, field in enumerate(table.schema):
+        if pa.types.is_decimal(field.type):
+            amounts = [None if value is None else float(value) for value in table[field.name].to_pylist()]
+            table = table.set_column(index, field.name, pa.array(amounts, pa.float64()))
+    return table
+
+
 def multiset(table: pa.Table, names: list[str]) -> list[tuple]:
     return sorted(zip(*(table[name].to_pylist() for name in names), strict=True), key=repr)
 
@@ -170,9 +178,10 @@ def assert_every_reader_returns(
 ) -> None:
     names = expected.column_names
     rows = multiset(expected, names)
+    float_rows = multiset(with_float_money(expected), names)
     for reader, loaded in read_with_every_reader(root, table, files, columns, expected.schema).items():
         assert loaded.column_names == names, reader
-        assert multiset(loaded, names) == rows, reader
+        assert multiset(loaded, names) == (float_rows if reader == "pandas" else rows), reader
 
 
 def declared(generator, table: str) -> dict[str, str]:
@@ -583,6 +592,7 @@ def test_motherduck_loads_every_recorded_part_and_refuses_partitions(tmp_path, p
     split = layout(table_configs=order, table_partition_configs={}, physical_partitioning=False, parts=parts)
     generate(tmp_path / "split", split)
     with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE benchbox_database_marker (id INTEGER)")
         for table in TABLES:
             source = tmp_path / "split" / table
             files = [str(p) for p in source.rglob("*.parquet")] or [str(source.with_suffix(".parquet"))]

@@ -1058,7 +1058,15 @@ class OpenTableOutput:
 
 
 def _written_unorganized(config: Any, table: str) -> bool:
-    return isinstance(config, OpenTableOutput) and table not in config.converted_tables
+    return (
+        config.output_format in OPEN_TABLE_FORMATS
+        and table not in config.converted_tables
+        and not (
+            config.get_sort_columns_for_table(table)
+            or config.get_partition_columns_for_table(table)
+            or config.get_cluster_columns_for_table(table)
+        )
+    )
 
 
 def _declares_time(schema: Mapping[str, Any]) -> bool:
@@ -1179,6 +1187,8 @@ class NativeDatagenMixin(DatagenBackendBinding):
         if schemas is None:
             raise DatagenBackendError("No schema available for requested data organization")
         resolved = config.resolved(schemas, tables)
+        if resolved.output_format == "delta":
+            resolved.converted_tables = self._time_tables()
         if tables is None:
             self._data_organization_config = resolved
         return resolved
@@ -1296,10 +1306,17 @@ class NativeDatagenMixin(DatagenBackendBinding):
             expected_layout = None
         else:
             config = self.native_organization_config()
+            recorded_tables = (manifest.get("data_organization") or {}).get("tables", {})
             if isinstance(config, OpenTableOutput) and config.output_format == "iceberg":
                 time_tables = self._time_tables()
-                if time_tables.isdisjoint((manifest.get("data_organization") or {}).get("tables", {})):
+                if time_tables.isdisjoint(recorded_tables):
                     config = replace(config, converted_tables=time_tables)
+            elif config is not None and not isinstance(config, OpenTableOutput):
+                unorganized = frozenset(
+                    table for table in manifest.get("tables", {}) if _written_unorganized(config, table)
+                )
+                if unorganized.isdisjoint(recorded_tables):
+                    config = replace(config, converted_tables=config.converted_tables | unorganized)
             expected_layout = self._native_layout(manifest.get("tables", {}), config=config)
         layout_matches = manifest.get("data_organization") == expected_layout
         parts_match = assembled or manifest.get("native_parts", 1) == self.native_parts()
