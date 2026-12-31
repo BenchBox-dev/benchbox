@@ -92,7 +92,14 @@ def _money_without_columns(benchmark_id: str) -> str:
     return UNKNOWN_MONEY if normalize_benchmark_id(benchmark_id) in MONEY_BENCHMARKS else NO_MONEY
 
 
+def _measured_money_type(benchmark: Any) -> str | None:
+    measured = getattr(type(benchmark), "measured_money_type", None)
+    return measured(benchmark) if callable(measured) else None
+
+
 def dataframe_money_type(benchmark: Any, benchmark_id: str, ctx: Any) -> str:
+    if (measured := _measured_money_type(benchmark)) is not None:
+        return measured
     columns = money_columns(benchmark, benchmark_id)
     if not columns:
         return _money_without_columns(benchmark_id)
@@ -138,6 +145,8 @@ def sql_money_type(
     column_types: Callable[[Any, str], Iterable[tuple[str, str]]],
     declared_decimal_kind: str | None = None,
 ) -> str:
+    if (measured := _measured_money_type(benchmark)) is not None:
+        return measured
     columns = money_columns(benchmark, benchmark_id)
     if not columns:
         return _money_without_columns(benchmark_id)

@@ -189,7 +189,9 @@ class TestClickHouseAdapter:
         mock_client_class.return_value = mock_client
         execute_results = iter([[], [], None, None])
 
-        def execute(*args, **kwargs):
+        def execute(query, *args, **kwargs):
+            if query == "SELECT currentDatabase()":
+                return [("default",)]
             return next(execute_results)
 
         mock_client.execute.side_effect = execute
