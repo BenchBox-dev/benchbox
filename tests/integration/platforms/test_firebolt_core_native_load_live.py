@@ -129,7 +129,10 @@ class TestFireboltCoreNativeLoadLive:
         cursor = connection.cursor()
         table = "benchbox_native_load_malformed"
         cursor.execute(f'DROP TABLE IF EXISTS "{table}"')
-        cursor.execute(f'CREATE TABLE "{table}" (id INT, name TEXT, amount INT)')
+        create_sql = f'CREATE TABLE "{table}" (id INT, name TEXT, amount INT)'
+        cursor.execute(create_sql)
+        adapter._scope_created_tables(connection)
+        assert adapter.remember_created_table(create_sql) == table
         try:
             bad = tmp_path / f"{table}.tbl"
             bad.write_text("1|alpha|10|\n2|beta|\n3|gamma|30|\n", encoding="utf-8")

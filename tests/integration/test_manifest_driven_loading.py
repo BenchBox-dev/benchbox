@@ -6,6 +6,7 @@ import types
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -134,15 +135,21 @@ class _PGCursor:
     def __init__(self, copies: list[str]) -> None:
         self._copies = copies
         self._result: tuple | None = None
+        self._asks_for_kind = False
 
     def copy(self, sql: str) -> _PGCopyCtx:
         return _PGCopyCtx(sql, self._copies)
 
     def execute(self, sql: str, params: Any = None) -> None:
         self._result = (2,) if "count(*)" in sql.lower() else None
+        self._asks_for_kind = sql.lstrip().startswith("SELECT c.relname, c.relkind")
 
     def fetchone(self) -> tuple | None:
         return self._result
+
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        names = (_TABLE, "benchbox_database_marker")
+        return [(name, True) for name in names] if self._asks_for_kind else [(name,) for name in names]
 
     def close(self) -> None:
         pass
@@ -221,6 +228,7 @@ def test_doris_uses_manifest_delimiter(monkeypatch: Any, manifest_data_dir: Path
 
     from benchbox.platforms.doris import DorisAdapter
 
+    monkeypatch.setattr(DorisAdapter, "_get_existing_tables", lambda *_: [_TABLE, "benchbox_database_marker"])
     adapter = DorisAdapter(host="localhost")
     monkeypatch.setattr(DorisAdapter, "_table_column_names", staticmethod(lambda *_: ["id", "value"]))
     benchmark = _Benchmark(tables={_TABLE: manifest_data_dir / f"{_TABLE}.csv"})
@@ -280,7 +288,9 @@ def test_questdb_uses_manifest_delimiter(monkeypatch: Any, manifest_data_dir: Pa
     adapter = QuestDBAdapter(host="localhost", loading_method="rest")
     benchmark = _Benchmark(tables={_TABLE: manifest_data_dir / f"{_TABLE}.csv"})
 
-    adapter.load_data(benchmark, None, manifest_data_dir)
+    connection = MagicMock()
+    connection.cursor.return_value.fetchall.return_value = [(_TABLE,), ("benchbox_database_marker",)]
+    adapter.load_data(benchmark, connection, manifest_data_dir)
 
     assert fake_requests.post_calls, "No requests.post() call made"
     params = fake_requests.post_calls[0]["params"]

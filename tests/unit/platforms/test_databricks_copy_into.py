@@ -49,6 +49,7 @@ class DummyCursor:
                 [
                     ("raw", "lineitem", False),
                     ("raw", "orders", False),
+                    ("raw", "benchbox_database_marker", False),
                 ]
             )
 
@@ -147,7 +148,7 @@ def test_unsupported_remote_sources_fail_before_any_database_or_volume_write(ada
         adapter.load_data(benchmark, connection, tmp_path)
 
     ensure_volume.assert_not_called()
-    assert not connection.cursor_obj.executed
+    assert all(sql.startswith(("SELECT", "SHOW")) for sql in connection.cursor_obj.executed)
 
 
 def test_copy_into_requires_staging(adapter):

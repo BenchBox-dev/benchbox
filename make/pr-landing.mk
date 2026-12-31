@@ -33,7 +33,7 @@ cloud-verify:
 .PHONY: cloud-handoff
 cloud-handoff:
 	@case "$${ACTION:-start}" in \
-		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(MODEL),--model "$${MODEL:-}") $(if $(EFFORT),--effort "$${EFFORT:-}") ;; \
+		start) uv run -- python scripts/cloud_handoff.py start $(if $(DRY_RUN),--dry-run) $(if $(PROVIDER),--provider "$${PROVIDER:-}") $(if $(MODEL),--model "$${MODEL:-}") $(if $(EFFORT),--effort "$${EFFORT:-}") ;; \
 		wait) uv run -- python scripts/cloud_handoff.py wait --sha "$${SHA:-}" $(if $(TIMEOUT),--timeout-minutes "$${TIMEOUT:-}") ;; \
 		*) echo "cloud-handoff: ACTION must be start or wait" >&2; exit 2 ;; \
 	esac
@@ -347,6 +347,7 @@ pr-open:
 	RECORD_FILE=$$(mktemp); \
 	UNAVAILABLE_FILE=$$(mktemp); \
 	trap 'rm -f "$$RECORD_FILE" "$$UNAVAILABLE_FILE" "$$ALLOW_FILE"' EXIT; \
+	if [ "$${BENCHBOX_CODEX_VPN:-}" = 1 ]; then $(MAKE) -s cloud-gateway ACTION=up; fi; \
 	LOCAL_STATUS=0; \
 	python3 scripts/local_review.py --policy .github/review.yml --base-ref "$$STACK_BASE" --trusted-ref "$$BASE_REMOTE" --head "$$REVIEWED" --rebuttals "$$PR_OPEN_REBUTTALS" --adjudicate "$$PR_OPEN_ADJUDICATE" --record-out "$$RECORD_FILE" --unavailable-out "$$UNAVAILABLE_FILE" || LOCAL_STATUS=$$?; \
 	UNAVAILABLE_CAUSE=; \
