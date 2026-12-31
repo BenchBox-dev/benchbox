@@ -60,7 +60,7 @@ def _run_baseline_builder(tmp_path: Path, failing_run: str = "") -> tuple[subpro
     stubs = {
         "curl": f'echo "curl $*" >> "{log.as_posix()}"; : > "$4"',
         "gh": 'mkdir -p "$7" && echo "{}" > "$7/tpch_sf001_duckdb_sql_result.json"',
-        "python3": f'cp "{(tmp_path / "sources.fixture.json").as_posix()}" "$SOURCES_OUTPUT"',
+        "python3": f'echo "python3 $*" >> "{log.as_posix()}"; cp "{(tmp_path / "sources.fixture.json").as_posix()}" "$SOURCES_OUTPUT"',
         "benchbox": f"""echo "benchbox $*" >> "{log.as_posix()}"
 case "$3" in
   */{failing_run or "none"}/*) echo "regression detail for run {failing_run}"; exit 1 ;;
@@ -78,7 +78,7 @@ esac""",
         "SOURCES_OUTPUT": str(tmp_path / "sources.json"),
     }
     result = run_posix_shell(
-        f'export PATH="{bin_dir.as_posix()}:$PATH"\nbash "{BASELINE_BUILDER.as_posix()}" 1 2 3 4 5\n',
+        f'export PATH="$PWD/bin:$PATH"\nbash "{BASELINE_BUILDER.as_posix()}" 1 2 3 4 5\n',
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -171,6 +171,8 @@ class TestExampleWorkflowFile:
             f"https://raw.githubusercontent.com/BenchBox-dev/BenchBox/{pinned[1]}/scripts/perf_smoke_baseline.py"
             in download
         )
+        (statistics_run,) = [line for line in calls if line.startswith("python3 ")]
+        assert statistics_run.split()[1].endswith("/perf_smoke_baseline.py")
 
     @pytest.mark.parametrize("failing_run", ["", "4"], ids=["all-pass", "one-fails"])
     def test_baseline_builder_replays_only_in_baseline_runs_and_reports_failures(self, tmp_path, failing_run):

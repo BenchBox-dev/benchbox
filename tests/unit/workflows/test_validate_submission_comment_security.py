@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -35,6 +36,8 @@ def test_comment_target_pr_is_not_read_from_the_untrusted_artifact() -> None:
 def _run_comment_script(tmp_path: Path, associated: list[int]) -> dict:
     node = shutil.which("node")
     if node is None:
+        if os.environ.get("CI"):
+            pytest.fail("node is not installed")
         pytest.skip("node is not installed")
     (tmp_path / "artifact").mkdir()
     (tmp_path / "artifact" / "pr_comment.md").write_text("## Submission Validation\n", encoding="utf-8")

@@ -158,7 +158,7 @@ def _run_step(step: dict[str, Any], tmp_path: Path, stubs: dict[str, str], **env
         stub.chmod(0o755)
     script = step["run"].replace("${{ github.repository }}", "owner/repo").replace("${{ github.run_number }}", "7")
     return run_posix_shell(
-        f'export PATH="{bin_dir.as_posix()}:$PATH"\n{script}',
+        f'export PATH="$PWD/stubs:$PATH"\n{script}',
         cwd=tmp_path,
         env={**os.environ, **env},
         capture_output=True,
@@ -457,7 +457,10 @@ def test_summary_is_written_after_the_build_and_before_the_commit_without_runnin
     assert "npx" not in all_run_text()
 
 
-def test_refresh_commits_the_whole_baseline_directory_with_its_summary(tmp_path: Path) -> None:
+def test_refresh_commits_the_whole_baseline_directory_with_its_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     repo = tmp_path / "repo"
     baseline = "tests/fixtures/fast_tier_baseline"
     tracked = [f"{baseline}/existing.json", "quality/docs-reference-inventory.json", "unrelated.txt"]

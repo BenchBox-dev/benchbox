@@ -314,6 +314,43 @@ class TestReleaseInfrastructure:
         assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
         repo.git("merge-base", "--is-ancestor", "origin/develop", "HEAD")
         assert len(repo.calls("git push")) == 2
+        assert not [call for call in repo.calls() if "ruleset_drift_check" in call or "queue-policy" in call]
+
+    @requires_make
+    def test_pr_fanout_opens_a_pr_from_a_feature_worktree(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("checkout", "-q", "develop")
+        repo.git("worktree", "add", "-q", str(tmp_path / "linked"), "fix/thing")
+
+        fanout = repo.make("pr-fanout")
+
+        assert fanout.returncode == 0, fanout.stdout + fanout.stderr
+        assert repo.calls("make -s pr-open") == ["make -s pr-open"]
+
+    @requires_make
+    def test_pr_fanout_skips_a_detached_worktree(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("worktree", "add", "-q", "--detach", str(tmp_path / "linked"), "fix/thing")
+
+        fanout = repo.make("pr-fanout")
+
+        assert fanout.returncode == 0, fanout.stdout + fanout.stderr
+        assert "branch=)" in fanout.stdout
+        assert repo.calls("make ") == []
+
+    @requires_make
+    def test_pr_refresh_refuses_a_detached_head(self, tmp_path):
+        repo = PrRepo(tmp_path)
+        repo.set_remote_branch("develop")
+        repo.git("checkout", "-q", "--detach")
+
+        done = repo.make("pr-refresh")
+
+        assert done.returncode != 0, done.stdout + done.stderr
+        assert "switch to a feature branch" in done.stdout
+        assert repo.calls("git ") == []
 
     @requires_make
     @pytest.mark.parametrize(
