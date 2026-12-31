@@ -59387,7 +59387,6 @@
         "adopt-datagen-source-file-parts-20261229",
         "datafusion-null-safe-joins-and-scan-filters-not-compared-20261230",
         "direct-load-calls-replace-user-tables-20261226",
-        "exact-money-everywhere-20261227",
         "local-spark-second-run-refused-20261230",
         "manifest-and-file-ownership-evidence-20261228",
         "plan-differences-reported-as-identical-20261229",
