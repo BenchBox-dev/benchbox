@@ -2,34 +2,38 @@ name: float-money-proof
 
 on:
   push:
-    branches: [ci/float-money-pandas]
+    branches: [ci/float-money-missing-dask]
 
 permissions:
   contents: read
 
 jobs:
-  bisect:
-    name: ${{ matrix.group }} ${{ matrix.machine }}
+  missing:
+    name: missing ${{ matrix.engine }} ${{ matrix.ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        group: [pandas]
-        machine: [1, 2, 3]
+        engine: [dask]
+        ref: [ci/float-money-missing-dask, 160cb7676b069fdd5b8857836a23f2fac61786c3]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          fetch-depth: 0
-          path: source
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: proof
+          sparse-checkout: .github/evidence
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - name: Time each version in turn on this machine
-        working-directory: source
+      - run: uv sync --group dev --extra duckdb --extra dataframe-all
+      - name: Compare TPC-DS with 3 percent of the values missing
         env:
-          GROUP: ${{ matrix.group }}
-          BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: '13'
-        run: python .github/evidence/bisect_dask.py "$GROUP"
+          PYTHONPATH: .
+          ENGINE: ${{ matrix.engine }}
+        run: uv run --no-sync -- python proof/.github/evidence/null_fuzz.py tpcds 3 "$ENGINE"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import signal
 import sys
 import tempfile
 import warnings
@@ -16,8 +17,17 @@ logging.disable(logging.INFO)
 warnings.filterwarnings("ignore")
 
 
+class TooSlow(BaseException):
+    pass
+
+
+def expire(*_: object) -> None:
+    raise TooSlow
+
+
 def main(name: str, share: int, engine: str) -> None:
     print("SRC", benchbox.__file__)
+    signal.signal(signal.SIGALRM, expire)
     gate = g.get_gate(name)
     with tempfile.TemporaryDirectory(prefix="nullfuzz-") as tmp:
         folder = Path(tmp)
@@ -56,30 +66,25 @@ def main(name: str, share: int, engine: str) -> None:
                 context = adapter.create_context()
                 for table, path in sources.items():
                     adapter.load_table(context, table, [path])
-                bad = g.find_cross_surface_divergences(
-                    connection,
-                    query_ids=data.query_ids,
-                    reference_sql=data.reference_sql,
-                    dataframe_query=data.dataframe_query,
-                    contexts={"pandas": context},
-                    validator=gate.build_validator(),
-                    backends=("pandas",),
-                )
-                errors = [item for item in bad if str(item.detail).startswith("error")]
-                print(
-                    "FUZZ",
-                    name,
-                    engine,
-                    f"{share}%",
-                    len(data.query_ids),
-                    "errors",
-                    len(errors),
-                    "differ",
-                    len(bad) - len(errors),
-                    flush=True,
-                )
-                for item in bad:
-                    print("BAD", engine, item.query_id, str(item.detail)[:260], flush=True)
+                for query in data.query_ids:
+                    signal.alarm(180)
+                    try:
+                        bad = g.find_cross_surface_divergences(
+                            connection,
+                            query_ids=[query],
+                            reference_sql=data.reference_sql,
+                            dataframe_query=data.dataframe_query,
+                            contexts={"pandas": context},
+                            validator=gate.build_validator(),
+                            backends=("pandas",),
+                        )
+                        for item in bad:
+                            print("BAD", engine, item.query_id, str(item.detail)[:260], flush=True)
+                    except TooSlow:
+                        print("SLOW", engine, query, flush=True)
+                    finally:
+                        signal.alarm(0)
+                print("FUZZ", name, engine, f"{share}%", len(data.query_ids), "done", flush=True)
 
 
 if __name__ == "__main__":
