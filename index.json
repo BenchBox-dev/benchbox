@@ -27527,10 +27527,10 @@
     },
     "adopt-theseus-0-3-16-20261230": {
       "claim": {
-        "expires_at": "2026-12-31T14:50:31Z",
-        "generation": "0ad47a4e45644ecfb6342947e10ab366",
+        "expires_at": "2027-01-01T22:13:46Z",
+        "generation": "00701ed3ea8342a0a5eec49361244158",
         "renewals": 0,
-        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:94de0a4fdfb8a696c4d400d9"
+        "worker": "mcp:omp-coding-agent:joe@joe-mac-mini.local:78f35f2330304c526126505b"
       },
       "needs": [],
       "priority": "medium",
