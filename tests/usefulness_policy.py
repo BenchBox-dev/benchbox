@@ -312,24 +312,48 @@ class UsefulnessAnalyzer:
         nodes = _scope_nodes(node.body)
         swallowed: set[int] = set()
         swallowed_by_base_exception: set[int] = set()
+        handled: set[int] = set()
         for child in nodes:
             if isinstance(child, ast.Try):
                 inside = {id(inner) for statement in child.body for inner in ast.walk(statement)}
                 if _swallows(child, _CATCHES_ASSERTION_ERROR):
                     swallowed |= inside
+                    handled |= {id(inner) for handler in child.handlers for inner in ast.walk(handler)}
                 if _swallows(child, {"BaseException"}):
                     swallowed_by_base_exception |= inside
-        if not swallowed:
+        if not swallowed or _raises_outside(node, swallowed | handled):
             return False
         asserting = [child for child in nodes if self._asserts_directly_or_by_helper(index, child, receiver)]
         return bool(asserting) and all(
-            id(child) in (swallowed_by_base_exception if _fails_outside_exception(child) else swallowed)
+            id(child)
+            in (swallowed_by_base_exception if self._fails_outside_exception(index, child, receiver) else swallowed)
             for child in asserting
         )
 
+    def _fails_outside_exception(
+        self, index: _ModuleIndex, node: ast.AST, receiver: ClassRef | None, depth: int = HELPER_DEPTH
+    ) -> bool:
+        if not isinstance(node, ast.Call):
+            return False
+        if _call_name(node) in _ASSERTING_CONTEXT_CALLS:
+            return True
+        return depth > 0 and any(
+            self._fails_outside_exception(target, child, helper_receiver, depth - 1)
+            for target, helper, helper_receiver in self._callees(index, receiver, node)
+            for child in _scope_nodes(helper.body)
+        )
 
-def _fails_outside_exception(node: ast.AST) -> bool:
-    return isinstance(node, ast.Call) and _call_name(node) in _ASSERTING_CONTEXT_CALLS
+
+def _raises_outside(node: FunctionNode, excluded: set[int]) -> bool:
+    stack: list[ast.AST] = [*node.body]
+    while stack:
+        child = stack.pop()
+        if isinstance(child, _NESTED_SCOPES):
+            continue
+        if isinstance(child, ast.Raise) and id(child) not in excluded:
+            return True
+        stack.extend(ast.iter_child_nodes(child))
+    return False
 
 
 def _swallows(node: ast.Try, caught: set[str]) -> bool:
