@@ -75543,6 +75543,16 @@
       "status": "done",
       "title": "Unify DataFrame and SQL default storage locations to project-local benchmark_runs/"
     },
+    "unify-delimited-csv-dialect-and-encoding-20261231": {
+      "claim": null,
+      "needs": [
+        "shared-parquet-converter-fixes-20261230",
+        "spark-job-scripts-write-empty-ddl-results-20261226"
+      ],
+      "priority": "medium",
+      "status": "open",
+      "title": "Unify delimited quote, null-marker, and csv_encoding handling across ParquetConverter and Spark CSV loaders"
+    },
     "unify-duplicate-benchmark-construction-paths": {
       "claim": null,
       "needs": [],
