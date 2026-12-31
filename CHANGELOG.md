@@ -13,8 +13,6 @@ BenchBox 0.6.1 fixes a fault that could delete your own databases, tables or fil
 
 ### Before you upgrade
 
-Six narrower breaking changes are listed under "Other breaking changes".
-
 - **Money is now stored as `DECIMAL`, so start new baselines.** This changes QuestDB, the NYC Taxi benchmark, and DataFrame runs on Polars, DataFusion, PySpark and LakeSail. pandas and Dask still use floating point, except in TPC-DI.
 - **BREAKING: Use DuckDB instead of SQLite or cuDF for TPC-H and TPC-DS.** Both now refuse benchmarks with decimal columns. SSB and ClickBench still run on SQLite.
 - **BREAKING: Reload when you change the file layout.** If file count, compression, sorting, partitioning or table format differs, the run stops and changes nothing. Add `--platform-option force_recreate=true` to reload, or `--force datagen` to regenerate files too.
@@ -22,14 +20,16 @@ Six narrower breaking changes are listed under "Other breaking changes".
 - **`compare` can reach a different verdict.** It now judges each query by the median of its power runs, not by one run, so `--fail-on-regression` may pass or fail differently.
 - **Result files use schema 2.17, up from 2.14.** Detailed CSV exports gain a last column, `run_type`.
 
+Six narrower breaking changes are listed under "Other breaking changes".
+
 ### Results to run again
 
 - **Dask queries that skipped work.** Seven reported success without calculating every value, so their times were too short: AMPLab 1a, ClickBench Q30, Data Vault Q6, Q17 and Q19, H2ODB Q2 and one NYC Taxi query.
 - **TPC-DS queries with wrong rows.** Rerun Q50 and Q83 on pandas and Dask, Q89 on pandas, Dask and Polars, and Q49 on DataFusion.
-- **Managed Spark services.** Earlier runs could load rows from a similarly named table, such as `partsupp` rows into `part`.
+- **Managed Spark services.** Earlier runs could load rows from a similarly named table, such as `partsupp` rows into `part`. The fix was tested only with simulated connections, not on the live services.
 - **Two queries with wrong values.** Rerun Read Primitives `asof_join_basic` on PySpark and LakeSail DataFrames, which returned 0 days for every date difference, and Vector Search Q2 on StarRocks, which reported squared distances.
-- **Query plans.** Many plans that differed were called identical. Capture both plans again, because those saved by 0.6.0 cannot be compared with new ones.
-- **Not comparable with 0.6.0.** This applies to Vector Search recall, to DataFusion, Velox and Polars DataFrame timings, and to TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena.
+- **Query plan comparisons.** `benchbox compare --include-plans` called many different plans identical. Capture both plans again, because those saved by 0.6.0 cannot be compared with new ones.
+- **Not comparable with 0.6.0.** Vector Search recall now averages 100 searches instead of one. DataFusion reads differently compressed files, Polars DataFrames use exact amounts, and earlier Velox runs on Spark 4 measured plain Spark. TPC-H and TPC-DS power durations on Redshift, Snowflake, BigQuery, Databricks and Athena no longer include collecting server timings.
 
 ### Native data generation
 
@@ -74,7 +74,7 @@ Six narrower breaking changes are listed under "Other breaking changes".
 
 - **Check error messages before you share results.** A password or key inside quoted SQL can remain in them, even in anonymized results.
 - **Keep benchmark databases separate.** Python code that calls `load_data` directly can still add rows to your table if it has a benchmark table's name, and a rebuild deletes rows you added to a BenchBox database.
-- **Some amounts are not exact.** Cloud platforms are untested, and some queries still use floating point; the platform workaround index names them.
+- **Some amounts are not exact.** Exact amounts are untested on cloud platforms, and some queries still use floating point. The platform workaround index lists them.
 - **Partitioned Parquet.** Only DuckDB, Polars and pandas can load it.
 - **Firebolt Core does not work.** All TPC-H queries fail there, as in 0.6.0.
 - **TPC-DI on StarRocks and Doris.** Queries that run while data is loading can return inconsistent counts on StarRocks 4.1.8 or, rarely, fail on Doris 4.0.3. Wait for the load to finish before you query those tables.
