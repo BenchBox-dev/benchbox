@@ -1,0 +1,25 @@
+{
+  "acceptance": [
+    "Record trigger evidence and approved treatment by file class. Unknown content, credentials, patches, local notes, databases, symlinks escaping the root and results without verified disposition must hold. Only prove disposal for explicitly reproducible artifacts; test a valuable file inside a normally generated directory.",
+    "Use isolated fixtures to demonstrate the prior defect and verify branch and detached paths for finish, reap and explicit removal, plus any batch removal that bypasses them. Preview and apply agree. Newly added ignored content between preview and apply prevents removal; approved cache-only work remains retireable.",
+    "Recheck exact OID, provenance, locks, active ownership and dirty/untracked files. Include failed enumeration and interrupted apply: no loss, no deletion of an unrelated branch, nonzero refusal and recovery instructions. Verify behavior with multiple repositories and no global prune.",
+    "Run targeted lifecycle integration and direct-entry regression tests. Record evidence on the parent without changing the release-fetch or override decisions. Do not test with another session’s data."
+  ],
+  "description": "Implementation gate for gap 1 of worktree-and-primary-clone-guard-residual-gaps-20261118, not a second general cleanup project. Branch retirement can discard ignored data that would block detached retirement. A disposable reproduction is not a confirmed user incident. Respect the existing owner decision: no code until a real loss or an owner policy. Review known generated caches separately from unclassified files; blindly copying the detached rule may hold routine generated packaging output. Use one policy across the existing entry points. No unattended cleanup, bypass, forced removal, new daemon or expansion of reaper eligibility.",
+  "links": [
+    "worktree-and-primary-clone-guard-residual-gaps-20261118",
+    "scripts/worktree_finish.py",
+    "scripts/worktree_reap.py",
+    "scripts/worktree_lifecycle.sh"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:09:33Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "4a323393ca954edeb842935f8b47d50d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

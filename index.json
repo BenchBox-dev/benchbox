@@ -77511,6 +77511,13 @@
       "status": "done",
       "title": "Worktree lifecycle tooling has no way to remove a worktree whose branch never had a pull request"
     },
+    "worktree-ignored-data-policy-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Protect ignored data across worktree retirement paths under an explicit disposal policy"
+    },
     "worktree-location-straggler-audit-20261215": {
       "claim": null,
       "needs": [],
