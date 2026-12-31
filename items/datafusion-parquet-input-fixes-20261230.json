@@ -16,6 +16,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
       "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T01:31:41Z",
+      "session": "96d63281ff0d49d9a59e18fc990d32ac",
+      "source": "Joe, answer in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Merges into develop, including arming auto-merge, wait until v0.6.1 is released. Branches may be pushed, PRs opened and CI run."
     }
   ],
   "description": "Four DataFusion SQL defects, reproduced on develop 6a9de2a6b5:\n1. A Parquet file with an upper-case column name is rewritten with 65,536-row groups and byte-array decimals. ClickBench and AMPLab native Parquet have such names.\n2. A table with several Parquet files is read into memory and rewritten with PyArrow defaults.\n3. CoffeeShop query TM1 fails on native Parquet, because order_time is a string there: 30 of 33 executions pass, against 33 of 33 from text.\n4. The text reader treats a backslash as an escape, so a\\b loads as ab. No built-in dataset is known to contain one.\n\nOutcome: DataFusion SQL scans the generated files themselves, CoffeeShop passes, and text keeps its backslashes.\n\nEvidence: lower-case views and UNION ALL views keep filter pushdown. For four files, a listing table planned one scan and a view planned four, so prefer one scan when it can name exactly the listed files. CAST(order_time AS TIME) works on both string and time columns in DataFusion 55.",
@@ -71,6 +80,14 @@
       "generation": "3d52c0462b0f4f7ba62fc923d20ad79e",
       "op": "take",
       "op_id": "5d2340624ecb4f778e4bfc1592fc8b92",
+      "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T01:31:41Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "c44049dc45424aef8bbfed3dc8392be1",
       "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
     }
   ]
