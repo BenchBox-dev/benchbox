@@ -513,9 +513,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return df
 
     def read_parquet(self, path: Path) -> DaskDF:
-        return decimals_to_float(
-            dd.read_parquet(_dask_path(path), dtype_backend="pyarrow", dataset={"partitioning": None})
-        )
+        return decimals_to_float(dd.read_parquet(_dask_path(path), dataset={"partitioning": None}))
 
     def to_datetime(self, series: Any) -> Any:
         return pd.to_datetime(series)

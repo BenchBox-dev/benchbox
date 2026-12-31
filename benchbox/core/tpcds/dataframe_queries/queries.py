@@ -3691,7 +3691,7 @@ def q83_pandas_impl(ctx: DataFrameContext) -> Any:
     result["average"] = result["total_qty"] / 3.0
 
     result = result[["item_id", "sr_item_qty", "sr_dev", "cr_item_qty", "cr_dev", "wr_item_qty", "wr_dev", "average"]]
-    return result.sort_values(["item_id", "sr_item_qty"]).head(100)
+    return _none_for_null(result.sort_values(["item_id", "sr_item_qty"]).head(100), list(result.columns))
 
 
 _Q41_GROUPS = (

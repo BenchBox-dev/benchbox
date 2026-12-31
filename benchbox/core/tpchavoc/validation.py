@@ -47,7 +47,7 @@ def calculate_checksum(results: list[tuple[Any, ...]]) -> str:
 def _cell_sort_key(value: Any) -> tuple[Any, ...]:
     if value is None:
         return (0, "", 0.0)
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float)) or (isinstance(value, Decimal) and value.is_finite()):
         return (1, "num", float(value))
     return (1, type(value).__name__, str(value))
 
