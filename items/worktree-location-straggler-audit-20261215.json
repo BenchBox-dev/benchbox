@@ -1,9 +1,9 @@
 {
   "acceptance": [
     "A list of worktrees created after 2026-12-01T17:30Z outside ~/Developer/worktrees is recorded, even if empty.",
-    "The owner's decision on adding a refusal is recorded.",
-    "If a refusal ships, tests prove it refuses outside paths, accepts the default and an explicit override, and existing worktree tests pass unchanged.",
-    "Distinguish directory birth from actual creation or migration; give provenance/confidence for each, including missing metadata. Only confirmed post-cutoff BenchBox creations trigger a caller or refusal choice."
+    "Distinguish directory birth from actual creation or migration; give provenance/confidence for each, including missing metadata. Only confirmed post-cutoff BenchBox creations trigger a caller or refusal choice.",
+    "If no confirmed BenchBox straggler exists, record evidence and add no refusal. Otherwise record the owner’s choice between a specific caller fix and an enforceable path rule before implementing either. Report other projects separately.",
+    "If a refusal ships, tests prove it refuses outside paths, accepts the default and an explicit override, and existing worktree tests pass unchanged."
   ],
   "context": "Filed 2026-12-01. Deferred refusal recorded in the adversarial review of the worktree-relocation plan on 2026-11-28.\n\n2026-12-31: Seven BenchBox sibling worktrees were registered. Three directory birth times postdate the cutoff: amplab-memory 2026-12-02T17:28:23Z, validate-submission-parity 2026-12-02T14:39:11Z, verified-seed 2026-12-02T21:58:32Z. Verify provenance against creation metadata before attributing to a caller. Check other repositories separately; do not move any worktree. No new refusal until owner chooses.",
   "description": "## Problem\nPR #4582 made the shared folder the default for `make worktree-create`, the batch tools and the trunk revert tool, but an explicit `WORKTREE_PATH` may still point anywhere. Repositories without worktree tooling (benchbox-site, benchbox-datagen, skill-sync-skills, theseus and others) rely only on a sentence in the owner's global agent guide. A refusal was deliberately left out: about ten test files call the script with temporary paths and would need an override, and the default alone may be enough.\n\n## Change\nOn or after 2026-12-15, list `~/Developer/*.wt-*` and other linked worktrees whose directory was created after 2026-12-01T17:30Z and is outside `~/Developer/worktrees/`, with the repository and, where traceable, the command or session that created it. Report the result to the owner.\n\n## Decision gates\n- If no BenchBox straggler exists, close this item with the evidence; add no refusal.\n- If BenchBox stragglers exist, the owner chooses: refuse paths outside the shared folder in `scripts/worktree_lifecycle.sh` (with an explicit override that the test suites use), or fix the specific caller.\n- Stragglers in other repositories are reported to the owner; changes there are separate items in those repositories.\n\n## Verification rubric\nPass when the list (possibly empty) is recorded with creation times, and the owner's decision is recorded. If a refusal is implemented: a test shows `make worktree-create` refuses a path outside the shared folder, accepts the default and the override, and the existing worktree tests still pass unchanged.\n\n## Guardrails\n- Work in a linked worktree from `make worktree-create` (now under `~/Developer/worktrees/`); never write in the primary clone. Stage named paths only; commit as the pinned human identity with no agent attribution.\n- Push only after `make pr-preflight` passes on the exact head. Never `--no-verify`, force-push, or rewrite authorship.\n- Arm only with `make pr-arm`. `make pr-rerun` only for a job the runner cancelled or never ran, or a slow-runner duration verdict; never to re-roll a failed test.\n- Heavy work only through `make heavy-run` or a lock-taking target. Never set `BENCHBOX_HEAVY_ADMIT=force`, `BENCHBOX_SKIP_TEST_LOCK` or `BENCHBOX_HEAVY_WATCHDOG=off`.\n- Never stop, signal or delete another session's process, worktree, VM or run directory.\n- Any new limit, threshold, default or user-facing label is shown to the owner before it is committed.\n- Report only what merged and what was verified, with run ids and heads.",
@@ -28,6 +28,14 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "4695dc363e7f4acc9b701b1bf1eb124d",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T20:12:43Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "05f363175c044022aeb7de8eb92e8c3a",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
