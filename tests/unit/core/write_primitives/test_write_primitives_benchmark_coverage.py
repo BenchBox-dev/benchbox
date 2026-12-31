@@ -53,6 +53,7 @@ def _make_operation(
         requires_setup=requires_setup,
         validation_queries=validation_queries or [],
         cleanup_sql=cleanup_sql,
+        restore_key_span=None,
         aggregate_state=aggregate_state,
         category=category,
     )
@@ -779,7 +780,10 @@ class TestIsSetup:
         _, scale, spec = wp._staging_provenance_key()
         digest = wp._staging_source_digest(conn, ["orders", "lineitem"])
         conn.execute.return_value.fetchall.return_value = [(digest, scale, spec, "2026-08-05T00:00:00Z")]
-        assert wp.is_setup(conn) is True
+        with patch.object(
+            wp, "_staging_table_has_rows", side_effect=lambda _, table: table != "update_ops_orders_pre_write"
+        ):
+            assert wp.is_setup(conn) is True
 
     def test_returns_false_when_table_empty(self, wp):
         conn = MagicMock()

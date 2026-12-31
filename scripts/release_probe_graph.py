@@ -6,6 +6,7 @@ import json
 import math
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -391,12 +392,15 @@ def matrix_cells(job: dict[str, Any], context: dict[str, Any]) -> int:
     return max(len(combinations), 1)
 
 
-def simulate(workflow: dict[str, Any], scenario: Scenario) -> dict[str, JobRun]:
-    jobs = workflow["jobs"]
-    family = ancestors(jobs)
+Simulator = Callable[[Scenario], dict[str, JobRun]]
+
+
+def _simulate_jobs(
+    jobs: dict[str, Any], order: list[str], family: dict[str, frozenset[str]], scenario: Scenario
+) -> dict[str, JobRun]:
     github = {"event_name": scenario.event}
     runs: dict[str, JobRun] = {}
-    for name in topological_order(jobs):
+    for name in order:
         job = jobs[name]
         direct = needs_of(job)
         needs_context = {
@@ -425,6 +429,32 @@ def simulate(workflow: dict[str, Any], scenario: Scenario) -> dict[str, JobRun]:
             continue
         runs[name] = JobRun(scenario.outcomes.get(name, "success"), matrix_cells(job, context))
     return runs
+
+
+def simulate(workflow: dict[str, Any], scenario: Scenario) -> dict[str, JobRun]:
+    jobs = workflow["jobs"]
+    family = ancestors(jobs)
+    return _simulate_jobs(jobs, topological_order(jobs), family, scenario)
+
+
+def _shared_simulator(workflow: dict[str, Any]) -> Simulator:
+    jobs = workflow["jobs"]
+    family = ancestors(jobs)
+    order = topological_order(jobs)
+    computed: dict[tuple, dict[str, JobRun]] = {}
+
+    def run(scenario: Scenario) -> dict[str, JobRun]:
+        key = (
+            scenario.event,
+            tuple(scenario.inputs.items()),
+            tuple((job, tuple(values.items())) for job, values in scenario.outputs.items()),
+            tuple(scenario.outcomes.items()),
+        )
+        if key not in computed:
+            computed[key] = _simulate_jobs(jobs, order, family, scenario)
+        return computed[key]
+
+    return run
 
 
 def peak_runners(workflow: dict[str, Any], runs: dict[str, JobRun]) -> int:
@@ -489,21 +519,23 @@ def _gates_green(runs: dict[str, JobRun]) -> bool:
     return all(runs[name].result == "success" for name in GATE_JOBS)
 
 
-def probe_violations(workflow: dict[str, Any]) -> list[str]:
+def probe_violations(workflow: dict[str, Any], run: Simulator | None = None) -> list[str]:
+    run = run or _shared_simulator(workflow)
     capable = set(publishing_jobs(workflow))
     offenders: set[str] = set()
     for variant in VARIANTS:
         for scenario in scenarios(workflow, "workflow_dispatch", {"probe": variant}):
-            runs = simulate(workflow, scenario)
+            runs = run(scenario)
             offenders |= {name for name in capable if runs[name].result != "skipped"}
     return [f"{name} can run in probe mode although it can publish" for name in sorted(offenders)]
 
 
-def real_violations(workflow: dict[str, Any]) -> list[str]:
+def real_violations(workflow: dict[str, Any], run: Simulator | None = None) -> list[str]:
+    run = run or _shared_simulator(workflow)
     found: dict[str, None] = {}
     for event, inputs in (("push", {}), ("workflow_dispatch", {"probe": "none"})):
         for scenario in scenarios(workflow, event, inputs):
-            runs = simulate(workflow, scenario)
+            runs = run(scenario)
             green = _gates_green(runs)
             reuse = scenario.outputs["uat-reuse"]["reuse"]
             if green and runs[REAL_PUBLISH_JOB].result == "skipped":
@@ -517,13 +549,14 @@ def real_violations(workflow: dict[str, Any]) -> list[str]:
     return list(found)
 
 
-def probe_publish_violations(workflow: dict[str, Any]) -> list[str]:
+def probe_publish_violations(workflow: dict[str, Any], run: Simulator | None = None) -> list[str]:
     if PROBE_PUBLISH_JOB not in workflow["jobs"]:
         return [f"the workflow has no {PROBE_PUBLISH_JOB} job"]
+    run = run or _shared_simulator(workflow)
     found: dict[str, None] = {}
     for variant in VARIANTS:
         for scenario in scenarios(workflow, "workflow_dispatch", {"probe": variant}):
-            runs = simulate(workflow, scenario)
+            runs = run(scenario)
             reuse = scenario.outputs["uat-reuse"]["reuse"]
             green = _gates_green(runs)
             ran = runs[PROBE_PUBLISH_JOB].result != "skipped"
@@ -536,21 +569,22 @@ def probe_publish_violations(workflow: dict[str, Any]) -> list[str]:
     return list(found)
 
 
-def probe_report_violations(workflow: dict[str, Any]) -> list[str]:
+def probe_report_violations(workflow: dict[str, Any], run: Simulator | None = None) -> list[str]:
     jobs = workflow["jobs"]
     if PROBE_REPORT_JOB not in jobs:
         return [f"the workflow has no {PROBE_REPORT_JOB} job"]
+    run = run or _shared_simulator(workflow)
     found: dict[str, None] = {}
     unneeded = sorted(set(jobs) - {PROBE_REPORT_JOB} - set(needs_of(jobs[PROBE_REPORT_JOB])))
     if unneeded:
         found[f"{PROBE_REPORT_JOB} does not need {', '.join(unneeded)}"] = None
     for event, inputs in (("push", {}), ("workflow_dispatch", {"probe": "none"})):
         for scenario in scenarios(workflow, event, inputs):
-            if simulate(workflow, scenario)[PROBE_REPORT_JOB].result != "skipped":
+            if run(scenario)[PROBE_REPORT_JOB].result != "skipped":
                 found[f"{PROBE_REPORT_JOB} runs outside probe mode ({event})"] = None
     for variant in VARIANTS:
         for scenario in scenarios(workflow, "workflow_dispatch", {"probe": variant}):
-            if simulate(workflow, scenario)[PROBE_REPORT_JOB].result == "skipped":
+            if run(scenario)[PROBE_REPORT_JOB].result == "skipped":
                 found[f"{PROBE_REPORT_JOB} is skipped in probe mode (probe={variant})"] = None
     return list(found)
 
@@ -570,11 +604,12 @@ def check(workflow: dict[str, Any]) -> list[str]:
     if dangling:
         missing = [] if PROBE_PUBLISH_JOB in workflow["jobs"] else [f"the workflow has no {PROBE_PUBLISH_JOB} job"]
         return [*dangling, *missing]
+    run = _shared_simulator(workflow)
     return [
-        *real_violations(workflow),
-        *probe_violations(workflow),
-        *probe_publish_violations(workflow),
-        *probe_report_violations(workflow),
+        *real_violations(workflow, run),
+        *probe_violations(workflow, run),
+        *probe_publish_violations(workflow, run),
+        *probe_report_violations(workflow, run),
     ]
 
 

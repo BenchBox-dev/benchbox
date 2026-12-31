@@ -245,3 +245,12 @@ benchmark clauses were read again on that day.
   recorded value shows how BenchBox was installed; it does not prove which code
   ran.
 - **Earlier results.** No new decision. The answer to question 3 above stands.
+
+## Change on 2026-12-31
+
+- **Old dates.** New BigQuery, Snowflake and Databricks results must meet the
+  vendor rules whatever date they carry. Results already published keep the
+  `pre_policy` label, and no separate review of them is planned. The label now
+  belongs to the exact published files, listed by hash. If a published file has
+  to change, the change must also meet the rules or update the list in a
+  reviewed pull request. This replaces the date limit in question 2 above.

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,7 +14,7 @@ from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import DatabaseConfig
 from benchbox.core.vector_search import VectorSearchBenchmark
 from benchbox.core.vector_search.pgvector import require_indexable_width
-from benchbox.platforms.base.data_loading import DataSourceResolver
+from benchbox.platforms.base.data_loading import DataLoadingError, DataSourceResolver
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -130,3 +131,17 @@ def test_parquet_left_by_an_earlier_run_is_not_chosen(tmp_path) -> None:
     source = DataSourceResolver(platform_name="PostgreSQL", table_mode="native").resolve(benchmark, tmp_path)
 
     assert set(source.table_formats.values()) == {"tbl"}
+
+
+def test_reused_parquet_only_vectors_are_refused_before_any_table_is_copied(tmp_path) -> None:
+    layout = {"table_configs": {"vectors": [{"name": "id"}]}, "output_format": "parquet"}
+    VectorSearchBenchmark(0.01, output_dir=tmp_path, dimensions=4, quiet=True, data_organization=layout).generate_data()
+    assert (tmp_path / "vectors.parquet").is_file() and not (tmp_path / "vectors.csv").exists()
+    connection = MagicMock()
+
+    with pytest.raises(DataLoadingError, match=r"vectors\.parquet.*vectors\.embedding.*Generate the data as CSV"):
+        _Adapter().load_data(
+            VectorSearchBenchmark(0.01, output_dir=tmp_path, dimensions=4, quiet=True), connection, tmp_path
+        )
+
+    connection.cursor.assert_not_called()
