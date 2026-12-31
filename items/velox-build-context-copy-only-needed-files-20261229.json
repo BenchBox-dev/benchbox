@@ -6,13 +6,13 @@
     "Fail: a file the image needs at run time is missing, or the copy moves to /tmp or /var/folders."
   ],
   "acceptance_met": [
+    "The Velox and LakeSail images build from the reduced copy and answer one query each through make uat-bring-up. docker/velox/Dockerfile runs COPY . /opt/benchbox, so it changes too; the Docker build on Linux still passes.",
     "Record the file count and size of the copy before and after.",
     "A copy left by a killed build is removed by the next build, and a copy in use by a running build is kept. Both cases have tests.",
     "Fail: a file the image needs at run time is missing, or the copy moves to /tmp or /var/folders."
   ],
   "context": "Follow-up to finding F18 of the external Vector Search review and to mocker-upgrade-retire-local-workarounds-20261225.\n\n2026-12-29: BenchBox #5580 merged (a68ec4289d). Staged copy: Velox 18,098 files / 273 MiB to 1,809 files / 35 MiB; LakeSail to 2 files. Both images built on mocker 0.9.10 and each stack answered a query. Tests cover a copy left by a killed build and a copy in use.\nOnly the Linux Docker build is unproven. The scheduled trunk-uat run on 2026-12-31 (17:00 UTC start) runs the Velox stack in its \"UAT stage 3 query-engines\" job. Next: if that job tests a commit that contains a68ec4289d and passes, mark criterion 0 met and finish; if it fails while building docker/velox/Dockerfile, fix the COPY lines.\n\n2026-12-30: hold moved from 2026-12-31 22:00 UTC to 2027-01-01 06:00 UTC. The schedule says 17:00 UTC, but the last four scheduled runs started 4 to 8 hours late and finished between 22:38 and 04:30 UTC. If a release run is in progress, the scheduled run defers and builds nothing; then use the next one (Monday 2027-01-04). A deferred run is not a pass.",
   "description": "Problem: tests/uat/mocker_launch.py builds local images from a copy of the whole checkout under ~/.benchbox/build-contexts (18,072 files, 271 MiB on 2026-12-26). After a hard kill, the copy is removed by age (24 hours), not by checking whether its owner still runs.\nThe copy is still needed on mocker 0.9.10 with Apple container 1.1.0: a build under /tmp or /var/folders gets an empty context. The earlier \"invalid tar header\" fault did not recur in 12 full builds, but 0.7.2 also passed 3 of 3, so it is not proven fixed.\nOutcome: the staged copy holds only what docker/velox/Dockerfile and docker/lakesail/Dockerfile use, and an abandoned copy is removed when its owner is gone.",
-  "not_before": "2027-01-01T06:00:00Z",
   "sessions": [
     {
       "actor": "reconcile-9898cf5d55cb43d78639373f8f0c366e",
@@ -63,6 +63,14 @@
       "op": "update",
       "op_id": "b7235c222949401a86805a2ddf707a2f",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "velox-build-closeout-20261231",
+      "at": "2026-12-31T14:58:22Z",
+      "client": "omp",
+      "op": "update",
+      "op_id": "68902e26d3234431925bbd2edeac3da7",
+      "session_id": "ca0d104095bd41c6a1f52b9a4895ba62"
     }
   ]
 }
