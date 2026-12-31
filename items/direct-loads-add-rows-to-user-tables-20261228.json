@@ -13,6 +13,7 @@
     "Pull request merged with required CI, hosted review and a changelog fragment.",
     "With force_recreate set, require_ownership_to_overwrite does not list the remote tables first (test that counts calls)."
   ],
+  "closing_note": "#5583 merged as 83043f4ad4 with required CI and hosted review green. Every adapter with a direct load_data: test_direct_load_every_adapter.py. Filled table, empty table, view, and create-then-load on a live server: test_cedardb_live.py; live jobs also passed on GizmoSQL, Hardcharger and Firebolt Core. Forced overwrite lists no tables: test_only_an_unforced_overwrite_lists_the_tables. Changelog: fix-direct-load-keeps-user-rows.json. Cloud platforms were not tested live.",
   "context": "Owner chose this follow-up on 2026-12-28 (choice dialog, \"Direct loads that add rows to a user's table\"). Not a 0.6.1 gate.\n\nInventory on b2859fb092; these are static classifications until each has a passing direct-call test. Fabric Warehouse, BigQuery, Snowflake and Databend share empty, filled and trusted reload coverage in test_direct_load_ownership.py. Fabric Lakehouse is read-only. Athena Spark, EMR Serverless, Glue, Fabric Spark, Synapse Spark, Dataproc, Dataproc Serverless and Quanton register external locations; Polars SQL and DataFusion use session registrations. Verify Snowpark's physical target set and Athena text location separately. Outstanding: DuckDB/DuckLake/SQLite/Hardcharger/StarRocks and ClickHouse variants through the shared loader including cloud staging, PostgreSQL/CedarDB/Citus/ParadeDB/PgDuckDB/PgMooncake/TimescaleDB COPY, Spark/PySpark/LakeSail/Velox insertInto, Doris/SingleStore, Presto/Trino/Starburst, Synapse SQL/Redshift, Databricks/Firebolt/MotherDuck, QuestDB, InfluxDB and writable GizmoSQL. Check before first write, outside catches, preserve auto-creation and manual trusted load, never infer ownership from a name, empty table or matching counts. No new marker hierarchy.\n\nFabric direct-insert reproducer (medium, SQLite DB-API physical writes) on develop 40f5153c58: [(8,)] became [(8,),(4,)] and [] became [(4,)] (2 failures). On the pending direct-load replacement worktree both refused, named orders and preserved every original row. tests/unit/platforms/test_direct_load_ownership.py covers BigQuery, Snowflake, Databend and Fabric using the single guard. Separate append work is needed. Audit map: shared DataLoader (DuckDB, SQLite, ClickHouse, StarRocks, Hardcharger), PostgreSQL COPY with pg_mooncake/TimescaleDB, MySQL wire and SingleStore, Spark insertInto and Velox, InfluxDB write_table, Redshift, QuestDB, GizmoSQL, Azure Synapse, Firebolt, Databricks, MotherDuck, Athena, ClickHouse Cloud, Presto/Trino. Check Snowpark overwrite and cloud Spark staging (AWS Athena Spark, Glue, EMR, Fabric Spark, Synapse Spark, Dataproc/Serverless, Quanton) separately; Fabric Lakehouse read-only; DataFusion/Polars register local tables; base abstract. Use the same ownership proof, not separate authorization. No live cloud execution.\n\nOn direct-load recovery c94c1c0a23, real in-memory DuckDB and SQLite direct load_data both append into unmarked orders: existing [8] → [4,8], empty [] → [4]. Schema-created positive controls both loaded [4]. Each reported one loaded row. Replacement guards alone do not cover INSERT/COPY.\n\n2026-12-29: the force_recreate order is fixed here, not in #5564. It is one unneeded listing call, not a safety fault; on e40e922a03 require_ownership still checks force_recreate correctly.\n\n2026-12-31: #5583 merged as 83043f4ad4. Live evidence: PostgreSQL run 52854155029 (hand loads refused, forced reload, user rows kept); run 52973195791 (CedarDB, GizmoSQL, Hardcharger, Firebolt Core); two runs per benchmark on 14 engines, run 52848871628, the same as develop. The shared DuckDB-dialect code is a follow-up: share-duckdb-dialect-ownership-checks-20261231.",
   "deferrals": [
     {
@@ -269,6 +270,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "36700994a33c4bf18ea1ff7b1515297b",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    },
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-31T19:42:37Z",
+      "client": "omp-coding-agent",
+      "generation": "17158370055749aa99b5a5f5f774d014",
+      "op": "finish",
+      "op_id": "e1de2f587846450e864b0a11b2eb6dbe",
       "session_id": "63af485814f1495cb5e24c20dd0f5e91"
     }
   ]
