@@ -6,7 +6,7 @@
     "Upgrade text names the exceptions.",
     "PR merged with CI, review, changelog.",
     "exact-division item done.",
-    "Explorer data proven; label fix merged (#5604). Compare: site item compare-money-types-before-061-promotion-20261230."
+    "Explorer data proven."
   ],
   "acceptance_met": [
     "Guard test names every exception (#5600).",
@@ -14,7 +14,8 @@
     "Platforms proven exact, refused or not run.",
     "Upgrade text names the exceptions.",
     "PR merged with CI, review, changelog.",
-    "exact-division item done."
+    "exact-division item done.",
+    "Explorer data proven."
   ],
   "context": "Evidence: docs/internal/exact-money-evidence.md",
   "decisions": [
@@ -519,6 +520,14 @@
       "generation": "35457cd290a4414ebac290e8b7b65320",
       "op": "take",
       "op_id": "90e65a77814e451fb9791987aa8ef7e4",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2026-12-31T22:03:34Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "55d2287ebd9549d7965818228c08cc9a",
       "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
