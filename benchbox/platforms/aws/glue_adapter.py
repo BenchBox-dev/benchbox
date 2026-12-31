@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import codecs
 import logging
 import time
 import uuid
@@ -336,6 +337,28 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
             files.extend(nested)
         return files
 
+    def _prepare_csv_tables(
+        self,
+        benchmark: Any,
+        source_dir: Path,
+        tables: list[str],
+        data_files: Mapping[str, str | Path | Sequence[str | Path]] | None,
+    ) -> dict[str, tuple[list[tuple[str, str]], str]]:
+        for table, files, dialect in self._known_csv_dialects(benchmark, source_dir, tables, data_files):
+            if (
+                dialect.delimiter != ","
+                or dialect.has_header
+                or dialect.null_marker is not None
+                or dialect.quote not in (None, '"')
+                or codecs.lookup(dialect.encoding).name != "utf-8"
+            ):
+                raise self._csv_refusal(
+                    table, "the Glue catalog entry BenchBox writes reads only comma-delimited UTF-8 without a header"
+                )
+            names = [name for name, _ in external_columns(benchmark, table, "AWS Glue")]
+            self._refuse_extra_fields(table, files, dialect, names)
+        return {}
+
     @staticmethod
     def _source_columns(benchmark: Any, table: str, file_format: str, files: list[Path]) -> list[dict[str, str]]:
         parquet_files = [path for path in files if path.suffix == ".parquet"]
@@ -428,6 +451,7 @@ class AWSGlueAdapter(SparkTuningMixin, SparkExternalTableMixin, PlatformAdapter)
                 uri,
                 file_format,
                 tuple((column["Name"], column["Type"]) for column in self._catalog_columns(table)),
+                comparable=file_format.lower() != "csv",
             )
             for table, uri in table_uris.items()
         }

@@ -170,10 +170,12 @@ class ExternalDefinition(NamedTuple):
     file_format: str = ""
     columns: tuple[tuple[str, str], ...] = ()
     source: str = ""
+    comparable: bool = True
 
     def matches(self, requested: ExternalDefinition) -> bool:
         return (
-            self.location.rstrip("/") == requested.location.rstrip("/")
+            requested.comparable
+            and self.location.rstrip("/") == requested.location.rstrip("/")
             and self.file_format.lower() == requested.file_format.lower()
             and self.source == requested.source
             and _columns_match(self.columns, requested.columns)

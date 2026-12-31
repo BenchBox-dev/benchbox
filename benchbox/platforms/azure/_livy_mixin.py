@@ -179,7 +179,10 @@ class LivyStatementMixin:
         return self._livy_sql_result(output, "list of existing tables")[1]
 
     def _external_count_rows(self, connection: Any, table_name: str) -> list[Any]:
-        output = self._execute_statement(self._external_count_sql(table_name), kind="sql")
+        try:
+            output = self._execute_statement(self._external_count_sql(table_name), kind="sql")
+        except (ConfigurationError, RuntimeError) as e:
+            raise RuntimeError(f"External table row count failed for '{table_name}': {e}") from e
         return self._livy_sql_result(output, f"row count of table '{table_name}'")[1]
 
     def _livy_sql_result(self, output: dict[str, Any], subject: str) -> tuple[list[str], list[Any]]:

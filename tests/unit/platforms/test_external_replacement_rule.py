@@ -357,7 +357,7 @@ class _SparkAdapter(SparkExternalTableMixin):
         rows = [
             {
                 "tableName": name,
-                "information": f"Table: {name}\nType: EXTERNAL\nProvider: parquet\nLocation: {location}\n{SPARK_SCHEMA}",
+                "information": f"Table: {name}\nType: EXTERNAL\nProvider: {self.platform.provider}\nLocation: {location}\n{SPARK_SCHEMA}",
             }
             for name, location in self.platform.tables.items()
         ]
@@ -368,12 +368,14 @@ class _SparkAdapter(SparkExternalTableMixin):
         if statement.startswith("DROP"):
             del self.platform.tables[statement.split(".")[-1]]
         else:
-            name, location = re.search(r"benchbox\.(\w+) USING \w+ LOCATION '([^']+)'", statement).groups()
+            name, location = re.search(r"benchbox\.(\w+) .*?USING \w+ .*?LOCATION '([^']+)'", statement).groups()
             assert name not in self.platform.tables
             self.platform.tables[name] = location
 
 
 class Spark(Platform):
+    provider = "parquet"
+
     def __init__(self, store, tmp_path):
         super().__init__(store, tmp_path)
         self.adapter = _SparkAdapter(self)
@@ -392,6 +394,24 @@ class Spark(Platform):
 
     def move(self, table, location):
         self.tables[table] = location
+
+
+class CsvSpark(Spark):
+    provider = "csv"
+
+    def files(self, version, tables=("orders",)):
+        paths = {table: [self.tmp_path / version / f"{table}.csv"] for table in tables}
+        for table, [path] in paths.items():
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(f"1,x,{table},1.50,1.0\n", encoding="utf-8")
+        return paths
+
+    def run(self, benchmark):
+        benchmark.csv_delimiter, benchmark.csv_has_header = ",", False
+        source = Path(benchmark.tables["orders"][0]).parent
+        self.adapter.stage_and_register_tables(
+            benchmark, None, source, list(benchmark.tables), "csv", "csv", data_files=benchmark.tables
+        )
 
 
 class Glue(Platform):
@@ -435,6 +455,19 @@ class Glue(Platform):
         self.definitions[table]["StorageDescriptor"]["Location"] = location
         self.definitions[table]["Parameters"].pop("benchbox_managed", None)
         self.tables[table] = location
+
+
+class CsvGlue(Glue):
+    files = CsvSpark.files
+
+    def run(self, benchmark):
+        benchmark.csv_delimiter, benchmark.csv_has_header = ",", False
+        client = SimpleNamespace(get_table=self.get_table, create_table=self.write_table, update_table=self.write_table)
+        source = Path(benchmark.tables["orders"][0]).parent
+        with patch.object(self.adapter, "_get_glue_client", return_value=client):
+            self.adapter.stage_and_register_tables(
+                benchmark, None, source, list(benchmark.tables), "csv", "csv", data_files=benchmark.tables
+            )
 
 
 MANIFEST_PLATFORMS: dict[str, Callable[..., Platform]] = {
@@ -1976,7 +2009,7 @@ SPARK_REPLIES = {
         ("parquet", "parquet", True),
         ("added by the service", "parquet", True),
         ("other column type", "parquet", False),
-        ("csv", "csv", True),
+        ("csv", "csv", False),
         ("csv with options", "csv", False),
         ("csv with columns", "csv", False),
         ("other separator", "csv", False),
@@ -2033,3 +2066,21 @@ def test_clickhouse_reads_only_the_view_with_the_exact_name(tmp_path, own_view_t
     else:
         [write] = platform.writes
         assert write.startswith("CREATE VIEW orders ")
+
+
+@pytest.mark.parametrize("make", [CsvSpark, CsvGlue], ids=["spark", "glue"])
+@pytest.mark.parametrize("spoil", [_foreign, _delete_manifests], ids=["foreign folder", "no manifest"])
+def test_a_csv_table_is_recreated_only_when_benchbox_can_show_it_made_it(make, spoil, tmp_path) -> None:
+    platform = make(ObjectStore(), tmp_path)
+    platform.load("first")
+
+    assert platform.load("first")
+
+    spoil(platform)
+    before = _state(platform)
+
+    with pytest.raises(REFUSED, match="(?i)will not replace the .*orders"):
+        platform.load("first")
+
+    assert platform.writes == []
+    assert _state(platform) == before
