@@ -77697,7 +77697,7 @@
       "needs": [],
       "priority": "low",
       "status": "blocked",
-      "title": "Resolve TypeScript and node_modules discovery in linked worktrees for JS comment syntax tests"
+      "title": "Reconcile the historical worktree TypeScript fix after the site moved"
     },
     "worktrees-folder-loose-files-20261225": {
       "claim": null,
