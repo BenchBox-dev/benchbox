@@ -54235,6 +54235,13 @@
       "status": "blocked",
       "title": "Capture and store query plans consistently on every platform"
     },
+    "plan-fingerprint-version-change-guard-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Fail CI when plan fingerprints change without a new fingerprint version"
+    },
     "plan-guide-nested-engines-outdated-20261230": {
       "claim": null,
       "needs": [],
