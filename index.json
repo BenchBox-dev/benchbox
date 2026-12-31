@@ -58475,6 +58475,13 @@
       "status": "open",
       "title": "A PR opened as a draft because develop was red has no documented way back to ready; make pr-ready refuses drafts"
     },
+    "redact-secrets-in-shared-errors-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Land the redaction of secrets quoted in database errors (#5617)"
+    },
     "rederive-corpus-to-single-pass": {
       "claim": null,
       "needs": [
