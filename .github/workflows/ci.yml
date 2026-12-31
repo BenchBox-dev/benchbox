@@ -52,7 +52,6 @@ jobs:
         id: checkout
         with:
           fetch-depth: 0
-          filter: blob:none
           persist-credentials: false
       - name: Enforce comment and docstring policy
         id: comment-policy

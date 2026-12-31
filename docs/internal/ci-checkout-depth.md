@@ -28,11 +28,11 @@ The repository has grown since: in run 52644085180 (30 December 2026) the same c
 
 ### Full history without old file contents
 
-In `ci.yml`, `short-checks`, `ci-paths`, `content-guard`, `code-lint`, `code-test`, `medium-collect` and
-`results-data` use `fetch-depth: 0` with `filter: blob:none`. They get every commit and tree, so merge bases,
+In `ci.yml`, `ci-paths`, `content-guard`, `code-lint`, `code-test`, `medium-collect` and `results-data` use
+`fetch-depth: 0` with `filter: blob:none`. They get every commit and tree, so merge bases,
 ancestry checks and name-only diffs work as before, but Git downloads the contents of an old file only when a
 command reads it. Do not use the filter where a job reads many old files one at a time: each read is a
-separate download. `medium-test` keeps the full download because `test_ledger_seed.py` does that.
+separate download. `short-checks` and `medium-test` keep the full download because `test_ledger_seed.py` does that.
 
 ## 2. Checkout Classification
 
