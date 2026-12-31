@@ -63410,6 +63410,13 @@
       "status": "done",
       "title": "benchbox setup --platform wizard prompts do not handle a closed stdin"
     },
+    "share-duckdb-dialect-ownership-checks-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "low",
+      "status": "open",
+      "title": "Share the DuckDB-dialect ownership checks between DuckDB, GizmoSQL, Hardcharger and MotherDuck"
+    },
     "share-path-and-plan-helpers-20261229": {
       "claim": null,
       "needs": [

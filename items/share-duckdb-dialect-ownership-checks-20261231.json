@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "The identical current-namespace, table-listing and load-target checks have one implementation; adapters keep only real differences.",
+    "The existing ownership and direct-load unit tests pass unchanged, and the live GizmoSQL and Hardcharger jobs pass.",
+    "No refusal message or load behaviour changes."
+  ],
+  "description": "After #5583 (83043f4ad4), these adapters each carry their own version of the same lookups: which database and schema a connection uses, which tables exist there, and whether a load would write somewhere else. DuckLake inherits DuckDB's. Move what is identical into one shared place, with no change in behaviour. Agreed with the 0.6.1 release session as a separate pull request after #5583.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5583"
+  ],
+  "sessions": [
+    {
+      "actor": "load-safety-20261229",
+      "at": "2026-12-31T19:42:27Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "e74cb6c4207b4190a3cfb139978f832d",
+      "session_id": "63af485814f1495cb5e24c20dd0f5e91"
+    }
+  ]
+}
