@@ -42553,12 +42553,7 @@
       "title": "Centralize per-engine money-mode registry and decide disposition of fixed_quotient and dormant decimal ops"
     },
     "exact-money-everywhere-20261227": {
-      "claim": {
-        "expires_at": "2027-01-01T22:03:25Z",
-        "generation": "35457cd290a4414ebac290e8b7b65320",
-        "renewals": 1,
-        "worker": "exact-money-closeout-20261231"
-      },
+      "claim": null,
       "needs": [
         "dataframe-loads-native-parquet-decimal-20261212",
         "exact-money-pandas-dask-modin-20261227",
@@ -42575,7 +42570,7 @@
         "result-digest-decimal-identity-20261228"
       ],
       "priority": "high",
-      "status": "active",
+      "status": "done",
       "title": "Prove that no platform or benchmark stores or adds money as a float"
     },
     "exact-money-nyctaxi-20261227": {

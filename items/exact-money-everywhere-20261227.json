@@ -17,6 +17,7 @@
     "exact-division item done.",
     "Explorer data proven."
   ],
+  "closing_note": "Data: site item compare-money-types-before-061-promotion-20261230",
   "context": "Evidence: docs/internal/exact-money-evidence.md",
   "decisions": [
     {
@@ -528,6 +529,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "55d2287ebd9549d7965818228c08cc9a",
+      "session_id": "d352b72d7df046be8867587afc974bbf"
+    },
+    {
+      "actor": "exact-money-closeout-20261231",
+      "at": "2026-12-31T22:03:41Z",
+      "client": "omp-coding-agent",
+      "generation": "35457cd290a4414ebac290e8b7b65320",
+      "op": "finish",
+      "op_id": "1cb81be357384381baf500250966bb21",
       "session_id": "d352b72d7df046be8867587afc974bbf"
     }
   ]
