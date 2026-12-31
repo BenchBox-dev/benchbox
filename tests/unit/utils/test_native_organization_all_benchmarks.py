@@ -441,6 +441,21 @@ def _delimited(directory: Path) -> set[Path]:
     return {path for path in directory.rglob("*") if path.is_file() and ".tbl" in path.name}
 
 
+@pytest.mark.parametrize("output_format", ["delta", "iceberg"])
+def test_primitives_reuse_open_tables_that_organize_no_table(tmp_path: Path, output_format: str) -> None:
+    layout = DataOrganizationConfig(output_format=output_format)
+    source = tmp_path / "tpch_sf001"
+    runs = []
+    for _ in range(2):
+        benchmark = _bound(WritePrimitivesBenchmark(scale_factor=0.01, output_dir=tmp_path, data_organization=layout))
+        benchmark.generate_data()
+        runs.append({path: path.stat().st_mtime_ns for path in source.rglob("*") if path.is_file()})
+
+    assert runs[0] == runs[1]
+    assert not _delimited(source)
+    assert output_format in _manifest(tmp_path)["tables"]["orders"]["formats"]
+
+
 @pytest.mark.parametrize("kind", ["table_configs", "table_cluster_configs", "table_partition_configs"])
 @pytest.mark.parametrize("output_format", ["delta", "iceberg"])
 def test_an_organized_open_table_run_writes_every_table_without_delimited_files(
