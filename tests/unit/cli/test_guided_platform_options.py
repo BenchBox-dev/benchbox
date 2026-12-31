@@ -219,6 +219,22 @@ def test_typed_secret_never_appears_on_screen(monkeypatch, capsys, platform, nam
     assert "typed-secret-4b1d" not in "".join(capsys.readouterr())
 
 
+@pytest.mark.parametrize("source", ["typed", "command line"])
+def test_entered_secret_reaches_the_adapter_without_being_printed(credentials, tmp_path, source):
+    shown = []
+    arguments = (
+        ("--platform", "singlestore", "--platform-option", "password=entered-secret-6e0a")
+        if source == "command line"
+        else ()
+    )
+    typed = {"password": "entered-secret-6e0a"} if source == "typed" else {}
+
+    config, summary, _ = _guided_run(tmp_path, "singlestore", *arguments, typed=typed, shown=shown)
+
+    assert config["password"] == "entered-secret-6e0a"
+    assert "entered-secret-6e0a" not in "\n".join([*shown, str(summary)])
+
+
 def test_saved_secret_is_kept_without_being_printed(credentials, tmp_path):
     credentials["password"] = "saved-secret-9f2c"
     shown = []
