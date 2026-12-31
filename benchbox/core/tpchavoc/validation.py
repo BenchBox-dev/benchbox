@@ -47,7 +47,7 @@ def calculate_checksum(results: list[tuple[Any, ...]]) -> str:
 def _cell_sort_key(value: Any) -> tuple[Any, ...]:
     if value is None:
         return (0, "", 0.0)
-    if isinstance(value, (int, float)) or (isinstance(value, Decimal) and value.is_finite()):
+    if isinstance(value, (int, float)):
         return (1, "num", float(value))
     return (1, type(value).__name__, str(value))
 
@@ -265,7 +265,9 @@ class ResultValidator:
         return _row_sort_key(row)
 
     def _pairing_sort_key(self, row: tuple[Any, ...]) -> tuple[Any, ...]:
-        return self._row_sort_key(row)
+        return self._row_sort_key(
+            tuple(float(value) if isinstance(value, Decimal) and value.is_finite() else value for value in row)
+        )
 
     def _cell_sort_key(self, value: Any) -> tuple[Any, ...]:
         if self.treat_nan_as_null and isinstance(value, float) and math.isnan(value):
