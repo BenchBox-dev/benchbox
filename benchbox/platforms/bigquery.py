@@ -28,6 +28,7 @@ from benchbox.platforms.base.config_utils import make_registered_platform_config
 from benchbox.platforms.base.external_objects import EXTERNAL_TABLE, TABLE, VIEW
 from benchbox.platforms.base.mysql_wire import split_sql_statements
 from benchbox.platforms.base.remote_work import StartedRemoteWork
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -736,9 +737,7 @@ class BigQueryAdapter(PlatformAdapter):
         query = f"SELECT COUNT(*) FROM `{self.project_id}.{self.dataset_id}.{resolved_name}`"
         query_job = connection.query(query)
         result = list(query_job.result())
-        if not result:
-            raise RuntimeError(f"The row count query for table {table} returned no rows")
-        return result[0][0]
+        return require_count_result(result, table)[0][0]
 
     def _create_database_container(self, connection: Any) -> None:
         dataset_ref = connection.dataset(self.dataset_id, project=self.project_id)

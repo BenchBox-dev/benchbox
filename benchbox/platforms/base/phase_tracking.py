@@ -8,6 +8,7 @@ from benchbox.core.loaded_tables import loaded_row_total
 from benchbox.core.results.result_factory import total_ms_or_zero
 from benchbox.core.validation.expected_tables import expected_table_names
 from benchbox.platforms.base.connection_lifecycle import BOOKKEEPING_TABLES
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -411,9 +412,7 @@ class PhaseTrackingMixin:
             result = cursor.fetchone()
         finally:
             cursor.close()
-        if not result:
-            raise RuntimeError(f"The row count query for table {table} returned no rows")
-        return result[0]
+        return require_count_result(result, table)[0]
 
     def _get_expected_tables(self, benchmark) -> list[str] | None:
         return expected_table_names(benchmark)

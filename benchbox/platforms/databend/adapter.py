@@ -18,6 +18,7 @@ from benchbox.core.results.timer_scope import (
     RequestLedger,
     outside_query_timer,
 )
+from benchbox.platforms.base.sql_execution import require_count_result
 from benchbox.platforms.base.tuning import make_informational_constraint_applier
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
@@ -661,9 +662,7 @@ class DatabendAdapter(PlatformAdapter):
 
     def get_table_row_count(self, connection: Any, table: str) -> int:
         rows = self.fetch_rows(connection, f"SELECT COUNT(*) FROM {self._quote_identifier(table.lower())}")
-        if not rows:
-            raise RuntimeError(f"The row count query for table {table} returned no rows")
-        return int(rows[0][0])
+        return int(require_count_result(rows, table)[0][0])
 
     def _validate_data_integrity(
         self, benchmark: Any, connection: Any, table_stats: dict[str, int]

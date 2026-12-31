@@ -19,7 +19,7 @@ from benchbox.platforms.base.data_loading import (
     FileFormatRegistry,
     _open_binary_stream,
 )
-from benchbox.platforms.base.sql_execution import execute_sql_query
+from benchbox.platforms.base.sql_execution import execute_sql_query, require_count_result
 from benchbox.utils.arrow_rows import open_csv_over_stream
 from benchbox.utils.dependencies import (
     check_platform_dependencies,
@@ -93,9 +93,7 @@ class InfluxDBAdapter(
     def get_table_row_count(self, connection: Any, table: str) -> int:
         query = f'SELECT COUNT(*) FROM "{table}"'
         result = connection.execute(query)
-        if not result:
-            raise RuntimeError(f"The row count query for table {table} returned no rows")
-        return result[0][0] or 0
+        return require_count_result(result, table)[0][0] or 0
 
     def get_tables(self, connection: Any = None) -> list[str]:
         if connection is None:
