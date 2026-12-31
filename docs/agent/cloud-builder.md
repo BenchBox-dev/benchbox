@@ -173,9 +173,10 @@ proxy before reporting `gateway=reachable`. If either is down, it records
 `gateway=unreachable`; run `make cloud-gateway` to reconnect and verify the
 remote service. `make cloud-gateway ACTION=stop` stops the daemon.
 
-Codex Cloud is not yet enabled for the gateway: the same variables are set on
-its environments, but the path has not been tested there and the owner has
-deferred it. Only Claude Code on the web is verified.
+Configure the Codex Cloud environment with the scoped gateway and classifier
+credentials before using it to open new pull requests. Without them, it can
+only update an existing PR when `make pr-open` accepts its review evidence.
+The configured environment must not contain a readable GitHub token.
 
 ## Batch work
 
@@ -237,7 +238,7 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
-When `omp` is installed, the handoff checks `claude auth status --json` and
+When `omp` is installed, a Claude handoff checks `claude auth status --json` and
 `omp usage --provider anthropic --json --no-extensions` before pushing and
 every five minutes while a report is pending. Only a fresh report (at most
 15 minutes old) for the same Claude login and organization can stop the
@@ -254,6 +255,39 @@ Run the printed `ACTION=wait` command to follow the existing session or
 read its final result. Retry only after the old report is gone. If the session
 stopped without a final report, confirm it has ended before submitting a new
 commit. A stale pending report is never automatically deleted.
+
+`PROVIDER=codex` hands the branch to Codex Cloud instead, with the same report
+branch, `wait` command and checks. Its pending reports start with `pending: Codex`
+so a resumed wait can identify the provider. Claude usage limits do not stop
+Codex dispatch or polling.
+
+```bash
+make cloud-handoff PROVIDER=codex
+```
+
+- The ChatGPT Codex Connector GitHub App must be installed on the organization
+  with access to the repository. Without it a session can still read this
+  public repository, but every push gets HTTP 403.
+- Set `BENCHBOX_CODEX_ENV` to the ID of the saved BenchBox environment. The
+  command refuses to start without it, because the account's default
+  environment has none of the variables or tools set up above. The ID has the
+  form `<uuid>~asenvcfg_<hex>`; a `ccarenv_` ID names a running environment and
+  is rejected. After changing the environment, republish it: new sessions
+  start from the published version.
+- The session checks out the exact pushed branch and commit.
+- The command stays attached until the session ends, so run it in the
+  background and leave it running. Stopping it can stop the session. The
+  command reserves the report branch before starting Codex. If it drops the
+  connection, check `ACTION=wait` before starting another session. It stops
+  waiting after three hours; the cloud session may still finish and report.
+- `MODEL=` takes a Codex model ID. `EFFORT=` is refused, because
+  `codex exec --cloud` accepts no effort setting.
+- Codex machines have a 32 GB disk, so the prompt lowers the free-disk floor to
+  5 GiB, the value hosted CI uses. The lock, admission and watchdog stay on.
+- If its GitHub CLI lacks `gh api --slurp`, the hand-off verifies a pinned
+  `cli/cli` release archive against a fixed SHA-256 digest. It uses the
+  verified binary for preflight and publication without replacing the system
+  CLI.
 
 If no session ID appears, check the client status and the number of bytes
 received. The diagnostic omits terminal contents because they can contain
