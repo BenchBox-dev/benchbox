@@ -270,10 +270,10 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
         }
         date_columns: list[str] = []
         string_columns: list[str] = []
-        decimal_types, integer_types = _pandas_exact_types(names, column_types)
 
         if names:
             read_kwargs["names"] = names
+            decimal_types, _ = _pandas_exact_types(names, column_types)
             date_columns, datetime_columns = _pandas_parse_date_columns(names, column_types)
             if datetime_columns:
                 read_kwargs["parse_dates"] = datetime_columns
@@ -281,17 +281,16 @@ class PandasDataFrameAdapter(PandasFamilyAdapter[PandasDF]):
             read_kwargs["dtype"] = {
                 **dict.fromkeys(string_columns, "str"),
                 **dict.fromkeys(date_columns, "object"),
-                **dict.fromkeys(decimal_types, "string[pyarrow]"),
-                **integer_types,
+                **dict.fromkeys(decimal_types, "float64"),
             }
+            read_kwargs["float_precision"] = "round_trip"
 
         if null_marker is not None and names and has_trailing_delimiter(path, delimiter, names):
             extended_names = names + [TRAILING_DUMMY_COLUMN]
             read_kwargs["names"] = extended_names
 
         df = pd.read_csv(path, **read_kwargs, **csv_null_options(null_marker))
-        df = decimals_to_float(_coerce_date_columns(df, date_columns).astype(decimal_types))
-        df = df.astype({name: "int64" for name in integer_types if not df[name].hasnans})
+        df = _coerce_date_columns(df, date_columns)
 
         df = coerce_empty_string_columns(df, string_columns, null_marker)
 

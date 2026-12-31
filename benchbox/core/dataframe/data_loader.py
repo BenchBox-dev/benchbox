@@ -249,6 +249,7 @@ class FormatConverter:
         column_types: dict[str, str] | None = None,
         null_marker: str | None = "",
         has_header: bool = False,
+        money_as_float: bool = False,
     ) -> tuple[ConversionStatus, int]:
         try:
             import pyarrow.csv as pv
@@ -294,6 +295,8 @@ class FormatConverter:
                 table = convert_float_array_columns(table, float_array_columns, float_array_widths)
                 if null_marker and dialect_preserves_empty_strings(null_marker):
                     table = FormatConverter._null_marker_strings_to_null(table, null_marker)
+                if money_as_float:
+                    table = FormatConverter._decimals_to_nearest_float(table)
                 return FormatConverter._coerce_time_columns_to_string(table)
 
             if write_config:
@@ -455,6 +458,16 @@ class FormatConverter:
         except CompressionError as err:
             logger.error(f"Failed to read compressed file {source_path}: {err}")
             return None
+
+    @staticmethod
+    def _decimals_to_nearest_float(table: Any) -> Any:
+        import pyarrow as pa
+
+        for index, column in enumerate(table.schema):
+            if pa.types.is_decimal(column.type):
+                floats = table.column(index).cast(pa.string()).cast(pa.float64())
+                table = table.set_column(index, column.with_type(pa.float64()), floats)
+        return table
 
     @staticmethod
     def _stream_csv_to_parquet(
@@ -1107,6 +1120,7 @@ class DataFrameDataLoader:
                     column_types=column_types,
                     null_marker=dialect.null_marker,
                     has_header=(file_headers or {}).get(source_entry.name, dialect.has_header) and format_type == "csv",
+                    money_as_float=self.platform in FLOAT_MONEY_PLATFORMS,
                 )
 
             if status == ConversionStatus.SUCCESS:
@@ -1270,8 +1284,6 @@ class DataFrameDataLoader:
         col_types: dict[str, str] = {}
         for column in columns:
             arrow_type = SchemaMapper.sql_type_to_pyarrow(str(get_sql_type(column)))
-            if arrow_type and arrow_type.startswith("decimal") and self.platform in FLOAT_MONEY_PLATFORMS:
-                arrow_type = "float64"
             if arrow_type:
                 col_types[get_name(column)] = arrow_type
         return col_types

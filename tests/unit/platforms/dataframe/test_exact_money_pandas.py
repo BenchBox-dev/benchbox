@@ -174,6 +174,33 @@ def test_the_gate_accepts_float_amounts_only_from_pandas_and_only_when_they_matc
     assert [problem in d.detail for d in divergences] == ([] if problem is None else [True])
 
 
+@pytest.mark.parametrize(
+    ("backend", "reference", "matches"),
+    [
+        ("pandas", "NULL::DOUBLE", True),
+        ("pandas", "'nan'::DOUBLE", True),
+        ("pandas", "0::DOUBLE", False),
+        ("expression", "NULL::DOUBLE", False),
+        ("datafusion", "NULL::DOUBLE", False),
+    ],
+)
+def test_nan_stands_for_null_only_in_pandas_results_and_never_for_a_number(
+    backend: str, reference: str, matches: bool
+) -> None:
+    with duckdb.connect() as connection:
+        divergences = find_cross_surface_divergences(
+            connection,
+            query_ids=["Q1"],
+            reference_sql=lambda _: f"SELECT {reference} AS total",
+            dataframe_query=lambda _: _Query(float("nan")),
+            contexts={backend: None},
+            validator=ResultValidator(tolerance=1e-10),
+            backends=(backend,),
+        )
+
+    assert (divergences == []) is matches
+
+
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 def test_tpcdi_money_stays_decimal_while_loaded_tables_use_floats(engine: str) -> None:
     from benchbox.core.tpcdi.dataframe.family.steps import _cents_to_decimal
