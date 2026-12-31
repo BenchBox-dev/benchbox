@@ -26,6 +26,7 @@ from benchbox.platforms.databend.adapter import DatabendAdapter
 from benchbox.platforms.databricks.adapter import DatabricksAdapter
 from benchbox.platforms.doris import DorisAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
+from benchbox.platforms.fabric_warehouse import FabricWarehouseAdapter
 from benchbox.platforms.influxdb.adapter import InfluxDBAdapter
 from benchbox.platforms.postgresql import PostgreSQLAdapter
 from benchbox.platforms.questdb import QuestDBAdapter
@@ -108,6 +109,88 @@ def test_a_denied_table_listing_stops_names_the_cause_and_drops_nothing(monkeypa
 
     assert adapter.database_was_reused is False
     assert server.dropped == []
+
+
+@pytest.mark.parametrize("cls", [AzureSynapseAdapter, FabricWarehouseAdapter])
+def test_sql_server_platforms_count_rows_in_the_configured_schema(cls: type) -> None:
+    adapter = object.__new__(cls)
+    adapter.schema = "bench"
+    cursor = MagicMock()
+    cursor.fetchone.side_effect = lambda: (3,) if "[bench].[orders]" in cursor.execute.call_args.args[0] else (7,)
+
+    assert adapter.get_table_row_count(SimpleNamespace(cursor=lambda: cursor), "orders") == 3
+
+
+class _SchemaSession:
+    def __init__(self) -> None:
+        self.rows = {"public": 7, "sales": 3}
+        self.committed = self.path = "public"
+        self.result: tuple[int] | None = None
+
+    def cursor(self) -> _SchemaSession:
+        return self
+
+    def execute(self, sql: str) -> None:
+        if sql.startswith("SET search_path TO "):
+            self.path = sql.split('"')[1]
+        elif "COUNT(*)" in sql:
+            self.result = (self.rows[self.path],)
+
+    def fetchone(self) -> tuple[int] | None:
+        return self.result
+
+    def commit(self) -> None:
+        self.committed = self.path
+
+    def rollback(self) -> None:
+        self.path = self.committed
+
+    def close(self) -> None:
+        pass
+
+
+def test_redshift_validates_row_counts_in_the_configured_schema_even_after_a_rollback(monkeypatch):
+    adapter = _redshift(monkeypatch, _SchemaSession())
+    adapter.schema = "sales"
+
+    connection = adapter._create_direct_connection(database="analytics")
+    connection.rollback()
+
+    assert adapter.get_table_row_count(connection, "orders") == 3
+
+
+class _AbortingSession:
+    def __init__(self) -> None:
+        self.aborted = False
+
+    def cursor(self) -> _AbortingSession:
+        return self
+
+    def execute(self, sql: str) -> None:
+        if self.aborted:
+            raise RuntimeError("current transaction is aborted")
+        if "secret" in sql:
+            self.aborted = True
+            raise RuntimeError("permission denied for table secret")
+
+    def fetchone(self) -> tuple[int]:
+        return (3,)
+
+    def rollback(self) -> None:
+        self.aborted = False
+
+    def close(self) -> None:
+        pass
+
+
+def test_a_denied_postgresql_count_does_not_make_the_next_table_unknown() -> None:
+    adapter = PostgreSQLAdapter(host="localhost", username="u")
+    session = _AbortingSession()
+
+    with pytest.raises(RuntimeError, match="permission denied for table secret"):
+        adapter.get_table_row_count(session, "secret")
+
+    assert adapter.get_table_row_count(session, "orders") == 3
 
 
 def test_a_denied_row_count_stops_and_drops_nothing(monkeypatch):

@@ -451,16 +451,12 @@ class DatabaseValidator:
 
         issues = []
         warnings = []
-        tuning_valid = None
-        tables_valid = None
-        row_counts_valid = None
+        tuning_valid = tables_valid = row_counts_valid = None
         database_empty = False
         refreshed = False
         foreign_tables: set[str] = set()
         holds_tables = True
-        object_type_issue = None
-        object_type_check_error = None
-        check_error = None
+        object_type_issue = object_type_check_error = check_error = None
 
         try:
             with self.connection_validator.create_temporary_connection() as connection:

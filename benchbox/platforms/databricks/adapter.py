@@ -1240,9 +1240,10 @@ class DatabricksAdapter(PlatformAdapter):
             cursor.fetchall()
             self.log_very_verbose("Databricks connection test successful")
 
-            if not (getattr(self, "create_catalog", False) and not getattr(self, "database_was_reused", False)):
+            exists = getattr(self, "database_was_reused", False) or getattr(self, "_validating_database", False)
+            if exists or not getattr(self, "create_catalog", False):
                 cursor.execute(f"USE CATALOG {self.catalog}")
-                if not getattr(self, "database_was_reused", False) and not getattr(self, "_validating_database", False):
+                if not exists:
                     cursor.execute(f"CREATE SCHEMA IF NOT EXISTS {self.catalog}.{self.schema}")
                 cursor.execute(f"USE SCHEMA {self.schema}")
             self.log_very_verbose(f"Set schema context to {self.catalog}.{self.schema}")

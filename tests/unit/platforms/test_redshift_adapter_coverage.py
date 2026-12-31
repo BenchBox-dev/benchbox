@@ -487,7 +487,10 @@ class TestCreateDirectConnectionWlm:
             result = adapter._create_direct_connection(database="test_db")
 
         assert result is mock_conn
-        mock_cursor.execute.assert_called_once_with("SET query_group TO 'my_queue'")
+        assert [call.args[0] for call in mock_cursor.execute.call_args_list] == [
+            'SET search_path TO "public"',
+            "SET query_group TO 'my_queue'",
+        ]
         mock_cursor.close.assert_called_once()
 
     def test_no_wlm_queue_name_skips_set_statement(self):
@@ -499,7 +502,7 @@ class TestCreateDirectConnectionWlm:
             result = adapter._create_direct_connection(database="test_db")
 
         assert result is mock_conn
-        mock_conn.cursor.assert_not_called()
+        mock_conn.cursor.return_value.execute.assert_called_once_with('SET search_path TO "public"')
 
 
 class TestCreateS3ClientCredentialXor:

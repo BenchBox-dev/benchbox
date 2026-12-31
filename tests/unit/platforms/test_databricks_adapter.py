@@ -414,6 +414,15 @@ class TestDatabricksAdapter:
         assert "USE CATALOG test_catalog" not in executed
         assert "USE SCHEMA test_schema" not in executed
 
+        mock_cursor.execute.reset_mock()
+        with adapter.non_destructive_connection_context():
+            adapter.create_connection()
+
+        executed = [c.args[0] for c in mock_cursor.execute.call_args_list]
+        assert "USE CATALOG test_catalog" in executed
+        assert "USE SCHEMA test_schema" in executed
+        assert not any(sql.startswith("CREATE") for sql in executed)
+
     @patch("benchbox.platforms.databricks.adapter.databricks_sql")
     def test_create_connection_failure(self, mock_databricks_sql):
         mock_databricks_sql.connect.side_effect = Exception("Connection failed")
