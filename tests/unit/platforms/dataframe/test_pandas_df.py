@@ -175,6 +175,22 @@ class TestPandasDataLoading:
         assert len(df) == 2
         assert list(df.columns) == ["id", "name", "amount"]
 
+    def test_text_integers_are_nullable_only_where_values_are_missing(self, tmp_path: Path) -> None:
+        path = tmp_path / "lines.csv"
+        path.write_text("9007199254740993|7|1.25\n2||2.50\n", encoding="utf-8")
+
+        frame = PandasDataFrameAdapter().read_csv(
+            path,
+            delimiter="|",
+            header=None,
+            names=["line", "part", "price"],
+            column_types=["BIGINT", "BIGINT", "DECIMAL(15,2)"],
+        )
+
+        assert [str(kind) for kind in frame.dtypes] == ["int64", "int64[pyarrow]", "float64"]
+        assert frame["line"].tolist() == [9007199254740993, 2]
+        assert frame["part"].isna().tolist() == [False, True]
+
     def test_read_csv_with_delimiter(self, tmp_path):
 
         adapter = PandasDataFrameAdapter()
