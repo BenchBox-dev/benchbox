@@ -77476,6 +77476,13 @@
       "status": "done",
       "title": "Stop two agent sessions from editing and committing in the same worktree"
     },
+    "worktree-cost-and-retirement-baseline-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Measure seven days of real workspace costs and delayed disk reclamation"
+    },
     "worktree-create-base-ref-20261101": {
       "claim": null,
       "needs": [],
