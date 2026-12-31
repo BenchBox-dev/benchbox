@@ -34,6 +34,10 @@ UNREADABLE = (HTTPException, OSError, ValueError)
 Fetch = Callable[[str], Any]
 
 
+class CollectionDeadlineError(TimeoutError):
+    pass
+
+
 def http_fetch(base_url: str) -> Fetch:
     def fetch(path: str) -> Any:
         with urllib.request.urlopen(f"{base_url}/api/v1/applications{path}", timeout=_REQUEST_SECONDS) as response:
@@ -104,9 +108,10 @@ class ExecutionLog:
 
     def confirm(self, token: str) -> None:
         phase = self._expected[token]
-        deadline = mono_time() + _COLLECT_SECONDS
+        deadline: float | None = None
         for _ in range(_SETTLE_ATTEMPTS):
             with self._lock:
+                deadline = mono_time() + _COLLECT_SECONDS if deadline is None else deadline
                 if self._failure is not None:
                     raise ValueError(str(self._failure))
                 if not self.marks:
@@ -147,6 +152,8 @@ class ExecutionLog:
             try:
                 with self._lock:
                     self._collect(mono_time() + _COLLECT_SECONDS)
+            except CollectionDeadlineError:
+                continue
             except UNREADABLE as error:
                 if not self._closed.is_set():
                     self._failure = error
@@ -154,7 +161,7 @@ class ExecutionLog:
 
     def _request(self, path: str, deadline: float) -> Any:
         if mono_time() >= deadline:
-            raise TimeoutError("Spark UI collection exceeded its deadline")
+            raise CollectionDeadlineError("Spark UI collection exceeded its deadline")
         if self._closed.is_set() and current_thread() is self._thread:
             raise ValueError("Spark UI collection stopped")
         return self._fetch(path)

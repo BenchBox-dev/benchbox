@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+import time
 from dataclasses import replace
 from itertools import count
 from types import SimpleNamespace
@@ -161,6 +164,64 @@ def test_execution_deadline_fails_closed(settled, monkeypatch):
         log.close()
 
 
+def test_a_burst_that_outlasts_one_deadline_is_finished_on_later_polls(settled, monkeypatch):
+    ui = SparkUI()
+    clock = SimpleNamespace(now=0.0, read_seconds=0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+
+    def fetch(path):
+        if "/sql/" in path:
+            clock.now += clock.read_seconds
+        return ui(path)
+
+    log = share.ExecutionLog(fetch, interval=0.001)
+    marked(ui, log, 1, "etl")
+    clock.read_seconds = share._COLLECT_SECONDS / 2
+    ui.add(*(execution(n, "DeltaScanTransformer") for n in range(2, 12)))
+    for _ in range(500):
+        if log._through == 11 or log._failure:
+            break
+        time.sleep(0.01)
+    clock.read_seconds = 0
+    marked(ui, log, 12, "audit")
+    marked(ui, log, 13, "end")
+
+    etl, _ = log.phases()
+
+    assert etl.native_scans == 10
+
+
+def test_a_marker_does_not_spend_its_deadline_waiting_for_another_poll(settled, monkeypatch):
+    ui = SparkUI()
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(share, "mono_time", lambda: clock.now)
+    log = share.ExecutionLog(ui, interval=60)
+    marked(ui, log, 1, "etl")
+    log.expect("mark-audit", "audit")
+    ui.add(execution(2, plan="Project [mark-audit]"))
+    waits = iter([share._COLLECT_SECONDS + 1])
+
+    class BusyLock:
+        def __enter__(self):
+            clock.now += next(waits, 0)
+
+        def __exit__(self, *_):
+            return None
+
+    log._lock = BusyLock()
+    try:
+        log.confirm("mark-audit")
+    finally:
+        log.close()
+
+    assert log.marks["audit"] == 2
+
+
+def test_the_hooks_load_without_pyspark():
+    code = "import sys; sys.modules['pyspark'] = None; import benchbox.platforms.velox_tpcdi"
+    subprocess.run([sys.executable, "-c", code], check=True, capture_output=True)
+
+
 @pytest.mark.parametrize("fail_setup", [False, True])
 def test_remote_reader_stops_only_its_own_connect_session(monkeypatch, fail_setup):
     from unittest.mock import MagicMock
@@ -170,7 +231,7 @@ def test_remote_reader_stops_only_its_own_connect_session(monkeypatch, fail_setu
 
     spark = MagicMock()
     reader = spark.builder.remote.return_value.create.return_value
-    monkeypatch.setattr(velox_tpcdi, "SparkSession", spark)
+    monkeypatch.setattr("pyspark.sql.SparkSession", spark)
     hooks = velox_tpcdi.VeloxTPCDIHooks(SimpleNamespace(endpoint="sc://test", spark_ui_url="ui", _get_spark_conf=dict))
     writer = MagicMock()
     if fail_setup:

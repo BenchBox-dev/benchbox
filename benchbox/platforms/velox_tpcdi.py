@@ -4,8 +4,6 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
-from pyspark.sql import SparkSession
-
 from benchbox.core.execution_engine import MIXED, NOT_CAPTURED
 from benchbox.core.tpcdi.database_hooks import HookSession, unwrap
 from benchbox.platforms import velox_native_share as share
@@ -46,6 +44,8 @@ class VeloxTPCDIHooks(PySparkTPCDIHooks):
         self._mark("end", connection)
 
     def visibility_session(self, connection: Any) -> HookSession:
+        from pyspark.sql import SparkSession
+
         builder = SparkSession.builder.remote(self._adapter.endpoint)
         for key, value in self._adapter._get_spark_conf().items():
             builder = builder.config(key, value)
