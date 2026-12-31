@@ -4,7 +4,7 @@
     "No DataFrame version of query 15 uses a tolerance.",
     "Stored result files are unchanged."
   ],
-  "context": "From crr-i2-tpch-q15-empty-datafusion (2026-11-25).\n\n2026-12-27: the owner ruled that money must be exact, so exact equality on decimals is the fix, not a tolerance. exact-money-pandas-dask-modin-20261227 tests it. Close with its evidence.",
+  "context": "From crr-i2-tpch-q15-empty-datafusion (2026-11-25).\n\n2026-12-27: the owner ruled that money must be exact, so exact equality on decimals is the fix, not a tolerance. exact-money-pandas-dask-modin-20261227 tests it. Close with its evidence.\n\n2026-12-31 status refresh: PR #5621 is open at `2e75425886` (`MERGEABLE/CLEAN`, 0 failing checks) and now handles float-money pandas/Dask Q15 ties cleanly alongside exact-decimal engines after `#5635` merged. Note `needs` still lists `exact-money-pandas-dask-modin-20261227`; re-check closure criteria once #5621 merges.",
   "description": "## Problem\nThe pandas version of TPC-H query 15 picks the supplier whose revenue equals the maximum. With floats, two sums of the same rows can differ in the last digit, so the query can return no row.\n\n## Outcome\nRevenue is an exact decimal, so the comparison is exact. A tolerance is no longer wanted.\n\n## Decision gate\nIf any DataFrame engine still calculates revenue as a float, fix that in the exact-money item for the engine. Do not add a tolerance.\n\n## Verification rubric\nPass: every DataFrame version of query 15 returns the row on data where float sums differ. Fail: a tolerance is added.\n\n## Guardrails\n- One linked worktree from `make worktree-create` on current develop, pinned human identity, named paths only, no agent attribution.\n- Write the failing test first and record that it fails on develop. New tests go in the medium tier; the fast tier is at its ceiling.\n- Never raise a budget, limit, tolerance or timeout, and never skip, xfail or loosen a test to pass.\n- Never bypass the heavy-work lock or a memory or disk floor. No live cloud call or spend.\n- Published bundles and the #5384 evidence stay unchanged.\n- If a TPC-DI ETL digest moves, accept it in the same pull request with scale factor 3 evidence.\n- Arm only when required CI and the hosted review pass on the exact head. Never post a stand-in review.\n- Do only this change and file anything else separately. Delete temporary data before closing.",
   "sessions": [
     {
@@ -30,6 +30,14 @@
       "op": "update",
       "op_id": "d6e4e1537d3f4b89b2f67831bdb415de",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:24:32Z",
+      "client": "antigravity-client",
+      "op": "update",
+      "op_id": "b200000000000000000000000000000b",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
     }
   ]
 }
