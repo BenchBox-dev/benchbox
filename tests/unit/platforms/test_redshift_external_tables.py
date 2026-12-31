@@ -779,3 +779,42 @@ def test_create_registers_nothing_when_the_second_table_has_no_columns(creating,
         creating.adapter.create_external_tables(benchmark, creating.session, tmp_path)
 
     assert creating.session.catalog == {}
+
+
+def _run_fresh_or_reused(creating, benchmark) -> None:
+    adapter, drop = creating.adapter, Mock()
+    adapter.__dict__.update(
+        check_server_database_exists=lambda **_: True,
+        _create_direct_connection=lambda **_: creating.session,
+        close_connection=lambda *_: None,
+        _get_existing_tables=lambda *_: [],
+        relation_objects=lambda *_: [],
+        unlisted_objects_in_database=lambda *_: [],
+        _validate_database_tunings=lambda **_: SimpleNamespace(is_valid=True, errors=[], warnings=[]),
+        drop_database=drop,
+        reset_database_in_place=drop,
+    )
+    adapter.benchmark_instance = benchmark
+    adapter.handle_existing_database()
+    if adapter.database_was_reused:
+        adapter._setup_reused_database_phases(benchmark, creating.session)
+    else:
+        adapter._setup_fresh_database_phases(benchmark, creating.session, None)
+    drop.assert_not_called()
+
+
+def test_an_external_run_keeps_a_matching_table_and_refuses_a_foreign_one(creating, tmp_path):
+    session, s3 = creating.session, creating.s3
+    benchmark = Orders({"orders": [_parquet(tmp_path / "a", 17)]})
+    benchmark.output_dir = tmp_path / "a"
+
+    _run_fresh_or_reused(creating, benchmark)
+    created, uploads = dict(session.catalog), len(s3.uploaded)
+    _run_fresh_or_reused(creating, benchmark)
+    assert (session.catalog, len(s3.uploaded)) == (created, uploads)
+
+    session.register("lake", "orders", "s3://owner/orders", PARQUET_INPUT, {}, "SELECT 1")
+    foreign = dict(session.catalog)
+    with pytest.raises(ValueError, match="(?i)orders"):
+        _run_fresh_or_reused(creating, benchmark)
+    assert (session.catalog, len(s3.uploaded)) == (foreign, uploads)

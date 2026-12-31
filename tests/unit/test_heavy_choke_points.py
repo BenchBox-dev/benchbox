@@ -575,6 +575,58 @@ def test_the_compose_bring_up_invokes_the_engine_unchanged_when_admission_passes
     assert calls[0].endswith("-f docker/postgresql/docker-compose.yml up -d --wait")
 
 
+STUB_MOCKER = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$STUB_LOG"
+if [ "$1" = exec ]; then
+  tries=$(($(cat "$STUB_LOG.tries" 2>/dev/null || echo 0) + 1))
+  echo "$tries" > "$STUB_LOG.tries"
+  [ "$tries" -gt "$STUB_FAILED_CHECKS" ] || { echo "starting up" >&2; exit 1; }
+fi
+exit 0
+"""
+
+
+def _make_up_on_mocker(tmp_path: Path, failed_checks: int, timeout_s: int) -> subprocess.CompletedProcess[str]:
+    commands = tmp_path / "bin"
+    commands.mkdir()
+    mocker = commands / "mocker"
+    mocker.write_text(STUB_MOCKER, encoding="utf-8")
+    mocker.chmod(0o755)
+    return _make_up(
+        tmp_path,
+        "CONTAINER_ENGINE=mocker",
+        f"MOCKER_HEALTH_CLI={sys.executable} -m tests.uat.mocker_launch --timeout-s {timeout_s}",
+        BENCHBOX_HEAVY_ADMIT="force",
+        PATH=f"{commands}{os.pathsep}{os.environ['PATH']}",
+        STUB_FAILED_CHECKS=str(failed_checks),
+    )
+
+
+@posix_only
+@needs_make
+def test_the_mocker_bring_up_waits_until_the_healthcheck_passes(tmp_path: Path) -> None:
+    result = _make_up_on_mocker(tmp_path, failed_checks=1, timeout_s=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    up, *checks = _calls(tmp_path)
+    project = up.split()[2]
+    assert up == f"compose -p {project} -f docker/postgresql/docker-compose.yml up -d --wait"
+    assert checks == [f"exec {project}-postgresql-1 sh -c pg_isready -U benchbox -d benchbox_test"] * 2
+    assert (tmp_path / "state" / "postgresql.project").read_text(encoding="utf-8").strip() == project
+
+
+@posix_only
+@needs_make
+def test_the_mocker_bring_up_fails_and_removes_only_its_project_when_never_healthy(tmp_path: Path) -> None:
+    result = _make_up_on_mocker(tmp_path, failed_checks=1000, timeout_s=1)
+    assert result.returncode != 0
+    assert "service postgresql did not become healthy within 1s: starting up" in result.stderr
+    up, down, *volumes = [call for call in _calls(tmp_path) if not call.startswith("exec ")]
+    project = up.split()[2]
+    assert down == f"compose -p {project} -f docker/postgresql/docker-compose.yml down -v"
+    assert all(call.startswith(f"volume rm {project}") for call in volumes)
+    assert not (tmp_path / "state" / "postgresql.project").exists()
+
+
 @posix_only
 @pytest.mark.parametrize("cli", ["container", "docker", "mocker"])
 def test_container_commands_are_refused_outside_uat(cli, tmp_path, refusing_container_clis):

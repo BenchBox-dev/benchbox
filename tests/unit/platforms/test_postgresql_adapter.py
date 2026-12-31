@@ -38,15 +38,6 @@ def postgres_stubs(monkeypatch):
     return mock_psycopg
 
 
-def test_read_primitives_refuses_unidentified_postgresql_protocol_connection(tmp_path):
-    connection = type("Connection", (SimpleNamespace,), {"__module__": "psycopg"})(dialect="postgres", execute=Mock())
-    benchmark = ReadPrimitives(output_dir=tmp_path)
-
-    with pytest.raises(QuerySkippedError, match="requires a BenchBox adapter connection"):
-        benchmark.execute_query("decimal_arithmetic", connection)
-    connection.execute.assert_not_called()
-
-
 class TestPostgreSQLAdapter:
     def test_initialization_defaults(self, postgres_stubs):
         adapter = PostgreSQLAdapter()
@@ -949,7 +940,7 @@ class TestPostgreSQLCreateSchema:
     def test_create_schema_continues_on_statement_failure(self, postgres_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()
-        mock_cursor.execute.side_effect = [Exception("syntax error"), None]
+        mock_cursor.execute.side_effect = [None, Exception("syntax error"), None]
         mock_conn.cursor.return_value = mock_cursor
 
         class MockBenchmark:

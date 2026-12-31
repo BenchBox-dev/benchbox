@@ -13,6 +13,7 @@ from benchbox.core.cost.pricing import PRICING_VERSION
 from benchbox.core.execution_variant import (
     FLOAT_MONEY,
     MONEY_SEPARATOR,
+    NATIVE_TABLE_MODE,
     UNKNOWN_MONEY,
     platform_name_without_sql_mode,
     table_mode_label,
@@ -243,6 +244,8 @@ class ManifestEntry(BaseModel):
     workload_revision: str | None = None
     money_arithmetic: str | None = None
     money_float_exceptions: str | None = None
+    table_mode: str = NATIVE_TABLE_MODE
+    external_format: str | None = None
 
     @field_serializer("normalized_cost")
     def _serialize_normalized_cost(self, cost: NormalizedCost) -> dict[str, Any]:

@@ -18,6 +18,7 @@ from _project.scripts.explorer_pipeline.contract import (
     EXPLORER_READ_MODEL_VERSION,
     EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION,
     EXPLORER_SEQUENCE_READ_MODEL_VERSION,
+    EXPLORER_TABLE_MODE_READ_MODEL_VERSION,
     EXPLORER_TRANSLATOR_READ_MODEL_VERSION,
     EXPLORER_WORKLOAD_READ_MODEL_VERSION,
     HARDWARE_RESULT_COLUMNS,
@@ -27,6 +28,8 @@ from _project.scripts.explorer_pipeline.contract import (
     RESULT_LANE_SCORE_COLUMNS,
     SELECTABLE_READ_MODEL_VERSIONS,
     SEQUENCE_COHORT_COLUMNS,
+    TABLE_MODE_COHORT_COLUMNS,
+    TABLE_MODE_RESULT_COLUMNS,
     TRANSLATOR_RESULT_COLUMNS,
     WORKLOAD_COHORT_COLUMNS,
 )
@@ -49,7 +52,7 @@ from benchbox.core.results.resource_settings import RESOURCE_FIELDS
 
 logger = logging.getLogger(__name__)
 
-_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None]
+_SummaryKey = tuple[str, float, str, int | None, str | None, str | None, str | None, str]
 
 _SNAPSHOT_CONFIG = {"storage_compatibility_version": "v0.10.0"}
 
@@ -313,7 +316,7 @@ class DuckDBSnapshotBuilder:
                 entries_by_result = {entry.result_id: entry for entry in entries}
                 self._populate_benchmark_rankings(con, summaries, full_to_short, entries_by_result, read_model_version)
                 self._populate_cohort_metadata(con, meta, summaries, entries_by_result, read_model_version)
-                self._populate_meta_leaderboard(con, meta)
+                self._populate_meta_leaderboard(con, meta, read_model_version)
                 self._populate_short_ids(con, short_id_map)
                 if read_model_version >= EXPLORER_RESOURCE_SETTINGS_READ_MODEL_VERSION:
                     self._populate_resource_settings(con, entries, details_map)
@@ -478,6 +481,7 @@ class DuckDBSnapshotBuilder:
             + self._corpus_ddl(read_model_version)
             + self._workload_ddl(read_model_version)
             + self._money_ddl(read_model_version)
+            + self._table_mode_ddl(TABLE_MODE_RESULT_COLUMNS, read_model_version)
             + """
             )
         """
@@ -563,7 +567,7 @@ class DuckDBSnapshotBuilder:
                 r.benchmark_support_status,
                 r.throughput_at_size,
                 r.stream_count,
-                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}{self._money_view_columns(read_model_version)}
+                r.power_score_source,{self._hardware_view_columns(read_model_version)}{self._corpus_view_columns(read_model_version)}{self._workload_view_columns(read_model_version)}{self._money_view_columns(read_model_version)}{self._table_mode_view_columns(read_model_version)}
                 e.os,
                 e.arch,
                 e.cpu_count,
@@ -603,27 +607,7 @@ class DuckDBSnapshotBuilder:
             )
         """)
         con.execute("CREATE INDEX idx_query_executions_result ON query_executions (result_id)")
-        con.execute(
-            """
-            CREATE TABLE benchmark_matrix_cells (
-                benchmark    VARCHAR  NOT NULL,
-                scale_factor DOUBLE   NOT NULL,
-                phase        VARCHAR  NOT NULL,
-                result_id    VARCHAR  NOT NULL,
-                platform_id  VARCHAR  NOT NULL,
-                query_id     VARCHAR  NOT NULL,
-                display_ms   DOUBLE,
-                is_valid_display_timing BOOLEAN NOT NULL,
-                timing_exclusion_reason VARCHAR,
-                stream_count INTEGER"""
-            + self._sequence_ddl(read_model_version)
-            + self._workload_ddl(read_model_version)
-            + """,
-                PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
-            )
-        """
-        )
-        con.execute("CREATE INDEX idx_matrix_cells_cohort ON benchmark_matrix_cells (benchmark, scale_factor, phase)")
+        self._create_matrix_cells_table(con, read_model_version)
         con.execute(
             """
             CREATE TABLE benchmark_rankings (
@@ -676,6 +660,7 @@ class DuckDBSnapshotBuilder:
             + self._sequence_ddl(read_model_version)
             + self._workload_ddl(read_model_version)
             + self._money_ddl(read_model_version)
+            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
             + """,
                 PRIMARY KEY (benchmark, scale_factor, phase, result_id)
             )
@@ -748,6 +733,30 @@ class DuckDBSnapshotBuilder:
         self._create_cohort_tables(con, read_model_version)
         self._create_versioned_tables(con, read_model_version)
 
+    def _create_matrix_cells_table(self, con: Any, read_model_version: int) -> None:
+        con.execute(
+            """
+            CREATE TABLE benchmark_matrix_cells (
+                benchmark    VARCHAR  NOT NULL,
+                scale_factor DOUBLE   NOT NULL,
+                phase        VARCHAR  NOT NULL,
+                result_id    VARCHAR  NOT NULL,
+                platform_id  VARCHAR  NOT NULL,
+                query_id     VARCHAR  NOT NULL,
+                display_ms   DOUBLE,
+                is_valid_display_timing BOOLEAN NOT NULL,
+                timing_exclusion_reason VARCHAR,
+                stream_count INTEGER"""
+            + self._sequence_ddl(read_model_version)
+            + self._workload_ddl(read_model_version)
+            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
+            + """,
+                PRIMARY KEY (benchmark, scale_factor, phase, result_id, query_id)
+            )
+        """
+        )
+        con.execute("CREATE INDEX idx_matrix_cells_cohort ON benchmark_matrix_cells (benchmark, scale_factor, phase)")
+
     def _create_cohort_tables(self, con: Any, read_model_version: int) -> None:
         con.execute(
             """
@@ -784,6 +793,7 @@ class DuckDBSnapshotBuilder:
                 speedup_vs_best  DOUBLE,
                 stream_count     INTEGER"""
             + self._money_ddl(read_model_version)
+            + self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)
             + """,
                 PRIMARY KEY (cohort_key, result_id)
             )
@@ -791,14 +801,14 @@ class DuckDBSnapshotBuilder:
         )
         con.execute("CREATE INDEX idx_cohort_metadata_key ON cohort_metadata (cohort_key)")
         con.execute("CREATE INDEX idx_cohort_metadata_platform ON cohort_metadata (cohort_key, platform_id)")
-        con.execute("""
+        con.execute(f"""
             CREATE TABLE meta_leaderboard (
                 variant_id   VARCHAR  PRIMARY KEY,
                 variant_label VARCHAR NOT NULL,
                 platform_id  VARCHAR  NOT NULL,
                 platform     VARCHAR  NOT NULL,
                 avg_rank     DOUBLE,
-                n_cohorts    INTEGER  NOT NULL
+                n_cohorts    INTEGER  NOT NULL{self._table_mode_ddl(TABLE_MODE_COHORT_COLUMNS, read_model_version)}
             )
         """)
         con.execute("""
@@ -954,6 +964,32 @@ class DuckDBSnapshotBuilder:
         if read_model_version < EXPLORER_WORKLOAD_READ_MODEL_VERSION:
             return ()
         return (entry.workload_revision,)
+
+    @staticmethod
+    def _table_mode_ddl(columns: tuple[tuple[str, str], ...], read_model_version: int) -> str:
+        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
+            return ""
+        return "".join(f",\n                {name:<20} {dtype}" for name, dtype in columns)
+
+    @staticmethod
+    def _table_mode_view_columns(read_model_version: int) -> str:
+        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
+            return ""
+        return "".join(f"\n                r.{name}," for name, _ in TABLE_MODE_RESULT_COLUMNS)
+
+    @staticmethod
+    def _table_mode_result_values(entry: ManifestEntry, read_model_version: int) -> tuple:
+        if read_model_version < EXPLORER_TABLE_MODE_READ_MODEL_VERSION:
+            return ()
+        return (entry.table_mode, entry.external_format)
+
+    @staticmethod
+    def _table_mode_key_values(key: _SummaryKey, read_model_version: int) -> tuple:
+        return (key[7],) if read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION else ()
+
+    @staticmethod
+    def _table_mode_record_values(record: dict[str, Any], read_model_version: int) -> tuple:
+        return (record["table_mode"],) if read_model_version >= EXPLORER_TABLE_MODE_READ_MODEL_VERSION else ()
 
     @staticmethod
     def _money_ddl(read_model_version: int) -> str:
@@ -1238,6 +1274,7 @@ class DuckDBSnapshotBuilder:
                     *self._corpus_values(entry, read_model_version),
                     *self._workload_result_values(entry, read_model_version),
                     *self._money_values(entry, read_model_version),
+                    *self._table_mode_result_values(entry, read_model_version),
                 )
             )
         if rows:
@@ -1338,7 +1375,7 @@ class DuckDBSnapshotBuilder:
     ) -> None:
         rows: list[tuple] = []
         for key, summary in summaries:
-            benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision, _money = key
+            benchmark, scale_factor, phase, stream_count, *_ = key
             for platform_row in summary.platforms:
                 for query_id, display_ms in platform_row.timings.items():
                     rows.append(
@@ -1355,6 +1392,7 @@ class DuckDBSnapshotBuilder:
                             stream_count,
                             *self._sequence_values(key, read_model_version),
                             *self._workload_values(key, read_model_version),
+                            *self._table_mode_key_values(key, read_model_version),
                         )
                     )
         if rows:
@@ -1371,7 +1409,7 @@ class DuckDBSnapshotBuilder:
     ) -> None:
         rows: list[tuple] = []
         for key, summary in summaries:
-            benchmark, scale_factor, phase, stream_count, _power_sequence, _workload_revision, _money = key
+            benchmark, scale_factor, phase, stream_count, *_ = key
             ranked = rank_platforms(summary)
 
             for ranked_row in ranked.rows:
@@ -1437,22 +1475,19 @@ class DuckDBSnapshotBuilder:
                         *self._sequence_values(key, read_model_version),
                         *self._workload_values(key, read_model_version),
                         *self._money_values(entry, read_model_version),
+                        *self._table_mode_key_values(key, read_model_version),
                     )
                 )
         if rows:
             placeholders = ", ".join(["?"] * len(rows[0]))
             con.executemany(f"INSERT INTO benchmark_rankings VALUES ({placeholders})", rows)
 
-    def _populate_cohort_metadata(
-        self,
-        con: Any,
-        meta: dict[str, Any],
+    @staticmethod
+    def _ranking_context_by_result(
         summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
         entries_by_result: dict[str, ManifestEntry],
-        read_model_version: int = EXPLORER_READ_MODEL_VERSION,
-    ) -> None:
-        rows: list[tuple] = []
-        ranking_context_by_result: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
+    ) -> dict[str, tuple[TimingEligibility, str | None, int, str | None]]:
+        context: dict[str, tuple[TimingEligibility, str | None, int, str | None]] = {}
         for _, summary in summaries:
             ranked = rank_platforms(summary)
             cohort_reason = "no_rankable_results" if ranked.total_ranked == 0 else None
@@ -1463,13 +1498,25 @@ class DuckDBSnapshotBuilder:
                     if entry is not None
                     else _platform_row_timing_eligibility(ranked_row.row, len(summary.query_ids))
                 )
-                ranking_context_by_result[ranked_row.row.result_id] = (
+                context[ranked_row.row.result_id] = (
                     timing_contract,
                     ranked_row.ranking_exclusion_reason
                     or (entry.ranking_exclusion_reason if entry is not None else None),
                     ranked.total_ranked,
                     cohort_reason,
                 )
+        return context
+
+    def _populate_cohort_metadata(
+        self,
+        con: Any,
+        meta: dict[str, Any],
+        summaries: list[tuple[_SummaryKey, BenchmarkSummary]],
+        entries_by_result: dict[str, ManifestEntry],
+        read_model_version: int = EXPLORER_READ_MODEL_VERSION,
+    ) -> None:
+        rows: list[tuple] = []
+        ranking_context_by_result = self._ranking_context_by_result(summaries, entries_by_result)
 
         for cohort in meta.get("cohorts", []):
             cohort_key = cohort["key"]
@@ -1545,6 +1592,7 @@ class DuckDBSnapshotBuilder:
                         p.get("speedup_vs_best"),
                         stream_count,
                         *self._money_values(entries_by_result.get(p["result_id"]), read_model_version),
+                        *self._table_mode_record_values(cohort, read_model_version),
                     )
                 )
 
@@ -1552,7 +1600,9 @@ class DuckDBSnapshotBuilder:
             placeholders = ", ".join(["?"] * len(rows[0]))
             con.executemany(f"INSERT INTO cohort_metadata VALUES ({placeholders})", rows)
 
-    def _populate_meta_leaderboard(self, con: Any, meta: dict[str, Any]) -> None:
+    def _populate_meta_leaderboard(
+        self, con: Any, meta: dict[str, Any], read_model_version: int = EXPLORER_READ_MODEL_VERSION
+    ) -> None:
         rows: list[tuple] = []
         for p in meta.get("platforms", []):
             rows.append(
@@ -1563,10 +1613,12 @@ class DuckDBSnapshotBuilder:
                     p["platform"],
                     p.get("avg_rank"),
                     p.get("n_cohorts", 0),
+                    *self._table_mode_record_values(p, read_model_version),
                 )
             )
         if rows:
-            con.executemany("INSERT INTO meta_leaderboard VALUES (?, ?, ?, ?, ?, ?)", rows)
+            placeholders = ", ".join(["?"] * len(rows[0]))
+            con.executemany(f"INSERT INTO meta_leaderboard VALUES ({placeholders})", rows)
 
     def _populate_short_ids(self, con: Any, short_id_map: dict[str, str]) -> None:
         rows = list(short_id_map.items())

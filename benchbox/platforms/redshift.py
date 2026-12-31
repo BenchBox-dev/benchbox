@@ -138,6 +138,7 @@ class ExternalTable(NamedTuple):
 
 
 class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
+    column_types_sql = PlatformAdapter.information_schema_column_types_sql
     connection_target_keys = ("host", "port", "database")
     stores_staging_ownership = False
     marks_server_database = True
@@ -290,7 +291,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             return None
 
         if method == "vacuum_sort":
-            return f"VACUUM SORT ONLY {self.schema}.{table_name}"
+            return f'VACUUM SORT ONLY "{self.schema}".{table_name}'
 
         if method == "ctas":
             return None
@@ -1212,6 +1213,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                 default_layout={"distribution": "auto", "sort_auto": True},
             )
 
+            self._scope_created_tables(connection)
             for statement in statements:
                 if statement.upper().startswith("CREATE TABLE"):
                     table_name = self._extract_table_name(statement)
@@ -1382,7 +1384,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             else partition_files_by_header(valid_files, dialect_source.table_metadata.get(table_name.lower()))
         )
         credentials_clause = self._get_copy_credentials_clause()
-        qualified_table = f"{self.schema}.{table_name_lower}"
+        qualified_table = f'"{self.schema}".{table_name_lower}'
 
         for group_index, group in enumerate(groups):
             group_uris = [s3_uris[index_of[id(file_path)]] for file_path in group]
@@ -1482,14 +1484,14 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
                     batch_data.append(f"({', '.join(escaped_values)})")
 
                     if len(batch_data) >= batch_size:
-                        insert_sql = f"INSERT INTO {table_name_lower} VALUES " + ", ".join(batch_data)
+                        insert_sql = f'INSERT INTO "{self.schema}".{table_name_lower} VALUES ' + ", ".join(batch_data)
                         cursor.execute(insert_sql)
                         rows_loaded += len(batch_data)
                         total_rows_loaded += len(batch_data)
                         batch_data = []
 
                 if batch_data:
-                    insert_sql = f"INSERT INTO {table_name_lower} VALUES " + ", ".join(batch_data)
+                    insert_sql = f'INSERT INTO "{self.schema}".{table_name_lower} VALUES ' + ", ".join(batch_data)
                     cursor.execute(insert_sql)
                     rows_loaded += len(batch_data)
                     total_rows_loaded += len(batch_data)
@@ -1978,6 +1980,7 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             data_source = self._resolve_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
 
             if self.s3_bucket and boto3:
                 s3_client = self._create_s3_client()
@@ -2442,9 +2445,12 @@ class RedshiftAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
             """
             SELECT table_name
             FROM information_schema.tables
-            WHERE table_schema = current_schema()
+            WHERE table_schema = (
+                SELECT COALESCE(MAX(CASE WHEN nspname = %s THEN nspname END), LOWER(%s)) FROM pg_namespace
+            )
             AND table_type = 'BASE TABLE'
             """,
+            (self.schema, self.schema),
         )
         return [row[0].lower() for row in cursor.fetchall()]
 

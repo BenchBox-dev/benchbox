@@ -145,6 +145,7 @@ jobs:
         shell: bash
         env:
           SHARD_INDEX: ${{ matrix.shard_index }}
+          BENCHBOX_MAX_XDIST_WORKERS: "3"
           COVERAGE_CORE: ctrace
           COVERAGE_FILE: t2-artifacts/coverage-shard-${{ matrix.shard_index }}.dat
         run: |

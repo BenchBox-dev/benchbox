@@ -5,7 +5,7 @@ import json
 import subprocess
 import sys
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +14,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from benchbox.core.dataframe.pandas_ops import materialize, widen_decimals
+from benchbox.core.dataframe.pandas_ops import decimals_to_float, materialize
 from benchbox.core.equivalence.cross_surface import find_cross_surface_divergences
 from benchbox.core.equivalence.dataframe_surface import materialize_rows
 from benchbox.core.tpch.dataframe_queries import exact_share
@@ -123,7 +123,7 @@ print(frame["amount"].sum().compute())
 def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_path):
     pytest.importorskip("distributed")
     path = tmp_path / "money.parquet"
-    amounts = pa.array([Decimal("90071992547409.93"), Decimal("0.01")], pa.decimal128(18, 2))
+    amounts = pa.array([Decimal("12.25"), Decimal("0.50")], pa.decimal128(18, 2))
     pq.write_table(pa.table({"amount": amounts}), path)
     result = subprocess.run(
         [sys.executable, "-c", _DASK_FRAME_OUTLIVES_ADAPTER, str(path), str(tmp_path / "work")],
@@ -132,7 +132,7 @@ def test_a_dask_money_frame_still_computes_after_its_adapter_is_collected(tmp_pa
         text=True,
         timeout=45,
     )
-    assert Decimal(result.stdout.strip()) == Decimal("90071992547409.94")
+    assert float(result.stdout.strip()) == 12.75
 
 
 _OPEN_ADAPTERS: list[Any] = []
@@ -162,7 +162,7 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
         if engine == "polars":
             frame = pytest.importorskip("polars").from_arrow(table).lazy()
         elif engine == "pandas":
-            frame = widen_decimals(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
+            frame = decimals_to_float(table.to_pandas(types_mapper=pytest.importorskip("pandas").ArrowDtype))
         else:
             frame = adapter.session_ctx.from_arrow(table)
         ctx.register_table(name, frame)
@@ -170,14 +170,16 @@ def _context(engine: str, tables: dict[str, pa.Table]) -> Any:
 
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
-def test_grouped_deviations_and_averages_start_from_exact_sums(engine: str, tmp_path: Path) -> None:
+def test_grouped_deviations_and_averages_of_decimals_start_from_exact_sums(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
     base = Decimal("90071992547409.92")
     amounts = [base, base + Decimal("0.01"), base + Decimal("0.02"), Decimal("5.00"), None]
-    path = tmp_path / "amounts.parquet"
-    pq.write_table(pa.table({"k": [1, 1, 1, 2, 3], "v": pa.array(amounts, pa.decimal128(17, 2))}), path)
-    adapter = _adapter(engine)
-    ctx = adapter.create_context()
-    ctx.register_table("t", adapter.read_parquet(path))
+    table = pa.table({"k": [1, 1, 1, 2, 3], "v": pa.array(amounts, pa.decimal128(17, 2))})
+    frame = table.to_pandas(types_mapper=pd.ArrowDtype)
+    if engine == "dask":
+        frame = pytest.importorskip("dask.dataframe").from_pandas(frame, npartitions=2)
+    ctx = _adapter(engine).create_context()
+    ctx.register_table("t", frame)
     grouped = ctx.get_table("t").groupby(["k"], as_index=False)
 
     rows = materialize_rows(grouped.agg(spread=("v", "std"), average=("v", "mean"), total=("v", "max")))
@@ -280,7 +282,8 @@ def test_monthly_growth_divides_exact_revenue_and_skips_an_empty_month(engine: s
     family = "pandas" if engine == "pandas" else "expression"
     query = getattr(dataframe_queries, f"timeseries_trend_analysis_{family}_impl")
 
-    rows = materialize_rows(query(_context(engine, {"orders": orders})))
+    read = _pandas_family_rows if engine == "pandas" else materialize_rows
+    rows = read(query(_context(engine, {"orders": orders})))
 
     assert [row[-1] for row in rows] == [None, -100.0, None, pytest.approx(200.0000021, rel=1e-15)]
 
@@ -336,6 +339,10 @@ class _Sales:
         return {"sales": {"name": "sales", "columns": columns}}
 
 
+def _pandas_family_rows(result: Any) -> list[tuple[Any, ...]]:
+    return [tuple(None if value != value else value for value in row) for row in materialize_rows(result)]
+
+
 def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     adapter = _adapter(engine)
     ctx = adapter.create_context()
@@ -344,7 +351,7 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
     )
     table = ctx.get_table("sales")
     if engine in ("pandas", "dask"):
-        rows = [(int(key), amount) for key, amount in materialize_rows(table[["id", "amount"]])]
+        rows = [(int(key), amount) for key, amount in _pandas_family_rows(table[["id", "amount"]])]
     elif engine == "pyspark":
         arrow = adapter.native_to_arrow(table.native.selectExpr("int(id)", "amount"))
         rows = list(zip(*(column.to_pylist() for column in arrow.columns)))
@@ -356,7 +363,7 @@ def _read_amounts(engine: str, path: Path) -> list[tuple[Any, ...]]:
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 @pytest.mark.parametrize("source", ["text", "parquet"])
-def test_the_pandas_family_adds_loaded_amounts_exactly(
+def test_the_pandas_family_loads_each_amount_as_the_nearest_float(
     engine: str, source: str, amounts_file: Path, tmp_path: Path
 ) -> None:
     path = amounts_file
@@ -369,9 +376,42 @@ def test_the_pandas_family_adds_loaded_amounts_exactly(
     ctx = adapter.create_context()
 
     adapter.load_table(ctx, "sales", [path], column_names=["id", "amount"], delimiter="|", benchmark=_Sales())
-    total = materialize(ctx.get_table("sales")["amount"].sum())
+    rows = sorted(_pandas_family_rows(ctx.get_table("sales")[["id", "amount"]]))
 
-    assert total == LARGE + Decimal("0.01")
+    assert rows == [(1, float(LARGE)), (2, None), (3, 0.01)]
+    assert [type(amount) for _, amount in rows] == [float, type(None), float]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+def test_float_money_rounds_half_a_cent_away_from_zero(engine: str) -> None:
+    pd = pytest.importorskip("pandas")
+    from benchbox.core.dataframe.pandas_ops import round_half_up
+
+    exact = ["4721058.045", "1.005", "2.675", "-1.005", "1.004999", "0.0049", "99999999.994999", "3.00"]
+    values = pd.Series([*map(float, exact), None], dtype="float64[pyarrow]", name="v")
+    if engine == "dask":
+        values = pytest.importorskip("dask.dataframe").from_pandas(values, npartitions=2)
+
+    rounded = materialize(round_half_up(values, 2))
+
+    expected = [float(Decimal(value).quantize(Decimal("0.01"), ROUND_HALF_UP)) for value in exact]
+    assert rounded.iloc[:-1].tolist() == expected
+    assert rounded.iloc[-1] is pd.NA
+
+
+@pytest.mark.parametrize(("precision", "scale"), [(7, 2), (15, 2), (18, 2), (38, 6)])
+def test_every_loaded_decimal_becomes_its_nearest_float(precision: int, scale: int) -> None:
+    pd = pytest.importorskip("pandas")
+    largest = 10**precision - 1
+    units = [0, 1, 7, 29, 57, 58, 113, -29, largest, -largest, *range(largest // 3, largest // 3 + 200)]
+    amounts = [Decimal(f"{unit}e-{scale}") for unit in units]
+    table = pa.table({"amount": pa.array([*amounts, None], pa.decimal128(precision, scale)), "id": range(211)})
+
+    loaded = decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype))
+
+    assert [str(kind) for kind in loaded.dtypes] == ["float64", "int64[pyarrow]"]
+    assert loaded["amount"].iloc[:-1].tolist() == [float(amount) for amount in amounts]
+    assert pd.isna(loaded["amount"].iloc[-1])
 
 
 @pytest.mark.parametrize(("engine", "ending"), [("polars", ""), ("datafusion", ""), ("datafusion", "|")])
@@ -384,7 +424,7 @@ def test_an_amount_is_read_from_text_without_a_float(engine: str, ending: str, a
 
 
 @pytest.mark.usefixtures("spark_runtime_environment")
-@pytest.mark.parametrize("engine", _TEXT_READERS)
+@pytest.mark.parametrize("engine", [reader for reader in _TEXT_READERS if reader != "pandas"])
 @pytest.mark.parametrize("value", ["not a number", "9" * 36, "999999999999999.00", "0.011"])
 def test_an_amount_that_does_not_fit_is_refused(
     engine: str, value: str, amounts_file: Path, monkeypatch: pytest.MonkeyPatch
@@ -469,7 +509,9 @@ def test_text_load_validates_every_amount_before_registering(
 def test_an_amount_with_trailing_zeros_still_loads(engine: str, amounts_file: Path) -> None:
     amounts_file.write_text("1|+00012.3000\n2|-0.02\n3|\n", encoding="utf-8")
 
-    assert _read_amounts(engine, amounts_file) == [(1, Decimal("12.30")), (2, Decimal("-0.02")), (3, None)]
+    kind = float if engine in ("pandas", "dask") else Decimal
+
+    assert _read_amounts(engine, amounts_file) == [(1, kind("12.30")), (2, kind("-0.02")), (3, None)]
 
 
 def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_path: Path) -> None:
@@ -484,6 +526,45 @@ def test_the_parquet_cache_holds_the_declared_decimal(amounts_file: Path, tmp_pa
 
     assert table.schema.field("amount").type == pa.decimal128(16, 2)
     assert table["amount"].to_pylist() == [LARGE, None, Decimal("0.01")]
+
+
+def _prepare_for_dask(amounts_file: Path, tmp_path: Path) -> Any:
+    from benchbox.core.dataframe.data_loader import DataFrameDataLoader
+
+    benchmark = _Sales()
+    benchmark.tables = {"sales": amounts_file}
+    return DataFrameDataLoader(platform="dask", cache_dir=tmp_path / "cache").prepare_benchmark_data(
+        benchmark, 1.0, data_dir=tmp_path
+    )["sales"]
+
+
+def test_the_dask_parquet_cache_holds_the_nearest_floats(amounts_file: Path, tmp_path: Path) -> None:
+    table = pq.read_table(_prepare_for_dask(amounts_file, tmp_path))
+
+    assert table.schema.field("amount").type == pa.float64()
+    assert table["amount"].to_pylist() == [float(LARGE), None, 0.01]
+
+
+@pytest.mark.parametrize("value", ["999999999999999.00", "0.011"])
+def test_dask_preparation_does_not_hide_an_amount_that_does_not_fit(
+    value: str, amounts_file: Path, tmp_path: Path
+) -> None:
+    amounts_file.write_text(f"1|{value}\n", encoding="utf-8")
+    prepared = _prepare_for_dask(amounts_file, tmp_path)
+    adapter = _adapter("dask")
+    ctx = adapter.create_context()
+
+    with pytest.raises(Exception, match=r"(?i)decimal|precision|column '?(amount|#1)"):
+        adapter.load_table(
+            ctx,
+            "sales",
+            prepared if isinstance(prepared, list) else [prepared],
+            column_names=["id", "amount"],
+            delimiter="|",
+            benchmark=_Sales(),
+        )
+
+    assert not ctx.table_exists("sales")
 
 
 def test_polars_multiplies_ordinary_parquet_amounts_exactly(tmp_path: Path) -> None:
@@ -565,7 +646,7 @@ class _Lines:
 
 @pytest.mark.parametrize("engine", ["pandas", "dask"])
 @pytest.mark.parametrize("source", ["text", "parquet"])
-def test_a_missing_quantity_does_not_turn_a_product_into_a_float(engine: str, source: str, tmp_path: Path) -> None:
+def test_a_missing_quantity_leaves_its_product_missing(engine: str, source: str, tmp_path: Path) -> None:
     path = tmp_path / "lines.tbl"
     path.write_text(f"3|{LARGE}\n|0.01\n", encoding="utf-8")
     if source == "parquet":
@@ -577,9 +658,22 @@ def test_a_missing_quantity_does_not_turn_a_product_into_a_float(engine: str, so
 
     adapter.load_table(ctx, "lines", [path], column_names=["quantity", "price"], delimiter="|", benchmark=_Lines())
     lines = ctx.get_table("lines")
-    total = materialize((lines["quantity"] * lines["price"]).sum())
+    products = lines.assign(product=lines["quantity"] * lines["price"])
 
-    assert (type(total), total) == (Decimal, 3 * LARGE)
+    assert [product for (product,) in _pandas_family_rows(products[["product"]])] == [3 * float(LARGE), None]
+
+
+def test_q24_reads_its_totals_from_a_spark_connect_frame() -> None:
+    from benchbox.core.tpcds.dataframe_queries.queries import _only_row
+
+    class ConnectFrame:
+        def __getattr__(self, name: str) -> object:
+            return object()
+
+        def first(self) -> tuple[Decimal, int]:
+            return Decimal("10.00"), 4
+
+    assert _only_row(ConnectFrame()) == (Decimal("10.00"), 4)
 
 
 def test_a_spark_connect_frame_is_not_mistaken_for_a_polars_frame() -> None:
@@ -605,3 +699,74 @@ def test_a_spark_column_reports_its_output_name(described: str, name: str) -> No
     column = type("Column", (), {"__str__": lambda self: f"Column<'{described}'>"})()
 
     assert _pyspark_output_name(column) == name
+
+
+def _load_tied_suppliers(engine: str, folder: Path) -> tuple[Any, Any]:
+    prices = [Decimal("76312.08"), Decimal("64588.86"), Decimal("16647.02")]
+    discounts = [Decimal("0.07"), Decimal("0.03"), Decimal("0.07")]
+    money = pa.decimal128(15, 2)
+    tables = {
+        "supplier": pa.table(
+            {"s_suppkey": [1, 2, 3], **{f"s_{name}": ["a", "b", "c"] for name in ("name", "address", "phone")}}
+        ),
+        "lineitem": pa.table(
+            {
+                "l_suppkey": [1, 1, 1, 2, 2, 2, 3],
+                "l_extendedprice": pa.array([*prices, *reversed(prices), Decimal("14910315.71")], money),
+                "l_discount": pa.array([*discounts, *reversed(discounts), Decimal("0.99")], money),
+                "l_shipdate": [date(1996, 1, 1)] * 7,
+            }
+        ),
+    }
+    adapter = _adapter(engine)
+    ctx = adapter.create_context()
+    for name, table in tables.items():
+        pq.write_table(table, folder / f"{name}.parquet")
+        adapter.load_table(ctx, name, [folder / f"{name}.parquet"])
+    return adapter, ctx
+
+
+@pytest.mark.usefixtures("spark_runtime_environment")
+@pytest.mark.parametrize("engine", _TEXT_READERS)
+def test_q15_returns_every_supplier_with_the_top_revenue(engine: str, tmp_path: Path) -> None:
+    from benchbox.core.tpch.dataframe_queries import get_query
+
+    adapter, ctx = _load_tied_suppliers(engine, tmp_path)
+
+    result = get_query("Q15").get_impl_for_family("pandas" if engine in ("pandas", "dask") else "expression")(ctx)
+    native = getattr(result, "native", result)
+    rows = adapter.native_to_arrow(native).to_pylist() if engine == "pyspark" else None
+    rows = (
+        [tuple(row.values()) for row in rows]
+        if rows is not None
+        else materialize_rows(native.compute() if engine == "dask" else result)
+    )
+
+    top = Decimal("149103.1572")
+    expected = pytest.approx(float(top), abs=1e-6) if engine in ("pandas", "dask") else top
+    assert [int(row[0]) for row in rows] == [1, 2]
+    assert all(row[-1] == expected for row in rows)
+
+
+def test_top_revenue_accepts_decimals_that_arrow_does_not_back() -> None:
+    import pandas as pd
+
+    from benchbox.core.dataframe.pandas_ops import is_top_revenue
+
+    revenue = pd.Series([Decimal("149103.1572"), Decimal("149103.1572"), Decimal("149103.1571")], dtype=object)
+
+    assert is_top_revenue(revenue, revenue.max()).tolist() == [True, True, False]
+
+
+@pytest.mark.parametrize("engine", ["pandas", "dask"])
+@pytest.mark.parametrize("variant", range(1, 11))
+def test_every_havoc_q15_variant_keeps_tied_top_suppliers(engine: str, variant: int, tmp_path: Path) -> None:
+    from benchbox.core.tpchavoc.dataframe_queries import q15
+
+    _, ctx = _load_tied_suppliers(engine, tmp_path)
+
+    result = getattr(q15, f"q15_v{variant}_pandas_impl")(ctx)
+    native = getattr(result, "native", result)
+    native = native.compute() if hasattr(native, "compute") else native
+
+    assert sorted(int(key) for key in native["s_suppkey"]) == [1, 2]

@@ -115,6 +115,9 @@ class Platform:
     def run(self, benchmark: SimpleNamespace) -> None:
         raise NotImplementedError
 
+    def create(self, benchmark: SimpleNamespace, connection: object) -> None:
+        self.adapter.create_external_tables(benchmark, connection, self.tmp_path)
+
     def move(self, table: str, location: str) -> None:
         raise NotImplementedError
 
@@ -166,7 +169,7 @@ class Athena(Platform):
             patch.object(self.adapter, "_get_s3_client", return_value=self.store),
             patch.object(self.adapter, "_create_schema_with_tuning", return_value=schema),
         ):
-            self.adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), self.tmp_path)
+            self.create(benchmark, SimpleNamespace(cursor=lambda: cursor))
 
     def move(self, table, location):
         self.tables[table] = re.sub(r"LOCATION\s+'[^']*'", f"LOCATION '{location}'", self.tables[table])
@@ -226,7 +229,7 @@ class Synapse(Platform):
             patch.object(self.adapter, "_blob_container_client", return_value=self.store),
             patch.object(self.adapter, "_remove_unused_external_objects"),
         ):
-            self.adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), self.tmp_path)
+            self.create(benchmark, SimpleNamespace(cursor=lambda: cursor))
 
     def move(self, table, location):
         self.tables[table] = f"/{location.split('://', 1)[1]}"
@@ -263,7 +266,7 @@ class BigQuery(Platform):
             patch.object(self.adapter, "_create_storage_bucket", return_value=self.store.bucket("stage")),
             patch.object(self.adapter, "_get_table_row_count", return_value=1),
         ):
-            self.adapter.create_external_tables(benchmark, connection, self.tmp_path)
+            self.create(benchmark, connection)
 
     def move(self, table, location):
         self.tables[table.upper()] = f"gs://{location.split('://', 1)[1]}{table}.parquet"
@@ -295,7 +298,7 @@ class ClickHouse(Platform):
     def run(self, benchmark):
         modules = {"boto3": SimpleNamespace(client=lambda *_, **__: self.store)}
         with patch.dict("sys.modules", modules):
-            self.adapter._create_external_views(benchmark, SimpleNamespace(execute=self.execute), self.tmp_path)
+            self.create(benchmark, SimpleNamespace(execute=self.execute))
 
     def move(self, table, location):
         self.tables[table] = f"SELECT * FROM s3('{location}*.parquet', '', '', 'Parquet')"
@@ -594,7 +597,7 @@ class Hive(Platform):
         cursor = SimpleNamespace(
             execute=self.execute, fetchall=lambda: self.rows, fetchone=lambda: self.rows[0], close=lambda: None
         )
-        self.adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), self.tmp_path)
+        self.create(benchmark, SimpleNamespace(cursor=lambda: cursor))
 
     def move(self, table, location):
         self.tables[table] = location
@@ -674,7 +677,7 @@ class Databricks(Platform):
                 self.adapter, "_ensure_uc_volume_exists", side_effect=lambda *_: self.created_volumes.append("data")
             ),
         ):
-            self.adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), self.tmp_path)
+            self.create(benchmark, SimpleNamespace(cursor=lambda: cursor))
 
     def move(self, table, location):
         self.tables[table] = location
@@ -829,7 +832,7 @@ class Snowflake(Platform):
         cursor = Cursor()
         tables = self.sources or benchmark.tables
         with patch.object(self.adapter, "_resolve_data_files", return_value=SimpleNamespace(tables=tables)):
-            self.adapter.create_external_tables(benchmark, SimpleNamespace(cursor=lambda: cursor), self.tmp_path)
+            self.create(benchmark, SimpleNamespace(cursor=lambda: cursor))
 
     def files(self, version, tables=("orders",)):
         return {table: [f"s3://cloud/{table}.parquet"] for table in tables}
@@ -1067,38 +1070,99 @@ def test_databricks_refreshes_a_kept_table(tmp_path) -> None:
     assert "REFRESH TABLE ORDERS" in platform.statements
 
 
-def _claimed_run(platform: Platform, marker: bool, scale: float) -> list[str]:
-    platform.adapter.__dict__.update(table_mode="external", dry_run=False, dry_run_mode=False, force_recreate=False)
-    existing = [*platform.tables, *([DATABASE_MARKER] if marker else [])]
-    benchmark = _benchmark(platform.files("second"), scale)
-    platform.writes = []
-    with patch.object(platform.adapter, "_get_existing_tables", return_value=existing):
-        platform.adapter.claim_database_for_schema(benchmark, SimpleNamespace())
-    platform.run(benchmark)
-    return platform.writes
+CONSTRUCTOR_CONFIG = {
+    "DatabricksAdapter": {
+        "server_hostname": "h",
+        "http_path": "/sql/1.0/warehouses/w",
+        "access_token": "t",
+        "staging_root": "dbfs:/Volumes/main/bench/data",
+    },
+    "SnowflakeAdapter": {"account": "a", "username": "u", "password": "p", "database": "BENCH"},
+}
 
 
-def test_a_valid_manifest_does_not_override_the_database_ownership_refusal(tmp_path) -> None:
-    platform = Synapse(ObjectStore(), tmp_path)
-    platform.load("first")
+def _run_lifecycle(platform: Platform, marker: bool, benchmark: SimpleNamespace, connection: object) -> None:
+    adapter = platform.adapter
+    drop = MagicMock()
+    if config := CONSTRUCTOR_CONFIG.get(type(adapter).__name__):
+        for key, value in type(adapter)(**config).__dict__.items():
+            adapter.__dict__.setdefault(key, value)
+    adapter.__dict__.update(
+        table_mode="external",
+        dry_run=False,
+        dry_run_mode=False,
+        force_recreate=False,
+        check_database_exists=lambda **_: True,
+        check_server_database_exists=lambda **_: True,
+        _create_direct_connection=lambda **_: connection,
+        close_connection=lambda *_: None,
+        _get_existing_tables=lambda *_: [
+            *(name.lower() for name in platform.tables),
+            *([DATABASE_MARKER] if marker else []),
+        ],
+        unlisted_objects_in_database=lambda *_: [],
+        _validate_database_tunings=lambda **_: SimpleNamespace(is_valid=True, errors=[], warnings=[]),
+        _check_pending_load=lambda: None,
+        _guard_greybeam_database_write=lambda: None,
+        drop_database=drop,
+        reset_database_in_place=drop,
+    )
+    benchmark.output_dir = platform.tmp_path
+    adapter.benchmark_instance = benchmark
+    try:
+        adapter.handle_existing_database()
+        if adapter.database_was_reused:
+            adapter._setup_reused_database_phases(benchmark, connection)
+        else:
+            adapter._setup_fresh_database_phases(benchmark, connection, None)
+    finally:
+        drop.assert_not_called()
+
+
+LIFECYCLE_PLATFORMS: dict[str, Callable[..., Platform]] = {
+    "athena": Athena,
+    "synapse": Synapse,
+    "bigquery": BigQuery,
+    "clickhouse": ClickHouse,
+    "databricks": Databricks,
+    "snowflake": Snowflake,
+}
+
+
+@pytest.mark.parametrize("marker", [True, False], ids=["marked", "unmarked"])
+@pytest.mark.parametrize("name", LIFECYCLE_PLATFORMS)
+def test_an_external_run_keeps_matching_tables_and_refuses_a_foreign_one(name, marker, tmp_path) -> None:
+    platform = LIFECYCLE_PLATFORMS[name](ObjectStore(), tmp_path)
+    platform.create = partial(_run_lifecycle, platform, marker)
+    assert platform.load("first", tables=TABLES)
+
+    assert platform.load("first", tables=TABLES) == []
+
+    if isinstance(platform, Snowflake):
+        platform.unmark()
+        platform.tables["ORDERS"] = f"@{FOREIGN}"
+    else:
+        _foreign(platform)
     before = _state(platform)
 
-    with pytest.raises(RuntimeError, match="refusing to replace table.*orders.*no BenchBox marker"):
-        _claimed_run(platform, marker=False, scale=10.0)
+    with pytest.raises(REFUSED, match="(?i)orders"):
+        platform.load("first", tables=TABLES)
 
     assert platform.writes == []
     assert _state(platform) == before
-    assert _claimed_run(platform, marker=True, scale=10.0)
 
 
-def test_a_database_marker_does_not_override_the_external_table_refusal(tmp_path) -> None:
-    platform = Synapse(ObjectStore(), tmp_path)
-    platform.load("first")
-    _foreign(platform)
+@pytest.mark.parametrize("name", LIFECYCLE_PLATFORMS)
+def test_a_native_load_still_refuses_the_tables_an_external_run_left_unmarked(name, tmp_path) -> None:
+    platform = LIFECYCLE_PLATFORMS[name](ObjectStore(), tmp_path)
+    platform.create = partial(_run_lifecycle, platform, False)
+    platform.load("first", tables=TABLES)
+    platform.adapter.table_mode = "native"
+    platform.create = lambda benchmark, connection: platform.adapter.load_data(benchmark, connection, tmp_path)
     before = _state(platform)
 
-    with pytest.raises(RuntimeError, match="(?i)will not replace the external table.*orders"):
-        _claimed_run(platform, marker=True, scale=1.0)
+    with pytest.raises(REFUSED, match="(?i)no BenchBox marker"):
+        platform.load("first", tables=TABLES)
 
     assert platform.writes == []
     assert _state(platform) == before
