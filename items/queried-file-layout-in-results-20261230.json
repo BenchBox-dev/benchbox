@@ -6,7 +6,7 @@
     "Ranking and cohort keys do not change (test).",
     "Merged with required CI, hosted review and a changelog fragment."
   ],
-  "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs.\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.",
+  "context": "2026-12-30: implementation started on branch fix/datafusion-generated-file-inputs.\n\n2026-12-30: implemented and reviewed on fix/datafusion-generated-file-inputs at 2d94c073e3, pushed, no PR yet. make pr-preflight refused to run its tests: under 50 GiB free disk and high memory pressure.\n\n2026-12-31: in PR #5645 (head 9572c0259a), all checks green, unarmed, waiting for 0.6.1.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
@@ -71,6 +71,14 @@
       "op": "update",
       "op_id": "a1bda70210bd43389c75b7d4a136b122",
       "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T18:56:31Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "6eae06ae72d54a748091336a0b874ab4",
+      "session_id": "c394785f9be44f05899f25cefdbeabc2"
     }
   ]
 }
