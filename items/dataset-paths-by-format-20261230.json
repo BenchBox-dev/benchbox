@@ -26,6 +26,15 @@
       "session": "0193e93808414af7938980d1169701fe",
       "source": "Joe, delivery request in the omp session that implements the Parquet input items, 2026-12-30",
       "text": "Implementation go-ahead: the hold 'implementation must not start yet' is lifted. Owner: \"This message is my go-ahead to start, so you may clear their 'implementation must not start yet' blocks.\" Registered batch mode is not authorized."
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "id": 3,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T01:31:58Z",
+      "session": "96d63281ff0d49d9a59e18fc990d32ac",
+      "source": "Joe, answer in the omp session that implements the Parquet input items, 2026-12-30",
+      "text": "Merges into develop, including arming auto-merge, wait until v0.6.1 is released. Branches may be pushed, PRs opened and CI run."
     }
   ],
   "description": "Problem: text and Parquet data for one benchmark and scale share a folder. If a Parquet run comes first, a later DuckDB run loads the Parquet instead of text, so its load time depends on which platform ran before it. If the text run comes first, a Parquet run deletes the text files.\n\nOutcome: each format has its own path, so the two can never overlap. Using more disk is the user's choice (owner decision, 2026-12-30).\n\nConstraints: cover the CLI, MCP, Python API, --output folders, and suites that reuse the TPC-H or TPC-DS data. Existing text folders stay valid. This replaces the ADR rules that a format switch regenerates in place and that a Parquet-only folder is reused for a run that did not ask for Parquet.",
@@ -82,6 +91,14 @@
       "op": "update",
       "op_id": "d452e34825d440b2999267679c3b3218",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T01:31:58Z",
+      "client": "omp-coding-agent",
+      "op": "decide",
+      "op_id": "fcfa721508174db59626dd3f95eaa6b5",
+      "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
     }
   ]
 }
