@@ -40368,17 +40368,12 @@
       "title": "Protect a user's tables in direct create_schema and load_data calls"
     },
     "direct-loads-add-rows-to-user-tables-20261228": {
-      "claim": {
-        "expires_at": "2027-01-01T15:52:18Z",
-        "generation": "926d708ab0474736a2063c810f49db28",
-        "renewals": 0,
-        "worker": "load-safety-20261229"
-      },
+      "claim": null,
       "needs": [
         "direct-load-calls-replace-user-tables-20261226"
       ],
       "priority": "medium-high",
-      "status": "active",
+      "status": "open",
       "title": "Stop direct loads that add rows to a table BenchBox did not make"
     },
     "direct-unsorted-open-table-writes-20261227": {
