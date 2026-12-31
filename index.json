@@ -76424,7 +76424,6 @@
     "vendor-publication-intake-20261227": {
       "claim": null,
       "needs": [
-        "vendor-publication-disclosure-20261227",
         "vendor-publication-history-20261227",
         "vendor-publication-replication-20261227"
       ],
