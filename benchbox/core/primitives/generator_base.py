@@ -425,7 +425,7 @@ class PrimitivesDataGeneratorBase(CompressionMixin, CloudStorageGeneratorMixin, 
                         if remaining <= 0:
                             return
 
-                with pq.ParquetWriter(sink, first.schema, compression=codec) as writer:
+                with pq.ParquetWriter(sink, first.schema, compression=codec, store_decimal_as_integer=True) as writer:
                     for group in iter_row_groups(limited(), first.schema, PARQUET_ROW_GROUP_ROWS):
                         writer.write_table(group)
                         written += group.num_rows
