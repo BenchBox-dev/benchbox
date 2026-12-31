@@ -221,7 +221,7 @@ class TestRedshift:
         with patch.object(adapter, "_upload_file_to_s3", side_effect=lambda c, f, t, i: f"s3://b/data/{f.name}"):
             count = adapter._load_table_via_s3(cursor, s3, "items", files, Mock(), source, NO_BENCHMARK)
 
-        copies = [str(c.args[0]) for c in cursor.execute.call_args_list if "COPY public.items" in str(c.args[0])]
+        copies = [str(c.args[0]) for c in cursor.execute.call_args_list if 'COPY "public".items' in str(c.args[0])]
         manifests = [c.kwargs["Key"] for c in s3.put_object.call_args_list]
         assert count == TOTAL_ROWS
         if parts == 1:
@@ -415,6 +415,7 @@ class TestFirebolt:
         monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
         cursor = Mock()
         cursor.rowcount = 1
+        cursor.fetchall.return_value = []
         connection = Mock()
         connection.cursor.return_value = cursor
 

@@ -73,4 +73,4 @@ A platform with no recorded disposition is `not evaluated`.
 | `synapse-spark` | SQL | SQL, DataFrame | blocked | cloud spend |
 | `timescaledb` | SQL | SQL | out | a run would only repeat PostgreSQL, the extension does no TPC-DI work ([run 51368928051](https://github.com/BenchBox-dev/benchbox/actions/runs/51368928051)) |
 | `trino` | SQL | SQL | supported | admitted profile, SQL mode, server 484, largest scale factor passed 5 |
-| `velox` | SQL | SQL | planned | tpcdi-local-family-coverage-20261220 |
+| `velox` | SQL | SQL | supported | admitted profile, SQL mode, server 1.8.0, largest scale factor passed 3 |

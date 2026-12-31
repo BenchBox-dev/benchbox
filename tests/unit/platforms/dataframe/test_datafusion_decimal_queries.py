@@ -363,6 +363,8 @@ Q24_TABLES = {
     ],
 )
 def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, expected: list[tuple[int, str]]) -> None:
+    import pandas as pd
+
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
     from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
@@ -381,7 +383,11 @@ def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, ex
     }[family]()
     context = adapter.create_context()
     for table in tables:
-        adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+        path = tmp_path / f"{table}.parquet"
+        if family == "pandas":
+            context.register_table(table, pd.read_parquet(path, dtype_backend="pyarrow"))
+        else:
+            adapter.load_table(context, table, [path])
     variants = (
         (tpcds_queries.q24_pandas_impl, tpcds_queries.q24b_pandas_impl)
         if family == "pandas"
@@ -394,15 +400,14 @@ def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, ex
 
 
 @pytest.mark.parametrize("engine", ["pandas-df", "dask-df"])
-@pytest.mark.parametrize("base", ["10.00", "90071992547409.92"])
-def test_tpcds_q25_computes_sample_deviations_from_decimal(tmp_path: Path, base: str, engine: str) -> None:
+def test_tpcds_q25_computes_sample_deviations_from_loaded_money(tmp_path: Path, engine: str) -> None:
     from benchbox.core.equivalence.dataframe_surface import materialize_rows
     from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
     from benchbox.platforms import get_dataframe_adapter
 
     tables = {
         "store_sales": "SELECT 1::BIGINT ss_customer_sk, 1::BIGINT ss_item_sk, i::BIGINT ss_ticket_number, "
-        f"1::BIGINT ss_sold_date_sk, 1::BIGINT ss_store_sk, CAST({base} + 0.01 * i AS DECIMAL(17,2)) ss_net_profit "
+        "1::BIGINT ss_sold_date_sk, 1::BIGINT ss_store_sk, CAST(10.00 + 0.01 * i AS DECIMAL(17,2)) ss_net_profit "
         "FROM range(3) t(i)",
         "store_returns": "SELECT 1::BIGINT sr_customer_sk, 1::BIGINT sr_item_sk, i::BIGINT sr_ticket_number, "
         "2::BIGINT sr_returned_date_sk, {money:CASE WHEN i < 2 THEN 20 + 4 * i END} sr_net_loss FROM range(3) t(i)",

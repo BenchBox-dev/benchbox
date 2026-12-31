@@ -184,10 +184,12 @@ def build_duckdb_with_tpch(scale_factor: float, output_dir: str | Path) -> tuple
 
     connection = PythonLambdaConnection(duckdb.connect(":memory:"), duckdb.__version__)
     try:
+        adapter = DuckDBAdapter(database=":memory:")
+        adapter.write_database_marker(connection)
         for statement in tpchavoc.get_create_tables_sql(dialect="duckdb").strip().split(";"):
             if statement.strip():
                 connection.execute(statement.strip())
-        table_stats, _, _ = DuckDBAdapter(database=":memory:").load_data(tpchavoc, connection, data_dir)
+        table_stats, _, _ = adapter.load_data(tpchavoc, connection, data_dir)
         empty = [table for table in _TPCH_TABLES if table_stats.get(table, 0) <= 0]
         if empty:
             raise RuntimeError(f"DuckDB TPC-H load failed - no rows in {empty} (stats={table_stats})")

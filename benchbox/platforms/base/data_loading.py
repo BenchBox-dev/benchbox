@@ -2162,6 +2162,7 @@ class DataLoader:
                 return table_stats, elapsed_seconds(start_time)
             raise ValueError("No data files found. Ensure benchmark.generate_data() was called first.")
 
+        self.adapter.require_ownership_to_load(self.benchmark, self.connection, data_source.tables)
         table_stats = self._load_file_based_data(data_source)
 
         if hasattr(self.connection, "commit"):
