@@ -54244,7 +54244,9 @@
     },
     "plan-fingerprint-version-change-guard-20261231": {
       "claim": null,
-      "needs": [],
+      "needs": [
+        "release-v0-6-1-decision-20261220"
+      ],
       "priority": "medium",
       "status": "open",
       "title": "Fail CI when plan fingerprints change without a new fingerprint version"

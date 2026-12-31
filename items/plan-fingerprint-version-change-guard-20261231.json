@@ -20,6 +20,14 @@
       "op": "create",
       "op_id": "6ca86c2165c14bb2b1c8e791b69c79a0",
       "session_id": "95a95330ca76418193d0482036f67812"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-31T01:20:14Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "b0e7faa7570a4572845809082c6cd078",
+      "session_id": "95a95330ca76418193d0482036f67812"
     }
   ]
 }
