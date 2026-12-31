@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import argparse
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -447,14 +449,14 @@ def _first_unhealthy(
 
 
 def _compose_healthchecks(
-    spec: docker_assets.DockerPlatformSpec, env: Mapping[str, str] | None
+    compose_files: Sequence[Path], services: Sequence[str], env: Mapping[str, str] | None
 ) -> dict[str, tuple[tuple[str, ...], float]]:
     environment = {**os.environ, **(env or {})}
     healthchecks = {}
-    for compose_file in spec.compose_files:
+    for compose_file in compose_files:
         document = yaml.safe_load(Path(compose_file).read_text(encoding="utf-8"))
         for name, service in document["services"].items():
-            if (not spec.services or name in spec.services) and "healthcheck" in service:
+            if (not services or name in services) and "healthcheck" in service:
                 healthchecks[name] = _healthcheck(service["healthcheck"], environment)
     return healthchecks
 
@@ -480,7 +482,7 @@ def start_compose_stack(
     if not started.succeeded or dry_run or docker_assets.resolve_container_cli() != MOCKER_CLI:
         return started
     unhealthy = _first_unhealthy(
-        _compose_healthchecks(spec, env),
+        _compose_healthchecks(spec.compose_files, spec.services, env),
         project_name,
         call,
         timeout_s=timeout_s,
@@ -489,6 +491,27 @@ def start_compose_stack(
         monotonic=monotonic,
     )
     return unhealthy or started
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Wait until a mocker compose project passes its healthchecks")
+    parser.add_argument("project")
+    parser.add_argument("compose_file", type=Path)
+    parser.add_argument("--timeout-s", type=int, default=300)
+    args = parser.parse_args(argv)
+    unhealthy = _first_unhealthy(
+        _compose_healthchecks((args.compose_file,), (), None),
+        args.project,
+        lambda command: docker_assets.run_docker_command(command, timeout_s=60, cwd=docker_assets.REPO_ROOT),
+        timeout_s=args.timeout_s,
+        deadline=time.monotonic() + args.timeout_s,
+        sleep=time.sleep,
+        monotonic=time.monotonic,
+    )
+    if unhealthy is not None:
+        print(unhealthy.detail, file=sys.stderr)
+        return 1
+    return 0
 
 
 def launch_stack(
@@ -586,3 +609,7 @@ def teardown_stack(
         stderr="",
         dry_run=dry_run,
     )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
