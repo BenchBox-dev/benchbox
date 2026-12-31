@@ -129,6 +129,40 @@ def test_a_result_without_a_record_is_labelled_from_platform_version_and_benchma
     assert published_variant_id(bundle, base) == variant
 
 
+@pytest.mark.parametrize(
+    ("platform", "workload", "version", "table_mode", "external_format", "state"),
+    [
+        ("DuckDB", "tpch", "0.6.0", "external", "csv", "float"),
+        ("DuckDB", "tpcds", "0.5.1", "external", "tbl", "float"),
+        ("MotherDuck", "tpch", "0.6.0", "external", "tbl", "float"),
+        ("Hardcharger", "tpch", "0.6.0", "external", "csv", "float"),
+        ("DuckDB", "tpch", "0.6.0", "external", "parquet", "exact"),
+        ("DuckDB", "tpch", "0.6.0", "native", "csv", "exact"),
+        ("DuckDB", "datavault", "0.6.0", "native", None, "exact"),
+        ("DuckDB", "tpch", "0.6.1", "external", "csv", "unknown"),
+    ],
+)
+def test_old_external_text_results_are_labelled_float(
+    tmp_path: Path,
+    platform: str,
+    workload: str,
+    version: str,
+    table_mode: str,
+    external_format: str | None,
+    state: str,
+) -> None:
+    path = _write(
+        tmp_path / "b.json",
+        platform,
+        benchmark=workload,
+        version=version,
+        table_mode=table_mode,
+        external_format=external_format,
+    )
+
+    assert money_state(json.loads(path.read_text(encoding="utf-8"))) == state
+
+
 @pytest.mark.parametrize(("money_type", "variant"), [("float", "duckdb=float"), ("decimal", "duckdb")])
 def test_the_recorded_money_type_wins_over_the_derived_label(tmp_path: Path, money_type: str, variant: str) -> None:
     bundle = json.loads(
