@@ -739,14 +739,18 @@ def test_gateway_joins_userspace_verifies_and_installs_omp_without_printing_secr
         _stop(repo, env)
 
 
-def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes() -> None:
+    from functools import partial
+
     from scripts import cloud_codex_proxy
 
-    connect = asyncio.open_connection
+    connections = 0
     request = b"CONNECT example.invalid:4000 HTTP/1.1\r\n\r\n"
     response = b"HTTP/1.1 200 OK\r\n\r\n\x00\xff"
 
     async def upstream(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        nonlocal connections
+        connections += 1
         if await reader.readexactly(len(request)) == request:
             writer.write(response)
             await writer.drain()
@@ -754,18 +758,22 @@ def test_codex_proxy_preserves_connect_hostname_and_tunnel_bytes(monkeypatch: py
 
     async def exercise() -> None:
         async with await asyncio.start_server(upstream, "127.0.0.1", 0) as remote:
+            forward = partial(cloud_codex_proxy._forward, destination=remote.sockets[0].getsockname())
+            async with await asyncio.start_server(forward, "127.0.0.1", 0) as local:
+                address = local.sockets[0].getsockname()
+                probe, probe_writer = await asyncio.open_connection(*address)
+                probe_writer.write_eof()
+                assert await asyncio.wait_for(probe.read(), timeout=5) == b""
+                probe_writer.close()
+                await probe_writer.wait_closed()
+                assert connections == 0
 
-            async def route(host: str, port: int):
-                assert (host, port) == ("proxy", 8088)
-                return await connect(*remote.sockets[0].getsockname())
-
-            monkeypatch.setattr(asyncio, "open_connection", route)
-            async with await asyncio.start_server(cloud_codex_proxy._forward, "127.0.0.1", 0) as local:
-                reader, writer = await connect(*local.sockets[0].getsockname())
+                reader, writer = await asyncio.open_connection(*address)
                 try:
                     writer.write(request)
                     await writer.drain()
                     assert await asyncio.wait_for(reader.read(), timeout=5) == response
+                    assert connections == 1
                 finally:
                     writer.close()
                     await writer.wait_closed()

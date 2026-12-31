@@ -12,10 +12,17 @@ async def _copy(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
     writer.write_eof()
 
 
-async def _forward(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+async def _forward(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, *, destination: tuple[str, int] = ("proxy", 8088)
+) -> None:
     try:
-        upstream, proxy = await asyncio.wait_for(asyncio.open_connection("proxy", 8088), timeout=10)
+        request = await asyncio.wait_for(reader.read(65536), timeout=10)
+        if not request:
+            return
+        upstream, proxy = await asyncio.wait_for(asyncio.open_connection(*destination), timeout=10)
         try:
+            proxy.write(request)
+            await proxy.drain()
             async with asyncio.TaskGroup() as group:
                 group.create_task(_copy(reader, proxy))
                 group.create_task(_copy(upstream, writer))
