@@ -93,8 +93,10 @@ def _adapter(server: _Snowflake) -> SnowflakeAdapter:
         ([], f"{STAGING}/db/orders/", "orders"),
         (["orders/part.parquet"], f"{STAGING}/db/lineitem/", "lineitem"),
         (PermissionError("access denied"), f"{STAGING}/db/", "orders"),
+        (["lineitem/db/orders/part.parquet"], f"{STAGING}/db/orders/", "orders"),
+        (["lineorders/part.parquet", "orders_old/part.parquet", "orders"], f"{STAGING}/db/orders/", "orders"),
     ],
-    ids=["missing-folder", "missing-table", "unreadable"],
+    ids=["missing-folder", "missing-table", "unreadable", "nested-under-another-table", "similar-names"],
 )
 def test_forced_external_rebuild_keeps_the_tables_when_staging_is_unusable(
     tmp_path: Path, staged: list[str] | Exception, folder: str, table: str

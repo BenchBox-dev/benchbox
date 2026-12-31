@@ -1250,7 +1250,8 @@ class SnowflakeAdapter(PlatformAdapter):
         try:
             stage_root, stage_name = self._create_external_stage(cursor, namespace)
             cursor.execute(f"LIST @{stage_name}/{database}/")
-            staged = [row[0] for row in cursor.fetchall() if not row[0].endswith("/")]
+            prefix = f"{stage_root.partition('://')[2]}/{database}/"
+            files = [row[0].partition(prefix)[2] for row in cursor.fetchall() if not row[0].endswith("/")]
         except Exception as e:
             first_needed = next(
                 (name for name, paths in tables.items() if not self._is_empty_locally(paths)), next(iter(tables))
@@ -1259,12 +1260,13 @@ class SnowflakeAdapter(PlatformAdapter):
                 f"Snowflake cannot read the staging folder {self.staging_root.rstrip('/')}/{database}/, so table "
                 f"{first_needed} is missing. No table was dropped: {e}"
             ) from e
+        staged = {folder for folder, separator, _ in (file.partition("/") for file in files) if separator}
         for name, paths in tables.items():
-            folder = f"/{database}/{name.lower()}/"
-            if any(folder in file for file in staged) or self._is_empty_locally(paths):
+            if name.lower() in staged or self._is_empty_locally(paths):
                 continue
             raise RuntimeError(
-                f"Snowflake finds no files for table {name} in the staging folder {stage_root}{folder}. "
+                f"Snowflake finds no files for table {name} in the staging folder "
+                f"{stage_root}/{database}/{name.lower()}/. "
                 "BenchBox does not upload them. Stage the files there and re-run. No table was dropped."
             )
 
