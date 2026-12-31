@@ -59,10 +59,13 @@
     }
   },
   "coffeeshop": {
-    "reason": "Hand-written per-platform variants translation cannot express (Spark TM1/SA4 rewrites; ClickHouse SA4/TM1 replacements for nested window aggregates and toHour typing). Kept verbatim per G1.",
+    "reason": "Hand-written per-platform variants translation cannot express (Spark TM1/SA4 rewrites; ClickHouse SA4/TM1 replacements for nested window aggregates and toHour typing; DataFusion TM1 cast because native Parquet stores order_time as a string). Kept verbatim per G1.",
     "dialects": {
       "clickhouse": [
         "SA4",
+        "TM1"
+      ],
+      "datafusion": [
         "TM1"
       ],
       "databricks": [

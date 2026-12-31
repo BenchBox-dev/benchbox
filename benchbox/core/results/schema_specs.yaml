@@ -50,6 +50,7 @@ config_key_order:
 - platform_option_sources
 - table_mode
 - external_format
+- queried_file_layout
 - table_format
 - table_format_compression
 - table_format_partition_cols

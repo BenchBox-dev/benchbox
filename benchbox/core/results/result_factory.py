@@ -49,6 +49,7 @@ def _apply_run_config(builder: ResultBuilder, execution_metadata: dict[str, Any]
             platform_option_sources=run_cfg.get("platform_option_sources"),
             table_mode=run_cfg.get("table_mode"),
             external_format=run_cfg.get("external_format"),
+            queried_file_layout=run_cfg.get("queried_file_layout"),
             table_format=run_cfg.get("table_format"),
             table_format_compression=run_cfg.get("table_format_compression"),
             table_format_partition_cols=run_cfg.get("table_format_partition_cols"),
