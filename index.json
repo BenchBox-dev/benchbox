@@ -58132,6 +58132,13 @@
       "status": "done",
       "title": "Decide whether to keep the QuestDB CASE pre-pass once an adopted SQLGlot wheel contains upstream #9193"
     },
+    "questdb-decimal-comparison-and-update-rewrites-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix QuestDB _is_floating wrapper traversal, UPDATE early-return gate, and duplicate cast pass"
+    },
     "questdb-ilp-date-columns-sent-as-strings-20261106": {
       "claim": null,
       "needs": [

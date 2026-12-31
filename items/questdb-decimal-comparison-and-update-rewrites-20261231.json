@@ -1,0 +1,24 @@
+{
+  "acceptance": [
+    "_is_floating in benchbox/platforms/questdb_rewrites/decimal_comparison.py recurses through exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Round, exp.Window, and exp.Subquery (matching _is_decimal and the fork's _SAME_TYPE_AS_INPUT) so SUM(CAST(l_extendedprice AS DOUBLE)) / SUM(l_quantity) > 0.1 never emits DOUBLE > 0.1m (test fails on develop).",
+    "The early-return gate in decimal_comparison.py includes exp.Update so integer-RHS updates like UPDATE update_ops_orders SET o_totalprice = o_totalprice * 2 reach questdb_decimal_assignments (test fails on develop).",
+    "Dead source.args.get(\"joins\") check in having_to_subquery.py is removed and double_precision_cast.py runs once per rewritten query instead of twice via both transform and finalize.",
+    "All existing QuestDB rewrite unit tests and compat-inventory/compat-lint checks pass without raw SQL text replacement.",
+    "Pull request merged with required CI, hosted review, and a changelog fragment if user-facing."
+  ],
+  "context": "Source: 24-hour adversarial review of #5588 (55cafc399c) on 2026-12-30 (findings R17, S5e).",
+  "description": "## Problem\nThree rewrite defects remain in `benchbox/platforms/questdb_rewrites/` after `#5588`:\n1. `_is_floating` (`decimal_comparison.py`) only recurses through `_value_arms`, omitting `exp.Sum`, `exp.Avg`, `exp.Min`, `exp.Max`, `exp.Round`, `exp.Window`, and `exp.Subquery`—diverging from both `_is_decimal` and the vendored sqlglot fork's `_SAME_TYPE_AS_INPUT`. As verified by AST probe, `SELECT 1 FROM lineitem WHERE SUM(CAST(l_extendedprice AS DOUBLE)) / SUM(l_quantity) > 0.1` evaluates `_is_floating=False, _is_decimal=True`, marks `0.1` as `0.1m`, and then `questdb_decimal_division` casts the quotient to `DOUBLE`, producing invalid QuestDB SQL `DOUBLE > 0.1m`.\n2. The early-return gate in `decimal_comparison.py` (`if not expression.find(exp.AggFunc, exp.Anonymous, exp.Div, exp.In) and not any(_fractional_literal(...))`) skips `exp.Update` statements without fractional literals (e.g., `UPDATE update_ops_orders SET o_totalprice = o_totalprice * 2 WHERE o_orderkey = 1`), bypassing `questdb_decimal_assignments` even though the fork rewrite handles any `Binary`/`Case` RHS.\n3. `having_to_subquery.py` checks `source.args.get(\"joins\")` on `exp.Table` (always `None`; joins live on `exp.Select`), and `double_precision_cast.py` runs twice on every rewritten query (both at `ORDER = 400` via `transform` and again via `finalize = transform`).\n\n## Outcome\nQuestDB decimal comparison and update rewrites stay aligned with the vendored sqlglot fork's type-inference rules, never emit `DOUBLE` vs `0.1m` type mismatches, route all `exp.Update` statements through `questdb_decimal_assignments`, and eliminate dead/duplicate rewrite passes.\n\n## Prior art\nExtends `benchbox/platforms/questdb_rewrites/decimal_comparison.py`, `having_to_subquery.py`, and `double_precision_cast.py`, alongside vendored fork rewrites invoked through `apply_rewrite`.\n\n## Decision gates\n- Decide whether comparison literal marking should stay in `decimal_comparison.py` (mirroring `_is_decimal`'s wrapper traversal) or be moved upstream into `benchbox-sqlglot` in a later fork release; fix `decimal_comparison.py` locally now without blocking on a fork release.\n- Verify no benchmark query on QuestDB changes SQL unexpectedly when `double_precision_cast` deduplication is applied; if any query depends on a post-finalize pass, keep only the single necessary hook.\n\n## Verification rubric\n- Pass: Unit tests reproducing `SUM(CAST(l_extendedprice AS DOUBLE)) / SUM(l_quantity) > 0.1` and `UPDATE ... SET o_totalprice = o_totalprice * 2` fail on `origin/develop` and pass after the fix; `double_precision_cast` executes once per query; `make compat-inventory-check` and QuestDB unit tests pass.\n- Fail: Any raw SQL string replacement is introduced, or existing QuestDB TPC-H/TPC-DS/Write Primitives rewrite golden tests regress.\n\n## Guardrails\n- Linked worktree from `make worktree-create`, pinned human identity, named paths only, no agent attribution.\n- Query text must flow through `translate_sql_query` / `apply_rewrite` AST rewrites only—never raw string replacement.\n- Follow the comment policy (`make comment-policy-check`) and keep adapter SDK imports lazy.\n- Land through `make pr-preflight`, `make pr-open`, hosted review, and `make pr-arm`.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5588"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:ef87a2ea0f868284f4886605",
+      "at": "2026-12-31T18:22:43Z",
+      "client": "antigravity-client",
+      "op": "create",
+      "op_id": "a1000000000000000000000000000006",
+      "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    }
+  ]
+}
