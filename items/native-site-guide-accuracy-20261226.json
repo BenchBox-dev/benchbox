@@ -15,6 +15,7 @@
     "Do not change PR #340, main, Explorer, releases or deployment. Verify only the guide PR targets next.",
     "benchbox-site PR targeting next passes site build/link checks and hosted review and is merged."
   ],
+  "closing_note": "Merged into next as 9f0962f211 (benchbox-site #570, head c3c2169174); all 11 checks passed. That repository has no hosted reviewer, so an independent reviewer checked the pages against BenchBox 7e0dfe236c: 8 findings, all fixed before the merge.",
   "context": "Summary, 2026-12-31. The working notes are in this record's history.\n\nDelivered by benchbox-site #570 into next. #340, main, Explorer, releases and deployment were not changed by it.\n\nThe guide no longer waited for exact-money-everywhere-20261227, which stays open until exact money returns to pandas and Dask after 0.6.1. It states the floating-point exception instead.\n\nFound while checking, not fixed here: `benchbox datagen --benchmark tpcdi --format delta` tells users to pass the format to `benchbox run`, which refuses Delta Lake and Iceberg for TPC-DI.",
   "decisions": [
     {
@@ -275,6 +276,15 @@
       "client": "omp-coding-agent",
       "op": "update",
       "op_id": "e4a680e4471a4c5da48d16c99bf0ed48",
+      "session_id": "3623a592b006453cbb700cb2435cbec1"
+    },
+    {
+      "actor": "native061-recovery-01a2b34b",
+      "at": "2026-12-31T05:24:06Z",
+      "client": "omp-coding-agent",
+      "generation": "724c6173f17849b3ac41a32ab12a7a22",
+      "op": "finish",
+      "op_id": "c482d14dfc8346829d11aaab167dd965",
       "session_id": "3623a592b006453cbb700cb2435cbec1"
     }
   ]

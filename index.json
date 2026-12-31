@@ -51045,12 +51045,7 @@
       "title": "Upload only the files a Delta or Iceberg table uses"
     },
     "native-site-guide-accuracy-20261226": {
-      "claim": {
-        "expires_at": "2027-01-01T05:23:41Z",
-        "generation": "724c6173f17849b3ac41a32ab12a7a22",
-        "renewals": 0,
-        "worker": "native061-recovery-01a2b34b"
-      },
+      "claim": null,
       "needs": [
         "file-safety-plain-writes-20261227",
         "native-no-digest-reuse-and-single-evaluator-20261226",
@@ -51066,7 +51061,7 @@
         "native-part-source-integration-20261228"
       ],
       "priority": "medium",
-      "status": "active",
+      "status": "done",
       "title": "Fix direct-Parquet benchmark list, reuse-without-digest note, and DataFrame status in benchbox-site guide"
     },
     "native-staging-protect-unlisted-files-20261228": {
