@@ -655,6 +655,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         try:
             data_files = self._resolve_cloud_data_files(benchmark, data_dir)
+            self.require_ownership_to_load(benchmark, connection, data_files)
 
             for table_name, file_paths in data_files.items():
                 if not isinstance(file_paths, list):
@@ -749,9 +750,7 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
 
         return table_stats, total_time, loading_metadata
 
-    def _load_data_via_s3(
-        self, benchmark, connection: Any, data_dir: Path
-    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+    def _create_s3_client(self) -> Any:
         try:
             import boto3
         except ImportError:
@@ -761,13 +760,28 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
                 "Alternatively, remove --platform-option s3_staging_url to use INSERT batching."
             ) from None
 
+        region = getattr(self, "s3_region", None)
+        return boto3.client("s3", **({"region_name": region} if region else {}))
+
+    def _create_gcs_client(self) -> Any:
+        try:
+            from google.cloud import storage as gcs_storage
+        except ImportError:
+            raise ImportError(
+                "google-cloud-storage is required for GCS staging data loading.\n"
+                "Install with: uv add google-cloud-storage\n"
+                "Alternatively, remove --platform-option gcs_staging_url to use INSERT batching."
+            ) from None
+
+        return gcs_storage.Client()
+
+    def _load_data_via_s3(
+        self, benchmark, connection: Any, data_dir: Path
+    ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
+        s3_client = self._create_s3_client()
         aws_key_id = os.environ.get("AWS_ACCESS_KEY_ID", "")
         aws_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
 
-        s3_client_kwargs: dict[str, Any] = {}
-        if getattr(self, "s3_region", None):
-            s3_client_kwargs["region_name"] = self.s3_region
-        s3_client = boto3.client("s3", **s3_client_kwargs)
         s3_bucket, s3_prefix = self._parse_s3_url(self.s3_staging_url)
         s3_load_token = uuid.uuid4().hex[:12]
 
@@ -796,19 +810,10 @@ class ClickHouseCloudAdapter(ClickHouseAdapter):
     def _load_data_via_gcs(
         self, benchmark, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
-        try:
-            from google.cloud import storage as gcs_storage
-        except ImportError:
-            raise ImportError(
-                "google-cloud-storage is required for GCS staging data loading.\n"
-                "Install with: uv add google-cloud-storage\n"
-                "Alternatively, remove --platform-option gcs_staging_url to use INSERT batching."
-            ) from None
-
+        gcs_client = self._create_gcs_client()
         gcs_hmac_key = os.environ.get("GCS_HMAC_ACCESS_KEY", "")
         gcs_hmac_secret = os.environ.get("GCS_HMAC_SECRET", "")
 
-        gcs_client = gcs_storage.Client()
         gcs_bucket_name, gcs_prefix = self._parse_gcs_url(self.gcs_staging_url)
         gcs_bucket_obj = gcs_client.bucket(gcs_bucket_name)
         gcs_load_token = uuid.uuid4().hex[:12]

@@ -27,6 +27,10 @@ def _empty_catalog(monkeypatch):
     monkeypatch.setattr(ClickHouseCloudAdapter, "relation_kinds", lambda *_: {})
 
 
+def _rows_after_an_empty_catalog(count: int):
+    return lambda sql, *_: [] if "system.tables" in sql else [(count,)]
+
+
 def _make_gcs_mocks():
 
     mock_blob = MagicMock()
@@ -533,7 +537,7 @@ def test_load_data_via_s3_uploads_and_ingests(tmp_path: Path) -> None:
     benchmark.tables = {"test_table": [str(data_file)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(100,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(100)
 
     mock_s3_client = MagicMock()
     mock_boto3 = MagicMock()
@@ -567,7 +571,7 @@ def test_load_data_via_s3_uses_single_glob_insert_for_many_files(tmp_path: Path)
     benchmark.tables = {"lineitem": [str(chunk_a), str(chunk_b)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(3,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(3)
 
     mock_s3_client = MagicMock()
     mock_boto3 = MagicMock()
@@ -609,7 +613,7 @@ def test_load_data_via_s3_glob_tokens_differ_between_loads(tmp_path: Path) -> No
         benchmark = MagicMock()
         benchmark.tables = {"lineitem": [str(data_file)]}
         connection = MagicMock()
-        connection.execute.return_value = [(1,)]
+        connection.execute.side_effect = _rows_after_an_empty_catalog(1)
         with patch.dict("sys.modules", {"boto3": mock_boto3}):
             adapter._load_data_via_s3(benchmark, connection, tmp_path)
         inserts = [c.args[0] for c in connection.execute.call_args_list if "INSERT INTO" in c.args[0]]
@@ -634,7 +638,7 @@ def test_load_data_via_s3_falls_back_per_file_on_glob_syntax(tmp_path: Path) -> 
     benchmark.tables = {"lineitem": [str(odd_file)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(1,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(1)
 
     mock_s3_client = MagicMock()
     mock_boto3 = MagicMock()
@@ -663,7 +667,7 @@ def test_load_data_via_gcs_uses_single_glob_insert(tmp_path: Path) -> None:
     benchmark.tables = {"orders": [str(chunk_a), str(chunk_b)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(2,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(2)
 
     _, mock_gcs_bucket, _, _, sys_modules = _make_gcs_mocks()
 
@@ -1188,7 +1192,7 @@ def test_create_external_tables_via_gcs_iceberg_local(tmp_path: Path) -> None:
     benchmark.tables = {"orders": [str(iceberg_dir)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(7,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(7)
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with patch.dict("sys.modules", sys_modules):
@@ -1206,7 +1210,7 @@ def test_create_external_tables_via_gcs_parquet_cloud_uris(tmp_path: Path) -> No
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
 
     connection = MagicMock()
-    connection.execute.return_value = [(11,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(11)
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with (
@@ -1230,7 +1234,7 @@ def test_create_external_tables_via_gcs_iceberg_cloud_uris(tmp_path: Path) -> No
     adapter = ClickHouseCloudAdapter(host="h", password="p", gcs_staging_url="gs://gcs-bucket/staging/")
 
     connection = MagicMock()
-    connection.execute.return_value = [(3,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(3)
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     with (
@@ -1279,7 +1283,7 @@ def test_create_external_tables_via_gcs_credential_warning(tmp_path: Path, caplo
     benchmark.tables = {"lineitem": [str(parquet_file)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(5,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(5)
 
     _, _, _, _, sys_modules = _make_gcs_mocks()
     env_patch = {"GCS_HMAC_ACCESS_KEY": "hmackey", "GCS_HMAC_SECRET": "hmacsecret"}
@@ -1305,7 +1309,7 @@ def test_load_data_via_gcs_uploads_and_ingests(tmp_path: Path) -> None:
     benchmark.tables = {"orders": [str(data_file)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(200,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(200)
 
     mock_blob, _, _, _, sys_modules = _make_gcs_mocks()
     with patch.dict("sys.modules", sys_modules):
@@ -1327,7 +1331,7 @@ def test_create_external_tables_via_s3_parquet_cloud_uris(tmp_path: Path) -> Non
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
 
     connection = MagicMock()
-    connection.execute.return_value = [(55,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(55)
 
     mock_s3_client = MagicMock()
     mock_boto3 = MagicMock()
@@ -1356,7 +1360,7 @@ def test_create_external_tables_via_s3_parquet_cloud_uris_multiple_dirs(tmp_path
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
 
     connection = MagicMock()
-    connection.execute.return_value = [(22,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(22)
 
     mock_boto3 = MagicMock()
     mock_boto3.client.return_value = MagicMock()
@@ -1388,7 +1392,7 @@ def test_create_external_tables_via_s3_iceberg_cloud_uris(tmp_path: Path) -> Non
     adapter = ClickHouseCloudAdapter(host="h", password="p", s3_staging_url="s3://bucket/staging/")
 
     connection = MagicMock()
-    connection.execute.return_value = [(9,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(9)
 
     mock_boto3 = MagicMock()
     mock_boto3.client.return_value = MagicMock()
@@ -1440,7 +1444,7 @@ def test_load_data_via_s3_with_s3_region(tmp_path: Path) -> None:
     benchmark.tables = {"orders": [str(data_file)]}
 
     connection = MagicMock()
-    connection.execute.return_value = [(5,)]
+    connection.execute.side_effect = _rows_after_an_empty_catalog(5)
 
     mock_boto3 = MagicMock()
     mock_s3_client = MagicMock()

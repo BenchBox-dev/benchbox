@@ -237,6 +237,10 @@ def test_prompt_opens_the_pull_request_with_the_variables_pr_open_reads() -> Non
     assert "gh api repos/BenchBox-dev/benchbox/pulls/<number> --jq .body" in prompt
     assert "failure: PR body does not match the written body file" in prompt
     assert "BODY_FILE=" not in prompt.replace("PR_BODY_FILE=", "")
+    assert "Run make cloud-bootstrap if its marker is absent" in prompt
+    assert "Run make pr-preflight" in prompt
+    assert "The gateway must be reachable" in prompt
+    assert "$CLAUDE_CODE_SESSION_ID" in prompt
 
 
 def test_cloud_command_puts_session_flags_after_the_prompt() -> None:
@@ -283,6 +287,29 @@ def _with_bare_origin(tmp_path: Path) -> Path:
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "--quiet", "--bare", str(origin))
     return _repo(tmp_path, str(origin))
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_prompt_checks_out_target_in_single_branch_clone(tmp_path: Path, provider: str) -> None:
+    repo = _with_bare_origin(tmp_path)
+    _git(repo, "push", "origin", "HEAD:refs/heads/main")
+    clone = tmp_path / "cloud"
+    _git(tmp_path, "clone", "--single-branch", "-b", "main", str(tmp_path / "origin.git"), str(clone))
+    _git(repo, "commit", "--allow-empty", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", "HEAD:refs/heads/develop")
+    _git(repo, "commit", "--allow-empty", "-m", "target")
+    target = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", "fix/example")
+
+    prompt = handoff.render_prompt("acme/widgets", "fix/example", target, provider)
+    for line in prompt.splitlines():
+        if line.strip().startswith(("git fetch ", "git checkout ")):
+            _git(clone, *line.split()[1:])
+
+    assert _git(clone, "branch", "--show-current") == "fix/example"
+    assert _git(clone, "rev-parse", "HEAD") == target
+    assert _git(clone, "rev-parse", "origin/develop") == base
 
 
 @pytest.mark.parametrize("state", ["pending", "success", "error", "failure"])
