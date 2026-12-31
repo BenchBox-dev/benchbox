@@ -59,6 +59,15 @@
       "op": "update",
       "op_id": "b2000000000000000000000000000010",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "external-tables-redshift",
+      "at": "2026-12-31T22:10:38Z",
+      "client": "omp-coding-agent",
+      "generation": "4550d894085248318d3697680cfc3073",
+      "op": "take",
+      "op_id": "ea6441d3571541efaf461413eec50aae",
+      "session_id": "dca0d9ed14fe4635af7ca6ce7b22b85b"
     }
   ]
 }
