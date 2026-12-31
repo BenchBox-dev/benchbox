@@ -1,0 +1,20 @@
+{
+  "acceptance": [
+    "--platform duckdb, DuckDB and DUCKDB select the same history, and the command-line platform id works for platforms whose display name differs by more than case.",
+    "Two different platforms are never merged into one history.",
+    "When nothing matches, the message lists the platforms that have history for the query.",
+    "Tests cover the plan listing, version history, unique plan count and flapping check, which all take the platform filter."
+  ],
+  "context": "Found while testing the CI/CD blog post in BenchBox-dev/benchbox-site pull request 577. benchbox report trends takes the platform name too; check whether it has the same problem before choosing where to normalize.",
+  "description": "The help text of benchbox plan-history --platform gives duckdb as its example, but benchbox/core/query_plans/history.py compares the value exactly with the stored display name (DuckDB). With --platform duckdb the command finds no history and exits 1. The exact comparison is still present on origin/develop. The exit code was reported from BenchBox 0.6.0; the comparison was confirmed by reading the code.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4a6b725e8181e479f75c8303",
+      "at": "2026-12-31T01:39:18Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "faec0db3ded3e2222375f77f7b6ab038",
+      "session_id": "bbfdac476ae74daea610a2e327de154d"
+    }
+  ]
+}
