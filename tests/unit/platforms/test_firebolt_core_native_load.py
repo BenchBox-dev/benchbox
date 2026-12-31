@@ -30,8 +30,8 @@ def _cursor(column_types, counts):
     answers = iter([(c,) for c in counts])
 
     def fetchone():
-        if cursor.execute.call_args.args[0] == "SELECT current_database(), current_database()":
-            return ("bench", "bench")
+        if cursor.execute.call_args.args[0] == "SELECT current_database()":
+            return ("bench",)
         return next(answers)
 
     cursor.fetchone.side_effect = fetchone

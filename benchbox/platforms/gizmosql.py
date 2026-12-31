@@ -816,10 +816,7 @@ class GizmoSQLAdapter(PlatformAdapter):
         finally:
             self._decision_connection = None
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(connection, "SELECT current_database(), current_schema()") or (
-            super()._creation_target(connection)
-        )
+    creation_target_sql = "SELECT current_database(), current_schema()"
 
     def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
         self._refuse_elsewhere(

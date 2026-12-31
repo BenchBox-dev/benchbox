@@ -1447,11 +1447,7 @@ class FireboltAdapter(CursorValidationQueryExecutionMixin, PlatformAdapter):
         "Foreign key constraints enabled for Firebolt (informational only, not enforced)",
     )
 
-    def _creation_target(self, connection: Any) -> tuple[str, ...]:
-        return self._query_creation_target(
-            connection, "SELECT current_database(), current_database()"
-        ) or super()._creation_target(connection)
-
+    creation_target_sql = "SELECT current_database()"
     _get_existing_tables = staticmethod(show_tables_lower)
 
     def analyze_table(self, connection: Any, table_name: str) -> None:
