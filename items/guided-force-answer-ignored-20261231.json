@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "Probe first: a guided run with a recording adapter shows which force settings reach data generation, upload and the adapter for each answer. If the answer already takes effect, record that and close.",
+    "Each answer (none, datagen, upload, all) gives the same settings as the matching --force value in a direct run, with a test that fails before the change.",
+    "The summary and the equivalent command match the settings used."
+  ],
+  "description": "A guided run asks whether to force data generation, upload or both. The answer is stored in s.force only (benchbox/cli/run_interactive.py, _interactive_prompt_force_and_validation). The run reads s.force_regenerate, s.force_upload and s.force_config, which _apply_cli_adapter in benchbox/cli/commands/run.py sets before the questions are asked and nothing updates afterwards. So the answer appears to be ignored, while the summary and the equivalent command show it. --force on the command line is not affected.\n\nEvidence: read from develop at 1c5311005e; not run. Found while closing PR 5620.\n\nScope: the guided force answer only. Guardrails: --force can drop a database, so keep the guided default at no force, keep the existing confirmation and ownership checks, and do not change --force on the command line.",
+  "links": [
+    "https://github.com/BenchBox-dev/BenchBox/pull/5620"
+  ],
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T22:17:19Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fe3623e8f32f47e69b7fc45502bd9901",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    }
+  ]
+}

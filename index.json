@@ -46334,6 +46334,13 @@
       "status": "done",
       "title": "Confirm the guards-fix skill-sync containment on the machine with the real CLI"
     },
+    "guided-force-answer-ignored-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make the guided run's force answer take effect"
+    },
     "guided-platform-options-lost-20261226": {
       "claim": null,
       "needs": [],
