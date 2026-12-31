@@ -77444,7 +77444,7 @@
       "needs": [],
       "priority": "low",
       "status": "open",
-      "title": "Close low-risk gaps left in the worktree finish tool and the primary-clone checks"
+      "title": "Resolve worktree retirement and primary-clone guard gaps under the recorded decisions"
     },
     "worktree-build-artifact-not-ignored-20261018": {
       "claim": null,
