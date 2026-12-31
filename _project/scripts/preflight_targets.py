@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import functools
+import os
 import re
 import subprocess
 import sys
@@ -130,47 +132,56 @@ def _module_name(path: str) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-def _parse(repo: Path, path: str, cache: dict[str, ast.AST | None]) -> ast.AST | None:
-    if path not in cache:
-        try:
-            cache[path] = ast.parse((repo / path).read_text(encoding="utf-8"))
-        except (OSError, SyntaxError, ValueError):
-            cache[path] = None
-    return cache[path]
+def _imports_of(node: ast.Import | ast.ImportFrom, package: tuple[str, ...]) -> list[str]:
+    if isinstance(node, ast.Import):
+        return [alias.name for alias in node.names]
+    prefix = package[: len(package) - node.level + 1] if node.level else ()
+    base = ".".join([*prefix, *(node.module.split(".") if node.module else [])])
+    return [base, *(f"{base}.{alias.name}" for alias in node.names)]
 
 
-def _imported_modules(repo: Path, path: str, cache: dict[str, ast.AST | None] | None = None) -> set[str]:
-    tree = _parse(repo, path, {} if cache is None else cache)
-    if tree is None:
-        return set()
+def _patch_target(node: ast.Call) -> str | None:
+    first = node.args[0] if node.args else None
+    if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+        return None
+    callee = ast.unparse(node.func)
+    return first.value if PATCH_CALLEE.search(callee) or callee.endswith("setattr") else None
+
+
+@functools.cache
+def _parsed_facts(absolute: str, path: str, size: int, mtime_ns: int) -> tuple[frozenset[str], frozenset[str]]:
+    try:
+        tree = ast.parse(Path(absolute).read_text(encoding="utf-8"))
+    except (SyntaxError, ValueError):
+        return frozenset(), frozenset()
     package = PurePosixPath(path).parent.parts
     modules: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            modules.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            prefix = package[: len(package) - node.level + 1] if node.level else ()
-            base = ".".join([*prefix, *(node.module.split(".") if node.module else [])])
-            modules.add(base)
-            modules.update(f"{base}.{alias.name}" for alias in node.names)
-    return modules
-
-
-def _patch_targets(repo: Path, path: str, cache: dict[str, ast.AST | None]) -> set[str]:
-    tree = _parse(repo, path, cache)
-    if tree is None:
-        return set()
     targets: set[str] = set()
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and node.args):
-            continue
-        first = node.args[0]
-        if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
-            continue
-        callee = ast.unparse(node.func)
-        if PATCH_CALLEE.search(callee) or callee.endswith("setattr"):
-            targets.add(first.value)
-    return targets
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            modules.update(_imports_of(node, package))
+        elif isinstance(node, ast.Call):
+            target = _patch_target(node)
+            if target is not None:
+                targets.add(target)
+    return frozenset(modules), frozenset(targets)
+
+
+def _file_facts(repo: Path, path: str) -> tuple[frozenset[str], frozenset[str]]:
+    absolute = os.path.abspath(repo / path)
+    try:
+        status = os.stat(absolute)
+        return _parsed_facts(absolute, path, status.st_size, status.st_mtime_ns)
+    except OSError:
+        return frozenset(), frozenset()
+
+
+def _imported_modules(repo: Path, path: str) -> frozenset[str]:
+    return _file_facts(repo, path)[0]
+
+
+def _patch_targets(repo: Path, path: str) -> frozenset[str]:
+    return _file_facts(repo, path)[1]
 
 
 def _resolve_module(repo: Path, dotted: str) -> str | None:
@@ -186,14 +197,13 @@ def _resolve_module(repo: Path, dotted: str) -> str | None:
 def _helper_importers(repo: Path, helpers: list[str], test_files: list[str]) -> set[str]:
     if not helpers:
         return set()
-    cache: dict[str, ast.AST | None] = {}
     wanted = {_module_name(helper) for helper in helpers}
     return {
         path
         for path in test_files
         if any(
             module == name or module.startswith(f"{name}.")
-            for module in _imported_modules(repo, path, cache)
+            for module in _imported_modules(repo, path)
             for name in wanted
         )
     }
@@ -202,23 +212,22 @@ def _helper_importers(repo: Path, helpers: list[str], test_files: list[str]) -> 
 def _source_dependents(repo: Path, sources: list[str], test_files: list[str]) -> set[str]:
     if not sources:
         return set()
-    cache: dict[str, ast.AST | None] = {}
     wanted = {_module_name(source) for source in sources}
     hop: dict[str, bool] = {}
 
     def reaches(module_file: str) -> bool:
         if module_file not in hop:
             hop[module_file] = _module_name(module_file) in wanted or bool(
-                _imported_modules(repo, module_file, cache) & wanted
+                _imported_modules(repo, module_file) & wanted
             )
         return hop[module_file]
 
     selected: set[str] = set()
     for test in test_files:
-        if _imported_modules(repo, test, cache) & wanted:
+        if _imported_modules(repo, test) & wanted:
             selected.add(test)
             continue
-        for target in _patch_targets(repo, test, cache):
+        for target in _patch_targets(repo, test):
             module_file = _resolve_module(repo, target)
             if module_file is not None and reaches(module_file):
                 selected.add(test)
@@ -341,7 +350,6 @@ def _sparse_checkout_tests(
     repo: Path,
     path: str,
     lists: dict[str, set[str]],
-    cache: dict[str, ast.AST | None],
     test_files: list[str],
     texts: dict[str, str],
 ) -> list[str]:
@@ -350,7 +358,7 @@ def _sparse_checkout_tests(
     selected: list[str] = []
     for workflow, listed in lists.items():
         imported = pure.suffix == ".py" and any(
-            _imported_modules(repo, member, cache)
+            _imported_modules(repo, member)
             & (dotted | ({pure.stem} if PurePosixPath(member).parent == pure.parent else set()))
             for entry in listed
             for member in _sparse_python_files(repo, entry)
@@ -487,10 +495,9 @@ def map_tests(repo: Path, paths: list[str], *, doc_readers: bool = False) -> lis
     sources: list[str] = []
     texts: dict[str, str] = {}
     sparse_lists = _sparse_checkout_lists(repo)
-    sparse_cache: dict[str, ast.AST | None] = {}
     for path in paths:
         selected.update(_workflow_tests(repo, path, test_files, texts))
-        selected.update(_sparse_checkout_tests(repo, path, sparse_lists, sparse_cache, test_files, texts))
+        selected.update(_sparse_checkout_tests(repo, path, sparse_lists, test_files, texts))
         selected.update(EXTRA_TEST_MAP.get(path, ()))
         if LEDGER_GOVERNED.fullmatch(path) and LEDGER_COVERAGE_TEST in test_files:
             selected.add(LEDGER_COVERAGE_TEST)

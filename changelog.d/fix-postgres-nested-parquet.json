@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "category": "fixed",
+      "breaking": false,
+      "text": "PostgreSQL refuses Parquet files with list columns, such as Vector Search embeddings, before it loads any table. A Python API run that reused such files could report 0 rows loaded. The error names the column and says how to generate data that PostgreSQL can load."
+    }
+  ]
+}

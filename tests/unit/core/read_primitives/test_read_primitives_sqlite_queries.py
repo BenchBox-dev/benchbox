@@ -1,4 +1,7 @@
 import sqlite3
+from collections.abc import Mapping
+from functools import cache
+from types import MappingProxyType
 
 import pytest
 
@@ -53,14 +56,20 @@ def stock_connection():
     connection.close()
 
 
-def _runnable_sqlite_queries() -> dict[str, str]:
-    return ReadPrimitivesBenchmark(scale_factor=0.01).get_queries(dialect="sqlite")
+@cache
+def _benchmark() -> ReadPrimitivesBenchmark:
+    return ReadPrimitivesBenchmark(scale_factor=0.01)
+
+
+@cache
+def _runnable_sqlite_queries() -> Mapping[str, str]:
+    return MappingProxyType(_benchmark().get_queries(dialect="sqlite"))
 
 
 @pytest.mark.parametrize("query_id", sorted(_runnable_sqlite_queries()))
 def test_non_skipped_catalog_query_executes_on_sqlite(adapter_connection, stock_connection, query_id):
     sql = _runnable_sqlite_queries()[query_id]
-    has_variant = ReadPrimitivesBenchmark(scale_factor=0.01).query_manager.has_variant(query_id, "sqlite")
+    has_variant = _benchmark().query_manager.has_variant(query_id, "sqlite")
     connection = adapter_connection if has_variant else stock_connection
     cursor = connection.execute(sql)
     cursor.fetchall()
