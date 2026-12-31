@@ -8,89 +8,39 @@ permissions:
   contents: read
 
 jobs:
-  cell:
-    name: cell ${{ matrix.platform }} ${{ matrix.benchmark }}@${{ matrix.scale }}
+  repeat:
+    name: ${{ matrix.code.label }} ${{ matrix.benchmark }} ${{ matrix.attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {platform: pandas-df, benchmark: tpcds, scale: '1.0'}
-          - {platform: pandas-df, benchmark: tpchavoc, scale: '1.0'}
-          - {platform: pandas-df, benchmark: tpcds_obt, scale: '1.0'}
-          - {platform: pandas-df, benchmark: tpch, scale: '1.0'}
-          - {platform: dask-df, benchmark: tpcds, scale: '0.01'}
-          - {platform: dask-df, benchmark: tpcds, scale: '0.1'}
-          - {platform: dask-df, benchmark: read_primitives, scale: '0.1'}
-          - {platform: dask-df, benchmark: tpchavoc, scale: '0.1'}
-          - {platform: dask-df, benchmark: tpcds_obt, scale: '0.01'}
-          - {platform: dask-df, benchmark: tpcds_obt, scale: '0.1'}
-          - {platform: dask-df, benchmark: tpcds_obt, scale: '1.0'}
-          - {platform: dask-df, benchmark: tpch, scale: '1.0'}
+        benchmark: [tpcds, tpchavoc]
+        attempt: [1, 2, 3, 4]
+        code:
+          - {label: head, ref: fix/dataframe-float-money-for-now}
+          - {label: december-27, ref: 07cd1c13fef2ed909f9096e3b99cbeb7d36f972f}
+        exclude:
+          - {attempt: 4, code: {label: december-27, ref: 07cd1c13fef2ed909f9096e3b99cbeb7d36f972f}}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ matrix.code.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: proof
+          sparse-checkout: .github/evidence
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
       - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Run one acceptance cell
+      - name: Time one acceptance cell
         env:
           PYTHONPATH: .
-          PLATFORM: ${{ matrix.platform }}
+          LABEL: ${{ matrix.code.label }}
           BENCHMARK: ${{ matrix.benchmark }}
-          SCALE: ${{ matrix.scale }}
           BENCHBOX_HEAVY_MEMORY_BUDGET_GIB: '13'
-        run: uv run --no-sync -- python .github/evidence/float_money_cell.py "$PLATFORM" "$BENCHMARK" "$SCALE"
-
-  compare:
-    name: compare ${{ matrix.engine }} ${{ matrix.scale }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 200
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [pandas, dask]
-        scale: ['0.1', '1']
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Compare every TPC-DS query with DuckDB
-        env:
-          ENGINE: ${{ matrix.engine }}
-          SCALE: ${{ matrix.scale }}
-        run: uv run --no-sync -- python .github/evidence/tpcds_nonempty.py "$ENGINE" "$SCALE" all
-
-  others:
-    name: compare other benchmarks ${{ matrix.engine }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [pandas, dask]
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version: '3.12'
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78
-      - run: uv sync --group dev --extra duckdb --extra dataframe-all
-      - name: Compare the other money benchmarks with DuckDB
-        env:
-          ENGINE: ${{ matrix.engine }}
-        run: uv run --no-sync -- python .github/evidence/surface_results.py . "$ENGINE" results.json tpch tpch_skew ssb read_primitives nyctaxi datavault amplab coffeeshop clickbench h2odb joinorder_synthetic tsbs_devops flightdata
-      - name: List anything that does not match
-        if: always()
-        run: uv run --no-sync -- python .github/evidence/list_mismatches.py results.json
+        run: uv run --no-sync -- python proof/.github/evidence/repeat_cell.py "$LABEL" "$BENCHMARK" 0.1
