@@ -13,19 +13,11 @@ BenchBox 0.6.1 protects your own tables and files, stores most money exactly, an
 
 ### Before you upgrade
 
-- **Start new baselines.** BenchBox now stores most money as exact decimals, so results can change. pandas and Dask still use floating point, except in TPC-DI. Cloud platforms are untested. The platform workaround index names the queries that still use floating point, including TPC-H Q11 and Q14 on ClickHouse.
-- **BREAKING: SQLite and cuDF refuse decimal benchmarks.** This includes TPC-H and TPC-DS; use `--platform duckdb`. SSB and ClickBench still run on SQLite.
-- **BREAKING: A changed file layout needs an explicit reload.** If file count, compression, sorting, partitioning or table format differs, the run stops and changes nothing. Reload with `--platform-option force_recreate=true`, or `--force datagen` to regenerate files too. Older databases need this if you name sorting, parts or `--table-format`.
-- **BREAKING: `--force datagen` no longer deletes other data.** If it finds unrelated tables, or cannot check, it stops and changes nothing. `--platform-option drop_unrelated_tables=true` deletes everything. On BigQuery, Trino, Presto and StarRocks, forced runs now reload.
-- **BREAKING: Some platforms cannot be reset for you.** Firebolt, TigerData, Fabric Warehouse, Snowpark Connect and most managed Spark services stop on a forced run: remove the benchmark's tables yourself. Fabric Warehouse and Snowpark Connect also refuse tables loaded by earlier versions; use an empty schema.
-- **BREAKING: Zstandard replaces Snappy as the default compression.** To keep Snappy, use `--compression snappy` or a format such as `parquet:snappy`; on DuckLake, use `--platform-option parquet_compression=snappy`. DataFusion SQL always converts text to Zstandard Parquet.
-- **BREAKING: `datagen --format csv` and `--format json` are refused.** Earlier versions ignored them and wrote the default format. Omit `--format`, or choose `parquet`, `delta` or `iceberg`.
-- **BREAKING: External-mode databases now end in `_external`.** Earlier ones are not reused, so drop their external tables. On Snowflake, move staged files to `<staging_root>/<database>/<table>/`, because external mode does not upload them.
-- **BREAKING: Redshift external runs read existing tables.** They use `<schema>_external` unless you set `external_schema`. To upload files, add `--platform-option external_table_action=create` to a direct run; choosing it in a guided run has no effect.
-- **BREAKING: TPC-DI no longer ignores compression and table formats.** Remove these options for a standard run. Only DuckDB, DataFusion, ClickHouse Local, Polars and pandas accept Parquet or Zstandard, and those results are non-standard.
-- **BREAKING: Enable pgvector yourself before Vector Search on PostgreSQL.** BenchBox no longer creates the extension. If BenchBox creates the database, enable it in `template1`.
-- **Reload older data once.** Use `--force datagen` for QuestDB, which now stores money as DECIMAL, for tuned Snowflake or Databricks benchmarks in shared schemas, and for local TPC-DS, Write Primitives or Metadata Primitives databases. Empty the S3 folders of older Athena Parquet tables first. NYC Taxi, Data Vault and cached DataFrame data rebuild themselves.
-- **Check your scripts.** Result files use schema 2.17, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, which can change `--fail-on-regression` outcomes. PostgreSQL-family, CedarDB, Doris, SingleStore and StarRocks runs may create a separate database.
+- **Start new baselines.** Most money is now stored as exact decimals, so results can change. pandas and Dask still use floating point, except in TPC-DI.
+- **BREAKING: Use DuckDB instead of SQLite or cuDF for TPC-H and TPC-DS.** Both now refuse benchmarks with decimal columns. SSB and ClickBench still run on SQLite.
+- **BREAKING: Reload when you change the file layout.** If file count, compression, sorting, partitioning or table format differs, the run stops and changes nothing. Add `--platform-option force_recreate=true` to reload, or `--force datagen` to regenerate files too.
+- **BREAKING: `--force datagen` no longer deletes other data.** It stops if it finds unrelated tables or cannot check. To delete everything, add `--platform-option drop_unrelated_tables=true`.
+- **Check your scripts.** Result files use schema 2.17, up from 2.14, and detailed CSV exports gain a last column, `run_type`. `compare` now uses the median of power runs, which can change `--fail-on-regression` outcomes.
 
 ### Results to run again
 
@@ -52,6 +44,18 @@ BenchBox 0.6.1 protects your own tables and files, stores most money exactly, an
 - **Native Parquet on more platforms.** `--table-format parquet` now covers Dask, Doris, StarRocks, SingleStore, QuestDB, TimescaleDB, ParadeDB, Citus, ClickHouse, DuckLake, Velox and PySpark, among others. MotherDuck and Starburst are not verified live.
 - **Sampling and vector search.** Read Primitives gains sampling and top-N queries. Vector Search gains exact search in pandas, Polars and PySpark, and HNSW tuning on DuckDB and PostgreSQL. Its recall is not comparable with 0.6.0. It refuses CedarDB, DuckLake, and external tables on DuckDB and MotherDuck.
 
+### Changes to specific platforms and options
+
+- **Older databases.** Reload once with `--force datagen` for QuestDB, tuned Snowflake or Databricks benchmarks in shared schemas, local TPC-DS, Write Primitives and Metadata Primitives, and any run that names sorting, parts or `--table-format`. Empty the S3 folders of older Athena Parquet tables first.
+- **BREAKING: Forced runs.** BigQuery, Trino, Presto and StarRocks now reload. Firebolt, TigerData, Fabric Warehouse, Snowpark Connect and most managed Spark services stop: remove the benchmark's tables yourself. Fabric Warehouse and Snowpark Connect also refuse tables loaded by earlier versions; use an empty schema.
+- **BREAKING: Default compression.** Zstandard replaces Snappy. To keep Snappy, use `--compression snappy` or a format such as `parquet:snappy`; on DuckLake, use `--platform-option parquet_compression=snappy`. DataFusion SQL always converts text to Zstandard Parquet.
+- **BREAKING: `datagen --format csv` and `--format json`.** These are refused; earlier versions ignored them and wrote the default format. Omit `--format`, or choose `parquet`, `delta` or `iceberg`.
+- **BREAKING: External mode.** Database names now end in `_external`. Earlier ones are not reused, so drop their external tables. On Snowflake, move staged files to `<staging_root>/<database>/<table>/`, because external mode does not upload them.
+- **BREAKING: Redshift external runs.** They read existing tables in `<schema>_external` unless you set `external_schema`. To upload files, add `--platform-option external_table_action=create` to a direct run; choosing it in a guided run has no effect.
+- **BREAKING: TPC-DI options.** Compression and table formats are no longer ignored. Remove them for a standard run. Only DuckDB, DataFusion, ClickHouse Local, Polars and pandas accept Parquet or Zstandard, and those results are non-standard.
+- **BREAKING: Vector Search on PostgreSQL.** Enable pgvector yourself; BenchBox no longer creates the extension. If BenchBox creates the database, enable it in `template1`.
+- **Database names.** PostgreSQL-family, CedarDB, Doris, SingleStore and StarRocks runs may create a separate database.
+
 ### Other changes
 
 - **Submitting results.** New BigQuery, Snowflake and Databricks results must come from a released version. For results made with 0.6.0 or earlier, add `--released-build` to declare that. Only Snowflake still needs a vendor notice. Redshift results need a trusted query ID for every measured query.
@@ -63,6 +67,7 @@ BenchBox 0.6.1 protects your own tables and files, stores most money exactly, an
 
 ### Known limits
 
+- **Exact money has gaps.** Cloud platforms are untested. Some queries still use floating point, including TPC-H Q11 and Q14 on ClickHouse; the platform workaround index names them.
 - **Check error messages before you share results.** A password or key inside quoted SQL can remain in them, even in anonymized results.
 - **Keep benchmark databases separate.** Python code that calls `load_data` directly can still add rows to your table if it has a benchmark table's name. A rebuild deletes your own rows in a database that BenchBox created. Never run 0.6.0 on a schema that 0.6.1 has reset.
 - **Firebolt Core does not work.** `benchbox run` does not create the database, and with one made by hand all TPC-H queries fail. 0.6.0 has the same fault.
