@@ -40385,9 +40385,9 @@
     },
     "direct-loads-add-rows-to-user-tables-20261228": {
       "claim": {
-        "expires_at": "2027-01-01T15:52:38Z",
-        "generation": "e60ea038d59b48da8984d62bc2e9210b",
-        "renewals": 0,
+        "expires_at": "2027-01-01T19:32:53Z",
+        "generation": "17158370055749aa99b5a5f5f774d014",
+        "renewals": 1,
         "worker": "load-safety-20261229"
       },
       "needs": [
