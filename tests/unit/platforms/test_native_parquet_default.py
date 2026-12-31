@@ -150,6 +150,8 @@ def test_dataframe_answers_match_between_text_and_native_parquet(request, monkey
     def answers(benchmark, directory):
         options = {"working_dir": str(tmp_path / directory)} if engine == "datafusion" else {}
         adapter = get_adapter(engine, mode="dataframe", **options)
+        if close := getattr(adapter, "close", None):
+            request.addfinalizer(close)
         context = adapter.load_benchmark_into_context(benchmark, Path(benchmark.output_dir), scale_factor=SCALE)
         return {
             query.query_id: sorted(

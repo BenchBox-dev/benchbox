@@ -5,7 +5,6 @@ import json
 import os
 from typing import Any, Mapping
 
-from benchbox.core.data_organization.config import DataOrganizationConfig
 from benchbox.core.platform_config import config_attaches_external_tables
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms.base.format_capabilities import default_table_format
@@ -13,11 +12,8 @@ from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.native_datagen import (
     DATA_ORGANIZATION_ENV,
-    OPEN_TABLE_FORMATS,
     TEXT_TABLE_FORMATS,
-    requested_layouts,
 )
-from benchbox.utils.path_utils import DATASET_LAYOUT_SUFFIX
 
 _WITHOUT_PARQUET_DEFAULT = frozenset({"tpcdi", "semi_structured", "metadata_primitives"})
 
@@ -112,28 +108,3 @@ def _parquet_codec(benchmark_config: Any, options: Mapping[str, Any]) -> str:
             f"Remove the level, {advice}."
         )
     return codec
-
-
-def dataset_table_format(benchmark: Any, options: Mapping[str, Any]) -> str | None:
-    named = str(options.get("table_format") or "").strip().lower()
-    if named in TEXT_TABLE_FORMATS:
-        named = ""
-    for config in requested_layouts(benchmark):
-        if isinstance(config, Mapping):
-            config = DataOrganizationConfig.from_dict(dict(config))
-        if not isinstance(config, DataOrganizationConfig) or config.output_format == "text":
-            continue
-        if any(
-            (
-                config.sort_columns,
-                config.partition_by,
-                config.cluster_by,
-                config.table_configs,
-                config.table_partition_configs,
-                config.table_cluster_configs,
-            )
-        ):
-            return f"{named or config.output_format}{DATASET_LAYOUT_SUFFIX}"
-        if not named and config.output_format in OPEN_TABLE_FORMATS:
-            return config.output_format
-    return named or None
