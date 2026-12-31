@@ -95,6 +95,15 @@
       "op": "update",
       "op_id": "b2000000000000000000000000000014",
       "session_id": "c1f21e30479145a086c3f3fc7ce11667"
+    },
+    {
+      "actor": "external-tables-synapse",
+      "at": "2026-12-31T22:08:48Z",
+      "client": "omp-coding-agent",
+      "generation": "964b9be7a2c040439d3e2609a5eefdc3",
+      "op": "take",
+      "op_id": "7de8b6c4ee854e93b5eede2a11ae637a",
+      "session_id": "64727406c4274503b7125ffff14a3983"
     }
   ]
 }
