@@ -50,6 +50,8 @@ class InfluxDBAdapter(
     PlatformAdapter,
 ):
     plan_capture_phase_eligible = True
+    stores_load_layout = False
+    stores_staging_ownership = False
     timing_method = TIMING_METHOD_QUERY_ONLY
     default_service_port = 8181
 
@@ -120,6 +122,10 @@ class InfluxDBAdapter(
         )
         return 0.0
 
+    def _get_existing_tables(self, connection: Any) -> list[str]:
+        rows = connection.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = 'iox'")
+        return [row[0].lower() for row in rows]
+
     def load_data(
         self, benchmark, connection: Any, data_dir: Path
     ) -> tuple[dict[str, int], float, dict[str, Any] | None]:
@@ -150,8 +156,11 @@ class InfluxDBAdapter(
 
         self.logger.info(f"Loading TSBS DevOps data from {data_dir}")
 
+        found = {table_name: self._find_table_files(data_dir, table_name) for table_name in tsbs_tables}
+        self.require_ownership_to_load(benchmark, connection, [name for name, files in found.items() if files])
+
         for table_name, config in tsbs_tables.items():
-            data_files = self._find_table_files(data_dir, table_name)
+            data_files = found[table_name]
             if not data_files:
                 self.logger.debug(f"No data file found for {table_name}, skipping")
                 continue
@@ -159,6 +168,7 @@ class InfluxDBAdapter(
             table_start = time.perf_counter()
             source_rows = 0
             count = 0
+            self.remember_created_table_name(table_name)
             for data_file in data_files:
                 self.logger.info(f"Loading {table_name} from {data_file}")
                 try:

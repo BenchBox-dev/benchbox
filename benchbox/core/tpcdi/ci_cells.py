@@ -22,6 +22,7 @@ class EngineSettings:
     seed_ignore_memory_warnings: bool = False
     compose_files: tuple[str, ...] = ()
     jvm: bool = False
+    local_server: bool = False
 
 
 def _server(extra: str, image: str, *platform_options: str) -> EngineSettings:
@@ -34,6 +35,12 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
     "clickhouse-local": EngineSettings(("clickhouse-local",)),
     "pyspark": EngineSettings(("pyspark", "duckdb"), ("table_format=delta",), jvm=True),
     "ducklake": EngineSettings(("ducklake", "duckdb")),
+    "velox": EngineSettings(
+        ("velox", "duckdb"),
+        ("endpoint=sc://localhost:50051", "table_format=delta"),
+        compose_files=("docker/velox/docker-compose.yml", "docker/velox/docker-compose.tpcdi.yml"),
+        seed_timeout_minutes=120,
+    ),
     "datafusion-df": EngineSettings(("datafusion", "duckdb", "table-formats")),
     "polars-df": EngineSettings(("polars", "duckdb", "table-formats"), seed_ignore_memory_warnings=True),
     "clickhouse-server": replace(
@@ -65,6 +72,7 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
         ),
     ),
     "pyspark-df": EngineSettings(("pyspark", "duckdb", "table-formats"), jvm=True),
+    "lakesail-df": EngineSettings(("lakesail", "duckdb", "table-formats"), local_server=True),
     "postgresql": _server("postgresql", "postgres:18", "username=benchbox", "password=benchbox"),
     "cedardb": _server(
         "postgresql",
@@ -90,7 +98,9 @@ ENGINE_SETTINGS: Mapping[str, EngineSettings] = {
 MIRRORED_IMAGES: Mapping[str, str] = {
     name: settings.mirrored_image for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image
 }
-CI_COMPOSE_ENGINES: tuple[str, ...] = tuple(MIRRORED_IMAGES)
+CI_COMPOSE_ENGINES: tuple[str, ...] = tuple(
+    name for name, settings in ENGINE_SETTINGS.items() if settings.mirrored_image or settings.compose_files
+)
 CI_PLATFORM_OPTIONS: Mapping[str, tuple[str, ...]] = {
     name: settings.platform_options for name, settings in ENGINE_SETTINGS.items() if settings.platform_options
 }
@@ -115,8 +125,13 @@ class CiCell:
         return settings is not None and settings.jvm
 
     @property
+    def needs_local_server(self) -> bool:
+        settings = ENGINE_SETTINGS.get(self.run_platform)
+        return settings is not None and settings.local_server
+
+    @property
     def needs_own_job(self) -> bool:
-        return self.compose_file is not None or self.needs_jvm
+        return self.compose_file is not None or self.needs_jvm or self.needs_local_server
 
 
 def cli_platform(platform: str, execution_mode: str) -> str:

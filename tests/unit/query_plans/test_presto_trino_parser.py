@@ -108,9 +108,8 @@ class TestPrestoTrinoParserBasics:
 
 
 class TestPrestoTrinoOperatorNormalization:
-    @pytest.mark.parametrize(
-        ("name", "expected"),
-        [
+    def test_map_operator_type(self):
+        cases = [
             ("TableScan", LogicalOperatorType.SCAN),
             ("ScanFilterProject", LogicalOperatorType.SCAN),
             ("ScanProject", LogicalOperatorType.SCAN),
@@ -132,10 +131,8 @@ class TestPrestoTrinoOperatorNormalization:
             ("RemoteExchange", LogicalOperatorType.OTHER),
             ("RemoteSource", LogicalOperatorType.OTHER),
             ("LocalExchange", LogicalOperatorType.OTHER),
-        ],
-    )
-    def test_map_operator_type(self, name, expected):
-        assert PrestoTrinoQueryPlanParser._map_operator_type(name) == expected
+        ]
+        assert [(name, PrestoTrinoQueryPlanParser._map_operator_type(name)) for name, _ in cases] == cases
 
 
 class TestPrestoTrinoErrorRecovery:

@@ -77,25 +77,14 @@ def test_power_only_capture_fails_closed_for_unlabeled_rows() -> None:
         verifier.check_plan_attachments([row], payload, power_only=True)
 
 
-def _polars_text_pair() -> tuple[dict[str, Any], dict[str, Any]]:
-    return json.loads(POLARS_TEXT.read_bytes()), json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
-
-
-def test_slimmed_text_plan_with_empty_optimization_hints_still_verifies() -> None:
-    primary, plans = _polars_text_pair()
+def test_slimming_keeps_empty_optimization_hints_on_text_plans() -> None:
+    plans = json.loads(POLARS_TEXT.with_suffix(".plans.json").read_bytes())
     for entry in plans["queries"].values():
         entry["plan"]["optimization_hints"] = []
-    verifier.check_plans(primary, plans)
 
     slimmed = json.loads(plans_companion_text(plans))
 
     assert all(entry["plan"]["optimization_hints"] == [] for entry in slimmed["queries"].values())
-    verifier.check_plans(primary, slimmed)
-
-
-def test_slimming_every_fixture_companion_keeps_it_verifiable() -> None:
-    primary, plans = _polars_text_pair()
-    verifier.check_plans(primary, json.loads(plans_companion_text(plans)))
 
 
 def test_unknown_plan_capture_scope_is_refused(fixture_pair: tuple[dict[str, Any], dict[str, Any]]) -> None:

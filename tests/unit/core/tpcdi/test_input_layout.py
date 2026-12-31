@@ -4,6 +4,7 @@ import hashlib
 import json
 import random
 import shlex
+import shutil
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,12 +22,20 @@ from benchbox.core.schemas import BenchmarkConfig
 from benchbox.core.tpcdi import platform_power, xml_client
 from benchbox.core.tpcdi.benchmark import TPCDIBenchmark
 from benchbox.core.tpcdi.dataframe import power
-from benchbox.core.tpcdi.etl.ingest_spec import FINWIRE_PATTERN, parse_ingest_spec, resolve_paths
+from benchbox.core.tpcdi.etl.ingest_spec import (
+    FINWIRE_PATTERN,
+    IngestSpecError,
+    historical_text_paths,
+    parse_ingest_spec,
+    resolve_paths,
+)
 from benchbox.core.tpcdi.etl.staging import INGEST_DIR
 from benchbox.core.tpcdi.phases import run_historical_load, run_incremental_update, run_initialization
 from benchbox.core.tpcdi.platform_profile import profile_for
 from benchbox.core.tpcdi.schema import TABLES
-from benchbox.core.tpcdi.sources import input_layout
+from benchbox.core.tpcdi.sources import answer_key, input_layout
+from benchbox.utils.scale_factor import format_benchmark_name
+from tests.unit.core.tpcdi.test_answer_key import build_staging
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium, pytest.mark.tpcdi]
 
@@ -55,8 +64,45 @@ def lines(path: Path) -> list[bytes]:
 
 @pytest.fixture(scope="module")
 def staging(tmp_path_factory) -> Path:
-    output = tmp_path_factory.mktemp("tpcdi_layout_source")
+    output = tmp_path_factory.mktemp("tpcdi_layout_source") / format_benchmark_name("tpcdi", 0.01)
     return Path(TPCDIBenchmark(scale_factor=0.01, output_dir=output).generate_source_data().output_dir)
+
+
+def test_numbered_historical_text_preserves_the_answer_key(tmp_path: Path) -> None:
+    root = build_staging(tmp_path)
+    expected = answer_key.build_answer_key(root, 3)
+    batch = root / "Batch1"
+    for name in ("Trade", "TradeHistory", "CashTransaction", "HoldingHistory", "WatchHistory", "DailyMarket"):
+        plain = batch / f"{name}.txt"
+        first, *rest = plain.read_bytes().splitlines(keepends=True)
+        plain.unlink()
+        (batch / f"{name}_00.txt").write_bytes(first)
+        (batch / f"{name}_01.txt").write_bytes(b"".join(rest))
+        (batch / f"{name}_old.txt").write_bytes(b"not part of the source\n")
+
+    assert answer_key.build_answer_key(root, 3) == expected
+
+
+def test_historical_part_order_across_a_digit_boundary(tmp_path: Path) -> None:
+    batch = tmp_path / "Batch1"
+    batch.mkdir()
+    for index in reversed(range(101)):
+        (batch / f"DailyMarket_{index:02}.txt").write_text(str(index), encoding="utf-8")
+    path = batch / "DailyMarket.txt"
+    assert [int(part.read_bytes()) for part in historical_text_paths(path)] == list(range(101))
+
+
+@pytest.mark.parametrize("suffixes", [("_00", "_02"), ("_01",), ("_00", "_01", "_001"), ("", "_00")])
+def test_recount_and_ingest_reject_ambiguous_historical_parts(tmp_path: Path, suffixes: tuple[str, ...]) -> None:
+    batch = tmp_path / "Batch1"
+    batch.mkdir()
+    for suffix in suffixes:
+        (batch / f"DailyMarket{suffix}.txt").write_bytes(b"row\n")
+    path = batch / "DailyMarket.txt"
+    with pytest.raises(IngestSpecError, match="historical"):
+        historical_text_paths(path)
+    with pytest.raises(IngestSpecError, match="historical"):
+        resolve_paths(str(path))
 
 
 def test_every_row_is_kept_in_the_requested_order_and_parts(staging: Path, tmp_path: Path) -> None:
@@ -174,7 +220,10 @@ def contents(connection) -> dict[str, list[tuple]]:
     ids=["text", "parquet", "zstd"],
 )
 def test_the_laid_out_source_loads_the_same_warehouse(staging: Path, tmp_path: Path, warehouse, output: dict) -> None:
-    layout = input_layout.prepare(staging, tmp_path, request(f"{LAYOUT},parts=3", **output))
+    settings = {**parse_file_layout(f"{LAYOUT},parts=3"), "output_format": "text", "compression": "none", **output}
+    exported = DataOrganizationConfig.from_dict(settings).to_dict()
+    replay = input_layout.request_from(DataOrganizationConfig.from_dict(exported))
+    layout = input_layout.prepare(staging, tmp_path, replay)
 
     plain = warehouse(staging, tmp_path / "plain")
     laid_out = warehouse(layout.directory, tmp_path / "laid_out")
@@ -239,14 +288,14 @@ def test_generate_then_load_in_another_command_with_the_same_layout(
     + [(platform, ["--compression", "zstd"], "compression=zstd") for platform in ("datafusion", "clickhouse-local")],
 )
 def test_every_offered_engine_passes_the_audit_on_converted_inputs(
-    platform: str, output: list[str], record: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    platform: str, output: list[str], record: str, staging: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("chdb" if platform == "clickhouse-local" else "datafusion")
     pytest.importorskip("polars")
     pytest.importorskip("deltalake")
     monkeypatch.setenv("BENCHBOX_OUTPUT_DIR", str(tmp_path / "runs"))
     command = ["run", "--platform", platform, "--benchmark", "tpcdi", "--scale", "0.01", "--non-interactive"]
-    command += ["--output", str(tmp_path / "out"), "--phases", "generate,load,power"]
+    command += ["--output", str(staging.parents[1]), "--phases", "generate,load,power"]
     command += [*output, "--file-layout", "parts=2"]
 
     loaded = CliRunner().invoke(cli, command)
@@ -255,15 +304,18 @@ def test_every_offered_engine_passes_the_audit_on_converted_inputs(
     results = [json.loads(path.read_text(encoding="utf-8")) for path in (tmp_path / "runs" / "results").glob("*.json")]
     (block,) = [result["benchmark"]["tpcdi"] for result in results if "tpcdi" in result["benchmark"]]
     assert block["source"]["input_layout"]["request"] == f"parts=2,{record}"
-    assert (block["audit"]["tests_ok"], block["audit"]["failed"]) == (block["audit"]["tests_total"], [])
+    assert block["source"]["staging_unchanged"]
+    audit = block["audit"]
+    assert (audit["tests_total"], audit["tests_ok"], audit["failed"]) == (258, 258, [])
 
 
 @pytest.mark.parametrize("platform", ["duckdb", "polars-df"])
 def test_a_failed_run_removes_its_layout_directory(
-    platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    platform: str, staging: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("polars")
     pytest.importorskip("deltalake")
+    shutil.copytree(staging, tmp_path / "out" / staging.relative_to(staging.parents[2]))
 
     def fail(*args: object, **kwargs: object) -> None:
         raise RuntimeError("the historical load failed")

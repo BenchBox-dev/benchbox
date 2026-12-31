@@ -100,6 +100,7 @@ class TestSynapseCreateSchemaDdl:
         cursor = MagicMock()
         connection = MagicMock()
         connection.cursor.return_value = cursor
+        cursor.fetchall.return_value = [("orders",), ("benchbox_database_marker",)]
         with patch.object(adapter, "_create_schema_with_tuning", return_value=ddl):
             adapter.create_schema(MagicMock(), connection)
         return [call[0][0] for call in cursor.execute.call_args_list]
@@ -107,19 +108,19 @@ class TestSynapseCreateSchemaDdl:
     def test_adds_round_robin_and_schema(self):
         adapter = _make_adapter(distribution_default="ROUND_ROBIN", schema="dbo")
         executed = self._executed(adapter, "CREATE TABLE orders (id INT);")
-        create = executed[-1]
+        create = next(sql for sql in executed if "CREATE TABLE" in sql)
         assert "[dbo].[orders]" in create
         assert "DISTRIBUTION=ROUND_ROBIN" in create
 
     def test_uses_configured_distribution_default(self):
         adapter = _make_adapter(distribution_default="REPLICATE", schema="dbo")
         executed = self._executed(adapter, "CREATE TABLE orders (id INT);")
-        assert "DISTRIBUTION=REPLICATE" in executed[-1]
+        assert "DISTRIBUTION=REPLICATE" in next(sql for sql in executed if "CREATE TABLE" in sql)
 
     def test_drops_existing_table_before_create(self):
         adapter = _make_adapter(schema="dbo")
         executed = self._executed(adapter, "CREATE TABLE orders (id INT);")
-        assert "DROP TABLE [dbo].[orders]" in executed[0]
+        assert any("DROP TABLE [dbo].[orders]" in sql for sql in executed)
 
 
 class TestSynapseConnectionString:

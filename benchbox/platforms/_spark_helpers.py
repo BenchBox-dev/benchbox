@@ -229,29 +229,6 @@ def spark_format_strips_constraints(table_format: str) -> bool:
     return (table_format or "parquet").lower() in {"parquet", "orc"}
 
 
-def purge_orphaned_warehouse_directory(spark: Any, *, logger: logging.Logger) -> None:
-    try:
-        existing = list(spark.catalog.listTables())
-    except Exception as exc:
-        logger.debug(f"Warehouse purge skipped (catalog probe failed): {exc}")
-        return
-    if existing:
-        return
-    try:
-        rows = spark.sql("SELECT current_database()").collect()
-        if not rows:
-            return
-        current_db = rows[0][0]
-        if not validate_spark_identifier(current_db):
-            return
-        spark.sql(f"DROP DATABASE IF EXISTS `{current_db}` CASCADE")
-        spark.sql(f"CREATE DATABASE IF NOT EXISTS `{current_db}`")
-        spark.sql(f"USE `{current_db}`")
-        logger.info(f"Purged potentially-orphaned warehouse directory for database '{current_db}'")
-    except Exception as exc:
-        logger.debug(f"Warehouse purge aborted mid-cycle: {exc}")
-
-
 def _spark_plan_children(node: Any) -> list[Any]:
     name = node.nodeName()
     if name.startswith("AdaptiveSparkPlan"):
@@ -285,6 +262,19 @@ class SparkLikeAdapterMixin:
     ledger_execute_verbs = ("sql",)
     handles_spark_session_config = True
     _borrowed_session_count = 0
+
+    def _creation_target(self, connection: Any) -> tuple[str, ...]:
+        catalog = getattr(connection, "catalog", None)
+        if catalog is not None:
+            current = (catalog.currentCatalog(), catalog.currentDatabase())
+            if all(isinstance(name, str) for name in current):
+                return current
+        return super()._creation_target(connection)
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return [
+            f"function {function.name}" for function in connection.catalog.listFunctions() if not function.isTemporary
+        ]
 
     def _session_to_borrow(self) -> Any | None:
         return self._spark_session if getattr(self, "_validating_database", False) else None
@@ -544,7 +534,9 @@ def run_spark_schema_creation_loop(
     statements: list[str],
     *,
     logger: logging.Logger,
+    require_ownership_to_drop: Callable[[Any, str], None],
     on_location_collision: Callable[[Any, str], None] | None = None,
+    on_created: Callable[[str], None] | None = None,
 ) -> None:
     for statement in statements:
         statement = statement.strip() if statement else ""
@@ -570,7 +562,10 @@ def run_spark_schema_creation_loop(
                     "drop the conflicting object manually."
                 ) from exc
 
+            require_ownership_to_drop(spark, table_name)
             _run_schema_statement(spark, f"DROP TABLE IF EXISTS {table_name}")
             if on_location_collision is not None and "location_already_exists" in error_lower:
                 on_location_collision(spark, table_name)
             _run_schema_statement(spark, statement)
+        if on_created is not None:
+            on_created(statement)

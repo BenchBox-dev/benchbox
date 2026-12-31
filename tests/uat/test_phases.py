@@ -551,6 +551,10 @@ def _docker_platform_from_argv(argv: list[str]) -> str:
     return compose_file
 
 
+def _is_application_probe(call: tuple[str, ...]) -> bool:
+    return "compose" in call and "exec" in call
+
+
 def _healthy_ps_result(argv: list[str]) -> docker_assets.DockerCommandResult:
     return docker_assets.DockerCommandResult(tuple(argv), 0, healthy_ps_stdout(), "")
 
@@ -650,9 +654,11 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
 
         def fake_docker(argv, **kwargs):
             argv_tuple = tuple(argv)
-            if argv_tuple == ("mocker", "volume", "ls"):
+            if argv_tuple == ("mocker", "--version"):
+                return docker_assets.DockerCommandResult(argv_tuple, 0, "0.9.10\n", "")
+            if argv_tuple == ("mocker", "volume", "ls", "-q"):
                 volume_calls.append(argv_tuple)
-                return docker_assets.DockerCommandResult(argv_tuple, 0, f"local    {leaked_volume}\n", "")
+                return docker_assets.DockerCommandResult(argv_tuple, 0, f"{leaked_volume}\n", "")
             if argv_tuple[:3] == ("mocker", "volume", "rm"):
                 volume_calls.append(argv_tuple)
                 return docker_assets.DockerCommandResult(argv_tuple, 0 if removal_works else 1, "", "")
@@ -689,7 +695,7 @@ def test_execute_teardown_sweeps_leaked_mocker_volumes_when_resolved_engine_is_m
         assert len(sweep_events) == 1
         assert sweep_events[0].status == ("ok" if removal_works else "failed")
         assert leaked_volume in sweep_events[0].message
-        assert ("mocker", "volume", "ls") in volume_calls
+        assert ("mocker", "volume", "ls", "-q") in volume_calls
         assert ("mocker", "volume", "rm", leaked_volume) in volume_calls
     finally:
         docker_assets.resolve_container_cli.cache_clear()
@@ -1228,11 +1234,15 @@ def test_execute_starrocks_requires_backend_liveness_and_runtime_memory(monkeypa
         calls.append(call)
         if "ps" in call:
             return _healthy_ps_result(argv)
-        if "exec" in call and first_application_probe:
+        if _is_application_probe(call) and first_application_probe:
             first_application_probe = False
             return docker_assets.DockerCommandResult(call, 1, "", "BE heartbeat pending")
         if "stats" in call:
             return _healthy_stats_result(argv, limit="8GiB")
+        if call == ("mocker", "--version"):
+            return docker_assets.DockerCommandResult(call, 0, "0.9.10\n", "")
+        if call == ("mocker", "volume", "ls", "-q"):
+            return docker_assets.DockerCommandResult(call, 0, "", "")
         return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
@@ -1257,7 +1267,7 @@ def test_execute_starrocks_requires_backend_liveness_and_runtime_memory(monkeypa
     assert any(
         event.action == "resource-reconcile" and "already matches" in event.message for event in outcome.docker_events
     )
-    readiness_call = next(call for call in calls if "exec" in call)
+    readiness_call = next(call for call in calls if _is_application_probe(call))
     assert "SHOW BACKENDS\\G" in readiness_call[-1]
     assert any(event.action == "application-readiness" and event.status == "ok" for event in outcome.docker_events)
     assert any(event.action == "memory-admission" and event.status == "ok" for event in outcome.docker_events)
@@ -1278,6 +1288,10 @@ def test_execute_starrocks_reconciles_mismatched_mocker_runtime(monkeypatch, tmp
         if "stats" in call:
             stats_calls += 1
             return _healthy_stats_result(argv, limit="1GB" if stats_calls == 1 else "8GiB")
+        if call == ("mocker", "--version"):
+            return docker_assets.DockerCommandResult(call, 0, "0.9.10\n", "")
+        if call == ("mocker", "volume", "ls", "-q"):
+            return docker_assets.DockerCommandResult(call, 0, "", "")
         return docker_assets.DockerCommandResult(call, 0, "[]", "")
 
     cfg = _managed_docker_cfg(
@@ -1309,7 +1323,7 @@ def test_execute_starrocks_readiness_failure_is_startup_failure(monkeypatch, tmp
         call = tuple(argv)
         if "ps" in call:
             return _healthy_ps_result(argv)
-        if "exec" in call:
+        if _is_application_probe(call):
             return docker_assets.DockerCommandResult(call, 1, "", "Current available backends: []")
         if "stats" in call:
             raise AssertionError(f"runtime stats must not run after failed application readiness: {call}")
@@ -1438,7 +1452,7 @@ def test_execute_starrocks_application_liveness_stops_after_runtime_wedge(monkey
         call = tuple(argv)
         if "ps" in call:
             return _healthy_ps_result(argv)
-        if "exec" in call:
+        if _is_application_probe(call):
             application_calls += 1
             if application_calls >= 3:
                 return docker_assets.DockerCommandResult(call, 1, "", "SQL listener wedged")
@@ -1477,7 +1491,7 @@ def test_execute_cedardb_application_liveness_records_server_death(monkeypatch, 
         call = tuple(argv)
         if "ps" in call:
             return _healthy_ps_result(argv)
-        if "exec" in call:
+        if _is_application_probe(call):
             application_calls += 1
             if application_calls >= 3:
                 return docker_assets.DockerCommandResult(call, 2, "localhost:5432 - no response", "")

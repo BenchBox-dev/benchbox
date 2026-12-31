@@ -61,6 +61,7 @@ logger = logging.getLogger(__name__)
 
 _CSV_TO_PARQUET_STREAM_THRESHOLD = 256 * 1024 * 1024
 PLAIN_STRING_TYPES_SETTING = "datafusion.sql_parser.map_string_types_to_utf8view"
+DECIMAL_LITERALS_SETTING = "datafusion.sql_parser.parse_float_as_decimal"
 
 if TYPE_CHECKING:
     from benchbox.core.tuning.interface import TuningColumn
@@ -196,6 +197,7 @@ class DataFusionConnectionCompat:
 
 
 class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
+    stores_load_layout = False
     driver_isolation_capability = DriverIsolationCapability.SUPPORTED
     timing_method = TIMING_METHOD_QUERY_ONLY
     supports_external_tables = True
@@ -208,11 +210,14 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
     _process_working_dir_lock_guard = threading.Lock()
 
     def effective_config_values(self) -> dict[str, bool]:
-        return {PLAIN_STRING_TYPES_SETTING: False}
+        return {PLAIN_STRING_TYPES_SETTING: False, DECIMAL_LITERALS_SETTING: True}
 
     @property
     def platform_name(self) -> str:
         return "DataFusion"
+
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        return [(field.name, str(field.type)) for field in connection.table(table).schema()]
 
     def get_target_dialect(self) -> str:
         return "datafusion"
@@ -479,12 +484,14 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
         config = config.with_information_schema(True)
 
         config = config.with_batch_size(self.batch_size)
-        config = config.set(PLAIN_STRING_TYPES_SETTING, "false")
+        sql_settings = self.effective_config_values()
+        for name, enabled in sql_settings.items():
+            config = config.set(name, str(enabled).lower())
 
         config_applied = [
             f"target_partitions={self.target_partitions}",
             f"batch_size={self.batch_size}",
-            f"{PLAIN_STRING_TYPES_SETTING}=false",
+            *(f"{name}={str(enabled).lower()}" for name, enabled in sql_settings.items()),
             f"parquet_pruning={'enabled' if self.parquet_pushdown else 'disabled'}",
             f"repartition_joins={'enabled' if self.repartition_joins else 'disabled'}",
         ]
@@ -745,10 +752,11 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
             requested_format=self.requested_table_format,
         )
         data_source = resolver.resolve(benchmark, data_dir)
+        deferred_staging = {name for name in self._table_schemas if self._is_primitive_staging_table(benchmark, name)}
 
         if not data_source or not data_source.tables:
             self.log_verbose(f"No data files found in {data_dir}; creating empty schema tables")
-            table_stats = self._create_empty_schema_tables(connection)
+            table_stats = self._create_empty_schema_tables(connection, skip=deferred_staging)
             return table_stats, 0.0, None
 
         if self.table_mode == "external":
@@ -816,7 +824,7 @@ class DataFusionAdapter(NoConstraintEnforcementMixin, PlatformAdapter):
 
             self.log_verbose(f"Loaded table {table_name_lower}: {row_count:,} rows in {table_duration:.2f}s")
 
-        self._create_empty_schema_tables(connection, skip=set(table_stats))
+        self._create_empty_schema_tables(connection, skip=deferred_staging | table_stats.keys())
 
         total_duration = elapsed_seconds(start_time)
         total_rows = sum(table_stats.values())

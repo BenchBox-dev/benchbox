@@ -59,6 +59,10 @@ def owning_a_failed_download(downloader: CompressionMixin, directory: Path, tabl
         raise
 
 
+def flatten_table_paths(tables: Mapping[str, Path | list[Path]]) -> list[str | Path]:
+    return [path for entry in tables.values() for path in (entry if isinstance(entry, list) else (entry,))]
+
+
 def holds_synthetic_fallback(manifest: Mapping[str, Any]) -> bool:
     provenance = manifest.get("source_provenance") or {}
     records = [provenance] if "source" in provenance else list(provenance.values())
@@ -128,9 +132,13 @@ class LibrarySyntheticSource(NativeOrganizationMixin, NativeDatagenMixin, Compre
         tables: Collection[str],
         *,
         extra_metadata: Mapping[str, Any] | None = None,
+        before_publish: Callable[[Mapping[str, Path]], None] | None = None,
+        before_unlink: Callable[[Path], None] | None = None,
     ) -> dict[str, Path | list[Path]]:
         output_dir.mkdir(parents=True, exist_ok=True)
         self.extra_manifest_metadata = dict(extra_metadata or {})
+        self.native_before_publish = before_publish
+        self.native_before_unlink = before_unlink
         expected_rows = load_benchbox_datagen().row_counts(self.benchmark, float(self.scale_factor))
         paths = generate_native_benchmark_tables(
             self,

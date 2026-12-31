@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import asdict
 from pathlib import Path
@@ -14,6 +15,7 @@ from benchbox.core.execution_engine import (
 )
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
+from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 from ..utils.dependencies import (
@@ -27,7 +29,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -73,6 +74,8 @@ _PHYSICAL_PLAN_HEADER = "== Physical Plan =="
 _NEXT_PLAN_SECTION = re.compile(r"^== .* ==$", re.MULTILINE)
 _NATIVE_PLAN_NODE = re.compile(r"\bVeloxColumnar\w*|\b\w+ExecTransformer\b|\bWholeStageTransformer\b")
 _JVM_TRANSITION_NODE = re.compile(r"GlutenRowToArrowColumnar|(?<!Velox)(?:ColumnarToRow|RowToColumnar)")
+
+
 _UNFINALIZED_ADAPTIVE_PLAN = "isFinalPlan=false"
 
 
@@ -90,6 +93,14 @@ def classify_physical_plan(plan_text: str) -> str | None:
 
 
 _WINDOWS_DRIVE_PATH = re.compile(r"^[A-Za-z]:[\\/]")
+
+
+_REMOTE_SESSIONS_KEPT_UNTIL_EXIT: list[Any] = []
+
+
+def _keep_until_exit(session: Any) -> Any:
+    _REMOTE_SESSIONS_KEPT_UNTIL_EXIT.append(session)
+    return session
 
 
 def _is_local_jar_path(jar: str) -> bool:
@@ -145,7 +156,9 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
         self._dialect = "spark"
 
-        self.deployment = self._validate_deployment(select_adapter_deployment("velox", config, "local"))
+        named_server = "endpoint" in (config.get("_explicit_platform_options") or {})
+        default_deployment = "remote" if named_server else "local"
+        self.deployment = self._validate_deployment(select_adapter_deployment("velox", config, default_deployment))
         self.deployment_selected = self.deployment
         self.deployment_selected_class = deployment_class("velox", self.deployment)
 
@@ -154,10 +167,13 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self._catalog_clear_cache_supported = True
 
         self.endpoint = config.get("endpoint") or "sc://localhost:50051"
+        ui_host = parse_spark_connect_endpoint(self.endpoint.partition("/;")[0])[0]
+        self.spark_ui_url = f"http://{ui_host}:{os.environ.get('SPARK_UI_PORT', '4040')}"
+        self._tpcdi_hooks: Any = None
 
         self.gluten_jar_path = config.get("gluten_jar_path") or ""
 
-        self.gluten_version = config.get("gluten_version") or "1.6.0"
+        self.gluten_version = config.get("gluten_version") or "unknown"
 
         self.offheap_size = config.get("offheap_size") or "8g"
 
@@ -178,6 +194,21 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         self.disable_cache = config.get("disable_cache") if config.get("disable_cache") is not None else True
 
         self._spark_session = None
+
+    def _reset_run_scoped_state(self) -> None:
+        super()._reset_run_scoped_state()
+        if self._tpcdi_hooks is not None:
+            self._tpcdi_hooks.close()
+            self._tpcdi_hooks = None
+
+    def tpcdi_hooks(self) -> Any:
+        if self.deployment != "remote":
+            return None
+        from benchbox.platforms.velox_tpcdi import VeloxTPCDIHooks
+
+        if self._tpcdi_hooks is None:
+            self._tpcdi_hooks = VeloxTPCDIHooks(self)
+        return self._tpcdi_hooks
 
     @property
     def platform_name(self) -> str:
@@ -247,6 +278,18 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
         )
 
+    def _server_gluten_version(self, spark: Any) -> str | None:
+        try:
+            if self.deployment == "remote":
+                query = "SELECT reflect('org.apache.gluten.GlutenBuildInfo', 'VERSION')"
+                version = str(spark.sql(query).collect()[0][0])
+            else:
+                version = str(spark.sparkContext._jvm.org.apache.gluten.GlutenBuildInfo.VERSION())
+            return version if version[:1].isdigit() else None
+        except Exception as e:
+            self.logger.debug(f"Could not read Gluten version: {e}")
+            return None
+
     def get_platform_info(self, connection: Any = None) -> dict[str, Any]:
         platform_info: dict[str, Any] = {
             "platform_type": "velox",
@@ -286,6 +329,11 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             except Exception as e:
                 self.logger.debug(f"Could not read Spark version: {e}")
                 platform_info["platform_version"] = None
+            server_version = self._server_gluten_version(spark)
+            if server_version:
+                platform_info["engine_version"] = server_version
+                platform_info["engine_version_source"] = "gluten_build_info"
+            platform_info["gluten_version"] = server_version or self.gluten_version
 
         else:
             platform_info["platform_version"] = None
@@ -296,11 +344,19 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             applied_class=None,
             resolution="platform_default",
         )
-        platform_info["execution_engine"] = self.finalize_query_engine_observation(asdict(receipt), connection)
+        engine = self.finalize_query_engine_observation(asdict(receipt), connection)
+        if self._tpcdi_hooks is not None:
+            engine = self._tpcdi_hooks.observed_engine(engine)
+        platform_info["execution_engine"] = engine
         return platform_info
 
     def _determine_overall_validation_status(self, validation_phase) -> str:
-        if {observation for observation in getattr(self, "_engine_observations", []) if observation} == {"standard"}:
+        observations = {observation for observation in getattr(self, "_engine_observations", []) if observation}
+        if self._tpcdi_hooks is not None:
+            measured = self._tpcdi_hooks.observed_engine({})
+            if measured["observed_source"] == "runtime_state":
+                observations = {measured["observed"]}
+        if observations == {"standard"}:
             message = "Velox executed no query natively; every observed plan ran on vanilla Spark"
             self.logger.error(message)
             validation_phase.validation_details = {
@@ -390,7 +446,7 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
                     "Download the correct bundle for your Spark version and host arch. "
                     "See https://benchbox.dev/docs/platforms/velox_jar_setup.html."
                 )
-            builder = SparkSession.builder.master("local[*]")
+            builder = SparkSession.builder.master(local_master())
         else:
             self._ensure_server_ready()
             builder = SparkSession.builder.remote(self.endpoint)
@@ -399,7 +455,14 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
         for key, value in spark_conf.items():
             builder = builder.config(key, value)
 
-        return create_session_with_default_codecs(builder, SparkSession, spark_conf)
+        session = create_session_with_default_codecs(builder, SparkSession, spark_conf)
+        return session if self.deployment == "local" else _keep_until_exit(session)
+
+    def open_separate_session(self) -> Any:
+        builder = SparkSession.builder.remote(self.endpoint)
+        for key, value in self._get_spark_conf().items():
+            builder = builder.config(key, value)
+        return _keep_until_exit(builder.create())
 
     def _ensure_server_ready(self) -> None:
         if is_spark_connect_reachable(self.endpoint):
@@ -457,7 +520,18 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             self.logger.error(f"Failed to create Velox SparkSession: {e}")
             raise
 
+    def begin_task_attempt_count(self, connection: Any) -> None:
+        if self.deployment == "local":
+            self._failed_task_baseline = failed_task_total(connection)
+
+    def failed_task_attempts(self, connection: Any) -> int | str | None:
+        if self.deployment != "local":
+            return None
+        return failed_task_attempts(connection, getattr(self, "_failed_task_baseline", None))
+
     def close_connection(self, connection: Any) -> None:
+        if self._tpcdi_hooks is not None:
+            self._tpcdi_hooks.close()
         try:
             if connection and hasattr(connection, "stop"):
                 connection.stop()
@@ -498,24 +572,25 @@ class VeloxAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
-    def _create_database_container(self, connection: Any) -> None:
-        purge_orphaned_warehouse_directory(connection, logger=self.logger)
-
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
         spark = connection
 
         try:
-            self._create_database_container(spark)
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             fmt = self.table_format
             statements = spark_schema_statements(
                 schema_sql, table_format=fmt, strip_constraints=spark_format_strips_constraints(fmt)
             )
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
+                require_ownership_to_drop=self.require_ownership_to_drop,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Velox schema created")
         except Exception as e:

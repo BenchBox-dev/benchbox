@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser
+from benchbox.core.query_plans.parsers.text import bracket_content, bracketed, sort_key, split_top_level
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -69,14 +70,25 @@ class FireboltQueryPlanParser(QueryPlanParser):
             content = _INDEX_PREFIX_RE.sub("", raw[depth:].strip())
             if not content:
                 continue
-            operator = content.split(maxsplit=1)[0].strip("[]():")
+            if content.startswith("[Types]:"):
+                if not parsed:
+                    raise ValueError("Firebolt types have no preceding operator")
+                parsed[-1]["types"] = content.removeprefix("[Types]:").strip()
+                continue
+            if content.startswith("Recurring Node -->"):
+                raise ValueError("Recurring Firebolt subplans require a reference-aware plan")
+            name, _, body = content.partition(" ")
+            operator = name.strip("[]():")
             if not operator:
                 continue
-            details = [
-                (match.group(1) if match.group(1) is not None else match.group(2)).strip()
-                for match in _DETAIL_RE.finditer(content)
-            ]
-            parsed.append({"depth": depth, "operator": operator, "details": details, "raw": content})
+            if name.startswith("["):
+                details = [body.strip()]
+            else:
+                details = [
+                    (match.group(1) if match.group(1) is not None else match.group(2)).strip()
+                    for match in _DETAIL_RE.finditer(body)
+                ]
+            parsed.append({"depth": depth, "operator": operator, "details": details})
         return parsed
 
     def _convert(self, node: dict[str, Any]) -> LogicalOperator:
@@ -86,18 +98,35 @@ class FireboltQueryPlanParser(QueryPlanParser):
 
         kwargs: dict[str, Any] = {}
         if logical_type == LogicalOperatorType.SCAN:
-            table = self._extract_detail(details, ("table",))
+            table = self._extract_detail(details, ("table", "name"))
             if table:
-                kwargs["table_name"] = table
+                kwargs["table_name"] = table.strip('"')
         elif logical_type == LogicalOperatorType.JOIN:
-            kwargs["join_type"] = self._classify_join_type(details)
-            condition = self._extract_detail(details, ("condition", "on", "keys"))
+            mode = self._extract_detail(details, ("type", "mode")) or ""
+            kwargs["join_type"] = self._classify_join_type(mode.partition("[")[0])
+            condition = self._extract_detail(details, ("condition", "on", "keys")) or bracket_content(mode)
             if condition:
-                kwargs["join_conditions"] = [condition]
+                kwargs["join_conditions"] = split_top_level(condition)
+        elif logical_type == LogicalOperatorType.AGGREGATE:
+            groups = self._extract_detail(details, ("groupby",))
+            aggs = self._extract_detail(details, ("aggs", "aggregates"))
+            if groups and groups.startswith("["):
+                groups, _, aggs = groups.partition(" Aggregates:")
+            if groups:
+                kwargs["group_by_keys"] = split_top_level(bracketed(groups))
+            if aggs:
+                kwargs["aggregation_functions"] = split_top_level(bracketed(aggs))
+        elif details and logical_type == LogicalOperatorType.PROJECT:
+            kwargs["projection_expressions"] = split_top_level(details[0])
+        elif details and logical_type == LogicalOperatorType.FILTER:
+            kwargs["filter_expressions"] = split_top_level(details[0])
+        elif details and logical_type == LogicalOperatorType.SORT:
+            order = self._extract_detail(details, ("orderby",)) or details[0]
+            kwargs["sort_keys"] = [self._sort_key(item) for item in split_top_level(bracketed(order))]
 
         physical_op = self._create_physical_operator(
             operator_str,
-            properties={},
+            properties={"types": node["types"]} if node.get("types") else {},
             platform_metadata={"details": "; ".join(details) or None},
         )
         return self._create_logical_operator(
@@ -125,8 +154,16 @@ class FireboltQueryPlanParser(QueryPlanParser):
         return None
 
     @staticmethod
-    def _classify_join_type(details: list[str]) -> JoinType:
-        declared = (FireboltQueryPlanParser._extract_detail(details, ("type",)) or "").lower()
+    def _sort_key(text: str) -> dict[str, str]:
+        match = re.fullmatch(r"(.+) (Ascending|Descending) (First|Last)", text)
+        if not match:
+            return sort_key(text)
+        direction = "ASC" if match[2] == "Ascending" else "DESC"
+        return sort_key(f"{match[1]} {direction} NULLS {match[3].upper()}")
+
+    @staticmethod
+    def _classify_join_type(mode: str) -> JoinType:
+        declared = mode.lower()
         for keyword, join_type in (
             ("anti", JoinType.ANTI),
             ("semi", JoinType.SEMI),

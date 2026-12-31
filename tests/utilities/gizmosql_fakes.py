@@ -54,6 +54,8 @@ class FakeGizmoSQLServer:
             return [(self.version, self.edition)]
         if normalized == "select version()":
             return [(self.duckdb_version,)]
+        if normalized == "select current_database(), current_schema()":
+            return [("bench", "main")]
         if "readonly from duckdb_databases()" in normalized:
             return [(self.database_readonly,)]
         if "select name, scope from duckdb_settings()" in normalized:
@@ -67,6 +69,8 @@ class FakeGizmoSQLServer:
             return [(1,)]
         if "from information_schema.tables" in normalized:
             return [(name,) for name in self.tables]
+        if "from benchbox_tuning_metadata" in normalized and "benchbox_tuning_metadata" not in self.tables:
+            raise RuntimeError("Catalog Error: Table with name benchbox_tuning_metadata does not exist!")
         count = re.match(r'select count\(\*\) from "?([a-z0-9_]+)"?$', normalized)
         if count:
             return [(self.tables.get(count.group(1), 0),)]

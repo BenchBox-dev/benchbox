@@ -29,13 +29,19 @@ from benchbox.core.publishing.store import PublicationStore
 from benchbox.core.results.anonymization import (
     AnonymizationConfig,
     MissingPublicPseudonymSaltError,
-    anonymize_plans_payload,
     find_public_path_leaks,
+    is_unstructured_plan,
+    public_plans_payload,
 )
 from benchbox.core.results.canonical_json import canonical_json_text
 from benchbox.core.results.loader import ResultLoadError, UnsupportedSchemaError, load_result_file
 from benchbox.core.runtime_paths import resolve_results_dir_from_env
-from benchbox.validation.bundle import OVERRIDE_SUFFIX, unanonymized_plans_findings, unanonymized_tuning_findings
+from benchbox.validation.bundle import (
+    OVERRIDE_SUFFIX,
+    contains_raw_plan_text,
+    unanonymized_plans_findings,
+    unanonymized_tuning_findings,
+)
 
 PLANS_SUFFIX = ".plans.json"
 
@@ -328,15 +334,26 @@ def _resolve_source(
     return None
 
 
+def _raw_plan_refused(payload: dict[str, Any]) -> bool:
+    if not contains_raw_plan_text(payload):
+        return False
+    console.print(
+        "[red]Publish refused:[/red] Raw engine plan text cannot be published. Export structural plans instead."
+    )
+    return True
+
+
 def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool | None:
     if not isinstance(payload, dict):
         return False
+    if _raw_plan_refused(payload):
+        return None
     export_data = payload.get("export")
     if (
         not isinstance(export_data, dict)
         or export_data.get("anonymized") is not True
         or unanonymized_tuning_findings(payload)
-        or unanonymized_plans_findings(payload)
+        or unanonymized_plans_findings(payload, primary=payload)
         or find_public_path_leaks(payload, roots=_local_roots(source))
     ):
         return False
@@ -350,9 +367,15 @@ def _source_bundle_is_clean_and_complete(source: Path, payload: object) -> bool 
             return None
         if not isinstance(companion_payload, dict):
             return None
+        if _raw_plan_refused(companion_payload):
+            return None
+        queries = companion_payload.get("queries")
+        if suffix == PLANS_SUFFIX and isinstance(queries, dict):
+            if any(is_unstructured_plan(e) for e in queries.values() if isinstance(e, dict)):
+                return False
         if (
             unanonymized_tuning_findings(companion_payload)
-            or unanonymized_plans_findings(companion_payload)
+            or unanonymized_plans_findings(companion_payload, primary=payload)
             or find_public_path_leaks(companion_payload, roots=_local_roots(source))
         ):
             return False
@@ -433,13 +456,13 @@ def _redacted_publish_source(source_bundle: Path) -> tuple[Path | None, Temporar
         scratch.cleanup()
         return None, None
     redacted_path = Path(redacted)
-    if not _redacted_bundle_is_complete_and_clean(source, redacted_path):
+    if not _redacted_bundle_is_complete_and_clean(source, redacted_path, payload):
         scratch.cleanup()
         return None, None
     return redacted_path, scratch
 
 
-def _redacted_bundle_is_complete_and_clean(source: Path, redacted_path: Path) -> bool:
+def _redacted_bundle_is_complete_and_clean(source: Path, redacted_path: Path, primary: dict[str, Any]) -> bool:
     roots = _local_roots(source)
     for suffix in COMPANION_SUFFIXES:
         source_companion = source.parent / (source.stem + suffix)
@@ -453,16 +476,16 @@ def _redacted_bundle_is_complete_and_clean(source: Path, redacted_path: Path) ->
                 shutil.copyfile(source_companion, output_companion)
             except OSError:
                 return False
-            if not _redacted_output_is_clean(output_companion, roots=roots):
+            if not _redacted_output_is_clean(output_companion, roots=roots, primary=primary):
                 return False
             continue
         if output_companion.is_file():
             if suffix != PLANS_SUFFIX:
                 continue
-            if not _redacted_output_is_clean(output_companion, roots=roots):
+            if not _redacted_output_is_clean(output_companion, roots=roots, primary=primary):
                 return False
         if suffix in (".plans.json", ".tuning.json", ".applied.json"):
-            if _copy_clean_companion(source_companion, output_companion) is not True:
+            if _copy_clean_companion(source_companion, output_companion, primary) is not True:
                 return False
         else:
             return False
@@ -472,12 +495,12 @@ def _redacted_bundle_is_complete_and_clean(source: Path, redacted_path: Path) ->
         if suffix == OVERRIDE_SUFFIX:
             continue
         output_companion = redacted_path.parent / (redacted_path.stem + suffix)
-        if output_companion.exists() and not _redacted_output_is_clean(output_companion, roots=roots):
+        if output_companion.exists() and not _redacted_output_is_clean(output_companion, roots=roots, primary=primary):
             return False
     return True
 
 
-def _copy_clean_companion(source: Path, destination: Path) -> bool | None:
+def _copy_clean_companion(source: Path, destination: Path, primary: dict[str, Any]) -> bool | None:
     if source.is_symlink() or not source.is_file():
         return None
     try:
@@ -488,14 +511,16 @@ def _copy_clean_companion(source: Path, destination: Path) -> bool | None:
         return None
     roots = _local_roots(source)
     if destination.name.endswith(PLANS_SUFFIX):
-        sanitized = anonymize_plans_payload(payload, roots)
+        if _raw_plan_refused(payload):
+            return False
+        sanitized = public_plans_payload(payload, roots, primary=primary)
     else:
         sanitized = payload
     leaks = find_public_path_leaks(sanitized, roots=roots)
     if leaks:
         _report_path_leaks(source, leaks)
         return False
-    if unanonymized_tuning_findings(sanitized) or unanonymized_plans_findings(sanitized):
+    if unanonymized_tuning_findings(sanitized) or unanonymized_plans_findings(sanitized, primary=primary):
         return False
     try:
         if sanitized == payload:
@@ -508,7 +533,11 @@ def _copy_clean_companion(source: Path, destination: Path) -> bool | None:
 
 
 def _redacted_output_is_clean(
-    path: Path, *, roots: list[str] | None = None, require_anonymized_marker: bool = False
+    path: Path,
+    *,
+    roots: list[str] | None = None,
+    require_anonymized_marker: bool = False,
+    primary: dict[str, Any] | None = None,
 ) -> bool:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -524,7 +553,9 @@ def _redacted_output_is_clean(
     if leaks:
         _report_path_leaks(path, leaks)
         return False
-    return not unanonymized_tuning_findings(payload) and not unanonymized_plans_findings(payload)
+    return not unanonymized_tuning_findings(payload) and not unanonymized_plans_findings(
+        payload, primary=payload if require_anonymized_marker else primary
+    )
 
 
 def _count_companions(source: Path) -> int:

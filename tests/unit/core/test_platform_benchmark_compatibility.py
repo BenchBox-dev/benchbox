@@ -31,6 +31,51 @@ def test_vector_search_refused_before_setup(selector, dry_run, tmp_path):
     refuse_unsupported_run("ssb", platform=selector)
 
 
+@pytest.mark.parametrize("platform", ["duckdb", "motherduck"])
+@pytest.mark.parametrize("file_format", ["csv", "parquet"])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_external_vector_search_refused_before_setup(platform, file_format, dry_run, tmp_path):
+    from click.testing import CliRunner
+
+    from benchbox.cli.app import cli
+    from benchbox.cli.exit_codes import ExitCode
+
+    args = [
+        "run",
+        "--benchmark",
+        "vector_search",
+        "--platform",
+        platform,
+        "--table-mode",
+        "external",
+        "--non-interactive",
+        "--output",
+        str(tmp_path),
+    ]
+    if file_format == "parquet":
+        args.extend(["--table-format", "parquet"])
+    if dry_run:
+        args.extend(["--dry-run", str(tmp_path)])
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == ExitCode.USAGE, result.output
+    assert f"vector_search is unavailable on {platform}" in result.output
+    assert "--table-mode native" in result.output
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("method", ["run_benchmark", "open_loaded_database"])
+def test_external_duckdb_adapter_refuses_vectors_before_open(method, tmp_path):
+    from benchbox import VectorSearch
+    from benchbox.core.run_service import RunRefusedError
+    from benchbox.platforms.duckdb import DuckDBAdapter
+
+    adapter = DuckDBAdapter(database_path=str(tmp_path / "external.duckdb"))
+    adapter.table_mode = "external"
+    with pytest.raises(RunRefusedError, match="--table-mode native"):
+        getattr(adapter, method)(VectorSearch(output_dir=tmp_path))
+    assert not (tmp_path / "external.duckdb").exists()
+
+
 @pytest.mark.parametrize("method", ["run_benchmark", "open_loaded_database"])
 def test_adapter_rejects_vector_search_before_connection(method, tmp_path):
     from benchbox import VectorSearch

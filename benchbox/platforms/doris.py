@@ -216,6 +216,9 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
     connection_operation_name = "Doris connection"
     current_database_sql = "SELECT database()"
 
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        self._refuse_upload_elsewhere(connection, names, "Stream Load")
+
     def tpcdi_hooks(self) -> Any:
         if type(self) is not DorisAdapter:
             return None
@@ -297,10 +300,9 @@ class DorisAdapter(NoOpTableTuningMixin, MySqlWireLifecycleMixin, PlatformAdapte
         elif db_env := os.environ.get("DORIS_DATABASE"):
             adapter_config["database"] = db_env
         elif config.get("benchmark") and config.get("scale_factor") is not None:
-            from benchbox.utils.scale_factor import format_benchmark_name
+            from benchbox.utils.database_naming import server_database_name
 
-            benchmark_name = format_benchmark_name(config["benchmark"], config["scale_factor"])
-            adapter_config["database"] = f"benchbox_{benchmark_name}".lower().replace("-", "_")
+            adapter_config["database"] = server_database_name(config)
         else:
             adapter_config["database"] = "benchbox"
 

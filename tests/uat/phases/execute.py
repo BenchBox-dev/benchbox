@@ -357,16 +357,14 @@ def _start_docker_platform_if_needed(
         except docker_assets.DockerAssetError as exc:
             return _DockerPlatformState(spec=spec, project_name=project_name), str(exc)
     else:
-        up_result = docker_runner(
-            docker_assets.compose_up_command(
-                spec,
-                project_name,
-                start_timeout_s=config.cleanup.docker_start_timeout_s,
-            ),
-            dry_run=config.dry_run,
-            timeout_s=config.cleanup.docker_start_timeout_s,
-            cwd=docker_assets.REPO_ROOT,
+        up_result = mocker_launch.start_compose_stack(
+            spec,
+            project_name,
             env=compose_env,
+            runner=docker_runner,
+            timeout_s=config.cleanup.docker_start_timeout_s,
+            dry_run=config.dry_run,
+            sleep=sleep_fn,
         )
     _record_docker_event(
         docker_events,

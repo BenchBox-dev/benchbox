@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import types
 from collections.abc import Iterable
@@ -75,6 +76,15 @@ class DatabricksStubState:
     statements: list[str] = field(default_factory=list)
     copy_statements: list[str] = field(default_factory=list)
     optimized_tables: list[str] = field(default_factory=list)
+    tables: set[str] = field(default_factory=set)
+
+
+def _track_tables(tables: set[str], sql: str) -> None:
+    text = sql.strip()
+    if match := re.match(r"CREATE (?:OR REPLACE )?TABLE (?:IF NOT EXISTS )?([^\s(]+)", text, re.IGNORECASE):
+        tables.add(match[1].replace("`", "").split(".")[-1].lower())
+    elif match := re.match(r"DROP TABLE (?:IF EXISTS )?([^\s;]+)", text, re.IGNORECASE):
+        tables.discard(match[1].replace("`", "").split(".")[-1].lower())
 
 
 class _DatabricksCursor:
@@ -85,6 +95,7 @@ class _DatabricksCursor:
     def execute(self, query: str) -> None:
         self._state.statements.append(query)
         normalized = query.strip().lower()
+        _track_tables(self._state.tables, query)
 
         if normalized == "select 1":
             self._results = [(1,)]
@@ -93,7 +104,7 @@ class _DatabricksCursor:
         elif normalized.startswith("show schemas"):
             self._results = [(self._state.schema,)]
         elif normalized.startswith("show tables"):
-            self._results = [(self._state.schema, "lineitem", False)]
+            self._results = [(self._state.schema, name, False) for name in sorted(self._state.tables)]
         elif normalized.startswith(("select version", "select spark_version")):
             self._results = [("13.3",)]
         elif normalized.startswith("select current_catalog"):
@@ -163,6 +174,9 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
         def upload(self, *_args: Any, **_kwargs: Any) -> None:
             return None
 
+        def delete(self, *_args: Any, **_kwargs: Any) -> None:
+            return None
+
     class _WorkspaceClient:
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             self.args = args
@@ -171,6 +185,9 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
 
     sdk_module = types.ModuleType("databricks.sdk")
     sdk_module.WorkspaceClient = _WorkspaceClient
+
+    errors_module = types.ModuleType("databricks.sdk.errors")
+    errors_module.NotFound = type("NotFound", (Exception,), {})
 
     root_module = types.ModuleType("databricks")
     root_module.__path__ = []
@@ -181,6 +198,7 @@ def install_databricks_stub(monkeypatch, *, catalog: str = "main", schema: str =
 
     monkeypatch.setitem(sys.modules, "databricks", root_module)
     monkeypatch.setitem(sys.modules, "databricks.sdk", sdk_module)
+    monkeypatch.setitem(sys.modules, "databricks.sdk.errors", errors_module)
     monkeypatch.setitem(sys.modules, "databricks.sql", sql_module)
     monkeypatch.setitem(sys.modules, "databricks.sql.client", client_module)
 
@@ -204,9 +222,14 @@ class BigQueryStubState:
     loads: list[tuple[str, str]] = field(default_factory=list)
     uploads: list[tuple[str, str]] = field(default_factory=list)
     row_counts: dict[str, int] = field(default_factory=lambda: {"LINEITEM": 2})
+    tables: set[str] = field(default_factory=set)
 
 
 class _BigQueryQueryJob:
+    job_id = "stub-job"
+    created = started = ended = None
+    total_bytes_billed = total_bytes_processed = slot_millis = 0
+
     def __init__(self, state: BigQueryStubState, sql: str) -> None:
         self._state = state
         self._sql = sql
@@ -216,6 +239,7 @@ class _BigQueryQueryJob:
         self._state.queries.append(sql)
 
         lowered = sql.lower()
+        _track_tables(self._state.tables, sql)
         if lowered.startswith("select 1"):
             return [(1,)]
         if lowered.startswith("select count(*)"):
@@ -262,6 +286,9 @@ class _BigQueryClient:
             raise NotFound(f"Dataset {dataset_id} not found")
         return self._state.datasets[dataset_id]
 
+    def list_tables(self, dataset_ref: DatasetReference) -> list[types.SimpleNamespace]:
+        return [types.SimpleNamespace(table_id=name) for name in sorted(self._state.tables)]
+
     def get_table(self, table_ref: str) -> dict[str, Any]:
         table_name = str(table_ref).split(".")[-1].upper()
         if table_name not in self._state.row_counts:
@@ -275,7 +302,9 @@ class _BigQueryClient:
         }
         return dataset
 
-    def query(self, sql: str) -> _BigQueryQueryJob:
+    def query(
+        self, sql: str, *, job_config: QueryJobConfig | None = None, location: str | None = None
+    ) -> _BigQueryQueryJob:
         return _BigQueryQueryJob(self._state, sql)
 
     def load_table_from_uri(self, uri: str, table_ref: str, job_config: Any) -> _BigQueryLoadJob:
@@ -327,6 +356,13 @@ class LoadJobConfig:
         return None
 
 
+@dataclass
+class _ScalarQueryParameter:
+    name: str
+    type_: str
+    value: Any
+
+
 class QueryJobConfig:
     def __init__(self, dry_run: bool = False, **_: Any) -> None:
         self.dry_run = dry_run
@@ -367,6 +403,7 @@ def install_google_cloud_stubs(
     bigquery_module.Dataset = Dataset
     bigquery_module.LoadJobConfig = LoadJobConfig
     bigquery_module.QueryJobConfig = QueryJobConfig
+    bigquery_module.ScalarQueryParameter = _ScalarQueryParameter
     bigquery_module.SourceFormat = SourceFormat
     bigquery_module.WriteDisposition = WriteDisposition
     bigquery_module.QueryPriority = QueryPriority
@@ -434,7 +471,7 @@ class _RedshiftCursor:
         self._state = state
         self._results: list[tuple[Any, ...]] = []
 
-    def execute(self, sql: str) -> None:
+    def execute(self, sql: str, parameters: Any = None) -> None:
         self._state.statements.append(sql)
         lowered = sql.strip().lower()
 
@@ -533,7 +570,7 @@ def install_redshift_stubs(
         import benchbox.platforms.redshift as adapter_module
 
         monkeypatch.setattr(adapter_module, "redshift_connector", redshift_module)
-        monkeypatch.setattr(adapter_module, "psycopg", psycopg_module)
+        monkeypatch.setattr(adapter_module, "psycopg", psycopg_module, raising=False)
         monkeypatch.setattr(adapter_module, "boto3", boto3_module)
     except ImportError:
         pass
@@ -2149,8 +2186,10 @@ class _DorisCursor:
 
 
 class _DorisConnection:
-    def __init__(self, state: DorisStubState, **_: Any) -> None:
+    def __init__(self, state: DorisStubState, *, database: str | None = None, **_: Any) -> None:
         self._state = state
+        if database:
+            state.database = database
 
     def cursor(self) -> _DorisCursor:
         return _DorisCursor(self._state)
@@ -2308,6 +2347,9 @@ class _LakeSailStubCatalog:
 
     def listTables(self, dbName: str | None = None) -> list[Any]:
         return [_LakeSailStubRow(name=t) for t in self._state.tables]
+
+    def listFunctions(self) -> list[Any]:
+        return []
 
     def clearCache(self) -> None:
         pass

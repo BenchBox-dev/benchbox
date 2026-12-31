@@ -4,6 +4,8 @@ from typing import Any
 
 
 class StarRocksMetadataMixin:
+    column_types_sql = "DESCRIBE `{table}`"
+
     @property
     def platform_name(self) -> str:
         return "StarRocks"

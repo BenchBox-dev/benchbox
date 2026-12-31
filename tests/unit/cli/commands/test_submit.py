@@ -463,6 +463,21 @@ def test_submit_dry_run_validation_rejects_pr_package_errors(monkeypatch: pytest
     assert not out_dir.exists()
 
 
+def test_submit_shows_validation_warnings_when_the_result_is_accepted(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    src = tmp_path / "tpch_snowflake.json"
+    bundle = _valid_submission_bundle()
+    bundle["platform"] = {"name": "Snowflake", "version": "9.0"}
+    src.write_text(json.dumps(bundle), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--dry-run", "--output", str(tmp_path / "submission")])
+
+    assert result.exit_code == 0, result.output
+    assert "22 measured Snowflake queries have no cache information" in " ".join(result.output.split())
+
+
 def _write_flat_plateau_bundle(path: Path) -> None:
     queries = [
         {"id": f"Q{i}", "ms": 4400.0 + (i % 5) * 15.0, "status": "SUCCESS", **_passed_row_count()} for i in range(1, 23)
@@ -669,7 +684,7 @@ def test_submit_refuses_missing_mandatory_vendor_fields(
 
     assert result.exit_code == 1
     assert "plan_tier" in result.output
-    assert "vendor_notice" in result.output
+    assert ("vendor_notice" in result.output) == (platform == "snowflake")
     assert "self_run" in result.output
     assert not (out_dir / "tpch_duckdb.manifest.json").exists()
 
@@ -682,7 +697,7 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     _write_valid_submission_bundle(src)
     fake = _fake_result()
     fake.platform = platform
-    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {}))
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {"result_schema_version": "2.14"}))
     monkeypatch.setattr(sub, "_submission_timestamp", lambda: "2026-11-18T00:00:00+00:00")
 
     out_dir = tmp_path / "submission"
@@ -699,6 +714,7 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
             "--vendor-notice-ref",
             "ticket-1",
             "--self-run",
+            "--released-build",
         ],
     )
 
@@ -706,6 +722,29 @@ def test_submit_accepts_complete_mandatory_vendor_fields(
     manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
     assert manifest["self_run"] is True
     assert manifest["plan_tier"] == "paid"
+
+
+@pytest.mark.parametrize(
+    ("options", "accepted"), [(["--released-build"], True), ([], False)], ids=["declared", "undeclared"]
+)
+def test_submit_older_result_needs_a_released_build_declaration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, options: list[str], accepted: bool
+) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    _write_valid_submission_bundle(src)
+    fake = _fake_result()
+    fake.platform = "bigquery"
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (fake, {"result_schema_version": "2.14"}))
+    out_dir = tmp_path / "submission"
+    result = CliRunner().invoke(
+        sub.submit, [str(src), "--output", str(out_dir), "--plan-tier", "paid", "--self-run", *options]
+    )
+    assert (result.exit_code == 0) == accepted, result.output
+    if accepted:
+        manifest = json.loads((out_dir / "tpch_duckdb.manifest.json").read_text(encoding="utf-8"))
+        assert manifest["released_build"] is True
+    else:
+        assert "--released-build" in result.output.replace("\n", "")
 
 
 @pytest.mark.parametrize("platform", ["bigquery", "snowflake", "databricks"])
@@ -772,12 +811,29 @@ def test_submit_load_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert "Error loading result file" in result.output
 
 
+def test_submit_refuses_legacy_text_without_printing_it(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    src = tmp_path / "tpch_duckdb.json"
+    _write_valid_submission_bundle(src)
+    plan = {"platform": "polars", "plan_text": 'DF ["private_column"]; PROJECT */1 COLUMNS'}
+    payload = {"queries": {"q1": {"plan_format": "text", "plan": plan}}}
+    src.with_suffix(".plans.json").write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(sub, "load_result_file", lambda *_a, **_k: (_fake_result(), {}))
+    out_dir = tmp_path / "submission"
+
+    result = CliRunner().invoke(sub.submit, [str(src), "--output", str(out_dir)])
+
+    assert result.exit_code == 1
+    assert "Raw engine plan text" in result.output
+    assert "private_column" not in result.output
+    assert not list(out_dir.rglob("*.plans.json"))
+
+
 def test_submit_copies_companion_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     src = tmp_path / "tpch_duckdb.json"
     _write_valid_submission_bundle(src)
 
     plans = tmp_path / "tpch_duckdb.plans.json"
-    plans.write_text('{"plans": []}', encoding="utf-8")
+    plans.write_text('{"queries":{"Q1":{"plan":{"logical_root":{"operator_type":"Scan"}}}}}', encoding="utf-8")
 
     tuning = tmp_path / "tpch_duckdb.tuning.json"
     tuning.write_text('{"tuning": {}}', encoding="utf-8")
@@ -791,7 +847,7 @@ def test_submit_copies_companion_files(monkeypatch: pytest.MonkeyPatch, tmp_path
     )
 
     assert result.exit_code == 0
-    assert (out_dir / "bundle" / "tpch_duckdb.plans.json").exists()
+    assert json.loads((out_dir / "bundle" / plans.name).read_bytes()) == json.loads(plans.read_bytes())
     assert (out_dir / "bundle" / "tpch_duckdb.tuning.json").exists()
 
 

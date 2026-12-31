@@ -30,8 +30,10 @@ from benchbox.core.results.metrics import percentile_ms
 from benchbox.core.results.plans_companion import (
     NON_POWER_PHASES,
     PLAN_CAPTURE_SCOPE_POWER,
+    plan_error_matches,
     plan_variant_segment,
 )
+from benchbox.core.results.platform_info import platform_info_entry
 from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.results.platform_timing import resolve_net_estimate_status, summarize_run_platform_timing
 from benchbox.core.results.provenance import VENDOR_PROVENANCE_FIELDS
@@ -831,13 +833,6 @@ def _build_platform_section(
     return platform
 
 
-def _platform_info_entry(platform_info: Mapping[str, Any], key: str) -> Any:
-    if key in platform_info:
-        return platform_info[key]
-    configuration = platform_info.get("configuration")
-    return configuration.get(key) if isinstance(configuration, Mapping) else None
-
-
 def _requested_execution_engine(result: BenchmarkResults, engine_block: Mapping[str, Any]) -> str:
     if engine_block.get("requested"):
         return str(engine_block["requested"])
@@ -850,7 +845,7 @@ def _requested_execution_engine(result: BenchmarkResults, engine_block: Mapping[
     if isinstance(execution_engine, Mapping) and execution_engine.get("requested"):
         return str(execution_engine["requested"])
     platform_info = result.platform_info if isinstance(result.platform_info, Mapping) else {}
-    requested = _platform_info_entry(platform_info, "engine_requested")
+    requested = platform_info_entry(platform_info, "engine_requested")
     return str(requested) if requested else DEFAULT_EXECUTION_ENGINE
 
 
@@ -892,7 +887,7 @@ def _variant_id(
 def _add_execution_variant_fields(platform: dict[str, Any], result: BenchmarkResults) -> None:
     platform_info = result.platform_info if isinstance(result.platform_info, Mapping) else {}
     engine_block = sanitize_platform_options(
-        execution_engine_payload(_platform_info_entry(platform_info, "execution_engine"))
+        execution_engine_payload(platform_info_entry(platform_info, "execution_engine"))
     )
     if engine_block:
         platform["execution_engine"] = order_dict(engine_block, PLATFORM_EXECUTION_ENGINE_KEY_ORDER)
@@ -984,7 +979,10 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
             payload["execution"] = exec_block
 
     payload.setdefault("execution", {})["config_capture"] = CONFIG_CAPTURE_VERSION
+    _record_benchbox_build(payload["execution"], result)
     _record_derived_seed(payload["execution"], result)
+    if (attempts := getattr(result, "failed_task_attempts", None)) is not None:
+        payload["execution"]["failed_task_attempts"] = attempts
     _inject_query_diagnostics(payload["execution"], result)
     details = getattr(result, "validation_details", None)
     details = details if isinstance(details, Mapping) else {}
@@ -993,6 +991,12 @@ def _add_execution_section(payload: dict[str, Any], result: BenchmarkResults, dr
         payload["execution"]["timeout"] = {
             key: timeout[key] for key in ("timeout_seconds", "phase", "query_id") if timeout.get(key) is not None
         }
+
+
+def _record_benchbox_build(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
+    metadata = result.execution_metadata if isinstance(result.execution_metadata, Mapping) else {}
+    if metadata.get("benchbox_build"):
+        exec_block["benchbox_build"] = metadata["benchbox_build"]
 
 
 def _record_derived_seed(exec_block: dict[str, Any], result: BenchmarkResults) -> None:
@@ -1229,6 +1233,7 @@ _CONFIG_RUN_ONLY = [
     "table_format",
     "table_format_compression",
     "table_format_partition_cols",
+    "money_type",
     "query_parameters",
     "query_generator",
 ]
@@ -1494,15 +1499,6 @@ def _throughput_phase_payload(throughput: Any) -> dict[str, Any]:
     return payload
 
 
-def _capture_identity(qr: dict[str, Any]) -> tuple[str, str, str, str]:
-    return (
-        str(qr.get("query_id", "")),
-        str(qr.get("stream_id", "")),
-        str(qr.get("iteration", "")),
-        str(qr.get("test_type", "")),
-    )
-
-
 _NOT_CAPTURED_ERROR = {"reason": "not_captured", "error": "no query plan was captured for this execution"}
 
 
@@ -1531,55 +1527,42 @@ def compute_plan_capture_stats(
     measurement_rows = [qr for qr in success_rows if str(qr.get("run_type", "")) == "measurement"]
     candidate_rows = measurement_rows or success_rows
 
-    failed_rows: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    failed_rows: dict[str, list[dict[str, Any]]] = {}
     for qr in candidate_rows:
         if qr.get("query_plan") is None:
-            failed_rows.setdefault(_capture_identity(qr), qr)
+            failed_rows.setdefault(str(qr.get("query_id", "")), []).append(qr)
 
-    if existing_errors is not None:
-        capture_errors: list[dict[str, Any]] = []
-        for qid in sorted({identity[0] for identity in failed_rows}):
-            matched = [
-                e
-                for e in existing_errors
-                if str(e.get("query_id", "")) == qid and _error_matches_failed_identity(e, failed_rows)
-            ]
-            if not matched:
-                cause = next(
-                    (
-                        row["plan_capture_error"]
-                        for identity, row in failed_rows.items()
-                        if identity[0] == qid and row.get("plan_capture_error")
-                    ),
-                    None,
-                )
-                if cause is not None:
-                    matched = [{"query_id": qid, "error": str(cause)}]
+    errors_by_query: dict[str, list[dict[str, Any]]] = {}
+    for error in existing_errors or ():
+        qid = str(error.get("query_id", ""))
+        if qid in failed_rows:
+            errors_by_query.setdefault(qid, []).append(error)
+
+    capture_errors: list[dict[str, Any]] = []
+    for qid, failures in sorted(failed_rows.items()):
+        records = errors_by_query.get(qid, [])
+        matched: list[dict[str, Any]] = []
+        for failure in failures:
+            applicable = [record for record in records if plan_error_matches(record, failure)]
+            if not applicable:
+                if cause := failure.get("plan_capture_error"):
+                    reason = {"error": str(cause)}
+                    if code := failure.get("plan_capture_reason"):
+                        reason["reason"] = code
+                elif unrecorded_error:
+                    reason = unrecorded_error(qid)
+                elif existing_errors is None:
+                    reason = {"error": "Query plan not captured"}
                 else:
-                    record = unrecorded_error(qid) if unrecorded_error else dict(_NOT_CAPTURED_ERROR)
-                    matched = [{"query_id": qid, **record}]
-            capture_errors.extend(matched)
-    else:
-        capture_errors = [
-            {"query_id": qid, "error": "Query plan not captured"} for qid in sorted({i[0] for i in failed_rows})
-        ]
+                    reason = _NOT_CAPTURED_ERROR
+                scoped = {k: failure[k] for k in ("stream_id", "iteration", "test_type", "run") if k in failure}
+                applicable = [{"query_id": qid, **reason, **scoped}]
+            for record in applicable:
+                if record not in matched:
+                    matched.append(record)
+        capture_errors.extend(matched)
 
-    return plans_captured, len({identity[0] for identity in failed_rows}), capture_errors
-
-
-def _error_matches_failed_identity(
-    error: dict[str, Any], failed_rows: dict[tuple[str, str, str, str], dict[str, Any]]
-) -> bool:
-    qid = str(error.get("query_id", ""))
-    for identity in failed_rows:
-        if identity[0] != qid:
-            continue
-        if "stream_id" in error and str(error["stream_id"]) != identity[1]:
-            continue
-        if "iteration" in error and str(error["iteration"]) != identity[2]:
-            continue
-        return True
-    return False
+    return plans_captured, len(failed_rows), capture_errors
 
 
 def _resolve_companion_max_depth(result: Any) -> int:
@@ -1712,7 +1695,7 @@ def build_plans_payload(result: BenchmarkResults) -> dict[str, Any] | None:
             "query_id": error.get("query_id", "unknown"),
             "error": error.get("error") or error.get("message") or error.get("reason") or "Unknown error",
         }
-        for key in ("reason", "stream_id", "iteration"):
+        for key in ("reason", "stream_id", "iteration", "test_type", "run"):
             if key in error:
                 entry[key] = error[key]
         errors_list.append(entry)
@@ -1742,8 +1725,11 @@ def _fields_not_printed(plans_by_query: dict[str, Any]) -> list[str] | None:
         return None
     fields: set[str] = set()
     for platform in platforms:
-        declared = getattr(get_parser_for_platform(str(platform)), "FIELDS_NOT_PRINTED", None)
-        if declared is None:
+        parser = get_parser_for_platform(str(platform))
+        declared = getattr(parser, "FIELDS_NOT_PRINTED", None)
+        if declared is None or resolve_variant_platform_id((str(platform),)) != resolve_variant_platform_id(
+            (parser.platform_name,)
+        ):
             return None
         fields.update(declared)
     return sorted(fields)

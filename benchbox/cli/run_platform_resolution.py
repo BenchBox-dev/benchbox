@@ -2,14 +2,16 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import types
+from collections.abc import Iterable
 from typing import Any
 
 import click
 from rich.markup import escape
 
 from benchbox.cli.benchmark_hooks import BenchmarkHookRegistry, BenchmarkOptionError
-from benchbox.cli.composite_params import CompressionConfig
+from benchbox.cli.composite_params import CompressionConfig, TableFormatConfig
 from benchbox.cli.platform import (
     get_platform_alias_mode,
     normalize_platform_name,
@@ -24,8 +26,10 @@ from benchbox.core.benchmark_registry import (
     get_presort_table_configs,
     presort_capable_benchmarks,
 )
+from benchbox.core.constants import NO_COMPRESSION_ENV_VAR
 from benchbox.core.data_organization.config import parse_file_layout
 from benchbox.core.execution_engine import UnsupportedExecutionEngineError, resolve_requested
+from benchbox.core.platform_config import adapter_capability
 from benchbox.core.platform_manifest import DEFAULT_EXECUTION_ENGINE
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.platforms import is_dataframe_platform, list_available_dataframe_platforms
@@ -33,7 +37,9 @@ from benchbox.platforms.adapter_factory import _reject_removed_platform
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.datagen_backend import PARQUET_CODECS
 from benchbox.utils.hive_paths import HIVE_PARQUET_PLATFORMS, supports_hive_parquet
-from benchbox.utils.native_datagen import native_output_request
+from benchbox.utils.native_datagen import OPEN_TABLE_FORMATS, native_output_request
+
+SUITES_WITHOUT_OPEN_TABLE_GENERATION = frozenset({"semi_structured", "transaction_primitives", "write_primitives"})
 
 BENCHMARK_ALIASES: dict[str, str] = {
     "tpc-h": "tpch",
@@ -57,12 +63,39 @@ def normalize_benchmark_name(name: str) -> str:
     return BENCHMARK_ALIASES.get(normalized, normalized)
 
 
+def parse_benchmark_options(benchmark: str, pairs: Iterable[tuple[str, str]]) -> dict[str, Any]:
+    from benchbox.core.benchmark_loader import get_core_benchmark_class
+
+    try:
+        get_core_benchmark_class(benchmark)
+    except (ValueError, ImportError):
+        pass
+    return BenchmarkHookRegistry.parse_options(benchmark, pairs)
+
+
+def env_disables_compression() -> bool:
+    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
+
+
 def _reject_external_tuned(console: Any, logger: logging.Logger | None, ctx: click.Context) -> None:
     console.print("[red]❌ Error: --table-mode external is incompatible with tuning enabled[/red]")
     console.print("[yellow]Use --table-mode native, or --tuning notuning[/yellow]")
     if logger:
         logger.error("Invalid flag combination: --table-mode external with tuning enabled")
     ctx.exit(1)
+
+
+def _reject_external_options_in_native_mode(s: types.SimpleNamespace, platform: str, supplied: Iterable[str]) -> None:
+    if s.table_mode == "external":
+        return
+    names = ", ".join(sorted(adapter_capability(platform, "external_only_options").intersection(supplied)))
+    if not names:
+        return
+    console.print(f"[red]❌ Error: {names} can only be used with --table-mode external[/red]")
+    console.print("[yellow]Add --table-mode external, or remove the option to run on native tables[/yellow]")
+    if s.logger:
+        s.logger.error(f"External-only platform options in native mode: {names}")
+    s.ctx.exit(1)
 
 
 def _tuning_arg_is_tuning_bearing(tuning_arg: str | None) -> bool:
@@ -193,13 +226,7 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
     s.parsed_benchmark_options = {}
     if s.benchmark and s.benchmark_option_pairs:
         try:
-            from benchbox.core.benchmark_loader import get_core_benchmark_class
-
-            get_core_benchmark_class(s.benchmark)
-        except (ValueError, ImportError):
-            pass
-        try:
-            s.parsed_benchmark_options = BenchmarkHookRegistry.parse_options(s.benchmark, s.benchmark_option_pairs)
+            s.parsed_benchmark_options = parse_benchmark_options(s.benchmark, s.benchmark_option_pairs)
         except BenchmarkOptionError as exc:
             console.print(f"[red]❌ {exc}[/red]")
             if s.logger:
@@ -214,6 +241,8 @@ def _parse_plat_bench_options(s: types.SimpleNamespace) -> None:
 
     if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
         _reject_external_tuned(console, s.logger, s.ctx)
+    if s.explicit_platform_option_keys and (s.benchmark or s.table_mode_cli_supplied):
+        _reject_external_options_in_native_mode(s, s.platform_key, s.explicit_platform_option_keys)
 
 
 def _apply_benchmark_default_scale(s: types.SimpleNamespace) -> None:
@@ -394,7 +423,9 @@ def _vector_search_refusal(s: types.SimpleNamespace, platform: str) -> str | Non
     from benchbox.core.run_service import RunRefusedError, require_vector_search_route
 
     try:
-        require_vector_search_route(platform, getattr(s, "resolved_mode", None))
+        require_vector_search_route(
+            platform, getattr(s, "resolved_mode", None), table_mode=getattr(s, "table_mode", None)
+        )
     except RunRefusedError as exc:
         return str(exc)
     return None
@@ -581,11 +612,13 @@ def _resolve_input_layout(s: types.SimpleNamespace, compression_disabled: bool) 
         platform,
         _requested_layout_output(s.table_format_value, s.table_format_compression, s.presort),
     )
-    if layout is not None:
+    if layout is not None and not (s.table_format_value is None and layout.keys() == {"parts"}):
         codec = _organized_codec(s.table_format, _requested_table_compression(s))
         if codec is not None:
             layout["compression"] = s.table_format_compression = codec
-    if s.table_format_value == "vortex" or (s.table_format_value is None and layout is None):
+    elif s.table_format_value is None:
+        s.table_format_compression = None
+    if s.table_format_value == "vortex":
         s.table_format_compression = None
     return layout
 
@@ -626,8 +659,8 @@ def _apply_file_layout(
             "--file-layout sort= and cluster= apply to the tpcdi source files only; "
             "other benchmarks sort through --presort or a tuning file"
         )
-    if payload is None and not partitions:
-        raise ValueError("--file-layout parts=N needs --presort, a tuning file with file ordering, or partition=")
+    if payload is None and not partitions and (output or {}).get("output_format") not in (None, "parquet"):
+        raise ValueError("--file-layout parts=N alone requires native delimited or plain Parquet output")
     merged = {**_with_layout_output(payload or {}, output or {}), **settings}
     if partitions:
         merged["table_configs"] = _sorts_led_by_partition_hints(payload or {}, partitions)
@@ -683,6 +716,17 @@ def _organized_codec(table_format: Any, compression: Any) -> str | None:
     return codec
 
 
+def refuse_unwritable_table_format(s: types.SimpleNamespace) -> None:
+    if s.table_format is None or s.phases_to_run != ["generate"]:
+        return
+    table_format = s.table_format.format
+    if s.benchmark in SUITES_WITHOUT_OPEN_TABLE_GENERATION and table_format in OPEN_TABLE_FORMATS:
+        raise click.BadParameter(
+            f"{s.benchmark} cannot generate {table_format} tables; choose parquet or omit the format",
+            param_hint="table format",
+        )
+
+
 def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
     codec = s.requested_compression.type if s.requested_compression is not None else None
     writes_parquet = s.table_format is not None and s.table_format.format == "parquet"
@@ -690,6 +734,21 @@ def _refuse_parquet_codec_for_delimited_files(s: types.SimpleNamespace) -> None:
         raise click.BadParameter(
             f"Invalid compression type '{codec}'. Valid types: zstd, gzip, none", param_hint="--compression"
         )
+
+
+def _resolve_file_compression(s: types.SimpleNamespace) -> None:
+    if s.benchmark == "tpcds_obt" and s.parsed_benchmark_options.get("output_format", "parquet").lower() == "parquet":
+        if s.table_format is None and s.compression is not None:
+            s.table_format = TableFormatConfig()
+        if s.table_format is not None and s.table_format.format == "parquet":
+            s.compression = None
+    if s.compression is not None and s.compression.type == "snappy":
+        s.compression = None
+    s.comp_config = s.compression or CompressionConfig()
+    s.compression_cli_set = s.compression is not None
+    s.no_compression = not s.comp_config.enabled
+    s.compression_type = s.comp_config.type
+    s.compression_level = s.comp_config.level
 
 
 def _requested_table_compression(s: types.SimpleNamespace) -> Any:

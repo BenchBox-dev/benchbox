@@ -78,6 +78,7 @@ def _open_locally(engine: str, table_mode: str, benchmark: _Benchmark, directory
         adapter = DuckDBAdapter(database_path=":memory:")
         connection = duckdb.connect()
         if table_mode == "native":
+            adapter.write_database_marker(connection)
             connection.execute(benchmark.get_create_tables_sql())
     else:
         work = str(directory / "work")
@@ -566,7 +567,8 @@ def _synapse(paths: list[Any]) -> Any:
         schema="dbo",
         container="c",
         storage_path="p",
-        _refuse_foreign_external_sources=lambda *_: None,
+        _refuse_foreign_external_sources=lambda *_: set(),
+        _remove_unused_external_objects=lambda *_: None,
         _setup_external_table_primitives=lambda cursor: (
             cursor.execute("CREATE EXTERNAL DATA SOURCE s") and ("source", "format")
         ),

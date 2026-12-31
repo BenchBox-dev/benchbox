@@ -78,7 +78,20 @@ _NULL_ON_EMPTY = tuple(
     for name in ("Sum", "Avg", "Min", "Max", "Stddev", "StddevPop", "StddevSamp", "Variance", "VariancePop")
     if hasattr(exp, name)
 )
-_ARITHMETIC = (exp.Alias, exp.Identifier, exp.Paren, exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Neg, exp.Cast, exp.Literal)
+_ARITHMETIC = (
+    exp.Alias,
+    exp.Identifier,
+    exp.Paren,
+    exp.Add,
+    exp.Sub,
+    exp.Mul,
+    exp.Div,
+    exp.Neg,
+    exp.Cast,
+    exp.DataType,
+    exp.DataTypeParam,
+    exp.Literal,
+)
 
 
 def _defaults_to_zero(projection: exp.Expr) -> bool | None:

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -433,6 +434,27 @@ def test_drift_job_is_weekly_gated_and_covers_all_checks() -> None:
     ):
         assert needle in text, f"drift job is missing {needle!r}"
     assert "cross_surface_baseline_autodetect.py" not in text
+
+
+@pytest.mark.skipif(shutil.which("jq") is None, reason="the nightly comparison runs on Ubuntu with jq")
+@pytest.mark.parametrize("case", ["complete", "empty", "duplicate", "skipped", "xfailed", "wrong-suite"])
+def test_cross_engine_needs_every_query_to_pass(tmp_path: Path, case: str) -> None:
+    compare = next(step for step in _steps(_load()["jobs"]["cross-engine"]) if step.get("id") == "compare")
+    suite = "TestDuckDBPolarsDF"
+    tests = [{"nodeid": f"test.py::{suite}::test_query_results_match[Q{n}]", "outcome": "passed"} for n in range(1, 23)]
+    if case == "empty":
+        tests.clear()
+    elif case == "duplicate":
+        tests[-1] = tests[0]
+    elif case in {"skipped", "xfailed"}:
+        tests[0]["outcome"] = case
+    elif case == "wrong-suite":
+        tests[0]["nodeid"] = tests[0]["nodeid"].replace(suite, "TestDuckDBDataFusion")
+    (tmp_path / "report.json").write_text(json.dumps({"tests": tests}), encoding="utf-8")
+    result = _run_workflow_script(
+        "uv() { return 0; }\n" + compare["run"], tmp_path, {"REPORT": "report.json", "TEST_CLASS": suite}
+    )
+    assert result.returncode == (0 if case == "complete" else 1), result.stdout + result.stderr
 
 
 def test_quarantine_job_tolerates_unregistered_marker() -> None:

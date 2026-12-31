@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -15,6 +16,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 BENCHMARK = SimpleNamespace(get_schema=lambda: {"orders": {}, "lineitem": {}}, scale_factor=1.0)
 
 
+class _AbortedTransaction(RuntimeError):
+    sqlstate = "25P02"
+
+
 class _Server:
     autocommit = True
 
@@ -24,6 +29,7 @@ class _Server:
         self.external_schemas = list(external_schemas)
         self.deny = deny
         self.aborted = False
+        self.rollbacks = 0
         self.statements = []
         self.params = None
 
@@ -35,7 +41,7 @@ class _Server:
         self.statements.append(sql)
         self.params = params
         if self.aborted:
-            raise RuntimeError("current transaction is aborted")
+            raise _AbortedTransaction("current transaction is aborted")
         if self.deny and self.deny in sql:
             raise PermissionError("denied")
 
@@ -44,6 +50,8 @@ class _Server:
 
     def fetchall(self):
         sql = self.statements[-1]
+        if "FROM pg_catalog.pg_proc" in sql:
+            return []
         if "FROM pg_class" in sql:
             assert self.params == ("public",)
             return [tuple(name.split(".")) for name in self.other]
@@ -54,6 +62,7 @@ class _Server:
         return []
 
     def rollback(self):
+        self.rollbacks += 1
         self.aborted = False
 
     def close(self):
@@ -150,17 +159,24 @@ def test_force_recreate_with_the_explicit_option_drops_other_data(redshift):
     assert server.dropped == ['DROP DATABASE "analytics"']
 
 
-def test_postgresql_ignores_extension_objects_and_cedardb_does_not_ask(monkeypatch):
+def test_postgresql_inspects_extension_members_and_cedardb_does_not_ask():
     from benchbox.platforms.cedardb import CedarDBAdapter
     from benchbox.platforms.postgresql import PostgreSQLAdapter
 
-    for adapter_class, asks in ((PostgreSQLAdapter, True), (CedarDBAdapter, False)):
+    for (adapter_class, asks), aborted in product(((PostgreSQLAdapter, True), (CedarDBAdapter, False)), (False, True)):
         server = _Server(other=["sales.invoices"])
-        server.aborted = True
+        server.aborted = aborted
         adapter = adapter_class.__new__(adapter_class)
         adapter.schema = "public"
         assert adapter.unlisted_objects_in_database(server) == ["sales.invoices"]
-        assert ("pg_depend" in server.statements[-1]) is asks
+        assert not server.aborted
+        assert any("pg_depend" in statement for statement in server.statements) is asks
+        assert any("pg_proc" in statement for statement in server.statements) is asks
+        assert server.rollbacks == int(aborted)
+        server.deny = "pg_class"
+        with pytest.raises(PermissionError):
+            adapter.unlisted_objects_in_database(server)
+        assert server.rollbacks == int(aborted)
 
 
 def test_a_table_the_role_cannot_access_is_reported_in_the_runs_own_schema():
@@ -191,6 +207,58 @@ def test_a_table_the_role_cannot_access_is_reported_in_the_runs_own_schema():
             "public.payroll",
             "sales.invoices",
         ]
+
+
+@pytest.mark.parametrize(
+    ("relation", "routine", "expected"),
+    [
+        ("(10, 'order_numbers', 1, 'S')", None, "sequence public.order_numbers"),
+        (None, "(10, 'orders_view', 1, 'f')", "function public.orders_view"),
+        (None, "(10, 'refresh', 2, 'p')", "procedure finance.refresh"),
+    ],
+)
+def test_postgresql_protects_standalone_sequences_and_routines(relation, routine, expected):
+    import duckdb
+
+    from benchbox.platforms.base.validation import unrelated_unlisted_objects
+    from benchbox.platforms.postgresql import PostgreSQLAdapter
+
+    adapter = PostgreSQLAdapter.__new__(PostgreSQLAdapter)
+    adapter.schema = "public"
+    adapter.benchmark_instance = SimpleNamespace(
+        get_schema=BENCHMARK.get_schema, get_data_source_benchmark=lambda: "tpch"
+    )
+    with duckdb.connect() as db:
+        db.execute(
+            "CREATE TABLE pg_namespace AS SELECT * FROM (VALUES "
+            "(1, 'public'), (2, 'finance'), (3, 'pg_catalog')) n(oid, nspname)"
+        )
+        db.execute("CREATE TABLE pg_class (oid INT, relname VARCHAR, relnamespace INT, relkind VARCHAR)")
+        db.execute("CREATE TABLE pg_proc (oid INT, proname VARCHAR, pronamespace INT, prokind VARCHAR)")
+        db.execute("INSERT INTO pg_class VALUES (11, 'extension_seq', 1, 'S'), (12, 'owned_seq', 1, 'S')")
+        db.execute("INSERT INTO pg_proc VALUES (11, 'extension_fn', 1, 'f'), (13, 'builtin', 3, 'f')")
+        if relation:
+            db.execute(f"INSERT INTO pg_class VALUES {relation}")
+        if routine:
+            db.execute(f"INSERT INTO pg_proc VALUES {routine}")
+        db.execute(
+            "CREATE TABLE pg_depend AS SELECT * FROM (VALUES "
+            "('pg_class', 11, 'e', 'pg_extension'), ('pg_proc', 11, 'e', 'pg_extension'), "
+            "('pg_class', 12, 'a', 'pg_class'), ('pg_proc', 10, 'e', 'pg_extension')) "
+            "d(classid, objid, deptype, refclassid)"
+        )
+
+        if routine:
+            db.execute("UPDATE pg_depend SET classid = 'pg_class' WHERE objid = 10")
+
+        def execute(sql, params=()):
+            return db.execute(sql.replace("pg_catalog.", "").replace("::regclass", "").replace("%s", "?"), params)
+
+        connection = SimpleNamespace(
+            rollback=lambda: None,
+            cursor=lambda: SimpleNamespace(execute=execute, fetchall=db.fetchall, close=lambda: None),
+        )
+        assert unrelated_unlisted_objects(adapter, connection) == {expected}
 
 
 def test_synapse_lists_everything_the_configured_schema_check_does_not_cover():

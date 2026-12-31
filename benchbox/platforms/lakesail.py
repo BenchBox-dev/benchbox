@@ -26,7 +26,6 @@ from ._spark_helpers import (
     is_spark_connect_reachable,
     list_spark_tables,
     parse_spark_connect_endpoint,
-    purge_orphaned_warehouse_directory,
     run_spark_schema_creation_loop,
     spark_schema_statements,
     spark_session_tuning_conf_entries,
@@ -34,6 +33,7 @@ from ._spark_helpers import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
+from .base.result_capture import is_dml_query
 from .base.spark_execution_mixin import SparkDataLoadMixin, SparkQueryExecutionMixin
 
 try:
@@ -432,22 +432,23 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
             self.logger.error(f"Failed to connect to LakeSail Sail: {e}")
             raise
 
-    def _create_database_container(self, connection: Any) -> None:
-        purge_orphaned_warehouse_directory(connection, logger=self.logger)
-
     def create_schema(self, benchmark, connection: Any) -> float:
         start_time = mono_time()
 
         spark = connection
 
         try:
-            self._create_database_container(spark)
+            self.claim_database_for_schema(benchmark, spark)
             schema_sql = self._create_schema_with_tuning(benchmark, source_dialect="spark")
             statements = spark_schema_statements(schema_sql, table_format=self.table_format, strip_constraints=True)
+            if not self.may_replace_schema_tables(spark):
+                statements = self.schema_statements(statements)
             run_spark_schema_creation_loop(
                 spark,
                 statements,
                 logger=self.logger,
+                require_ownership_to_drop=self.require_ownership_to_drop,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, spark, statement),
             )
             self.logger.info("Schema created")
 
@@ -515,6 +516,12 @@ class LakeSailAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecu
 
                 atexit.unregister(self._managed_server_atexit)
                 del self._managed_server_atexit
+
+    def _fetch_statement_rows(self, result_df: Any, query: str) -> list[Any]:
+        if is_dml_query(query):
+            counts = [f"CAST(`{name}` AS BIGINT) AS `{name}`" for name in result_df.columns]
+            result_df = result_df.selectExpr(*counts) if counts else result_df
+        return super()._fetch_statement_rows(result_df, query)
 
     def test_connection(self) -> bool:
         try:

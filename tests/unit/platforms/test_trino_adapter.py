@@ -507,12 +507,13 @@ class TestTrinoAdapter:
         with patch.object(adapter, "translate_sql") as mock_translate:
             mock_translate.return_value = "CREATE TABLE table1 (id INTEGER, name VARCHAR(100));\nCREATE TABLE table2 (id INTEGER, data VARCHAR(255));"
 
+            adapter._get_existing_tables = lambda _connection: ["benchbox_database_marker"]
             schema_time = adapter.create_schema(mock_benchmark, mock_connection)
 
         assert isinstance(schema_time, float)
         assert schema_time >= 0
         assert mock_cursor.execute.call_count >= 2
-        mock_cursor.close.assert_called_once()
+        assert mock_cursor.close.call_count == mock_connection.cursor.call_count
 
     def test_load_data_with_insert(self):
         try:

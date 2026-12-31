@@ -165,11 +165,12 @@ class TestPgMooncakeHeapDDL:
             adapter.create_schema(Mock(), conn)
 
         executed = [call.args[0] for call in cursor.execute.call_args_list]
+        assert executed.pop(0) == adapter._search_path_sql()
         assert executed[0] == "CREATE TABLE foo (id INT, name TEXT)"
         assert executed[1] == "CREATE INDEX idx_foo ON foo (id)"
         assert executed[2] == "CREATE TABLE bar (x BIGINT, y DECIMAL(10,2))"
-        conn.commit.assert_called_once()
-        cursor.close.assert_called_once()
+        assert conn.commit.call_count == 2
+        assert cursor.close.call_count == 2
 
     def test_create_schema_signature_matches_postgresql_parent(self, pg_mooncake_stubs):
         assert inspect.signature(PgMooncakeAdapter.create_schema) == inspect.signature(
@@ -182,6 +183,7 @@ class TestPgMooncakeHeapDDL:
         cursor = Mock()
         conn.cursor.return_value = cursor
         cursor.execute.side_effect = [
+            None,
             Exception("FK violation"),
             None,
         ]
@@ -190,7 +192,7 @@ class TestPgMooncakeHeapDDL:
         with patch.object(adapter, "_create_schema_with_tuning", return_value=schema_sql):
             adapter.create_schema(Mock(), conn)
 
-        executed = [call.args[0] for call in cursor.execute.call_args_list]
+        executed = [call.args[0] for call in cursor.execute.call_args_list][1:]
         assert len(executed) == 2
         assert "USING mooncake" not in executed[0]
         assert "FOREIGN KEY" in executed[0]
@@ -477,8 +479,9 @@ class TestPgMooncakeLoadPromotion:
         ):
             adapter.load_data(Mock(), conn, tmp_path)
 
-        assert "channel closed" in caplog.text
-        assert 'relation "orders" already exists' in caplog.text
+        warnings = " ".join(caplog.messages)
+        assert "channel closed" in warnings
+        assert 'relation "orders" already exists' in warnings
 
     def test_load_data_rejects_invalid_schema_identifier(self, pg_mooncake_stubs, tmp_path):
         adapter = PgMooncakeAdapter(schema='public";drop')

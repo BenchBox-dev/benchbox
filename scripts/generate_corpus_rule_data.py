@@ -6,7 +6,6 @@ import argparse
 import json
 import sys
 from dataclasses import asdict
-from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +22,9 @@ from benchbox.core.schemas import MIN_THROUGHPUT_STREAMS
 from benchbox.core.tpc_spec import min_streams_for_scale
 from benchbox.core.tpcdi.appendix import load_appendix_sql, receipt_sha256
 from benchbox.core.tpcdi.audit import audit_inventory, audit_statements
-from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, profile_for
+from benchbox.core.tpcdi.platform_profile import EXECUTION_DATAFRAME, admitted_keys, tpcdi_profiles
 from benchbox.core.tpcdi.reference_counts import DOWNSAMPLE_REFERENCES, NATIVE_SOURCE_DATA_SHA256, REFERENCE_SOURCES
-from benchbox.core.tpcdi.result_block import _etl_evidence
+from benchbox.core.tpcdi.result_block import _etl_evidence, _ETLInputs
 from benchbox.core.tpcdi.sources.downsample import DOWNSAMPLER_VERSION, SOURCE_SCALE, TARGET_SCALES
 from benchbox.core.tpcdi.sources.recount import CLAUSES, DATA_SET
 from benchbox.core.tpcdi.sources.staging import NATIVE_DOWNSAMPLED_PROVIDER, NATIVE_PROVIDER
@@ -55,9 +54,25 @@ def _accepted(history: Any, platform: str, current: Any) -> list[Any]:
     return accepted if current in accepted else [*accepted, current]
 
 
-@cache
-def _audit_statements(platform: str, execution_mode: str) -> tuple[Any, ...]:
-    return tuple(audit_statements(profile_for(platform, execution_mode)))
+def _audit_receipts(history: Any) -> dict[str, list[Any]]:
+    digests = {}
+    receipts = {}
+    for key in admitted_keys():
+        profile = tpcdi_profiles()[key]
+        render = (
+            profile.dialect,
+            profile.appendix_modifications,
+            profile.reporting_modifications,
+            profile.visibility_modifications,
+            repr(profile.validation_rewrites),
+            profile.split_audit,
+        )
+        if render not in digests:
+            digests[render] = receipt_sha256(audit_statements(profile), profile)
+        name = tpcdi_evidence_key(*key)
+        current = {"sql_sha256": digests[render], "modifications": list(profile.approved_modifications)}
+        receipts[name] = _accepted(history, name, current)
+    return receipts
 
 
 def _previous(path: Path) -> dict[str, Any]:
@@ -67,7 +82,8 @@ def _previous(path: Path) -> dict[str, Any]:
 def _shipped_etl_evidence(previous: dict[str, Any], accept: bool) -> dict[str, object]:
     history, labels = previous.get("accepted_sql_sha256"), previous.get("accepted_strategies")
     modes = {tpcdi_evidence_key(*key): key[1] for key in admitted_keys()}
-    evidence = {tpcdi_evidence_key(*key): _etl_evidence(profile_for(*key)) for key in admitted_keys()}
+    inputs = _ETLInputs()
+    evidence = {tpcdi_evidence_key(*key): _etl_evidence(tpcdi_profiles()[key], inputs) for key in admitted_keys()}
     first = next(iter(evidence.values()))
     shared = {key: value for key, value in first.items() if key not in PER_PLATFORM_ETL_KEYS}
     for platform, row in evidence.items():
@@ -82,6 +98,11 @@ def _shipped_etl_evidence(previous: dict[str, Any], accept: bool) -> dict[str, o
         },
         "accepted_strategies": {
             platform: _accepted(labels, platform, row["strategies"]) for platform, row in evidence.items()
+        },
+        "minimum_native_scan_percent": {
+            tpcdi_evidence_key(*key): percent
+            for key in admitted_keys()
+            if (percent := tpcdi_profiles()[key].minimum_native_scan_percent) is not None
         },
     }
 
@@ -135,19 +156,9 @@ def build_data(previous_path: Path = DATA_PATH, *, accept: bool = False) -> dict
             "clauses": {str(batch): clauses for batch, clauses in CLAUSES.items()},
         },
         "tpcdi_audit": {
-            "accepted_audit_receipts": {
-                tpcdi_evidence_key(*key): _accepted(
-                    previous_audit.get("accepted_audit_receipts"),
-                    tpcdi_evidence_key(*key),
-                    {
-                        "sql_sha256": receipt_sha256(_audit_statements(*key), profile_for(*key)),
-                        "modifications": list(profile_for(*key).approved_modifications),
-                    },
-                )
-                for key in admitted_keys()
-            },
+            "accepted_audit_receipts": _audit_receipts(previous_audit.get("accepted_audit_receipts")),
             "approved_modifications": {
-                tpcdi_evidence_key(*key): list(profile_for(*key).approved_modifications) for key in admitted_keys()
+                tpcdi_evidence_key(*key): list(tpcdi_profiles()[key].approved_modifications) for key in admitted_keys()
             },
             "roles_by_mode": {"sql": TPCDI_AUDIT_ROLE_SUT, "dataframe": TPCDI_AUDIT_ROLE_EXPORT},
             "sql_sha256": audit_appendix.stored_sha256,

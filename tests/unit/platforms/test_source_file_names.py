@@ -83,7 +83,7 @@ class _Benchmark:
     name = "bench"
     scale_factor = 1
 
-    def __init__(self, tables: dict[str, list[Path]]) -> None:
+    def __init__(self, tables: dict[str, Path | list[Path]]) -> None:
         self.tables = tables
 
     def get_schema(self) -> dict[str, Any]:
@@ -185,6 +185,25 @@ def test_datafusion_streams_numbered_zstd_shards_without_a_system_decoder(
     _load(adapter, connection, benchmark, tmp_path)
 
     assert _rows(connection) == [(1, "n1"), (2, "n2")]
+
+
+@pytest.mark.parametrize("codec", ["gz", "zst"])
+@pytest.mark.parametrize("extension", ["csv", "tbl", "dat"])
+def test_native_duckdb_reads_numbered_compressed_shards(tmp_path: Path, codec: str, extension: str) -> None:
+    content = "csv" if extension == "csv" else "tbl"
+    shards = [
+        _source(tmp_path / f"orders.{extension}.{codec}.{index}", f"{content}.{codec}", ids)
+        for index, ids in enumerate(([1, 2], [3]), start=1)
+    ]
+    for files, count in ((shards[0], 2), (shards, 3)):
+        benchmark = _Benchmark({"orders": files})
+        adapter = DuckDBAdapter(database_path=":memory:")
+        with duckdb.connect() as connection:
+            adapter.write_database_marker(connection)
+            connection.execute(benchmark.get_create_tables_sql())
+            stats, _, _ = adapter.load_data(benchmark, connection, tmp_path)
+            assert stats == {"orders": count}
+            assert _rows(connection) == [(i, f"n{i}") for i in range(1, count + 1)]
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -18,6 +18,9 @@ class _FakeDuckDBAdapterVacuousLoad:
     def __init__(self, *, database):
         self.database = database
 
+    def write_database_marker(self, connection):
+        pass
+
     def load_data(self, benchmark, connection, data_dir):
         stats = {
             "lineitem": 100,

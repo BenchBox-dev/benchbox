@@ -91,6 +91,11 @@ class TestTimescaleDBAdapter:
         assert adapter.chunk_interval == "6 hours"
         assert adapter.compression_enabled is True
 
+    def test_shared_tpch_source_does_not_reuse_base_tables(self, timescale_stubs):
+        config = {"benchmark": "tpch", "run_benchmark_name": "write-primitives", "scale_factor": 0.01}
+        assert TimescaleDBAdapter.from_config(config).database == "benchbox_write_primitives_sf001"
+        assert TimescaleDBAdapter.from_config(dict(config, database="selected")).database == "selected"
+
     def test_from_config_generates_database_name(self, timescale_stubs):
         config = {
             "benchmark": "tsbs_devops",
@@ -236,6 +241,7 @@ class TestTimescaleDBAdapter:
         conn = Mock()
         cursor = Mock()
         cursor.execute.side_effect = [
+            None,
             RuntimeError("first statement failed"),
             None,
         ]
@@ -249,9 +255,9 @@ class TestTimescaleDBAdapter:
             adapter.create_schema(benchmark, conn)
 
         conn.rollback.assert_called_once()
-        conn.commit.assert_called_once()
-        assert cursor.execute.call_count == 2
-        cursor.close.assert_called_once()
+        assert conn.commit.call_count == 2
+        assert cursor.execute.call_count == 3
+        assert cursor.close.call_count == 2
 
     def test_hypertable_tracking(self, timescale_stubs):
         adapter = TimescaleDBAdapter()

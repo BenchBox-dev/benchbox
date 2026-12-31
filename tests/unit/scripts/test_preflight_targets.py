@@ -154,6 +154,16 @@ def test_cli_prints_selection_and_reports_missing_base(repo: Path, capsys: pytes
     assert pt.main(["tests", "--repo-root", str(repo), "--base-ref", "origin/missing"]) == 2
 
 
+def test_a_test_edited_in_place_is_read_again(repo: Path) -> None:
+    _write(repo, "tests/unit/test_later.py", "x = 1\n")
+
+    assert "tests/unit/test_later.py" not in pt.map_tests(repo, ["benchbox/core/engine.py"])
+
+    _write(repo, "tests/unit/test_later.py", "from benchbox.core import engine\n")
+
+    assert "tests/unit/test_later.py" in pt.map_tests(repo, ["benchbox/core/engine.py"])
+
+
 def test_changed_test_helper_selects_the_tests_that_import_it(repo: Path) -> None:
     _write(repo, "tests/fixtures/helpers.py")
     _write(repo, "tests/fixtures/__init__.py", "")

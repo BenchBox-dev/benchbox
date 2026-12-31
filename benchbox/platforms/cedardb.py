@@ -63,6 +63,8 @@ class CedarDBAdapter(PostgreSQLAdapter):
 
         return CedarDBQueryPlanParser()
 
+    tpcds_query_target = "cedardb"
+
     def get_target_dialect(self) -> str:
         return POSTGRES_DIALECT
 
@@ -275,7 +277,7 @@ _build_cedardb_config = make_platform_config_builder(
     __name__,
     "CedarDB",
     "psycopg",
-    POSTGRES_CONNECTION_PLATFORM_FIELDS,
+    (*POSTGRES_CONNECTION_PLATFORM_FIELDS, "schema"),
     base_options={"schema": "public"},
     field_defaults={**POSTGRES_FAMILY_BASE_OPTIONS, "port": CEDARDB_DEFAULT_PORT},
     consume_explicit_options=True,

@@ -29,22 +29,19 @@ class CachedBenchmark:
 
 
 @pytest.mark.parametrize("generate", [True, False])
-def test_requested_parquet_replaces_stale_delimited_paths(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, generate: bool
-) -> None:
+def test_requested_parquet_replaces_stale_delimited_paths(tmp_path: Path, generate: bool) -> None:
     (tmp_path / "title.tbl").write_text("1|\n2|\n")
     pq.write_table(pa.table({"id": [1, 2]}), tmp_path / "title.parquet")
-    manifest = DataGenerationManifest(output_dir=tmp_path, benchmark="tpch", scale_factor=0.01)
+    manifest = DataGenerationManifest(
+        output_dir=tmp_path,
+        benchmark="tpch",
+        scale_factor=0.01,
+        extra_metadata={"parquet_writer": "pyarrow", "parquet_row_group_size": 122_880},
+    )
     manifest.add_entry("title", tmp_path / "title.tbl", row_count=2)
     manifest.add_entry("title", tmp_path / "title.parquet", row_count=2, format="parquet")
     manifest.write()
     benchmark = CachedBenchmark(tmp_path)
-
-    def reuse(*args: Any, **kwargs: Any) -> tuple[bool, bool]:
-        benchmark.tables = {"title": tmp_path / "title.tbl"}
-        return False, True
-
-    monkeypatch.setattr(runner, "_ensure_data_generated", reuse)
 
     runner._run_data_generation_phase(
         benchmark,

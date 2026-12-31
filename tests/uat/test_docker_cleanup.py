@@ -176,6 +176,22 @@ def _fake_inventory_runner(calls: list[tuple[str, ...]], *, duplicate_uat_image:
     return fake_runner
 
 
+@pytest.mark.parametrize("kind", ["volume", "network", "image"])
+@pytest.mark.parametrize("response", ["", "{}", "[]"])
+def test_incomplete_inspection_stops_before_removal(kind, response):
+    calls = []
+    inventory = _fake_inventory_runner(calls)
+
+    def run(argv):
+        if argv[1:3] == [kind, "inspect"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 0, response, "")
+        return inventory(argv)
+
+    with pytest.raises(docker_cleanup.DockerCleanupError, match=f"Docker {kind} inspect"):
+        docker_cleanup.recover_abandoned_uat_docker_usage(apply=True, runner=run)
+    assert not any("rm" in command for command in calls)
+
+
 def test_recovery_report_identifies_uat_owned_and_alerts_non_uat_resources():
     calls: list[tuple[str, ...]] = []
     report = docker_cleanup.recover_abandoned_uat_docker_usage(
@@ -247,18 +263,24 @@ def test_apply_deduplicates_multitagged_uat_image_cleanup_id():
     assert [call for call in calls if call[:3] == ("docker", "image", "rm")] == image_cleanup_commands
 
 
-def _mocker_volume_runner(calls: list[tuple[str, ...]]):
+def _mocker_volume_runner(calls: list[tuple[str, ...]], *, listing_works=True):
     def fake_runner(argv, **kwargs):
         argv_tuple = tuple(argv)
         calls.append(argv_tuple)
-        if argv_tuple == ("mocker", "volume", "ls"):
-            return docker_assets.DockerCommandResult(
-                argv_tuple,
-                0,
-                "DRIVER   VOLUME NAME\nlocal    benchbox-uat-smoke-postgresql_pgdata\nlocal    developer-scratch\n",
-                "",
+        if argv_tuple == ("mocker", "--version"):
+            return docker_assets.DockerCommandResult(argv_tuple, 0, "0.9.10\n", "")
+        if argv_tuple == ("mocker", "volume", "ls", "-q"):
+            if not listing_works:
+                return docker_assets.DockerCommandResult(argv_tuple, 1, "", "inventory unavailable")
+            names = (
+                "benchbox-uat-smoke-postgresql_postgresql18-data",
+                "benchbox-uat-scratch",
+                "benchbox-uat-smoke-postgresql_unrelated",
+                "developer-scratch",
+                "mcp-local-state",
             )
-        if argv_tuple[:2] == ("container", "image") or argv_tuple[:2] == ("container", "ls"):
+            return docker_assets.DockerCommandResult(argv_tuple, 0, "\n".join(names), "")
+        if argv_tuple[:3] != ("mocker", "volume", "rm"):
             raise AssertionError(f"docker-shaped inventory must not run against mocker: {argv_tuple}")
         return docker_assets.DockerCommandResult(argv_tuple, 0, "", "")
 
@@ -276,13 +298,17 @@ def test_recover_falls_back_to_mocker_volume_listing_without_crashing(monkeypatc
         docker_assets.resolve_container_cli.cache_clear()
 
     assert report.engine == "mocker"
-    assert {r.display_name for r in report.uat_owned} == {"benchbox-uat-smoke-postgresql_pgdata"}
+    assert [r.display_name for r in report.uat_owned] == ["benchbox-uat-smoke-postgresql_postgresql18-data"]
     assert report.inventory_note is not None
     assert "ENGINE=container" in report.inventory_note
     rendered = docker_cleanup.format_cleanup_report(report)
     assert "engine: mocker" in rendered
     assert "NOTE:" in rendered
-    assert "mocker volume rm benchbox-uat-smoke-postgresql_pgdata" in rendered
+    assert "mocker volume rm benchbox-uat-smoke-postgresql_postgresql18-data" in rendered
+    assert "mcp-local-state" in rendered
+    assert not any(
+        "rm " in line and ("scratch" in line or "unrelated" in line or "mcp-" in line) for line in rendered.splitlines()
+    )
 
 
 def test_recover_apply_removes_mocker_volumes_via_the_resolved_binary(monkeypatch):
@@ -295,6 +321,33 @@ def test_recover_apply_removes_mocker_volumes_via_the_resolved_binary(monkeypatc
     finally:
         docker_assets.resolve_container_cli.cache_clear()
 
-    assert ("mocker", "volume", "rm", "benchbox-uat-smoke-postgresql_pgdata") in calls
+    assert [cmd for cmd in calls if "rm" in cmd] == [
+        ("mocker", "volume", "rm", "benchbox-uat-smoke-postgresql_postgresql18-data")
+    ]
     assert all(command.status == "ok" for command in report.cleanup_commands)
-    assert "developer-scratch" not in " ".join(" ".join(c) for c in calls if c[:2] == ("mocker", "volume"))
+
+
+def test_mocker_inventory_recognizes_registered_truncated_projects_but_not_lookalikes(monkeypatch, tmp_path):
+    config_dir = tmp_path / "tests" / "uat" / "configs" / "full-spec"
+    config_dir.mkdir(parents=True)
+    label = "long-running-test-" * 5
+    prefix = "benchbox-uat"
+    owner = f"{prefix}-nightly"
+    project = docker_assets.compose_project_name(label, "postgresql", owner)
+    assert "postgresql" not in project
+    (config_dir / "long.yaml").write_text(f"name: {label}\ncleanup:\n  docker_project_prefix: {owner}\n")
+    monkeypatch.setattr(docker_assets, "REPO_ROOT", tmp_path)
+    exact = f"{project}_postgresql18-data"
+    neighbor = f"{project[:-8]}aaaaaaaa_postgresql18-data"
+    assert docker_cleanup._volume_projects({exact, neighbor, f"{project}_unrelated"}, prefix) == {exact: project}
+
+
+def test_incomplete_inventory_blocks_general_cleanup(monkeypatch):
+    monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
+    docker_assets.resolve_container_cli.cache_clear()
+    calls = []
+    with pytest.raises(docker_cleanup.DockerCleanupError, match="mocker volume ls"):
+        docker_cleanup.recover_abandoned_uat_docker_usage(
+            apply=True, runner=_mocker_volume_runner(calls, listing_works=False)
+        )
+    assert all("rm" not in call for call in calls)

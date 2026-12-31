@@ -34,6 +34,8 @@ class _Cursor:
     def fetchall(self):
         if not self._last.startswith(("SELECT", "WITH")):
             raise _NoResultSet("No results. Previous SQL was not a query.")
+        if self._last.startswith("SELECT COLUMN_NAME FROM") and "RUN_KIND" in self._last:
+            return [(next(params[2] for _, params in reversed(self.statements) if params and params[1] == "run_kind"),)]
         return []
 
     def fetchone(self):
@@ -121,7 +123,7 @@ def test_tsql_store_uses_tsql_forms_and_avoids_the_driver_result_fetch(platform)
 
     assert not any("LIMIT" in sql.upper() for sql in statements)
     assert not any("WHERE TRUE" in sql.upper() for sql in statements)
-    marker_probe = next(sql for sql in statements if "run_kind" in sql and sql.lstrip().upper().startswith("SELECT"))
+    marker_probe = next(sql for sql in statements if "run_kind" in sql and "1" in sql.split("FROM")[0])
     assert marker_probe.upper().startswith("SELECT TOP 1 1 FROM")
     delete = next(sql for sql in statements if sql.lstrip().upper().startswith("DELETE"))
     assert "WHERE TRUE" not in delete.upper()

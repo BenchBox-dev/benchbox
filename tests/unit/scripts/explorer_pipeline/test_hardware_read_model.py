@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 
@@ -34,6 +35,7 @@ def _bundle(name: str, *, environment: dict, compute: dict | None = None, platfo
 def _write(directory: Path, name: str, payload: dict, sidecar: dict | None = None) -> None:
     (directory / f"{name}.json").write_text(json.dumps(payload), encoding="utf-8")
     if sidecar is not None:
+        sidecar["bundle_hash"] = hashlib.sha256((directory / f"{name}.json").read_bytes()).hexdigest()
         (directory / f"{name}.manifest.json").write_text(json.dumps(sidecar), encoding="utf-8")
 
 
@@ -68,7 +70,6 @@ def _corpus(tmp_path: Path) -> Path:
         _bundle("attested", environment=dict(darwin)),
         {
             "bundle_file": "attested.json",
-            "bundle_hash": "h",
             "result_source": "internal",
             "cpu_attestation": attestation,
         },
@@ -103,7 +104,7 @@ def test_results_carry_the_hardware_class_per_bundle(tmp_path: Path) -> None:
         version = con.execute("SELECT read_model_version FROM metadata").fetchone()
         versions = con.execute("SELECT benchbox_version, benchbox_version_basis FROM results").fetchall()
 
-    assert version == (25,)
+    assert version == (26,)
     assert sorted(versions) == [("0.1.5", "inferred_from_run_date")] * 5 + [("0.5.1", "recorded")]
     by_class: dict[str, list[tuple]] = {}
     for row in rows:

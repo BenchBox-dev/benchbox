@@ -61,11 +61,14 @@ from benchbox.cli.run_platform_resolution import (
     _platform_option_config_entries,
     _refuse_parquet_codec_for_delimited_files,
     _requested_table_codec,
+    _resolve_file_compression,
     _resolve_input_layout,
     _resolve_platform_mode,
     _resolve_table_format_compression,
     _table_format_option_entries,
+    env_disables_compression,
     normalize_benchmark_name,
+    refuse_unwritable_table_format,
 )
 from benchbox.cli.run_resolution import (
     ResolvedRunPlan,
@@ -94,7 +97,6 @@ from benchbox.cli.tuning_runtime import (
 )
 from benchbox.core.config import DatabaseConfig
 from benchbox.core.constants import (
-    NO_COMPRESSION_ENV_VAR,
     RUN_MODES,
     VALID_PHASES,
 )
@@ -468,14 +470,7 @@ def _apply_cli_adapter(s: types.SimpleNamespace) -> None:
     s.force_regenerate = force_config.datagen
     s.force_upload = force_config.upload
 
-    if s.compression is not None and s.compression.type == "snappy":
-        s.compression = None
-    comp_config = s.compression or CompressionConfig()
-    s.comp_config = comp_config
-    s.compression_cli_set = s.compression is not None
-    s.no_compression = not comp_config.enabled
-    s.compression_type = comp_config.type
-    s.compression_level = comp_config.level
+    _resolve_file_compression(s)
 
     plan_cfg = s.plan_config or PlanCaptureConfig()
     s.plan_cfg = plan_cfg
@@ -794,7 +789,7 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
             sorted_ingestion_method=s.sorted_ingestion_method,
             parsed_platform_options=s.parsed_platform_options,
         )
-        s.data_organization_payload = _resolve_input_layout(s, _env_disables_compression())
+        s.data_organization_payload = _resolve_input_layout(s, env_disables_compression())
     except ValueError as exc:
         console.print(f"[red]❌ {exc}[/red]")
         ctx: click.Context = s.ctx
@@ -828,10 +823,6 @@ def _resolve_data_organization(s: types.SimpleNamespace, *, resolve_dataframe: b
         s.ctx.exit(1)
 
 
-def _env_disables_compression() -> bool:
-    return os.getenv(NO_COMPRESSION_ENV_VAR, "").lower() in {"true", "1", "yes", "on"}
-
-
 def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
     if s.no_compression:
         s.compress_data = False
@@ -840,7 +831,7 @@ def _resolve_compression_settings(s: types.SimpleNamespace) -> None:
         if s.logger:
             s.logger.debug("Compression disabled via --no-compression flag")
     else:
-        if _env_disables_compression():
+        if env_disables_compression():
             s.compress_data = False
             s.compression_type = "none"
             if s.logger:
@@ -922,11 +913,15 @@ def _enforce_full_spec(s: types.SimpleNamespace) -> None:
 
 
 def _resolve_run_datagen_backend(s: types.SimpleNamespace) -> None:
+    layout = s.data_organization_payload
+    splits_only = (
+        layout is not None and "parts" in layout and layout.keys() <= {"parts", "output_format", "compression"}
+    )
     s.resolved_datagen_backend = resolve_datagen_backend(
         s.benchmark,
         requested=getattr(s, "datagen_backend", None),
         scale_factor=s.scale,
-        data_organization=s.data_organization_payload is not None,
+        data_organization=layout is not None and not splits_only,
         benchmark_options=getattr(s, "parsed_benchmark_options", None),
     )
 
@@ -953,11 +948,12 @@ def _resolve_run_request(
         _apply_benchmark_default_scale(s)
         s.requested_compression = s.compression
         _resolve_table_format_compression(s)
-    _apply_cli_adapter(s)
     _validate_initial_flags(s)
     _parse_plat_bench_options(s)
+    _apply_cli_adapter(s)
     _validate_non_interactive(s)
     _parse_phases_list(s)
+    refuse_unwritable_table_format(s)
     _parse_queries_list(s)
     _derive_exec_type_and_banner(s)
     validate_paired_request(s)
@@ -1800,8 +1796,9 @@ def _data_or_load_handle_result(
         "datagen: regenerates the local data files and deletes the existing target database before the run, "
         "the same as --platform-option force_recreate=true: a local database file or directory is deleted; on a "
         "remote platform the database is dropped (Snowflake and Databricks reset only this benchmark's tables); "
-        "platforms that cannot drop a database refuse. A target holding tables of other work, or one that cannot "
-        "be inspected, is left unchanged unless --platform-option drop_unrelated_tables=true is set. "
+        "platforms that cannot drop a database refuse. Visible unrelated tables stop a drop unless "
+        "--platform-option drop_unrelated_tables=true is set. A restricted login can miss hidden tables. "
+        "Use a dedicated target containing only disposable data. "
         "upload: re-uploads data even when a valid remote copy exists; deletes no database or local data. all: both."
     ),
 )
@@ -1902,7 +1899,10 @@ def _data_or_load_handle_result(
     "--table-format",
     type=TABLE_FORMAT,
     default=None,
-    help="Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month",
+    help=(
+        "Table format: parquet, vortex, delta:snappy, iceberg:zstd,partition:year,month. "
+        "Omit it for the benchmark's native delimited text."
+    ),
 )
 @advanced_option(
     "--presort",
@@ -1915,7 +1915,7 @@ def _data_or_load_handle_result(
     type=str,
     default=None,
     help="Files of generated data: partition=TABLE.COLUMN (one directory per value, repeatable), "
-    "parts=N (files of at most rows/N), max-partitions=N (default 1024). "
+    "parts=N (split eligible delimited or Parquet tables, including TPC-DS OBT), max-partitions=N (default 1024). "
     "Example: partition=orders.o_orderstatus,parts=4. TPC-DI takes sort=TABLE.COLUMN, "
     "cluster=TABLE.COLUMN (two or more) and parts=N for its source files; the run is then not standard.",
 )
@@ -2093,7 +2093,10 @@ def _data_or_load_handle_result(
     "datagen_part",
     type=str,
     default=None,
-    help="Generate only part K/N (or A-B/N) of a native dataset; use `benchbox datagen`.",
+    help=(
+        "Generate only part K/N (or A-B/N) of a native dataset with --phases generate. Takes --seed, "
+        "--compression zstd, --table-format delta or iceberg, and generator --benchmark-option settings."
+    ),
 )
 @click.pass_context
 @host_guarded("run", skip=lambda kwargs: bool(kwargs.get("dry_run")))
@@ -2157,9 +2160,9 @@ def run(
     datagen_backend: str | None = None,
     datagen_part: str | None = None,
 ) -> None:
-    from benchbox.cli.run_refusal import exit_if_run_refused, exit_run_refused
+    from benchbox.cli.run_refusal import exit_if_run_refused
     from benchbox.core.removed_options import removed_polars_streaming_flag_message
-    from benchbox.core.run_service import RunRefusedError, begin_run
+    from benchbox.core.run_service import begin_run
 
     if polars_streaming:
         raise click.UsageError(removed_polars_streaming_flag_message())
@@ -2167,7 +2170,13 @@ def run(
         return run_requested_part(ctx)
     platform = tpcdi_platform(platform, benchmark)
     exit_if_run_refused(
-        benchmark, platform=platform, phases=phases, iterations=iterations, official=official, mode=mode
+        benchmark,
+        platform=platform,
+        phases=phases,
+        iterations=iterations,
+        official=official,
+        mode=mode,
+        table_mode=table_mode,
     )
 
     if publish:
@@ -2232,6 +2241,13 @@ def run(
         acknowledge_billable_platform=acknowledge_billable_platform,
         datagen_backend=datagen_backend,
     )
+    _execute_run(s)
+
+
+def _execute_run(s: types.SimpleNamespace) -> None:
+    from benchbox.cli.run_refusal import exit_run_refused
+    from benchbox.core.run_service import RunRefusedError
+
     with (
         run_time_limit.preserved_environment(DATA_ORGANIZATION_ENV),
         run_time_limit.preserved_environment("BENCHBOX_NON_INTERACTIVE"),

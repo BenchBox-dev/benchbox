@@ -155,6 +155,7 @@ def test_interactive_guided_flow_uses_prompted_values_and_saves_preferences(tmp_
     database_config = SimpleNamespace(type="duckdb", options={}, execution_mode=None)
     db_manager.prompt_execution_style.return_value = "sql-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -312,6 +313,7 @@ def test_interactive_stats_controls_reach_benchmark_config(tmp_path: Path):
     database_config = SimpleNamespace(type="duckdb", options={}, execution_mode=None)
     db_manager.prompt_execution_style.return_value = "sql-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -433,6 +435,7 @@ def test_interactive_execution_type_derived_from_phases(tmp_path: Path):
     database_config = SimpleNamespace(type="duckdb", options={}, execution_mode=None)
     db_manager.prompt_execution_style.return_value = "sql-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -542,6 +545,7 @@ def test_interactive_dataframe_tuning_acceptance_applies_runtime_defaults(tmp_pa
     database_config = SimpleNamespace(type="polars-df", options={}, execution_mode="dataframe")
     db_manager.prompt_execution_style.return_value = "dataframe-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -657,6 +661,7 @@ def test_interactive_wizard_baseline_maps_to_notuning_for_external_mode(tmp_path
     database_config = SimpleNamespace(type="duckdb", options={}, execution_mode=None)
     db_manager.prompt_execution_style.return_value = "sql-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -774,6 +779,7 @@ def test_interactive_dataframe_wizard_baseline_skips_runtime_defaults(tmp_path: 
     database_config = SimpleNamespace(type="polars-df", options={}, execution_mode="dataframe")
     db_manager.prompt_execution_style.return_value = "dataframe-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -1085,6 +1091,7 @@ def test_interactive_tuning_declined_sets_notuning_state(tmp_path: Path):
     database_config = SimpleNamespace(type="duckdb", options={}, execution_mode=None)
     db_manager.prompt_execution_style.return_value = "sql-local"
     db_manager.select_database.return_value = database_config
+    db_manager.create_config.return_value = db_manager.select_database.return_value
 
     benchmark_config = BenchmarkConfig(
         name="tpch",
@@ -1207,6 +1214,7 @@ def test_interactive_cloud_platform_stops_when_credentials_are_missing():
     db_manager = Mock()
     db_manager.prompt_execution_style.return_value = "cloud-sql"
     db_manager.select_database.return_value = SimpleNamespace(type="snowflake", options={}, execution_mode=None)
+    db_manager.create_config.return_value = db_manager.select_database.return_value
     bench_manager = Mock()
 
     with ExitStack() as stack:
@@ -1681,7 +1689,7 @@ def test_tpcdi_layout_honours_the_no_compression_environment(
     monkeypatch: pytest.MonkeyPatch, disabled: str, codec: str
 ):
     monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
-    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, disabled)
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", disabled)
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
     state = _tpcdi_state(
         config,
@@ -1699,7 +1707,7 @@ def test_tpcdi_layout_honours_the_no_compression_environment(
 
 def test_tpcdi_parquet_input_layout_honours_the_no_compression_environment(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv(_run_module.DATA_ORGANIZATION_ENV, "")
-    monkeypatch.setenv(_run_module.NO_COMPRESSION_ENV_VAR, "1")
+    monkeypatch.setenv("BENCHBOX_NO_COMPRESSION", "1")
     config = BenchmarkConfig(name="tpcdi", display_name="TPC-DI", scale_factor=3)
     state = _tpcdi_state(config, table_format=TableFormatConfig.parse("parquet:gzip"))
 

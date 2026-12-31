@@ -5,7 +5,9 @@ import shlex
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-from tests.uat import docker_assets
+import yaml
+
+from tests.uat import config, docker_assets
 
 DockerResourceKind = Literal["container", "volume", "network", "image"]
 DockerRunner = Callable[..., docker_assets.DockerCommandResult]
@@ -85,12 +87,14 @@ def recover_abandoned_uat_docker_usage(
     if cli != "mocker":
         resources = tuple(_inventory_resources(run, cli))
     else:
-        resources = tuple(_mocker_volume_resources(run, project_prefix))
+        try:
+            resources = tuple(_mocker_volume_resources(run, project_prefix))
+        except docker_assets.DockerAssetError as exc:
+            raise DockerCleanupError(str(exc)) from exc
         inventory_note = (
             f"container/image/network inventory is not available on engine {cli!r} "
             "(non-Docker-compatible --format json output); only named-volume "
-            "cleanup ran. Use `make uat-docker-cleanup ENGINE=container` for full "
-            "native inventory on macOS."
+            "inventory ran. Use `make uat-docker-cleanup ENGINE=container` for full native inventory on macOS."
         )
     uat_owned = tuple(r for r in resources if _is_uat_owned(r, project_prefix))
     non_uat = tuple(r for r in resources if not _is_uat_owned(r, project_prefix))
@@ -118,17 +122,38 @@ def recover_abandoned_uat_docker_usage(
 
 
 def _mocker_volume_resources(run: DockerRunner, project_prefix: str) -> list[DockerUsageResource]:
-    names = docker_assets.list_mocker_volumes_matching(project_prefix, runner=run)
-    return [
-        DockerUsageResource(
-            kind="volume",
-            identifier=name,
-            name=name,
-            created_at="",
-            project=project_prefix,
-        )
-        for name in names
-    ]
+    names = docker_assets.mocker_volume_names(run)
+    projects = _volume_projects(names, project_prefix)
+    return [DockerUsageResource("volume", name, name, "", projects.get(name)) for name in sorted(names)]
+
+
+def _volume_projects(names: set[str], prefix: str) -> dict[str, str]:
+    candidates = {name for name in names if prefix and name.startswith(f"{prefix}-")}
+    if not candidates:
+        return {}
+    registered = set()
+    for path in (docker_assets.REPO_ROOT / "tests" / "uat" / "configs").rglob("*.yaml"):
+        try:
+            cfg = config.load_config(path)
+            registered.add((cfg.name, cfg.cleanup.docker_project_prefix))
+        except (config.ConfigError, OSError, UnicodeError, yaml.YAMLError) as exc:
+            raise DockerCleanupError(f"Cannot determine volume ownership from {path}: {exc}") from exc
+
+    projects = {}
+    for platform, spec in docker_assets.docker_platform_specs().items():
+        known = {docker_assets.compose_project_name(label, platform, owner) for label, owner in registered}
+        for suffix in docker_assets.expected_mocker_volume_names("", spec):
+            for name in candidates:
+                if not name.endswith(suffix):
+                    continue
+                project = name.removesuffix(suffix)
+                stem = project.removeprefix(f"{prefix}-")
+                label = stem.removesuffix(f"-{platform}")
+                if project in known or (
+                    label and label != stem and docker_assets.compose_project_name(label, platform, prefix) == project
+                ):
+                    projects[name] = project
+    return projects
 
 
 def format_cleanup_report(report: DockerCleanupReport) -> str:
@@ -159,7 +184,7 @@ def format_cleanup_report(report: DockerCleanupReport) -> str:
 
     if report.non_uat:
         lines.append("Non-UAT Docker resources were NOT cleaned automatically:")
-        lines.extend(_format_resource_lines(report.non_uat, include_cleanup=True))
+        lines.extend(_format_resource_lines(report.non_uat, include_cleanup=report.engine != "mocker"))
     else:
         lines.append("No non-UAT Docker resources found.")
     return "\n".join(lines)
@@ -194,25 +219,19 @@ def _cleanup_commands_for(resources: tuple[DockerUsageResource, ...], cli: str) 
         ("network", (cli, "network", "rm")),
         ("image", (cli, "image", "rm")),
     ):
-        seen: set[str] = set()
-        ids: list[str] = []
-        for resource in resources:
-            if resource.kind != kind or resource.identifier in seen:
-                continue
-            seen.add(resource.identifier)
-            ids.append(resource.identifier)
+        ids = dict.fromkeys(resource.identifier for resource in resources if resource.kind == kind)
         if ids:
             commands.append((*base, *ids))
     return commands
 
 
 def _inventory_resources(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
-    resources: list[DockerUsageResource] = []
-    resources.extend(_list_containers(run, cli))
-    resources.extend(_list_volumes(run, cli))
-    resources.extend(_list_networks(run, cli))
-    resources.extend(_list_images(run, cli))
-    return resources
+    return [
+        *_list_containers(run, cli),
+        *_list_inspected(run, cli, "volume"),
+        *_list_inspected(run, cli, "network"),
+        *_list_images(run, cli),
+    ]
 
 
 def _list_containers(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
@@ -234,71 +253,35 @@ def _list_containers(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
     return out
 
 
-def _list_volumes(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
-    names_result = _run_required(run, [cli, "volume", "ls", "-q"])
-    names = [line.strip() for line in names_result.stdout.splitlines() if line.strip()]
-    if not names:
-        return []
-
-    inspect_result = _run_required(run, [cli, "volume", "inspect", *names])
+def _inspect(run: DockerRunner, cli: str, kind: str, ids: list[str]) -> dict[str, dict[str, object]]:
+    if not ids:
+        return {}
+    result = _run_required(run, [cli, kind, "inspect", *ids])
     try:
-        rows = json.loads(inspect_result.stdout or "[]")
+        rows = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        raise DockerCleanupError(f"Could not parse Docker volume inspect JSON: {exc}") from exc
+        raise DockerCleanupError(f"Could not parse Docker {kind} inspect JSON: {exc}") from exc
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise DockerCleanupError(f"Invalid Docker {kind} inspect response")
+    key = "Name" if kind == "volume" else "Id"
+    details = {row.get(key, row.get("ID")): row for row in rows}
+    if details.keys() != set(ids):
+        raise DockerCleanupError(f"Docker {kind} inspect did not match the listed resources")
+    return details
 
+
+def _list_inspected(run: DockerRunner, cli: str, kind: Literal["volume", "network"]) -> list[DockerUsageResource]:
+    flags = ["--no-trunc"] if kind == "network" else []
+    result = _run_required(run, [cli, kind, "ls", "-q", *flags])
     out: list[DockerUsageResource] = []
-    for row in rows:
-        labels = row.get("Labels") or {}
-        if not isinstance(labels, dict):
-            labels = {}
+    for identifier, row in _inspect(run, cli, kind, result.stdout.split()).items():
+        labels = row.get("Labels")
+        project = labels.get(COMPOSE_PROJECT_LABEL) if isinstance(labels, dict) else None
         name = str(row.get("Name", ""))
-        out.append(
-            DockerUsageResource(
-                kind="volume",
-                identifier=name,
-                name=name,
-                created_at=str(row.get("CreatedAt", "")),
-                project=labels.get(COMPOSE_PROJECT_LABEL),
-                status=str(row.get("Driver", "")),
-            )
-        )
-    return out
-
-
-def _list_networks(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
-    result = _run_required(run, [cli, "network", "ls", "-q", "--no-trunc"])
-    network_ids = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    if not network_ids:
-        return []
-    inspect_result = _run_required(run, [cli, "network", "inspect", *network_ids])
-    try:
-        rows = json.loads(inspect_result.stdout or "[]")
-    except json.JSONDecodeError as exc:
-        raise DockerCleanupError(f"Could not parse Docker network inspect JSON: {exc}") from exc
-    if not isinstance(rows, list):
-        rows = []
-
-    out: list[DockerUsageResource] = []
-    for row in rows:
-        if not isinstance(row, dict):
+        if kind == "network" and not project and name in {"bridge", "host", "none"}:
             continue
-        labels = row.get("Labels") or {}
-        if not isinstance(labels, dict):
-            labels = {}
-        project = labels.get(COMPOSE_PROJECT_LABEL)
-        name = str(row.get("Name", ""))
-        if not project and name in {"bridge", "host", "none"}:
-            continue
-        out.append(
-            DockerUsageResource(
-                kind="network",
-                identifier=str(row.get("ID", "")),
-                name=name,
-                created_at=str(row.get("Created") or ""),
-                project=project,
-                status=str(row.get("Driver", "")),
-            )
-        )
+        created = str(row.get("CreatedAt") or row.get("Created") or "")
+        out.append(DockerUsageResource(kind, identifier, name, created, project, status=str(row.get("Driver", ""))))
     return out
 
 
@@ -306,7 +289,7 @@ def _list_images(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
     list_result = _run_required(run, [cli, "image", "ls", "--no-trunc", "--format", "json"])
     rows = _json_lines(list_result.stdout)
     image_ids = [str(row.get("ID", "")) for row in rows if row.get("ID")]
-    inspect_by_id = _inspect_images(run, cli, image_ids)
+    inspect_by_id = _inspect(run, cli, "image", image_ids)
 
     out: list[DockerUsageResource] = []
     for row in rows:
@@ -330,19 +313,6 @@ def _list_images(run: DockerRunner, cli: str) -> list[DockerUsageResource]:
             )
         )
     return out
-
-
-def _inspect_images(run: DockerRunner, cli: str, image_ids: list[str]) -> dict[str, dict[str, object]]:
-    if not image_ids:
-        return {}
-    result = _run_required(run, [cli, "image", "inspect", *image_ids])
-    try:
-        rows = json.loads(result.stdout or "[]")
-    except json.JSONDecodeError as exc:
-        raise DockerCleanupError(f"Could not parse Docker image inspect JSON: {exc}") from exc
-    if not isinstance(rows, list):
-        return {}
-    return {str(row.get("Id", "")): row for row in rows if isinstance(row, dict)}
 
 
 def _run_required(run: DockerRunner, argv: list[str]) -> docker_assets.DockerCommandResult:

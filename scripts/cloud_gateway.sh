@@ -7,6 +7,9 @@ state_dir="$git_dir/benchbox-cloud-gateway"
 status_file="$git_dir/theseus-cloud-gateway.status"
 proxy_port=${BENCHBOX_GATEWAY_PROXY_PORT:-1055}
 pid_file="$state_dir/tailscaled.pid"
+managed=${BENCHBOX_CODEX_VPN:-0}
+bridge="$top/scripts/cloud_codex_proxy.py"
+ready="$state_dir/proxy.ready"
 
 say() {
   printf 'cloud-gateway: %s\n' "$1"
@@ -41,8 +44,19 @@ daemon_alive() {
   args=$(proc_args "$pid") || return 1
   case "$args" in
     *"--socket=$socket"*) return 0 ;;
+    *"$bridge $ready "*) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+proxy_alive() {
+  port=$(sed -n 's|^gateway_proxy=http://127\.0\.0\.1:\([0-9][0-9]*\)$|\1|p' "$status_file")
+  python3 - "$port" 2>/dev/null <<'PY'
+import socket
+import sys
+
+socket.create_connection(("127.0.0.1", int(sys.argv[1])), timeout=1).close()
+PY
 }
 
 stop_daemon() {
@@ -129,6 +143,22 @@ secure_socket_dir() {
     return 1
   fi
   chmod 700 "$socket_dir"
+}
+
+start_bridge() {
+  stop_daemon
+  mkdir -p "$state_dir"
+  chmod 700 "$state_dir"
+  nohup env -i PATH="$PATH" python3 -I -- "$bridge" "$ready" "$proxy_port" \
+    </dev/null >"$state_dir/proxy.log" 2>&1 &
+  echo "$!" >"$pid_file"
+  waited=0
+  while [ ! -f "$ready" ] && [ "$waited" -lt 100 ]; do
+    kill -0 "$(cat "$pid_file")" 2>/dev/null || return 1
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  [ -f "$ready" ] && daemon_alive
 }
 
 bring_up() {
@@ -218,7 +248,16 @@ redacted_daemon_log() {
 
 up() {
   omp_state=not-installed
-  if [ -z "${TS_AUTHKEY:-}" ] || [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; then
+  if [ "$managed" = 1 ] && [ -n "${TS_AUTHKEY:-}" ]; then
+    finish_failed "remove TS_AUTHKEY when using the Codex VPN"
+    return 1
+  fi
+  if [ "$managed" = 1 ] && { [ -z "${REVIEW_GATEWAY_URL:-}" ] || [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; }; then
+    finish_failed "Codex VPN needs REVIEW_GATEWAY_URL and REVIEW_CLOUD_GATEWAY_TOKEN"
+    return 1
+  fi
+  if [ "$managed" != 1 ] && { [ -z "${TS_AUTHKEY:-}" ] || [ -z "${REVIEW_GATEWAY_URL:-}" ] ||
+    [ -z "${REVIEW_CLOUD_GATEWAY_TOKEN:-}" ]; }; then
     stop_daemon
     rm -f "$state_dir/omp-binary" "$state_dir/omp-install.log"
     record unavailable "TS_AUTHKEY, REVIEW_GATEWAY_URL and REVIEW_CLOUD_GATEWAY_TOKEN are not all set"
@@ -229,6 +268,20 @@ up() {
   omp_rc=0
   install_omp || omp_rc=$?
 
+  if [ "$managed" = 1 ]; then
+    unset NO_PROXY no_proxy
+    if ! command -v curl >/dev/null 2>&1 || ! start_bridge; then
+      finish_failed "Codex VPN proxy did not start"
+      return 1
+    fi
+    if ! verify_gateway; then
+      finish_failed "Codex VPN healthz or authenticated models did not answer 200"
+      return 1
+    fi
+    record reachable "healthz and authenticated models answered 200"
+    say "gateway reachable through http://127.0.0.1:$proxy_port"
+    return "$omp_rc"
+  fi
   if ! command -v tailscaled >/dev/null 2>&1 || ! command -v tailscale >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
     finish_failed "tailscale, tailscaled or curl is not installed"
     return "$omp_rc"
@@ -274,7 +327,17 @@ case "${1:-up}" in
     say "stopped"
     ;;
   status)
-    if [ -f "$status_file" ]; then cat "$status_file"; else say "no status recorded"; fi
+    if [ ! -f "$status_file" ]; then
+      say "no status recorded"
+      exit 0
+    fi
+    if grep -qx 'gateway=reachable' "$status_file"; then
+      if ! daemon_alive || ! proxy_alive; then
+        omp_state=$(sed -n 's/^omp=//p' "$status_file")
+        record unreachable "local daemon or proxy is not responding"
+      fi
+    fi
+    cat "$status_file"
     ;;
   *)
     printf 'usage: cloud_gateway.sh [up|stop|status]\n' >&2

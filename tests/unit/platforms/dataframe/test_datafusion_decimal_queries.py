@@ -15,7 +15,7 @@ from benchbox.platforms.dataframe.datafusion_df import DataFusionDataFrameAdapte
 
 pytestmark = [pytest.mark.unit, pytest.mark.medium]
 
-MONEY = "CAST({} AS {})"
+MONEY = "CAST({} AS DECIMAL(7,2))"
 
 TPCH_TABLES = {
     "nation": "SELECT i::BIGINT AS n_nationkey, ['GERMANY', 'FRANCE'][i + 1] AS n_name, 0::BIGINT AS n_regionkey "
@@ -186,25 +186,16 @@ TPCDS_CASES = {
 }
 
 
-def _money_type(layout: str, table: str) -> str:
-    return "DECIMAL(7,2)" if layout == "all_decimal" or table in {"store_sales", "lineitem"} else "DOUBLE"
-
-
 def _write_tables(directory: Path, tables: dict[str, str], layout: str) -> None:
-    connection = duckdb.connect()
-    for table, template in tables.items():
-        parts = template.split("{money:")
-        sql = parts[0]
-        for part in parts[1:]:
-            expression, rest = part.split("}", 1)
-            sql += MONEY.format(expression, _money_type(layout, table)) + rest
-        connection.execute(f"COPY ({sql}) TO '{directory / table}.parquet' (FORMAT parquet)")
-
-
-def _normalize(value: object) -> object:
-    if isinstance(value, (float, Decimal)):
-        return pytest.approx(float(value), rel=1e-12)
-    return value
+    order = " ORDER BY ALL" if layout == "sorted" else ""
+    with duckdb.connect() as connection:
+        for table, template in tables.items():
+            parts = template.split("{money:")
+            sql = parts[0]
+            for part in parts[1:]:
+                expression, rest = part.split("}", 1)
+                sql += MONEY.format(expression) + rest
+            connection.execute(f"COPY ({sql}{order}) TO '{directory / table}.parquet' (FORMAT parquet)")
 
 
 def _assert_matches_duckdb(
@@ -224,8 +215,14 @@ def _assert_matches_duckdb(
 
     assert expected
     assert len(actual) == len(expected)
-    for actual_row, expected_row in zip(actual, expected):
-        assert [float(v) if isinstance(v, Decimal) else v for v in actual_row] == [_normalize(v) for v in expected_row]
+    for actual_row, expected_row in zip(actual, expected, strict=True):
+        for value, reference in zip(actual_row, expected_row, strict=True):
+            if isinstance(reference, Decimal):
+                assert isinstance(value, Decimal)
+            if isinstance(reference, float):
+                assert value == pytest.approx(reference, rel=1e-12)
+            else:
+                assert value == reference
 
 
 @pytest.mark.parametrize("layout", ["all_decimal", "sorted"])
@@ -349,6 +346,92 @@ Q24_TABLES = {
     "{money:[1.00, 1.00, 500.00, 500.00, 900.00, 2.00, 3.00, 700.00][i]} AS ss_sales_price FROM range(1, 9) t(i)",
     "store_returns": "SELECT i::BIGINT AS sr_ticket_number, i::BIGINT AS sr_item_sk FROM range(1, 9) t(i)",
 }
+
+
+@pytest.mark.parametrize("family", ["datafusion", "polars", "pandas"])
+@pytest.mark.parametrize(
+    ("amounts", "expected"),
+    [
+        pytest.param("0.07, 0.07, 0.08, 0.08, 0.06, 0.06, 5.39, 5.39", [(2, "0.08"), (4, "5.39")], id="tie"),
+        pytest.param("-0.07, -0.07, -0.08, -0.08, NULL, NULL, -4.35, -4.35", [(1, "-0.07")], id="negative-fraction"),
+        pytest.param(
+            "99999.99, 99999.99, 0.01, 0.01, -99999.99, -99999.99, -0.01, -0.01",
+            [(1, "99999.99"), (2, "0.01")],
+            id="cancellation",
+        ),
+        pytest.param(", ".join(["NULL"] * 8), [], id="null-threshold"),
+    ],
+)
+def test_tpcds_q24_exact_threshold(tmp_path: Path, family: str, amounts: str, expected: list[tuple[int, str]]) -> None:
+    import pandas as pd
+
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
+    from benchbox.platforms.dataframe.polars_df import PolarsDataFrameAdapter
+
+    tables = Q24_TABLES | {
+        "store_sales": Q24_TABLES["store_sales"].replace(
+            "1.00, 1.00, 500.00, 500.00, 900.00, 2.00, 3.00, 700.00",
+            amounts,
+        ),
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    adapter = {
+        "datafusion": DataFusionDataFrameAdapter,
+        "polars": PolarsDataFrameAdapter,
+        "pandas": PandasDataFrameAdapter,
+    }[family]()
+    context = adapter.create_context()
+    for table in tables:
+        path = tmp_path / f"{table}.parquet"
+        if family == "pandas":
+            context.register_table(table, pd.read_parquet(path, dtype_backend="pyarrow"))
+        else:
+            adapter.load_table(context, table, [path])
+    variants = (
+        (tpcds_queries.q24_pandas_impl, tpcds_queries.q24b_pandas_impl)
+        if family == "pandas"
+        else (tpcds_queries.q24_expression_impl, tpcds_queries.q24b_expression_impl)
+    )
+    for implementation in variants:
+        assert materialize_rows(implementation(context)) == [
+            (f"L{i}", f"F{i}", "S", Decimal(paid)) for i, paid in expected
+        ]
+
+
+@pytest.mark.parametrize("engine", ["pandas-df", "dask-df"])
+def test_tpcds_q25_computes_sample_deviations_from_loaded_money(tmp_path: Path, engine: str) -> None:
+    from benchbox.core.equivalence.dataframe_surface import materialize_rows
+    from benchbox.core.tpcds.dataframe_queries.parameters import parameter_overrides
+    from benchbox.platforms import get_dataframe_adapter
+
+    tables = {
+        "store_sales": "SELECT 1::BIGINT ss_customer_sk, 1::BIGINT ss_item_sk, i::BIGINT ss_ticket_number, "
+        "1::BIGINT ss_sold_date_sk, 1::BIGINT ss_store_sk, CAST(10.00 + 0.01 * i AS DECIMAL(17,2)) ss_net_profit "
+        "FROM range(3) t(i)",
+        "store_returns": "SELECT 1::BIGINT sr_customer_sk, 1::BIGINT sr_item_sk, i::BIGINT sr_ticket_number, "
+        "2::BIGINT sr_returned_date_sk, {money:CASE WHEN i < 2 THEN 20 + 4 * i END} sr_net_loss FROM range(3) t(i)",
+        "catalog_sales": "SELECT 1::BIGINT cs_bill_customer_sk, 1::BIGINT cs_item_sk, 2::BIGINT cs_sold_date_sk, "
+        "{money:NULL} cs_net_profit",
+        "date_dim": "SELECT i::BIGINT d_date_sk, 1999::BIGINT d_year, (i + 3)::BIGINT d_moy FROM range(1, 3) t(i)",
+        "store": "SELECT 1::BIGINT s_store_sk, 'S' s_store_id, 'Store' s_store_name",
+        "item": "SELECT 1::BIGINT i_item_sk, 'I' i_item_id, 'Item' i_item_desc",
+    }
+    _write_tables(tmp_path, tables, "all_decimal")
+    options = {"execution_engine": "threaded", "working_dir": tmp_path / "work"} if engine == "dask-df" else {}
+    adapter = get_dataframe_adapter(engine, **options)
+    try:
+        context = adapter.create_context()
+        for table in tables:
+            adapter.load_table(context, table, [tmp_path / f"{table}.parquet"])
+        with parameter_overrides({25: {"year": 1999, "agg": "stddev_samp"}}):
+            rows = materialize_rows(tpcds_queries.q25_pandas_impl(context))
+    finally:
+        if engine == "dask-df":
+            adapter.close()
+    assert [row[:4] for row in rows] == [("I", "Item", "S", "Store")]
+    assert rows[0][4:6] == pytest.approx((0.01, 8**0.5), rel=1e-15)
+    assert rows[0][6] is None
 
 
 def _q24_sql(color: str) -> str:

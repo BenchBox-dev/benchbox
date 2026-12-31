@@ -1,15 +1,31 @@
 from __future__ import annotations
 
 import argparse
+import gc
+import weakref
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 pytestmark = [
     pytest.mark.unit,
-    pytest.mark.fast,
+    pytest.mark.medium,
 ]
+
+
+@pytest.fixture(autouse=True)
+def session_class_survives_an_import_without_pyspark(monkeypatch):
+    from benchbox.platforms import velox
+
+    monkeypatch.setattr(velox, "SparkSession", velox.SparkSession or MagicMock())
+
+
+@pytest.fixture(autouse=True)
+def _spark_available():
+    with patch("benchbox.platforms.velox.SparkSession", MagicMock()):
+        yield
 
 
 class TestVeloxAdapterInit:
@@ -59,7 +75,7 @@ class TestVeloxAdapterInit:
         assert adapter.deployment == "local"
         assert adapter.endpoint == "sc://localhost:50051"
         assert adapter.gluten_jar_path == ""
-        assert adapter.gluten_version == "1.6.0"
+        assert adapter.gluten_version == "unknown"
         assert adapter.offheap_size == "8g"
         assert adapter.app_name == "BenchBox-Velox"
         assert adapter.database == "default"
@@ -113,6 +129,20 @@ class TestVeloxAdapterInit:
 
         with pytest.raises(ValueError, match="docker"):
             VeloxAdapter(_deployment_selector="docker")
+
+    def test_an_earlier_tpcdi_measurement_does_not_pass_the_next_run(self, mock_pyspark):
+        from benchbox.platforms.velox import VeloxAdapter
+
+        adapter = VeloxAdapter(_deployment_selector="remote", endpoint="sc://remote:50051")
+        earlier = MagicMock()
+        earlier.observed_engine.return_value = {"observed": "velox", "observed_source": "runtime_state"}
+        adapter._tpcdi_hooks = earlier
+
+        adapter._reset_run_scoped_state()
+        adapter._engine_observations = ["standard"]
+
+        assert adapter._determine_overall_validation_status(MagicMock(validation_details={})) == "FAILED"
+        earlier.close.assert_called_once_with()
 
     def test_supported_deployments_still_select_their_own_endpoints(self, mock_pyspark):
 
@@ -465,7 +495,7 @@ class TestVeloxLocalModeValidation:
         with patch.object(velox_module, "SparkSession", mock_session_class):
             session = adapter._create_spark_session()
         assert session is not None
-        mock_builder.master.assert_called_once_with("local[*]")
+        mock_builder.master.assert_called_once_with("local[*,4]")
 
 
 class TestVeloxRemoteMode:
@@ -527,6 +557,16 @@ class TestVeloxPlatformInfo:
             },
         ):
             yield
+
+    @pytest.mark.parametrize(("stated", "recorded"), [("1.6.0", "1.6.0"), (None, "unknown")])
+    def test_platform_info_records_the_gluten_version_the_server_states(self, mock_pyspark, stated, recorded):
+        from benchbox.platforms.velox import VeloxAdapter
+
+        adapter = VeloxAdapter(_deployment_selector="remote")
+        connection = MagicMock()
+        connection.sql.return_value.collect.return_value = [(stated or "<unknown>",)]
+
+        assert adapter.get_platform_info(connection)["gluten_version"] == recorded
 
     def test_platform_info_no_connection(self, mock_pyspark):
         from benchbox.platforms.velox import VeloxAdapter
@@ -894,3 +934,32 @@ class TestDeploymentContractIsEnumerated:
 
         with pytest.raises(MCPValidationError, match="removed in BenchBox 0.6.0"):
             validate_platform_options("velox", {"deployment": "remote"})
+
+
+def test_remote_sessions_are_not_collected_during_a_run(monkeypatch):
+    from benchbox.platforms import velox
+
+    class Session:
+        conf = MagicMock()
+
+    class Builder:
+        def remote(self, _endpoint):
+            return self
+
+        def config(self, *_setting):
+            return self
+
+        def getOrCreate(self):
+            return Session()
+
+        create = getOrCreate
+
+    monkeypatch.setattr(velox, "SparkSession", SimpleNamespace(builder=Builder(), getActiveSession=lambda: None))
+    monkeypatch.setattr(velox.VeloxAdapter, "_ensure_server_ready", lambda self: None)
+    adapter = velox.VeloxAdapter(_deployment_selector="remote")
+
+    sessions = [weakref.ref(adapter._create_spark_session()), weakref.ref(adapter.open_separate_session())]
+    del adapter
+    gc.collect()
+
+    assert all(session() is not None for session in sessions)

@@ -14,7 +14,7 @@ from typing import Any, NamedTuple, Protocol
 import benchbox
 from benchbox.core.exceptions import ConfigurationError
 from benchbox.utils.cloud_storage import is_cloud_path
-from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, load_manifest, recorded_sha256
+from benchbox.utils.datagen_manifest import MANIFEST_FILENAME, file_sha256, generation_entries, recorded_sha256
 from benchbox.utils.iceberg_layout import is_iceberg_directory, relocate_iceberg_table
 from benchbox.utils.open_table_files import live_table_files
 
@@ -150,7 +150,7 @@ def upload_dataset(
             raise ConfigurationError(f"Table {table} has several source files with the same upload name")
 
     scale = float(scale) if isinstance(scale, int) else scale
-    generated = _generation_entries(manifest_dir)
+    generated = generation_entries(manifest_dir)
     described: list[tuple[str, str, int, str]] = []
     row_counts: dict[str, int | None] = {}
     for table, files in sorted(tables.items()):
@@ -158,8 +158,6 @@ def upload_dataset(
         for local_path, relative_path in sorted(files, key=lambda item: item[1]):
             size = local_path.stat().st_size
             entry = generated.get(local_path.resolve(), {})
-            if entry.get("size_bytes") != size:
-                entry = {}
             counts.append(entry.get("row_count"))
             described.append((table, relative_path, size, recorded_sha256(entry) or file_sha256(local_path)))
         row_counts[table] = sum(counts) if all(isinstance(count, int) for count in counts) else None
@@ -251,18 +249,27 @@ def _is_readable_source(path: Path) -> bool:
 
 def _verified_empty_shards(table: str, directory: Path) -> set[Path]:
     from benchbox.core.part_guard import verified_part_set_in
-    from benchbox.utils.datagen_manifest import get_table_files
-    from benchbox.utils.part_publication import part_manifest
+    from benchbox.utils.datagen_backend import NATIVE_BACKEND_NAME
+    from benchbox.utils.datagen_manifest import get_table_files, read_source_manifest
 
-    manifest = part_manifest(directory / MANIFEST_FILENAME)
-    if not manifest:
+    if (directory / MANIFEST_FILENAME).is_symlink():
         return set()
-    empty = {
-        directory / entry["path"]
-        for entry in get_table_files(manifest, table, "tbl")
-        if entry.get("row_count") == 0 and entry.get("size_bytes") == 0
-    }
-    return empty if empty and verified_part_set_in(directory, manifest=manifest) else set()
+    manifest = read_source_manifest(directory)
+    if "part_set" in manifest:
+        if not verified_part_set_in(directory, manifest=manifest):
+            return set()
+    else:
+        parts = manifest.get("native_parts")
+        if manifest.get("generator_backend") != NATIVE_BACKEND_NAME or not isinstance(parts, int) or parts <= 1:
+            return set()
+    empty_digest = hashlib.sha256(b"").hexdigest()
+    empty = set()
+    for entry in get_table_files(manifest, table, "tbl"):
+        if entry.get("row_count") == 0 and entry.get("size_bytes") == 0 and entry.get("sha256") == empty_digest:
+            path = directory / entry["path"]
+            if path.is_file() and not path.is_symlink():
+                empty.add(path)
+    return empty
 
 
 def require_source_files(table: str, paths: Sequence[Path]) -> None:
@@ -346,23 +353,3 @@ def upload_benchmark_tables(
             relocate=relocate if file_format == "iceberg" else None,
         )
     return locations, metadata_locations, uploaded
-
-
-def _generation_entries(manifest_dir: Path | None) -> dict[Path, dict[str, Any]]:
-    if manifest_dir is None:
-        return {}
-    manifest_path = manifest_dir / MANIFEST_FILENAME
-    try:
-        manifest = load_manifest(manifest_path)
-        written = manifest_path.stat().st_mtime_ns
-    except (OSError, ValueError):
-        return {}
-    entries: dict[Path, dict[str, Any]] = {}
-    for table in manifest.get("tables", {}).values():
-        groups = table.get("formats", {}).values() if isinstance(table, dict) else [table]
-        for group in groups:
-            for entry in group:
-                path = (manifest_dir / str(entry.get("path", ""))).resolve()
-                if path.is_file() and path.stat().st_mtime_ns <= written:
-                    entries[path] = entry
-    return entries

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import re
 import time
@@ -606,59 +605,85 @@ def mocker_engine(monkeypatch):
     docker_assets.resolve_container_cli.cache_clear()
 
 
-def _volume_stores(mocker_names, apple_names, failing=()):
-    stores = {"mocker": list(mocker_names), "container": list(apple_names)}
+def _mocker_volumes(names, failing=(), version="0.9.10"):
+    volumes = list(names)
 
     def run(argv, **kwargs):
-        cli, _, verb = argv[:3]
-        if tuple(argv) in failing or (cli, verb) in failing:
+        if argv == ["mocker", "--version"]:
+            return docker_assets.DockerCommandResult(tuple(argv), 0, f"{version}\n", "")
+        if tuple(argv[2:]) in failing:
             return docker_assets.DockerCommandResult(tuple(argv), 1, "", "volume is in use")
-        if verb == "rm":
-            stores[cli].remove(argv[3])
+        if argv[2] == "rm":
+            volumes.remove(argv[3])
             return docker_assets.DockerCommandResult(tuple(argv), 0, "", "")
-        if cli == "mocker":
-            stdout = "DRIVER   VOLUME NAME\n" + "".join(f"local    {name}\n" for name in stores[cli])
-        else:
-            stdout = json.dumps([{"id": name, "configuration": {"name": name}} for name in stores[cli]])
-        return docker_assets.DockerCommandResult(tuple(argv), 0, stdout, "")
+        return docker_assets.DockerCommandResult(tuple(argv), 0, "".join(f"{name}\n" for name in volumes), "")
 
-    run.stores = stores
+    run.volumes = volumes
     return run
 
 
-def test_volume_sweep_removes_exact_declared_names_from_both_stores(tmp_path, mocker_engine):
+def test_volume_sweep_removes_only_exact_declared_names(tmp_path, mocker_engine):
     spec = _spec_with_volume_keys(tmp_path, ("data", "other"))
     siblings = ["p-ha-data", "p-ha_data", "pq-data", "p-data2", "p-undeclared"]
-    run = _volume_stores(["p-data", "p_other", *siblings], ["p-data", "p-other", *siblings])
+    run = _mocker_volumes(["p-data", "p_other", *siblings])
 
     sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
 
-    assert set(sweep.removed) == {"p-data", "p_other", "p-other"}
-    assert sweep.failures == ()
-    assert run.stores == {"mocker": siblings, "container": siblings}
+    assert sweep == docker_assets.VolumeSweep(removed=("p-data", "p_other"))
+    assert run.volumes == siblings
 
 
-@pytest.mark.parametrize("cli", ["mocker", "container"])
-def test_volume_sweep_names_what_it_could_not_remove_and_continues(cli, tmp_path, mocker_engine):
+def test_volume_sweep_names_what_it_could_not_remove_and_continues(tmp_path, mocker_engine):
     spec = _spec_with_volume_keys(tmp_path, ("pgdata", "cache"))
-    names = ["p-pgdata", "p-cache"]
-    run = _volume_stores(names, names, failing={(cli, "volume", "rm", "p-pgdata")})
+    run = _mocker_volumes(["p-pgdata", "p-cache"], failing={("rm", "p-pgdata")})
 
     sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
 
-    assert sweep.failures == (f"{cli} volume rm p-pgdata failed: volume is in use",)
-    assert run.stores == {"mocker": [], "container": [], cli: ["p-pgdata"]}
+    assert sweep.failures == ("mocker volume rm p-pgdata failed: volume is in use",)
+    assert run.volumes == ["p-pgdata"]
 
 
-@pytest.mark.parametrize("cli", ["mocker", "container"])
-def test_volume_sweep_reports_a_store_it_could_not_list(cli, tmp_path, mocker_engine):
+def test_volume_sweep_reports_a_failed_listing(tmp_path, mocker_engine):
     spec = _spec_with_volume_keys(tmp_path, ("data",))
-    run = _volume_stores(["p-data"], ["p-data"], failing={(cli, "ls")})
+    run = _mocker_volumes(["p-data"], failing={("ls", "-q")})
 
     sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
 
-    assert len(sweep.failures) == 1 and f"{cli} volume ls" in sweep.failures[0]
-    assert run.stores == {"mocker": [], "container": [], cli: ["p-data"]}
+    assert sweep.failures == ("mocker volume ls failed: volume is in use",)
+    assert run.volumes == ["p-data"]
+
+
+@pytest.mark.parametrize(("version", "found"), [("0.7.2", "0.7.2"), ("0.9.9", "0.9.9"), ("", "an unreadable version")])
+def test_volume_sweep_refuses_a_mocker_that_hides_volumes(version, found, tmp_path, mocker_engine):
+    spec = _spec_with_volume_keys(tmp_path, ("data",))
+    run = _mocker_volumes(["p-data"], version=version)
+
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
+
+    assert len(sweep.failures) == 1
+    assert "mocker 0.9.10 or newer" in sweep.failures[0] and f"found {found}." in sweep.failures[0]
+    assert run.volumes == ["p-data"]
+
+
+@pytest.mark.parametrize("version", ["0.9.10", "0.10.0", "mocker version 1.0.0"])
+def test_volume_sweep_accepts_the_minimum_mocker_and_newer(version, tmp_path, mocker_engine):
+    spec = _spec_with_volume_keys(tmp_path, ("data",))
+    run = _mocker_volumes(["p-data"], version=version)
+
+    assert docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run).removed == ("p-data",)
+
+
+@pytest.mark.parametrize("content", [None, "volumes: [", "volumes: [data]", ""])
+def test_volume_sweep_rejects_unreadable_compose_overlay(tmp_path, mocker_engine, content):
+    spec = _spec_with_volume_keys(tmp_path, ("data",))
+    overlay = tmp_path / "extra.yml"
+    if content is not None:
+        overlay.write_text(content)
+    spec = docker_assets.DockerPlatformSpec(platform="scratch", compose_files=(*spec.compose_files, overlay))
+    run = _mocker_volumes(["p-data"])
+    sweep = docker_assets.sweep_leaked_mocker_volumes("p", spec, runner=run)
+    assert "extra.yml" in sweep.failures[0]
+    assert run.volumes == ["p-data"]
 
 
 def test_sweep_leaked_mocker_volumes_is_noop_on_docker_engine(tmp_path, monkeypatch):

@@ -5,7 +5,13 @@ import re
 from typing import Any
 
 from benchbox.core.query_plans.parsers.base import QueryPlanParser, strip_estimates
-from benchbox.core.query_plans.parsers.text import bracket_content, sort_key, split_top_level
+from benchbox.core.query_plans.parsers.text import (
+    NULLS_EQUAL,
+    bracket_content,
+    scan_predicate,
+    sort_key,
+    split_top_level,
+)
 from benchbox.core.results.query_plan_models import (
     JoinType,
     LogicalOperator,
@@ -131,6 +137,9 @@ class DataFusionQueryPlanParser(QueryPlanParser):
 
         if not plan_lines:
             raise ValueError("No plan found in EXPLAIN output")
+
+        if plan_lines[0].lstrip().startswith(("Error:", "DataFusion error:", "Failed to get query plan")):
+            raise ValueError("DataFusion returned a planning error")
 
         parsed_nodes = self._parse_lines(plan_lines)
 
@@ -273,6 +282,10 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         table_match = re.search(r"^(?:[\w]+\.)*(\w+)(?:\s+projection|\s*$)", details)
         if table_match:
             node["table"] = table_match.group(1)
+        if columns := _bracketed(details, "projection"):
+            node["projection_expressions"] = split_top_level(columns)
+        if predicate := scan_predicate(details):
+            node["scan_filter"] = predicate
 
     @staticmethod
     def _name_file_scans(nodes: list[dict[str, Any]], logical_lines: list[str]) -> None:
@@ -313,9 +326,11 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         keys = _bracketed(details, "on")
         if keys:
             conditions.append(keys)
-        residual = re.search(r"\bfilter=(.+?)(?=,\s*projection=|$)", details, re.IGNORECASE)
+        residual = re.search(r"\bfilter=(.+?)(?=,\s*(?:projection=|NullsEqual:)|$)", details, re.IGNORECASE)
         if residual:
             conditions.append(residual.group(1).strip())
+        if NULLS_EQUAL in details:
+            conditions.append(NULLS_EQUAL)
         if operator.endswith(" join") and details and "join_type=" not in details:
             conditions.append(details.strip())
         if conditions:
@@ -361,6 +376,8 @@ class DataFusionQueryPlanParser(QueryPlanParser):
         if logical_type == LogicalOperatorType.SCAN:
             if node.get("table"):
                 kwargs["table_name"] = node["table"]
+            if node.get("scan_filter"):
+                kwargs["filter_expressions"] = [node["scan_filter"]]
 
         elif logical_type == LogicalOperatorType.JOIN:
             kwargs["join_type"] = node.get("join_type", JoinType.INNER)

@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import sys
 import types
+from collections.abc import Set
 from typing import Any
 
 import click
 from rich.prompt import Confirm
 
-from benchbox.cli.benchmarks import BenchmarkManager
+from benchbox.cli.benchmarks import UNPROMPTED_PLATFORM_OPTIONS, BenchmarkManager
 from benchbox.cli.cloud_storage import prompt_cloud_output_location
 from benchbox.cli.commands import run as _run
 from benchbox.cli.commands.run import (
@@ -37,9 +38,11 @@ from benchbox.cli.platform import (
     normalize_platform_name,
 )
 from benchbox.cli.platform_checks import check_and_setup_platform_credentials
+from benchbox.cli.platform_hooks import PlatformHookRegistry, PlatformOptionError
 from benchbox.cli.presentation.system import display_system_recommendations
 from benchbox.cli.run_platform_resolution import (
     _interactive_resolve_mode_for_selected_platform,
+    _reject_external_options_in_native_mode,
     _reject_external_tuned,
     _tuning_arg_is_tuning_bearing,
 )
@@ -61,8 +64,10 @@ from benchbox.cli.tuning_runtime import (
     infer_runtime_tuning_mode,
 )
 from benchbox.cli.vendor_provenance_options import vendor_provenance_kwargs
+from benchbox.core.platform_config import adapter_capability, config_attaches_external_tables
 from benchbox.core.platform_registry import PlatformRegistry
 from benchbox.core.results.plans_companion import PLAN_CAPTURE_SCOPE_ALL
+from benchbox.core.results.platform_options import sanitize_platform_options
 from benchbox.core.tpcdi.run_gate import scale_limit_warning
 from benchbox.utils.verbosity import VerbositySettings
 
@@ -232,10 +237,17 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     console.print("Selecting the best database for your benchmarks...")
     s.database_config = db_manager.select_database(style_filter=style_filter)
 
+    _refuse_options_for_another_platform(s)
     _interactive_resolve_mode_for_selected_platform(s)
+    _interactive_apply_platform_options(s, db_manager)
+    _interactive_cloud_setup_if_needed(s)
+    _interactive_apply_platform_options(s, db_manager)
     if sys.stdin.isatty() and sys.stdout.isatty():
         _interactive_prompt_platform_options(s)
-    _interactive_cloud_setup_if_needed(s)
+        _interactive_apply_platform_options(s, db_manager)
+    if sys.stdin.isatty() and sys.stdout.isatty():
+        _interactive_resolve_table_mode(s)
+    _interactive_prompt_cloud_location_if_needed(s)
 
     console.print("\n[bold]Step 4 of 6:[/bold] [cyan]Benchmark Configuration[/cyan]")
     console.print("Configuring benchmark parameters optimized for your system...")
@@ -251,6 +263,12 @@ def _interactive_normal_flow(s: types.SimpleNamespace, system_profile: Any) -> N
     s.platform_key = normalize_platform_name(s.platform)
     s.benchmark = s.benchmark_config.name
     s.scale = s.benchmark_config.scale_factor
+    supplied = _effective_platform_options(s, _platform_answers(s).keys() | s.explicit_platform_option_keys)
+    if supplied:
+        s.benchmark_config.options["platform_options"] = supplied
+        s.benchmark_config.options["platform_option_sources"] = {
+            key: "cli_option" if key in s.explicit_platform_option_keys else "runtime_override" for key in supplied
+        }
     interactive_platform_options = getattr(s, "_interactive_platform_options", None)
     if interactive_platform_options:
         s.parsed_platform_options = dict(interactive_platform_options)
@@ -274,7 +292,25 @@ def _interactive_resolve_data_organization(s: types.SimpleNamespace) -> None:
 
 def _run_stages_through_cloud_storage(s: types.SimpleNamespace) -> bool:
     mode = resolved_deployment_mode(s.database_config)
-    return PlatformRegistry.requires_cloud_storage_for_deployment(s.database_config.type, mode)
+    if not PlatformRegistry.requires_cloud_storage_for_deployment(s.database_config.type, mode):
+        return False
+    options = {**(s.database_config.options or {}), "table_mode": s.table_mode}
+    return not config_attaches_external_tables(s.database_config.type, options)
+
+
+def _interactive_resolve_table_mode(s: types.SimpleNamespace) -> None:
+    from benchbox.cli.benchmarks import prompt_table_mode
+
+    if not s.table_mode_cli_supplied:
+        s.table_mode = prompt_table_mode(default_mode=s.table_mode)
+        if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
+            _reject_external_tuned(console, s.logger, s.ctx)
+    else:
+        console.print(f"[dim]Using table mode from CLI: {s.table_mode}[/dim]")
+
+    _reject_external_options_in_native_mode(
+        s, s.database_config.type, _platform_answers(s).keys() | s.explicit_platform_option_keys
+    )
 
 
 def _run_requires_platform_credentials(s: types.SimpleNamespace) -> bool:
@@ -302,10 +338,10 @@ def _interactive_cloud_setup_if_needed(s: types.SimpleNamespace) -> None:
             console.print(f"\n[red]❌ Cannot proceed without {s.database_config.type.upper()} credentials[/red]")
             console.print(f"\n[dim]To configure later: benchbox setup --platform {s.database_config.type}[/dim]")
             ctx.exit(1)
-    elif not stages_remotely:
-        return
 
-    if not stages_remotely or s.output:
+
+def _interactive_prompt_cloud_location_if_needed(s: types.SimpleNamespace) -> None:
+    if s.output or not _run_stages_through_cloud_storage(s):
         return
     default_output = None
     from benchbox.security.credentials import CredentialManager
@@ -395,17 +431,9 @@ def _interactive_collect_flags(
         prompt_query_subset,
         prompt_seed,
         prompt_table_format,
-        prompt_table_mode,
         prompt_validation_mode,
         prompt_verbose_output,
     )
-
-    if not s.table_mode_cli_supplied:
-        s.table_mode = prompt_table_mode(default_mode=s.table_mode)
-        if s.table_mode == "external" and _tuning_arg_is_tuning_bearing(s.tuning):
-            _reject_external_tuned(console, s.logger, s.ctx)
-    else:
-        console.print(f"[dim]Using table mode from CLI: {s.table_mode}[/dim]")
 
     _interactive_prompt_phases_queries(s, bench_manager, prompt_phases, prompt_query_subset)
 
@@ -435,8 +463,6 @@ def _interactive_collect_flags(
             )
             db_manager.set_verbosity(s.verbosity_settings)
             bench_manager.set_verbosity(s.verbosity_settings)
-
-    _interactive_prompt_platform_options(s)
 
 
 def _interactive_resolve_engine(s: types.SimpleNamespace) -> None:
@@ -470,19 +496,93 @@ def _interactive_prompt_platform_options(s: types.SimpleNamespace) -> None:
     if platform_opts is None:
         from benchbox.cli.benchmarks import prompt_platform_options
 
-        platform_opts = prompt_platform_options(s.database_config.type) or {}
+        platform_opts = prompt_platform_options(s.database_config.type, current=_adapter_platform_values(s)) or {}
         s._interactive_platform_options = platform_opts
     _interactive_resolve_engine(s)
 
-    if not platform_opts:
+
+def _selected_platform_matches_command_line(s: types.SimpleNamespace) -> bool:
+    return s.platform_key is None or normalize_platform_name(s.database_config.type) == s.platform_key
+
+
+def _refuse_options_for_another_platform(s: types.SimpleNamespace) -> None:
+    if not s.explicit_platform_option_keys or _selected_platform_matches_command_line(s):
         return
-    if s.database_config.options is None:
-        s.database_config.options = {}
-    s.database_config.options.update(platform_opts)
-    benchmark_config = getattr(s, "benchmark_config", None)
-    if benchmark_config is not None:
-        benchmark_config.options["platform_options"] = dict(platform_opts)
-        benchmark_config.options["platform_option_sources"] = {str(key): "runtime_override" for key in platform_opts}
+    message = (
+        f"--platform-option {', '.join(sorted(s.explicit_platform_option_keys))} was given for {s.platform_key}, "
+        f"but {s.database_config.type} was selected. Select {s.platform_key}, or remove the option."
+    )
+    console.print(f"[red]❌ {message}[/red]")
+    if s.logger:
+        s.logger.error(message)
+    s.ctx.exit(1)
+
+
+def _platform_answers(s: types.SimpleNamespace) -> dict[str, Any]:
+    return getattr(s, "_interactive_platform_options", None) or {}
+
+
+def _interactive_apply_platform_options(s: types.SimpleNamespace, db_manager: DatabaseManager) -> None:
+    selected = s.database_config
+    matches = _selected_platform_matches_command_line(s)
+    answers = _platform_answers(s)
+    try:
+        config = db_manager.create_config(
+            selected.type,
+            {**(s.parsed_platform_options if matches else {}), **answers},
+            {**s.verbosity_payload},
+            deployment_selector=getattr(s, "deployment_selector", None) if matches else None,
+            gateway_selector=getattr(s, "gateway", None) if matches else None,
+            explicit_option_keys=s.explicit_platform_option_keys | answers.keys(),
+        )
+    except PlatformOptionError as exc:
+        console.print(f"[red]❌ {exc}[/red]")
+        if s.logger:
+            s.logger.error(f"Database configuration failed: {exc}")
+        s.ctx.exit(1)
+        return
+    config.execution_mode = selected.execution_mode or config.execution_mode
+    engine = getattr(selected, "execution_engine", None)
+    if engine:
+        config.execution_engine = engine
+    s.database_config = config
+
+
+def _effective_platform_options(s: types.SimpleNamespace, names: Set[str]) -> dict[str, Any]:
+    answers = _platform_answers(s)
+    effective = s.database_config.options or {}
+    values = {
+        name: effective.get(name, answers.get(name))
+        for name in PlatformHookRegistry.list_option_specs(s.database_config.type)
+        if name in names
+    }
+    return {name: value for name, value in values.items() if value is not None}
+
+
+def _adapter_platform_values(s: types.SimpleNamespace) -> dict[str, Any]:
+    specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
+    options = s.database_config.options or {}
+    names = [name for name in specs if name in options]
+    if not names:
+        return {}
+    fields = s.database_config.model_dump(exclude_none=True)
+    return {name: fields[name] for name in names if name in fields}
+
+
+def _summary_platform_options(s: types.SimpleNamespace, table_mode: str) -> dict[str, Any]:
+    specs = PlatformHookRegistry.list_option_specs(s.database_config.type)
+    unused = set(UNPROMPTED_PLATFORM_OPTIONS)
+    if table_mode != "external":
+        unused |= adapter_capability(s.database_config.type, "external_only_options")
+    kept = {
+        name: value
+        for name, value in _adapter_platform_values(s).items()
+        if name not in unused
+        and value != specs[name].default
+        and sanitize_platform_options({name: value})[name] == value
+    }
+    chosen = _platform_answers(s).keys() | s.explicit_platform_option_keys
+    return sanitize_platform_options({**kept, **_effective_platform_options(s, chosen)})
 
 
 def _interactive_prompt_seed(s: types.SimpleNamespace, prompt_seed_fn: Any) -> None:
@@ -750,8 +850,6 @@ def _interactive_show_preview(s: types.SimpleNamespace) -> None:
         if plan_parts:
             plan_config_str = ",".join(plan_parts)
 
-    platform_options_dict = dict(s.platform_option_pairs) if s.platform_option_pairs else None
-
     display_interactive_preview(
         database_config=s.database_config,
         benchmark_config=s.benchmark_config,
@@ -768,7 +866,7 @@ def _interactive_show_preview(s: types.SimpleNamespace) -> None:
         validation=s.validation_mode if s.validation_mode and s.validation_mode != "exact" else None,
         verbose=s.verbosity_settings.level,
         console_obj=console,
-        platform_options=platform_options_dict,
+        platform_options=_summary_platform_options(s, plan.table_mode) or None,
         plan_config=plan_config_str,
         presort=s.presort,
         sorted_ingestion_mode=s.sorted_ingestion_mode,

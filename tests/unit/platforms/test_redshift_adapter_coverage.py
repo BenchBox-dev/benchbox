@@ -2117,7 +2117,7 @@ class TestBuildCtasSortSql:
         adapter = _make_adapter()
         with patch.object(adapter, "resolve_sorted_ingestion_strategy", return_value=("on", "vacuum_sort")):
             result = adapter._build_ctas_sort_sql("lineitem", [])
-        assert result == "VACUUM SORT ONLY public.lineitem"
+        assert result == 'VACUUM SORT ONLY "public".lineitem'
 
     def test_ctas_is_disabled(self):
         adapter = _make_adapter()
@@ -3037,23 +3037,40 @@ class TestCreateSchema:
         executed_sqls = [str(c.args[0]) for c in mock_cursor.execute.call_args_list]
         assert not any("CREATE SCHEMA IF NOT EXISTS" in sql for sql in executed_sqls)
 
-    def test_create_table_drops_existing_table(self):
-        adapter = _make_adapter()
+    @pytest.mark.parametrize("existing", [True, False])
+    @pytest.mark.parametrize("force_recreate", [False, True])
+    def test_create_table_drops_existing_table(self, existing, force_recreate):
+        adapter = _make_adapter(force_recreate=force_recreate)
 
         mock_conn = MagicMock()
-        mock_cursor = MagicMock()
-        mock_conn.cursor.return_value = mock_cursor
-
+        mock_cursor = mock_conn.cursor.return_value
+        mock_cursor.fetchall.return_value = [("benchbox_database_marker",)] + ([("lineitem",)] if existing else [])
         create_stmt = "CREATE TABLE lineitem (l_orderkey BIGINT, l_shipdate DATE)"
 
-        with (
-            patch.object(adapter, "_create_schema_with_tuning", return_value=create_stmt + ";"),
-            patch.object(adapter, "_extract_table_name", return_value="lineitem"),
-        ):
+        with patch.object(adapter, "_create_schema_with_tuning", return_value=create_stmt + ";"):
             adapter.create_schema(MagicMock(), mock_conn)
 
         executed_sqls = [str(c.args[0]) for c in mock_cursor.execute.call_args_list]
-        assert any("DROP TABLE IF EXISTS" in sql for sql in executed_sqls)
+        drops = [sql for sql in executed_sqls if "DROP TABLE IF EXISTS" in sql]
+        assert drops == (["DROP TABLE IF EXISTS lineitem"] if existing else [])
+        assert 'CREATE TABLE "lineitem"' in executed_sqls[-1]
+
+    def test_create_table_refuses_unmarked_existing_table(self):
+        adapter = _make_adapter()
+        connection = MagicMock()
+        cursor = connection.cursor.return_value
+        cursor.fetchall.return_value = [("lineitem",)]
+        benchmark = MagicMock()
+        benchmark.get_schema.return_value = {"lineitem": {}}
+        ddl = "CREATE TABLE lineitem (l_orderkey BIGINT, l_shipdate DATE)"
+
+        with (
+            patch.object(adapter, "_create_schema_with_tuning", return_value=ddl),
+            pytest.raises(RuntimeError, match="refusing to replace table.*lineitem"),
+        ):
+            adapter.create_schema(benchmark, connection)
+
+        assert not any("DROP TABLE" in call.args[0] for call in cursor.execute.call_args_list)
 
 
 class TestCacheControlReceiptPersistence:

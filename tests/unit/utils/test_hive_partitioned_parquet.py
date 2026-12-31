@@ -125,6 +125,14 @@ def as_list(paths) -> list[Path]:
     return paths if isinstance(paths, list) else [paths]
 
 
+def with_float_money(table: pa.Table) -> pa.Table:
+    for index, field in enumerate(table.schema):
+        if pa.types.is_decimal(field.type):
+            amounts = [None if value is None else float(value) for value in table[field.name].to_pylist()]
+            table = table.set_column(index, field.name, pa.array(amounts, pa.float64()))
+    return table
+
+
 def multiset(table: pa.Table, names: list[str]) -> list[tuple]:
     return sorted(zip(*(table[name].to_pylist() for name in names), strict=True), key=repr)
 
@@ -170,9 +178,10 @@ def assert_every_reader_returns(
 ) -> None:
     names = expected.column_names
     rows = multiset(expected, names)
+    float_rows = multiset(with_float_money(expected), names)
     for reader, loaded in read_with_every_reader(root, table, files, columns, expected.schema).items():
         assert loaded.column_names == names, reader
-        assert multiset(loaded, names) == rows, reader
+        assert multiset(loaded, names) == (float_rows if reader == "pandas" else rows), reader
 
 
 def declared(generator, table: str) -> dict[str, str]:
@@ -373,16 +382,119 @@ def test_foreign_files_block_replacement_without_changing_anything(tmp_path, lin
     assert not list(tmp_path.glob(".organized-*"))
 
 
+@pytest.mark.parametrize("relative", ["orders", "orders/o_orderstatus=F"])
+def test_publication_refuses_redirected_partition_ancestors(tmp_path, relative):
+    import os
+    import subprocess
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    directory = root / relative
+    external = tmp_path / "external"
+    directory.rename(external)
+    if os.name == "nt":
+        subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(directory), str(external)], check=True)
+    else:
+        directory.symlink_to(external, target_is_directory=True)
+    before = {path: path.read_bytes() for path in external.rglob("*.parquet")}
+    recorded = manifest(root)
+    with pytest.raises(DatagenBackendError):
+        generate(root, layout(compression="gzip"))
+    assert before and all(path.read_bytes() == contents for path, contents in before.items())
+    assert manifest(root) == recorded
+
+
+@pytest.mark.parametrize("before_parents", [True, False])
+@pytest.mark.parametrize("listed", [False, True])
+def test_new_partition_never_overwrites_an_unexpected_file(tmp_path, before_parents, listed):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders/key=1/part.parquet"
+    if not before_parents:
+        member.parent.mkdir(parents=True)
+
+    def collide(moves):
+        member.parent.mkdir(parents=True, exist_ok=True)
+        member.write_bytes(b"mine")
+
+    owned = {"orders": [member.relative_to(root).as_posix()]} if listed else {}
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, owned, before_publish=collide) as work:
+        source = work / member.relative_to(root)
+        source.parent.mkdir(parents=True)
+        source.write_bytes(b"new")
+    assert member.read_bytes() == b"mine"
+
+
+@pytest.mark.parametrize("after_isolation", [False, True])
+def test_existing_partition_refuses_a_late_file_swap(tmp_path, monkeypatch, after_isolation):
+    from benchbox.utils import organized_publication as publication
+
+    root = tmp_path / "dataset"
+    root.mkdir()
+    member = root / "orders.parquet"
+    member.write_bytes(b"old")
+    other = tmp_path / "unrelated"
+    other.write_bytes(b"new")
+    move = publication._move_exclusive
+
+    def replace(source, target, **kwargs):
+        if source.name == member.name and target.name == "member":
+            if not after_isolation:
+                other.replace(member)
+            result = move(source, target, **kwargs)
+            if after_isolation:
+                other.replace(member)
+            return result
+        return move(source, target, **kwargs)
+
+    monkeypatch.setattr(publication, "_move_exclusive", replace)
+    with pytest.raises(DatagenBackendError), publication.publishing_files(root, {"orders": [member.name]}) as work:
+        (work / member.name).write_bytes(b"generated")
+    assert member.read_bytes() == b"new"
+    if after_isolation:
+        assert next(root.glob(".benchbox-retiring-*/member")).read_bytes() == b"old"
+
+
+def test_partition_parent_cannot_redirect_an_inflight_replacement(tmp_path, monkeypatch):
+    import os
+
+    from benchbox.utils import organized_publication
+
+    root = tmp_path / "dataset"
+    generate(root, layout())
+    place = organized_publication._place_staged_file
+    external = tmp_path / "external"
+    external.mkdir()
+    victim = None
+
+    def redirect(source, target, **kwargs):
+        nonlocal victim
+        if target.parent.parent == root / "orders" and victim is None:
+            victim = external / target.name
+            victim.write_bytes(b"mine")
+            target.parent.rename(tmp_path / "original")
+            if os.name != "nt":
+                target.parent.symlink_to(external, target_is_directory=True)
+        place(source, target, **kwargs)
+
+    monkeypatch.setattr(organized_publication, "_place_staged_file", redirect)
+    with pytest.raises((DatagenBackendError, PermissionError)):
+        generate(root, layout(compression="gzip"))
+    assert victim is not None and victim.read_bytes() == b"mine"
+
+
 def interrupt_publication_after_two_files(monkeypatch) -> None:
     from benchbox.utils import organized_publication
 
     place, placed = organized_publication._place_staged_file, []
 
-    def place_two_files(source, target):
+    def place_two_files(source, target, **kwargs):
         if len(placed) == 2:
             raise OSError("disk detached")
         placed.append(target)
-        place(source, target)
+        place(source, target, **kwargs)
 
     monkeypatch.setattr(organized_publication, "_place_staged_file", place_two_files)
 
@@ -480,6 +592,7 @@ def test_motherduck_loads_every_recorded_part_and_refuses_partitions(tmp_path, p
     split = layout(table_configs=order, table_partition_configs={}, physical_partitioning=False, parts=parts)
     generate(tmp_path / "split", split)
     with duckdb.connect() as connection:
+        connection.execute("CREATE TABLE benchbox_database_marker (id INTEGER)")
         for table in TABLES:
             source = tmp_path / "split" / table
             files = [str(p) for p in source.rglob("*.parquet")] or [str(source.with_suffix(".parquet"))]
@@ -614,11 +727,13 @@ def test_partitioning_a_table_keeps_unlisted_delimited_files(tmp_path):
 
 
 @pytest.mark.parametrize("config", [None, SINGLE_FILE], ids=["plain", "sorted"])
-def test_an_unlisted_parquet_file_that_benchbox_wrote_is_replaced(tmp_path, config):
+def test_an_unlisted_parquet_file_is_kept_even_if_benchbox_wrote_it(tmp_path, config):
     generate(tmp_path, None, ROWS, table_format="parquet")
     (tmp_path / MANIFEST_FILENAME).unlink()
-    generate(tmp_path, config, ROWS, table_format="parquet" if config is None else None)
-    assert (tmp_path / "orders.parquet").is_file()
+    before = {path.name: path.read_bytes() for path in tmp_path.glob("*.parquet")}
+    with pytest.raises(DatagenBackendError, match="[.]parquet: this dataset's manifest does not list it"):
+        generate(tmp_path, config, ROWS, table_format="parquet" if config is None else None)
+    assert {path.name: path.read_bytes() for path in tmp_path.glob("*.parquet")} == before
 
 
 @pytest.mark.parametrize("partitioned", [False, True])

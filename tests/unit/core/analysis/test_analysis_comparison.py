@@ -248,6 +248,7 @@ class TestPlatformComparison:
                         "version": "2.0",
                         "run": {"id": f"{platform}-run", "timestamp": "2026-08-08T00:00:00"},
                         "benchmark": {"name": "TPC-H", "scale_factor": 1.0},
+                        "export": {"benchbox_version": "0.6.1"},
                         "platform": {"name": platform},
                         "summary": {"queries": {"total": 1, "passed": 1, "failed": 0}},
                         "queries": [{"id": "Q1", "ms": duration_ms}],

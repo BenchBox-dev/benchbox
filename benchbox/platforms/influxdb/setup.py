@@ -13,6 +13,8 @@ DEFAULT_PORT_BY_MODE = {"core": 8181, "cloud": 443}
 
 
 class InfluxDBSetupMixin:
+    manual_drop_hint = "Delete the database manually via the InfluxDB UI, CLI, or management API"
+
     def _setup_connection_params(self, config: dict[str, Any]) -> None:
         self.host = config.get("host", "localhost")
         self.token = config.get("token")
@@ -78,7 +80,7 @@ class InfluxDBSetupMixin:
         self.fail_closed_on_force_recreate(
             platform_label="InfluxDB",
             database=connection_config.get("database", getattr(self, "database", None)),
-            manual_hint="Delete the database manually via the InfluxDB UI, CLI, or management API",
+            manual_hint=self.manual_drop_hint,
         )
         base_handler = getattr(super(), "handle_existing_database", None)
         if base_handler is not None:

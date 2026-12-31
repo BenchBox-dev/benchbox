@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
+from benchbox.core.dataframe.pandas_ops import is_top_revenue
 from benchbox.core.tpch.dataframe_queries import (
     get_tpch_parameters,
     q15_expression_impl as _q15_expr_base,
@@ -17,8 +18,7 @@ from benchbox.core.tpchavoc.dataframe_queries.loader import JOIN_AGG_SUBQUERY, b
 
 
 def _revenue_is_max(ctx: DataFrameContext, max_revenue: Any) -> Any:
-    tolerance = abs(max_revenue) * 1e-9 if max_revenue else 1e-9
-    return (ctx.col("total_revenue") - ctx.lit(max_revenue)).abs() <= ctx.lit(tolerance)
+    return ctx.col("total_revenue") == ctx.lit(max_revenue)
 
 
 def q15_v1_expression_impl(ctx: DataFrameContext) -> Any:
@@ -74,7 +74,7 @@ def q15_v2_pandas_impl(ctx: DataFrameContext) -> Any:
     max_revenue = revenue["total_revenue"].max()
     max_revenue = max_revenue.compute() if hasattr(max_revenue, "compute") else max_revenue
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return supplier.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey")
@@ -131,7 +131,7 @@ def q15_v3_pandas_impl(ctx: DataFrameContext) -> Any:
     max_revenue = revenue["total_revenue"].max()
     max_revenue = max_revenue.compute() if hasattr(max_revenue, "compute") else max_revenue
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return s.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey")
@@ -300,7 +300,7 @@ def q15_v8_pandas_impl(ctx: DataFrameContext) -> Any:
     max_revenue = revenue["total_revenue"].max()
     max_revenue = max_revenue.compute() if hasattr(max_revenue, "compute") else max_revenue
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return supplier.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey")
@@ -352,7 +352,7 @@ def q15_v9_pandas_impl(ctx: DataFrameContext) -> Any:
     max_revenue = revenue["total_revenue"].max()
     max_revenue = max_revenue.compute() if hasattr(max_revenue, "compute") else max_revenue
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return supplier.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey", ascending=[True])
@@ -404,7 +404,7 @@ def q15_v10_pandas_impl(ctx: DataFrameContext) -> Any:
     max_revenue = revenue["total_revenue"].max()
     max_revenue = max_revenue.compute() if hasattr(max_revenue, "compute") else max_revenue
 
-    top_suppliers = revenue[revenue["total_revenue"] == max_revenue]
+    top_suppliers = revenue[is_top_revenue(revenue["total_revenue"], max_revenue)]
     return supplier.merge(top_suppliers, left_on="s_suppkey", right_on="supplier_no")[
         ["s_suppkey", "s_name", "s_address", "s_phone", "total_revenue"]
     ].sort_values("s_suppkey")

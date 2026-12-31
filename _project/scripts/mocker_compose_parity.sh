@@ -27,6 +27,22 @@ port_serves() {
   esac
 }
 
+check_volumes() {
+  local listing name
+  if [ "$ENGINE" = mocker ]; then
+    listing="$(cd "$ROOT" && uv run --no-sync -- python -m _project.scripts.mocker_volume_inventory)" || return 1
+  elif ! listing="$("$ENGINE" volume ls -q)"; then
+    echo "  FAIL: $ENGINE volume ls failed"
+    return 1
+  fi
+  printf '%s\n' "$listing" | while IFS= read -r name; do
+    if [[ "$name" == "$proj-"* || "$name" == "${proj}_"* ]]; then
+      echo "  FAIL: named volume survived teardown: $name" >&2
+      exit 1
+    fi
+  done
+}
+
 current_plat=""
 trap 'if [ -n "$current_plat" ]; then make -C "$ROOT" "test-docker-down-$current_plat" CONTAINER_ENGINE="$ENGINE" BENCHBOX_DATA_DIR="$DATA_DIR" >/dev/null 2>&1 || true; fi; exit 130' INT TERM
 
@@ -49,15 +65,17 @@ for plat in "${PLATFORMS[@]}"; do
   if [ -z "$proj" ]; then
     echo "  SKIP: fresh-state checks (no project name)"
   else
-    if "$ENGINE" ps -a 2>/dev/null | grep -Fq -- "$proj-"; then
+    if ! containers="$("$ENGINE" ps -a)"; then
+      echo "  FAIL: $ENGINE ps failed"; fails=1
+    elif [[ "$containers" == *"$proj-"* ]]; then
       echo "  FAIL: container survived teardown"; fails=1
     else
       echo "  PASS: no container after teardown"
     fi
-    if "$ENGINE" volume ls 2>/dev/null | grep -Eq -- "(^|[[:space:]])$proj[-_]"; then
-      echo "  FAIL: named volume survived teardown (leak)"; fails=1
-    else
+    if check_volumes; then
       echo "  PASS: no named volume after teardown"
+    else
+      fails=1
     fi
   fi
 done

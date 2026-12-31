@@ -10,6 +10,7 @@ from typing import Any
 
 from benchbox.core.results.timer_scope import REQUEST_KIND_QUERY, TIMING_METHOD_QUERY_ONLY, RequestLedger
 from benchbox.core.results.timing_fields import NETWORKED_ENDPOINT_CLASSES, PLATFORM_TIMING_DEFINITIONS
+from benchbox.utils.clock import elapsed_seconds, mono_time
 
 PROBE_SAMPLE_COUNT = 5
 CLOCK_SKEW_TOLERANCE_MS = 1.0
@@ -62,8 +63,29 @@ class DeferredPlatformTiming:
         for entry in self.entries:
             groups.setdefault((id(entry.owner), id(entry.connection)), []).append(entry)
         self.entries = []
-        for group in groups.values():
-            group[0].owner.resolve_deferred_platform_timing(group[0].connection, group)
+        started = mono_time()
+        try:
+            for group in groups.values():
+                group[0].owner.resolve_deferred_platform_timing(group[0].connection, group)
+        finally:
+            collections = _COLLECTION_SECONDS.get()
+            if collections is not None:
+                collections.append(elapsed_seconds(started))
+
+
+_COLLECTION_SECONDS: ContextVar[list[float] | None] = ContextVar(
+    "benchbox_platform_timing_collection_seconds", default=None
+)
+
+
+@contextmanager
+def platform_timing_collections() -> Iterator[list[float]]:
+    collections: list[float] = []
+    token = _COLLECTION_SECONDS.set(collections)
+    try:
+        yield collections
+    finally:
+        _COLLECTION_SECONDS.reset(token)
 
 
 _DEFERRED_PLATFORM_TIMING: ContextVar[DeferredPlatformTiming | None] = ContextVar(
@@ -205,9 +227,11 @@ def build_platform_timing(
         total = _sum_present([getattr(statement, name) for statement in statements])
         if total is not None:
             timing[name] = total
-    cache_hits = [statement.cache_hit for statement in statements if statement.cache_hit is not None]
-    if cache_hits:
-        timing["cache_hit"] = all(cache_hits)
+    cache_hits = [statement.cache_hit for statement in statements]
+    if True in cache_hits:
+        timing["cache_hit"] = True
+    elif None not in cache_hits:
+        timing["cache_hit"] = False
     platform_ms = timing["platform_ms"]
     if client_ms is not None and platform_ms > client_ms + CLOCK_SKEW_TOLERANCE_MS:
         timing["status"] = "suspect"

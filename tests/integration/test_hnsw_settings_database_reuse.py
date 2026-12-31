@@ -33,7 +33,15 @@ def _home(tmp_path: Path) -> Path:
     return home
 
 
-def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
+def _run(
+    tmp_path: Path,
+    benchmark: str,
+    tuning: str,
+    platform: str = "duckdb",
+    *,
+    options: tuple[str, ...] = (),
+    env: dict[str, str] | None = None,
+):
     output = tmp_path / "out"
     earlier = set(output.rglob("*.json"))
     completed = run_cli_command(
@@ -41,6 +49,7 @@ def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
             "run",
             "--platform",
             platform,
+            *(part for option in options for part in ("--platform-option", option)),
             "--mode",
             "sql",
             "--benchmark",
@@ -54,7 +63,7 @@ def _run(tmp_path: Path, benchmark: str, tuning: str, platform: str = "duckdb"):
             "--non-interactive",
         ],
         home=_home(tmp_path),
-        env={"BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
+        env={**(env or {}), "BENCHBOX_OUTPUT_DIR": str(output), "BENCHBOX_RESULTS_DIR": str(output / "results")},
         timeout=300,
     )
     written = [
@@ -96,6 +105,13 @@ def test_changing_only_ef_search_keeps_the_loaded_database(tmp_path):
     if "vector_search" not in result["benchmark"]:
         pytest.skip("Q5 needs the DuckDB vss extension")
     assert result["benchmark"]["query_revisions"]["Q5"] == "duckdb-hnsw-ef_search-512"
+    tuning = result["platform"]["tuning"]
+    assert tuning["validation_status"] == "applied_unverified"
+    receipt = tuning["applied"]["receipt"]
+    assert not receipt["corroborated"]
+    assert "reused database" in receipt["error"]
+    [entry] = [row for row in receipt["entries"] if row["verdict"] == "corroborated"]
+    assert entry["evidence"] == {"ef_search": 512}
 
 
 def test_hnsw_settings_on_another_benchmark_are_refused_before_the_database_is_opened(tmp_path):

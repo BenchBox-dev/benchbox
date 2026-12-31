@@ -56,6 +56,7 @@ class AnnProbe:
 class HnswTuning:
     settings: Mapping[str, int] = field(default_factory=dict)
     record: Callable[[str, str], None] = lambda _statement, _phase: None
+    readback: Callable[[dict[str, int]], None] | None = None
 
     @property
     def ef_search(self) -> int | None:
@@ -64,10 +65,16 @@ class HnswTuning:
     def build_options(self, engine_names: Mapping[str, str]) -> list[str]:
         return [f"{engine_names[name]} = {value}" for name, value in self.settings.items() if name in engine_names]
 
-    def require(self, reported: Mapping[str, object]) -> None:
+    def require(self, reported: Mapping[str, str | None], *, default_search: int | None = None) -> None:
         for name, value in self.settings.items():
-            if str(reported.get(name)) != str(value):
+            if reported.get(name) != str(value):
                 raise ValueError(f"Q5 requested HNSW {name}={value}, but the engine reports {reported.get(name)}")
+        if self.ef_search is None and reported["ef_search"] != (
+            None if default_search is None else str(default_search)
+        ):
+            raise ValueError(f"Q5 expected default HNSW search effort, but the engine reports {reported['ef_search']}")
+        if self.readback and self.settings:
+            self.readback({name: int(value) for name, value in reported.items() if name in self.settings and value})
 
 
 UNTUNED = HnswTuning()
@@ -145,17 +152,19 @@ def select_probe(connection: Any, candidate: str, probe_id: int) -> None:
         raise QuerySkippedError("Q5 skipped: DuckDB did not select an HNSW_INDEX_SCAN")
 
 
+def _duckdb_search(connection: Any) -> str | None:
+    return connection.execute("SELECT value FROM duckdb_settings() WHERE name = 'hnsw_ef_search'").fetchone()[0]
+
+
 def verify_duckdb_settings(connection: Any, tuning: HnswTuning) -> None:
-    if not tuning.settings:
-        return
-    ddl = connection.execute(
-        "SELECT sql FROM duckdb_indexes() WHERE index_name = 'benchbox_vector_hnsw' AND database_name = 'temp'"
-    ).fetchone()[0]
-    ef_search = connection.execute("SELECT value FROM duckdb_settings() WHERE name = 'hnsw_ef_search'").fetchone()
-    reported = {"ef_search": ef_search and ef_search[0]}
-    for name, option in _DUCKDB_BUILD_OPTIONS.items():
-        match = re.search(rf"\b{option}\s*=\s*(\d+)", ddl)
-        reported[name] = match and match[1]
+    reported = {"ef_search": _duckdb_search(connection)}
+    if _DUCKDB_BUILD_OPTIONS.keys() & tuning.settings.keys():
+        ddl = connection.execute(
+            "SELECT sql FROM duckdb_indexes() WHERE index_name = 'benchbox_vector_hnsw' AND database_name = 'temp'"
+        ).fetchone()[0]
+        for name, option in _DUCKDB_BUILD_OPTIONS.items():
+            match = re.search(rf"\b{option}\s*=\s*(\d+)", ddl)
+            reported[name] = match and match[1]
     tuning.require(reported)
 
 
@@ -166,6 +175,7 @@ def ann_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tuple[f
     create_index = (
         f"CREATE INDEX benchbox_vector_hnsw ON temp.main.benchbox_vector_ann USING HNSW (embedding) WITH ({options})"
     )
+    previous = _duckdb_search(connection)
     start = mono_time()
     connection.execute("CREATE TEMP TABLE benchbox_vector_ann AS SELECT id, embedding FROM vectors")
     try:
@@ -179,10 +189,14 @@ def ann_index(connection: Any, tuning: HnswTuning = UNTUNED) -> Iterator[tuple[f
             set_ef_search = f"SET hnsw_ef_search = {tuning.ef_search}"
             connection.execute(set_ef_search)
             tuning.record(set_ef_search, PHASE_SESSION)
+        elif previous is not None:
+            connection.execute("RESET hnsw_ef_search")
         verify_duckdb_settings(connection, tuning)
         yield copy_seconds, build_seconds
     finally:
-        if tuning.ef_search is not None:
+        if previous is not None:
+            connection.execute(f"SET hnsw_ef_search = {int(previous)}")
+        elif tuning.ef_search is not None:
             connection.execute("RESET hnsw_ef_search")
         connection.execute("RESET VARIABLE benchbox_vector_probe")
         connection.execute("DROP TABLE temp.main.benchbox_vector_ann")

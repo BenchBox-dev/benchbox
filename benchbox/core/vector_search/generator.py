@@ -32,7 +32,7 @@ from benchbox.utils.native_datagen import (
     bind_default_datagen_backend,
     generate_native_benchmark_tables,
     table_path_strings,
-    vector_row_group_layout,
+    vector_table_layouts,
 )
 
 try:
@@ -146,10 +146,9 @@ class VectorSearchDataGenerator(
 
     def native_parquet_table_layouts(self, files: Mapping[str, NativeTableFile]) -> dict[str, dict[str, Any]]:
         vectors = files.get("vectors")
-        if vectors is None or vectors.row_groups is None:
+        if vectors is None:
             return {}
-        layout = vector_row_group_layout(vectors.rows, vectors.row_groups, self.dimensions)
-        return {"vectors": layout} if layout is not None else {}
+        return vector_table_layouts(((part.rows, part.row_groups) for part in vectors.parts), self.dimensions)
 
     def manifest_matches_datagen_identity(self, manifest: dict[str, Any]) -> bool:
         if "native_seed" in manifest:

@@ -428,7 +428,7 @@ class BenchmarkDataValidator:
         *,
         reject_empty: bool = False,
     ) -> tuple[bool, list[str], dict[str, int], int | None]:
-        from benchbox.utils.datagen_manifest import compute_entry_size
+        from benchbox.utils.datagen_manifest import recorded_size
 
         ok = True
         issues: list[str] = []
@@ -444,7 +444,7 @@ class BenchmarkDataValidator:
                 issues.append(f"Invalid manifest entry for {table_name}")
                 continue
             fp = data_dir / rel
-            if (not fp.exists()) or compute_entry_size(fp) != size or (reject_empty and size == 0):
+            if (not fp.exists()) or recorded_size(fp, e) != size or (reject_empty and size == 0):
                 ok = False
                 issue_msg = f"Missing/empty file {rel}" if reject_empty else f"File missing or size mismatch: {rel}"
                 issues.append(issue_msg)

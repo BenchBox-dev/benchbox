@@ -217,3 +217,31 @@ not line up with when results are published.
 
 Decision: option 1. The owner owns the record and re-reads it before each
 minor release and when a vendor in the corpus announces new terms.
+
+## Changes on 2026-12-29
+
+The owner decided the following after the BigQuery, Databricks and Snowflake
+benchmark clauses were read again on that day.
+
+- **Vendor notice.** It stays mandatory for Snowflake, whose clause asks for
+  the results "reasonably in advance". It becomes optional for BigQuery and
+  Databricks, whose clauses ask for no notice. This replaces the notice part
+  of question 2 above. Plan tier, self-run, trial and preview rules stay.
+- **Snowflake notice content.** Unchanged (D2): a dated notice and a
+  reference, without a declaration that the results were included.
+- **BigQuery results from other people.** Still accepted when the submitter
+  declares self-run. Google's clause says a customer "may not permit a third
+  party to" test or disclose. Whether publication by BenchBox counts is not
+  settled, and the owner accepts that ambiguity.
+- **Managed services without a review.** Still unchecked, except the vendors
+  that D5 refuses.
+- **Released versions only.** New BigQuery, Snowflake and Databricks results
+  must come from a released BenchBox version. A development build carries the
+  same version number as a release, so the version alone does not say which
+  code ran: for three private BigQuery results, release 0.6.0 regenerates 214
+  of 219 queries and the commit actually used regenerates all 219. Putting the
+  query text in each bundle was rejected. Results made before BenchBox recorded
+  its build are accepted when the submitter declares a released version. The
+  recorded value shows how BenchBox was installed; it does not prove which code
+  ran.
+- **Earlier results.** No new decision. The answer to question 3 above stands.

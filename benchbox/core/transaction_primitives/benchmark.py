@@ -10,7 +10,9 @@ import shutil
 import tempfile
 import time
 from collections.abc import Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional, Union
@@ -66,6 +68,11 @@ from benchbox.utils.delta_export import delta_writer_properties
 from benchbox.utils.native_datagen import bind_default_datagen_backend
 from benchbox.utils.path_utils import get_benchmark_runs_datagen_path
 
+_SPARK_ORDERS_SCHEMA = (
+    "o_orderkey bigint, o_custkey bigint, o_orderstatus string, o_totalprice decimal(15,2), "
+    "o_orderdate string, o_orderpriority string, o_clerk string, o_shippriority bigint, o_comment string"
+)
+
 
 def _pk_lock_bypass_required(dialect: str) -> bool:
     importlib.import_module("benchbox.sql_compat.rules.schema_emit.pk_capability_txn")
@@ -110,6 +117,8 @@ class OperationResult:
 class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult"]):
     _benchmark_label = "Transaction Primitives"
     _staging_tables = STAGING_TABLES
+
+    _STAGING_TABLE_NAMES = tuple(STAGING_TABLES)
 
     def __init__(
         self,
@@ -224,8 +233,8 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self.log_verbose(f"Populating {staging_table} from {source_table}...")
 
         populate_sql = f"""
-        INSERT INTO {staging_table}
-        SELECT * FROM {source_table}
+        INSERT INTO {self._quote_identifier(staging_table)}
+        SELECT * FROM {self._quote_identifier(source_table)}
         """
 
         populate_res = connection.execute(populate_sql)
@@ -286,20 +295,10 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     def setup(self, connection: DatabaseConnection, force: bool = False, dialect: str = "standard") -> dict[str, Any]:
         self.log_verbose("Setting up Transaction Primitives benchmark...")
 
-        self._setup_dialect = dialect
+        dialect = self._adopt_dialect(connection, dialect)
 
         required_tables = ["orders", "lineitem", "customer"]
-        for table in required_tables:
-            try:
-                probe_res = connection.execute(f"SELECT 1 FROM {table} LIMIT 1")
-                if (err := failed_platform_error(probe_res)) is not None:
-                    raise RuntimeError(f"Source table check failed: {err}")
-            except Exception as e:
-                raise RuntimeError(
-                    f"Required TPC-H table '{table}' not found. "
-                    f"Please load TPC-H data first using generate_data() and loading the files. "
-                    f"Error: {e}"
-                ) from e
+        self._require_source_tables(connection, required_tables, dialect)
 
         if not self._acquire_setup_lock(connection, timeout_seconds=300, dialect=dialect):
             raise RuntimeError(
@@ -309,17 +308,14 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             )
 
         try:
-            rebuild = force or not self._staging_manifest_matches(connection, required_tables)
+            rebuild, refresh_partial = self._prepare_staging_tables(connection, required_tables, force)
 
             replace_in_place = rebuild and replaces_tables_in_place(dialect)
             if rebuild:
-                reason = "force mode" if force else "stale/absent staging manifest"
-                self._drop_legacy_staging_manifests(connection)
-                if replace_in_place:
-                    self._invalidate_staging_manifest(connection)
+                reason = "force mode" if force else "stale staging manifest"
                 for table_name in [] if replace_in_place else STAGING_TABLES:
                     try:
-                        connection.execute(f"DROP TABLE IF EXISTS {table_name}")
+                        connection.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                         self.log_verbose(f"Dropped existing {table_name} ({reason})")
                     except Exception as e:
                         self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
@@ -328,18 +324,27 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             status = {}
 
             for table_name, table_def in STAGING_TABLES.items():
-                table_existed = self._table_exists(connection, table_name)
+                table_existed = self._staging_table_present(connection, table_name)
+                if table_existed and not replace_in_place:
+                    self._require_existing_staging_table(connection, table_name)
+                    if refresh_partial:
+                        self._clear_owned_staging_table(connection, table_name)
+                    status[table_name] = self._ensure_staging_table_populated(connection, table_name)
+                    continue
 
                 create_sql = (
                     replace_table_sql(get_create_table_sql(table_name, dialect=dialect))
                     if replace_in_place
-                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True)
+                    else get_create_table_sql(table_name, dialect=dialect, if_not_exists=True).replace(
+                        "CREATE TABLE IF NOT EXISTS ", "CREATE TABLE ", 1
+                    )
                 )
                 try:
                     create_res = connection.execute(create_sql)
                     if (err := failed_platform_error(create_res)) is not None:
                         raise RuntimeError(f"Failed to create {table_name}: {err}")
 
+                    self.record_created_staging_table(connection, table_name)
                     if not table_existed:
                         created_tables.append(table_name)
                         self.log_verbose(f"✅ Created {table_name}")
@@ -363,11 +368,15 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             self._release_setup_lock(connection, dialect=dialect)
 
     def teardown(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Tearing down Transaction Primitives benchmark...")
+
+        if self._remove_nothing_unless_owned(connection):
+            return
 
         for table_name in STAGING_TABLES:
             try:
-                connection.execute(f"DROP TABLE IF EXISTS {table_name}")
+                connection.execute(f"DROP TABLE IF EXISTS {self._quote_identifier(table_name)}")
                 self.log_verbose(f"Dropped {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not drop {table_name}: {e}")
@@ -389,11 +398,13 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         return self.setup(connection, force=False, dialect=kwargs.get("dialect", "standard"))
 
     def reset(self, connection: DatabaseConnection) -> None:
+        self._adopt_dialect(connection)
         self.log_verbose("Resetting Transaction Primitives staging tables...")
+        self.require_staging_ownership(connection)
 
         for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
             try:
-                connection.execute(f"TRUNCATE TABLE {table_name}")
+                connection.execute(self._clear_table_sql(table_name))
                 self.log_verbose(f"Truncated {table_name}")
             except Exception as e:
                 self.log_verbose(f"Warning: Could not truncate {table_name}: {e}")
@@ -405,6 +416,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         self.log_verbose("Reset complete")
 
     def is_setup(self, connection: DatabaseConnection) -> bool:
+        self._adopt_dialect(connection)
         try:
             for table_name in ["txn_orders", "txn_lineitem", "txn_customer"]:
                 if not self._table_exists(connection, table_name):
@@ -420,7 +432,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
     def _replace_placeholders(self, sql: str) -> str:
         if "{file_path}" in sql:
             if self.output_dir:
-                file_path = str(self.output_dir / "transaction_primitives_auxiliary")
+                file_path = str(self.data_generator.files_dir)
             else:
                 file_path = ""
 
@@ -465,6 +477,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         )
         platform_name = str(kwargs.get("platform_name") or "").lower()
 
+        bulk_inputs = ExitStack() if getattr(operation, "file_dependencies", None) else None
         try:
             platform_operation_skips = {
                 "bigquery": BIGQUERY_TRANSACTION_PRIMITIVES_OPERATION_SKIPS,
@@ -482,20 +495,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             if operation_id in platform_operation_skips.get(platform_name, {}):
                 skip_details = platform_operation_skips[platform_name][operation_id]
                 skip_reason = f"Operation '{operation_id}' is skipped on {platform_name}: {skip_details}"
-                self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                return OperationResult(
-                    operation_id=operation_id,
-                    success=True,
-                    write_duration_ms=0.0,
-                    rows_affected=0,
-                    validation_duration_ms=0.0,
-                    validation_passed=True,
-                    validation_results=[],
-                    cleanup_duration_ms=0.0,
-                    cleanup_success=True,
-                    status="SKIPPED",
-                    skip_reason=skip_reason,
-                )
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             found_override, override = self._lookup_platform_override(
                 getattr(operation, "platform_overrides", None), platform_key, fallback_key
@@ -505,23 +505,13 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             elif found_override:
                 if override is None:
                     skip_reason = f"Operation '{operation_id}' is unsupported on platform '{platform_key}'."
-                    self.log_verbose(f"Skipping operation {operation_id}: {skip_reason}")
-                    return OperationResult(
-                        operation_id=operation_id,
-                        success=True,
-                        write_duration_ms=0.0,
-                        rows_affected=0,
-                        validation_duration_ms=0.0,
-                        validation_passed=True,
-                        validation_results=[],
-                        cleanup_duration_ms=0.0,
-                        cleanup_success=True,
-                        status="SKIPPED",
-                        skip_reason=skip_reason,
-                    )
+                    return self._skipped_operation(OperationResult, operation_id, skip_reason)
                 write_sql_raw = override
             else:
                 write_sql_raw = operation.write_sql
+
+            if (skip_reason := self._bulk_file_skip_reason(operation, bulk_inputs)) is not None:
+                return self._skipped_operation(OperationResult, operation_id, skip_reason)
 
             self.log_verbose(f"Executing transaction operation: {operation_id}")
             write_sql_raw = self._rewrite_transactional_sql_for_platform(write_sql_raw, platform_key)
@@ -653,6 +643,9 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 error=error_msg,
                 cleanup_warning=cleanup_warning,
             )
+        finally:
+            if bulk_inputs is not None:
+                bulk_inputs.close()
 
     def supports_dataframe_mode(self, platform_name: str) -> bool:
         from benchbox.core.transaction_primitives.dataframe_operations import (
@@ -710,7 +703,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 "o_orderkey": start_key + i,
                 "o_custkey": 1000 + (i % 100),
                 "o_orderstatus": "O",
-                "o_totalprice": round(1000.00 + i * 10.5, 2),
+                "o_totalprice": Decimal("1000.00") + i * Decimal("10.50"),
                 "o_orderdate": "1998-01-01",
                 "o_orderpriority": "3-MEDIUM",
                 "o_clerk": f"Clerk#{i:010d}",
@@ -720,10 +713,11 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
             for i in range(count)
         ]
         if spark_session is not None:
-            return spark_session.createDataFrame(rows)
+            return spark_session.createDataFrame(rows, schema=_SPARK_ORDERS_SCHEMA)
         import pandas as pd
+        import pyarrow as pa
 
-        return pd.DataFrame(rows)
+        return pd.DataFrame(rows).astype({"o_totalprice": pd.ArrowDtype(pa.decimal128(15, 2))})
 
     def _setup_transaction_table(self, spark_session: Any, table_path: Path) -> None:
         if table_path.exists():
@@ -734,7 +728,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                 "o_orderkey": i + 1,
                 "o_custkey": 1000 + (i % 100),
                 "o_orderstatus": "O",
-                "o_totalprice": round(1000.00 + i * 10.5, 2),
+                "o_totalprice": Decimal("1000.00") + i * Decimal("10.50"),
                 "o_orderdate": "1998-01-01",
                 "o_orderpriority": "3-MEDIUM",
                 "o_clerk": f"Clerk#{i:010d}",
@@ -746,7 +740,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
         table_path_str = str(table_path)
 
         if spark_session is not None:
-            df = spark_session.createDataFrame(initial_rows)
+            df = spark_session.createDataFrame(initial_rows, schema=_SPARK_ORDERS_SCHEMA)
             df.write.format("delta").mode("overwrite").save(table_path_str)
         else:
             import pyarrow as pa
@@ -758,7 +752,7 @@ class TransactionPrimitivesBenchmark(TransactionalBenchmarkBase["OperationResult
                     "o_orderkey": pa.array(keys, type=pa.int64()),
                     "o_custkey": pa.array([r["o_custkey"] for r in initial_rows], type=pa.int64()),
                     "o_orderstatus": pa.array([r["o_orderstatus"] for r in initial_rows], type=pa.string()),
-                    "o_totalprice": pa.array([r["o_totalprice"] for r in initial_rows], type=pa.float64()),
+                    "o_totalprice": pa.array([r["o_totalprice"] for r in initial_rows], type=pa.decimal128(15, 2)),
                     "o_orderdate": pa.array([r["o_orderdate"] for r in initial_rows], type=pa.string()),
                     "o_orderpriority": pa.array([r["o_orderpriority"] for r in initial_rows], type=pa.string()),
                     "o_clerk": pa.array([r["o_clerk"] for r in initial_rows], type=pa.string()),

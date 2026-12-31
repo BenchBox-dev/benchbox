@@ -240,7 +240,6 @@ def test_bigquery_cancels_nothing_when_no_query_is_running(bigquery_adapter) -> 
 def emr_adapter():
     with (
         patch("benchbox.platforms.aws.emr_serverless_adapter.BOTO3_AVAILABLE", True),
-        patch("benchbox.platforms.aws.emr_serverless_adapter.boto3", MagicMock()),
         patch("benchbox.platforms.aws.emr_serverless_adapter.CloudSparkStaging") as staging,
     ):
         staging.from_uri.return_value = MagicMock()
@@ -264,7 +263,7 @@ def _emr_client(adapter: Any) -> MagicMock:
 
 def test_emr_serverless_cancels_job_runs_in_flight_only(emr_adapter) -> None:
     client = _emr_client(emr_adapter)
-    first = emr_adapter._submit_job_run("SELECT 1")
+    first, _ = emr_adapter._submit_job_run("SELECT 1")
     emr_adapter._wait_for_job_run(first)
     emr_adapter._submit_job_run("SELECT 2")
 

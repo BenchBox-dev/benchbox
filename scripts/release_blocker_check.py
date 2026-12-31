@@ -4,7 +4,13 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import UTC, datetime
 from typing import Any
+
+if __name__ == "__main__" and not __package__:
+    from incident_response import report_gaps
+else:
+    from scripts.incident_response import report_gaps
 
 BLOCKING_LABEL = "release-blocking"
 REPOSITORY = "BenchBox-dev/benchbox"
@@ -56,6 +62,10 @@ def fetch_open_labelled_issues() -> list[dict[str, Any]]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Refuse a release while a release-blocking issue is open.")
     parser.parse_args(argv)
+    try:
+        report_gaps(datetime.now(UTC))
+    except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+        print("::warning::Unable to verify open soundness gaps; check the digest before releasing.", file=sys.stderr)
     try:
         blockers = blocking_issues(fetch_open_labelled_issues())
         _require(not blockers, f"open release-blocking issues: {[issue.get('number') for issue in blockers]}")

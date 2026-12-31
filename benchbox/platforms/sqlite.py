@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY, RequestLedger, outside_query_timer
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.utils.clock import elapsed_seconds, mono_time
 
 if TYPE_CHECKING:
@@ -232,6 +233,7 @@ def _register_sqlite_compatibility_functions(connection: Any) -> None:
 
 
 class SQLiteAdapter(PlatformAdapter):
+    declared_decimal_money_type = "float"
     driver_isolation_capability = DriverIsolationCapability.NOT_APPLICABLE
     timing_method = TIMING_METHOD_QUERY_ONLY
     plan_capture_phase_eligible = True
@@ -374,6 +376,10 @@ class SQLiteAdapter(PlatformAdapter):
 
         return platform_info
 
+    def loaded_column_types(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        name = table.replace("'", "''")
+        return read_rows(self, connection, f"SELECT name, type FROM pragma_table_info('{name}')")
+
     def get_target_dialect(self) -> str:
         return "sqlite"
 
@@ -479,11 +485,18 @@ class SQLiteAdapter(PlatformAdapter):
         start_time = mono_time()
         self.log_operation_start("Schema creation", f"benchmark: {benchmark.__class__.__name__}")
 
+        from benchbox.utils.dialect_utils import split_sql_statements
+
         schema_sql = translate_schema_with_tpcds_fk_strip(self, benchmark, "sqlite")
 
         self.log_very_verbose(f"Executing schema creation script ({len(schema_sql)} characters)")
 
+        self.claim_database_for_schema(benchmark, self._raw_schema_connection(connection))
+        statements = split_sql_statements(schema_sql, "sqlite")
+        before = self.tables_before_create(connection, statements)
         connection.executescript(schema_sql)
+        for statement in statements:
+            self._record_primitive_ddl(benchmark, connection, statement, before=before)
         connection.commit()
 
         duration = elapsed_seconds(start_time)
@@ -655,6 +668,25 @@ class SQLiteAdapter(PlatformAdapter):
         objects = cursor.fetchall()
         views = SchemaValidator(self, {}).unrelated_tables({name.lower() for kind, name in objects if kind == "view"})
         return [f"{kind} {name}" for kind, name in objects if kind == "trigger" or name.lower() in views]
+
+    def _refuse_loads_written_elsewhere(self, connection: Any, names: set[str], existing: set[str]) -> None:
+        databases = connection.execute("PRAGMA database_list").fetchall()
+        if not isinstance(databases, list):
+            return
+
+        def held(database: str) -> set[str]:
+            quoted = database.replace('"', '""')
+            rows = connection.execute(
+                f"SELECT lower(name) FROM \"{quoted}\".sqlite_master WHERE type IN ('table', 'view')"
+            ).fetchall()
+            return {row[0] for row in rows}
+
+        attached = set().union(*(held(name) for _, name, _ in databases if name not in ("main", "temp")))
+        self._refuse_elsewhere(
+            names & (held("temp") | (attached - held("main"))),
+            "an unqualified insert would write to a temporary or attached table; drop or rename that table, "
+            "or detach that database",
+        )
 
     def _get_existing_tables(self, connection) -> list[str]:
         cursor = connection.cursor()

@@ -534,7 +534,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         mock_session.sql.side_effect = [
@@ -579,7 +579,7 @@ class TestLakeSailCreateSchema:
         _, mock_session = mock_pyspark
 
         existing = MagicMock()
-        existing.name = "orders"
+        existing.name = "benchbox_database_marker"
         mock_session.catalog.listTables.return_value = [existing]
 
         adapter = LakeSailAdapter()
@@ -891,8 +891,13 @@ class _LeftoverWarehouse:
     def __init__(self, directories: set[str]):
         self.directories = directories
         self.tables: list[str] = []
+        self.functions: list[SimpleNamespace] = []
         self.catalog = SimpleNamespace(
-            listTables=lambda: [SimpleNamespace(name=name) for name in self.tables], clearCache=lambda: None
+            listTables=lambda: [SimpleNamespace(name=name) for name in self.tables],
+            listFunctions=lambda: self.functions,
+            clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def sql(self, query: str) -> SimpleNamespace:
@@ -905,6 +910,7 @@ class _LeftoverWarehouse:
             self.directories.add(name)
         elif query.startswith("DROP DATABASE"):
             self.directories.clear()
+            self.functions.clear()
         rows = [("bench",)] if "current_database" in query else []
         return SimpleNamespace(collect=lambda: rows, columns=[])
 
