@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import adbc_driver_duckdb.dbapi
 import duckdb
@@ -129,8 +130,10 @@ def test_motherduck_loads_only_the_named_files(named):
     for extra in (named / "h" / "status=F" / "part-0.parquet", named / "h" / "status=F", named / "h"):
         extra.unlink() if extra.is_file() else extra.rmdir()
     with duckdb.connect() as connection:
-        connection.execute("CREATE TABLE t (id BIGINT)")
-        MotherDuckAdapter(token="unused").load_data(None, connection, named)
+        adapter = MotherDuckAdapter(token="unused")
+        benchmark = SimpleNamespace(get_create_tables_sql=lambda **_: "CREATE TABLE t (id BIGINT)")
+        adapter.create_schema(benchmark, connection)
+        adapter.load_data(benchmark, connection, named)
         assert ids(connection, "t") == [1]
 
 

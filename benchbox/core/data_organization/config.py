@@ -114,6 +114,7 @@ class DataOrganizationConfig:
     table_partition_configs: dict[str, list[str]] = field(default_factory=dict)
     table_cluster_configs: dict[str, list[str]] = field(default_factory=dict)
     table_clustering_methods: dict[str, str] = field(default_factory=dict)
+    converted_tables: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         self.output_format_chosen = self.output_format is not None
@@ -230,7 +231,7 @@ class DataOrganizationConfig:
         if not isinstance(data, dict):
             raise ValueError("Data organization must be a JSON object")
         values = dict(data)
-        if unknown := values.keys() - cls.__dataclass_fields__.keys():
+        if unknown := values.keys() - (cls.__dataclass_fields__.keys() - {"converted_tables"}):
             raise ValueError(f"Unknown data organization settings: {sorted(unknown)}")
         values["sort_columns"] = [SortColumn.from_dict(sc) for sc in data.get("sort_columns", [])]
         values["table_configs"] = {

@@ -33,6 +33,7 @@ from benchbox.core.tuning.applied_ledger import (
     recording_connection,
 )
 from benchbox.core.tuning.introspection import Introspector
+from benchbox.core.tuning.metadata import read_rows
 from benchbox.platforms.base import tuning_trust
 from benchbox.platforms.base.client_region import discover_client_region
 from benchbox.platforms.base.connection_lifecycle import ConnectionLifecycleMixin
@@ -47,7 +48,14 @@ from benchbox.platforms.base.connection_wrappers import (
     require_throughput_stream_capability as require_throughput_stream_capability,
     resolve_stream_connection_capability,
 )
-from benchbox.platforms.base.data_loading import DataSource, DataSourceResolver, SchemaHelpersMixin, loading_from
+from benchbox.platforms.base.data_loading import (
+    DataSource,
+    DataSourceResolver,
+    SchemaHelpersMixin,
+    escape_sql_string_literal,
+    loading_from,
+    validate_sql_identifier,
+)
 from benchbox.platforms.base.dialect_translation import DialectTranslationMixin
 from benchbox.platforms.base.execution import TestDriversMixin
 from benchbox.platforms.base.external_objects import ExternalObjectGuardMixin
@@ -140,13 +148,17 @@ class _ManifestStreamCapability:
 def _recording_staging_ownership(create_schema: Callable[..., float]) -> Callable[..., float]:
     @functools.wraps(create_schema)
     def wrapper(self: Any, benchmark: Any, connection: Any, *args: Any, **kwargs: Any) -> float:
+        nested = getattr(self, "_inside_create_schema", False)
         try:
             self._staging_ownership_claim(benchmark, connection)
+            self._inside_create_schema, self._creation_scope_is_current = True, False
             elapsed = create_schema(self, benchmark, connection, *args, **kwargs)
         except BaseException:
             if isinstance(self, PlatformAdapter):
                 self._discard_pending_marker(connection)
             raise
+        finally:
+            self._inside_create_schema, self._creation_scope_is_current = nested, False
         if isinstance(self, PlatformAdapter):
             self._finish_pending_marker(connection)
         return elapsed
@@ -185,6 +197,11 @@ class PlatformAdapter(
     deployment_selected_class: str | None = None
     default_fetch_mode: str = FETCH_MODE_ROWS
     declared_decimal_money_type: str | None = None
+    column_types_sql: str | None = None
+    information_schema_column_types_sql = (
+        "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE LOWER(TABLE_SCHEMA) = LOWER('{schema}') AND LOWER(TABLE_NAME) = LOWER('{table}')"
+    )
     applied_system_defaults: frozenset[str] = frozenset()
     effective_config_fields: frozenset[str] = frozenset()
 
@@ -198,16 +215,14 @@ class PlatformAdapter(
         target = getattr(benchmark, "_impl", benchmark)
         return isinstance(target, TransactionalBenchmarkBase) and name.lower() in target._STAGING_TABLE_NAMES
 
-    def _record_primitive_script(self, benchmark: Any, connection: Any, script: str, dialect: str) -> None:
-        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
-        from benchbox.utils.dialect_utils import split_sql_statements
-
-        if isinstance(getattr(benchmark, "_impl", benchmark), TransactionalBenchmarkBase):
-            for statement in split_sql_statements(script, dialect):
-                self._record_primitive_ddl(benchmark, connection, statement)
-
-    def _record_primitive_ddl(self, benchmark: Any, connection: Any, statement: str) -> None:
-        self._record_primitive_table_created(benchmark, connection, self.remember_created_table(statement))
+    def _record_primitive_ddl(
+        self, benchmark: Any, connection: Any, statement: str, *, before: set[str] | None = None
+    ) -> None:
+        if not self._creation_scope_is_current:
+            self._scope_created_tables(connection)
+            self._creation_scope_is_current = self._inside_create_schema
+        name = self.remember_created_table(statement, before=before)
+        self._record_primitive_table_created(benchmark, connection, name)
 
     def _record_primitive_table_created(self, benchmark: Any, connection: Any, table_name: str | None) -> None:
         from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
@@ -1453,8 +1468,18 @@ class PlatformAdapter(
             quiet_console.print("✅ Tuning metadata saved")
         return saved
 
+    @property
+    def column_types_schema(self) -> str:
+        return str(getattr(self, "schema", None) or "")
+
     def loaded_column_types(self, connection: Any, table: str) -> Iterable[tuple[str, str]]:
-        return catalog_column_types(connection, table)
+        if self.column_types_sql is None:
+            return catalog_column_types(connection, table)
+        sql = self.column_types_sql.format(
+            table=validate_sql_identifier(table, "table name"),
+            schema=escape_sql_string_literal(self.column_types_schema),
+        )
+        return [(row[0], row[1]) for row in read_rows(self, connection, sql)]
 
     def cancel_remote_work(self) -> None:
         return None

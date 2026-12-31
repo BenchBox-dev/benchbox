@@ -265,7 +265,9 @@ class ResultValidator:
         return _row_sort_key(row)
 
     def _pairing_sort_key(self, row: tuple[Any, ...]) -> tuple[Any, ...]:
-        return self._row_sort_key(row)
+        return self._row_sort_key(
+            tuple(float(value) if isinstance(value, Decimal) and value.is_finite() else value for value in row)
+        )
 
     def _cell_sort_key(self, value: Any) -> tuple[Any, ...]:
         if self.treat_nan_as_null and isinstance(value, float) and math.isnan(value):

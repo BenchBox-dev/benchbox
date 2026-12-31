@@ -135,7 +135,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_smoke_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_smoke_tbl (id INT, value VARCHAR)")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_smoke_tbl") == 2
             cursor.execute("SELECT count(*) FROM memory.default.presto_smoke_tbl")
@@ -177,7 +177,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_varchar_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_varchar_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_varchar_tbl") == 2
             cursor.execute("SELECT id, value FROM memory.default.presto_varchar_tbl ORDER BY id")
@@ -203,7 +203,7 @@ class TestLivePrestoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.presto_overflow_tbl")
-            cursor.execute("CREATE TABLE memory.default.presto_overflow_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("presto_overflow_tbl") == 0
             cursor.execute("SELECT count(*) FROM memory.default.presto_overflow_tbl")

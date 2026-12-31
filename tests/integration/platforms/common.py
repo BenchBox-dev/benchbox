@@ -2186,8 +2186,10 @@ class _DorisCursor:
 
 
 class _DorisConnection:
-    def __init__(self, state: DorisStubState, **_: Any) -> None:
+    def __init__(self, state: DorisStubState, *, database: str | None = None, **_: Any) -> None:
         self._state = state
+        if database:
+            state.database = database
 
     def cursor(self) -> _DorisCursor:
         return _DorisCursor(self._state)

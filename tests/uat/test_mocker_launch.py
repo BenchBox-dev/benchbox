@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from benchbox.utils import host_lock
 from tests.uat import docker_assets, managed_runtime, matrix, mocker_launch
@@ -28,7 +30,7 @@ HEALTHY_PROBE = (
 @pytest.fixture
 def mocker_cli(monkeypatch, tmp_path):
     monkeypatch.setenv(docker_assets.CONTAINER_CLI_ENV_VAR, "mocker")
-    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target, dockerfile: None)
+    monkeypatch.setattr(mocker_launch, "stage_build_context", lambda target, dockerfile, stage: None)
     monkeypatch.setattr(mocker_launch, "BUILD_CONTEXT_ROOT", tmp_path / "build-contexts")
     docker_assets.resolve_container_cli.cache_clear()
     yield
@@ -82,6 +84,8 @@ def test_velox_runs_on_the_platform_its_compose_file_declares(mocker_cli, monkey
         "linux/amd64",
         "-f",
         "docker/velox/Dockerfile",
+        "--target",
+        "server",
         "--build-arg",
         "GLUTEN_VERSION=1.8.0",
         "-t",
@@ -115,7 +119,7 @@ import sys, time
 from pathlib import Path
 from tests.uat import mocker_launch
 mocker_launch.BUILD_CONTEXT_ROOT = Path(sys.argv[1])
-mocker_launch.stage_build_context = lambda target, dockerfile: None
+mocker_launch.stage_build_context = lambda target, dockerfile, stage: None
 with mocker_launch._staged_checkout("Dockerfile") as context:
     print(context, flush=True)
     time.sleep(60)
@@ -214,6 +218,47 @@ def test_the_staged_build_context_holds_only_what_the_dockerfile_copies(tmp_path
         "pkg/kept.py",
         "pkg/new.py",
     ]
+
+
+@pytest.mark.parametrize(
+    ("stage", "expected"),
+    [
+        ("server", ["conf"]),
+        ("runner", ["pkg", "conf", "src"]),
+        (None, ["pkg", "conf", "src"]),
+        ("tools", ["src"]),
+    ],
+)
+def test_copied_sources_follow_only_the_stages_a_build_needs(stage, expected):
+    dockerfile = (
+        "FROM golang AS tools\nCOPY src /src\n"
+        "FROM --platform=linux/amd64 spark AS server\nCOPY conf /conf\n"
+        "FROM server AS runner\nCOPY --from=tools /tool /bin/\nCOPY pkg /pkg\n"
+    )
+    assert sorted(mocker_launch.copied_sources(dockerfile, stage)) == sorted(expected)
+
+
+def test_uat_images_build_while_the_checkout_package_is_hidden():
+    root = docker_assets.REPO_ROOT
+    action = (root / ".github/actions/release-uat-env/action.yml").read_text(encoding="utf-8")
+    hidden = set(re.findall(r'mv (\S+) "\$RUNNER_TEMP/', action))
+    copied = {}
+    for spec in docker_assets.docker_platform_specs().values():
+        services = {}
+        for compose_file in spec.compose_files:
+            services |= yaml.safe_load(compose_file.read_text(encoding="utf-8"))["services"]
+        for name in spec.services or services:
+            if build := services[name].get("build"):
+                dockerfile = (root / build["dockerfile"]).read_text(encoding="utf-8")
+                copied[name] = mocker_launch.copied_sources(dockerfile, build.get("target"))
+
+    assert hidden == {"benchbox"}
+    assert "velox-connect" in copied
+    assert {
+        name: sources
+        for name, sources in copied.items()
+        if any(source == "." or source.split("/")[0] in hidden for source in sources)
+    } == {}
 
 
 def test_doris_translation_carries_memory_entrypoint_ports_and_labels(mocker_cli):
@@ -391,15 +436,39 @@ def test_compose_start_waits_until_the_healthcheck_passes(platform, mocker_cli):
 def test_compose_start_fails_when_the_start_timeout_ends_first(mocker_cli):
     spec = docker_assets.docker_platform_spec("trino")
     script, attempts = _fails_health_checks(float("inf"))
-    clock = iter([0, 100, 299, 300])
+    clock = iter([0, 100, 110, 297, 298, 300])
+    run = _runner(script)
+    limits: list[int] = []
+    pauses: list[float] = []
+
+    def limited_run(argv, *, timeout_s, **kwargs):
+        limits.append(timeout_s)
+        return run(argv, **kwargs)
 
     result = mocker_launch.start_compose_stack(
-        spec, "p", env={}, runner=_runner(script), timeout_s=300, sleep=lambda s: None, monotonic=lambda: next(clock)
+        spec, "p", env={}, runner=limited_run, timeout_s=300, sleep=pauses.append, monotonic=lambda: next(clock)
     )
 
     assert not result.succeeded
     assert "service trino did not become healthy within 300s: starting up" in result.detail
-    assert len(attempts) == 3
+    assert len(attempts) == 2
+    assert limits == [300, 60, 3]
+    assert pauses[-1] == 2
+
+
+def test_compose_start_does_not_pass_a_healthcheck_after_the_start_timeout(mocker_cli):
+    script, attempts = _fails_health_checks(0)
+    clock = iter([0, 300])
+    result = mocker_launch.start_compose_stack(
+        docker_assets.docker_platform_spec("trino"),
+        "p",
+        env={},
+        runner=_runner(script),
+        timeout_s=300,
+        monotonic=lambda: next(clock),
+    )
+    assert not result.succeeded and "no time was left to run its healthcheck" in result.detail
+    assert attempts == []
 
 
 def test_compose_start_returns_a_failed_compose_up_without_waiting(mocker_cli):
