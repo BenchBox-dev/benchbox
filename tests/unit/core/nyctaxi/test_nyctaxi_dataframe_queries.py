@@ -400,15 +400,15 @@ class TestNYCTaxiParameters:
         else:
             pd = pytest.importorskip("pandas")
 
-            from benchbox.core.dataframe.pandas_ops import widen_decimals
+            from benchbox.core.dataframe.pandas_ops import decimals_to_float
             from benchbox.platforms.dataframe.pandas_df import PandasDataFrameAdapter
 
             ctx = PandasDataFrameAdapter().create_context()
-            ctx.register_table("trips", widen_decimals(table.to_pandas(types_mapper=pd.ArrowDtype)))
+            ctx.register_table("trips", decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype)))
         result = getattr(get_nyctaxi_query("Q10"), f"{family}_impl")(ctx)
         rows = materialize_rows(result)
         assert [(bucket, count) for bucket, count, *_ in rows] == [(0, 2), (5, 2), (95, 1), (100, 1)]
-        assert all(isinstance(bucket, int) for bucket, *_ in rows)
+        assert all(isinstance(bucket, int if family == "expression" else float) for bucket, *_ in rows)
 
     def test_weekday_weekend_query_runs_end_to_end_on_polars(self):
         pl = pytest.importorskip("polars")
