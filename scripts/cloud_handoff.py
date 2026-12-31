@@ -175,7 +175,12 @@ def render_prompt(repo: str, branch: str, sha: str, provider: str = "claude") ->
         else ""
     )
     return Template(PROMPT.read_text(encoding="utf-8")).substitute(
-        PROMPT_PARTS[provider], repo=repo, branch=branch, sha=sha, origin_check=origin_check
+        PROMPT_PARTS[provider],
+        repo=repo,
+        branch=branch,
+        sha=sha,
+        origin_check=origin_check,
+        pending_prefix="Codex " if provider == "codex" else "",
     )
 
 
@@ -260,15 +265,6 @@ def _stop(proc: subprocess.Popen[bytes]) -> None:
         proc.wait()
 
 
-def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
-    command = ["claude", "--cloud", prompt]
-    if model:
-        command += ["--model", model]
-    if effort:
-        command += ["--effort", effort]
-    return command
-
-
 def codex_command(prompt: str, model: str = "") -> list[str]:
     command = ["codex", "exec", "--cloud", "--json", "--env", os.environ[CODEX_ENV]]
     if model:
@@ -277,7 +273,7 @@ def codex_command(prompt: str, model: str = "") -> list[str]:
 
 
 def run_codex(command: Sequence[str], sha: str, timeout: float = CODEX_TIMEOUT_SECONDS) -> None:
-    reservation = push_report(sha, "pending: starting Codex cloud session")
+    reservation = push_report(sha, "pending: Codex cloud session starting")
     thread = ""
     completed = False
     failed = False
@@ -322,7 +318,7 @@ def run_codex(command: Sequence[str], sha: str, timeout: float = CODEX_TIMEOUT_S
                         )
                         print(f"cloud-handoff: wait with: make cloud-handoff ACTION=wait SHA={sha}", flush=True)
                         try:
-                            push_report(sha, f"pending: cloud session started\n\nSession: Codex {thread}", reservation)
+                            push_report(sha, f"pending: Codex session started\n\nSession: Codex {thread}", reservation)
                         except HandoffError as exc:
                             print(
                                 f"cloud-handoff: warning: pending report not pushed: {exc}", file=sys.stderr, flush=True
@@ -348,6 +344,15 @@ def run_codex(command: Sequence[str], sha: str, timeout: float = CODEX_TIMEOUT_S
         f"{label} ended without a confirmed completion (exit {proc.returncode}): {detail}. It may still have "
         f"reported: run make cloud-handoff ACTION=wait SHA={sha} before starting another one."
     )
+
+
+def cloud_command(prompt: str, model: str = "", effort: str = "") -> list[str]:
+    command = ["claude", "--cloud", prompt]
+    if model:
+        command += ["--model", model]
+    if effort:
+        command += ["--effort", effort]
+    return command
 
 
 def create_session(command: Sequence[str], cwd: Path, timeout: float = CREATE_TIMEOUT_SECONDS) -> str:

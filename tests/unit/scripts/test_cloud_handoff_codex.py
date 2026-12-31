@@ -59,6 +59,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert args[:7] == ["exec", "--cloud", "--json", "--env", "configured-env", "--model", "gpt-x"]
     sent_prompt = "\n".join(args[7:])
     assert f"refs/heads/cloud-handoff/{sha}" in sent_prompt
+    assert "pending: Codex preflight running" in sent_prompt
     assert "Confirm privately that origin is the GitHub repository BenchBox-dev/benchbox." in sent_prompt
     assert "A new pull request needs a reachable gateway, pinned omp and a classifier key." in sent_prompt
     assert 'BENCHBOX_GIT_EMAIL="$(git log -1 --format=%ae)" make cloud-bootstrap if its marker is absent' in sent_prompt
@@ -73,7 +74,7 @@ def test_codex_start_pushes_the_branch_and_links_the_session(tmp_path: Path, mon
     assert _git(repo, "ls-remote", "origin", f"refs/heads/{branch}").split()[0] == sha
     report = handoff.read_report(sha)
     assert report is not None
-    assert report[1].startswith("pending: ")
+    assert report[1].startswith("pending: Codex ")
     assert THREAD in report[1]
     assert f"ACTION=wait SHA={sha}" in capsys.readouterr().out
 
@@ -122,7 +123,7 @@ def test_codex_start_keeps_reservation_after_an_unknown_outcome(tmp_path: Path, 
     assert token not in error
     report = handoff.read_report(sha)
     assert report is not None
-    assert report[1] == "pending: starting Codex cloud session"
+    assert report[1] == "pending: Codex cloud session starting"
     calls.unlink()
     assert handoff.main(["start", "--provider", "codex"]) == 2
     assert not calls.exists()

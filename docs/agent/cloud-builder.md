@@ -238,8 +238,15 @@ aliases `sonnet` and `opus` mean the 5.6 models from Claude Code 2.1.354, and
 the 5.5 models in the versions just before it. Keep the local CLI current, and
 check the model in the final report.
 
+If a report already exists for this commit, a new handoff refuses to start.
+Run the printed `ACTION=wait` command to follow the existing session or
+read its final result. Retry only after the old report is gone. If the session
+stopped without a final report, confirm it has ended before submitting a new
+commit. A stale pending report is never automatically deleted.
+
 `PROVIDER=codex` hands the branch to Codex Cloud instead, with the same report
-branch, `wait` command and checks:
+branch, `wait` command and checks. Its pending reports start with `pending: Codex`
+so a resumed wait can identify the provider.
 
 ```bash
 make cloud-handoff PROVIDER=codex
@@ -268,12 +275,6 @@ make cloud-handoff PROVIDER=codex
   `cli/cli` release archive against a fixed SHA-256 digest. It uses the
   verified binary for preflight and publication without replacing the system
   CLI.
-
-If a report already exists for this commit, a new handoff refuses to start.
-Run the printed `ACTION=wait` command to follow the existing session or
-read its final result. Retry only after the old report is gone. If the session
-stopped without a final report, confirm it has ended before submitting a new
-commit. A stale pending report is never automatically deleted.
 
 If no session ID appears, check the client status and the number of bytes
 received. The diagnostic omits terminal contents because they can contain
