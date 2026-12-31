@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -12,14 +13,18 @@ from benchbox.cli.main import cli
 from benchbox.cli.orchestrator import BenchmarkOrchestrator
 from benchbox.core.benchmark_loader import get_benchmark_instance
 from benchbox.core.dataframe.benchmark_suite import run_sql_vs_dataframe
-from benchbox.core.runner import qualification, runner
+from benchbox.core.runner import conversion, qualification, runner
 from benchbox.core.runner.runner import LifecyclePhases, run_benchmark_lifecycle
 from benchbox.core.schemas import BenchmarkConfig, DatabaseConfig
 from benchbox.platforms.base.data_loading import DataSourceResolver
 from benchbox.platforms.datafusion import DataFusionAdapter
 from benchbox.platforms.duckdb import DuckDBAdapter
 from benchbox.utils.datagen_backend import BoundDatagenBackend
+from benchbox.utils.datagen_manifest import recorded_size
+from benchbox.utils.host_lock import try_lock, unlock
+from benchbox.utils.iceberg_layout import open_iceberg_directory
 from benchbox.utils.native_datagen import DATA_ORGANIZATION_ENV
+from benchbox.utils.part_publication import open_lock_file
 from benchbox.utils.path_utils import dataset_format_path
 
 wheel = pytest.importorskip("benchbox_datagen")
@@ -231,26 +236,70 @@ def test_qualification_keeps_organized_data_out_of_the_text_folder(tmp_path: Pat
     assert not (datagen / TEXT_FOLDER).exists()
 
 
-def test_converting_keeps_a_table_already_stored_in_the_target_format(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kept", [["nation"], []], ids=["one-table", "every-table"])
+@pytest.mark.parametrize("table_format", ["delta", "iceberg"])
+def test_an_export_carries_over_tables_already_in_the_target_format(
+    tmp_path: Path, table_format: str, kept: list[str]
+) -> None:
     _cli_generate()
     source = tmp_path / "runs" / "datagen" / TEXT_FOLDER
-    converted = CliRunner().invoke(
-        cli, ["convert", "--input", str(source), "--format", "delta", "--output", str(source)]
-    )
+    command = ["convert", "--input", str(source), "--format", table_format]
+    converted = CliRunner().invoke(cli, [*command, "--output", str(source)])
     assert converted.exit_code == 0, converted.output
     manifest_path = source / "_datagen_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    del manifest["tables"]["nation"]["formats"]["tbl"]
+    for name in kept or manifest["tables"]:
+        del manifest["tables"][name]["formats"]["tbl"]
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    exported = CliRunner().invoke(cli, command)
+    shutil.rmtree(source)
+
+    assert exported.exit_code == 0, exported.output
+    target = source.with_name(f"{TEXT_FOLDER}__format_{table_format}")
+    tables = json.loads((target / "_datagen_manifest.json").read_text(encoding="utf-8"))["tables"]
+    assert set(tables) == set(manifest["tables"])
+    entry = tables["nation"]["formats"][table_format][0]
+    assert recorded_size(target / entry["path"], entry) == entry["size_bytes"]
+    if table_format == "iceberg":
+        assert open_iceberg_directory(target / entry["path"]).scan().to_arrow().num_rows == 25
+
+
+def test_an_export_that_cannot_include_every_table_publishes_nothing(tmp_path: Path) -> None:
+    _cli_generate()
+    source = tmp_path / "runs" / "datagen" / TEXT_FOLDER
+    for path in source.glob("nation.tbl*"):
+        path.unlink()
+
+    refused = CliRunner().invoke(cli, ["convert", "--input", str(source), "--format", "delta"])
+
+    assert refused.exit_code != 0
+    assert "for nation" in " ".join(refused.output.split())
+    target = source.with_name(f"{TEXT_FOLDER}__format_delta")
+    assert not [path for path in target.rglob("*") if path.is_file() and not path.name.endswith(".lock")]
+
+
+def test_an_export_manifest_is_written_while_both_folders_are_locked(tmp_path: Path, monkeypatch) -> None:
+    _cli_generate()
+    source = tmp_path / "runs" / "datagen" / TEXT_FOLDER
+    target = source.with_name(f"{TEXT_FOLDER}__format_delta")
+    free: dict[Path, bool] = {}
+    write = conversion.write_manifest
+
+    def probe(manifest: Any, path: Path) -> None:
+        for folder in (source, target):
+            with open_lock_file(folder.resolve(), "generation") as lock:
+                free[folder] = try_lock(lock.fileno())
+                if free[folder]:
+                    unlock(lock.fileno())
+        write(manifest, path)
+
+    monkeypatch.setattr(conversion, "write_manifest", probe)
 
     exported = CliRunner().invoke(cli, ["convert", "--input", str(source), "--format", "delta"])
 
     assert exported.exit_code == 0, exported.output
-    target = source.with_name(f"{TEXT_FOLDER}__format_delta")
-    tables = json.loads((target / "_datagen_manifest.json").read_text(encoding="utf-8"))["tables"]
-    assert set(tables) == set(manifest["tables"])
-    nation = target / tables["nation"]["formats"]["delta"][0]["path"]
-    assert list(nation.glob("_delta_log/*.json"))
+    assert free == {source: False, target: False}
 
 
 def test_a_layout_folder_passed_without_its_layout_is_refused(tmp_path: Path) -> None:

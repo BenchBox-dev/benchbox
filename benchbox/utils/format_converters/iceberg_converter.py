@@ -19,12 +19,14 @@ from benchbox.utils.iceberg_layout import local_iceberg_location, relocate_icebe
 from benchbox.utils.organized_publication import converting_table
 
 
-def _stage_first_version(source: Path, work: Path, destination: Path) -> None:
+def stage_first_version(
+    source: Path, work: Path, destination: Path, place: Callable[[Path, Path], object] = os.replace
+) -> None:
     graph = relocate_iceberg_table(source, local_iceberg_location(destination), work)
     for relative in graph.data_files:
         target = work / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(source / relative, target)
+        place(source / relative, target)
     metadata = work / "metadata"
     (metadata / "version-hint.text").write_text("1", encoding="utf-8")
     os.replace(metadata / graph.metadata_location.rsplit("/", 1)[-1], metadata / "v1.metadata.json")
@@ -279,7 +281,7 @@ class IcebergConverter(BaseFormatConverter):
                     table_name=table_name,
                 )
 
-            _stage_first_version(source, work, iceberg_table_path)
+            stage_first_version(source, work, iceberg_table_path)
 
         output_size = sum((iceberg_table_path / name).stat().st_size for name in written)
         metadata = self._build_iceberg_metadata(opts, combined_table, column_names, iceberg_table_path)
