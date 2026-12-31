@@ -60,10 +60,22 @@ VARIANTS = {
     "head-old-queries": (HEAD, "benchbox/core/tpcds/dataframe_queries/queries.py"),
 }
 NEW = "eeacab5e1e"
+PANDAS_DF = "benchbox/platforms/dataframe/pandas_df.py"
+TYPES = "        decimal_types, integer_types = _pandas_exact_types(names, column_types)\n"
 PANDAS = {
     "december": (DECEMBER, ()),
-    "before-5506": (BEFORE_EXACT, ()),
     "new": (NEW, ()),
+    "new-plain-text": (NEW, ((PANDAS_DF, TYPES, "        decimal_types, integer_types = {}, {}\n"),)),
+    "new-plain-integers": (
+        NEW,
+        (
+            (
+                PANDAS_DF,
+                TYPES,
+                "        decimal_types, integer_types = _pandas_exact_types(names, column_types)[0], {}\n",
+            ),
+        ),
+    ),
 }
 CELLS = {
     "commits": ("dask-df", "tpcds", 0.1, "18,66"),
