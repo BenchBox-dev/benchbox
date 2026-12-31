@@ -53569,6 +53569,13 @@
       "status": "open",
       "title": "Report zero rows read when DuckDB removes a scan"
     },
+    "pandas-dask-ops-correctness-and-perf-20261231": {
+      "claim": null,
+      "needs": [],
+      "priority": "high",
+      "status": "open",
+      "title": "Fix pandas/Dask materialization overhead, decimal ops bugs, and float-money follow-ups"
+    },
     "pandas-df-write-primitives-sf1-segfault": {
       "claim": null,
       "needs": [],
