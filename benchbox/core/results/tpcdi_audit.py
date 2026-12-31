@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from benchbox.core.results import corpus_rule
+from benchbox.core.results.platform_info import platform_info_entry
 from benchbox.core.results.schema_policy import CURRENT_SCHEMA_VERSION
 from benchbox.core.results.status import validation_status_is_non_clean
 from benchbox.core.results.subscale_policy import normalize_tpc_benchmark_id
@@ -56,11 +57,15 @@ def tpcdi_bundle_view(state: Mapping[str, Any]) -> dict[str, Any]:
     config_mode = metadata.get("mode") if isinstance(metadata, Mapping) else None
     platform_mode = platform.get("execution_mode") if isinstance(platform, Mapping) else None
     context_mode = context.get("mode") if isinstance(context, Mapping) else None
+    platform_view: dict[str, Any] = {"name": state.get("platform"), "config": {"execution_mode": platform_mode}}
+    engine = platform_info_entry(platform, "execution_engine") if isinstance(platform, Mapping) else None
+    if isinstance(engine, Mapping):
+        platform_view["execution_engine"] = engine
     return {
         "result_schema_version": state.get("_tpcdi_source_schema_version") or CURRENT_SCHEMA_VERSION,
         "benchmark": benchmark,
         "execution": {"mode": context_mode},
-        "platform": {"name": state.get("platform"), "config": {"execution_mode": platform_mode}},
+        "platform": platform_view,
         "config": {"mode": config_mode},
         "summary": {"tpc_metrics": state.get("tpcdi_metrics") or {}},
         "queries": [_query_view(row) for row in rows if isinstance(row, Mapping)] if isinstance(rows, list) else [],

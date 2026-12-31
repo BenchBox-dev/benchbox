@@ -137,7 +137,7 @@ class TestLiveTrinoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_smoke_tbl")
-            cursor.execute("CREATE TABLE memory.default.trino_smoke_tbl (id INT, value VARCHAR)")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_smoke_tbl") == 2
             cursor.execute("SELECT count(*) FROM memory.default.trino_smoke_tbl")
@@ -172,7 +172,7 @@ class TestLiveTrinoBulkLoad:
         cursor = connection.cursor()
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_bad_tbl")
-            cursor.execute("CREATE TABLE memory.default.trino_bad_tbl (id INT, value VARCHAR(8))")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_bad_tbl") == 0
             cursor.execute("SELECT count(*) FROM memory.default.trino_bad_tbl WHERE id IS NULL")
@@ -214,7 +214,7 @@ class TestLiveTrinoBulkLoad:
 
         try:
             cursor.execute("DROP TABLE IF EXISTS memory.default.trino_char_tbl")
-            cursor.execute(f"CREATE TABLE memory.default.trino_char_tbl ({columns})")
+            adapter.create_schema(benchmark, connection)
             stats, _, _ = adapter.load_data(benchmark, connection, test_dir)
             assert stats.get("trino_char_tbl") == 3
 

@@ -9,7 +9,14 @@ from datetime import date, timedelta
 from typing import Any
 
 from benchbox.core.dataframe.context import DataFrameContext
-from benchbox.core.dataframe.pandas_ops import group_mean, materialize, mean, ratio, where as pandas_where
+from benchbox.core.dataframe.pandas_ops import (
+    group_mean,
+    is_top_revenue,
+    materialize,
+    mean,
+    ratio,
+    where as pandas_where,
+)
 from benchbox.core.dataframe.query import DataFrameQuery, QueryCategory
 from benchbox.core.datavault.dataframe_queries.parameters import get_parameters
 from benchbox.core.datavault.dataframe_queries.registry import register_query
@@ -1055,7 +1062,7 @@ def q15_pandas_impl(ctx: DataFrameContext) -> Any:
     revenue = li.groupby("hk_supplier").agg(total_revenue=("rev", "sum")).reset_index()
 
     max_rev = revenue["total_revenue"].max()
-    top = revenue[revenue["total_revenue"] == max_rev]
+    top = revenue[is_top_revenue(revenue["total_revenue"], max_rev)]
 
     suppliers = hs.merge(ss, on="hk_supplier")
     result = suppliers.merge(top, on="hk_supplier")
@@ -1109,7 +1116,7 @@ def q16_pandas_impl(ctx: DataFrameContext) -> Any:
     df = parts.merge(lps, on="hk_part")
     df = df[~df["hk_supplier"].isin(bad)]
 
-    result = df.groupby(["p_brand", "p_type", "p_size"]).agg(supplier_cnt=("hk_supplier", "nunique")).reset_index()
+    result = df.groupby(["p_brand", "p_type", "p_size"], as_index=False).agg(supplier_cnt=("hk_supplier", "nunique"))
     return result.sort_values(["supplier_cnt", "p_brand", "p_type", "p_size"], ascending=[False, True, True, True])
 
 
@@ -1170,7 +1177,7 @@ def q17_pandas_impl(ctx: DataFrameContext) -> Any:
 
     if len(df) == 0:
         return pd.DataFrame({"avg_yearly": [None]})
-    return pd.DataFrame({"avg_yearly": [ratio(df["l_extendedprice"].sum(), 7.0)]})
+    return pd.DataFrame({"avg_yearly": [ratio(materialize(df["l_extendedprice"].sum()), 7.0)]})
 
 
 def q18_expression_impl(ctx: DataFrameContext) -> Any:

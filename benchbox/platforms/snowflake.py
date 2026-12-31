@@ -152,6 +152,7 @@ def _variant_value(stored_name: str) -> str:
 
 class SnowflakeAdapter(PlatformAdapter):
     connection_target_keys = ("account", "database", "schema")
+    column_types_sql = "DESCRIBE TABLE {table}"
     marks_server_database = True
     resets_tables_in_place = True
     gateway_endpoint: GatewayEndpoint | None = None

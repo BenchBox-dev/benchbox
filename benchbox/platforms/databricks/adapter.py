@@ -1322,12 +1322,11 @@ class DatabricksAdapter(PlatformAdapter):
                 self.logger.error(f"Raw schema SQL (first 500 chars): {schema_sql[:500]}")
                 raise RuntimeError("Schema SQL produced no executable statements")
 
-            def on_created(statement: str) -> None:
-                name = self.remember_created_table(statement)
-                if name is not None:
-                    self._record_primitive_table_created(benchmark, connection, name)
-
-            tables_created, failed_tables = self._execute_schema_statements(statements, cursor, on_created=on_created)
+            tables_created, failed_tables = self._execute_schema_statements(
+                statements,
+                cursor,
+                on_created=lambda statement: self._record_primitive_ddl(benchmark, connection, statement),
+            )
 
             duration = elapsed_seconds(start_time)
             self.log_operation_complete("Schema creation", duration, f"{tables_created} Delta Lake tables created")
@@ -1948,6 +1947,7 @@ class DatabricksAdapter(PlatformAdapter):
             data_source = self._resolve_databricks_data_files(benchmark, data_dir)
             if not isinstance(data_source, DataSource):
                 data_source = DataSource(source_type="legacy_test_mapping", tables=data_source)
+            self.require_ownership_to_load(benchmark, connection, data_source.tables)
             stage_root = self._resolve_stage_root(data_dir)
             data_source.tables = self._maybe_upload_to_uc_volume(data_source.tables, stage_root, data_dir, connection)
 

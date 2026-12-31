@@ -7,11 +7,13 @@ services:
     build:
       context: ../..
       dockerfile: docker/velox/Dockerfile
+      target: server
       args:
         GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["connect"]
     ports:
       - "${SPARK_CONNECT_PORT:-50051}:50051"
+      - "127.0.0.1:${SPARK_UI_PORT:-4040}:4040"
     environment:
       GLUTEN_JAR: /opt/gluten.jar
       SPARK_DRIVER_MEM: ${SPARK_DRIVER_MEM:-4g}
@@ -30,11 +32,12 @@ services:
 
   velox-runner:
     profiles: [runner]
-    image: benchbox-velox:${VELOX_IMAGE_TAG:-dev}
+    image: benchbox-velox-runner:${VELOX_IMAGE_TAG:-dev}
     platform: ${VELOX_DOCKER_PLATFORM:-linux/amd64}
     build:
       context: ../..
       dockerfile: docker/velox/Dockerfile
+      target: runner
       args:
         GLUTEN_VERSION: ${GLUTEN_VERSION:-1.8.0}
     command: ["run", "--benchmark", "tpch", "--scale", "0.01"]
