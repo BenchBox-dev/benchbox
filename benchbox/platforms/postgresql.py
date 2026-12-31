@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -36,6 +36,7 @@ from .base.config_utils import (
 )
 from .base.data_loading import (
     CsvDialect,
+    DataLoadingError,
     DataSourceResolver,
     normalize_table_paths,
     prepare_local_load_file,
@@ -72,6 +73,23 @@ class _PostgresCopySink:
 
     def close(self) -> None:
         self.closed = True
+
+
+def _refuse_nested_parquet(tables: Mapping[str, Any]) -> None:
+    for table_name, table_paths in tables.items():
+        for data_file in normalize_table_paths(table_paths):
+            if get_data_extension(data_file) != ".parquet" or not data_file.is_file():
+                continue
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+
+            nested = [field.name for field in pq.read_schema(data_file) if pa.types.is_nested(field.type)]
+            if nested:
+                raise DataLoadingError(
+                    f"PostgreSQL cannot load {data_file}: it loads Parquet through CSV, which cannot hold the list or "
+                    f"nested values in {table_name}.{', '.join(nested)}. Generate the data as CSV in another output "
+                    "directory, without a sorted or Parquet layout, and run again."
+                )
 
 
 def _write_parquet_to_copy(data_file: Path, copy: Any, *, include_header: bool = True) -> None:
@@ -809,6 +827,7 @@ class PostgreSQLAdapter(VectorSearchExecutionMixin, PsycopgConnectionMixin, Plat
             self.log_operation_complete("Data loading", loading_time, "Loaded 0 total rows")
             return {}, loading_time, None
 
+        _refuse_nested_parquet(data_source.tables)
         cursor = connection.cursor()
 
         for table_name, table_path in data_source.tables.items():
