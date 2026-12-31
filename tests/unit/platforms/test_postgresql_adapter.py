@@ -582,7 +582,12 @@ class TestPostgreSQLDataLoading:
         if failing_step == "copy":
             mock_cursor.copy.side_effect = ValueError("bad row")
         else:
-            mock_cursor.execute.side_effect = ValueError("bad row")
+
+            def fail_row_count(statement, *args):
+                if "COUNT(*)" in str(statement):
+                    raise ValueError("bad row")
+
+            mock_cursor.execute.side_effect = fail_row_count
 
         good = tmp_path / "orders.csv"
         good.write_text("1,a\n")

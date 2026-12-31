@@ -69,8 +69,8 @@ class QuantonAdapter(
 
     cloud_platform: ClassVar[CloudPlatform] = CloudPlatform.QUANTON
 
-    table_format: ClassVar[SparkTableFormat] = SparkTableFormat.ICEBERG
-    refused_format_advice: ClassVar[str] = "--table-format delta --platform-option table_format=delta"
+    table_format: ClassVar[SparkTableFormat] = SparkTableFormat.DELTA
+    refused_format_advice: ClassVar[str] = "--table-format delta"
 
     def __init__(
         self,
@@ -78,7 +78,7 @@ class QuantonAdapter(
         s3_staging_dir: str | None = None,
         region: str = "us-east-1",
         database: str | None = None,
-        table_format: str = "iceberg",
+        table_format: str = "delta",
         compute_size: str = "small",
         timeout_minutes: int = 60,
         api_endpoint: str | None = None,
@@ -124,7 +124,7 @@ class QuantonAdapter(
             "hudi": SparkTableFormat.HUDI,
             "delta": SparkTableFormat.DELTA,
         }
-        self.__class__.table_format = format_mapping.get(self.table_format_str, SparkTableFormat.ICEBERG)
+        self.__class__.table_format = format_mapping.get(self.table_format_str, SparkTableFormat.DELTA)
 
         self.record_key = record_key
         self.precombine_field = precombine_field
@@ -389,8 +389,8 @@ class QuantonAdapter(
         group.add_argument(
             "--table-format",
             choices=["iceberg", "hudi", "delta"],
-            default="iceberg",
-            help="Table format: iceberg, hudi, or delta (default: iceberg)",
+            default="delta",
+            help="Table format: iceberg, hudi, or delta (default: delta)",
         )
         group.add_argument(
             "--database",
@@ -422,7 +422,7 @@ class QuantonAdapter(
             "s3_staging_dir": config.get("s3_staging_dir"),
             "region": config.get("region", "us-east-1"),
             "database": config.get("database", "benchbox"),
-            "table_format": config.get("table_format", "iceberg"),
+            "table_format": config.get("table_format", "delta"),
             "compute_size": config.get("compute_size") or "small",
             "timeout_minutes": config.get("timeout_minutes", 60),
             "api_endpoint": config.get("api_endpoint"),
