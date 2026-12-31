@@ -4,7 +4,6 @@
     "Exercise before/at/after 2026-11-18, missing and invalid dates, identity mismatches and replacement paths. Prevent newly contributed additions to the historical exemption through regular submission and test public CI against a changed exemption inventory.",
     "Report evidence gaps to the owner. Late sharing is not advance sharing. Require a separate decision and the existing takedown process before any retrospective contact, withdrawal or change; no evidence invented."
   ],
-  "blocked_reason": "Waits for the owner's answer to question 3: may the pre_policy exemption be closed to new submissions dated before 2026-11-18? Decision 2 keeps the published results as they are, with no separate review.",
   "context": "Plan only. Owner has not authorized policy changes, vendor contact, spending, historical changes or publication. Do not implement until the applicable decisions are explicitly approved. Question: approve a closed historical inventory and a separate historical review? Existing decisions leave earlier publications unchanged.",
   "decisions": [
     {
@@ -105,6 +104,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "978e5969dd5a56313790378c978f327a",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T01:29:22Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3af15bdea38ba6312044a1d3e49d6c4c",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
