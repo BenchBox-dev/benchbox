@@ -259,7 +259,7 @@ def test_default_compression_does_not_refuse_parquet_source_benchmarks(name):
         options={"table_mode": "external"},
     )
 
-    _refuse_unscannable_external_text(config, "datafusion", None)
+    assert _refuse_unscannable_external_text(config, "datafusion", None) is None
 
 
 @pytest.mark.parametrize("table_mode", ["external", "native"])
