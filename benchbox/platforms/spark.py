@@ -6,9 +6,11 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from benchbox.core.benchmark_table_ownership import STAGING_MANIFEST_TABLES
 from benchbox.core.results.fetch_mode import FETCH_MODE_ARROW, FETCH_MODE_ROWS
 from benchbox.core.results.timer_scope import TIMING_METHOD_QUERY_ONLY
 from benchbox.core.spark_local import failed_task_attempts, failed_task_total, local_master
@@ -26,8 +28,10 @@ from ._spark_helpers import (
     analyze_spark_table,
     create_session_with_default_codecs,
     default_spark_driver_memory,
+    extract_spark_table_name,
     get_spark_query_plan,
     list_spark_tables,
+    normalize_spark_table_name_in_sql,
     run_spark_schema_creation_loop,
     spark_format_strips_constraints,
     spark_schema_statements,
@@ -36,6 +40,7 @@ from ._spark_helpers import (
 )
 from .base import DriverIsolationCapability, PlatformAdapter
 from .base.config_utils import make_registered_platform_config_builder
+from .base.connection_lifecycle import BOOKKEEPING_TABLES, DATABASE_MARKER
 from .base.spark_execution_mixin import (
     SparkDataLoadMixin,
     SparkQueryExecutionMixin,
@@ -409,6 +414,7 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             "spark.driver.memory": self.driver_memory,
             "spark.executor.memory": self.executor_memory,
             "spark.executor.cores": str(self.executor_cores),
+            "spark.sql.legacy.createHiveTableByDefault": "false",
         }
 
         conf.update(
@@ -549,6 +555,8 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
             )
             if not self.may_replace_schema_tables(spark):
                 statements = self.schema_statements(statements)
+            created = (extract_spark_table_name(normalize_spark_table_name_in_sql(sql)) for sql in statements)
+            self._clear_own_orphaned_tables(spark, filter(None, created))
             run_spark_schema_creation_loop(
                 spark,
                 statements,
@@ -587,21 +595,69 @@ class SparkAdapter(SparkLikeAdapterMixin, SparkDataLoadMixin, SparkQueryExecutio
 
             apply_tuned_spark_session_config(self, connection)
 
-    def _remove_orphaned_table_location(self, spark: Any, table_name: str) -> None:
+    def _warehouse_table_dir(self, spark: Any, table_name: str) -> Path | None:
         try:
             warehouse_dir = spark.conf.get("spark.sql.warehouse.dir", "spark-warehouse")
             warehouse_path = Path(warehouse_dir.removeprefix("file:")).resolve()
             leaf_name = table_name.split(".")[-1].strip("`")
-            current_db = spark.catalog.currentDatabase()
-            table_dir = (warehouse_path / f"{current_db}.db" / leaf_name).resolve()
-            if not table_dir.is_relative_to(warehouse_path):
-                self.log_verbose(f"Refusing to remove {table_dir}: outside warehouse {warehouse_path}")
-                return
-            if table_dir.exists():
+            database = spark.catalog.currentDatabase()
+            if spark.conf.get("spark.sql.caseSensitive", "false") != "true":
+                leaf_name, database = leaf_name.lower(), database.lower()
+            database_path = warehouse_path if database == "default" else warehouse_path / f"{database}.db"
+            table_dir = (database_path / leaf_name).resolve()
+            if table_dir.is_relative_to(warehouse_path):
+                return table_dir if table_dir.exists() else None
+            self.log_verbose(f"Ignoring {table_dir}: outside warehouse {warehouse_path}")
+        except Exception as e:
+            self.log_verbose(f"Could not locate the warehouse folder of {table_name}: {e}")
+        return None
+
+    def _remove_orphaned_table_location(self, spark: Any, table_name: str) -> None:
+        if table_dir := self._warehouse_table_dir(spark, table_name):
+            try:
                 shutil.rmtree(table_dir)
                 self.log_verbose(f"Removed orphaned table location: {table_dir}")
-        except Exception as e:
-            self.log_verbose(f"Could not remove orphaned location for {table_name}: {e}")
+            except OSError as e:
+                self.log_verbose(f"Could not remove orphaned location for {table_name}: {e}")
+
+    def _is_orphaned_location(self, spark: Any, table_name: str) -> bool:
+        table_dir = self._warehouse_table_dir(spark, table_name)
+        if table_dir is None or (table_dir.is_dir() and not any(table_dir.iterdir())):
+            return False
+        return spark.catalog.tableExists(table_name) is False
+
+    def _clear_own_orphaned_tables(self, spark: Any, table_names: Iterable[str]) -> None:
+        orphaned = {name.strip("`") for name in table_names if self._is_orphaned_location(spark, name)}
+        if not orphaned or self.is_dry_run:
+            return
+        if not self.force_recreate and self._warehouse_table_dir(spark, DATABASE_MARKER) is None:
+            self._refuse_to_replace(orphaned)
+        for name in sorted(orphaned):
+            self._remove_orphaned_table_location(spark, name)
+            if table_dir := self._warehouse_table_dir(spark, name):
+                raise RuntimeError(
+                    f"Could not remove the files an earlier run left in {table_dir}. "
+                    "Remove that folder yourself or use another output folder; loading now could keep its old rows."
+                )
+
+    def _drop_leftover_records(self, connection: Any) -> None:
+        if not self.is_dry_run and not getattr(self, "skip_database_management", False):
+            self._clear_own_orphaned_tables(connection, BOOKKEEPING_TABLES - {DATABASE_MARKER})
+        super()._drop_leftover_records(connection)
+
+    def _staging_ownership_claim(self, benchmark: Any, connection: Any) -> None:
+        from benchbox.core.transactional.benchmark_base import TransactionalBenchmarkBase
+
+        target = getattr(benchmark, "_impl", benchmark)
+        if isinstance(target, TransactionalBenchmarkBase):
+            staging = STAGING_MANIFEST_TABLES.union(target._STAGING_TABLE_NAMES)
+            self._clear_own_orphaned_tables(self._raw_schema_connection(connection), staging)
+        super()._staging_ownership_claim(benchmark, connection)
+
+    def _publish_server_marker(self, connection: Any, should_commit: bool) -> None:
+        if self._is_orphaned_location(connection, DATABASE_MARKER):
+            self._remove_orphaned_table_location(connection, DATABASE_MARKER)
+        super()._publish_server_marker(connection, should_commit)
 
     def get_query_plan(self, connection: Any, query: str) -> str | None:
         return get_spark_query_plan(connection, query, logger=self.logger)

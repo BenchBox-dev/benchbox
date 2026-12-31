@@ -137,8 +137,9 @@ with an earlier version use an empty schema. A marked schema is reloaded on each
 is not marked, so a second run there stops too.
 
 QuestDB applies the same rule to its one database before it drops or creates a table. A complete load from an earlier
-version is still reused; reloading it needs `--force datagen` once, which replaces only this benchmark's tables. While
-the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
+version is reused only if every money column already has the expected `DECIMAL` type. Versions before 0.6.1 stored money
+as `DOUBLE`, so those loads must be replaced: use `--force datagen` once, which replaces only this benchmark's tables.
+While the database also holds other tables it is not marked, so each reload there needs `--force datagen`.
 
 ## Changing the file layout needs an explicit reload
 

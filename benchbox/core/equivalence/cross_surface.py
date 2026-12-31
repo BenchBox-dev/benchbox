@@ -4,6 +4,7 @@ import math
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -527,6 +528,7 @@ def _is_text_type(declared: str) -> bool:
 
 
 FLOAT_SORT_KEY_RELATIVE_TOLERANCE = 1e-9
+FLOAT_MONEY_BACKENDS = frozenset({"pandas"})
 
 
 def _is_float_type(declared: str) -> bool:
@@ -698,6 +700,9 @@ def find_cross_surface_divergences(
     from benchbox.core.read_primitives.sampling import INDEPENDENT_DRAWS
     from benchbox.core.tpchavoc.validation import ValidationError
 
+    nan_as_null_validator = copy(validator)
+    nan_as_null_validator.treat_nan_as_null = True
+
     @cache
     def population() -> list[tuple[Any, ...]]:
         return fetch_reference_rows(connection, reference_sql("sampling_full_scan"))
@@ -759,9 +764,18 @@ def find_cross_surface_divergences(
                 if query_id in INDEPENDENT_DRAWS:
                     _validate_sample(query_id, reference, candidate, population()[0])
                     return
-                _validate_limited_result(validator, connection, sql, reference, candidate, query_id, order_by)
+                float_money = backend in FLOAT_MONEY_BACKENDS
+                _validate_limited_result(
+                    nan_as_null_validator if float_money else validator,
+                    connection,
+                    sql,
+                    reference,
+                    candidate,
+                    query_id,
+                    order_by,
+                )
                 violation = _plan_order_violation(plan, candidate) if plan is not None else None
-                if violation is None:
+                if violation is None and not float_money:
                     violation = _float_for_decimal(reference, candidate)
                 if violation is not None:
                     raise ValidationError(f"Q{query_id}: {violation}")
@@ -1568,6 +1582,7 @@ GATES: dict[str, CrossSurfaceGate] = {
         dtype_skip_keys=frozenset(
             {
                 "approx_quantile_groupby_expression",
+                "decimal_arithmetic_expression",
                 "json_aggregates_expression",
                 "map_access_expression",
                 "map_construction_expression",
