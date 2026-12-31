@@ -289,6 +289,29 @@ def _with_bare_origin(tmp_path: Path) -> Path:
     return _repo(tmp_path, str(origin))
 
 
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_prompt_checks_out_target_in_single_branch_clone(tmp_path: Path, provider: str) -> None:
+    repo = _with_bare_origin(tmp_path)
+    _git(repo, "push", "origin", "HEAD:refs/heads/main")
+    clone = tmp_path / "cloud"
+    _git(tmp_path, "clone", "--single-branch", "-b", "main", str(tmp_path / "origin.git"), str(clone))
+    _git(repo, "commit", "--allow-empty", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", "HEAD:refs/heads/develop")
+    _git(repo, "commit", "--allow-empty", "-m", "target")
+    target = _git(repo, "rev-parse", "HEAD")
+    _git(repo, "push", "origin", "fix/example")
+
+    prompt = handoff.render_prompt("acme/widgets", "fix/example", target, provider)
+    for line in prompt.splitlines():
+        if line.strip().startswith(("git fetch ", "git checkout ")):
+            _git(clone, *line.split()[1:])
+
+    assert _git(clone, "branch", "--show-current") == "fix/example"
+    assert _git(clone, "rev-parse", "HEAD") == target
+    assert _git(clone, "rev-parse", "origin/develop") == base
+
+
 @pytest.mark.parametrize("state", ["pending", "success", "error", "failure"])
 def test_restart_refuses_an_existing_report_and_names_the_wait_command(tmp_path, monkeypatch, capsys, state):
     repo = _with_bare_origin(tmp_path)
