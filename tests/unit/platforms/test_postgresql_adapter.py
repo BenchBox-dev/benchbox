@@ -940,7 +940,7 @@ class TestPostgreSQLCreateSchema:
     def test_create_schema_continues_on_statement_failure(self, postgres_stubs):
         mock_conn = Mock()
         mock_cursor = Mock()
-        mock_cursor.execute.side_effect = [Exception("syntax error"), None]
+        mock_cursor.execute.side_effect = [None, Exception("syntax error"), None]
         mock_conn.cursor.return_value = mock_cursor
 
         class MockBenchmark:

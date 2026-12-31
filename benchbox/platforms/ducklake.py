@@ -18,13 +18,13 @@ from typing import Any
 from benchbox.core.config_inheritance import resolve_dialect_for_query_translation
 from benchbox.core.deployment import DEPLOYMENT_SELECTOR_OPTION, deployment_class, select_adapter_deployment
 from benchbox.core.exceptions import ConfigurationError
-from benchbox.platforms.base.connection_lifecycle import _in_benchmark_runs_dir
+from benchbox.platforms.base.connection_lifecycle import DATABASE_MARKER, _in_benchmark_runs_dir
 from benchbox.platforms.base.data_loading import escape_sql_string_literal
 from benchbox.utils.cloud_storage import get_cloud_path_info, is_cloud_path
 from benchbox.utils.compression import DEFAULT_OUTPUT_COMPRESSION_TYPE
 from benchbox.utils.dialect_utils import translate_ddl
 
-from .duckdb import DuckDBAdapter, DuckDBConnectionWrapper
+from .duckdb import DuckDBAdapter, DuckDBConnectionWrapper, relations_outside_current_schema
 from .postgresql import _build_postgres_connection_kwargs
 
 logger = logging.getLogger(__name__)
@@ -188,6 +188,10 @@ class DuckLakeAdapter(DuckDBAdapter):
     index_ddl_unsupported_reason = "ducklake: CREATE INDEX unsupported"
     database_marker_write_sql = None
     database_marker_replaceable_sql = None
+    marks_server_database = True
+
+    def unlisted_objects_in_database(self, connection: Any) -> list[str]:
+        return relations_outside_current_schema(connection)
 
     @property
     def platform_name(self) -> str:
@@ -720,8 +724,9 @@ class DuckLakeAdapter(DuckDBAdapter):
             return
 
         identity_name = _RUN_IDENTITY_TABLE.casefold()
+        own_records = {identity_name, DATABASE_MARKER}
         user_tables = [
-            (schema, table) for schema, table in existing if str(table).strip('"').casefold() != identity_name
+            (schema, table) for schema, table in existing if str(table).strip('"').casefold() not in own_records
         ]
         if not user_tables and not self.force_recreate:
             self._check_pending_load()

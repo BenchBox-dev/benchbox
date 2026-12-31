@@ -60,6 +60,7 @@ def _load_sqlite(data_dir: Path, file_name: str = "hits.tbl"):
     benchmark = types.SimpleNamespace(get_schema=lambda: _SCHEMA, tables={"hits": data_dir / file_name})
     adapter = SQLiteAdapter(database_path=":memory:")
     connection = adapter.create_connection()
+    adapter.write_database_marker(connection)
     connection.execute(_DDL)
     stats, _, _ = adapter.load_data(benchmark, connection, data_dir)
     return connection, stats
