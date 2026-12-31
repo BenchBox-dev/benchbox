@@ -97,6 +97,15 @@
       "op": "update",
       "op_id": "a64c2f423d464e289a7e2f8b150255e8",
       "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
+    },
+    {
+      "actor": "omp-parquet-inputs-delivery-20261230",
+      "at": "2026-12-31T02:20:12Z",
+      "client": "omp-coding-agent",
+      "generation": "3d52c0462b0f4f7ba62fc923d20ad79e",
+      "op": "release",
+      "op_id": "37a76dad2d234e25bbb65f48a592b495",
+      "session_id": "96d63281ff0d49d9a59e18fc990d32ac"
     }
   ]
 }
