@@ -15,6 +15,7 @@
     "Guardrails: work in a linked worktree; run live checks through a lock-taking target; remove only containers and volumes the check created; never prune mocker.",
     "Close when the PR is merged with required CI and hosted review."
   ],
+  "closing_note": "Merged in #5644 (34ca80755a). On mocker, make test-docker-<platform> and make test-docker-up-<platform> now run the healthcheck wait from #5577 after compose up. A stack that is not healthy within 300 seconds fails the target, and only its own project is removed. Each healthcheck attempt is limited to the time left; this also applies to UAT stacks. Docker commands are unchanged.\n\nLive on mocker 0.9.10, 2026-12-31: Trino and Presto each came up in about 45 seconds. Presto answered its first query straight after make returned. Both shut down cleanly, no container was left and the volume list was unchanged. The extra Trino query did not run, because the test script used sed, which that image lacks; its healthcheck, which runs a query, passed.\n\nNot covered live: a service that never becomes healthy (tested with a stand-in mocker command), and Doris and SingleStore through these targets. UAT starts those two through its own launch path.",
   "context": "2026-12-30: unblocked. The recorded condition was a mocker version with working healthchecks or a BenchBox healthcheck wait. mocker 0.9.10 still lacks the first; #5577 (4caa953eb4) merged the second for UAT stacks. mocker-compose-up-wait-ignores-healthcheck-20261205 closed with these make targets named as not covered.\n\n2026-12-31: branch fix/test-docker-wait-healthchecks (bef3cd3396). Decision gate: docker compose up is unchanged; on mocker, make then runs the wait from #5577 through python -m tests.uat.mocker_launch. All 12 DOCKER_PLATFORMS define a healthcheck it can read. Compose files with container_name need no special case: mocker 0.9.10 ignores it and always names containers <project>-<service>-1 (checked in its source). Doris and SingleStore were not tried this way; UAT starts them through its own launch path.\nTests with a fake mocker cover a late healthcheck, one that never passes (only its own project is removed), and unchanged Docker commands. Still to do before closing: a live Presto or Trino run on mocker. It needs 50 GiB free disk; 26 GiB was free. Merge only after 0.6.1 is on PyPI and the release session says develop is open (asked for on 2026-12-31). PR #5644.\n\n2026-12-31: #5644 is ready to merge at ffb39be602: CI green, hosted review approved, threads resolved. It also limits each healthcheck attempt to the time left, for UAT stacks too. Next: merge once 0.6.1 is on PyPI and develop is open, then do the live Presto or Trino check and finish.",
   "description": "Problem: `make test-docker-<platform>` and `make test-docker-up-<platform>` (make/platform-tests.mk) start stacks with `$(COMPOSE) up -d --wait`. On mocker, `--wait` returns before healthchecks pass, so tests can run against a database that is not ready, and `_project/scripts/mocker_compose_parity.sh` can count such a stack as healthy. Docker waits correctly and is the default engine, so this affects only runs with CONTAINER_ENGINE=mocker.\n\nEvidence: with a healthcheck that always fails, `mocker compose up -d --wait` returned 0 at once on mocker 0.7.2 (2026-08-16) and after 1 second on mocker 0.9.10 (2026-12-29).\n\nOutcome: on mocker these targets return success only after every service healthcheck passes, and fail when the start timeout ends first.\n\nReuse: BenchBox #5577 added this wait for UAT stacks (`start_compose_stack` in tests/uat/mocker_launch.py), with tests for a check that never passes. Use it here; do not write a second polling loop.\n\nOrigin: follow-up from migrate-test-docker-stacks-to-mocker (deferral #337).",
   "legacy": {
@@ -198,6 +199,15 @@
       "client": "omp",
       "op": "update",
       "op_id": "54ba16a8c52141c0894ce6149bba8b44",
+      "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
+    },
+    {
+      "actor": "test-docker-healthcheck-20261231",
+      "at": "2026-12-31T21:25:54Z",
+      "client": "omp",
+      "generation": "8641d413259043eb8fee35e731932ff3",
+      "op": "finish",
+      "op_id": "3ac396c334f84efbac4d70424a740adb",
       "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
     }
   ]
