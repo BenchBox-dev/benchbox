@@ -404,9 +404,9 @@ def test_every_loaded_decimal_becomes_its_nearest_float(precision: int, scale: i
 
     loaded = decimals_to_float(table.to_pandas(types_mapper=pd.ArrowDtype))
 
-    assert str(loaded["id"].dtype) == "int64[pyarrow]"
+    assert [str(kind) for kind in loaded.dtypes] == ["float64", "int64[pyarrow]"]
     assert loaded["amount"].iloc[:-1].tolist() == [float(amount) for amount in amounts]
-    assert loaded["amount"].iloc[-1] is pd.NA
+    assert pd.isna(loaded["amount"].iloc[-1])
 
 
 @pytest.mark.parametrize(("engine", "ending"), [("polars", ""), ("datafusion", ""), ("datafusion", "|")])

@@ -377,7 +377,7 @@ def test_read_parquet_loads_decimal_columns_as_floats_that_keep_missing_values(t
     try:
         frame = adapter.read_parquet(tmp_path / "t.parquet")
 
-        assert str(frame.dtypes["amount"]) == "double[pyarrow]"
+        assert str(frame.dtypes["amount"]) == "float64"
         projected = frame[["id", "amount"]]
         assert projected["amount"].sum().compute() == 5.5
         assert float(projected["amount"].count().compute()) == 2

@@ -545,11 +545,7 @@ class DaskDataFrameAdapter(PandasFamilyAdapter[DaskDF]):
         return self._run_with_resource_diagnostics("row count", lambda: len(df))
 
     def _count_loaded_text_rows(self, df: DaskDF) -> int | None:
-        money_columns = [
-            name
-            for name, dtype in df.dtypes.items()
-            if isinstance(dtype, pd.ArrowDtype) and pa.types.is_floating(dtype.pyarrow_dtype)
-        ]
+        money_columns = [name for name, dtype in df.dtypes.items() if pd.api.types.is_float_dtype(dtype)]
         if not money_columns:
             return None
         lengths = df[money_columns].map_partitions(len, meta=("rows", "int64"))

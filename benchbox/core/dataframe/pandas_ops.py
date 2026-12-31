@@ -274,8 +274,8 @@ def loaded_decimal(kind: Any) -> Any:
 def _nearest_float(values: Any) -> Any:
     kind = values.dtype.pyarrow_dtype
     if kind.precision > _FLOAT_EXACT_DIGITS:
-        return to_float(values)
-    return to_units(values).astype("float64[pyarrow]") / float(10**kind.scale)
+        return to_float(values).astype("float64")
+    return (to_units(values).astype("float64[pyarrow]") / float(10**kind.scale)).astype("float64")
 
 
 def decimals_to_float(frame: Any) -> Any:
