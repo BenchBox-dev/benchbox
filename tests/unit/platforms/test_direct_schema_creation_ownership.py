@@ -45,7 +45,11 @@ class _Server:
         self.folded_schema: str | None = None
         self.functions: list[Any] = []
         self.catalog = SimpleNamespace(
-            listTables=self._spark_tables, listFunctions=lambda: self.functions, clearCache=lambda: None
+            listTables=self._spark_tables,
+            listFunctions=lambda: self.functions,
+            clearCache=lambda: None,
+            currentCatalog=lambda: "spark_catalog",
+            currentDatabase=lambda: "bench",
         )
 
     def dataset(self, *_: Any, **__: Any) -> None:
@@ -112,7 +116,7 @@ class _Server:
             self._result = [("default", name, False) for name in self._listed()]
             return
         if re.match(r"SHOW TABLES|SELECT .*(information_schema\.tables|system\.tables)", text, re.IGNORECASE):
-            missed = self.folded_schema and params and params[0] != self.folded_schema and "lower(" not in text
+            missed = self.folded_schema and params and params[0] != self.folded_schema and "lower(" not in sql.lower()
             self._result = [] if missed else [(name,) for name in self._listed()]
             return
         drop = re.search(r"DROP TABLE (?:IF EXISTS )?([^\s()]+)", text, re.IGNORECASE)
@@ -232,6 +236,7 @@ def test_postgresql_commits_the_marker_with_the_tables(tmp_path: Path, monkeypat
     adapter = PostgreSQLAdapter()
     monkeypatch.setattr(adapter, "_create_schema_with_tuning", lambda *a, **k: "CREATE TABLE orders (id INT)")
     monkeypatch.setattr(adapter, "_marker_table_schema", lambda: None)
+    monkeypatch.setattr(adapter, "_use_load_schema", lambda connection: None)
     path = tmp_path / "schema.sqlite"
     with closing(sqlite3.connect(path)) as connection, closing(sqlite3.connect(path)) as reader:
         adapter._new_marker_connection = connection

@@ -318,6 +318,10 @@ class TuningMetadataManager:
         self._shared_connection = connection
         self.logger = logging.getLogger(f"{self.__class__.__name__}")
         self._metadata_table_name = "benchbox_tuning_metadata"
+        qualifier = getattr(platform_adapter, "tuning_metadata_schema", None)
+        schema = qualifier(self.connection_config) if callable(qualifier) else None
+        if isinstance(schema, str):
+            self._metadata_table_name = f"{schema}.{self._metadata_table_name}"
         self._table_exists = None
         self.last_load_error: str | None = None
         self.marker_save_failed = False
@@ -1041,11 +1045,14 @@ class TuningMetadataManager:
         target: Optional[tuple[str, dict[str, Any]]] = None,
         schema: Optional[str] = None,
     ) -> str:
+        target = target or _METADATA_DDL_TARGETS.get(self._platform_key())
+        table = name or self._metadata_table_name
+        if schema and target is None:
+            table = f"{schema}.{table}"
         base_sql = f"""
-        CREATE TABLE IF NOT EXISTS {name or self._metadata_table_name} ({columns}
+        CREATE TABLE IF NOT EXISTS {table} ({columns}
         )"""
 
-        target = target or _METADATA_DDL_TARGETS.get(self._platform_key())
         if target is None:
             return base_sql
         dialect, options = target
