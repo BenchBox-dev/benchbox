@@ -21,6 +21,15 @@
       "op": "create",
       "op_id": "62cb9c7fa5ef4bbd81fe51a5e496b94b",
       "session_id": "ddb0bd43ac6347a3b0db4dacfa54f6f8"
+    },
+    {
+      "actor": "pyspark-logging-files-20261231",
+      "at": "2026-12-31T23:01:01Z",
+      "client": "omp",
+      "generation": "7eb213057706426c9276ffce2dc9b630",
+      "op": "take",
+      "op_id": "ef2cb4750a5e462cba9dafe7a39ca754",
+      "session_id": "b057d82dcb9c44c19af19e03b746a0bf"
     }
   ]
 }
