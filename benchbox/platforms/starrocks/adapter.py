@@ -125,7 +125,7 @@ class StarRocksAdapter(
                         inaccessible_tables.append(table_name)
                         continue
                     try:
-                        cursor.execute(f"SELECT 1 FROM {self.listed_table_name(connection, table_name)} LIMIT 1")
+                        self.execute_on_table(connection, cursor, "SELECT 1 FROM {table} LIMIT 1", table_name)
                         cursor.fetchall()
                         accessible_tables.append(table_name)
                     except Exception as e:

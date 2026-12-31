@@ -1751,6 +1751,7 @@ class TestSnowflakeShouldSkipSchemaCreation:
             result = adapter._should_skip_schema_creation(Mock(), mock_connection)
 
         assert result is False
+        mock_cursor.close.assert_called_once_with()
 
     @patch("benchbox.platforms.snowflake.snowflake")
     def test_does_not_skip_when_no_expected_tables(self, mock_snowflake):

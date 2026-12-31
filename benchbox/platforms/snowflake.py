@@ -978,31 +978,33 @@ class SnowflakeAdapter(PlatformAdapter):
         if self.force_recreate:
             self.log_verbose("Force recreate enabled - schema creation required")
             return False
-        cursor = connection.cursor()
-
         expected_tables = self._get_expected_tables(benchmark)
         if not expected_tables:
             return False
 
-        for table_name in expected_tables:
-            table_upper = table_name.upper()
+        cursor = connection.cursor()
+        try:
+            for table_name in expected_tables:
+                table_upper = table_name.upper()
 
-            cursor.execute(f"SHOW TABLES LIKE '{table_upper}'")
-            row = cursor.fetchone()
-            if not row:
-                self.log_verbose(f"Table {table_upper} missing - schema creation required")
-                return False
+                cursor.execute(f"SHOW TABLES LIKE '{table_upper}'")
+                row = cursor.fetchone()
+                if not row:
+                    self.log_verbose(f"Table {table_upper} missing - schema creation required")
+                    return False
 
-            catalog_name = row[1] if len(row) > 1 and row[1] else table_upper
+                catalog_name = row[1] if len(row) > 1 and row[1] else table_upper
 
-            try:
-                cursor.execute(f"SELECT COUNT(*) FROM {table_upper}")
-            except Exception:
-                cursor.execute(f'SELECT COUNT(*) FROM "{catalog_name}"')
-            row_count = cursor.fetchone()[0]
-            if row_count == 0:
-                self.log_verbose(f"Table {table_upper} empty - schema creation required")
-                return False
+                try:
+                    cursor.execute(f"SELECT COUNT(*) FROM {table_upper}")
+                except Exception:
+                    cursor.execute(f'SELECT COUNT(*) FROM "{catalog_name}"')
+                row_count = cursor.fetchone()[0]
+                if row_count == 0:
+                    self.log_verbose(f"Table {table_upper} empty - schema creation required")
+                    return False
+        finally:
+            cursor.close()
 
         self.log_verbose(f"All {len(expected_tables)} tables exist with data - skipping schema creation")
         return True

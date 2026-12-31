@@ -588,11 +588,15 @@ def test_the_loaded_row_total_survives_a_reload(tmp_path, total, saved):
 class _CaseSensitiveServer:
     def __init__(self) -> None:
         self.rows: list[tuple] = []
+        self.statements: list[str] = []
+        self.open_cursors = 0
 
     def cursor(self) -> Any:
+        self.open_cursors += 1
         return self
 
     def execute(self, sql: str) -> None:
+        self.statements.append(sql)
         if sql == "SHOW TABLES":
             self.rows = [("DimAccount",)]
             return
@@ -608,7 +612,21 @@ class _CaseSensitiveServer:
         return self.rows
 
     def close(self) -> None:
-        pass
+        self.open_cursors -= 1
+
+
+@pytest.mark.parametrize("adapter_class", [DorisAdapter, StarRocksAdapter, SingleStoreAdapter])
+def test_a_case_sensitive_server_lists_its_tables_only_for_a_name_it_does_not_know(adapter_class):
+    adapter = adapter_class.__new__(adapter_class)
+    adapter.logger = logging.getLogger(__name__)
+    server = _CaseSensitiveServer()
+
+    assert adapter.get_table_row_count(server, "DimAccount") == 3
+    assert adapter._validate_data_integrity(None, server, {"DimAccount": 3})[0] == "PASSED"
+    assert "SHOW TABLES" not in server.statements
+    with pytest.raises(LookupError, match="missing"):
+        adapter.get_table_row_count(server, "missing")
+    assert server.open_cursors == 0
 
 
 @pytest.mark.parametrize("adapter_class", [DorisAdapter, StarRocksAdapter, SingleStoreAdapter])

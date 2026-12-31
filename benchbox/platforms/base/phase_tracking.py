@@ -352,7 +352,7 @@ class PhaseTrackingMixin:
                 try:
                     cursor = connection.cursor()
                     try:
-                        cursor.execute(f"SELECT 1 FROM {self.listed_table_name(connection, table_name)} LIMIT 1")
+                        self.execute_on_table(connection, cursor, "SELECT 1 FROM {table} LIMIT 1", table_name)
                         accessible_tables.append(table_name)
                     finally:
                         cursor.close()
@@ -391,11 +391,26 @@ class PhaseTrackingMixin:
             return f"`{table}`"
         return next((f"`{name}`" for name in names if name.lower() == table.lower()), table)
 
+    def execute_on_table(self, connection: Any, cursor: Any, sql: str, table: str) -> None:
+        if not self.case_sensitive_table_names:
+            cursor.execute(sql.format(table=table))
+            return
+        exact = f"`{table}`"
+        try:
+            cursor.execute(sql.format(table=exact))
+        except Exception:
+            listed = self.listed_table_name(connection, table)
+            if listed == exact:
+                raise
+            cursor.execute(sql.format(table=listed))
+
     def get_table_row_count(self, connection: Any, table: str) -> int:
-        name = self.listed_table_name(connection, table)
         cursor = connection.cursor()
-        cursor.execute(f"SELECT COUNT(*) FROM {name}")
-        result = cursor.fetchone()
+        try:
+            self.execute_on_table(connection, cursor, "SELECT COUNT(*) FROM {table}", table)
+            result = cursor.fetchone()
+        finally:
+            cursor.close()
         if not result:
             raise RuntimeError(f"The row count query for table {table} returned no rows")
         return result[0]

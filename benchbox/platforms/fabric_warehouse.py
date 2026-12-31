@@ -350,14 +350,13 @@ class FabricWarehouseAdapter(PlatformAdapter):
                 "database": self.database,
             }
 
-    def check_server_database_exists(self) -> bool:
+    def check_server_database_exists(self, **connection_config) -> bool:
         try:
-            connection = self.create_connection()
+            connection = self.create_connection(**connection_config)
             connection.close()
             return True
         except Exception as e:
-            self.logger.debug(f"Database check failed: {e}")
-            return False
+            return self._existence_check_failed(e)
 
     def get_platform_info(self) -> dict[str, Any]:
         info = {
