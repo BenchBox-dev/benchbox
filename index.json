@@ -27817,6 +27817,13 @@
       "status": "done",
       "title": "AGENTS.md canonicalization dropped the specific mocker multi-service guidance"
     },
+    "aggregate-reads-legacy-result-fields-20261230": {
+      "claim": null,
+      "needs": [],
+      "priority": "medium",
+      "status": "open",
+      "title": "Make benchbox aggregate read current result files instead of reporting zero timings"
+    },
     "ai-ml-primitives-benchmark": {
       "claim": null,
       "needs": [],

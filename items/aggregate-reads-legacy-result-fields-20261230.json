@@ -1,0 +1,21 @@
+{
+  "acceptance": [
+    "For a schema 2.x result, every output column matches the source file: platform, scale factor, timing summary and query counts.",
+    "--platform and --benchmark select results by the values recorded in the current schema.",
+    "A file whose required fields cannot be read is reported and skipped or refused, never written as unknown or zero.",
+    "Companion .plans.json files are not aggregated as results.",
+    "A regression test uses a result file written by the current exporter, not a hand-made legacy fixture. A changelog fragment describes the fix."
+  ],
+  "context": "Found while reviewing the CI/CD blog post in BenchBox-dev/benchbox-site pull request 577, which avoids the command for this reason.",
+  "description": "benchbox aggregate accepts current schema 2.x result files but looks up legacy field names in benchbox/cli/commands/aggregate.py. For a valid DuckDB TPC-H SF 0.01 result on BenchBox 0.6.0 it wrote platform unknown, scale_factor 0 and 0.0 in every timing column, without an error. origin/develop reads the same legacy fields. The output looks valid, so a trend built from it is silently wrong.",
+  "sessions": [
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:4a6b725e8181e479f75c8303",
+      "at": "2026-12-31T01:39:12Z",
+      "client": "omp-coding-agent",
+      "op": "create",
+      "op_id": "fbb0aaac7a8c896ea602429dd7ade756",
+      "session_id": "bbfdac476ae74daea610a2e327de154d"
+    }
+  ]
+}
