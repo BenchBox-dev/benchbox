@@ -14,6 +14,16 @@
       "recorded_at": "2026-12-19T15:54:49Z",
       "session": "b85da7c999c14ed1b8bbcc4cde50a8c7",
       "text": "Should quarterly price re-verification be automated (a scheduled scripts/generate_pricing_data.py --reverify job that opens a PR for review) or stay a manual task before each staleness date?"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "answers": 1,
+      "id": 2,
+      "kind": "decision",
+      "recorded_at": "2026-12-31T22:17:54Z",
+      "session": "a2fd62f1490c429bb48962bba7fe9888",
+      "source": "Owner response in blocking question dialog, 2026-12-31",
+      "text": "Automate via scheduled scripts/generate_pricing_data.py --reverify opening a PR for review."
     }
   ],
   "description": "Normalized cost needs each price table's retrieved date to be within 90 days. After #5129, the API tables are dated 2026-12-19 (stale on 2027-03-19) and BigQuery 2026-12-18 (stale on 2027-03-18). The Firebolt, Snowflake and Databricks tables keep retrieved unknown, each with manual_review_due 2027-03-18. Nothing re-verifies on a schedule: the drift workflow fails only on moved prices and never restamps dates, which is how develop broke on 18 Dec 2026.\n\nDecision gate (owner; the agent must not pick): automate quarterly re-verification (a scheduled --reverify job that opens a PR) or keep it manual. Recorded as an open question. A moved price needs owner review before it lands.\n\nGuardrails: public pages and unauthenticated APIs only; no relaxing the 90-day gate or the whole-table rule; no hand-set dates on API tables; no live cloud spend.",
@@ -42,6 +52,14 @@
       "op": "update",
       "op_id": "a82cdd462729457c8e8df8116d4e0085",
       "session_id": "5ff5424131f74538b8b983ad3dd77934"
+    },
+    {
+      "actor": "mcp:antigravity-client:joe@joe-mac-mini.local:fac53b6e20ae1e91c9dc26d5",
+      "at": "2026-12-31T22:17:54Z",
+      "client": "antigravity-client",
+      "op": "decide",
+      "op_id": "c3000000000000000000000000000003",
+      "session_id": "a2fd62f1490c429bb48962bba7fe9888"
     }
   ]
 }
