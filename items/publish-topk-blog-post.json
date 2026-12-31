@@ -8,7 +8,7 @@
     "The owner has merged the PR with required ci green on the merged head; the live URL returns 200, post 11 links to it, the post is in the blog index and feed, and main is merged into next."
   ],
   "blocked_reason": "Open owner decision (question 1): awaiting post #11 live and v0.6.1 release pin on benchbox-site main (Decision Gates 1-2) before owner sets publication date and approves moving post #12 into blog/ on main.",
-  "context": "2026-12-31 pre-check on the 0.6.1 candidate (11e650d629, not yet tagged): the post's benchbox run command passes a dry run and selects all four queries. It has not been executed: the host refuses heavy work while free disk is below 50 GiB. Run it on the released package before publication.",
+  "context": "2026-12-31 pre-check on the 0.6.1 candidate (11e650d629, not yet tagged): the post's benchbox run command passes a dry run and selects all four queries. It has not been executed: the host refuses heavy work while free disk is below 50 GiB. Run it on the released package before publication.\n\n2026-12-31: draft PR benchbox-site #617, placeholder date 2027-01-07, stacked on #616. Post command run on benchbox 0.6.1 from PyPI. Repeat runs show the ordered top 100 reads one or two row groups; the post now says so.",
   "decisions": [
     {
       "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:517a92f62e9d7ae080535033",
@@ -118,6 +118,14 @@
       "client": "omp-coding-agent",
       "op": "decide",
       "op_id": "5459356976d04de7ac9b8d585af9bf02",
+      "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "mcp:omp-coding-agent:joe@joe-mac-mini.local:bfc8017b8132b6c70a901d1c",
+      "at": "2026-12-31T22:53:10Z",
+      "client": "omp-coding-agent",
+      "op": "update",
+      "op_id": "3c2ad6c580b4407aad0f986e52583e35",
       "session_id": "0193e93808414af7938980d1169701fe"
     }
   ]
