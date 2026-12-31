@@ -9,7 +9,6 @@
     "PRs merged; SHAs recorded.",
     "Each affected live page checked; IDs recorded."
   ],
-  "blocked_reason": "Ready for the owner to manually merge #5308. All checks pass; no agent auto-merge or bypass. Record archive merge SHA and verify final nine removals afterwards.",
   "context": "PR mapping: #5309 closed as superseded; its nine withdrawals are in #5326. #5322 (guard exception) merges separately. Then withdraw the last three on develop: datafusion sf0.01 40093193, datafusion sf0.1 680c7bdb, trino sf0.01 96acf4b3, with their companion_hashes entries, the corpus inventory and the nine-removed wording. Gate: #5322 merged first, because the guard runs from develop. #5308 (published-results) waits for the owner to merge it by hand.\n\n#5322 merged as 6429ede6ec. The last three withdrawals (40093193, 680c7bdb, 96acf4b3) are committed on the #5326 branch as 4a5124c70e, so #5326 withdraws all twelve on develop and no follow-up PR is needed. Left: #5326 merges, the owner merges #5308, then check on benchbox.dev that all twelve results stay listed with timings and without plans.\n\n#5326 merged as 6d28b5705f on 2026-12-25; hosted review SHIP, no open findings. It withdraws all twelve on develop. #5308 verified on 2026-12-25 at 125cc3cf1b: one commit, nine deletions identical to develop, ready for the owner to merge. Live before deploy: 12 of 12 listed, all still with plans.\n\nLive check 2026-12-25 after the deploy with 6d28b5705f: 12 of 12 results listed, 0 flagged with plans, 0 plan files served. Left before closing: the owner merges #5308 into published-results.\n\n2026-12-28: #5308 is still open against published-results at 125cc3cf1b. The attribution job in run 51637337762, job 159611167444, exits 2 because scripts/check_pr_attribution.py is absent on that archive branch. This is a workflow failure, not a finding about the files or an authorization to bypass it. Owner controls archive disposition. Preserve the successful live withdrawal on develop and do not re-cut or republish data.\n\nMerged #5513 as 956842c29ed97dbecfa55bf8c7726500df60047c, hosted SHIP at 8dc5d4ed2, read-only pull_request_target pinned to github.workflow_sha. 17 workflow/checker/ledger tests and clean and prohibited synthetic events on both bases passed. Updated stale summary of the three live-only withdrawals to trigger an ordinary edited event. #5308 kept head 125cc3cf1ba685dee5bcf3399c840746d91918ee: nine plan deletions, one manifest and one inventory only. Attribution passed in run 52312519884 job 161786413547; gh pr checks 5308 passed. No merge, arm or bypass on the archive.\n\nRechecked production via /results/data/results.duckdb and all 12 primary run.id values: positive timings in Explorer and JSON, has_plans=false, plans_published=false and HTTP 404 on every companion URL. #5308 CLEAN, 9 .plans.json deletions plus one manifest and the inventory, latest attribution passed. Notified owner to merge; no arming, no archive merge receipt yet.\n\n2026-12-31: #5308 merged into published-results at 14:30 UTC as 3b8236e30ee91d8d30eeeaca789eaef42328262a, at the owner's request. All nine plan files return 404 on that branch afterwards.",
   "decisions": [
     {
@@ -211,6 +210,15 @@
       "op": "update",
       "op_id": "7ed7a9aee0cb4553951a51b8b101baa7",
       "session_id": "0193e93808414af7938980d1169701fe"
+    },
+    {
+      "actor": "query-plan-f502aafe-c314-44d1-b05c-74050c857bd5",
+      "at": "2026-12-31T14:50:03Z",
+      "client": "omp-coding-agent",
+      "generation": "aab2a923c9cd442b9d5368d1ba363a35",
+      "op": "take",
+      "op_id": "ae2317079e56400f93f5db00585816ee",
+      "session_id": "916c82af57c44ad796f5d9b5b0f36f05"
     }
   ]
 }
